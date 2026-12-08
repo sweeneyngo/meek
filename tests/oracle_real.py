@@ -7,23 +7,29 @@ import sys
 import numpy as np
 
 from tests import fx
-from vocalfit import dsp, features
+from meek import dsp, features
 
 CHAIN_EQ = [{"kind": "bell", "freq": 400, "gain": -3.0, "bw": 1.0}, {"kind": "bell", "freq": 3150, "gain": 4.0, "bw": 1.0}, {"kind": "high shelf", "freq": 8000, "gain": 3.0}]
 
 
+CHAIN_SPACE = {"rt60": 1.6, "reverb_highs_db": -4.0, "delay": 0.4, "delay_db": -16.0, "feedback_db": -6.0}
+
+
 def chain(v: np.ndarray) -> np.ndarray:
     level = dsp.db(np.percentile(v[0] ** 2, 99.5))
-    return fx.reverb(fx.compress(fx.eq(v, CHAIN_EQ), level - 12, 4.0), rt60=1.6, wet_db=-12)
+    dry = fx.compress(fx.eq(v, CHAIN_EQ), level - 12, 4.0)
+    c = CHAIN_SPACE
+    echoes = fx.delay(dry, c["delay"], c["delay_db"], c["feedback_db"]) - dry
+    return fx.reverb(dry, rt60=c["rt60"], wet_db=-12, highs_db=c["reverb_highs_db"]) + echoes
 
 
 def run(*args: str) -> str:
-    return subprocess.run([sys.executable, "-m", "vocalfit", *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run([sys.executable, "-m", "meek", *args], capture_output=True, text=True, check=True).stdout
 
 
 def main(off_path: str, vocal_path: str, work: str) -> None:
     os.makedirs(work, exist_ok=True)
-    os.environ["VOCALFIT_HOME"] = os.path.join(work, "home")
+    os.environ["MEEK_HOME"] = os.path.join(work, "home")
     inst = dsp.load(off_path)
     dry = dsp.shift(dsp.load(vocal_path), 0, inst.shape[1])
     wet = chain(dry)
@@ -43,7 +49,7 @@ def main(off_path: str, vocal_path: str, work: str) -> None:
     full_mp3 = os.path.join(work, "full_m.mp3")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", paths["full_m"], "-ar", "44100", "-b:a", "320k", full_mp3], check=True)
 
-    keys = ("level", "spread", "micro", "tail_early", "tail_late", "width", "sib_peak", "presence_p10")
+    keys = ("level", "spread", "micro", "tail_early", "tail_rt60", "tail_highs", "tail_width", "width", "sib_peak", "presence_p10", "delay", "delay_level", "delay_feedback")
     print("truth:", {k: round(truth[k], 2) for k in keys})
     refs = {"ideal": (paths["full"], paths["off"]), "mastered": (full_mp3, paths["off_m"]), "mastered_wav": (paths["full_m"], paths["off_m"])}
     pre_limiter = {"ideal": inst, "mastered": inst * 1.6, "mastered_wav": inst * 1.6}
@@ -58,7 +64,7 @@ def main(off_path: str, vocal_path: str, work: str) -> None:
         print(run("check", "ideal", "--vocal", paths[name]))
     print("\n===== check mastered --vocal dry")
     print(run("check", "mastered", "--vocal", paths["dry"]))
-    print(f"\nride phrase: {ride_at[0]:.1f}-{ride_at[1]:.1f} s +4 dB; chain EQ: {CHAIN_EQ}")
+    print(f"\nride phrase: {ride_at[0]:.1f}-{ride_at[1]:.1f} s +4 dB; chain EQ: {CHAIN_EQ}; space: {CHAIN_SPACE}")
 
 
 if __name__ == "__main__":

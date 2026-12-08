@@ -1,7 +1,7 @@
 import numpy as np
 
-from vocalfit.compare import biquad
-from vocalfit.dsp import SR, biquad_power, db
+from meek.compare import biquad
+from meek.dsp import SR, biquad_power, db
 
 
 def eq(x: np.ndarray, bands: list[dict]) -> np.ndarray:
@@ -29,7 +29,7 @@ def compress(x: np.ndarray, threshold_db: float, ratio: float, attack: float = 0
     return (x * lin).astype(np.float32)
 
 
-def reverb(x: np.ndarray, rt60: float, wet_db: float, seed: int = 1) -> np.ndarray:
+def reverb(x: np.ndarray, rt60: float, wet_db: float, seed: int = 1, highs_db: float = 0.0) -> np.ndarray:
     rng = np.random.default_rng(seed)
     t = np.arange(int(SR * min(3 * rt60, 4))) / SR
     ir = rng.standard_normal((2, len(t))) * np.exp(-6.91 * t / rt60)
@@ -38,7 +38,19 @@ def reverb(x: np.ndarray, rt60: float, wet_db: float, seed: int = 1) -> np.ndarr
     mono = x.mean(0)
     size = 1 << int(np.ceil(np.log2(len(mono) + len(t))))
     wet = np.fft.irfft(np.fft.rfft(mono, size) * np.fft.rfft(ir, size, axis=-1), size, axis=-1)[:, : len(mono)]
+    if highs_db:
+        wet = eq(wet, [{"kind": "high shelf", "freq": 3000, "gain": highs_db}])
     return (x + 10 ** (wet_db / 20) * wet).astype(np.float32)
+
+
+def delay(x: np.ndarray, seconds: float, level_db: float, feedback_db: float, repeats: int = 6) -> np.ndarray:
+    out = x.astype(np.float64).copy()
+    step = int(seconds * SR)
+    for k in range(1, repeats + 1):
+        if k * step >= x.shape[-1]:
+            break
+        out[:, k * step :] += x[:, : -k * step] * 10 ** ((level_db + (k - 1) * feedback_db) / 20)
+    return out.astype(np.float32)
 
 
 def limit(x: np.ndarray, ceiling_db: float = -1.0, release: float = 0.05) -> np.ndarray:

@@ -6,12 +6,13 @@ from pathlib import Path
 
 import numpy as np
 
-from . import dsp
+from . import dsp, sections
 from .compare import report
+from .plot import timeline
 from .features import Track, bleed, profile, track
 
-HOME = Path(os.environ.get("VOCALFIT_HOME", Path.home() / ".local/share/vocalfit"))
-SCALARS = ("level", "spread", "micro", "presence_p10", "sib_peak", "tail_early", "tail_late", "width")
+HOME = Path(os.environ.get("MEEK_HOME", Path.home() / ".local/share/meek"))
+SCALARS = ("level", "spread", "micro", "presence_p10", "sib_peak", "tail_early", "tail_rt60", "tail_highs", "tail_lows", "tail_width", "width")
 
 
 def song_dir(name: str) -> Path:
@@ -33,7 +34,7 @@ def separate(mix: np.ndarray, inst: np.ndarray, inst_track: Track) -> tuple[np.n
     return vocal, vt, *bleed(vt, inst_track), lag, corr
 
 
-def reference(name: str, full: str, inst_path: str, stem: str | None, save_vocal: str | None) -> dict:
+def reference(name: str, full: str, inst_path: str, stem: str | None, save_vocal: str | None, section_marks: str | None) -> dict:
     inst = dsp.load(inst_path)
     it = track(inst)
     if stem:
@@ -45,6 +46,8 @@ def reference(name: str, full: str, inst_path: str, stem: str | None, save_vocal
     if save_vocal:
         dsp.save(save_vocal, vocal)
     prof = profile(vt, it, bleed_db, bleed_bands)
+    if section_marks:
+        prof["sections"] = sections.parse(section_marks, it)
     meta = {"full": str(Path(full).resolve()), "inst": str(Path(inst_path).resolve()), "stem": stem, "lag_ms": 1000 * lag / dsp.SR, "onset_corr": corr}
     out = song_dir(name)
     out.mkdir(parents=True, exist_ok=True)
@@ -56,7 +59,7 @@ def reference(name: str, full: str, inst_path: str, stem: str | None, save_vocal
 def load_reference(name: str) -> tuple[dict, Track, np.ndarray]:
     d = song_dir(name)
     if not (d / "reference.json").exists():
-        raise SystemExit(f"no reference for '{name}': run `vocalfit reference {name} --full ... --inst ...` first")
+        raise SystemExit(f"no reference for '{name}': run `meek reference {name} --full ... --inst ...` first")
     ref = json.loads((d / "reference.json").read_text())
     arrays = np.load(d / "tracks.npz")
     it = Track(**{k.removeprefix("inst_"): arrays[k] for k in arrays.files if k.startswith("inst_")})
@@ -67,7 +70,7 @@ def house() -> tuple[dict | None, int]:
     refs = [json.loads(p.read_text())["profile"] for p in (HOME / "songs").glob("*/reference.json")]
     if len(refs) < 2:
         return None, len(refs)
-    return {k: float(np.median([r[k] for r in refs])) for k in SCALARS}, len(refs)
+    return {k: float(np.nanmedian([r[k] for r in refs])) for k in SCALARS}, len(refs)
 
 
 def check(name: str, vocal_path: str | None, mix_path: str | None, save_vocal: str | None) -> str:
@@ -85,7 +88,10 @@ def check(name: str, vocal_path: str | None, mix_path: str | None, save_vocal: s
         dsp.save(save_vocal, vocal)
     prof = profile(vt, it, bleed_db, bleed_bands, spans=ref["profile"]["spans"])
     h, n = house()
-    text = report(name, ref["profile"], prof, h, n, 1000 * lag / dsp.SR, corr)
+    text, data = report(name, ref["profile"], prof, h, n, 1000 * lag / dsp.SR, corr)
+    plot = song_dir(name) / "timeline.html"
+    plot.write_text(timeline(name, data))
+    text += f"\n\nTimeline chart: {plot}"
     entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "input": str(Path(mix_path or vocal_path).resolve()), **{k: prof[k] for k in SCALARS}}
     with open(song_dir(name) / "checks.jsonl", "a") as f:
         f.write(json.dumps(entry) + "\n")

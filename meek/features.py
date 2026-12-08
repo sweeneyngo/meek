@@ -3,12 +3,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from .dsp import BAND_MATRIX, CENTERS, FPS, K_WEIGHT, N, SR, WIN, db, spectra
+from .sections import detect
+from .space import FLOOR, echo, reverb, tempo
 
 LAG_LO, LAG_HI = int(SR / 1100), int(SR / 60)
 WIN_AC = np.fft.irfft(np.abs(np.fft.rfft(WIN)) ** 2, N)
 PRESENCE = (CENTERS >= 1000) & (CENTERS <= 5100)
 SIBILANCE = (CENTERS >= 5000) & (CENTERS <= 10100)
-FLOOR = -60.0
 
 
 @dataclass
@@ -54,6 +55,19 @@ def bleed(residue: Track, inst: Track) -> tuple[float, np.ndarray]:
     return float(np.percentile(db(rk[loud]) - db(ik[loud]), 10)), np.percentile(db(rb[loud]) - db(ib[loud]), 10, axis=0)
 
 
+def split_tails(a: int, b: int, lv: np.ndarray) -> list[tuple[int, int]]:
+    """Reverb and delay can keep a wet vocal above the activity threshold between phrases; a long stretch
+    12 dB under the phrase is a tail, not singing, so cut there."""
+    low = lv[a:b] < np.median(lv[a:b]) - 12
+    runs = np.flatnonzero(np.diff(np.r_[0, low.astype(np.int8), 0])).reshape(-1, 2)
+    pieces, start = [], a
+    for lo, hi in runs:
+        if lo > 0 and hi < b - a and hi - lo >= 0.4 * FPS:
+            pieces.append((start, a + lo))
+            start = a + hi
+    return [*pieces, (start, b)]
+
+
 def phrases(v: Track, i: Track, floor_db: float) -> list[tuple[int, int, int]]:
     lv, li = smooth_db(v.k), smooth_db(i.k)
     active = (lv > np.percentile(lv, 95) - 20) & (lv - li > floor_db + 6)
@@ -64,7 +78,7 @@ def phrases(v: Track, i: Track, floor_db: float) -> list[tuple[int, int, int]]:
             merged[-1][1] = b
         else:
             merged.append([a, b])
-    merged = [(a, b) for a, b in merged if b - a >= 0.3 * FPS]
+    merged = [piece for a, b in merged for piece in split_tails(a, b, lv) if piece[1] - piece[0] >= 0.3 * FPS]
     offsets = np.array([db(v.k[a:b].mean()) - db(i.k[a:b].mean()) for a, b in merged])
     out = []
     for (a, b), off in zip(merged, offsets):
@@ -75,23 +89,8 @@ def phrases(v: Track, i: Track, floor_db: float) -> list[tuple[int, int, int]]:
     return out
 
 
-def tail(v: Track, i: Track, spans, bleed_db: float) -> dict:
-    early, late, floor = [], [], []
-    for (a, _, end), nxt in zip(spans, [s[0] for s in spans[1:]] + [len(v.k)]):
-        if nxt - end < 0.8 * FPS:
-            continue
-        level = v.k[a:end].mean()
-        window = lambda lo, hi: v.k[end + int(lo * FPS) : end + int(hi * FPS)].mean()
-        early.append(db(window(0.1, 0.3)) - db(level))
-        late.append(db(window(0.3, 0.7)) - db(level))
-        floor.append(db(i.k[end + int(0.1 * FPS) : end + int(0.7 * FPS)].mean()) + bleed_db - db(level))
-    if not early:
-        return {"tail_early": np.nan, "tail_late": np.nan, "tail_floor": np.nan}
-    med = lambda xs: float(max(np.median(xs), FLOOR))
-    return {"tail_early": med(early), "tail_late": med(late), "tail_floor": float(np.median(floor))}
-
-
 def profile(v: Track, i: Track, bleed_db: float = -120.0, bleed_bands=None, spans=None) -> dict:
+    bleed_bands = np.full(len(CENTERS), -120.0) if bleed_bands is None else np.asarray(bleed_bands)
     spans = [tuple(s) for s in spans] if spans is not None else phrases(v, i, bleed_db)
     lv = smooth_db(v.k)
     offsets = [float(db(v.k[a:b].mean()) - db(i.k[a:b].mean())) for a, b, _ in spans]
@@ -127,6 +126,9 @@ def profile(v: Track, i: Track, bleed_db: float = -120.0, bleed_bands=None, span
         "f0": [float(x) for x in f0_pct],
         "sub_bass": float(max(db(vb[:, sub].sum()) - db(vb.sum()), FLOOR)) if sub.any() else FLOOR,
         "bleed": bleed_db,
-        "bleed_bands": (np.full(len(CENTERS), -120.0) if bleed_bands is None else np.asarray(bleed_bands)).tolist(),
-        **tail(v, i, spans, bleed_db),
+        "bleed_bands": bleed_bands.tolist(),
+        "tempo": tempo(i.k),
+        "sections": detect(i, [[a / FPS, b / FPS] for a, b, _ in spans]),
+        **reverb(v, i, spans, bleed_db, bleed_bands),
+        **echo(v, spans),
     }

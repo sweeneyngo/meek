@@ -6,7 +6,7 @@ use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
 use crate::sections::Section;
-use crate::space::{FLOOR, note_name};
+use crate::space::{FLOOR, Space, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
 
 const SECTION_MIN: f64 = 1.0;
@@ -170,6 +170,9 @@ pub fn eq_level_change(bands: &[Band], band_power: &[f64]) -> f64 {
 }
 
 pub fn median_interval(x: &[f64]) -> (f64, f64) {
+    if x.is_empty() {
+        return (f64::NAN, f64::NAN);
+    }
     let mut s = x.to_vec();
     s.sort_by(f64::total_cmp);
     let n = s.len();
@@ -181,6 +184,14 @@ pub fn median_interval(x: &[f64]) -> (f64, f64) {
     }
     let k = cdf.iter().filter(|&&c| c <= 0.025).count().max(1);
     (s[k - 1], s[n - k])
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Ok,
+    Fix,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,24 +233,32 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
     }
 }
 
-fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> String {
+fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
     match why {
-        Why::Unmeasured => return "can't measure (too few clean phrase gaps)".into(),
-        Why::BothDry => return "ok (both dry)".into(),
-        Why::Bleedy => return "reference too bleedy to judge this".into(),
+        Why::Unmeasured => return (Status::Unknown, "can't measure (too few clean phrase gaps)".into()),
+        Why::BothDry => return (Status::Ok, "ok (both dry)".into()),
+        Why::Bleedy => return (Status::Unknown, "reference too bleedy to judge this".into()),
         Why::Dry if key == "tail_early" => {
-            return format!("yours is dry: add reverb until the tail sits ~{} dB under the phrase", num(-r, 0));
+            return (
+                Status::Fix,
+                format!("yours is dry: add reverb until the tail sits ~{} dB under the phrase", num(-r, 0)),
+            );
         }
-        Why::Dry => return "n/a until there's a tail".into(),
-        Why::Mono => return format!("yours is mono: add stereo returns (original side/mid {} dB)", num(r, 0)),
+        Why::Dry => return (Status::Unknown, "n/a until there's a tail".into()),
+        Why::Mono => {
+            return (
+                Status::Fix,
+                format!("yours is mono: add stereo returns (original side/mid {} dB)", num(r, 0)),
+            );
+        }
         Why::Fine => {}
     }
     if d.abs() < tol(key) {
-        return "ok".into();
+        return (Status::Ok, "ok".into());
     }
     let up = d > 0.0;
     let pick = |a: &str, b: &str| if up { a.to_string() } else { b.to_string() };
-    match key {
+    let advice = match key {
         "level" => format!("{} the vocal {} dB", pick("lower", "raise"), num(d.abs(), 1)),
         "spread" => pick(
             "phrase levels swing more than the original: ride the phrases below",
@@ -289,124 +308,217 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> String {
             "wider than the original: narrow the returns",
             "narrower than the original: wider/stereo returns or doubles",
         ),
+    };
+    (if d.is_nan() { Status::Unknown } else { Status::Fix }, advice)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Echo {
+    pub ms: f64,
+    pub note: String,
+    pub level: f64,
+    pub feedback: f64,
+}
+
+impl Echo {
+    fn of(s: &Space, tempo: f64) -> Option<Echo> {
+        s.delay.is_finite().then(|| Echo {
+            ms: 1000.0 * s.delay,
+            note: note_name(s.delay, tempo),
+            level: s.delay_level,
+            feedback: s.delay_feedback,
+        })
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "every {} ms ({}), first echo {} dB under the phrase, repeats {} dB each",
+            num(self.ms, 0),
+            self.note,
+            num(self.level, 0),
+            num(self.feedback, 0)
+        )
     }
 }
 
-fn delay_line(r: &Profile, u: &Profile) -> String {
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Delay {
+    pub orig: Option<Echo>,
+    pub yours: Option<Echo>,
+    pub status: Status,
+    pub advice: String,
+}
+
+fn delay(r: &Profile, u: &Profile) -> Delay {
     let (rs, us) = (&r.space, &u.space);
-    let describe = |p: &crate::space::Space| {
-        format!(
-            "every {} ms ({}), first echo {} dB under the phrase, repeats {} dB each",
-            num(1000.0 * p.delay, 0),
-            note_name(p.delay, r.tempo),
-            num(p.delay_level, 0),
-            num(p.delay_feedback, 0)
-        )
+    let (orig, yours) = (Echo::of(rs, r.tempo), Echo::of(us, r.tempo));
+    let (status, advice) = match (&orig, &yours) {
+        (None, _) if rs.tail_early < rs.tail_floor + TAIL_ROOM => (
+            Status::Unknown,
+            format!("the original's tail is within {TAIL_ROOM:.0} dB of the bleed, too close to hear echoes in; set the delay by ear"),
+        ),
+        (None, None) => (Status::Ok, "neither has audible echoes in the phrase gaps: ok".into()),
+        (None, Some(y)) => (
+            Status::Fix,
+            format!("the original has no audible echoes; yours echoes {}", y.describe()),
+        ),
+        (Some(o), None) => (
+            Status::Fix,
+            format!("the original echoes {}; yours has none: add a delay send", o.describe()),
+        ),
+        (Some(_), Some(_)) => {
+            let mut fixes = Vec::new();
+            if (us.delay / rs.delay - 1.0).abs() > 0.05 {
+                fixes.push(format!("set time to {} ms", num(1000.0 * rs.delay, 0)));
+            }
+            let level_gap = us.delay_level - rs.delay_level;
+            if level_gap.abs() >= DELAY_LEVEL_TOL {
+                fixes.push(format!(
+                    "{} the delay send ~{} dB",
+                    if level_gap > 0.0 { "lower" } else { "raise" },
+                    num(level_gap.abs(), 0)
+                ));
+            }
+            let fb_gap = us.delay_feedback - rs.delay_feedback;
+            if fb_gap.abs() >= 3.0 {
+                fixes.push(format!("{} feedback", if fb_gap > 0.0 { "less" } else { "more" }));
+            }
+            if fixes.is_empty() {
+                (Status::Ok, "ok".into())
+            } else {
+                (Status::Fix, fixes.join("; "))
+            }
+        }
     };
-    let (has_r, has_u) = (rs.delay.is_finite(), us.delay.is_finite());
-    if !has_r && rs.tail_early < rs.tail_floor + TAIL_ROOM {
-        return format!(
-            "Delay: the original's tail is within {TAIL_ROOM:.0} dB of the bleed, too close to hear echoes in; set the delay by ear"
-        );
+    Delay {
+        orig,
+        yours,
+        status,
+        advice,
     }
-    match (has_r, has_u) {
-        (false, false) => return "Delay: neither has audible echoes in the phrase gaps: ok".into(),
-        (false, true) => return format!("Delay: the original has no audible echoes; yours echoes {}", describe(us)),
-        (true, false) => return format!("Delay: the original echoes {}; yours has none: add a delay send", describe(rs)),
-        (true, true) => {}
-    }
-    let mut fixes = Vec::new();
-    if (us.delay / rs.delay - 1.0).abs() > 0.05 {
-        fixes.push(format!("set time to {} ms", num(1000.0 * rs.delay, 0)));
-    }
-    let level_gap = us.delay_level - rs.delay_level;
-    if level_gap.abs() >= DELAY_LEVEL_TOL {
-        fixes.push(format!(
-            "{} the delay send ~{} dB",
-            if level_gap > 0.0 { "lower" } else { "raise" },
-            num(level_gap.abs(), 0)
-        ));
-    }
-    let fb_gap = us.delay_feedback - rs.delay_feedback;
-    if fb_gap.abs() >= 3.0 {
-        fixes.push(format!("{} feedback", if fb_gap > 0.0 { "less" } else { "more" }));
-    }
-    let verdict = if fixes.is_empty() { "ok".to_string() } else { fixes.join("; ") };
-    format!(
-        "Delay: original {}\n       yours    {}\n       {verdict}",
-        describe(rs),
-        describe(us)
-    )
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Row {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub orig: f64,
+    pub yours: f64,
+    pub house: f64,
+    pub diff: f64,
+    pub status: Status,
+    pub advice: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SectionRow {
+    pub start: f64,
+    pub end: f64,
+    pub name: String,
+    pub inst: f64,
+    pub orig: f64,
+    pub yours: f64,
+    pub diff: f64,
+    pub status: Status,
+    pub advice: String,
 }
 
 type Pair = ([f64; 3], [f64; 3]);
 
-struct SectionRow {
-    start: f64,
-    end: f64,
-    name: String,
-    inst_db: f64,
-    orig: f64,
-    yours: f64,
-    diff: f64,
-    advice: String,
-}
-
 fn section_rows(sections: &[Section], pairs: &[Pair], level_d: f64) -> Vec<SectionRow> {
     sections
         .iter()
-        .map(|Section(a, b, name, inst_db)| {
+        .map(|Section(a, b, name, inst)| {
             let inside: Vec<(f64, f64)> = pairs
                 .iter()
                 .filter(|(u, _)| *a <= (u[0] + u[1]) / 2.0 && (u[0] + u[1]) / 2.0 < *b)
                 .map(|(u, r)| (u[2], r[2]))
                 .collect();
-            let row = |orig: f64, yours: f64, diff: f64, advice: String| SectionRow {
+            let row = |orig: f64, yours: f64, diff: f64, status: Status, advice: String| SectionRow {
                 start: *a,
                 end: *b,
                 name: name.clone(),
-                inst_db: *inst_db,
+                inst: *inst,
                 orig,
                 yours,
                 diff,
+                status,
                 advice,
             };
             if inside.is_empty() {
-                return row(f64::NAN, f64::NAN, f64::NAN, "no vocal".into());
+                return row(f64::NAN, f64::NAN, f64::NAN, Status::Unknown, "no vocal".into());
             }
             let orig = median(&inside.iter().map(|p| p.1).collect::<Vec<_>>());
             let yours = median(&inside.iter().map(|p| p.0).collect::<Vec<_>>()) - level_d;
             let d = yours - orig;
-            let advice = if d.abs() < SECTION_MIN {
-                "ok".into()
+            if d.abs() < SECTION_MIN {
+                row(orig, yours, d, Status::Ok, "ok".into())
             } else {
-                format!("{} this section {} dB", if d > 0.0 { "lower" } else { "raise" }, num(d.abs(), 1))
-            };
-            row(orig, yours, d, advice)
+                let advice = format!("{} this section {} dB", if d > 0.0 { "lower" } else { "raise" }, num(d.abs(), 1));
+                row(orig, yours, d, Status::Fix, advice)
+            }
         })
         .collect()
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct TimelinePhrase {
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Fit {
+    pub top_hz: f64,
+    pub before: f64,
+    pub after: f64,
+    pub bands: Vec<Band>,
+    pub by_band: Vec<[f64; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Tone {
+    pub pitched: bool,
+    pub floor_hz: f64,
+    pub fit: Option<Fit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Voice {
+    pub orig: [f64; 3],
+    pub yours: [f64; 3],
+    pub semis: f64,
+    pub highpass: Option<f64>,
+    pub sub_bass: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Ride {
+    pub start: f64,
+    pub end: f64,
+    pub db: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Phrase {
     pub start: f64,
     pub end: f64,
     pub orig: f64,
     pub yours: f64,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct TimelineSection {
-    pub start: f64,
-    pub end: f64,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Timeline {
-    pub phrases: Vec<TimelinePhrase>,
-    pub sections: Vec<TimelineSection>,
-    pub level_change: f64,
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Report {
+    pub lag_ms: f64,
+    pub corr: f64,
+    pub total: usize,
+    pub missing: Vec<[f64; 2]>,
+    pub bleed: f64,
+    pub level: f64,
+    pub interval: [f64; 2],
+    pub dynamics: Vec<Row>,
+    pub space: Vec<Row>,
+    pub delay: Delay,
+    pub house_n: Option<usize>,
+    pub sections: Vec<SectionRow>,
+    pub tone: Tone,
+    pub voice: Voice,
+    pub rides: Vec<Ride>,
+    pub phrases: Vec<Phrase>,
 }
 
 pub type House = [f64; SCALARS.len()];
@@ -415,18 +527,13 @@ fn swing(offs: &[f64]) -> f64 {
     percentile(offs, 90.0) - percentile(offs, 10.0)
 }
 
-struct Metric {
-    key: &'static str,
-    label: &'static str,
-    orig: f64,
-    yours: f64,
-    house: f64,
-    diff: Option<f64>,
-}
-
-pub fn report(name: &str, r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> (String, Timeline) {
+pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
-    let missing: Vec<[f64; 3]> = all.iter().filter(|(a, b)| a[2] - b[2] < -MISSING).map(|p| p.0).collect();
+    let missing = all
+        .iter()
+        .filter(|(a, b)| a[2] - b[2] < -MISSING)
+        .map(|p| [p.0[0], p.0[1]])
+        .collect();
     let pairs: Vec<Pair> = all.into_iter().filter(|(a, b)| a[2] - b[2] >= -MISSING).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
     let level_d = median(&diffs);
@@ -442,131 +549,200 @@ pub fn report(name: &str, r: &Profile, u: &Profile, house: Option<&House>, house
         .collect();
     let (bands, before, after) = fit_eq(&target, &mask, floor_hz);
     let level_after_eq = level_d + eq_level_change(&bands, &u.band_power);
+    let fit = mask.contains(&true).then(|| {
+        let kept: Vec<usize> = (0..NB).filter(|&b| mask[b]).collect();
+        let m = mean(&kept.iter().map(|&b| target[b]).collect::<Vec<_>>());
+        Fit {
+            top_hz: kept.iter().map(|&b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max),
+            before,
+            after,
+            bands,
+            by_band: kept.iter().map(|&b| [T.centers[b], -(target[b] - m)]).collect(),
+        }
+    });
 
+    let ratio = u.micro / pymax(r.micro, 0.1);
     let hv = |key: &str| house.map_or(f64::NAN, |h| SCALARS.iter().position(|k| *k == key).map_or(f64::NAN, |i| h[i]));
-    let row = |key: &'static str, label: &'static str, diff: Option<f64>| Metric {
-        key,
-        label,
-        orig: r.get(key),
-        yours: u.get(key),
-        house: hv(key),
-        diff,
+    let row = |key: &'static str, label: &'static str, orig: f64, yours: f64, diff: Option<f64>| {
+        let diff = diff.unwrap_or(yours - orig);
+        let (status, advice) = advise(key, diff, orig, ratio, state(key, r, u));
+        Row {
+            key,
+            label,
+            orig,
+            yours,
+            house: hv(key),
+            diff,
+            status,
+            advice,
+        }
     };
-    let dynamics = [
-        Metric {
-            key: "level",
-            label: "Level vs inst, after the EQ below",
-            orig: ref_level,
-            yours: ref_level + level_d,
-            house: hv("level"),
-            diff: Some(level_after_eq),
-        },
-        Metric {
-            key: "spread",
-            label: "Phrase-to-phrase swing (p90-p10)",
-            orig: ref_swing,
-            yours: swing(&pairs.iter().map(|p| p.0[2]).collect::<Vec<_>>()),
-            house: hv("spread"),
-            diff: None,
-        },
-        row("micro", "Syllable dynamics (p90-p10)", None),
+    let stored = |key: &'static str, label: &'static str, diff: Option<f64>| row(key, label, r.get(key), u.get(key), diff);
+    let dynamics = vec![
         row(
+            "level",
+            "Level vs inst, after the EQ below",
+            ref_level,
+            ref_level + level_d,
+            Some(level_after_eq),
+        ),
+        row(
+            "spread",
+            "Phrase-to-phrase swing (p90-p10)",
+            ref_swing,
+            swing(&pairs.iter().map(|p| p.0[2]).collect::<Vec<_>>()),
+            None,
+        ),
+        stored("micro", "Syllable dynamics (p90-p10)", None),
+        stored(
             "presence_p10",
             "Presence 1-5k, worst 10%, level-matched",
             Some(u.presence_p10 - r.presence_p10 - level_d),
         ),
-        row(
+        stored(
             "sib_peak",
             "Esses 5-10k vs inst p99, level-matched",
             Some(u.sib_peak - r.sib_peak - level_d),
         ),
     ];
-    let space = [
-        row("tail_early", "Reverb level 0.1-0.3 s after phrase (dB)", None),
-        row("tail_rt60", "Reverb decay, RT60 (s)", None),
-        row("tail_highs", "Reverb tone: highs vs mids (dB)", None),
-        row("tail_lows", "Reverb tone: lows vs mids (dB)", None),
-        row("tail_width", "Reverb tail width, side/mid (dB)", None),
-        row("width", "Vocal width while singing, side/mid (dB)", None),
+    let space = vec![
+        stored("tail_early", "Reverb level 0.1-0.3 s after phrase (dB)", None),
+        stored("tail_rt60", "Reverb decay, RT60 (s)", None),
+        stored("tail_highs", "Reverb tone: highs vs mids (dB)", None),
+        stored("tail_lows", "Reverb tone: lows vs mids (dB)", None),
+        stored("tail_width", "Reverb tail width, side/mid (dB)", None),
+        stored("width", "Vocal width while singing, side/mid (dB)", None),
     ];
-    let ratio = u.micro / pymax(r.micro, 0.1);
-    let table = |title: &str, metrics: &[Metric]| -> Vec<String> {
+    let (lo, hi) = median_interval(&diffs);
+    Report {
+        lag_ms,
+        corr,
+        total: r.phrases.len(),
+        missing,
+        bleed: r.bleed,
+        level: level_d,
+        interval: [lo, hi],
+        dynamics,
+        space,
+        delay: delay(r, u),
+        house_n: house.map(|_| house_n),
+        sections: section_rows(&r.sections, &pairs, level_d),
+        tone: Tone { pitched, floor_hz, fit },
+        voice: Voice {
+            orig: rf0,
+            yours: uf0,
+            semis: if pitched { 12.0 * (uf0[1] / rf0[1]).log2() } else { f64::NAN },
+            highpass: uf0[0].is_finite().then(|| 0.8 * uf0[0]),
+            sub_bass: u.sub_bass,
+        },
+        rides: pairs
+            .iter()
+            .zip(&diffs)
+            .filter(|(_, d)| (*d - level_d).abs() >= RIDE_MIN)
+            .map(|((u, _), d)| Ride {
+                start: u[0],
+                end: u[1],
+                db: -(d - level_d),
+            })
+            .collect(),
+        phrases: pairs
+            .iter()
+            .map(|(u, r)| Phrase {
+                start: u[0],
+                end: u[1],
+                orig: r[2],
+                yours: u[2] - level_d,
+            })
+            .collect(),
+    }
+}
+
+pub fn render(name: &str, rep: &Report) -> String {
+    let table = |title: &str, rows: &[Row]| -> Vec<String> {
         let mut out = vec![
             String::new(),
             format!("{title:44} {:>7} {:>7} {:>7} {:>6}  action", "orig", "yours", "house", "diff"),
         ];
-        for m in metrics {
-            let d = m.diff.unwrap_or(m.yours - m.orig);
-            let advice = advise(m.key, d, m.orig, ratio, state(m.key, r, u));
-            out.push(format!(
-                "{:44} {:>7} {:>7} {:>7} {:>6}  {advice}",
+        out.extend(rows.iter().map(|m| {
+            format!(
+                "{:44} {:>7} {:>7} {:>7} {:>6}  {}",
                 format!("  {}", m.label),
                 num(m.orig, 1),
                 num(m.yours, 1),
                 num(m.house, 1),
-                signed(d, 1)
-            ));
-        }
+                signed(m.diff, 1),
+                m.advice
+            )
+        }));
         out
     };
 
     let mut lines = vec![format!("meek: {name}: your vocal vs the original"), String::new()];
     lines.push(format!(
         "alignment: your vocal shifted {} ms (onset match {}); measured over {} of the original's {} phrases",
-        signed(lag_ms, 0),
-        num(corr, 2),
-        diffs.len(),
-        r.phrases.len()
+        signed(rep.lag_ms, 0),
+        num(rep.corr, 2),
+        rep.phrases.len(),
+        rep.total
     ));
-    if !missing.is_empty() {
-        let mut stamps = missing
+    if !rep.missing.is_empty() {
+        let mut stamps = rep
+            .missing
             .iter()
             .take(8)
             .map(|p| format!("{}-{}", stamp(p[0]), stamp(p[1])))
             .collect::<Vec<_>>()
             .join(", ");
-        if missing.len() > 8 {
+        if rep.missing.len() > 8 {
             stamps.push_str(" ...");
         }
         lines.push(format!(
             "skipped {} phrases where yours is >{MISSING:.0} dB quieter than the original (missing line, or bleed in the reference): {stamps}",
-            missing.len()
+            rep.missing.len()
         ));
     }
-    lines.push(format!("reference bleed: {} dB vs inst (lower is cleaner)", num(r.bleed, 0)));
-    let (lo, hi) = median_interval(&diffs);
+    lines.push(format!("reference bleed: {} dB vs inst (lower is cleaner)", num(rep.bleed, 0)));
     lines.push(format!(
         "level difference before EQ: {} dB (95% interval {} to {})",
-        signed(level_d, 1),
-        signed(lo, 1),
-        signed(hi, 1)
+        signed(rep.level, 1),
+        signed(rep.interval[0], 1),
+        signed(rep.interval[1], 1)
     ));
-    lines.extend(table("Level and dynamics", &dynamics));
-    lines.extend(table("Space", &space));
-    lines.extend([String::new(), delay_line(r, u)]);
-    if house.is_some() {
-        lines.push(format!("(house = median of your {house_n} reference songs)"));
+    lines.extend(table("Level and dynamics", &rep.dynamics));
+    lines.extend(table("Space", &rep.space));
+    let d = &rep.delay;
+    lines.push(String::new());
+    lines.push(match (&d.orig, &d.yours) {
+        (Some(o), Some(y)) => format!(
+            "Delay: original {}\n       yours    {}\n       {}",
+            o.describe(),
+            y.describe(),
+            d.advice
+        ),
+        _ => format!("Delay: {}", d.advice),
+    });
+    if let Some(n) = rep.house_n {
+        lines.push(format!("(house = median of your {n} reference songs)"));
     }
 
-    let sections = section_rows(&r.sections, &pairs, level_d);
     lines.extend([
         String::new(),
         format!(
             "Sections (same letter = similar instrumental; name them with `reference --sections`). Yours is after the {} dB level change:",
-            signed(-level_d, 1)
+            signed(-rep.level, 1)
         ),
     ]);
     lines.push(format!(
         "  {:14} {:13} {:>6} {:>6} {:>6} {:>6}  action",
         "section", "time", "inst", "orig", "yours", "diff"
     ));
-    for s in &sections {
+    for s in &rep.sections {
         lines.push(format!(
             "  {:14} {:>6}-{:6} {:>6} {:>6} {:>6} {:>6}  {}",
             s.name.chars().take(14).collect::<String>(),
             stamp(s.start),
             stamp(s.end),
-            signed(s.inst_db, 1),
+            signed(s.inst, 1),
             num(s.orig, 1),
             num(s.yours, 1),
             signed(s.diff, 1),
@@ -575,119 +751,94 @@ pub fn report(name: &str, r: &Profile, u: &Profile, house: Option<&House>, house
     }
     lines.push("  (inst = section loudness vs the song average; orig/yours = vocal vs inst, dB)".into());
 
-    if !pitched {
+    let tone = &rep.tone;
+    if !tone.pitched {
         lines.extend([
             String::new(),
             "No pitch found in one of the vocals, so the EQ fit starts at a fixed 500 Hz.".into(),
         ]);
     }
-    if !mask.contains(&true) {
-        lines.extend([
+    match &tone.fit {
+        None => lines.extend([
             String::new(),
             "Tone: no bands where the original vocal clears the reference bleed by 6 dB; can't fit an EQ".into(),
-        ]);
-    } else {
-        let top = (0..NB).filter(|&b| mask[b]).map(|b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max);
-        lines.extend([
-            String::new(),
-            format!(
-                "Tone: EQ to match the original's balance, fitted {} Hz-{} kHz",
-                num(floor_hz, 0),
-                num(top / 1000.0, 1)
-            ),
-        ]);
-        lines.push(format!(
-            "  shape mismatch {} dB rms -> {} dB rms with these bands (ReaEQ):",
-            num(before, 1),
-            num(after, 1)
-        ));
-        for b in &bands {
-            let width = if b.kind == Kind::Bell {
-                format!("  bandwidth {} oct", num(b.bw, 1))
-            } else {
-                String::new()
-            };
-            lines.push(format!(
-                "    {:10} {:>7} Hz  {:>5} dB{width}",
-                b.kind.name(),
-                num(b.freq, 0),
-                signed(b.gain, 1)
-            ));
+        ]),
+        Some(fit) => {
+            lines.extend([
+                String::new(),
+                format!(
+                    "Tone: EQ to match the original's balance, fitted {} Hz-{} kHz",
+                    num(tone.floor_hz, 0),
+                    num(fit.top_hz / 1000.0, 1)
+                ),
+                format!(
+                    "  shape mismatch {} dB rms -> {} dB rms with these bands (ReaEQ):",
+                    num(fit.before, 1),
+                    num(fit.after, 1)
+                ),
+            ]);
+            for b in &fit.bands {
+                let width = if b.kind == Kind::Bell {
+                    format!("  bandwidth {} oct", num(b.bw, 1))
+                } else {
+                    String::new()
+                };
+                lines.push(format!(
+                    "    {:10} {:>7} Hz  {:>5} dB{width}",
+                    b.kind.name(),
+                    num(b.freq, 0),
+                    signed(b.gain, 1)
+                ));
+            }
+            if fit.bands.is_empty() {
+                lines.push("    none needed".into());
+            }
+            let label = |f: f64| if f >= 1000.0 { format!("{}k", g3(f / 1000.0)) } else { num(f, 0) };
+            let by_band: Vec<String> = fit
+                .by_band
+                .iter()
+                .map(|[f, v]| format!("{}:{}", label(*f), signed(*v, 0)))
+                .collect();
+            lines.push(format!("  yours minus original by band (dB): {}", by_band.join(" ")));
         }
-        if bands.is_empty() {
-            lines.push("    none needed".into());
-        }
-        let m = mean(&(0..NB).filter(|&b| mask[b]).map(|b| target[b]).collect::<Vec<_>>());
-        let label = |f: f64| if f >= 1000.0 { format!("{}k", g3(f / 1000.0)) } else { num(f, 0) };
-        let by_band: Vec<String> = (0..NB)
-            .filter(|&b| mask[b])
-            .map(|b| format!("{}:{}", label(T.centers[b]), signed(-(target[b] - m), 0)))
-            .collect();
-        lines.push(format!("  yours minus original by band (dB): {}", by_band.join(" ")));
     }
 
-    let semis = if pitched { 12.0 * (uf0[1] / rf0[1]).log2() } else { f64::NAN };
+    let v = &rep.voice;
     lines.extend([
         String::new(),
         format!(
             "Voice: original {}-{} Hz, yours {}-{} Hz ({} semitones); below {} Hz tone depends on the voice, so it isn't matched",
-            num(rf0[0], 0),
-            num(rf0[2], 0),
-            num(uf0[0], 0),
-            num(uf0[2], 0),
-            signed(semis, 0),
-            num(floor_hz, 0)
+            num(v.orig[0], 0),
+            num(v.orig[2], 0),
+            num(v.yours[0], 0),
+            num(v.yours[2], 0),
+            signed(v.semis, 0),
+            num(tone.floor_hz, 0)
         ),
     ]);
-    if uf0[0].is_finite() {
+    if let Some(hp) = v.highpass {
         lines.push(format!(
             "  high-pass around {} Hz (your lowest note is {} Hz; energy below it is {} dB of the vocal)",
-            num(0.8 * uf0[0], 0),
-            num(uf0[0], 0),
-            num(u.sub_bass, 0)
+            num(hp, 0),
+            num(v.yours[0], 0),
+            num(v.sub_bass, 0)
         ));
     }
 
-    let rides: Vec<(f64, f64, f64)> = pairs
-        .iter()
-        .zip(&diffs)
-        .filter(|(_, d)| (*d - level_d).abs() >= RIDE_MIN)
-        .map(|((u, _), d)| (u[0], u[1], -(d - level_d)))
-        .collect();
     lines.extend([
         String::new(),
         format!(
             "Phrase rides to apply after the level change ({} off by >= {RIDE_MIN} dB):",
-            rides.len()
+            rep.rides.len()
         ),
     ]);
-    if rides.is_empty() {
+    if rep.rides.is_empty() {
         lines.push("  none".into());
     }
     lines.extend(
-        rides
+        rep.rides
             .iter()
-            .map(|(s, e, d)| format!("  {}-{}  {} dB", stamp(*s), stamp(*e), signed(*d, 1))),
+            .map(|r| format!("  {}-{}  {} dB", stamp(r.start), stamp(r.end), signed(r.db, 1))),
     );
-    let timeline = Timeline {
-        phrases: pairs
-            .iter()
-            .map(|(u, r)| TimelinePhrase {
-                start: u[0],
-                end: u[1],
-                orig: r[2],
-                yours: u[2] - level_d,
-            })
-            .collect(),
-        sections: sections
-            .iter()
-            .map(|s| TimelineSection {
-                start: s.start,
-                end: s.end,
-                name: s.name.clone(),
-            })
-            .collect(),
-        level_change: -level_d,
-    };
-    (lines.join("\n"), timeline)
+    lines.join("\n")
 }

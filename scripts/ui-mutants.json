@@ -1,0 +1,62 @@
+[
+  {
+    "name": "picking a song stops the old one",
+    "file": "ui/src/session.ts",
+    "old": "    player.load(null)\n    if (name === null) {",
+    "new": "    if (name === null) {"
+  },
+  {
+    "name": "a check only shows on its own song",
+    "file": "ui/src/session.ts",
+    "old": "    if (selected.value !== song.name) return\n    token += 1",
+    "new": "    token += 1"
+  },
+  {
+    "name": "a check result outranks older loads",
+    "file": "ui/src/session.ts",
+    "old": "    if (selected.value !== song.name) return\n    token += 1",
+    "new": "    if (selected.value !== song.name) return"
+  },
+  {
+    "name": "one check per song",
+    "file": "ui/src/session.ts",
+    "old": "    if (busy(checks.value[name])) return\n",
+    "new": ""
+  },
+  {
+    "name": "switching keeps a starting play",
+    "file": "ui/src/player.ts",
+    "old": "const was = state.value !== 'paused'",
+    "new": "const was = state.value === 'playing'"
+  },
+  {
+    "name": "source offset sign",
+    "file": "ui/src/player.ts",
+    "old": "a.currentTime = Math.max(0, time.value + offset(current.value))",
+    "new": "a.currentTime = Math.max(0, time.value - offset(current.value))"
+  },
+  {
+    "name": "a cancelled start is not an error",
+    "file": "ui/src/player.ts",
+    "old": "      if (mine !== attempt) return\n      error.value",
+    "new": "      error.value"
+  },
+  {
+    "name": "single-letter section names",
+    "file": "ui/src/recipe.ts",
+    "old": "x.name.length <= 2 ? `section ${x.name}` : x.name",
+    "new": "x.name"
+  },
+  {
+    "name": "stamps round",
+    "file": "ui/src/format.ts",
+    "old": "const tenths = Math.round(Math.max(0, t) * 10)",
+    "new": "const tenths = Math.floor(Math.max(0, t) * 10)"
+  },
+  {
+    "name": "recipe mixing order",
+    "file": "ui/src/recipe.ts",
+    "old": "  return [...r.dynamics, ...r.space]\n    .filter((x) => x.key !== 'level'",
+    "new": "  return [...r.space, ...r.dynamics]\n    .filter((x) => x.key !== 'level'"
+  }
+]

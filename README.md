@@ -2,15 +2,28 @@
 
 You can't read plugin settings out of a finished record: many EQ, compression and reverb settings produce the same sound. What you *can* measure is the relationship between the vocal and the instrumental: how loud, how steady, how bright, how wet and how wide the vocal sits against the inst. meek measures that relationship in the original release and in your mix, and tells you what to change. That gives every cover the same baseline: "sits on its inst the way the original did".
 
-It's written in Rust and needs ffmpeg on your `PATH` to read audio files. Nothing leaves your machine.
+It's written in Rust with a Vue page, and needs ffmpeg on your `PATH` to read audio files. Nothing leaves your machine.
 
 ```sh
-cargo install --path crates/cli    # installs the `meek` command
+pnpm -C ui install && pnpm -C ui build   # the page, built into the binary below
+cargo install --path crates/cli          # installs the `meek` command
+meek serve                               # then open http://127.0.0.1:7878
 ```
 
-The toolchain is pinned in `rust-toolchain.toml` (Rust 1.88); rustup picks it up automatically.
+The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `ui/package.json`.
 
-## Workflow
+## The page
+
+`meek serve` opens the same workflow in your browser, on 127.0.0.1 only:
+
+- **Add a song:** drop the original release and the off-vocal (and the vocal stem, if you have one). meek measures the original once.
+- **Check your mix:** drop a render of your vocal bus or your whole pre-master mix.
+- **Listen:** the phrase chart shows the original's vocal level against yours, phrase by phrase, with both vocals' envelopes and the sections. Click anywhere to listen from there. Switch between the original release, your mix and the off-vocal at the same moment of the song with the buttons or the keys 1, 2 and 3. Space plays and pauses. If you rendered only the vocal bus, "your mix" is your vocal laid on the off-vocal.
+- **What to change:** the report as a numbered list in mixing order: level, EQ bands for ReaEQ, compression, de-essing, reverb, delay, section levels, then phrase rides you can click to hear.
+
+Uploaded files are kept in the song's folder under `files/`. Songs measured from the command line show up too.
+
+## Workflow on the command line
 
 1. **Measure the original once per song.** Give it the full version and the off-vocal from the same release (the same off-vocal you mix on):
 
@@ -47,14 +60,15 @@ The toolchain is pinned in `rust-toolchain.toml` (Rust 1.88); rustup picks it up
 
    This prints every song's original and your latest check side by side, plus a "house" median of the originals. `check` also shows the house column, so you can see when a song's original is unusual for your catalogue.
 
-Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `checks.jsonl` (one line per check) and `timeline.html`.
+Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `check.json` (your latest check in full), `checks.jsonl` (one line per check) and `timeline.html`. Measuring the original again clears `check.json`, because its phrases may have moved.
 
 On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 
 ## Code layout
 
 - `crates/core` (`meek-core`): all the analysis, with no file or process I/O, so it can also be compiled for the browser later. `dsp` (spectra, subtraction, alignment), `features` (phrases, levels, tone, pitch), `space` (reverb and delay), `sections`, `compare` (the report and EQ fit), `plot` (the timeline page).
-- `crates/cli` (`meek`): the command line, ffmpeg decoding and the data directory.
+- `crates/cli` (`meek`): the command line, ffmpeg decoding, the data directory, and `serve` (a small local HTTP server: JSON API, audio with range requests, uploads, and the built page embedded at compile time).
+- `ui`: the page. Vue 3 + TypeScript + Vite, scoped CSS, no other runtime libraries (38 KB gzipped). `session.ts` and `player.ts` hold the page's state; `recipe.ts` turns a report into steps.
 
 ## What it measures
 
@@ -97,10 +111,18 @@ Use lossless rips when you can.
 
 ## Validation
 
-`./check.sh` runs everything that needs no audio files: `cargo fmt --check`, `cargo clippy -D warnings`, the tests, and the mutation run. CI runs the first three on every push.
+`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. CI runs all but the mutation runs on every push.
 
-- **Tests** (29, about 6 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
-- **Mutation run** (`scripts/mutants.sh`, about 25 min). It breaks the code 27 different ways (`scripts/mutants.tsv`), and every one must fail the tests: 27/27.
+- **Analysis tests** (29, about 6 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
+- **Server tests** (2, about 5 s). They start `meek serve` on the synthetic song and go through the page's calls: upload the original and the off-vocal, measure them with named sections, upload a vocal 3 dB too loud and check it ("lower the vocal 3.0 dB"), then the song list and a range request for the audio. They also confirm the server refuses other hosts, cross-site writes, path tricks in song names and file extensions, and unknown upload slots.
+- **Page tests** (17, under 1 s). Formatting, the recipe's order and wording, and the page's timing rules, each replayed with a fake API and fake audio:
+  - Picking another song stops the old one at once, before the new one loads.
+  - A check that finishes after you've moved to another song doesn't replace what you're looking at. Its result is there when you come back, even if an older load of that song lands later.
+  - One check runs per song at a time.
+  - Switching between original, your mix and the off-vocal keeps playing, even in the moment before the sound starts, and lands on the same point of the song.
+
+  These rules come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all six rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed: Space played the old song while the next one loaded; switching sources in the moment before the sound started stopped playback; and a check that finished after you'd moved to another song was dropped, so its song kept showing the previous result. The model had predicted that last one as "shows the wrong song"; the browser showed it was lost instead.
+- **Mutation runs.** `scripts/mutants.sh` (about 30 min) breaks the Rust code 32 ways (`scripts/mutants.tsv`), and `scripts/ui-mutants.mjs` breaks the page 10 ways (`scripts/ui-mutants.json`). Every one must fail the tests: 32/32 and 10/10.
 - **Real-audio oracle** (opt-in, needs your files):
 
   ```sh

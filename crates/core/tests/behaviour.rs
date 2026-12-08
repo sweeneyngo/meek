@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use meek_core::compare::{Kind, fit_eq, report};
+use meek_core::compare::{Kind, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
 use meek_core::plot::timeline;
@@ -292,7 +292,7 @@ fn section_ride() {
 fn timeline_has_a_marker_per_phrase_per_series() {
     let s = &*SONG;
     let prof = profile(&track(&s.vocal, true), &s.it, -120.0, None, Some(s.reference.spans.clone())).unwrap();
-    let page = timeline("test", &report("test", &s.reference, &prof, None, 0, 0.0, 1.0).1);
+    let page = timeline("test", &analyse(&s.reference, &prof, None, 0, 0.0, 1.0));
     assert_eq!(page.matches("<circle").count(), 2 * s.reference.phrases.len());
     assert_eq!(page.matches("data-tip=").count(), s.reference.phrases.len());
 }

@@ -3,3 +3,5 @@ target/
 *.mp3
 *.flac
 *.orig
+ui/node_modules/
+ui/dist/

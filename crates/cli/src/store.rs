@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use meek_core::compare::House;
-use meek_core::dsp::NB;
+use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
-use meek_core::stats::nanmedian;
+use meek_core::stats::{db, mean32, nanmedian};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -19,6 +19,24 @@ pub struct Meta {
     pub stem: Option<String>,
     pub lag_ms: f64,
     pub onset_corr: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Vocal,
+    Mix,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Check {
+    pub time: String,
+    pub input: String,
+    pub source: Source,
+    pub lag_ms: f64,
+    pub corr: f64,
+    pub envelope: Vec<f32>,
+    pub profile: Profile,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -38,6 +56,25 @@ pub fn song_dir(name: &str) -> PathBuf {
     home().join("songs").join(name)
 }
 
+pub const ENVELOPE_FPS: usize = 20;
+
+pub fn envelope(k: &[f32]) -> Vec<f32> {
+    let step = FPS as usize / ENVELOPE_FPS;
+    k.chunks(step).map(|c| (10.0 * db(mean32(c)) as f32).round() / 10.0).collect()
+}
+
+pub fn load_check(name: &str) -> Result<Option<Check>, String> {
+    match fs::read_to_string(song_dir(name).join("check.json")) {
+        Ok(text) => serde_json::from_str(&text).map(Some).map_err(io),
+        Err(_) => Ok(None),
+    }
+}
+
+pub fn history(name: &str) -> Result<Vec<Value>, String> {
+    let text = fs::read_to_string(song_dir(name).join("checks.jsonl")).unwrap_or_default();
+    text.lines().map(|l| serde_json::from_str(l).map_err(io)).collect()
+}
+
 fn io(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -45,6 +82,7 @@ fn io(e: impl std::fmt::Display) -> String {
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
     let dir = song_dir(name);
     fs::create_dir_all(&dir).map_err(io)?;
+    let _ = fs::remove_file(dir.join("check.json"));
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
     fs::write(dir.join("reference.json"), stored).map_err(io)?;
     let mut bytes = MAGIC.to_vec();
@@ -145,10 +183,21 @@ fn utc_now() -> String {
     )
 }
 
-pub fn append_check(name: &str, input: &str, prof: &Profile) -> Result<(), String> {
+pub fn save_check(name: &str, input: &str, source: Source, lag_ms: f64, corr: f64, vocal_k: &[f32], prof: Profile) -> Result<(), String> {
+    let check = Check {
+        time: utc_now(),
+        input: input.to_string(),
+        source,
+        lag_ms,
+        corr,
+        envelope: envelope(vocal_k),
+        profile: prof,
+    };
+    fs::write(song_dir(name).join("check.json"), serde_json::to_string(&check).map_err(io)?).map_err(io)?;
     let mut entry = Map::new();
-    entry.insert("time".into(), Value::from(utc_now()));
+    entry.insert("time".into(), Value::from(check.time.clone()));
     entry.insert("input".into(), Value::from(input));
+    let prof = &check.profile;
     for key in SCALARS {
         entry.insert(
             key.into(),

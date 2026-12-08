@@ -1,3 +1,4 @@
+mod serve;
 mod store;
 
 use std::io::Write;
@@ -5,7 +6,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, separate};
-use meek_core::compare::report;
+use meek_core::compare::{analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, coarse_lag, envelope, shift};
 use meek_core::features::{SCALARS, profile, track};
 use meek_core::fmt::{num, signed};
@@ -53,6 +54,11 @@ enum Cmd {
     },
     /// table of every song's original and your latest check
     Baseline,
+    /// open the meek page in your browser: songs, playback, recipe, and checks by drag and drop
+    Serve {
+        #[arg(long, default_value_t = 7878)]
+        port: u16,
+    },
 }
 
 #[derive(Args)]
@@ -66,7 +72,7 @@ struct Source {
     mix: Option<String>,
 }
 
-fn load(path: &str) -> Result<Audio, String> {
+pub(crate) fn load(path: &str) -> Result<Audio, String> {
     let out = Command::new("ffmpeg")
         .args(["-v", "error", "-i", path, "-ac", "2", "-ar", &SR.to_string(), "-f", "f32le", "-"])
         .output()
@@ -86,7 +92,7 @@ fn load(path: &str) -> Result<Audio, String> {
     Ok(Audio([channel(0), channel(1)]))
 }
 
-fn save(path: &str, x: &Audio) -> Result<(), String> {
+pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
     let mut child = Command::new("ffmpeg")
         .args([
             "-v",
@@ -131,7 +137,7 @@ fn absolute(path: &str) -> String {
     std::fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.display().to_string())
 }
 
-fn reference(
+pub(crate) fn reference(
     song: &str,
     full: &str,
     inst_path: &str,
@@ -176,7 +182,7 @@ fn reference(
     ))
 }
 
-fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_vocal: Option<&str>) -> Result<String, String> {
+pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_vocal: Option<&str>) -> Result<String, String> {
     let (stored, it, ref_k) = store::load_reference(song)?;
     let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(mix) = mix_path {
         let s = separate(&load(mix)?, &load(&stored.meta.inst)?, &it)?;
@@ -194,18 +200,18 @@ fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_voca
     }
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone()))?;
     let (house, n) = store::house()?;
-    let (text, data) = report(
-        song,
-        &stored.profile,
-        &prof,
-        house.as_ref(),
-        n,
-        1000.0 * lag as f64 / SR as f64,
-        corr,
-    );
+    let lag_ms = 1000.0 * lag as f64 / SR as f64;
+    let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    let text = render(song, &data);
     let plot = store::song_dir(song).join("timeline.html");
     std::fs::write(&plot, timeline(song, &data)).map_err(|e| e.to_string())?;
-    store::append_check(song, &absolute(mix_path.or(vocal_path).unwrap_or_default()), &prof)?;
+    let source = if mix_path.is_some() {
+        store::Source::Mix
+    } else {
+        store::Source::Vocal
+    };
+    let input = absolute(mix_path.or(vocal_path).unwrap_or_default());
+    store::save_check(song, &input, source, lag_ms, corr, &vt.k, prof)?;
     Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
 }
 
@@ -254,6 +260,7 @@ fn main() -> ExitCode {
         } => reference(&song, &full, &inst, stem.as_deref(), save_vocal.as_deref(), sections.as_deref()),
         Cmd::Check { song, source, save_vocal } => check(&song, source.vocal.as_deref(), source.mix.as_deref(), save_vocal.as_deref()),
         Cmd::Baseline => baseline(),
+        Cmd::Serve { port } => serve::run(port),
     };
     match result {
         Ok(text) => {

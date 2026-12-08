@@ -1,5 +1,5 @@
 crates/core/src/compare.rs	pairs.iter().map(|(a, b)| a[2] - b[2]).collect()	pairs.iter().map(|(a, b)| b[2] - a[2]).collect()	level sign
-crates/core/src/compare.rs	(u[0], u[1], -(d - level_d))	(u[0], u[1], d - level_d)	ride sign
+crates/core/src/compare.rs	db: -(d - level_d),	db: d - level_d,	ride sign
 crates/core/src/compare.rs	kept.iter().map(|v| v - m).collect()	kept.iter().map(|v| v + 0.0 * m).collect()	eq shape-only fit
 crates/core/src/compare.rs	"micro" => {	"micro" => { let up = !up;	compression advice
 crates/core/src/compare.rs	{ Why::BothDry } else { Why::Dry }	{ Why::BothDry } else { Why::Fine }	dry reverb advice
@@ -25,3 +25,8 @@ crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>()
 crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
 crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
+crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
+crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http://{l}")))	.is_none_or(|_| true)	refuse cross-site writes
+crates/cli/src/serve.rs	&& !s.starts_with('.')	&& !s.is_empty()	no dot-leading song names
+crates/cli/src/serve.rs	len: (end - start + 1) as usize,	len: (end - start) as usize,	range length
+crates/cli/src/serve.rs	.filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))	.filter(|e| !e.is_empty())	upload extension is checked

@@ -12,7 +12,11 @@ while IFS=$'\t' read -r file old new name; do
   cp "$file" "$file.orig"
   trap 'mv "$file.orig" "$file"' EXIT INT TERM
   OLD="$old" NEW="$new" perl -0pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$file"
-  if cargo test -q -p meek-core >/dev/null 2>&1; then
+  case "$file" in
+    crates/cli/*) tests=(-p meek --test serve) ;;
+    *) tests=(-p meek-core) ;;
+  esac
+  if cargo test -q "${tests[@]}" >/dev/null 2>&1; then
     echo "MISSED $name"; survivors+=("$name")
   else
     echo "caught $name"; caught=$((caught + 1))

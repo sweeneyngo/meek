@@ -1,0 +1,74 @@
+export type Num = number | null
+export type Status = 'ok' | 'fix' | 'unknown'
+
+export type Row = {
+  key: string
+  label: string
+  orig: Num
+  yours: Num
+  house: Num
+  diff: Num
+  status: Status
+  advice: string
+}
+
+export type Echo = { ms: number; note: string; level: Num; feedback: Num }
+export type Delay = { orig: Echo | null; yours: Echo | null; status: Status; advice: string }
+
+export type SectionRow = {
+  start: number
+  end: number
+  name: string
+  inst: Num
+  orig: Num
+  yours: Num
+  diff: Num
+  status: Status
+  advice: string
+}
+
+export type Band = { kind: 'bell' | 'low shelf' | 'high shelf'; freq: number; gain: number; bw: number }
+export type Fit = { top_hz: number; before: number; after: number; bands: Band[]; by_band: [number, number][] }
+export type Tone = { pitched: boolean; floor_hz: number; fit: Fit | null }
+export type Voice = { orig: [Num, Num, Num]; yours: [Num, Num, Num]; semis: Num; highpass: Num; sub_bass: Num }
+export type Ride = { start: number; end: number; db: number }
+export type Phrase = { start: number; end: number; orig: number; yours: number }
+
+export type Report = {
+  lag_ms: number
+  corr: Num
+  total: number
+  missing: [number, number][]
+  bleed: number
+  level: Num
+  interval: [Num, Num]
+  dynamics: Row[]
+  space: Row[]
+  delay: Delay
+  house_n: number | null
+  sections: SectionRow[]
+  tone: Tone
+  voice: Voice
+  rides: Ride[]
+  phrases: Phrase[]
+}
+
+export type Source = 'vocal' | 'mix'
+export type AudioName = 'original' | 'yours' | 'inst'
+export type AudioInfo = { available: boolean; offset: number }
+export type Section = [number, number, string, Num]
+export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num }
+
+export type Song = {
+  name: string
+  duration: number
+  tempo: Num
+  sections: Section[]
+  phrases: [number, number, number][]
+  envelope: { fps: number; orig: number[]; yours: number[] | null }
+  audio: Record<AudioName, AudioInfo>
+  check: CheckInfo | null
+  report: Report | null
+}
+
+export type SongSummary = { name: string; phrases: number; checked: string | null; level: Num; fixes: number | null }

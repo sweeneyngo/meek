@@ -1,4 +1,4 @@
-use crate::compare::{Timeline, TimelinePhrase};
+use crate::compare::{Phrase, Report};
 use crate::fmt::{signed, stamp};
 
 const W: f64 = 960.0;
@@ -44,7 +44,7 @@ pub fn escape(s: &str) -> String {
         .replace('\'', "&#x27;")
 }
 
-pub fn timeline(name: &str, data: &Timeline) -> String {
+pub fn timeline(name: &str, data: &Report) -> String {
     let (ph, secs) = (&data.phrases, &data.sections);
     let t_end = secs.iter().map(|s| s.end).chain(ph.iter().map(|p| p.end)).fold(1.0, f64::max);
     let mut values: Vec<f64> = ph.iter().flat_map(|p| [p.orig, p.yours]).collect();
@@ -106,7 +106,7 @@ pub fn timeline(name: &str, data: &Timeline) -> String {
             ends = Some((mid + 7.0 * up, mid - 7.0 * up));
         }
     }
-    type Value = fn(&TimelinePhrase) -> f64;
+    type Value = fn(&Phrase) -> f64;
     let series: [(Value, &str, &str); 2] = [
         (|p| p.orig, "var(--series-1)", "original"),
         (|p| p.yours, "var(--series-2)", "yours"),
@@ -162,9 +162,14 @@ pub fn timeline(name: &str, data: &Timeline) -> String {
             )
         })
         .collect();
-    let json = escape(&serde_json::to_string(data).unwrap_or_default());
+    let sections: Vec<serde_json::Value> = secs
+        .iter()
+        .map(|s| serde_json::json!({ "start": s.start, "end": s.end, "name": s.name }))
+        .collect();
+    let blob = serde_json::json!({ "phrases": ph, "sections": sections, "level_change": -data.level });
+    let json = escape(&blob.to_string());
     let name = escape(name);
-    let change = signed(data.level_change, 1);
+    let change = signed(-data.level, 1);
     let svg = svg.concat();
     format!(
         r#"<!doctype html><html><head><meta charset="utf-8"><title>meek: {name}</title><style>{STYLE}</style></head>

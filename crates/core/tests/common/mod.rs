@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 use std::sync::LazyLock;
 
-use meek_core::compare::{Band, Kind, report, response};
+use meek_core::compare::{Band, Kind, analyse, render, response};
 use meek_core::dsp::{Audio, SR, biquad_power};
 use meek_core::features::{Profile, Track, profile, track};
 use meek_core::stats::db;
@@ -248,7 +248,7 @@ pub fn measure(vocal: &Audio, it: &Track) -> Profile {
 
 pub fn check_against(user: &Audio, reference: &Profile) -> (Profile, String) {
     let prof = profile(&track(user, true), &SONG.it, -120.0, None, Some(reference.spans.clone())).expect("profile");
-    let text = report("test", reference, &prof, None, 0, 0.0, 1.0).0;
+    let text = render("test", &analyse(reference, &prof, None, 0, 0.0, 1.0));
     (prof, text)
 }
 

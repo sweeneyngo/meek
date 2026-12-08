@@ -1,0 +1,283 @@
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::dsp::{FPS, NB, T};
+use crate::features::Track;
+use crate::stats::{argmax, clip, db, mean, mean32, median, nanmean, pymax, smooth};
+
+pub const FLOOR: f64 = -60.0;
+const GAP: f64 = 0.8;
+const ECHO_CORR: f64 = 0.35;
+const NOTES: [(f64, &str); 9] = [
+    (0.25, "1/16"),
+    (1.0 / 3.0, "1/8 triplet"),
+    (0.375, "dotted 1/16"),
+    (0.5, "1/8"),
+    (2.0 / 3.0, "1/4 triplet"),
+    (0.75, "dotted 1/8"),
+    (1.0, "1/4"),
+    (1.5, "dotted 1/4"),
+    (2.0, "1/2"),
+];
+
+fn nan_f64<'d, D: Deserializer<'d>>(d: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.unwrap_or(f64::NAN))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Space {
+    #[serde(deserialize_with = "nan_f64")]
+    pub tail_early: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub tail_floor: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub tail_rt60: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub tail_highs: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub tail_lows: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub tail_width: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub delay: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub delay_level: f64,
+    #[serde(deserialize_with = "nan_f64")]
+    pub delay_feedback: f64,
+}
+
+impl Space {
+    pub fn measure(r: [f64; 6], e: [f64; 3]) -> Self {
+        let [tail_early, tail_floor, tail_rt60, tail_highs, tail_lows, tail_width] = r;
+        let [delay, delay_level, delay_feedback] = e;
+        Space {
+            tail_early,
+            tail_floor,
+            tail_rt60,
+            tail_highs,
+            tail_lows,
+            tail_width,
+            delay,
+            delay_level,
+            delay_feedback,
+        }
+    }
+}
+
+fn frames(seconds: f64) -> usize {
+    (seconds * FPS) as usize
+}
+
+pub fn gaps(spans: &[[usize; 3]], length: usize) -> Vec<(usize, usize, usize)> {
+    let nexts = spans.iter().skip(1).map(|s| s[0]).chain(std::iter::once(length));
+    spans
+        .iter()
+        .zip(nexts)
+        .filter(|(s, nxt)| (*nxt as f64 - s[2] as f64) >= GAP * FPS)
+        .map(|(s, nxt)| (s[0], s[2], nxt))
+        .collect()
+}
+
+pub fn rt60(env_db: &[f64], stop_db: f64) -> f64 {
+    let n = env_db.iter().position(|&x| x < stop_db).unwrap_or(env_db.len());
+    if (n as f64) < 0.2 * FPS || env_db[0] - env_db[n - 1] < 10.0 {
+        return f64::NAN;
+    }
+    let t: Vec<f64> = (0..n).map(|j| j as f64 / FPS).collect();
+    let slope = crate::stats::polyfit_slope(&t, &env_db[..n]);
+    if slope < 0.0 { -60.0 / slope } else { f64::NAN }
+}
+
+fn band_sum(v: &[[f32; NB]], a: usize, b: usize) -> [f64; NB] {
+    let mut out = [0.0; NB];
+    for row in clip(v, a as isize, b as isize) {
+        for (o, &x) in out.iter_mut().zip(row) {
+            *o += f64::from(x);
+        }
+    }
+    out
+}
+
+fn sum32(v: &[f32], a: usize, b: usize) -> f64 {
+    clip(v, a as isize, b as isize).iter().map(|&x| f64::from(x)).sum()
+}
+
+fn mean_at(v: &[f32], a: isize, b: isize) -> f64 {
+    mean32(clip(v, a, b))
+}
+
+pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
+    let lv: Vec<f64> = smooth(&v.k, 5).into_iter().map(db).collect();
+    let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut tail_b, mut body_b, mut noise_b) = ([0.0; NB], [0.0; NB], [0.0; NB]);
+    let (mut mid, mut side) = (0.0, 0.0);
+    for (a, end, nxt) in gaps(spans, v.k.len()) {
+        let level = db(mean_at(&v.k, a as isize, end as isize));
+        let (w0, w1) = (end + frames(0.1), end + frames(0.7));
+        early.push(db(mean_at(&v.k, (end + frames(0.1)) as isize, (end + frames(0.3)) as isize)) - level);
+        floor.push(db(mean_at(&i.k, w0 as isize, w1 as isize)) + bleed_db - level);
+        let stop = nxt.min(end + frames(2.5));
+        let stop_db = pymax(db(mean_at(&i.k, end as isize, stop as isize)) + bleed_db + 6.0, level - 50.0);
+        decays.push(rt60(clip(&lv, w0 as isize, stop as isize), stop_db));
+        let (tail, body, noise) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end), band_sum(&i.bands, w0, w1));
+        for b in 0..NB {
+            tail_b[b] += tail[b];
+            body_b[b] += body[b];
+            noise_b[b] += noise[b] * 10f64.powf(bleed_bands[b] / 10.0);
+        }
+        mid += sum32(&v.mid, w0, w1);
+        side += sum32(&v.side, w0, w1);
+    }
+    if early.is_empty() {
+        return [f64::NAN; 6];
+    }
+    let shape: Vec<f64> = (0..NB)
+        .map(|b| {
+            if tail_b[b] > 4.0 * noise_b[b] {
+                db(tail_b[b]) - db(body_b[b])
+            } else {
+                f64::NAN
+            }
+        })
+        .collect();
+    let in_band = |lo: f64, hi: f64| -> Vec<f64> {
+        (0..NB)
+            .filter(|&b| T.centers[b] >= lo && T.centers[b] <= hi)
+            .map(|b| shape[b])
+            .collect()
+    };
+    let mids = in_band(800.0, 2600.0);
+    let rel = |band: Vec<f64>| {
+        if band.iter().any(|x| x.is_finite()) && mids.iter().any(|x| x.is_finite()) {
+            nanmean(&band) - nanmean(&mids)
+        } else {
+            f64::NAN
+        }
+    };
+    let finite: Vec<f64> = decays.into_iter().filter(|d| d.is_finite()).collect();
+    let typical_early = median(&early);
+    [
+        pymax(typical_early, FLOOR),
+        median(&floor),
+        if finite.is_empty() { f64::NAN } else { median(&finite) },
+        rel(in_band(4000.0, 13000.0)),
+        rel(in_band(100.0, 400.0)),
+        if typical_early > FLOOR {
+            pymax(db(side) - db(mid), FLOOR)
+        } else {
+            FLOOR
+        },
+    ]
+}
+
+pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
+    let start = src.len().saturating_sub(lag);
+    let from = start + lag - src.len();
+    let h = &hit[from.min(hit.len())..(from + src.len() - start).min(hit.len())];
+    let s = &src[start..start + h.len()];
+    let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
+    let norm = (dot(s, s) * dot(h, h)).sqrt();
+    if norm > 0.0 { dot(s, h) / norm } else { 0.0 }
+}
+
+pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
+    let smoothed = smooth(&v.k, 3);
+    let flux: Vec<f64> = (0..smoothed.len())
+        .map(|j| (smoothed[j] - if j > 0 { smoothed[j - 1] } else { 0.0 }).max(0.0))
+        .collect();
+    let lags: Vec<usize> = (frames(0.06)..frames(1.0)).collect();
+    let (mut usable, mut scores) = (Vec::new(), Vec::new());
+    for (a, end, nxt) in gaps(spans, v.k.len()) {
+        let src = clip(&flux, a.max(end.saturating_sub(frames(1.0))) as isize, end as isize);
+        let hit = clip(&flux, end as isize, nxt as isize);
+        let tail = mean_at(&v.k, (end + frames(0.1)) as isize, nxt as isize - 5);
+        if src.iter().sum::<f64>() > 0.0 && tail > 1e-5 * mean_at(&v.k, a as isize, end as isize) {
+            usable.push((a, end, nxt));
+            scores.push(lags.iter().map(|&lag| onset_match(src, hit, lag)).collect::<Vec<_>>());
+        }
+    }
+    let none = [f64::NAN; 3];
+    if usable.len() < 3 {
+        return none;
+    }
+    let total: Vec<f64> = (0..lags.len()).map(|j| scores.iter().map(|s| s[j]).sum()).collect();
+    let best = argmax(&total);
+    if total[best] < 2.0 * median(&total) || total[best] / (scores.len() as f64) < ECHO_CORR {
+        return none;
+    }
+    let lag = lags[best];
+    let (mut level, mut feedback) = (Vec::new(), Vec::new());
+    for (a, end, nxt) in usable {
+        if nxt - end < 2 * lag + 3 || end - a < lag {
+            continue;
+        }
+        let src = mean_at(&v.k, (end - lag) as isize, end as isize);
+        let w1 = mean_at(&v.k, (end + 3) as isize, (end + lag) as isize);
+        let w2 = mean_at(&v.k, (end + lag + 3) as isize, (end + 2 * lag) as isize);
+        let ratio = (w2 / w1.max(1e-12)).min(0.9);
+        level.push(db(w1 * (1.0 - ratio)) - db(src));
+        feedback.push(db(ratio));
+    }
+    let delay = lag as f64 / FPS;
+    if level.is_empty() {
+        return [delay, f64::NAN, f64::NAN];
+    }
+    [delay, median(&level), median(&feedback)]
+}
+
+pub fn tempo(inst_k: &[f32]) -> f64 {
+    let level: Vec<f64> = inst_k.iter().map(|&x| db(f64::from(x))).collect();
+    let mut flux: Vec<f64> = (0..level.len())
+        .map(|j| (level[j] - if j > 0 { level[j - 1] } else { 0.0 }).max(0.0))
+        .collect();
+    let m = mean(&flux);
+    flux.iter_mut().for_each(|x| *x -= m);
+    let lags: Vec<usize> = ((FPS * 60.0 / 200.0) as usize..(FPS * 60.0 / 70.0) as usize).collect();
+    let ac: Vec<f64> = lags
+        .iter()
+        .map(|&lag| flux[..flux.len() - lag].iter().zip(&flux[lag..]).map(|(a, b)| a * b).sum())
+        .collect();
+    60.0 * FPS / lags[argmax(&ac)] as f64
+}
+
+pub fn note_name(seconds: f64, bpm: f64) -> String {
+    let beats = seconds * bpm / 60.0;
+    let (value, name) = NOTES.iter().fold(NOTES[0], |best, &n| {
+        if (beats / n.0).ln().abs() < (beats / best.0).ln().abs() {
+            n
+        } else {
+            best
+        }
+    });
+    if (beats / value - 1.0).abs() < 0.05 {
+        format!("{name} at {bpm:.0} BPM")
+    } else {
+        format!("free time ({beats:.2} beats at {bpm:.0} BPM)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reverb_level_is_the_mean_from_a_tenth_to_three_tenths_of_a_second_after_the_phrase() {
+        let mut k = vec![0f32; 1000];
+        for (a, end) in [(100, 200), (400, 500)] {
+            k[a..end].fill(1.0);
+            k[end + 10..end + 20].fill(0.1);
+        }
+        let v = Track {
+            k,
+            bands: vec![[0.0; NB]; 1000],
+            mid: vec![0.0; 1000],
+            side: vec![0.0; 1000],
+            f0: vec![f32::NAN; 1000],
+        };
+        let i = Track {
+            k: vec![1.0; 1000],
+            ..v.clone()
+        };
+        let [early, ..] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], -120.0, &[-120.0; NB]);
+        assert!((early - db(0.05)).abs() < 1e-5, "{early}");
+    }
+}

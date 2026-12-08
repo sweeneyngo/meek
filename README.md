@@ -2,14 +2,20 @@
 
 You can't read plugin settings out of a finished record: many EQ, compression and reverb settings produce the same sound. What you *can* measure is the relationship between the vocal and the instrumental: how loud, how steady, how bright, how wet and how wide the vocal sits against the inst. meek measures that relationship in the original release and in your mix, and tells you what to change. That gives every cover the same baseline: "sits on its inst the way the original did".
 
-It needs Python 3.11+, numpy and ffmpeg. Nothing leaves your machine.
+It's written in Rust and needs ffmpeg on your `PATH` to read audio files. Nothing leaves your machine.
+
+```sh
+cargo install --path crates/cli    # installs the `meek` command
+```
+
+The toolchain is pinned in `rust-toolchain.toml` (Rust 1.88); rustup picks it up automatically.
 
 ## Workflow
 
 1. **Measure the original once per song.** Give it the full version and the off-vocal from the same release (the same off-vocal you mix on):
 
    ```sh
-   python3 -m meek reference snow-halation --full "Snow halation.flac" --inst "Snow halation (Off Vocal).wav" --save-vocal orig-vocal.wav
+   meek reference snow-halation --full "Snow halation.flac" --inst "Snow halation (Off Vocal).wav" --save-vocal orig-vocal.wav
    ```
 
    This subtracts the off-vocal from the full version to recover the original vocal, including its reverb. Listen to `orig-vocal.wav`: if it's clean, the numbers are good. If you have the official vocal stem, pass `--stem` and the subtraction is skipped.
@@ -19,7 +25,7 @@ It needs Python 3.11+, numpy and ffmpeg. Nothing leaves your machine.
 3. **Render your vocal bus with its FX returns** (solo the vocal and its reverb/delay returns, bypass master FX, render from project start), then check it:
 
    ```sh
-   python3 -m meek check snow-halation --vocal my-vocal-bus.wav
+   meek check snow-halation --vocal my-vocal-bus.wav
    ```
 
    Or render the whole pre-master mix and pass `--mix my-mix.wav`; the off-vocal is subtracted for you.
@@ -36,12 +42,19 @@ It needs Python 3.11+, numpy and ffmpeg. Nothing leaves your machine.
 5. **See your baseline across songs:**
 
    ```sh
-   python3 -m meek baseline
+   meek baseline
    ```
 
    This prints every song's original and your latest check side by side, plus a "house" median of the originals. `check` also shows the house column, so you can see when a song's original is unusual for your catalogue.
 
-Data lives in `~/.local/share/meek` (override with `MEEK_HOME`).
+Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `checks.jsonl` (one line per check) and `timeline.html`.
+
+On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
+
+## Code layout
+
+- `crates/core` (`meek-core`): all the analysis, with no file or process I/O, so it can also be compiled for the browser later. `dsp` (spectra, subtraction, alignment), `features` (phrases, levels, tone, pitch), `space` (reverb and delay), `sections`, `compare` (the report and EQ fit), `plot` (the timeline page).
+- `crates/cli` (`meek`): the command line, ffmpeg decoding and the data directory.
 
 ## What it measures
 
@@ -84,28 +97,33 @@ Use lossless rips when you can.
 
 ## Validation
 
-`./check.sh` runs both layers that need no audio files:
+`./check.sh` runs everything that needs no audio files: `cargo fmt --check`, `cargo clippy -D warnings`, the tests, and the mutation run. CI runs the first three on every push.
 
-- **Unit and mutant tests** on a synthetic song. Known changes are applied to a vocal (gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed), and each must produce exactly the matching advice, while the unchanged vocal must come back all `ok`.
-- **Mutation run** (`python3 -m tests.mutants`). It breaks the code 27 different ways, and every one must fail the tests (27/27 currently).
+- **Tests** (29, about 6 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
+- **Mutation run** (`scripts/mutants.sh`, about 25 min). It breaks the code 27 different ways (`scripts/mutants.tsv`), and every one must fail the tests: 27/27.
+- **Real-audio oracle** (opt-in, needs your files):
 
-`python3 -m tests.oracle_real OFFVOCAL VOCAL WORKDIR` is the oracle on real audio. It builds a fake "original" from a real off-vocal plus your vocal through a known chain (EQ, 4:1 compression, a 1.6 s reverb with highs cut 4 dB, and a 400 ms delay at −16 dB with −6 dB feedback), optionally mastered through a limiter and encoded to mp3. It then checks that meek recovers the chain. Results on Snow Halation (off-vocal + UTAU stem):
+  ```sh
+  MEEK_OFFVOCAL=off-vocal.wav MEEK_VOCAL=utau-stem.wav cargo test --release -p meek --test oracle -- --ignored --nocapture
+  ```
+
+  It builds a fake "original" from a real off-vocal plus your vocal, through a known chain: EQ, 4:1 compression, a 1.6 s reverb with highs cut 4 dB, and a 400 ms delay at −16 dB with −6 dB feedback. That "original" is optionally mastered through a limiter and encoded to mp3. The oracle then checks that meek recovers the chain. Results on Snow Halation (off-vocal + UTAU stem), errors measured on the same phrases:
 
 | "Original" given to `reference` | Bleed | Level error | Syllable-dynamics error | Reverb-level error | Width error | Tone error (rms, ≥ 300 Hz) |
 |---|---|---|---|---|---|---|
-| Lossless, no limiter | −41 dB | −0.02 dB | +0.01 dB | +0.3 dB | +0.1 dB | 0.2 dB |
-| Lossless, limited master | −39 dB | −0.7 dB | +0.5 dB | +0.8 dB | +0.8 dB | 0.4 dB |
-| 320k mp3, limited master | −31 dB | −0.6 dB | +0.9 dB | +4.5 dB (flagged as too bleedy) | +1.2 dB | 2.1 dB |
+| Lossless, no limiter | −40 dB | −0.02 dB | −0.02 dB | +0.05 dB | +0.05 dB | 0.21 dB |
+| Lossless, limited master | −39 dB | −0.68 dB | −0.12 dB | +0.7 dB | +0.3 dB | 0.43 dB |
+| 320k mp3, limited master | −31 dB | −0.64 dB | +1.3 dB | +2.7 dB | +0.7 dB | 2.2 dB |
 
-Space, on the lossless reference without a limiter (truth from the wet vocal alone):
+Space, on the lossless reference without a limiter (truth measured on the wet vocal alone):
 
 | Reading | meek | Truth |
 |---|---|---|
-| Reverb decay, RT60 | 4.1 s | 3.9 s (the delay's feedback lengthens the 1.6 s reverb's tail) |
-| Reverb highs vs mids | −6.1 dB | −6.2 dB |
-| Delay time | 390 ms | 390 ms (400 ms in the chain; the onset flux resolves 10 ms) |
-| Delay first echo | −15 dB | −14.8 dB |
-| Delay feedback | −6 dB | −6.5 dB |
+| Reverb decay, RT60 | +0.13 s off | 3.9 s (the delay's feedback lengthens the 1.6 s reverb's tail) |
+| Reverb highs vs mids | +0.36 dB off | −7.5 dB |
+| Delay time | 390 ms | 390 ms (400 ms in the chain; the analysis resolves 10 ms) |
+| Delay first echo | −14.6 dB | −14.7 dB |
+| Delay feedback | −6.5 dB | −6.7 dB |
 
 On the 320k mp3 reference the tail sits only 7 dB above the bleed, so decay, tone and delay are withheld rather than guessed.
 
@@ -116,7 +134,18 @@ On the lossless reference, three checks behave as intended:
 - The vocal +3 dB comes back as "lower the vocal 3.0 dB".
 - A +4 dB push on a single phrase comes back as a −4.0 dB ride on exactly that phrase.
 
-The dry UTAU stem gets the full recipe: add reverb to −21 dB, add stereo returns, compress harder, and the EQ fit takes the shape mismatch from 2.8 to 0.7 dB rms.
+The dry UTAU stem gets the full recipe: add reverb to −15 dB, add stereo returns, and the EQ fit takes the shape mismatch from 2.7 to 0.7 dB rms.
+
+### The port from Python
+
+meek was first prototyped in Python/numpy, then ported to Rust. The port was checked against the prototype on 17 reports, covering synthetic and real audio, with and without a stem, `--mix`, user section markers and an mp3 reference. 548 of 550 report lines were byte-identical, and the other 2 differ by one in the last printed digit. Phrase spans and sections were identical, except two phrase ends 10–20 ms apart on the bleedy mp3 reference. The remaining gaps come from single-precision rounding, and the largest are in bands about 120 dB below the loudest band.
+
+| 4-minute song | Python | Rust |
+|---|---|---|
+| `reference` | 20.2 s, 1.09 GB peak | 2.8 s, 0.73 GB peak |
+| `check` | 7.5 s, 0.51 GB peak | 1.1 s, 0.30 GB peak |
+
+The speed comes from running the spectrum analysis on all cores; the arithmetic is the same. The report's "95% interval" for the level difference became an exact order-statistic interval of the median (deterministic) instead of a random bootstrap, so both versions could be compared line for line.
 
 ## Negative results
 
@@ -124,6 +153,7 @@ The dry UTAU stem gets the full recipe: add reverb to −21 dB, add stereo retur
 - **Delay level** reads about 3 dB hot on synthetic delays at every delay time (cause not pinned down); advice only fires on a ≥ 4 dB difference.
 - **Delays of 0.75 s or longer** go undetected when the phrase gaps are shorter than two repeats.
 - **Section labels** (SAME = 0.3 RMS between z-scored section means) were tuned on one real off-vocal plus synthetic songs; expect to name sections yourself with `--sections` on some songs.
+- **Very wet vocals still merge phrases about 1 s apart.** With a 3 s reverb at −2 dB plus a delay, a 1.0 s gap never drops 12 dB below the phrase for 0.4 s, so those two phrases read as one; gaps of 1.2 s and longer split. Both the Python and Rust versions behave identically on this audio. The test pins the boundary rather than hiding it.
 - **Wet references merged phrases**: a long reverb or delay filled the gaps, so a 20-phrase song read as 14 and decay/delay were unmeasurable. Phrases now split where the level stays ≥ 12 dB under the phrase median for ≥ 0.4 s.
 
 - **Refitting the subtraction gain every 2 s** fits the vocal itself and cancels it: the recovered level came out at −26.7 dB instead of about −8.5 dB. Removed.

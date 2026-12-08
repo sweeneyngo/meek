@@ -1,4 +1,5 @@
-__pycache__/
+target/
 *.wav
 *.mp3
 *.flac
+*.orig

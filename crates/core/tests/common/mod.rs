@@ -1,0 +1,281 @@
+#![allow(dead_code)]
+
+use std::f64::consts::PI;
+use std::sync::LazyLock;
+
+use meek_core::compare::{Band, Kind, report, response};
+use meek_core::dsp::{Audio, SR, biquad_power};
+use meek_core::features::{Profile, Track, profile, track};
+use meek_core::stats::db;
+use realfft::RealFftPlanner;
+use realfft::num_complex::Complex;
+
+pub struct Rng(u64);
+
+impl Rng {
+    pub fn new(seed: u64) -> Self {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03)
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    pub fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 / (1u64 << 53) as f64)
+    }
+
+    pub fn normal(&mut self) -> f64 {
+        let (u, v) = (self.uniform(f64::EPSILON, 1.0), self.uniform(0.0, 1.0));
+        (-2.0 * u.ln()).sqrt() * (2.0 * PI * v).cos()
+    }
+}
+
+pub fn filter(x: &[f64], gain_at: impl Fn(f64) -> f64) -> Vec<f64> {
+    let n = x.len();
+    let mut planner = RealFftPlanner::<f64>::new();
+    let (fwd, inv) = (planner.plan_fft_forward(n), planner.plan_fft_inverse(n));
+    let mut buf = x.to_vec();
+    let mut spec = fwd.make_output_vec();
+    fwd.process(&mut buf, &mut spec).expect("fft");
+    for (k, s) in spec.iter_mut().enumerate() {
+        *s *= gain_at(k as f64 * SR as f64 / n as f64);
+    }
+    spec[0].im = 0.0;
+    if n % 2 == 0 {
+        spec[n / 2].im = 0.0;
+    }
+    let mut out = vec![0.0; n];
+    inv.process(&mut spec, &mut out).expect("ifft");
+    out.iter().map(|v| v / n as f64).collect()
+}
+
+fn per_channel(x: &Audio, f: impl Fn(&[f64]) -> Vec<f64>) -> Audio {
+    Audio(std::array::from_fn(|c| {
+        f(&x.0[c].iter().map(|&v| f64::from(v)).collect::<Vec<_>>())
+            .iter()
+            .map(|&v| v as f32)
+            .collect()
+    }))
+}
+
+pub fn eq(x: &Audio, bands: &[Band]) -> Audio {
+    per_channel(x, |ch| {
+        filter(ch, |f| {
+            bands
+                .iter()
+                .map(|b| {
+                    let (num, den) = meek_core::compare::biquad(b);
+                    biquad_power(&num, &den, f).sqrt()
+                })
+                .product()
+        })
+    })
+}
+
+pub fn scale(x: &Audio, gain_db: f64) -> Audio {
+    let g = 10f64.powf(gain_db / 20.0) as f32;
+    Audio(x.0.clone().map(|ch| ch.iter().map(|v| v * g).collect()))
+}
+
+pub fn mix(a: &Audio, b: &Audio) -> Audio {
+    Audio(std::array::from_fn(|c| a.0[c].iter().zip(&b.0[c]).map(|(x, y)| x + y).collect()))
+}
+
+pub fn compress(x: &Audio, threshold_db: f64, ratio: f64) -> Audio {
+    let (attack, release) = (0.005f64, 0.08f64);
+    let blk = SR / 1000;
+    let n = x.len() / blk;
+    let (ka, kr) = ((-1.0 / (attack * 1000.0)).exp(), (-1.0 / (release * 1000.0)).exp());
+    let mut g = 0.0;
+    let mut gains = Vec::with_capacity(n);
+    for j in 0..n {
+        let power: f64 = (0..2)
+            .flat_map(|c| x.0[c][j * blk..(j + 1) * blk].iter())
+            .map(|&v| f64::from(v) * f64::from(v))
+            .sum::<f64>()
+            / (2 * blk) as f64;
+        let target = ((threshold_db - db(power)) * (1.0 - 1.0 / ratio)).min(0.0);
+        let k = if target < g { ka } else { kr };
+        g = k * g + (1.0 - k) * target;
+        gains.push(10f64.powf(g / 20.0));
+    }
+    let last = gains.last().copied().unwrap_or(1.0);
+    Audio(x.0.clone().map(|ch| {
+        ch.iter()
+            .enumerate()
+            .map(|(s, v)| v * gains.get(s / blk).copied().unwrap_or(last) as f32)
+            .collect()
+    }))
+}
+
+pub fn reverb(x: &Audio, rt60: f64, wet_db: f64, seed: u64, highs_db: f64) -> Audio {
+    let mut rng = Rng::new(seed);
+    let len = (SR as f64 * (3.0 * rt60).min(4.0)) as usize;
+    let mono: Vec<f64> = (0..x.len()).map(|s| (f64::from(x.0[0][s]) + f64::from(x.0[1][s])) / 2.0).collect();
+    let size = (mono.len() + len).next_power_of_two();
+    let mut planner = RealFftPlanner::<f64>::new();
+    let (fwd, inv) = (planner.plan_fft_forward(size), planner.plan_fft_inverse(size));
+    let spectrum = |v: &[f64]| {
+        let mut buf = vec![0.0; size];
+        buf[..v.len()].copy_from_slice(v);
+        let mut out = fwd.make_output_vec();
+        fwd.process(&mut buf, &mut out).expect("fft");
+        out
+    };
+    let dry = spectrum(&mono);
+    let wet: [Vec<f64>; 2] = std::array::from_fn(|_| {
+        let mut ir: Vec<f64> = (0..len)
+            .map(|i| rng.normal() * (-6.91 * i as f64 / SR as f64 / rt60).exp())
+            .collect();
+        ir[..(0.02 * SR as f64) as usize].fill(0.0);
+        let norm = ir.iter().map(|v| v * v).sum::<f64>().sqrt();
+        ir.iter_mut().for_each(|v| *v /= norm);
+        let mut prod: Vec<Complex<f64>> = dry.iter().zip(spectrum(&ir)).map(|(a, b)| a * b).collect();
+        prod[0].im = 0.0;
+        prod[size / 2].im = 0.0;
+        let mut out = vec![0.0; size];
+        inv.process(&mut prod, &mut out).expect("ifft");
+        let wet: Vec<f64> = out[..mono.len()].iter().map(|v| v / size as f64).collect();
+        if highs_db == 0.0 {
+            return wet;
+        }
+        let (b, a) = meek_core::compare::biquad(&Band {
+            kind: Kind::HighShelf,
+            freq: 3000.0,
+            gain: highs_db,
+            bw: 1.0,
+        });
+        filter(&wet, |f| biquad_power(&b, &a, f).sqrt())
+    });
+    let g = 10f64.powf(wet_db / 20.0);
+    Audio(std::array::from_fn(|c| {
+        x.0[c].iter().zip(&wet[c]).map(|(&d, &w)| (f64::from(d) + g * w) as f32).collect()
+    }))
+}
+
+pub fn delay(x: &Audio, seconds: f64, level_db: f64, feedback_db: f64) -> Audio {
+    let step = (seconds * SR as f64) as usize;
+    Audio(std::array::from_fn(|c| {
+        let ch = &x.0[c];
+        let mut out: Vec<f64> = ch.iter().map(|&v| f64::from(v)).collect();
+        for k in (1..=6).take_while(|k| k * step < ch.len()) {
+            let g = 10f64.powf((level_db + (k - 1) as f64 * feedback_db) / 20.0);
+            for s in k * step..ch.len() {
+                out[s] += f64::from(ch[s - k * step]) * g;
+            }
+        }
+        out.iter().map(|&v| v as f32).collect()
+    }))
+}
+
+pub fn shaped_noise(rng: &mut Rng, seconds: f64, tilt: f64, rms: f64) -> Audio {
+    let n = (seconds * SR as f64) as usize;
+    let ch: [Vec<f64>; 2] = std::array::from_fn(|_| {
+        let noise: Vec<f64> = (0..n).map(|_| rng.normal()).collect();
+        filter(&noise, |f| 1.0 / f.max(30.0).powf(tilt))
+    });
+    let sd = (ch.iter().flatten().map(|v| v * v).sum::<f64>() / (2 * n) as f64).sqrt();
+    Audio(ch.map(|c| c.iter().map(|v| (v / sd * rms) as f32).collect()))
+}
+
+pub fn synth_song(seconds: f64, seed: u64) -> (Audio, Audio, Vec<(f64, f64)>) {
+    let mut rng = Rng::new(seed);
+    let n = (seconds * SR as f64) as usize;
+    let t = |s: usize| s as f64 / SR as f64;
+    let mut inst = shaped_noise(&mut rng, seconds, 0.5, 0.1);
+    for ch in &mut inst.0 {
+        for (s, v) in ch.iter_mut().enumerate() {
+            *v += (0.05 * (2.0 * PI * 110.0 * t(s)).sin() * (1.0 + 0.5 * (2.0 * PI * 2.0 * t(s)).sin())) as f32;
+        }
+    }
+    let mut vocal = vec![0f32; n];
+    let mut phrases = Vec::new();
+    let mut at = 2.0;
+    while at + 3.0 < seconds - 2.0 {
+        let dur = rng.uniform(2.0, 3.5);
+        let f0 = rng.uniform(180.0, 330.0);
+        let (start, end) = ((at * SR as f64).ceil() as usize, (((at + dur) * SR as f64).ceil() as usize).min(n));
+        let mut phase = 0.0;
+        for (s, sample) in vocal.iter_mut().enumerate().take(end).skip(start) {
+            let tt = t(s) - at;
+            phase += 2.0 * PI * f0 * (1.0 + 0.01 * (2.0 * PI * 5.5 * tt).sin()) / SR as f64;
+            let env = (tt / 0.05).min(1.0) * ((dur - tt) / 0.08).min(1.0) * (0.7 + 0.3 * (2.0 * PI * 1.3 * tt).sin().powi(2));
+            let tone: f64 = (1..40)
+                .filter(|&h| f64::from(h) * f0 < 16000.0)
+                .map(|h| {
+                    let h = f64::from(h);
+                    let partial = (h * phase).sin() / h;
+                    partial * (-((h * f0 - 2800.0).powi(2)) / 2e6).exp() * 3.0 + partial
+                })
+                .sum();
+            *sample = (0.08 * env * tone) as f32;
+        }
+        phrases.push((at, at + dur));
+        at += dur + rng.uniform(1.0, 1.6);
+    }
+    (inst, Audio([vocal.clone(), vocal]), phrases)
+}
+
+pub struct Song {
+    pub inst: Audio,
+    pub vocal: Audio,
+    pub phrases: Vec<(f64, f64)>,
+    pub it: Track,
+    pub reference: Profile,
+}
+
+pub static SONG: LazyLock<Song> = LazyLock::new(|| {
+    let (inst, vocal, phrases) = synth_song(40.0, 0);
+    let it = track(&inst, false);
+    let reference = measure(&vocal, &it);
+    Song {
+        inst,
+        vocal,
+        phrases,
+        it,
+        reference,
+    }
+});
+
+pub fn measure(vocal: &Audio, it: &Track) -> Profile {
+    profile(&track(vocal, true), it, -120.0, None, None).expect("profile")
+}
+
+pub fn check_against(user: &Audio, reference: &Profile) -> (Profile, String) {
+    let prof = profile(&track(user, true), &SONG.it, -120.0, None, Some(reference.spans.clone())).expect("profile");
+    let text = report("test", reference, &prof, None, 0, 0.0, 1.0).0;
+    (prof, text)
+}
+
+pub fn check(user: &Audio) -> (Profile, String) {
+    check_against(user, &SONG.reference)
+}
+
+pub fn row(text: &str, label: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .find(|l| l.starts_with(label))
+        .unwrap_or_else(|| panic!("no row {label} in\n{text}"))
+        .to_string()
+}
+
+pub fn table_rows(text: &str) -> Vec<String> {
+    let body = text
+        .split("Level and dynamics")
+        .nth(1)
+        .and_then(|b| b.split("Delay:").next())
+        .unwrap_or_default();
+    body.lines()
+        .filter(|l| l.starts_with("  ") && !l.trim_end().ends_with("action"))
+        .map(|l| l.trim().to_string())
+        .collect()
+}
+
+pub fn band_response(kind: Kind, freq: f64, gain: f64, bw: f64) -> [f64; 24] {
+    response(&Band { kind, freq, gain, bw })
+}

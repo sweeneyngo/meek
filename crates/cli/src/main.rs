@@ -1,0 +1,268 @@
+mod store;
+
+use std::io::Write;
+use std::process::{Command, ExitCode, Stdio};
+
+use clap::{Args, Parser, Subcommand};
+use meek_core::align::{align_to, separate};
+use meek_core::compare::report;
+use meek_core::dsp::{Audio, HOP, SR, coarse_lag, envelope, shift};
+use meek_core::features::{SCALARS, profile, track};
+use meek_core::fmt::{num, signed};
+use meek_core::plot::timeline;
+use meek_core::sections::parse;
+
+#[derive(Parser)]
+#[command(
+    name = "meek",
+    about = "Measure how a vocal sits on an instrumental, against the original release."
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// measure the original: full version minus off-vocal
+    Reference {
+        song: String,
+        /// original full version
+        #[arg(long)]
+        full: String,
+        /// off-vocal (the same file you mix on)
+        #[arg(long)]
+        inst: String,
+        /// original vocal stem, if you have it (skips subtraction)
+        #[arg(long)]
+        stem: Option<String>,
+        /// write the recovered original vocal here to listen to it
+        #[arg(long)]
+        save_vocal: Option<String>,
+        /// name the sections yourself: '0:00 Intro, 0:14 Verse 1, 0:45 Chorus' (default: detected)
+        #[arg(long)]
+        sections: Option<String>,
+    },
+    /// compare your vocal against the song's reference
+    Check {
+        song: String,
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        save_vocal: Option<String>,
+    },
+    /// table of every song's original and your latest check
+    Baseline,
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct Source {
+    /// your processed vocal bus (with FX returns), rendered on the off-vocal's timeline
+    #[arg(long)]
+    vocal: Option<String>,
+    /// your full mix before mastering; the off-vocal is subtracted
+    #[arg(long)]
+    mix: Option<String>,
+}
+
+fn load(path: &str) -> Result<Audio, String> {
+    let out = Command::new("ffmpeg")
+        .args(["-v", "error", "-i", path, "-ac", "2", "-ar", &SR.to_string(), "-f", "f32le", "-"])
+        .output()
+        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "ffmpeg couldn't read {path}: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let channel = |c: usize| {
+        out.stdout
+            .chunks_exact(8)
+            .map(|f| f32::from_le_bytes([f[4 * c], f[4 * c + 1], f[4 * c + 2], f[4 * c + 3]]))
+            .collect()
+    };
+    Ok(Audio([channel(0), channel(1)]))
+}
+
+fn save(path: &str, x: &Audio) -> Result<(), String> {
+    let mut child = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "f32le",
+            "-ar",
+            &SR.to_string(),
+            "-ac",
+            "2",
+            "-i",
+            "-",
+            "-c:a",
+            "pcm_s24le",
+            path,
+        ])
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
+    let bytes: Vec<u8> = x.0[0]
+        .iter()
+        .zip(&x.0[1])
+        .flat_map(|(a, b)| [a.to_le_bytes(), b.to_le_bytes()])
+        .flatten()
+        .collect();
+    child
+        .stdin
+        .take()
+        .ok_or("ffmpeg has no stdin")?
+        .write_all(&bytes)
+        .map_err(|e| e.to_string())?;
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("ffmpeg couldn't write {path}"))
+    }
+}
+
+fn absolute(path: &str) -> String {
+    std::fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.display().to_string())
+}
+
+fn reference(
+    song: &str,
+    full: &str,
+    inst_path: &str,
+    stem: Option<&str>,
+    save_vocal: Option<&str>,
+    marks: Option<&str>,
+) -> Result<String, String> {
+    let inst = load(inst_path)?;
+    let it = track(&inst, false);
+    let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(stem) = stem {
+        let full_aligned = align_to(&inst, &it.k, &load(full)?, true)?;
+        let vocal = align_to(&full_aligned.audio, &track(&full_aligned.audio, false).k, &load(stem)?, true)?.audio;
+        let vt = track(&vocal, true);
+        (vocal, vt, -120.0, None, full_aligned.lag, full_aligned.corr)
+    } else {
+        let s = separate(&load(full)?, &inst, &it)?;
+        (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr)
+    };
+    if let Some(path) = save_vocal {
+        save(path, &vocal)?;
+    }
+    let mut prof = profile(&vt, &it, bleed_db, bleed_bands, None)?;
+    if let Some(marks) = marks {
+        prof.sections = parse(marks, &it)?;
+    }
+    let meta = store::Meta {
+        full: absolute(full),
+        inst: absolute(inst_path),
+        stem: stem.map(String::from),
+        lag_ms: 1000.0 * lag as f64 / SR as f64,
+        onset_corr: corr,
+    };
+    store::save_reference(song, &meta, &prof, &it, &vt.k)?;
+    Ok(format!(
+        "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz",
+        signed(meta.lag_ms, 1),
+        num(prof.bleed, 0),
+        prof.phrases.len(),
+        signed(prof.level, 1),
+        num(prof.f0[0], 0),
+        num(prof.f0[2], 0)
+    ))
+}
+
+fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_vocal: Option<&str>) -> Result<String, String> {
+    let (stored, it, ref_k) = store::load_reference(song)?;
+    let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(mix) = mix_path {
+        let s = separate(&load(mix)?, &load(&stored.meta.inst)?, &it)?;
+        (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr)
+    } else {
+        let raw = load(vocal_path.ok_or("pass --vocal or --mix")?)?;
+        let length = HOP * (it.k.len() - 1);
+        let (lag, corr) = coarse_lag(&envelope(&ref_k), &envelope(&track(&raw, false).k));
+        let vocal = shift(&raw, lag, length)?;
+        let vt = track(&vocal, true);
+        (vocal, vt, -120.0, None, lag, corr)
+    };
+    if let Some(path) = save_vocal {
+        save(path, &vocal)?;
+    }
+    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone()))?;
+    let (house, n) = store::house()?;
+    let (text, data) = report(
+        song,
+        &stored.profile,
+        &prof,
+        house.as_ref(),
+        n,
+        1000.0 * lag as f64 / SR as f64,
+        corr,
+    );
+    let plot = store::song_dir(song).join("timeline.html");
+    std::fs::write(&plot, timeline(song, &data)).map_err(|e| e.to_string())?;
+    store::append_check(song, &absolute(mix_path.or(vocal_path).unwrap_or_default()), &prof)?;
+    Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
+}
+
+fn baseline() -> Result<String, String> {
+    let row = |name: &str, tag: &str, values: &dyn Fn(&str) -> f64| {
+        format!(
+            "{name:24} {tag:6} {}",
+            SCALARS
+                .iter()
+                .map(|k| format!("{:>12}", num(values(k), 1)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+    };
+    let mut lines = vec![format!(
+        "{:24} {:6} {}",
+        "song",
+        "",
+        SCALARS.iter().map(|k| format!("{k:>12}")).collect::<Vec<_>>().join(" ")
+    )];
+    for (name, prof, last) in store::all_songs()? {
+        lines.push(row(&name, "orig", &|k| prof.get(k)));
+        if let Some(last) = last {
+            lines.push(row("", "yours", &|k| {
+                last.get(k).and_then(serde_json::Value::as_f64).unwrap_or(f64::NAN)
+            }));
+        }
+    }
+    if let (Some(h), n) = store::house()? {
+        lines.push(row("house median", &format!("n={n}"), &|k| {
+            SCALARS.iter().position(|s| *s == k).map_or(f64::NAN, |i| h[i])
+        }));
+    }
+    Ok(lines.join("\n"))
+}
+
+fn main() -> ExitCode {
+    let result = match Cli::parse().cmd {
+        Cmd::Reference {
+            song,
+            full,
+            inst,
+            stem,
+            save_vocal,
+            sections,
+        } => reference(&song, &full, &inst, stem.as_deref(), save_vocal.as_deref(), sections.as_deref()),
+        Cmd::Check { song, source, save_vocal } => check(&song, source.vocal.as_deref(), source.mix.as_deref(), save_vocal.as_deref()),
+        Cmd::Baseline => baseline(),
+    };
+    match result {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,354 @@
+mod common;
+
+use common::*;
+use meek_core::compare::{Kind, fit_eq, report};
+use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
+use meek_core::features::{profile, track};
+use meek_core::plot::timeline;
+use meek_core::sections::{detect, merge, parse};
+use meek_core::space::FLOOR;
+use meek_core::stats::{db, nanmedian, percentile};
+
+fn error_db(got: &Audio, want: &Audio, reference: &Audio) -> f64 {
+    let power = |a: &Audio, b: Option<&Audio>| -> f64 {
+        let n = a.len() * 2;
+        (0..2)
+            .flat_map(|c| (0..a.len()).map(move |s| (c, s)))
+            .map(|(c, s)| {
+                let d = f64::from(a.0[c][s]) - b.map_or(0.0, |b| f64::from(b.0[c][s]));
+                d * d
+            })
+            .sum::<f64>()
+            / n as f64
+    };
+    db(power(got, Some(want))) - db(power(reference, None))
+}
+
+#[test]
+fn subtract_recovers_vocal_from_shifted_eqd_full() {
+    let s = &*SONG;
+    let coloured = scale(
+        &eq(
+            &s.inst,
+            &[meek_core::compare::Band {
+                kind: Kind::Bell,
+                freq: 1000.0,
+                gain: 1.5,
+                bw: 2.0,
+            }],
+        ),
+        20.0 * 0.9f64.log10(),
+    );
+    let full = shift(&mix(&coloured, &s.vocal), 1234, s.inst.len() + 1234).unwrap();
+    let env = envelope(&track(&full, false).k);
+    let (coarse, _) = coarse_lag(&envelope(&s.it.k), &env);
+    let lag = fine_lag(&s.inst, &full, coarse, &env).unwrap();
+    assert_eq!(lag, -1234);
+    let vocal = subtract(&shift(&full, lag, s.inst.len()).unwrap(), &s.inst);
+    assert!(error_db(&vocal, &s.vocal, &s.vocal) < -30.0);
+}
+
+#[test]
+fn subtract_tracks_a_gain_ride() {
+    let s = &*SONG;
+    let frames = s.inst.len() / 480 + 1;
+    let ride: Vec<f32> = (0..s.inst.len())
+        .map(|i| 10f64.powf((20.0 * (i / 480) as f64 / (frames - 1) as f64).sin() / 20.0) as f32)
+        .collect();
+    let apply = |x: &Audio| Audio(x.0.clone().map(|ch| ch.iter().zip(&ride).map(|(v, r)| v * r).collect()));
+    let vocal = subtract(&apply(&mix(&s.inst, &s.vocal)), &s.inst);
+    assert!(error_db(&vocal, &apply(&s.vocal), &s.vocal) < -25.0);
+}
+
+#[test]
+fn quiet_bleed_is_not_a_phrase() {
+    let s = &*SONG;
+    let mut bleed = s.vocal.clone();
+    let (a, b) = ((36.5 * SR as f64) as usize, (38.5 * SR as f64) as usize);
+    let g = 10f32.powf(-14.0 / 20.0);
+    for c in 0..2 {
+        for i in a..b {
+            bleed.0[c][i] += s.inst.0[c][i] * g;
+        }
+    }
+    assert_eq!(measure(&bleed, &s.it).phrases.len(), s.phrases.len());
+}
+
+fn median_pitch(hz: f64) -> f64 {
+    let tone: Vec<f32> = (0..SR)
+        .map(|i| {
+            (1..10)
+                .map(|h| (2.0 * std::f64::consts::PI * hz * f64::from(h) * i as f64 / SR as f64).sin() / f64::from(h))
+                .sum::<f64>() as f32
+        })
+        .collect();
+    let audio = Audio([tone.clone(), tone]);
+    let (mut framer, mut pitcher) = (Framer::new(&audio), Pitcher::default());
+    let f0: Vec<f64> = (0..n_frames(audio.len()))
+        .map(|t| {
+            let power: Vec<f32> = framer.at(t)[0].iter().map(|c| c.norm_sqr()).collect();
+            assert_eq!(power.len(), BINS);
+            f64::from(pitcher.f0(&power))
+        })
+        .collect();
+    nanmedian(&f0)
+}
+
+#[test]
+fn pitch_of_harmonic_tone() {
+    assert!((median_pitch(150.0) - 150.0).abs() < 3.0);
+}
+
+#[test]
+fn pitch_reaches_c2() {
+    let f0 = median_pitch(65.4);
+    assert!((f0 - 65.4).abs() < 1.5, "{f0}");
+}
+
+#[test]
+fn phrases_match_the_synth() {
+    let s = &*SONG;
+    assert_eq!(s.reference.phrases.len(), s.phrases.len());
+    for (p, (a, b)) in s.reference.phrases.iter().zip(&s.phrases) {
+        assert!((p[0] - a).abs() < 0.1, "start {} vs {a}", p[0]);
+        assert!((p[1] - b).abs() < 0.15, "end {} vs {b}", p[1]);
+    }
+}
+
+#[test]
+fn wet_tails_split_phrases_with_gaps_over_a_second() {
+    let s = &*SONG;
+    let wet = reverb(&delay(&s.vocal, 0.4, -8.0, -6.0), 3.0, -2.0, 1, 0.0);
+    let short_gaps = s.phrases.windows(2).filter(|w| w[1].0 - w[0].1 < 1.1).count();
+    assert_eq!(measure(&wet, &s.it).phrases.len(), s.phrases.len() - short_gaps);
+}
+
+#[test]
+fn dry_vocal_has_floor_tail_and_mono_width() {
+    assert_eq!(SONG.reference.space.tail_early, FLOOR);
+    assert_eq!(SONG.reference.width, FLOOR);
+}
+
+#[test]
+fn shelf_and_bell_responses() {
+    let hs = band_response(Kind::HighShelf, 3000.0, 6.0, 1.0);
+    assert!((hs[23] - 6.0).abs() < 0.3 && hs[0].abs() < 0.1);
+    let ls = band_response(Kind::LowShelf, 300.0, -6.0, 1.0);
+    assert!((ls[0] + 6.0).abs() < 0.6 && ls[23].abs() < 0.1);
+    let bell = band_response(Kind::Bell, 2000.0, 4.0, 1.0);
+    let at = T.centers.iter().position(|c| c.round() == 2000.0).unwrap();
+    assert!((bell[at] - 4.0).abs() < 0.1);
+}
+
+#[test]
+fn identity_is_all_ok() {
+    let (_, text) = check(&SONG.vocal);
+    for line in table_rows(&text) {
+        assert!(line.ends_with("ok") || line.ends_with("ok (both dry)"), "{line}");
+    }
+    assert!(text.contains("Delay: neither has audible echoes"));
+    assert!(text.contains("none needed"));
+    assert!(text.contains("(0 off by"));
+}
+
+#[test]
+fn gain() {
+    let (_, text) = check(&scale(&SONG.vocal, 3.0));
+    assert!(row(&text, "Level vs inst").contains("lower the vocal 3.0 dB"));
+    assert!(row(&text, "Esses").ends_with("ok"));
+    assert!(row(&text, "Presence").ends_with("ok"));
+}
+
+#[test]
+fn eq_is_fitted_back() {
+    let boosted = eq(
+        &SONG.vocal,
+        &[meek_core::compare::Band {
+            kind: Kind::Bell,
+            freq: 3150.0,
+            gain: 6.0,
+            bw: 1.0,
+        }],
+    );
+    let (prof, text) = check(&boosted);
+    let target: Vec<f64> = SONG.reference.tone.iter().zip(&prof.tone).map(|(a, b)| a - b).collect();
+    let mask: Vec<bool> = T.centers.iter().map(|&c| c >= 400.0).collect();
+    let (bands, before, after) = fit_eq(&target, &mask, 400.0);
+    assert!(before > 1.5 && after < 0.5, "{before} -> {after}");
+    let main = bands.iter().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs())).unwrap();
+    assert_eq!(main.kind, Kind::Bell);
+    assert!((main.freq / 3150.0).log2().abs() < 0.34);
+    assert!((main.gain + 6.0).abs() < 1.5);
+    assert!(text.contains("Level vs inst"));
+}
+
+fn with_span(x: &Audio, (a, b): (f64, f64), gain_db: Option<f64>) -> Audio {
+    let mut out = x.clone();
+    let (a, b) = ((a * SR as f64) as usize, (b * SR as f64) as usize);
+    let g = gain_db.map_or(0.0, |d| 10f32.powf(d as f32 / 20.0));
+    for ch in &mut out.0 {
+        ch[a..b].iter_mut().for_each(|v| *v *= g);
+    }
+    out
+}
+
+#[test]
+fn phrase_ride() {
+    let (_, text) = check(&with_span(&SONG.vocal, SONG.phrases[3], Some(4.0)));
+    let rides: Vec<&str> = text.split("Phrase rides").nth(1).unwrap().lines().skip(1).collect();
+    assert_eq!(rides.len(), 1, "{rides:?}");
+    assert!(rides[0].contains("-4.0 dB"));
+}
+
+#[test]
+fn missing_phrase_is_skipped_not_ridden() {
+    let (_, text) = check(&with_span(&SONG.vocal, SONG.phrases[2], None));
+    assert!(text.contains("skipped 1 phrases"));
+    assert!(text.contains("(0 off by"));
+    assert!(row(&text, "Level vs inst").ends_with("ok"));
+    assert!(row(&text, "Phrase-to-phrase").ends_with("ok"));
+}
+
+#[test]
+fn compression() {
+    let s = &*SONG;
+    let p99 = percentile(&s.vocal.0[0].iter().map(|&v| f64::from(v) * f64::from(v)).collect::<Vec<_>>(), 99.0);
+    let squashed = compress(&s.vocal, db(p99) - 15.0, 6.0);
+    let (prof, text) = check(&squashed);
+    assert!(prof.micro < s.reference.micro - 1.0);
+    assert!(row(&text, "Syllable").contains("more compressed than the original"));
+    let (_, text) = check_against(&s.vocal, &measure(&squashed, &s.it));
+    assert!(row(&text, "Syllable").contains("compress harder"));
+}
+
+#[test]
+fn reverb_and_width() {
+    let s = &*SONG;
+    let wet_ref = measure(&reverb(&s.vocal, 1.5, -10.0, 1, 0.0), &s.it);
+    assert!(wet_ref.space.tail_early > -30.0 && wet_ref.width > -25.0);
+    let (_, text) = check_against(&s.vocal, &wet_ref);
+    assert!(row(&text, "Reverb level").contains("yours is dry: add reverb"));
+    assert!(row(&text, "Vocal width").contains("yours is mono"));
+    let (_, text) = check_against(&reverb(&s.vocal, 1.5, -20.0, 1, 0.0), &wet_ref);
+    assert!(row(&text, "Reverb level").contains("raise reverb sends ~10 dB"));
+}
+
+#[test]
+fn reverb_decay_and_tone() {
+    let s = &*SONG;
+    let reference = measure(&reverb(&s.vocal, 1.0, -12.0, 1, -6.0), &s.it);
+    assert!((reference.space.tail_rt60 - 1.0).abs() < 0.15, "rt60 {}", reference.space.tail_rt60);
+    assert!(reference.space.tail_highs < -3.0);
+    let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
+    assert!(row(&text, "Reverb decay").contains("shorten reverb decay to ~1.0 s"));
+    assert!(row(&text, "Reverb tone: highs").contains("brighter above 4 kHz"));
+    assert!(row(&text, "Reverb tone: lows").ends_with("ok"));
+    assert!(text.contains("Delay: neither has audible echoes"));
+}
+
+#[test]
+fn delay_time_and_feedback() {
+    let s = &*SONG;
+    let reference = measure(&delay(&s.vocal, 0.45, -12.0, -6.0), &s.it);
+    assert!((reference.space.delay - 0.45).abs() < 0.015, "delay {}", reference.space.delay);
+    assert!((reference.space.delay_feedback + 6.0).abs() < 2.0);
+    let (_, text) = check_against(&s.vocal, &reference);
+    assert!(text.contains("yours has none: add a delay send"));
+    let (_, text) = check_against(&delay(&s.vocal, 0.6, -12.0, -6.0), &reference);
+    assert!(text.contains("set time to 450 ms"));
+    let verdict = text.lines().skip_while(|l| !l.starts_with("Delay:")).nth(2).unwrap();
+    assert!(!verdict.contains("send") && !verdict.contains("feedback"), "{verdict}");
+}
+
+#[test]
+fn bleedy_reference_withholds_decay_tone_and_delay() {
+    let s = &*SONG;
+    let mut reference = measure(&reverb(&s.vocal, 1.0, -12.0, 1, 0.0), &s.it);
+    reference.space.tail_floor = reference.space.tail_early - 10.0;
+    let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
+    assert!(row(&text, "Reverb decay").contains("too bleedy"));
+    assert!(row(&text, "Reverb tone: highs").contains("too bleedy"));
+    assert!(!row(&text, "Reverb level").ends_with("too bleedy to judge this"));
+    assert!(text.contains("set the delay by ear"));
+}
+
+#[test]
+fn section_ride() {
+    let s = &*SONG;
+    let mut reference = s.reference.clone();
+    reference.sections = parse("0:00 Verse, 0:30 Chorus", &s.it).unwrap();
+    let mut louder = scale(&s.vocal, 2.0);
+    let g = 10f32.powf(3.0 / 20.0);
+    for ch in &mut louder.0 {
+        ch[30 * SR..].iter_mut().for_each(|v| *v *= g);
+    }
+    let (_, text) = check_against(&louder, &reference);
+    let chorus = row(&text, "Chorus");
+    assert!(chorus.contains("lower this section 3.0 dB"), "{chorus}");
+    assert!(row(&text, "Verse").ends_with("ok"));
+}
+
+#[test]
+fn timeline_has_a_marker_per_phrase_per_series() {
+    let s = &*SONG;
+    let prof = profile(&track(&s.vocal, true), &s.it, -120.0, None, Some(s.reference.spans.clone())).unwrap();
+    let page = timeline("test", &report("test", &s.reference, &prof, None, 0, 0.0, 1.0).1);
+    assert_eq!(page.matches("<circle").count(), 2 * s.reference.phrases.len());
+    assert_eq!(page.matches("data-tip=").count(), s.reference.phrases.len());
+}
+
+#[test]
+fn detects_repeated_structure() {
+    let mut rng = Rng::new(3);
+    let plan = [
+        ("A", 12.0, 0.5, 0.05),
+        ("B", 12.0, 0.2, 0.12),
+        ("A", 12.0, 0.5, 0.05),
+        ("B", 12.0, 0.2, 0.12),
+        ("C", 10.0, 0.8, 0.08),
+        ("B", 12.0, 0.2, 0.12),
+    ];
+    let blocks: Vec<Audio> = plan
+        .iter()
+        .map(|&(_, secs, tilt, gain)| shaped_noise(&mut rng, secs, tilt, gain))
+        .collect();
+    let song = Audio(std::array::from_fn(|c| {
+        blocks.iter().flat_map(|b| b.0[c].iter().copied()).collect()
+    }));
+    let found = detect(&track(&song, false), &[]);
+    assert_eq!(
+        found.iter().map(|s| s.2.as_str()).collect::<Vec<_>>(),
+        plan.iter().map(|p| p.0).collect::<Vec<_>>()
+    );
+    let mut start = 0.0;
+    for (s, p) in found.iter().zip(&plan) {
+        assert!((s.0 - start).abs() < 1.0, "{} vs {start}", s.0);
+        start += p.1;
+    }
+}
+
+#[test]
+fn adjacent_same_sections_merge() {
+    let names: Vec<String> = ["A", "B", "B", "C", "A"].map(String::from).to_vec();
+    let merged = merge(&[0.0, 10.0, 20.0, 30.0, 30.5, 40.0], &names);
+    assert_eq!(
+        merged,
+        vec![
+            (0.0, 10.0, "A".to_string()),
+            (10.0, 30.0, "B".to_string()),
+            (30.5, 40.0, "A".to_string())
+        ]
+    );
+}
+
+#[test]
+fn parse_markers() {
+    let found = parse("0:00 Intro, 0:14 Verse 1, 0:31.5 Chorus", &SONG.it).unwrap();
+    assert_eq!(
+        found.iter().map(|s| (s.0, s.2.as_str())).collect::<Vec<_>>(),
+        vec![(0.0, "Intro"), (14.0, "Verse 1"), (31.5, "Chorus")]
+    );
+    assert_eq!(found[1].1, 31.5);
+    assert!(parse("0:00 Intro, 9:00 Outro", &SONG.it).is_err());
+    assert!(parse("0:00 Intro, banana", &SONG.it).is_err());
+}

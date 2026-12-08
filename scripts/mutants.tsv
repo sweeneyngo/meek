@@ -1,0 +1,27 @@
+crates/core/src/compare.rs	pairs.iter().map(|(a, b)| a[2] - b[2]).collect()	pairs.iter().map(|(a, b)| b[2] - a[2]).collect()	level sign
+crates/core/src/compare.rs	(u[0], u[1], -(d - level_d))	(u[0], u[1], d - level_d)	ride sign
+crates/core/src/compare.rs	kept.iter().map(|v| v - m).collect()	kept.iter().map(|v| v + 0.0 * m).collect()	eq shape-only fit
+crates/core/src/compare.rs	"micro" => {	"micro" => { let up = !up;	compression advice
+crates/core/src/compare.rs	{ Why::BothDry } else { Why::Dry }	{ Why::BothDry } else { Why::Fine }	dry reverb advice
+crates/core/src/compare.rs	at_floor(u, "width") && !at_floor(r, "width")	at_floor(u, "width")	mono only if the original isn't
+crates/core/src/space.rs	        median(&floor),	        pymax(median(&floor), FLOOR),	bleed floor not clamped
+crates/core/src/space.rs	(end + frames(0.3)) as isize)) - level	(end + frames(0.1) + 1) as isize)) - level	tail window
+crates/core/src/features.rs	percentile(&kept, 90.0) - percentile(&kept, 10.0)	percentile(&kept, 90.0) - percentile(&kept, 50.0)	micro percentile
+crates/core/src/features.rs	db(sum_of(&v.side)) - db(sum_of(&v.mid))	db(sum_of(&v.mid)) - db(sum_of(&v.side))	width
+crates/core/src/dsp.rs	let norm = |i: usize| ac[i] / t.win_ac[i];	let norm = |i: usize| ac[i] / t.win_ac[0];	pitch window correction
+crates/core/src/features.rs	(b - a) as f64 >= 0.3 * FPS)	(b - a) as f64 >= 3.0 * FPS)	phrase min length
+crates/core/src/dsp.rs	- g * ride;	- g;	per-frame ride
+crates/core/src/dsp.rs	let ride = median_in_place(&mut ratio);	let ride = ratio.iter().sum::<f64>() / ratio.len() as f64;	ride is a median
+crates/core/src/features.rs	.filter(|(_, off)| **off >= typical - 12.0)	.filter(|_| true)	drop bleed phrases
+crates/core/src/features.rs	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS {	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS && false {	split phrases on tails
+crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 / slope }	rt60 sign
+crates/core/src/space.rs	nanmean(&band) - nanmean(&mids)	nanmean(&band)	reverb tone relative to mids
+crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0;	delay needs echoes that correlate with the phrase
+crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
+crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
+crates/core/src/sections.rs	const SAME: f64 = 0.3;	const SAME: f64 = 3.0;	section labels
+crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last.2 == name && false =>	merge same sections
+crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change
+crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
+crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
+crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout

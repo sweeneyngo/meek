@@ -5,3 +5,4 @@ target/
 *.orig
 ui/node_modules/
 ui/dist/
+ui/public/demo/

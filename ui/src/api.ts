@@ -21,7 +21,7 @@ const post = (body: object): RequestInit => ({
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-export const api = {
+const local = {
   songs: () => call<{ songs: SongSummary[]; house: number }>('/api/songs'),
   song: (name: string) => call<Song>(`/api/songs/${enc(name)}`),
   upload: (name: string, role: Role, file: File) =>
@@ -30,3 +30,19 @@ export const api = {
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
+
+const DEMO_ONLY = 'The demo is read-only. Run meek on your computer to measure your own songs.'
+const demoFile = (name: string) => `${import.meta.env.BASE_URL}demo/${name}`
+const refuse = () => Promise.reject<never>(new Error(DEMO_ONLY))
+
+const demo: typeof local = {
+  songs: () => call(demoFile('songs.json')),
+  song: () => call(demoFile('song.json')),
+  upload: refuse,
+  reference: refuse,
+  check: refuse,
+  audio: (_song, which) => demoFile(`${which}.mp3`),
+}
+
+export const readOnly = import.meta.env.VITE_DEMO === '1'
+export const api = readOnly ? demo : local

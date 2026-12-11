@@ -2,6 +2,8 @@
 
 You can't read plugin settings out of a finished record: many EQ, compression and reverb settings produce the same sound. What you *can* measure is the relationship between the vocal and the instrumental: how loud, how steady, how bright, how wet and how wide the vocal sits against the inst. meek measures that relationship in the original release and in your mix, and tells you what to change. That gives every cover the same baseline: "sits on its inst the way the original did".
 
+A read-only demo of the page, on a synthetic song, is at <https://ifuxyl.dev/meek/>. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song; no recordings are hosted).
+
 It's written in Rust with a Vue page, and needs ffmpeg on your `PATH` to read audio files. Nothing leaves your machine.
 
 ```sh

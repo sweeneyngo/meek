@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api } from './api'
+import { api, readOnly } from './api'
 import AddSong from './components/AddSong.vue'
 import CheckCard from './components/CheckCard.vue'
 import Icon from './components/Icon.vue'
@@ -84,7 +84,7 @@ watch(
   </div>
   <div class="layout">
     <aside>
-      <SongList :songs="songs" :selected="selected" @select="select" @add="adding = true" />
+      <SongList :songs="songs" :selected="selected" :can-add="!readOnly" @select="select" @add="adding = true" />
     </aside>
     <main>
       <section v-if="view.kind === 'empty'" class="card hero">
@@ -118,7 +118,20 @@ watch(
               </p>
             </div>
           </section>
+          <section v-if="readOnly" class="card">
+            <header><h2>Check your mix</h2></header>
+            <div class="body">
+              <p class="banner warn">
+                <Icon name="help" />
+                <span>This is a demo song. To check your own mix, run meek on your computer.</span>
+              </p>
+            </div>
+            <footer>
+              <a class="btn primary" href="https://github.com/sweeneyngo/meek#readme"><Icon name="plus" /> Get meek</a>
+            </footer>
+          </section>
           <CheckCard
+            v-else
             :key="view.song.name"
             :song="view.song"
             :phase="checks[view.song.name] ?? { kind: 'idle' }"

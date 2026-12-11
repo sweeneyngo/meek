@@ -2,7 +2,7 @@
 import type { SongSummary } from '../types'
 import Icon from './Icon.vue'
 
-defineProps<{ songs: SongSummary[]; selected: string | null }>()
+defineProps<{ songs: SongSummary[]; selected: string | null; canAdd: boolean }>()
 const emit = defineEmits<{ select: [name: string]; add: [] }>()
 </script>
 
@@ -21,7 +21,7 @@ const emit = defineEmits<{ select: [name: string]; add: [] }>()
         </li>
       </ul>
     </div>
-    <footer>
+    <footer v-if="canAdd">
       <button class="btn" type="button" @click="emit('add')"><Icon name="plus" /> Add a song</button>
     </footer>
   </section>

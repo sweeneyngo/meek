@@ -7,7 +7,7 @@ mod common;
 
 use common::{SONG, scale};
 use meek_core::features::track;
-use meek_core::mixer::{Checked, Rig, Settings, impulse};
+use meek_core::mixer::{Checked, Comp, Rig, Settings, impulse};
 use meek_core::recipe::Unit;
 use meek_web::{ask, floats, floats_len, input, open, text, text_len};
 use serde::Serialize;
@@ -84,6 +84,19 @@ fn the_page_gets_meeks_own_answers() {
         gain.iter().all(|&g| (g - 1.0).abs() < 1e-6),
         "nothing is on, so nothing is turned down"
     );
+
+    let loudest = rest[frames..2 * frames].iter().copied().fold(f32::MIN, f32::max);
+    let squeezed = Settings {
+        comp: Some(Comp {
+            threshold: (f64::from(loudest) - 12.0).round(),
+            ratio: 4.0,
+        }),
+        ..Settings::default()
+    };
+    let curves = question(&json!({ "ask": "play", "settings": squeezed })).expect("play").1;
+    let taken = rig.play(&squeezed).reduction;
+    assert!(taken.iter().any(|&g| g < -3.0), "the compressor hardly worked");
+    assert_eq!(curves[curves.len() - frames..], taken, "what the compressor takes off");
 
     let solved = question(&json!({ "ask": "solve", "settings": bare, "unit": "level" }))
         .expect("solve")

@@ -50,7 +50,7 @@ crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 =
 crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
 crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	known.fold(e, |e, _| e)	a file called what the page calls it
 crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
-crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(take.heard.iter().copied());	what the compressor takes off
+crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(vec![0f32; take.reduction.len()]);	what the compressor takes off
 crates/core/src/features.rs	let there = |s: &[usize; 3]| level(v, s) > floor &&	let there = |s: &[usize; 3]| true || level(v, s) > floor &&	only what is sung is measured
 crates/core/src/compare.rs	is_none_or(|&sung| sung)	is_none_or(|_| true)	which lines are missing goes by the sung ones
 crates/core/src/space.rs	early.push(if ring > least {	early.push(if ring > 0.0 {	the noise of a room is not its reverb

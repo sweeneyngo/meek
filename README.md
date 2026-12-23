@@ -95,7 +95,7 @@ How the page should look is in the [style guide](docs/style-guide/README.md), wi
 
 ## What it measures
 
-Twelve things, over the same lines of both voices: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after the lines (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.
+Twelve things, read in both voices along the original's lines: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after them (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.
 
 The page doesn't guess what a knob will do. For each turn it works out what `check` would read from a render with those settings: the EQ's effect on every band, the compressor's gain (5 ms attack, 80 ms release, hard knee), the reverb's and delay's energy after each word, and the volume moves. The recipe starts from the report and adjusts each unit until that prediction matches the original, twice through the rack, because each unit changes what the others need. Under a delay, the reverb's length comes from how wide the tails are, because the repeats stay where the voice is.
 

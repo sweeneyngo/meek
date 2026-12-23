@@ -111,6 +111,7 @@ const REPEATED = [
   ['more than # dB under where it should be', COMPARE, 'const MISSING: f64 = #'],
   ['no line # dB or more off', COMPARE, 'const RIDE_MIN: f64 = #'],
   ['no part # dB or more off', COMPARE, 'const SECTION_MIN: f64 = #'],
+  ['the two numbers within # dB', COMPARE, '"spread" => #'],
   ["the #th percentile of the lines' levels minus the #th", COMPARE, re`percentile\(offs, #\) - percentile\(offs, #\)`],
   ['the #th percentile minus the #th of loudness', FEATURES, re`percentile\(&kept, #\) - percentile\(&kept, #\)`],
   ['more than # dB under the middle of their line', FEATURES, re`let cut = median\(seg\) - #;\s+let kept`],
@@ -135,13 +136,15 @@ const REPEATED = [
   ['from # to # s after a line', SPACE, re`end \+ frames\(#\), end \+ frames\(#\)`, 2],
   ['the highs (#k to #k kHz) and the lows (# to # Hz)', SPACE, re`rel\(in_band\(#, #\)\),\s+rel\(in_band\(#, #\)\)`],
   ['the middle (#k to #k kHz)', SPACE, re`let mids = in_band\(#, #\)`],
+  ['it stays at # s', RECIPE, re`const USUAL[^}]+decay: #`],
+  ['that stays at #p %', RECIPE, re`const USUAL[^}]+width: #`],
   ['they stay at #k kHz and # Hz', RECIPE, re`const USUAL[^}]+high_cut: #,\s+low_cut: #`],
   ['from #m ms to # s', SPACE, re`\(frames\(#\)\.\.frames\(#\)\)`],
   ['the match is # or more', SPACE, 'const ECHO_CORR: f64 = #'],
   ['#p % in time', COMPARE, re`\(us\.delay / rs\.delay - 1\.0\)\.abs\(\) > #`],
   ['# dB in amount', COMPARE, 'const DELAY_LEVEL_TOL: f64 = #'],
   ['# dB in feedback', COMPARE, re`fb_gap\.abs\(\) >= #`],
-  ['Cuts are at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
+  ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
 ]
 const INTO = { k: (hz) => hz / 1000, m: (seconds) => seconds * 1000, p: (share) => share * 100 }
 
@@ -226,6 +229,7 @@ function whereCoreLooks() {
   const inTail = (name) => bands(numbers(space, String.raw`${name}in_band\(${number}, ${number}\)`))
   const [start, end] = numbers(space, String.raw`\(end \+ frames\(${number}\), end \+ frames\(${number}\)\)`)
   const [early] = numbers(space, String.raw`let ring = mean_at\(&v\.k, w0 as isize, \(end \+ frames\(${number}\)\)`)
+  const [gap] = numbers(space, String.raw`const GAP: f64 = ${number}`)
   const [last] = numbers(space, String.raw`let stop = nxt\.min\(end \+ frames\(${number}\)\)`)
   const [highs, lows] = [...read(space).matchAll(/rel\(in_band\(([\d.]+), ([\d.]+)\)\)/g)].map(([, a, b]) =>
     bands([Number(a), Number(b)]),
@@ -233,6 +237,8 @@ function whereCoreLooks() {
   return {
     presence: range('presence'),
     esses: range('sib'),
+    /** How long a rest has to be to count. */
+    gap,
     tail: [start, end],
     early: [start, early],
     fall: [start, last],
@@ -242,9 +248,13 @@ function whereCoreLooks() {
   }
 }
 
+/** Each line in frames: its start, its end, where the voice lets go, and the next line's start. */
+const restsAfter = ({ spans, seconds }) =>
+  spans.map(([start, end, held], i) => [start, end, held, spans[i + 1]?.[0] ?? seconds * FRAMES])
+
 /** The line with the longest rest after it, in seconds: its start, its end, where the voice lets go, and the next. */
-function pickLine({ spans, seconds }) {
-  const all = spans.map(([start, end, held], i) => [start, end, held, spans[i + 1]?.[0] ?? seconds * FRAMES])
+function pickLine(song) {
+  const all = restsAfter(song)
   const [start, end, held, next] = all
     .reduce((a, b) => (b[3] - b[2] > a[3] - a[2] ? b : a))
     .map((frame) => frame / FRAMES)
@@ -430,6 +440,7 @@ export async function showEars(song) {
       set: round(last.report.phrases[i].yours + louder(last.report), 1),
     })),
     parts: song.sections.map(([, , name]) => name.toLowerCase()),
+    rests: restsAfter(song).filter(([, , held, next]) => next - held >= looks.gap * FRAMES).length,
     tone: {
       floor: report.tone.floor_hz,
       original: rounded(start.tone.orig),

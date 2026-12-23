@@ -210,8 +210,8 @@ function amountOf({ name, numbers }, voice) {
 
 /** What is lit, where the picture alone doesn't say so. */
 const LIT = {
-  presence: 'this line’s part of the tenth of the song where the music buries the voice most',
-  esses: 'this line’s part of the hundredth of the song with the strongest esses',
+  presence: 'this line’s part of the tenth of all sung moments where the music buries the voice most',
+  esses: 'this line’s part of the hundredth of all sung moments where the esses stand out most from the music',
   'reverb tone': 'the highs, the middle and the lows of the rest',
   delay: 'the end of the line, and its first two repeats',
 }
@@ -380,7 +380,10 @@ const ears = () => {
       ),
     ),
     facts(
-      ['pictures', `show one line of the demo song. The numbers count all ${EARS.lines.length}.`],
+      [
+        'pictures',
+        `show one line of the demo song. The numbers count all ${EARS.lines.length}, and after a line the ${EARS.rests} with enough rest.`,
+      ],
       [
         'pitch',
         `the original sings ${range(voice.orig)}, you ${range(voice.yours)}. Tone counts from ${Math.round(EARS.tone.floor)} Hz up: 1.5 times the higher middle pitch.`,

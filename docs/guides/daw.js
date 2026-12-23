@@ -1,5 +1,6 @@
 /* In your DAW: meek's settings in the words of other programs. Every name and number is made by the code of meek's own page. */
 import { DAWS, PANELS, TRACKS } from './meek/daw.js'
+import { settingsFrom } from './meek/desk.js'
 import { KNOBS, KNOBS_OF, place, scaleOf, valueAt } from './meek/knobs.js'
 import { response } from './meek/pictures.js'
 
@@ -127,6 +128,8 @@ const delayOf = ({ delay }) => ({
   v: { send: delay.level, time: delay.ms, feedback: 100 * 10 ** (delay.feedback / 20) },
 })
 
+/** What a desk really does: a send that is all the way down is no reverb or delay at all. */
+const inUse = (desk) => settingsFrom(() => desk, [])
 /** What a filter of 6 dB an octave keeps, so many times past its corner, in dB. */
 const cut = (times) => -10 * Math.log10(1 + times ** 2)
 /** How loud a reverb is at a frequency, so long after a word. */
@@ -134,7 +137,8 @@ const ring = ({ send, decay, high_cut, low_cut }, seconds, hz) =>
   send - (60 * seconds) / decay + cut(hz / high_cut) + cut(low_cut / hz)
 
 /** One word, and its reverb with time across and low to high upwards. On the right is how wide it is. */
-function paintRoom(screen, { room }) {
+function paintRoom(screen, desk) {
+  const { room } = desk
   const [SECONDS, WORD, QUIET] = [1.6, 0.085, -50]
   const wide = Math.round(screen.h * 0.7)
   const long = screen.w - wide - 8
@@ -142,8 +146,9 @@ function paintRoom(screen, { room }) {
   const start = Math.round((WORD / SECONDS) * long)
   for (const seconds of [0.5, 1, 1.5]) screen.dots(start + Math.round((seconds / SECONDS) * long), 'line', 3)
   screen.box(0, 0, start, screen.h, 'ink', 0.55)
+  const isOn = inUse(desk).room !== null
   for (let y = 0; y < screen.h; y++) {
-    for (let x = start; x < long; x++) {
+    for (let x = start; isOn && x < long; x++) {
       const db = ring(room, ((x - start) / long) * SECONDS, hzAt(y))
       if (db > QUIET) screen.tone(x, y, 0.1 + 0.75 * (1 - db / QUIET), 'you')
     }
@@ -152,7 +157,7 @@ function paintRoom(screen, { room }) {
     if (end > 0) screen.box(start + Math.round((end / SECONDS) * long), y, 2, 1, 'orig')
   }
   screen.dots(long + 4, 'line', 2)
-  paintReach(screen, room.width, [screen.w - wide, 'you'])
+  if (isOn) paintReach(screen, room.width, [screen.w - wide, 'you'])
   paintReach(screen, FOUND.room.width, [screen.w - wide, 'orig', 'outline'])
 }
 /** How far a reverb reaches to the sides, from the middle at the bottom outwards. */
@@ -181,8 +186,8 @@ const PAINTS = {
   room: paintRoom,
   delay: (screen, desk) =>
     paintTime(screen, {
-      verbs: [reverbOf(desk)],
-      taps: [delayOf(desk)],
+      verbs: inUse(desk).room ? [reverbOf(desk)] : [],
+      taps: inUse(desk).delay ? [delayOf(desk)] : [],
       orig: [reverbOf(FOUND), delayOf(FOUND)],
       bpm: TEMPO,
       solo: 'echo',

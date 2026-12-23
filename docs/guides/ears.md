@@ -6,7 +6,7 @@ Every word on a lamp, and nearly every number in a report, comes from one of twe
 
 **[Press it instead](https://ifuxyl.dev/meek/guides/#ears):** each reading drawn on the demo song like this one, the reverb, and played for both voices.
 
-Both voices are read over the same lines: the ones the original sings, and the rests after them. Yours is then set against the original's.
+Both voices are read where the original sings, and in the rests after its lines. Yours is then set against the original's.
 
 ## While someone sings
 
@@ -26,7 +26,7 @@ How loud the voice is over the music, line by line.
 How far the lines are from each other, and which ones stick out.
 
 - **Exactly:** each line, and each part of the song, against the original's, once both vocals are equally loud. One that is off gets a volume move of its own. The number is the 90th percentile of the lines' levels minus the 10th.
-- **Close enough:** no line 1.5 dB or more off, and no part 1 dB or more off
+- **Close enough:** no line 1.5 dB or more off, and no part 1 dB or more off. In `meek check`, the two numbers within 1.5 dB.
 - **Lamp:** `Jumps around`
 - **Turns:** the volume moves
 - **In the code:** `spread`
@@ -64,7 +64,7 @@ The words, where the music buries them most.
 
 ### esses
 
-S, sh and breath at their loudest.
+S, sh and breath, where they stand out most from the music.
 
 - **Exactly:** voice minus music from 5 to 10 kHz, at the 99th percentile of sung moments, once both vocals are equally loud.
 - **Close enough:** 2 dB
@@ -79,7 +79,7 @@ How far the voice spreads to the sides while someone sings.
 - **Exactly:** the energy at the sides over the energy in the middle. A dry voice in the centre has none, and `meek check` prints that as -60.
 - **Close enough:** 3 dB
 - **Lamp:** `Too narrow` `Too wide`
-- **Turns:** the reverb's amount, if a delay or music left over hides the rests. If not, the reverb is set by the readings below, and this one follows.
+- **Turns:** the reverb's amount, if a delay, music left over or noise hides the rests. If not, the readings below set the reverb, and this one follows.
 - **In the code:** `width`
 
 ## After a line
@@ -93,7 +93,7 @@ A fifth of a second, just after a line ends, against the line itself.
 - **Exactly:** the mean energy from 0.1 to 0.3 s after a line, over the line's own. The median over the lines counts.
 - **Close enough:** 3 dB
 - **Lamp:** `Dry` `Too dry` `Too wet`
-- **Turns:** the reverb's amount. If a delay or music left over hides the rests, `width` sets it instead.
+- **Turns:** the reverb's amount. If a delay, music left over or noise hides the rests, `width` sets it instead.
 - **Stays quiet:** when the original's reverb is within 6 dB of the music left over, or the noise in your recording is loud enough to hide yours.
 - **In the code:** `tail_early`
 
@@ -104,7 +104,7 @@ How fast the reverb falls.
 - **Exactly:** a straight line through the loudness from 0.1 s after a line to 2.5 s at most, carried on until it is 60 dB down. It stops sooner where music left over or noise takes over, and needs 0.2 s and 10 dB of fall.
 - **Close enough:** 0.3 s
 - **Lamp:** `Too short` `Too long`
-- **Turns:** the reverb's decay. Under a delay, `reverb width` sets it instead.
+- **Turns:** the reverb's decay. If something hides the rests, it stays at 1.5 s, or `reverb width` sets it if that something is a delay.
 - **Stays quiet:** when either voice has a delay, because the repeats hide the fall, and when the original's reverb is within 16 dB of the music left over.
 - **In the code:** `tail_rt60`
 
@@ -115,7 +115,7 @@ Whether the reverb is darker or thinner than the voice that feeds it.
 - **Exactly:** from 0.1 to 0.7 s after a line, the reverb's balance against the line's own: the highs (4 to 13 kHz) and the lows (100 to 400 Hz), each against the middle (0.8 to 2.6 kHz).
 - **Close enough:** 2 dB
 - **Lamp:** `Too dark` `Too bright` `Too thin` `Too muddy`
-- **Turns:** the reverb's high cut and low cut. If a delay or music left over hides the rests, they stay at 7 kHz and 200 Hz.
+- **Turns:** the reverb's high cut and low cut. If something hides the rests, they stay at 7 kHz and 200 Hz.
 - **Stays quiet:** when the original's reverb is within 16 dB of the music left over.
 - **In the code:** `tail_highs` `tail_lows`
 
@@ -126,7 +126,7 @@ How wide the reverb is by itself.
 - **Exactly:** the energy at the sides over the energy in the middle, from 0.1 to 0.7 s after a line.
 - **Close enough:** 3 dB
 - **Lamp:** `Too narrow` `Too wide`
-- **Turns:** the reverb's width. Under a delay it sets the decay instead, because the repeats stay where the voice is and only the reverb is wide.
+- **Turns:** the reverb's width. If something hides the rests, that stays at 100 %. Under a delay this reading sets the decay instead, because the repeats stay where the voice is and only the reverb is wide.
 - **Stays quiet:** when the original's reverb is within 16 dB of the music left over.
 - **In the code:** `tail_width`
 
@@ -149,7 +149,7 @@ The end of a line coming back.
 
 **Tempo.** It is found from the off-vocal, so that a delay can be named as a note: 370 ms at 120 BPM is a dotted eighth.
 
-**Parts.** The song is split into parts from the off-vocal alone, wherever its sound or loudness changes for good. Cuts are at least 8 s apart, and one that falls inside a sung line moves to its nearer end. Parts that sound alike get the same letter, so verses and choruses usually repeat. Name them yourself if they are off: on the page under "Name the parts yourself", or with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"`.
+**Parts.** The song is split into parts from the off-vocal alone, wherever its sound or loudness changes for good. Cuts are picked at least 8 s apart, and one inside a sung line then moves to its nearer end. Parts that sound alike get the same letter, so verses and choruses usually repeat. Name them yourself if they are off: on the page under "Name the parts yourself", or with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"`.
 
 **Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Tone and the readings after a line say when that is too much for them. [How far to trust it](../../README.md#how-far-to-trust-it) has the numbers.
 

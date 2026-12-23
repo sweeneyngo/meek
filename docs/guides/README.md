@@ -9,7 +9,7 @@ All four are on one page, [ifuxyl.dev/meek/guides](https://ifuxyl.dev/meek/guide
 | [In your DAW](https://ifuxyl.dev/meek/guides/#daw) | What do I type into ReaComp? | the code of meek's own page |
 | [Map of the code](map.md) | Where do I change this? | the source, and the words in `map.md` |
 
-No picture is drawn by hand, and the demo song's numbers and sounds come from a run of meek. The sentences are written by hand. `ears.mjs` and `map.mjs` notice when a number, a word on a lamp, a file or a name in them no longer matches the code, but not when the sentence around it is no longer true.
+No picture is drawn by hand, and the demo song's numbers and sounds come from a run of meek. The sentences are written by hand. `ears.mjs` and `map.mjs` notice when a word on a lamp, a file, a name or most of the numbers in them no longer match the code, but not when the sentence around them is no longer true.
 
 ## Changing one
 

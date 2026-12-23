@@ -45,7 +45,7 @@ function grab(e: PointerEvent) {
 
 <template>
   <section class="strip" aria-label="Song">
-    <div class="sections" role="group" aria-label="Repeat a part">
+    <div v-if="sections.length > 1" class="sections" role="group" aria-label="Repeat a part">
       <button
         v-for="s in sections"
         :key="s.from"

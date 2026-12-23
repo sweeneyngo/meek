@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, readOnly } from './api'
 import AddSong from './components/AddSong.vue'
+import DarkRack from './components/DarkRack.vue'
 import DropVocal from './components/DropVocal.vue'
 import RackView from './components/RackView.vue'
 import SheetDialog from './components/SheetDialog.vue'
@@ -99,7 +100,7 @@ watch(song, (s) => {
           <option v-for="s in songs" :key="s.name" :value="s.name">{{ s.name }}</option>
         </select>
         <a v-if="readOnly" class="plain link" href="https://github.com/sweeneyngo/meek#readme">Get meek</a>
-        <button v-else type="button" class="plain" @click="sheet = 'song'">Add a song</button>
+        <button v-else-if="songs.length > 0" type="button" class="plain" @click="sheet = 'song'">Add a song</button>
       </div>
       <TransportBar v-if="ready" class="center" :sound="sound" :matched="matched" />
       <div v-if="ready" class="end">
@@ -111,6 +112,8 @@ watch(song, (s) => {
     <p v-if="oops" class="oops" role="alert">{{ oops }}</p>
     <p v-if="view.kind === 'failed'" class="oops" role="alert">{{ view.message }}</p>
     <section v-else-if="view.kind === 'empty'" class="start">
+      <DarkRack />
+      <h2>Make your vocal sit like the original’s</h2>
       <button type="button" class="big" @click="sheet = 'song'">Add your first song</button>
     </section>
     <template v-else-if="song">
@@ -123,6 +126,7 @@ watch(song, (s) => {
         <p v-if="rack.kind === 'failed'" class="oops" role="alert" :title="rack.message">Your last render can't be opened. Drop it once more.</p>
         <p v-else-if="song.check" class="oops">An older meek listened to this vocal. Drop it once more.</p>
         <DropVocal v-if="!readOnly" :key="song.name" :song="song" :phase="phase" @run="check" />
+        <DarkRack />
       </section>
     </template>
     <p v-else class="wait" role="status">Loading…</p>
@@ -179,6 +183,7 @@ select {
   width: min(640px, 100%);
   margin: 6vh auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .start > .big {
@@ -207,7 +212,7 @@ select {
     display: contents;
   }
   select {
-    flex: 1 1 0;
+    flex: 1 1 45%;
     max-width: none;
   }
   .song .plain,

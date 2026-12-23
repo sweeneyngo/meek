@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { api, type Role } from '../api'
-import { SONG_NAME } from '../format'
+import { SONG_NAME, songName } from '../format'
 import type { Song } from '../types'
 import DropZone from './DropZone.vue'
 import SheetDialog from './SheetDialog.vue'
@@ -27,6 +27,11 @@ const SLOTS: { role: Slot; label: string; hint: string }[] = [
   { role: 'inst', label: 'Off-vocal', hint: 'The music you mix on' },
   { role: 'stem', label: 'Original voice alone', hint: 'Only if you have it' },
 ]
+
+function pick(role: Slot, file: File) {
+  files.value[role] = file
+  if (role === 'full' && name.value === '') name.value = songName(file.name)
+}
 
 async function run() {
   if (!ready.value) return
@@ -55,7 +60,7 @@ async function run() {
         <span v-if="name && !nameOk">Use letters, digits, spaces and - _ . ( ) ' ! &amp;</span>
         <span v-else-if="replacing">You already have {{ name.trim() }}. This replaces it.</span>
       </label>
-      <DropZone v-for="s in SLOTS" :key="s.role" :label="s.label" :hint="s.hint" :file="files[s.role]" :disabled="busy" @pick="(f) => (files[s.role] = f)" />
+      <DropZone v-for="s in SLOTS" :key="s.role" :label="s.label" :hint="s.hint" :file="files[s.role]" :disabled="busy" @pick="(f) => pick(s.role, f)" />
       <details>
         <summary>Name the parts yourself</summary>
         <label>

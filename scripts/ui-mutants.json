@@ -24,10 +24,10 @@
     "new": ""
   },
   {
-    "name": "stamps round",
+    "name": "the time rounds before it is split",
     "file": "ui/src/format.ts",
-    "old": "const tenths = Math.round(Math.max(0, t) * 10)",
-    "new": "const tenths = Math.floor(Math.max(0, t) * 10)"
+    "old": "const s = Math.round(Math.max(0, t))",
+    "new": "const s = Math.max(0, t)"
   },
   {
     "name": "a pause outranks a start still loading",
@@ -244,5 +244,11 @@
     "file": "ui/src/verdict.ts",
     "old": "said(esses > 0, ",
     "new": "said(esses !== 0, "
+  },
+  {
+    "name": "a song's name fits the server",
+    "file": "ui/src/format.ts",
+    "old": ".slice(0, 64)",
+    "new": ""
   }
 ]

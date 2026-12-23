@@ -2,11 +2,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{FPS, NB, T};
 use crate::features::Track;
-use crate::stats::{argmax, clip, db, mean, mean32, median, nanmean, pymax, smooth};
+use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, pymax, smooth};
 
 pub const FLOOR: f64 = -60.0;
 const GAP: f64 = 0.8;
 const ECHO_CORR: f64 = 0.35;
+const ECHO_FOLLOW: f64 = 0.35;
 const NOTES: [(f64, &str); 9] = [
     (0.25, "1/16"),
     (1.0 / 3.0, "1/8 triplet"),
@@ -169,14 +170,40 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
     ]
 }
 
-pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
+/// The parts of `src` and of the `hit` right after it that are `lag` apart.
+fn overlap<'a>(src: &'a [f64], hit: &'a [f64], lag: usize) -> (&'a [f64], &'a [f64]) {
     let start = src.len().saturating_sub(lag);
     let from = start + lag - src.len();
     let h = &hit[from.min(hit.len())..(from + src.len() - start).min(hit.len())];
-    let s = &src[start..start + h.len()];
+    (&src[start..start + h.len()], h)
+}
+
+pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
+    let (s, h) = overlap(src, hit, lag);
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
     let norm = (dot(s, s) * dot(h, h)).sqrt();
     if norm > 0.0 { dot(s, h) / norm } else { 0.0 }
+}
+
+/// Whether the level in the gaps rises and falls as the phrase's did `lag` frames before, as an echo's does.
+/// `onset_match` alone can't tell: one flicker in a reverb tail lines up with any one sung note.
+fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize) -> bool {
+    let level: Vec<f64> = smoothed.iter().map(|&x| db(x)).collect();
+    let steps: Vec<f64> = (0..level.len()).map(|j| level[j] - level[j.saturating_sub(1)]).collect();
+    let scores: Vec<f64> = gaps
+        .iter()
+        // A sound in the rest that is louder than the phrase was sung, not echoed.
+        .filter(|&&(a, end, nxt)| {
+            let phrase = mean(&smoothed[a..end]);
+            clip(smoothed, end as isize, nxt as isize - 5).iter().all(|&x| x <= phrase)
+        })
+        .map(|&(a, end, nxt)| {
+            let src = clip(&steps, a.max(end.saturating_sub(frames(1.0))) as isize, end as isize);
+            let (s, h) = overlap(src, clip(&steps, end as isize, nxt as isize - 5), lag);
+            correlation(s, h)
+        })
+        .collect();
+    scores.len() >= 3 && mean(&scores) >= ECHO_FOLLOW
 }
 
 pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
@@ -205,6 +232,9 @@ pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
         return none;
     }
     let lag = lags[best];
+    if !follows(&smoothed, &usable, lag) {
+        return none;
+    }
     let (mut level, mut feedback) = (Vec::new(), Vec::new());
     for (a, end, nxt) in usable {
         if nxt - end < 2 * lag + 3 || end - a < lag {

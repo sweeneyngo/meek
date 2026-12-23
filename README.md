@@ -8,6 +8,12 @@ Give meek the original song, its off-vocal and your vocal. It hears how the orig
 
 **Try it:** <https://ifuxyl.dev/meek/> opens on a demo song with every knob live. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song from scratch; no recordings are hosted).
 
+## How it works
+
+<a href="https://ifuxyl.dev/meek/guides/#how"><img src="docs/guides/apart.png" width="740" alt="Pictures of sound: the original song, minus its off-vocal, is the singer."></a>
+
+[See and hear it step by step](https://ifuxyl.dev/meek/guides/#how): meek takes the music away, finds every sung line, and sets one unit at a time to bring your vocal to the original's.
+
 ## Get it
 
 meek runs on your own machine, and nothing leaves it. To build it you need Rust and pnpm, and ffmpeg on your `PATH` to read audio files.
@@ -79,10 +85,9 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 
 ## Code layout
 
-- `crates/core` (`meek-core`): all the analysis, with no file or process I/O. `dsp` (spectra, subtraction, alignment), `features` (phrases, levels, tone, pitch), `space` (reverb and delay), `sections`, `compare` (the report and EQ fit), `mixer` (what meek would measure if your vocal went through a chain of effects), `recipe` (the settings that bring it to the original's), `plot` (the timeline page).
-- `crates/cli` (`meek`): the command line, ffmpeg decoding, the data directory, and `serve` (a small local HTTP server: JSON API, audio with range requests, uploads, and the built page embedded at compile time).
-- `crates/web` (`meek-web`): `mixer` and `recipe` compiled for the browser by `scripts/wasm.sh` (310 KB gzipped), so the page has no rules of its own. Run it again after you change `crates/core`.
-- `ui`: the page. Vue 3 + TypeScript + Vite, scoped CSS, no other runtime libraries (50 KB gzipped). `session.ts` holds the songs, `sound.ts` and `graph.ts` play them through the browser's own effects, `rack.ts` holds the knobs and what to do next, `verdict.ts` puts a report into one word per unit, and `daw.ts` puts the settings into each program's terms.
+`crates/core` does all the listening and solving. `crates/cli` is the command line and the local server, `crates/web` is core built for the browser, and `ui` is the page.
+
+[Map of the code](docs/guides/map.md) says what every file does, what happens when you turn a knob, and where to change what. There is also [a version you can press](https://ifuxyl.dev/meek/guides/#map).
 
 How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part.
 
@@ -129,7 +134,7 @@ Use lossless rips when you can.
 
 ## Validation
 
-`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. GitHub runs all of it too: the mutation runs on every pull request, the rest on every push.
+`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. GitHub runs all of it too: the mutation runs on every pull request, the rest on every push. It also builds [the guides](docs/guides/README.md) and presses everything in them.
 
 - **Analysis tests** (about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
 - **Recipe tests** (about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures. A noisy recording and an unfinished take must get the advice their clean and finished versions get.
@@ -143,7 +148,7 @@ Use lossless rips when you can.
   - However fast a knob turns, your voice never dips between one setting and the next.
   - The big button always comes to an end, even for a vocal it can't bring all the way, and pressing it again never starts a move over.
 
-  The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all six rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
+  The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all five rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
 - **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests, and a Rust break that doesn't build counts as missed. The Rust run builds meek once for each break, so it takes a while: GitHub splits it into 12 parts that run side by side. Give it a word to run only the breaks with that word in their line.
 - **Real-audio oracle** (opt-in, needs your files):
 

@@ -1,0 +1,584 @@
+/* What the guides add to meek's look. Every value comes from the style guide. */
+:root {
+  /* How tall the top strip is. */
+  --top: 44px;
+}
+html {
+  scroll-padding-top: calc(var(--top) + var(--space-16));
+}
+body {
+  margin: 0;
+}
+canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+ol,
+ul {
+  list-style: none;
+}
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mk a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk a:hover {
+  box-shadow: inset 0 calc(-1 * var(--edge)) 0 currentColor;
+}
+.mk a:focus-visible {
+  outline: var(--edge) solid var(--ink);
+  outline-offset: 1px;
+}
+.is-ink {
+  color: var(--ink);
+}
+
+/* the top strip */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--bg);
+  border-bottom: var(--edge) solid var(--line);
+}
+.top__row,
+main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 var(--space-16);
+}
+.top__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: var(--top);
+  color: var(--dim);
+}
+.top .mk-logo,
+.top .mk-select {
+  color: var(--ink);
+}
+.top__nav {
+  flex: 1;
+  display: flex;
+}
+.top__nav a {
+  padding: var(--space-4) 7px;
+}
+.top__nav a[aria-current] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* the last line, only there when there is something to say */
+.foot {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 8;
+  padding: var(--space-6) var(--space-16);
+  border-top: var(--edge) solid var(--line);
+  background: var(--bg);
+}
+.foot:empty {
+  display: none;
+}
+
+/* a guide */
+main {
+  padding-bottom: 96px;
+}
+.guide {
+  padding-top: 40px;
+  display: grid;
+  gap: 32px;
+}
+.guide > * {
+  min-width: 0;
+}
+.guide > h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-16);
+  font: 400 32px/36px var(--title-font);
+  text-transform: uppercase;
+}
+.guide > h2 .mk-jp {
+  font-size: 16px;
+  color: var(--dim);
+}
+.guide > h2 + p {
+  margin-top: -26px;
+}
+.step {
+  display: grid;
+  gap: var(--space-12);
+}
+.step > * {
+  min-width: 0;
+}
+.step > h3 {
+  display: flex;
+  gap: var(--space-10);
+  align-items: baseline;
+}
+.step > h3:empty {
+  display: none;
+}
+.step > h3 b {
+  flex: none;
+  padding: 0 6px 1px;
+  background: var(--bar);
+  color: var(--on-bar);
+  font: 400 16px/20px var(--title-font);
+}
+.note {
+  max-width: 100ch;
+  color: var(--dim);
+}
+.note a {
+  color: var(--ink);
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 100ch);
+  gap: var(--space-4) var(--space-16);
+}
+.facts dt {
+  color: var(--dim);
+}
+
+/* one sound less another is the third */
+.sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  align-items: center;
+}
+.sum > span {
+  text-align: center;
+  font: 400 24px/24px var(--title-font);
+}
+.card {
+  border: var(--edge) solid var(--line);
+}
+.card canvas {
+  height: 128px;
+}
+.card button {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  border-top: var(--edge) solid var(--line);
+}
+.card [aria-pressed='true'],
+.card [aria-pressed='true'] span {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* the whole song */
+.lines canvas {
+  height: 116px;
+}
+.lines__parts {
+  display: flex;
+  color: var(--dim);
+}
+.lines__parts span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* what `match` does, and the readings beside it */
+.matching {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: var(--space-8);
+}
+.matching__bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+.matching__bar .mk-meter {
+  margin-left: auto;
+}
+.matching__bar .mk-button {
+  min-width: 72px;
+}
+.matching__side {
+  display: grid;
+  gap: var(--space-8);
+  align-content: start;
+}
+.matching__side .facts {
+  padding: var(--space-8) var(--space-10);
+}
+.log {
+  padding: var(--space-6) 0;
+}
+.mk .line {
+  width: 100%;
+  min-height: var(--control);
+  padding: 2px var(--space-10);
+  display: grid;
+  grid-template-columns: 2ch 56px 10ch minmax(0, 1fr) max-content;
+  gap: 0 var(--space-10);
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+}
+.line canvas {
+  height: 20px;
+}
+.line--again {
+  margin-top: var(--space-8);
+}
+.line:last-child {
+  margin-top: var(--space-8);
+}
+.line__number,
+.line__text,
+.line__did {
+  color: var(--dim);
+}
+.line__number {
+  text-align: right;
+}
+.line[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.line[aria-pressed='true'] span {
+  color: inherit;
+}
+.line[aria-pressed='true'] canvas {
+  background: var(--bg);
+}
+.against {
+  padding: var(--space-8) var(--space-10);
+}
+.against .mk-reading {
+  height: 24px;
+}
+/* One notch either way is close enough. */
+.against .mk-lean {
+  background:
+    linear-gradient(var(--line), var(--line)) center / 20% 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--line) 0 2px, transparent 2px 10%);
+}
+.against .mk-lean span {
+  transition:
+    left 0.3s,
+    width 0.3s;
+}
+
+/* the map */
+.map {
+  display: grid;
+  grid-template-columns: 210fr 286fr 158fr 276fr;
+  gap: var(--space-12);
+  align-items: start;
+}
+.map__two {
+  display: grid;
+  gap: var(--space-16);
+}
+.place,
+.map__two,
+.stack {
+  min-width: 0;
+}
+.place > h4 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-8);
+  margin-bottom: var(--space-6);
+  padding-bottom: 3px;
+  border-bottom: var(--edge) solid var(--line);
+}
+.stacks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+.mk .file {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--low);
+  border: var(--edge) solid var(--line);
+  color: var(--dim);
+}
+.file span {
+  position: absolute;
+  left: 5px;
+  top: 0;
+}
+.file i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 18px;
+  text-align: center;
+  padding: 0 var(--space-4);
+  background: var(--ink);
+  color: var(--bg);
+  font-style: normal;
+}
+.mk .file.is-on {
+  background: var(--bar);
+  border-color: var(--bar);
+  color: var(--on-bar);
+}
+.mk .file.is-near {
+  border-color: var(--dim);
+  color: var(--ink);
+}
+.mk .file.is-picked {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+/* what the map says below itself */
+.told {
+  outline: none;
+  display: grid;
+  gap: var(--space-12);
+  align-content: start;
+}
+.mk .other {
+  color: inherit;
+}
+.mk .other:hover {
+  box-shadow: inset 0 calc(-1 * var(--edge)) 0 currentColor;
+}
+.lanes {
+  padding-left: calc(2ch + var(--space-10));
+  margin-bottom: calc(-1 * var(--space-12));
+}
+.lane {
+  position: relative;
+  height: 24px;
+}
+.lane span {
+  position: absolute;
+  top: 2px;
+}
+.lanes path {
+  stroke: var(--line);
+}
+.lanes rect {
+  fill: var(--dim);
+}
+.way,
+.way li {
+  display: grid;
+  grid-template-columns: 2ch 96px max-content max-content minmax(0, 1fr);
+  column-gap: var(--space-10);
+}
+.way li {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.way li > :nth-child(4) {
+  padding-right: var(--space-16);
+}
+.way li > :first-child {
+  text-align: right;
+}
+.rail {
+  --lane: linear-gradient(var(--line), var(--line)) no-repeat;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  background:
+    var(--lane) 11px 0 / 2px 100%,
+    var(--lane) 35px 0 / 2px 100%,
+    var(--lane) 59px 0 / 2px 100%,
+    var(--lane) 83px 0 / 2px 100%;
+}
+.rail svg {
+  flex: none;
+  display: block;
+}
+.rail path {
+  stroke: var(--ink);
+}
+.rail rect {
+  fill: var(--ink);
+}
+.rail i {
+  flex: 1;
+  width: 2px;
+  background: var(--ink);
+}
+
+@media (max-width: 1180px) {
+  .matching {
+    display: flex;
+    flex-direction: column;
+  }
+  .matching__side {
+    display: contents;
+  }
+  .matching__bar {
+    order: -2;
+  }
+  /* The readings stay in view while you go through the lines below them. */
+  .matching__side > :first-child {
+    order: -1;
+    position: sticky;
+    top: var(--top);
+    z-index: 2;
+    background: var(--bg);
+  }
+  .against .mk-reading {
+    height: 19px;
+  }
+  /* So that no line hides under them when you come to it by keyboard. */
+  .line {
+    scroll-margin-top: 230px;
+  }
+  .map {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* What the map says goes above it, next to the words you press. */
+  #map .mk-words {
+    order: -2;
+  }
+  .told {
+    order: -1;
+  }
+}
+@media (max-width: 900px) {
+  .mk .line {
+    grid-template-columns: 2ch 56px 10ch minmax(0, 1fr);
+  }
+  .line__did {
+    grid-column: 4;
+  }
+}
+@media (max-width: 760px) {
+  .top__row,
+  main {
+    padding-inline: var(--space-10);
+  }
+  .top__row {
+    column-gap: var(--space-10);
+  }
+  .sum {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .card canvas {
+    height: 96px;
+  }
+  .lines__parts {
+    font-size: 14px;
+  }
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Three files side by side take less room than one above the other. */
+  .stack:only-child {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  /* A step takes two rows: what it is, and under it what it does. */
+  .way {
+    grid-template-columns: 2ch 96px minmax(0, max-content) minmax(0, 1fr);
+  }
+  .way li {
+    align-items: start;
+    line-height: 24px;
+  }
+  .rail {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .way li > :first-child {
+    grid-row: 1;
+  }
+  .way__what {
+    grid-column: 3 / -1;
+    padding-bottom: var(--space-6);
+    line-height: var(--text-line);
+  }
+}
+@media (max-width: 520px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .facts dd {
+    padding-bottom: var(--space-6);
+  }
+  .mk .line {
+    grid-template-columns: 2ch 44px minmax(0, 1fr);
+    padding: var(--space-4) var(--space-8);
+  }
+  .line__text,
+  .line__did {
+    grid-column: 3;
+  }
+}
+@media (max-width: 370px) {
+  :root {
+    --top: 76px;
+  }
+  .lines__parts {
+    font-size: 13px;
+  }
+  .way li > :nth-child(4) {
+    grid-column: 3 / -1;
+  }
+  .rail {
+    grid-row: 1 / span 3;
+  }
+  .top__row {
+    flex-wrap: wrap;
+    align-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .against .mk-lean span {
+    transition: none;
+  }
+}

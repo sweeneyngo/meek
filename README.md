@@ -72,6 +72,8 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 - `crates/cli` (`meek`): the command line, ffmpeg decoding, the data directory, and `serve` (a small local HTTP server: JSON API, audio with range requests, uploads, and the built page embedded at compile time).
 - `ui`: the page. Vue 3 + TypeScript + Vite, scoped CSS, no other runtime libraries (38 KB gzipped). `session.ts` and `player.ts` hold the page's state; `recipe.ts` turns a report into steps.
 
+How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part.
+
 ## What it measures
 
 Everything is measured over the original's phrases (found from the recovered original vocal), so yours and the original's are compared on exactly the same moments.

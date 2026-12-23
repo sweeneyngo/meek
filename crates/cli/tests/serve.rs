@@ -284,23 +284,29 @@ fn write_the_demo_song() {
         bw: 1.0,
     };
     let sung = scale(&compress(&eq(&dry(&tracks, "theirs", 1), &[bright]), -24.0, 4.0), 4.5);
-    let original = reverb(&delay(&sung, 0.375, -14.0, -9.0), 1.4, -11.0, 1, -4.0);
+    // The echo and the reverb are on sends of their own.
+    let echoed = delay(&sung, 0.375, -10.0, -8.0);
+    let echoes = Audio(std::array::from_fn(|c| {
+        echoed.0[c].iter().zip(&sung.0[c]).map(|(a, b)| a - b).collect()
+    }));
+    let original = mix(&reverb(&sung, 1.4, -11.0, 1, -4.0), &echoes);
     let inst = dry(&tracks, "music", 2);
-    let (full, off, yours) = (dir.join("full.wav"), dir.join("inst.wav"), dir.join("yours.wav"));
-    wav(&full, &mix(&inst, &original));
-    wav(&off, &inst);
-    wav(&yours, &scale(&dry(&tracks, "yours", 1), -2.0));
+    let file = |name: &str| dir.join(format!("{name}.wav"));
+    wav(&file("full"), &mix(&inst, &original));
+    wav(&file("inst"), &inst);
+    wav(&file("stem"), &original);
+    wav(&file("yours"), &scale(&dry(&tracks, "yours", 1), -2.0));
 
     let server = Server::start(&dir.join("home"));
     let song = "/api/songs/Demo%20song";
-    let upload = |role: &str, file: &Path| server.put_file(&format!("{song}/files/{role}?ext=wav"), file).status;
-    assert_eq!((upload("full", &full), upload("inst", &off)), (200, 200));
+    let upload = |role: &str| assert_eq!(server.put_file(&format!("{song}/files/{role}?ext=wav"), &file(role)).status, 200);
+    ["full", "inst", "stem"].into_iter().for_each(upload);
     let made = server.post(
         &format!("{song}/reference"),
         r#"{"sections":"0:00 Intro, 0:08 Verse, 0:24 Chorus, 0:40 Break, 0:48 Chorus, 1:04 Outro"}"#,
     );
     assert_eq!(made.status, 200, "{}", String::from_utf8_lossy(&made.body));
-    assert_eq!(upload("yours", &yours), 200);
+    upload("yours");
     let checked = server.post(&format!("{song}/check"), r#"{"source":"vocal"}"#);
     assert_eq!(checked.status, 200, "{}", String::from_utf8_lossy(&checked.body));
     let mut checked = checked.json();

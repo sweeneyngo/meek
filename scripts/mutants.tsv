@@ -27,7 +27,7 @@ crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
 crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
 crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http://{l}")))	.is_none_or(|_| true)	refuse cross-site writes
-crates/cli/src/serve.rs	&& !s.starts_with('.')	&& !s.is_empty()	no dot-leading song names
+crates/cli/src/store.rs	parts.iter().all(|p| matches!(p, Component::Normal(_)))	parts.iter().all(|_| true)	a song name stays inside songs/
 crates/cli/src/serve.rs	len: (end - start + 1) as usize,	len: (end - start) as usize,	range length
 crates/cli/src/serve.rs	.filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))	.filter(|e| !e.is_empty())	upload extension is checked
 crates/core/src/mixer.rs	pub const ATTACK_MS: f64 = 5.0;	pub const ATTACK_MS: f64 = 50.0;	the compressor is as quick as the page's

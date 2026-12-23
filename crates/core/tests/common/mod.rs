@@ -237,6 +237,51 @@ pub fn synth_song(seconds: f64, seed: u64) -> (Audio, Audio, Vec<(f64, f64)>) {
     (inst, Audio([vocal.clone(), vocal]), phrases)
 }
 
+/// Sung notes on a 120 bpm grid (`step` s long or twice that, sounding for `len` of it), 3 s phrases, 1 s rests.
+pub fn rhythm(seed: u64, step: f64, len: f64) -> Audio {
+    let mut rng = Rng::new(seed);
+    let mut x = vec![0f32; 40 * SR];
+    let mut at = 2.0;
+    while at + 3.0 < 38.0 {
+        let mut start = at;
+        while start < at + 2.9 {
+            let dur = if rng.uniform(0.0, 1.0) < 0.3 { 2.0 * step } else { step };
+            let (f0, gain) = (rng.uniform(180.0, 330.0), rng.uniform(0.5, 1.0));
+            let (a, b) = (
+                (start * SR as f64) as usize,
+                ((start + dur * len).min(at + 3.0) * SR as f64) as usize,
+            );
+            for (s, v) in x.iter_mut().enumerate().take(b).skip(a) {
+                let t = (s - a) as f64 / SR as f64;
+                let env = (t / 0.01).min(1.0) * ((b - s) as f64 / SR as f64 / 0.03).min(1.0);
+                let tone: f64 = (1..20).map(|h| (2.0 * PI * f64::from(h) * f0 * t).sin() / f64::from(h)).sum();
+                *v = (0.08 * gain * env * tone) as f32;
+            }
+            start += dur;
+        }
+        at += 4.0;
+    }
+    Audio([x.clone(), x])
+}
+
+/// Nothing at all above `top_hz`, like a voicebank recorded at a low sample rate.
+pub fn lowpass(x: &Audio, top_hz: f64) -> Audio {
+    per_channel(x, |ch| filter(ch, |f| if f < top_hz { 1.0 } else { 0.0 }))
+}
+
+/// Breath noise under each phrase, so the vocal has something in every band.
+pub fn airy(x: &Audio, phrases: &[(f64, f64)]) -> Audio {
+    let noise = shaped_noise(&mut Rng::new(9), x.len() as f64 / SR as f64, 0.5, 0.003);
+    let mut out = x.clone();
+    for &(a, b) in phrases {
+        let range = (a * SR as f64) as usize..(b * SR as f64) as usize;
+        for (o, n) in out.0.iter_mut().zip(&noise.0) {
+            o[range.clone()].iter_mut().zip(&n[range.clone()]).for_each(|(v, n)| *v += n);
+        }
+    }
+    out
+}
+
 pub struct Song {
     pub inst: Audio,
     pub vocal: Audio,

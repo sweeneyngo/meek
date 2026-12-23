@@ -140,6 +140,11 @@ pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
     }
 }
 
+/// Saves sound that the page plays beside the song's numbers.
+fn keep(song: &str, file: &str, x: &Audio) -> Result<(), String> {
+    store::replace(&store::song_file(song, file)?, |tmp| save(&tmp.display().to_string(), x))
+}
+
 fn absolute(path: &str) -> String {
     std::fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.display().to_string())
 }
@@ -152,6 +157,7 @@ pub(crate) fn reference(
     save_vocal: Option<&str>,
     marks: Option<&str>,
 ) -> Result<String, String> {
+    store::song_dir(song)?;
     let inst = load(inst_path)?;
     let it = track(&inst, false);
     let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(stem) = stem {
@@ -178,7 +184,7 @@ pub(crate) fn reference(
         onset_corr: corr,
     };
     store::save_reference(song, &meta, &prof, &it, &vt.k)?;
-    save(&store::song_file(song, "voice.wav"), &vocal)?;
+    keep(song, "voice.wav", &vocal)?;
     Ok(format!(
         "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz",
         signed(meta.lag_ms, 1),
@@ -211,15 +217,15 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         format!("{file} has no voice where the original sings. Is it the right file?")
     };
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone())).map_err(nobody)?;
-    let (house, n) = store::house()?;
+    let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
     let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }
     let text = render(song, &data);
-    let plot = store::song_dir(song).join("timeline.html");
-    std::fs::write(&plot, timeline(song, &data)).map_err(|e| e.to_string())?;
+    let plot = store::song_dir(song)?.join("timeline.html");
+    store::write(&plot, timeline(song, &data))?;
     let source = if mix_path.is_some() {
         store::Source::Mix
     } else {
@@ -234,8 +240,8 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     };
     let envelope = store::envelope(&vt.k);
     let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
-    save(&store::song_file(song, "vocal.wav"), &vocal)?;
-    std::fs::write(store::song_file(song, "rig.bin"), rig.to_bytes()?).map_err(|e| e.to_string())?;
+    keep(song, "vocal.wav", &vocal)?;
+    store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
     store::save_check(song, &input, source, lag_ms, corr, envelope, prof)?;
     Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
 }
@@ -257,15 +263,22 @@ fn baseline() -> Result<String, String> {
         "",
         SCALARS.iter().map(|k| format!("{k:>12}")).collect::<Vec<_>>().join(" ")
     )];
-    for (name, prof, last) in store::all_songs()? {
+    for (name, prof) in store::all_songs() {
+        let prof = match prof {
+            Ok(prof) => prof,
+            Err(why) => {
+                lines.push(why);
+                continue;
+            }
+        };
         lines.push(row(&name, "orig", &|k| prof.get(k)));
-        if let Some(last) = last {
+        if let Some(last) = store::history(&name)?.pop() {
             lines.push(row("", "yours", &|k| {
                 last.get(k).and_then(serde_json::Value::as_f64).unwrap_or(f64::NAN)
             }));
         }
     }
-    if let (Some(h), n) = store::house()? {
+    if let (Some(h), n) = store::house() {
         lines.push(row("house median", &format!("n={n}"), &|k| {
             SCALARS.iter().position(|s| *s == k).map_or(f64::NAN, |i| h[i])
         }));

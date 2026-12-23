@@ -2,11 +2,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{FPS, NB, T};
 use crate::features::Track;
-use crate::stats::{argmax, clip, db, mean, mean32, median, nanmean, pymax, smooth};
+use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, pymax, smooth};
 
 pub const FLOOR: f64 = -60.0;
 const GAP: f64 = 0.8;
 const ECHO_CORR: f64 = 0.35;
+const ECHO_FOLLOW: f64 = 0.35;
 const NOTES: [(f64, &str); 9] = [
     (0.25, "1/16"),
     (1.0 / 3.0, "1/8 triplet"),
@@ -196,14 +197,40 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
     ]
 }
 
-pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
+/// The parts of `src` and of the `hit` right after it that are `lag` apart.
+fn overlap<'a>(src: &'a [f64], hit: &'a [f64], lag: usize) -> (&'a [f64], &'a [f64]) {
     let start = src.len().saturating_sub(lag);
     let from = start + lag - src.len();
     let h = &hit[from.min(hit.len())..(from + src.len() - start).min(hit.len())];
-    let s = &src[start..start + h.len()];
+    (&src[start..start + h.len()], h)
+}
+
+pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
+    let (s, h) = overlap(src, hit, lag);
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
     let norm = (dot(s, s) * dot(h, h)).sqrt();
     if norm > 0.0 { dot(s, h) / norm } else { 0.0 }
+}
+
+/// Whether the level in the gaps rises and falls as the phrase's did `lag` frames before, as an echo's does.
+/// `onset_match` alone can't tell: one flicker in a reverb tail lines up with any one sung note.
+fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize) -> bool {
+    let level: Vec<f64> = smoothed.iter().map(|&x| db(x)).collect();
+    let steps: Vec<f64> = (0..level.len()).map(|j| level[j] - level[j.saturating_sub(1)]).collect();
+    let scores: Vec<f64> = gaps
+        .iter()
+        // A sound in the rest that is louder than the phrase was sung, not echoed.
+        .filter(|&&(a, end, nxt)| {
+            let phrase = mean(&smoothed[a..end]);
+            clip(smoothed, end as isize, nxt as isize - 5).iter().all(|&x| x <= phrase)
+        })
+        .map(|&(a, end, nxt)| {
+            let src = clip(&steps, a.max(end.saturating_sub(frames(1.0))) as isize, end as isize);
+            let (s, h) = overlap(src, clip(&steps, end as isize, nxt as isize - 5), lag);
+            correlation(s, h)
+        })
+        .collect();
+    scores.len() >= 3 && mean(&scores) >= ECHO_FOLLOW
 }
 
 pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
@@ -232,6 +259,9 @@ pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
         return none;
     }
     let lag = lags[best];
+    if !follows(&smoothed, &usable, lag) {
+        return none;
+    }
     let (mut level, mut feedback) = (Vec::new(), Vec::new());
     for (a, end, nxt) in usable {
         if nxt - end < 2 * lag + 3 || end - a < lag {
@@ -306,5 +336,23 @@ mod tests {
         };
         let [early, ..] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], -120.0, &[-120.0; NB]);
         assert!((early - db(0.05)).abs() < 1e-5, "{early}");
+    }
+
+    #[test]
+    fn a_rest_that_repeats_only_a_quiet_onset_is_not_an_echo() {
+        // Four 2 s phrases, each ending in a loud onset and, 0.35 s later, a soft one. The rest repeats the soft one.
+        let phrase = |t: usize| match t {
+            135..140 => 1.0,
+            0..145 => 0.5,
+            145..160 => 0.5 * 0.02f32.powf((t - 145) as f32 / 15.0),
+            170..175 => 0.1,
+            _ => 0.01,
+        };
+        let rest = |t: usize| if (40..45).contains(&t) { 0.01 } else { 0.001 };
+        let k: Vec<f32> = (0..4).flat_map(|_| (0..200).map(phrase).chain((0..100).map(rest))).collect();
+        let v = Track { k, ..Track::default() };
+        let spans: Vec<[usize; 3]> = (0..4).map(|n| [n * 300, n * 300 + 200, n * 300 + 200]).collect();
+        let [delay, ..] = echo(&v, &spans);
+        assert!(delay.is_nan(), "heard an echo every {delay} s");
     }
 }

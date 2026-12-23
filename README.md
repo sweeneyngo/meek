@@ -84,6 +84,8 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 - `crates/web` (`meek-web`): `mixer` and `recipe` compiled for the browser by `scripts/wasm.sh` (310 KB gzipped), so the page has no rules of its own. Run it again after you change `crates/core`.
 - `ui`: the page. Vue 3 + TypeScript + Vite, scoped CSS, no other runtime libraries (50 KB gzipped). `session.ts` holds the songs, `sound.ts` and `graph.ts` play them through the browser's own effects, `rack.ts` holds the knobs and what to do next, `verdict.ts` puts a report into one word per unit, and `daw.ts` puts the settings into each program's terms.
 
+How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part.
+
 ## What it measures
 
 Everything is measured over the original's phrases (found from the recovered original vocal), so yours and the original's are compared on exactly the same moments.

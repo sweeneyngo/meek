@@ -26,7 +26,8 @@ try() { (cd "$1" && nice cargo test -q $(suite "$2") ${3:-}) >/dev/null 2>&1; }
 worker() {
   local slot=$1 copy="$work/$1" n=0 file old new name crate
   mkdir -p "$copy"
-  rsync -rc --delete Cargo.toml Cargo.lock rust-toolchain.toml crates "$copy/"
+  # One of the tests reads README.md and check.sh.
+  rsync -rc --delete Cargo.toml Cargo.lock rust-toolchain.toml README.md check.sh crates "$copy/"
   for crate in crates/core crates/cli crates/web; do
     grep -q "^$crate/" "$work/list" || continue
     try "$copy" "$crate/" || { echo "BROKEN $crate: its tests fail before anything is changed"; return; }

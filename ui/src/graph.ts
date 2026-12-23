@@ -1,4 +1,5 @@
 import type { Impulse } from './brain'
+import { relay } from './fade'
 import type { AudioName, Band, Settings } from './types'
 
 /** Start and end in seconds. */
@@ -75,19 +76,6 @@ export function roomBuffer(sides: Impulse): AudioBuffer {
   return out
 }
 
-type Part = { out: GainNode; end: (at: number) => void }
-
-/** Fades `next` in as the one before it goes out. */
-function swap(old: Part | null, next: Part, at: number): Part {
-  if (!old) return next
-  next.out.gain.setValueAtTime(0, at)
-  next.out.gain.linearRampToValueAtTime(1, at + FADE)
-  old.out.gain.setValueAtTime(1, at)
-  old.out.gain.linearRampToValueAtTime(0, at + FADE)
-  old.end(at + FADE)
-  return next
-}
-
 const glider = (c: BaseAudioContext) => (param: AudioParam, value: number) => param.setTargetAtTime(value, c.currentTime, GLIDE)
 
 function chained<T extends AudioNode>(node: T, to: AudioNode): T {
@@ -113,8 +101,7 @@ function chain(c: BaseAudioContext, to: AudioNode, run: Run): Chain {
   for (let i = 0; i < BANDS; i++) eq.push(chained(new BiquadFilterNode(c, { type: 'peaking', gain: 0 }), eq.at(-1) ?? squeeze))
 
   const glide = glider(c)
-  let gain: Part | null = null
-  let reverb: Part | null = null
+  const [curves, rooms] = [relay(c), relay(c)]
 
   function bend(node: BiquadFilterNode, band: Band | undefined) {
     glide(node.gain, band?.gain ?? 0)
@@ -134,21 +121,20 @@ function chain(c: BaseAudioContext, to: AudioNode, run: Run): Chain {
       glide(again.gain, s.delay ? amp(s.delay.feedback) : 0)
       if (s.delay) glide(echo.delayTime, s.delay.ms / 1000)
     },
-    curve: (buffer) => {
-      const out = new GainNode(c)
-      out.connect(squeeze.gain)
-      squeeze.gain.value = 0
-      const source = run(buffer, out)
-      source.addEventListener('ended', () => out.disconnect())
-      gain = swap(gain, { out, end: (at) => source.stop(at) }, c.currentTime + 0.01)
-    },
-    room: (buffer) => {
-      const out = chained(new GainNode(c), to)
-      const node = chained(new ConvolverNode(c, { buffer, disableNormalization: true }), out)
-      send.connect(node)
-      const end = () => setTimeout(() => send.disconnect(node), 200)
-      reverb = swap(reverb, { out, end }, c.currentTime + 0.01)
-    },
+    curve: (buffer) =>
+      curves((out) => {
+        out.connect(squeeze.gain)
+        squeeze.gain.value = 0
+        const source = run(buffer, out)
+        source.addEventListener('ended', () => out.disconnect())
+        return (at) => source.stop(at)
+      }),
+    room: (buffer) =>
+      rooms((out) => {
+        const node = chained(new ConvolverNode(c, { buffer, disableNormalization: true }), chained(out, to))
+        send.connect(node)
+        return () => setTimeout(() => send.disconnect(node), 200)
+      }),
   }
 }
 

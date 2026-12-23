@@ -25,7 +25,7 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `
 
 1. **Add a song.** Drop the original song and its off-vocal, both from the same release and lossless if you can. If you have the original's voice alone, drop that too: reverb and delay are much easier to hear in it.
 2. **Drop your vocal,** rendered from the start of the song: only your vocal, or your whole mix.
-3. **Press the big button.** It sets what is off, one unit at a time, and takes you to the next. Each unit's light turns green when that part matches. To do it yourself, turn the knobs: the small arrow at each one is where meek would put it.
+3. **Press the big button.** It sets what is off, one unit at a time, and takes you to the next. Each unit's light turns green when that part matches. If your render already has too much of something, such as compression, it says what to change in your project. To do it yourself, turn the knobs: the small arrow at each one is where meek would put it.
 4. **Switch between Original and You** while it plays, or listen to either voice on its own.
 5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal.
 6. **Render again and press New render,** to check the real thing.
@@ -95,8 +95,8 @@ Everything is measured over the original's phrases (found from the recovered ori
 | Syllable dynamics | Median within-phrase p90 − p10 of 50 ms loudness. This is what compression changes. |
 | Presence, worst 10% | Vocal vs inst in 1–5 kHz at the vocal's most buried 10% of moments, after matching level. |
 | Esses p99 | Vocal vs inst in 5–10 kHz at the loudest 1% of moments, after matching level. |
-| Reverb level | Vocal energy 0.1–0.3 s after each phrase ends, relative to the phrase (phrases followed by ≥ 0.8 s gap). |
-| Reverb decay, RT60 | A line fitted to the tail's decay in dB, extrapolated to −60 dB. It stops where the tail reaches the bleed floor, and needs ≥ 0.2 s and ≥ 10 dB of fall. Not judged when either vocal has a delay, because its repeats hide how the reverb fades. |
+| Reverb level | Vocal energy 0.1–0.3 s after each phrase ends, relative to the phrase (phrases followed by ≥ 0.8 s gap). A tail has to be 6 dB over the quietest moment of its gap, so a recording's own noise isn't taken for reverb. |
+| Reverb decay, RT60 | A line fitted to the tail's decay in dB, extrapolated to −60 dB. It stops where the tail reaches the bleed or the recording's noise, and needs ≥ 0.2 s and ≥ 10 dB of fall. Not judged when either vocal has a delay, because its repeats hide how the reverb fades. |
 | Reverb tone | The tail's spectrum relative to the phrase's own spectrum: highs (4–13 kHz) and lows (100–400 Hz) against mids (0.8–2.6 kHz). Negative highs = a darker reverb than the dry voice: set the reverb's high cut / damping. |
 | Reverb tail width | Side over mid energy in the tail. A mono reverb return reads −60. |
 | Vocal width | Side over mid energy while singing. A dry centred vocal is −60 (floor). |
@@ -112,7 +112,7 @@ Everything is measured over the original's phrases (found from the recovered ori
 
 **Timeline.** `check` writes `songs/<song>/timeline.html` in the data directory: per-phrase vocal-vs-inst level, the original's against yours, over shaded sections. Hover a phrase for its numbers; a table view is under the chart.
 
-**Missing phrases.** If your vocal is > 20 dB quieter than the original in a phrase (a line you didn't sing, or a harmony that's in the full version but not on the off-vocal), that phrase is listed and left out of the statistics.
+**Missing phrases.** If your vocal is > 20 dB quieter than the original in a phrase (a line you didn't sing, or a harmony that's in the full version but not on the off-vocal), that phrase is listed and left out of the level. If there is no voice in it at all, it is left out of everything, so an unfinished take gets advice on what is sung.
 
 ## How far to trust it
 
@@ -129,18 +129,20 @@ Use lossless rips when you can.
 
 `./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. CI runs all but the mutation runs on every push.
 
-- **Analysis tests** (29, about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
-- **Recipe tests** (8, about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures.
-- **Server tests** (4, about 3 s). They start `meek serve` on the synthetic song and go through the page's calls: upload the original and the off-vocal, measure them with named sections, upload a vocal 3 dB too loud and check it ("lower the vocal 3.0 dB"), then fetch what the page plays and changes. They also confirm the server refuses other hosts, cross-site writes, path tricks in song names and file extensions, and unknown upload slots, and that a file it can't read is named the way the page names it.
-- **Page tests** (66, about 1 s). The knobs, the words, each DAW's settings, and the page's timing rules, replayed with a fake API, fake audio and the real rules from `crates/web`:
+- **Analysis tests** (about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
+- **Recipe tests** (about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures. A noisy recording and an unfinished take must get the advice their clean and finished versions get.
+- **Server tests** (about 3 s). They start `meek serve` on the synthetic song and go through the page's calls: upload the original and the off-vocal, measure them with named sections, upload a vocal 3 dB too loud and check it ("lower the vocal 3.0 dB"), then fetch what the page plays and changes. They also confirm the server refuses other hosts, cross-site writes, path tricks in song names and file extensions, unknown upload slots and a render with no voice in it, and that a file it can't read is named the way the page names it.
+- **Page tests** (about 1 s). The knobs, the words, each DAW's settings, and the page's timing rules, replayed with a fake API, fake audio and the real rules from `crates/web`:
   - Picking another song stops the old one at once, before the new one loads.
   - A check that finishes after you've moved to another song doesn't replace what you're looking at. Its result is there when you come back, even if an older load of that song lands later.
   - One check runs per song at a time.
   - Switching between the original and you keeps playing, even in the moment before the sound starts, and lands on the same point of the song.
   - Only the latest of several quick turns is measured, and a knob that is moving by itself stops as soon as you take it.
+  - However fast a knob turns, your voice never dips between one setting and the next.
+  - The big button always comes to an end, even for a vocal it can't bring all the way.
 
   The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all six rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
-- **Mutation runs.** `scripts/mutants.sh` breaks the Rust code 53 ways (`scripts/mutants.tsv`), on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page 42 ways (`scripts/ui-mutants.json`). Every one must fail the tests: 53/53 and 42/42. The Rust run takes about 40 min; give it a word to run only the breaks with that word in their line.
+- **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests. The Rust run builds meek once for each break, so it takes a while; give it a word to run only the breaks with that word in their line.
 - **Real-audio oracle** (opt-in, needs your files):
 
   ```sh

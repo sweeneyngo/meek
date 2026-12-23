@@ -173,6 +173,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** Too much of something your render already has, which nothing here can take away. */
   const stuck = (u: Unit) => inRender(render[u], verdicts.value[u]) && !helps(u) && !adds(u) && !out.value.has(u)
   const close = (u: Unit) => verdicts.value[u].near === true && !helps(u) && !stuck(u)
+  /** Whether there is anything to set this unit by. Without it, its marks would be made up. */
+  const known = (u: Unit) => verdicts.value[u].status !== 'unknown'
   const words = computed(() => each((u) => (close(u) ? CLOSE : verdicts.value[u])))
   /** Units that have been on screen: what a stuck one asks for only has to be read once. */
   const seen = shallowRef(new Set([opening()]))
@@ -256,6 +258,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     matched: computed(() => units.every((u) => words.value[u].status !== 'fix')),
     moves: computed(() => (desk.value.riding ? moves.value : [])),
     stuck,
+    known,
     turn: (next: Desk, unit: Unit) => {
       take()
       times.value = {}

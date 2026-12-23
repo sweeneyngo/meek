@@ -144,6 +144,7 @@ describe('rack', () => {
     await rack.fix('room')
     await settle()
     expect(rack.words.value.room.word).toBe('Close')
+    expect(rack.known('room'), 'so its marks stay').toBe(true)
     expect(rack.action.value).toEqual({ kind: 'next', unit: 'delay' })
     rack.turn({ ...rack.desk.value, level: 2 }, 'level')
     await settle()
@@ -151,6 +152,12 @@ describe('rack', () => {
     rack.turn(KNOBS.send.set(rack.desk.value, -30, 0), 'room')
     await settle()
     expect(rack.words.value.room.word, 'turned away by hand, it can be set again').not.toBe('Close')
+  })
+
+  it('has no marks for what only your ears can judge', async () => {
+    const hidden = (s: Settings) => ({ ...measured(s), delay: { orig: null, yours: null, status: 'unknown' as const, advice: '' } })
+    const rack = await harness({ measure: hidden }).rack()
+    expect([rack.words.value.delay.word, rack.known('delay'), rack.known('eq')]).toEqual(['By ear', false, true])
   })
 
   const far = (s: Settings) => {

@@ -76,14 +76,6 @@ fn pull(kept: [f64; NB], highs: bool) -> f64 {
     in_db(kept, lo, hi) - in_db(kept, 800.0, 2600.0)
 }
 
-/// The highs and lows a reverb's cuts give its tails, over a voice that has none of its own. Read from the tails
-/// themselves, they would have the noise of the recording in them.
-fn tone(room: &Room) -> [f64; 2] {
-    let (high, low) = (high_cut(room.high_cut), low_cut(room.low_cut));
-    let kept = std::array::from_fn(|b| high[b] * low[b]);
-    [true, false].map(|highs| pull(kept, highs))
-}
-
 fn corner(now: f64, change: f64, highs: bool) -> f64 {
     let shape = |f: f64| pull(if highs { high_cut(f) } else { low_cut(f) }, highs);
     let want = shape(now) + change;
@@ -187,23 +179,25 @@ impl Rig {
         // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb.
         let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
-        let dry = self.tails(&bare)[0] <= FLOOR + 0.5;
+        let alone = self.play(&bare).track;
+        let dry = self.tails(&alone)[0] <= FLOOR + 0.5;
         for _ in 0..8 {
             let with = Settings {
                 room: Some(room.clone()),
                 ..bare.clone()
             };
             let more = if hidden {
-                let wider = orig.tail_width - self.tails(&with)[5];
+                let wider = orig.tail_width - self.tails(&self.play(&with).track)[5];
                 if clear && wider.is_finite() {
                     room.decay = (room.decay * (wider / 20.0).exp().clamp(0.6, 1.6)).clamp(0.2, 8.0);
                 }
                 self.reference.width - self.measure(&self.play(&with))?.width
             } else {
-                let mut now = self.tails(&with);
+                let mut track = self.play(&with).track;
                 if dry {
-                    [now[3], now[4]] = tone(&room);
+                    self.hush(&mut track, &alone);
                 }
+                let now = self.tails(&track);
                 room = nearer(room, orig, now);
                 orig.tail_early - now[0]
             };

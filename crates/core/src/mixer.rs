@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::compare::{Band, Report, analyse, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, smooth_db, sung};
-use crate::space::{echo, reverb};
+use crate::space::{echo, gaps, reverb};
 use crate::stats::db;
 
 const MS: usize = SR / 1000;
@@ -486,9 +486,20 @@ impl Rig {
     }
 
     /// Reverb level, floor, decay, highs, lows and width, as `Space` keeps them.
-    pub(crate) fn tails(&self, s: &Settings) -> [f64; 6] {
-        let (track, c) = (self.play(s).track, &self.checked);
-        reverb(&track, &self.inst, &self.voiced(), c.bleed, &c.bleed_bands)
+    pub(crate) fn tails(&self, track: &Track) -> [f64; 6] {
+        reverb(track, &self.inst, &self.voiced(), self.checked.bleed, &self.checked.bleed_bands)
+    }
+
+    /// Leaves only what the room adds to `bare` in the rests of `track`. For a voice that is dry by itself: what
+    /// else is there is the noise of its recording.
+    pub(crate) fn hush(&self, track: &mut Track, bare: &Track) {
+        let less = |x: &mut f32, y: f32| *x = (*x - y).max(0.0);
+        for t in gaps(&self.voiced(), self.frames()).into_iter().flat_map(|(_, end, next)| end..next) {
+            less(&mut track.k[t], bare.k[t]);
+            less(&mut track.mid[t], bare.mid[t]);
+            less(&mut track.side[t], bare.side[t]);
+            track.bands[t].iter_mut().zip(bare.bands[t]).for_each(|(x, y)| less(x, y));
+        }
     }
 
     pub(crate) fn echoes(&self, s: &Settings) -> [f64; 3] {

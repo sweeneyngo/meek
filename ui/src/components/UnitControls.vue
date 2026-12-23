@@ -17,7 +17,7 @@ const knobs = computed(() =>
     const knob = KNOBS[id]
     const goal = knob.get(marks.value, band.value)
     const value = knob.get(desk.value, band.value)
-    return { id, name: knob.name, small: knob.small ?? false, value, text: knob.show(value), goal: words.value[props.unit].status === 'unknown' ? null : goal, scale: scaleOf(id, goal) }
+    return { id, name: knob.name, small: knob.small ?? false, value, text: knob.show(value), goal: props.rack.known(props.unit) ? goal : null, scale: scaleOf(id, goal) }
   }),
 )
 const stuck = computed(() => props.rack.stuck(props.unit))

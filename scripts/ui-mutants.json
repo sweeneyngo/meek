@@ -188,7 +188,7 @@
   {
     "name": "no reverb is dry, not dark",
     "file": "ui/src/verdict.ts",
-    "old": "  if (yours(r, 'tail_early') < FLOOR) return { status: 'fix', word: 'Dry' }\n",
+    "old": "  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }\n",
     "new": ""
   },
   {
@@ -254,8 +254,8 @@
   {
     "name": "reverb in mono is still reverb",
     "file": "ui/src/verdict.ts",
-    "old": "  if (yours(r, 'tail_early') < FLOOR) return",
-    "new": "  if (yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR) return"
+    "old": "yours(r, 'tail_early') < FLOOR\n",
+    "new": "(yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR)\n"
   },
   {
     "name": "only what your render had too much of is held against it",
@@ -370,5 +370,29 @@
     "file": "ui/src/rack.ts",
     "old": "now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now",
     "new": "now"
+  },
+  {
+    "name": "a dry original has no reverb to miss",
+    "file": "ui/src/verdict.ts",
+    "old": "row(r, 'tail_early')?.status !== 'ok' && ",
+    "new": ""
+  },
+  {
+    "name": "a unit that is close keeps its marks",
+    "file": "ui/src/rack.ts",
+    "old": "const known = (u: Unit) => verdicts.value[u].status !== 'unknown'",
+    "new": "const known = (u: Unit) => words.value[u].status === 'fix'"
+  },
+  {
+    "name": "a part that comes during a fade waits for its end",
+    "file": "ui/src/fade.ts",
+    "old": "Math.max(soon, at + FADE)",
+    "new": "soon"
+  },
+  {
+    "name": "a part that never started gives its place away",
+    "file": "ui/src/fade.ts",
+    "old": "      old.out.gain.cancelScheduledValues(0)\n      old.end(at)\n",
+    "new": ""
   }
 ]

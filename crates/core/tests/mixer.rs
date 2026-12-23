@@ -199,6 +199,19 @@ fn hissing(x: &Audio) -> Audio {
     mix(x, &scale(&shaped_noise(&mut Rng::new(5), seconds, 0.5, 0.1), -50.0))
 }
 
+/// A voice whose lines end without an ess, so what a reverb holds on to is darker than the line was.
+fn darkening(x: &Audio, phrases: &[(f64, f64)]) -> Audio {
+    let dark = eq(x, &[band(Kind::HighShelf, 4000.0, -12.0)]);
+    let mut out = x.clone();
+    for &(_, end) in phrases {
+        let [from, to] = [end - 1.0, end + 1.0].map(|t| ((t * SR as f64) as usize).min(x.len()));
+        for (o, d) in out.0.iter_mut().zip(&dark.0) {
+            o[from..to].copy_from_slice(&d[from..to]);
+        }
+    }
+    out
+}
+
 /// A voice in one ear only: a reverb, which hears both together, gets half of it.
 fn one_ear(x: &Audio) -> Audio {
     Audio([x.0[0].clone(), vec![0.0; x.len()]])
@@ -260,8 +273,11 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
     let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
     let uneven = |x: &Audio| ride(x, &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
     let quiet_and_unfinished = |x: &Audio| scale(&ride(x, &[[10.0, 20.0, -100.0]]), -34.0);
-    let cases: [(&str, &(dyn Fn() -> Case + Sync)); 5] = [
+    let (_, _, phrases) = synth_song(60.0, 7);
+    let ends_dark = |x: &Audio| darkening(x, &phrases);
+    let cases: [(&str, &(dyn Fn() -> Case + Sync)); 6] = [
         ("dull", &|| case(13, release, dull)),
+        ("ending on darker words", &|| case(7, |x| release(&ends_dark(x)), ends_dark)),
         ("uneven", &|| case(9, release, uneven)),
         ("quiet and unfinished", &|| case(7, release, quiet_and_unfinished)),
         ("against a reverb the backing hides", &|| case(11, bright, Audio::clone)),
@@ -358,6 +374,26 @@ fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
         assert!((send(&some) - send(&all)).abs() < 1.6, "{name}: {some:?} {all:?}");
         assert_eq!(some.moves, all.moves, "{name}");
     }
+}
+
+#[test]
+fn music_left_where_you_have_not_sung_is_not_a_quiet_line() {
+    let c = case(7, release, release);
+    let (inst, _, _) = synth_song(60.0, 7);
+    let left = ride(&scale(&inst, -14.0), &[[0.0, 22.5, -200.0]]);
+    let vocal = mix(&ride(&c.vocal, &[[22.5, 60.0, -200.0]]), &left);
+    let checked = Checked {
+        bleed: -12.0,
+        bleed_bands: vec![-12.0; 24],
+        lag_ms: 0.0,
+        corr: 1.0,
+    };
+    let original = c.rig.original.clone();
+    let rig = Rig::new(&vocal, track(&vocal, true), c.it.clone(), original, c.reference.clone(), checked);
+    let report = rig.report(&Settings::default()).expect("report");
+    assert_eq!(report.phrases.len(), 5, "{:?}", report.missing);
+    assert!(report.level.abs() < 1.0, "{}", report.level);
+    assert!(report.rides.is_empty(), "{:?}", report.rides);
 }
 
 #[test]

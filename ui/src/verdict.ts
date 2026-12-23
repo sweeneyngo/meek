@@ -1,8 +1,11 @@
 import { num } from './format'
 import type { Echo, Report, Row, Status, Unit } from './types'
 
-/** How one unit compares with the original: a word for its lamp, and which way it is off. `near` is off by little. */
-export type Verdict = { status: Status; word: string; more?: string; near?: boolean }
+/**
+ * How one unit compares with the original: a word for its lamp. `near` is off by little. `ask` is what to do in the
+ * project when nothing here can help.
+ */
+export type Verdict = { status: Status; word: string; near?: boolean; ask?: string }
 
 const MATCH: Verdict = { status: 'ok', word: 'Match' }
 const EAR: Verdict = { status: 'unknown', word: 'By ear' }
@@ -57,12 +60,22 @@ const TAILS: [string, [string, string]][] = [
   ['width', ['Too narrow', 'Too wide']],
 ]
 
+/** Whether you have no reverb at all where the original has some, or may have some. */
+const dry = (r: Report) => row(r, 'tail_early')?.status !== 'ok' && yours(r, 'tail_early') < FLOOR
+
+function less(key: string, word: string, db: number): string {
+  if (word === 'Too wet') return `Turn the reverb in your project down about ${num(db, 0)} dB`
+  return `Your ${key === 'width' ? 'voice' : 'reverb'} is ${word.toLowerCase()}. Change it in your project`
+}
+
 function room(r: Report): Verdict {
-  const [wrong] = TAILS.map(([key, words]) => ({ key, word: off(r, key, words) })).filter((x) => x.word !== null)
-  if (!wrong?.word) return row(r, 'tail_early')?.status === 'unknown' ? EAR : MATCH
-  if (yours(r, 'tail_early') < FLOOR) return { status: 'fix', word: 'Dry' }
-  const more = wrong.key === 'tail_early' ? { more: `about ${num(Math.abs(gap(r, wrong.key)), 0)} dB` } : {}
-  return { status: 'fix', word: wrong.word, near: r.space.every(near), ...more }
+  const [wrong] = TAILS.flatMap(([key, words]) => {
+    const word = off(r, key, words)
+    return word === null ? [] : [{ word, by: gap(r, key), key }]
+  })
+  if (!wrong) return row(r, 'tail_early')?.status === 'unknown' ? EAR : MATCH
+  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }
+  return { status: 'fix', word: wrong.word, near: r.space.every(near), ask: less(wrong.key, wrong.word, wrong.by) }
 }
 
 const apart = (a: number | null, b: number | null) => Math.abs((a ?? 0) - (b ?? 0))
@@ -101,11 +114,11 @@ export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   const what: Record<Unit, string> = {
     eq: 'Ease the EQ in your project',
     comp: 'Use less compression or reverb in your project',
-    room: v.word === 'Too wet' && v.more !== undefined ? `Turn the reverb in your project down ${v.more}` : `Your reverb is ${v.word.toLowerCase()}. Change it in your project`,
+    room: 'Change the reverb in your project',
     delay: 'Turn the delay in your project off',
     level: 'Even out the volume in your project',
   }
-  return `${what[unit]}${drop ? ', then drop a new render' : ''}.`
+  return `${v.ask ?? what[unit]}${drop ? ', then drop a new render' : ''}.`
 }
 
 const said = (when: boolean, text: string) => (when ? [text] : [])

@@ -540,8 +540,9 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let there = |p: usize| u.sung.get(p).is_none_or(|&sung| sung);
     let sung: Vec<f64> = (0..offs.len()).filter(|&p| there(p)).map(|p| offs[p]).collect();
     let quiet = percentile(&sung, 90.0).min(0.0) - MISSING;
-    let missing = all.iter().filter(|(a, b)| a[2] - b[2] < quiet).map(|p| [p.0[0], p.0[1]]).collect();
-    let pairs: Vec<Pair> = all.into_iter().filter(|(a, b)| a[2] - b[2] >= quiet).collect();
+    let counts = |p: usize| there(p) && offs[p] >= quiet;
+    let missing = (0..all.len()).filter(|&p| !counts(p)).map(|p| [all[p].0[0], all[p].0[1]]).collect();
+    let pairs: Vec<Pair> = (0..all.len()).filter(|&p| counts(p)).map(|p| all[p]).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
     let level_d = median(&diffs);
     let ref_offsets: Vec<f64> = pairs.iter().map(|p| p.1[2]).collect();
@@ -705,7 +706,7 @@ pub fn render(name: &str, rep: &Report) -> String {
             stamps.push_str(" ...");
         }
         lines.push(format!(
-            "skipped {} phrases where yours is >{MISSING:.0} dB quieter than the original (missing line, or bleed in the reference): {stamps}",
+            "skipped {} phrases where yours is missing or >{MISSING:.0} dB quieter than the original (a line not sung yet, or bleed in the reference): {stamps}",
             rep.missing.len()
         ));
     }

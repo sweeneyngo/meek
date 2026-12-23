@@ -31,7 +31,16 @@ describe('verdict', () => {
 
   it('never calls a voice dry that has reverb, even in mono', () => {
     expect(word('room', report({ tail_early: 8, width: -70 }))).toBe('Too wet')
+    expect(word('room', report({ tail_early: -8, width: -70 }))).toBe('Too dry')
     expect(word('room', report({ width: -70 }))).toBe('Too narrow')
+  })
+
+  it("doesn't miss reverb that the original hasn't got either", () => {
+    const dry = (width: number) => {
+      const r = report({ width })
+      return { ...r, space: r.space.map((x) => (x.key === 'tail_early' ? { ...x, orig: -60, yours: -60 } : x)) }
+    }
+    expect([word('room', dry(8)), word('room', dry(-8)), word('room', dry(0))]).toEqual(['Too wide', 'Too narrow', 'Match'])
   })
 
   it('knows what is off by little: about twice what would still be a match', () => {
@@ -45,7 +54,7 @@ describe('verdict', () => {
   })
 
   it('names the amount of reverb before how it sounds, and says by how much it is over', () => {
-    expect(judge(report({ tail_early: 8.4, tail_highs: 3 }), 'room')).toEqual({ status: 'fix', word: 'Too wet', more: 'about 8 dB', near: false })
+    expect(judge(report({ tail_early: 8.4, tail_highs: 3 }), 'room')).toEqual({ status: 'fix', word: 'Too wet', near: false, ask: 'Turn the reverb in your project down about 8 dB' })
   })
 
   it('listens for moments that stick out once the level is right', () => {
@@ -70,9 +79,11 @@ describe('verdict', () => {
   })
 
   it('says what to change in your project when you already have too much', () => {
-    expect(redo('room', { status: 'fix', word: 'Too wet', more: 'about 8 dB' }, true)).toBe('Turn the reverb in your project down about 8 dB, then drop a new render.')
-    expect(redo('room', { status: 'fix', word: 'Too long' }, true)).toBe('Your reverb is too long. Change it in your project, then drop a new render.')
-    expect(redo('comp', { status: 'fix', word: 'Squashed' }, false), 'where there is nowhere to drop one').toBe('Use less compression or reverb in your project.')
+    const asks = (unit: Unit, off: Record<string, number>, drop = true) => redo(unit, judge(report(off), unit), drop)
+    expect(asks('room', { tail_early: 8.4 })).toBe('Turn the reverb in your project down about 8 dB, then drop a new render.')
+    expect(asks('room', { tail_rt60: 1 })).toBe('Your reverb is too long. Change it in your project, then drop a new render.')
+    expect(asks('room', { width: 8 })).toBe('Your voice is too wide. Change it in your project, then drop a new render.')
+    expect(asks('comp', { micro: -3 }, false), 'where there is nowhere to drop one').toBe('Use less compression or reverb in your project.')
   })
 
   it('only holds against your render what it had too much of to begin with', () => {

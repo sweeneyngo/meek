@@ -62,3 +62,4 @@ crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| self.power[j]
 crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ride.reduction.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
+crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line

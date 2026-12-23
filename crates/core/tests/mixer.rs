@@ -347,6 +347,16 @@ fn a_short_reverb_that_dies_before_the_next_line_is_not_noise() {
 }
 
 #[test]
+fn a_reverb_is_as_long_over_the_noise_of_a_recording() {
+    let long = |x: &Audio| measure(x, &SONG.it).space.tail_rt60;
+    for decay in [0.8, 1.4, 2.0] {
+        let sung = reverb(&SONG.vocal, decay, -12.0, 1, 0.0);
+        let (clean, noisy) = (long(&sung), long(&hissing(&sung)));
+        assert!((noisy / clean - 1.0).abs() < 0.1, "{decay} s: {clean} alone, {noisy} over noise");
+    }
+}
+
+#[test]
 fn a_reverb_that_leftover_music_may_hide_is_not_called_dry() {
     let heard = |send: f64, left: f64| {
         let sung = reverb(&SONG.vocal, 1.4, send, 1, 0.0);

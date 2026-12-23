@@ -44,7 +44,7 @@ const InTheme = ({ name }) =>
     { theme: name },
     h(
       Pane,
-      { title: name, height: 146 },
+      { title: name, height: 152 },
       h(
         'div',
         { className: 'guide-theme' },

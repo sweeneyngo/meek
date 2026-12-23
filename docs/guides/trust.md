@@ -1,0 +1,74 @@
+# How far to trust it
+
+meek sets your vocal against the original's. If it hears the original wrongly, its advice is wrong too. Here it is tried where the right answer is known.
+
+<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The three on the left are right everywhere. The worse the files, the more is wrong or missing."></a>
+
+**[Press it instead](https://ifuxyl.dev/meek/guides/#trust):** both tests below, with sound.
+
+## Files
+
+meek gets one song as seven kinds of files: the demo's singer in front of strings, about 4 dB under them. Then it checks a perfect copy of that vocal. Every lamp should say `Match`, so anything else is a mistake.
+
+| meek gets | Music left over | Wrong | Says nothing about | Lamps for the perfect copy |
+|---|---|---|---|---|
+
+- **Give it the singer's own track** if you have it. Then no music has to be taken out.
+- **If not, give it two lossless files** from the same release. A loud master is fine.
+- **An mp3 costs you the reverb first,** then the delay. From a video, only level and tone are worth reading.
+
+`meek reference` prints the music left over as `bleed`.
+
+### When it says nothing
+
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB, and so does saying that there is no delay. A band of the tone takes 6 dB.
+
+The decay says nothing at all in this song, because the original has a delay and its repeats hide how the reverb falls.
+
+## Mixes
+
+meek never sees how the original was mixed. It has an EQ, one compressor, a reverb, a delay and a level, and sets them until your vocal reads like the original's. Here one singer is mixed in nine ways, and meek matches the same singer's dry voice to each.
+
+| The original | Its chain | Before | After | Lamps afterwards |
+|---|---|---|---|---|
+
+Before and after say how far the two mixes are apart: in twelve bands, moment by moment, once both are equally loud. 0 dB would be the same sound.
+
+## Where to use your ears
+
+- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines.
+- **A second voice.** Whatever is not in the off-vocal counts as the singer: doubles, choirs, shouts. meek can't add them to yours.
+- **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
+- **Long delays.** Over 1 s meek finds none. From 0.75 s on it can miss one if the rests are short.
+- **Very wet voices.** Lines less than about a second apart can run together under a long reverb, and then there is no rest to read it in.
+- **The singer.** The tone is only compared above both singers' notes. Below that a voice is a voice, and yours stays yours.
+
+## A real song
+
+The same test by hand, on Snow Halation: its off-vocal with another vocal, sent through a known chain (EQ, 4:1 compression, a 1.6 s reverb, a 400 ms delay). How far off the readings were:
+
+| The original as | Music left over | Level | Evenness | Reverb | Width | Tone |
+|---|---|---|---|---|---|---|
+| lossless | -40 dB | -0.02 dB | -0.02 dB | +0.05 dB | +0.05 dB | 0.21 dB |
+| lossless, mastered loud | -39 dB | -0.68 dB | -0.12 dB | +0.7 dB | +0.3 dB | 0.43 dB |
+| a loud 320k mp3 | -31 dB | -0.64 dB | +1.3 dB | +2.7 dB | +0.7 dB | 2.2 dB |
+
+The level in the two loud ones is not a mistake. The voice pushes the limiter harder than the music alone does, so on the release it really is that much quieter.
+
+What it read of the reverb and the delay in the lossless one, against the vocal by itself:
+
+| | meek | The vocal alone |
+|---|---|---|
+| Decay | +0.13 s off | 3.9 s, because the delay lengthens the 1.6 s reverb |
+| Reverb's highs | +0.36 dB off | -7.5 dB |
+| Delay | 390 ms | 390 ms |
+| First repeat | -14.6 dB | -14.7 dB |
+| Each repeat after it | -6.5 dB | -6.7 dB |
+
+From the mp3 it said nothing about decay, reverb tone and delay, because the reverb was only 7 dB over the music left over.
+
+To try it with your own files, a lossless off-vocal and a vocal without effects:
+
+```sh
+MEEK_OFFVOCAL=off-vocal.wav MEEK_VOCAL=vocal.wav cargo test --release -p meek --test oracle -- --ignored --nocapture
+```

@@ -205,15 +205,27 @@ function cells([left, right]) {
   return out
 }
 
+/** Each band over about a second. Two reverbs are never the same moment by moment, and nobody hears that. */
+function steady(rows) {
+  const reach = 12
+  return rows.map((bands, t) =>
+    bands.map((_, b) => {
+      const near = rows.slice(Math.max(0, t - reach), t + reach + 1)
+      return near.reduce((sum, row) => sum + row[b], 0) / near.length
+    }),
+  )
+}
+
 /**
- * How far one mix is from another in dB, once both are equally loud: in twelve bands, over every twentieth of a second,
- * in the middle and at the sides. What is too quiet to hear in both doesn't count.
+ * How far one mix is from another in dB, once both are equally loud: in twelve bands, every twentieth of a second in the
+ * middle, and over a second at the sides, where the reverb is. What is too quiet to hear in both doesn't count.
  */
 export function distance(a, b) {
-  const [mine, theirs] = [cells(a), cells(b)]
-  const all = ([middle]) => middle.reduce((sum, bands) => sum + bands.reduce((x, y) => x + y, 0), 0)
+  const [mine, theirs] = [a, b].map(cells).map(([middle, sides]) => [middle, steady(sides)])
+  const total = (bands) => bands.reduce((sum, power) => sum + power, 0)
+  const all = ([middle]) => middle.reduce((sum, bands) => sum + total(bands), 0)
   const gain = all(mine) / all(theirs)
-  const levels = mine[0].map((bands) => bands.reduce((x, y) => x + y, 0)).sort((x, y) => x - y)
+  const levels = mine[0].map(total).sort((x, y) => x - y)
   const quiet = levels[Math.floor(levels.length * 0.95)] * 3e-4
   let [sum, count] = [0, 0]
   mine.forEach((half, h) =>
@@ -221,8 +233,7 @@ export function distance(a, b) {
       bands.forEach((power, i) => {
         const other = theirs[h][t][i] * gain
         if (Math.max(power, other) < quiet) return
-        const off = 10 * Math.log10((power + 1e-14) / (other + 1e-14))
-        sum += Math.min(20, Math.abs(off)) ** 2
+        sum += Math.min(20, Math.abs(10 * Math.log10((power + 1e-14) / (other + 1e-14)))) ** 2
         count += 1
       }),
     ),

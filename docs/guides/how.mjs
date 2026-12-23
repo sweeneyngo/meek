@@ -54,7 +54,8 @@ const SAID = {
   delay: ({ ms, level, feedback }) => `${ms} ms at ${level.toFixed(1)} dB, ${feedback.toFixed(1)} dB a repeat`,
   level: (level) => `${signed(level)} dB`,
 }
-function said(settings, unit) {
+/** One unit's settings in a few words. */
+export function said(settings, unit) {
   const now = settings[unit]
   return now === null || now.length === 0 ? 'nothing to do' : SAID[unit](now)
 }

@@ -3,10 +3,11 @@
 //   node docs/guides/try-chain.mjs <which one> <folder for its two clips>
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { energy, louder } from './backing.mjs'
 import { CHAINS } from './chains.mjs'
 import { OFF, WORK, madeBy, meek, openRig, round } from './core.mjs'
 import { pageModule } from './page-code.mjs'
-import { add, amp, cut, distance, throughSettings, writeClip, writeWav } from './sound.mjs'
+import { add, cut, distance, picture, throughSettings, writeClip, writeWav } from './sound.mjs'
 import { ROOT } from './words.mjs'
 
 /** The last line of the verse and the first of the chorus: some chains change between the two. */
@@ -23,8 +24,6 @@ const track = (name) => new Float32Array(readFileSync(join(ROOT, 'target/demo-so
 const voice = track('theirs')
 const both = track('music')
 const music = [0, 1].map((side) => Float32Array.from(voice, (_, i) => both[2 * i + side]))
-const energy = (sound) => sound.reduce((sum, side) => side.reduce((all, value) => all + value * value, sum), 0)
-const louder = (sound, db) => sound.map((side) => side.map((value) => value * amp(db)))
 
 const dry = [voice, voice]
 const made = make(dry)
@@ -47,15 +46,17 @@ const { report } = checked.play(OFF)
 
 const { judge } = await pageModule('verdict')
 const seconds = HEARD[1] - HEARD[0]
+const [size, near] = [{ columns: 160, rows: 48 }, [original, set].map((sound) => cut(sound, ...HEARD))]
 await Promise.all([
-  writeClip(join(clips, `chain-${which}-original.mp3`), cut(original, ...HEARD), seconds),
-  writeClip(join(clips, `chain-${which}-set.mp3`), cut(set, ...HEARD), seconds),
+  writeClip(join(clips, `chain-${which}-original.mp3`), near[0], seconds),
+  writeClip(join(clips, `chain-${which}-set.mp3`), near[1], seconds),
 ])
 console.log(
   JSON.stringify({
     before: round(distance(original, yours), 2),
     after: round(distance(original, set), 2),
     settings,
-    lamps: Object.fromEntries(['eq', 'comp', 'room', 'delay', 'level'].map((unit) => [unit, judge(report, unit).word])),
+    lamps: ['eq', 'comp', 'room', 'delay', 'level'].map((unit) => judge(report, unit).word),
+    pictures: { original: picture(near[0], size), set: picture(near[1], size) },
   }),
 )

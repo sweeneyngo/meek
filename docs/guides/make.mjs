@@ -9,7 +9,7 @@ import { showEars } from './ears.mjs'
 import { showHow } from './how.mjs'
 import { readCode } from './map.mjs'
 import { openSong } from './song.mjs'
-import { sayTrust, showTrust } from './trust.mjs'
+import { sayTrust, showTrust, staleRows } from './trust.mjs'
 
 const PAGE = [
   'index.html',
@@ -20,6 +20,7 @@ const PAGE = [
   'how.js',
   'ears.js',
   'daw.js',
+  'trust.js',
   'map.js',
   'page.js',
 ]
@@ -59,3 +60,8 @@ console.log(line('as it came', how.start))
 for (const { unit, said, readings } of how.steps) console.log(line(`${unit} ${said}`, readings))
 console.log(line(`a real render, within ${how.apart} dB of that`, how.measured))
 console.log(sayTrust(trust))
+const stale = staleRows(trust)
+if (stale.length) {
+  console.error(`\ntrust.md no longer has what this build measured. These rows are new:\n${stale.join('\n')}`)
+  process.exitCode = 1
+}

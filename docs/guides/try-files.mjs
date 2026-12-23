@@ -2,41 +2,26 @@
 // says then is a mistake.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { energy, louder, thicken } from './backing.mjs'
 import { OFF, WORK, fromJson, madeBy, meek, openRig, round } from './core.mjs'
-import { pageModule } from './page-code.mjs'
 import { RATE, add, amp, cut, picture, readWav, run, writeWav } from './sound.mjs'
 import { ROOT } from './words.mjs'
 
 const PLACE = join(WORK, 'files')
 const at = (file) => join(PLACE, file)
-/** The last lines of the verse and the first of the chorus, with their rests. */
-const HEARD = [16, 24]
+/** Two lines of the verse, and the rests after them. */
+export const HEARD = [16, 24]
+const SIZE = { columns: 240, rows: 64 }
+
+/**
+ * The off-vocal starts a little later than the song, as real files do. From the same start, two encoders would make the
+ * same mistakes in the rests, and those would cancel out.
+ */
+const LATER = Math.round(0.25 * RATE) + 131
+const later = (sound) => sound.map((side) => side.slice(LATER))
 
 const each = (sound, change) => sound.map((side) => side.map(change))
-const louder = (sound, db) => each(sound, (value) => value * amp(db))
-const energy = (sound) => sound.reduce((sum, side) => side.reduce((all, value) => all + value * value, sum), 0)
 const peak = (sound) => sound.reduce((most, side) => side.reduce((m, value) => Math.max(m, Math.abs(value)), most), 0)
-
-/** Something between all the notes, as strings, cymbals and rooms leave there: noise that is darker the higher it gets. */
-function thicken(music) {
-  let seed = 7
-  function roll() {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 2147483648 - 1
-  }
-  const bed = music.map((side) => {
-    let [low, middle] = [0, 0]
-    return side.map(() => {
-      const now = roll()
-      low += 0.03 * (now - low)
-      middle += 0.2 * (now - middle)
-      return 3 * low + 0.35 * middle + 0.04 * now
-    })
-  })
-  return add(music, louder(bed, 10 * Math.log10(energy(music) / energy(bed))))
-}
 
 /** What makes a master loud: nothing gets over the ceiling, and it lets go within 50 ms. */
 function limit(sound, ceiling) {
@@ -58,44 +43,36 @@ const encode = (from, to, ...how) =>
   run('ffmpeg', ['-v', 'error', '-y', '-i', at(from), '-ar', '44100', ...how, at(to)])
 const mp3 = (from, to, rate) => encode(from, to, '-c:a', 'libmp3lame', '-b:a', rate)
 
-/** Which files meek gets. `loud` ones were mastered 4 dB hotter, and so was the voice in them. */
+/** Which files meek gets. `loud` ones were mastered 4 dB hotter, and so was the voice in them. `tiny` is for phones. */
 export const FILES = [
-  { name: 'the singer’s own track', short: 'own track', full: 'loud.wav', off: 'loud-off.wav', loud: true, own: true },
-  { name: 'lossless', short: 'lossless', full: 'full.wav', off: 'off.wav' },
-  { name: 'lossless, a loud master', short: 'loud', full: 'loud.wav', off: 'loud-off.wav', loud: true },
-  { name: 'two 320k mp3s', short: '320k', full: 'loud-320.mp3', off: 'loud-off-320.mp3', loud: true },
-  {
-    name: 'a 320k mp3 and a lossless off-vocal',
-    short: 'mixed',
-    full: 'loud-320.mp3',
-    off: 'loud-off.wav',
-    loud: true,
-  },
-  { name: 'two 128k mp3s', short: '128k', full: 'loud-128.mp3', off: 'loud-off-128.mp3', loud: true },
-  {
-    name: 'a video’s sound and a lossless off-vocal',
-    short: 'video',
-    full: 'loud.m4a',
-    off: 'loud-off.wav',
-    loud: true,
-  },
+  { name: 'the singer’s own track', short: 'own track', tiny: 'own', full: 'loud.wav', off: 'loud-off.wav', loud: true, own: true }, // prettier-ignore
+  { name: 'two lossless files', short: 'lossless', tiny: 'flac', full: 'full.wav', off: 'off.wav' },
+  { name: 'two lossless files, mastered loud', short: 'loud', tiny: 'loud', full: 'loud.wav', off: 'loud-off.wav', loud: true }, // prettier-ignore
+  { name: 'two 320k mp3s', short: '320k', tiny: '320', full: 'loud-320.mp3', off: 'loud-off-320.mp3', loud: true },
+  { name: 'a 320k mp3 and a lossless off-vocal', short: 'one of each', tiny: 'mix', full: 'loud-320.mp3', off: 'loud-off.wav', loud: true }, // prettier-ignore
+  { name: 'two 128k mp3s', short: '128k', tiny: '128', full: 'loud-128.mp3', off: 'loud-off-128.mp3', loud: true },
+  { name: 'a video’s sound and a lossless off-vocal', short: 'video', tiny: 'vid', full: 'loud.m4a', off: 'loud-off.wav', loud: true }, // prettier-ignore
 ]
 
-/** The same song as every kind of file. The voice is 4 dB under the music, as in the song meek was tried on by hand. */
+/** The same song as every kind of file. The voice is about 4 dB under the music, as in the real song in trust.md. */
 async function writeFiles() {
   mkdirSync(PLACE, { recursive: true })
   const demo = (name) => readWav(join(ROOT, 'target/demo', `${name}.wav`))
-  const [backing, singer] = [thicken(demo('inst')), louder(demo('voice'), -8)]
+  const music = demo('inst')
+  const backing = thicken(music)
+  // The demo's singer is 4 dB over its thin backing.
+  const singer = louder(demo('voice'), 10 * Math.log10(energy(backing) / energy(music)) - 8)
   const room = -20 * Math.log10(peak(add(backing, singer)))
   const [off, voice] = [louder(backing, room), louder(singer, room)]
   const [loudOff, loudVoice] = [louder(off, 4), louder(voice, 4)]
+  // You sing to the off-vocal, so the copy of the vocal starts with it.
   const sounds = {
-    'off.wav': off,
     'full.wav': add(off, voice),
-    'voice.wav': voice,
-    'loud-off.wav': limit(loudOff, -1),
+    'off.wav': later(off),
+    'voice.wav': later(voice),
     'loud.wav': limit(add(loudOff, loudVoice), -1),
-    'loud-voice.wav': loudVoice,
+    'loud-off.wav': later(limit(loudOff, -1)),
+    'loud-voice.wav': later(loudVoice),
   }
   for (const [file, sound] of Object.entries(sounds)) writeWav(at(file), sound)
   await Promise.all([
@@ -107,7 +84,7 @@ async function writeFiles() {
   ])
 }
 
-/** One pair of files: how much music is left, how far off each reading is, and what meek says to the perfect copy. */
+/** One pair of files: what meek gets out of it, and what it then says about the perfect copy. */
 async function tryFile({ full, off, loud, own }, i, clip) {
   const home = `file-${i}`
   const [voice, left] = [at(loud ? 'loud-voice.wav' : 'voice.wav'), at(`left-${i}.wav`)]
@@ -116,24 +93,14 @@ async function tryFile({ full, off, loud, own }, i, clip) {
   await meek(home, 'check', 'demo', '--vocal', voice)
   const { profile } = fromJson(madeBy(home, 'reference.json'))
   const { report } = (await openRig(madeBy(home, 'rig.bin'))).play(OFF)
-  const { judge } = await pageModule('verdict')
-  const rows = [...report.dynamics, ...report.space].map(({ key, status, orig, yours }) => {
-    const known = status !== 'unknown' && orig !== null && yours !== null
-    return [key, known ? round(key === 'level' ? -report.level : orig - yours, 2) : null]
-  })
-  const heard = cut(readWav(left), ...HEARD)
-  await clip(`file-${i}`, readWav(left), HEARD)
+  // As loud as the others, to hear and to look at.
+  const got = louder(readWav(left), loud ? 0 : 4)
+  await clip(`file-${i}`, got, HEARD)
   return {
     left: own ? null : round(profile.bleed, 1),
     lines: profile.spans.length,
-    off: {
-      ...Object.fromEntries(rows),
-      tone: report.tone.fit && round(report.tone.fit.before, 2),
-      bands: report.tone.fit?.by_band.length ?? 0,
-      delay: report.delay,
-    },
-    lamps: ['eq', 'comp', 'room', 'delay', 'level'].map((unit) => judge(report, unit).word),
-    picture: picture(heard, { columns: 240, rows: 64, top: null }),
+    report,
+    heard: cut(got, ...HEARD),
   }
 }
 
@@ -153,5 +120,8 @@ export async function inTurns(list, atOnce, run) {
 
 export async function tryFiles(clip) {
   await writeFiles()
-  return inTurns(FILES, 4, (file, i) => tryFile(file, i, clip))
+  const tried = await inTurns(FILES, 4, (file, i) => tryFile(file, i, clip))
+  // All as bright as the first one, so that what is brighter in another really is louder.
+  const { top } = picture(tried[0].heard, SIZE)
+  return tried.map(({ heard, ...made }) => ({ ...made, picture: picture(heard, { ...SIZE, top }) }))
 }

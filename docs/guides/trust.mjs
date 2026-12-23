@@ -1,45 +1,167 @@
-// The guide "How far to trust it": what meek makes of worse and worse files, and of chains it doesn't have.
+// The guide "How far to trust it": what meek makes of worse and worse files, and of chains it doesn't have. Its words are
+// in trust.md.
+//   node docs/guides/trust.mjs    says where trust.md no longer agrees with core. The build holds its tables against what
+//                                 it measures.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHAINS } from './chains.mjs'
+import { readReadings } from './ears.mjs'
+import { said } from './how.mjs'
+import { pageModule } from './page-code.mjs'
 import { run } from './sound.mjs'
 import { FILES, inTurns, tryFiles } from './try-files.mjs'
+import { read, report, staleNumbers } from './words.mjs'
 
+const PAGE = 'docs/guides/trust.md'
 const TRY = fileURLToPath(new URL('./try-chain.mjs', import.meta.url))
+/** What try-chain.mjs cuts out of the song. */
+const CHAIN_HEARD = [20, 28]
+const UNITS = ['eq', 'comp', 'room', 'delay', 'level']
+const LAMPS = ['EQ', 'compressor', 'reverb', 'delay', 'level']
+
+/* ---------- what a perfect copy shows ---------- */
+function signed(db) {
+  const near = Number(db.toFixed(1))
+  return `${near > 0 ? '+' : ''}${(near || 0).toFixed(1)} dB`
+}
+const QUIET = { state: 'quiet', text: null }
+
+/** One reading of the original out of some files, held against a perfect copy: right, wrong, or nothing said about it. */
+function readIn({ name, keys }, { tone, delay, level, dynamics, space, rides, sections }) {
+  if (name === 'tone') {
+    if (!tone.fit) return QUIET
+    return { state: tone.fit.bands.length ? 'wrong' : 'right', text: `${tone.fit.before.toFixed(1)} dB` }
+  }
+  if (name === 'delay') {
+    const { status, orig, yours } = delay
+    if (status === 'unknown') return QUIET
+    // The song has one, so not to hear it is wrong too.
+    if (!orig) return { state: 'wrong', text: 'missed' }
+    if (status === 'ok') return { state: 'right', text: `${orig.ms} ms` }
+    if (!yours || Math.abs(orig.ms / yours.ms - 1) > 0.05) return { state: 'wrong', text: `${orig.ms} ms` }
+    // Either it is louder or quieter than it should be, or it fades faster or slower.
+    const [level, fade] = [orig.level - yours.level, orig.feedback - yours.feedback]
+    return { state: 'wrong', text: Math.abs(level) >= 4 ? signed(level) : `fades ${signed(fade)}` }
+  }
+  const rows = keys.map((key) => [...dynamics, ...space].find((row) => row.key === key))
+  const known = rows.filter(({ status }) => status !== 'unknown')
+  if (!known.length) return QUIET
+  const worst = known.reduce((a, b) => (Math.abs(b.diff / b.tol) > Math.abs(a.diff / a.tol) ? b : a))
+  const jumps = rides.length > 0 || sections.some(({ status }) => status === 'fix')
+  const wrong = name === 'swing' ? jumps : known.some(({ status }) => status === 'fix')
+  return { state: wrong ? 'wrong' : 'right', text: signed(name === 'level' ? -level : -worst.diff) }
+}
 
 /** Every chain in a process of its own, a few at a time. */
 const tryChains = (sounds) =>
-  inTurns(CHAINS, 4, async (_, i) => JSON.parse((await run(process.execPath, [TRY, String(i), sounds])).stdout))
+  inTurns(CHAINS, 4, async (_, i) => {
+    const { stdout } = await run(process.execPath, [TRY, String(i), sounds], { maxBuffer: 1e8 })
+    return JSON.parse(stdout)
+  })
 
-export async function showTrust({ clip }, site) {
-  const sounds = join(site, 'sound')
-  mkdirSync(sounds, { recursive: true })
-  const files = await tryFiles(clip)
-  const chains = await tryChains(sounds)
+/** Settings the way the style guide writes a chain. */
+function chainOf(settings) {
+  const has = (unit) => said(settings, unit) !== 'nothing to do'
+  const step = (unit, name) => (has(unit) ? [`${name} ${said(settings, unit)}`] : [])
+  const line = [...step('eq', 'eq'), ...step('comp', 'comp')].join(' | ')
+  const sends = [...step('room', 'verb'), ...step('delay', 'echo')].map((send) => ` > ${send}`).join('')
+  const moves = settings.moves.length ? `, ${settings.moves.length} volume moves` : ''
+  return `${line}${sends} = ${said(settings, 'level')}${moves}`
+}
+
+export async function showTrust({ clip, sounds }, site) {
+  const folder = join(site, 'sound')
+  mkdirSync(folder, { recursive: true })
+  const [{ readings }, { judge }] = [await readReadings(), await pageModule('verdict')]
+  const tried = await tryFiles(clip)
+  const mixed = await tryChains(folder)
+  await clip('chain-music', sounds.music, CHAIN_HEARD)
+  const files = tried.map(({ report: found, ...made }, i) => ({
+    name: FILES[i].name,
+    short: FILES[i].short,
+    tiny: FILES[i].tiny,
+    ...made,
+    lamps: UNITS.map((unit) => judge(found, unit).word),
+    readings: readings.map((one) => ({ name: one.name, ...readIn(one, found) })),
+  }))
+  const chains = mixed.map(({ settings, ...made }, i) => ({
+    name: CHAINS[i].name,
+    is: CHAINS[i].is,
+    ...made,
+    set: chainOf(settings),
+  }))
+  return { files, chains, lamps: LAMPS }
+}
+
+/* ---------- the same as text: for trust.md, and for the build's log ---------- */
+const listed = (names) => (names.length ? names.join(', ') : 'nothing')
+const inState = ({ readings }, state) => listed(readings.filter((one) => one.state === state).map(({ name }) => name))
+const lampsSaid = ({ lamps }) => {
+  const off = lamps.flatMap((word, i) => (word === 'Match' ? [] : [`${LAMPS[i]} ${word}`]))
+  return off.length ? off.join(', ') : 'all Match'
+}
+const row = (...cells) => `| ${cells.join(' | ')} |`
+
+/** The two tables of trust.md, as this build measured them. */
+export function tablesOf({ files, chains }) {
   return {
-    files: files.map((made, i) => ({ name: FILES[i].name, short: FILES[i].short, ...made })),
-    chains: chains.map((made, i) => ({ name: CHAINS[i].name, is: CHAINS[i].is, ...made })),
+    files: files.map(
+      (one) =>
+      row(one.name, one.left === null ? 'none' : `${Math.round(one.left)} dB`, inState(one, 'wrong'), inState(one, 'quiet'), lampsSaid(one)), // prettier-ignore
+    ),
+    chains: chains.map(
+      (one) =>
+      row(one.name, `\`${one.is.replaceAll('|', '\\|')}\``, `${one.before.toFixed(1)} dB`, `${one.after.toFixed(1)} dB`, lampsSaid(one)), // prettier-ignore
+    ),
   }
 }
 
-/** The same in a few lines of text, for the build's log. */
-export function sayTrust({ files, chains }) {
-  const cell = (value, width = 7) => String(value ?? '-').padStart(width)
-  const keys = Object.keys(files[0].off).filter((key) => key !== 'delay')
-  const echo = (one) => (one ? `${one.ms}/${one.level?.toFixed(1)}` : 'none')
+/** How far a number of a table may be off, in dB: every encoder is a bit different. */
+const ROOM = { files: 1.5, chains: 0.4 }
+
+/** Rows that trust.md no longer has as this build measured them. */
+export function staleRows(trust) {
+  const lines = read(PAGE).split('\n')
+  const words = (line) => line.replace(/-?\d+(?:\.\d+)? dB/g, '# dB')
+  const numbers = (line) => [...line.matchAll(/-?\d+(?:\.\d+)?(?= dB)/g)].map(Number)
+  return Object.entries(tablesOf(trust)).flatMap(([table, rows]) => {
+    const isNear = (now) => (line) =>
+      words(line) === words(now) && numbers(line).every((db, i) => Math.abs(db - numbers(now)[i]) <= ROOM[table])
+    return rows.filter((now) => !lines.some(isNear(now)))
+  })
+}
+
+/** Everything the two tests found, for the build's log. */
+export function sayTrust(trust) {
+  const cell = (value, width = 12) => String(value ?? '-').padStart(width)
+  const { files, chains } = trust
+  const { files: fileRows, chains: chainRows } = tablesOf(trust)
   return [
-    `${'a perfect copy, against'.padEnd(24)}${files.map(({ short }) => cell(short, 11)).join('')}`,
-    `${'music left over'.padEnd(24)}${files.map(({ left }) => cell(left, 11)).join('')}`,
-    `${'lines found'.padEnd(24)}${files.map(({ lines }) => cell(lines, 11)).join('')}`,
-    ...keys.map((key) => `${key.padEnd(24)}${files.map(({ off }) => cell(off[key], 11)).join('')}`),
-    ...files.map(
-      ({ short, off: { delay }, lamps }) =>
-        `${short.padEnd(10)} delay ${delay.status}: ${echo(delay.orig)} for ${echo(delay.yours)}. Lamps: ${lamps.join(', ')}`,
+    `${'a perfect copy, against'.padEnd(24)}${files.map(({ short }) => cell(short)).join('')}`,
+    `${'music left over'.padEnd(24)}${files.map(({ left }) => cell(left)).join('')}`,
+    `${'lines found'.padEnd(24)}${files.map(({ lines }) => cell(lines)).join('')}`,
+    ...files[0].readings.map(
+      ({ name }, i) =>
+        `${name.padEnd(24)}${files.map(({ readings }) => cell(`${readings[i].state === 'wrong' ? '! ' : ''}${readings[i].text ?? '-'}`)).join('')}`,
     ),
-    ...chains.map(
-      ({ name, before, after, lamps, settings }) =>
-        `${name.padEnd(26)}${cell(before)} to ${cell(after, 5)} dB apart. Lamps: ${Object.values(lamps).join(', ')}. ${JSON.stringify({ ...settings, moves: settings.moves.length })}`,
-    ),
+    ...fileRows,
+    ...chainRows,
+    ...chains.map(({ name, set }) => `${name}: ${set}`),
   ].join('\n')
+}
+
+/* ---------- the words, held against core ---------- */
+const re = String.raw
+const [COMPARE, SPACE] = ['compare', 'space'].map((name) => `crates/core/src/${name}.rs`)
+/** What trust.md says with a number of core's in it, for `staleNumbers`. */
+const REPEATED = [
+  ['at least # dB over the music left over', COMPARE, re`if key == "tail_early" \{ # \}`],
+  ['Its decay, its tone and its width take # dB', COMPARE, 'const TAIL_ROOM: f64 = #'],
+  ['A band of the tone takes # dB', COMPARE, re`p\.band_snr\[b\] - p\.bleed_bands\[b\] >= #`],
+  ['Over # s meek finds none', SPACE, re`\(frames\(0\.06\)\.\.frames\(#\)\)`],
+]
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  report(staleNumbers(PAGE, REPEATED), `trust.md fits core: ${REPEATED.length} numbers`)
 }

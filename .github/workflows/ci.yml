@@ -16,6 +16,7 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
+      - run: node docs/guides/code.mjs
       - run: rustup show active-toolchain || rustup toolchain install
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh
@@ -25,3 +26,32 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+  # Builds the guides the way the hosted page does, then opens them in Chrome and presses everything.
+  guides:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/demo.sh
+      - run: ./scripts/wasm.sh
+      - run: node docs/guides/make.mjs target/site
+      - run: node docs/guides/check.mjs target/site target/guide-pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guides
+          path: |
+            target/site
+            target/guide-pictures

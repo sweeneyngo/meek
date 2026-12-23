@@ -39,11 +39,13 @@ crates/core/src/mixer.rs	let tilt = self.tilt(gain, &T.k_band);	let tilt = self.
 crates/core/src/mixer.rs	10f64.powf((squeezed + moved) / 20.0) as f32	10f64.powf(squeezed / 20.0) as f32	the gain curve has the volume moves
 crates/core/src/mixer.rs	let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };	let want = (c.threshold - db(p)) * slope;	a compressor only turns down
 crates/core/src/recipe.rs	let hidden = orig.delay.is_finite() ||	let hidden = false &&	a reverb the backing hides
-crates/core/src/recipe.rs	status(key) == Some((Status::Fix, true))	status(key).is_some_and(|s| s.0 == Status::Fix)	no more reverb for a wet voice
 crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {	let (Status::Fix, Some(orig), _) = (found.status, found.orig, found.yours) else {	no second delay
 crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice
 crates/core/src/recipe.rs	for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {	for unit in [Unit::Comp, Unit::Eq, Unit::Room, Unit::Delay, Unit::Level] {	space before the compressor
 crates/core/src/recipe.rs	const PASSES: usize = 2;	const PASSES: usize = 1;	a second round, now that all are in place
+crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	let clear = false;	the reverb's length under an echo
+crates/core/src/recipe.rs	 && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	;	a tail that the bleed drowns says nothing
+crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt6" && (rs.delay	no decay advice under echoes
 crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
 crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
 crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	known.fold(e, |e, _| e)	a file called what the page calls it

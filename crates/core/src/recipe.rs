@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::compare::{Band, Report, Status};
+use crate::compare::{Band, Report, Status, TAIL_ROOM};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::Space;
@@ -161,21 +161,23 @@ impl Rig {
     }
 
     /// A reverb that brings the tails to the original's. Where they can't be read, because a delay or the
-    /// backing fills the gaps, the width of the whole voice sets how much, and the rest stays as usual.
+    /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
+    /// tails sets how long, and the rest stays as usual.
     fn solve_room(&self, s: &Settings) -> Result<Settings, String> {
         let bare = Settings { room: None, ..s.clone() };
         let report = self.report(&bare)?;
-        let status = |key| report.space.iter().find(|r| r.key == key).map(|r| (r.status, r.diff < 0.0));
-        let short = |key| status(key) == Some((Status::Fix, true));
+        let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);
         let orig = &self.reference.space;
-        let hidden = orig.delay.is_finite() || status("tail_early").is_some_and(|s| s.0 == Status::Unknown);
-        if !short(if hidden { "width" } else { "tail_early" }) {
+        let hidden = orig.delay.is_finite() || is("tail_early", Status::Unknown);
+        if !is(if hidden { "width" } else { "tail_early" }, Status::Fix) {
             return Ok(bare);
         }
         let mut room = USUAL;
         if !hidden && orig.tail_rt60.is_finite() {
             room.decay = orig.tail_rt60;
         }
+        // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb.
+        let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
         for _ in 0..8 {
             let with = Settings {
@@ -183,6 +185,10 @@ impl Rig {
                 ..bare.clone()
             };
             let more = if hidden {
+                let wider = orig.tail_width - self.tails(&with)[5];
+                if clear && wider.is_finite() {
+                    room.decay = (room.decay * (wider / 20.0).exp().clamp(0.6, 1.6)).clamp(0.2, 8.0);
+                }
                 self.reference.width - self.measure(&self.play(&with))?.width
             } else {
                 let now = self.tails(&with);

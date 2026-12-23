@@ -6,6 +6,7 @@ use meek_core::compare::{Band, Kind, Report, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Profile, Track, profile, track};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
+use meek_core::sections::parse;
 use meek_core::stats::{db, percentile};
 use realfft::RealFftPlanner;
 
@@ -73,14 +74,27 @@ fn case(seed: u64, original: impl Fn(&Audio) -> Audio, yours: impl Fn(&Audio) ->
     let dry = mix(&tone, &breath(&tone));
     let s = separate(&mix(&inst, &original(&dry)), &inst, &it).expect("separate");
     let reference = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("reference");
-    let vocal = yours(&dry);
+    against(it, reference, s.track.k, yours(&dry))
+}
+
+/// The same, with the original's voice alone to measure, so no backing hides what comes after its words.
+fn case_with_stem(seed: u64, original: impl Fn(&Audio) -> Audio) -> Case {
+    let (inst, tone, _) = synth_song(60.0, seed);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath(&tone));
+    let stem = track(&original(&dry), true);
+    let reference = profile(&stem, &it, -120.0, None, None).expect("reference");
+    against(it, reference, stem.k, dry)
+}
+
+fn against(it: Track, reference: Profile, original: Vec<f32>, vocal: Audio) -> Case {
     let checked = Checked {
         bleed: -120.0,
         bleed_bands: vec![-120.0; 24],
         lag_ms: 0.0,
         corr: 1.0,
     };
-    let rig = Rig::new(&vocal, track(&vocal, true), it.clone(), s.track.k, reference.clone(), checked);
+    let rig = Rig::new(&vocal, track(&vocal, true), it.clone(), original, reference.clone(), checked);
     Case { it, reference, vocal, rig }
 }
 
@@ -116,6 +130,16 @@ fn release(x: &Audio) -> Audio {
 fn bright(x: &Audio) -> Audio {
     let toned = eq(x, &[band(Kind::HighShelf, 5000.0, 5.0), band(Kind::Bell, 2500.0, -4.0)]);
     reverb(&squash(&toned, 15.0, 6.0), 2.4, -9.0, 4, -2.0)
+}
+
+/// An echo and a reverb on sends of their own, so the reverb doesn't hear the echo.
+fn both_sends(x: &Audio, decay: f64) -> Audio {
+    let sung = squash(x, 10.0, 3.0);
+    let echoed = delay(&sung, 0.25, -8.0, -9.0);
+    let echoes = Audio(std::array::from_fn(|c| {
+        echoed.0[c].iter().zip(&sung.0[c]).map(|(a, b)| a - b).collect()
+    }));
+    mix(&reverb(&sung, decay, -11.0, 1, -4.0), &echoes)
 }
 
 fn echoing(x: &Audio) -> Audio {
@@ -239,6 +263,48 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
         let gap = widest_gap(&predicted, &real);
         assert!(gap.1 < 0.8, "{name}: {gap:?}");
     });
+}
+
+#[test]
+fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
+    let look = |decay: f64| {
+        let c = case_with_stem(21, |x| both_sends(x, decay));
+        let recipe = c.rig.targets().expect("targets");
+        let (room, echo) = (recipe.room.clone().expect("a reverb"), recipe.delay.clone().expect("a delay"));
+        assert!(
+            (room.decay / decay - 1.0).abs() < 0.15 && (room.send + 11.0).abs() < 1.6,
+            "{decay} s: {room:?}"
+        );
+        assert!(
+            (echo.ms - 250.0).abs() < 1.0 && (echo.level + 8.0).abs() < 1.6 && (echo.feedback + 9.0).abs() < 1.6,
+            "{decay} s: {echo:?}"
+        );
+        let report = c.rig.report(&recipe).expect("report");
+        let fade = report.space.iter().find(|r| r.key == "tail_rt60").expect("decay row");
+        assert_eq!(fade.status, Status::Unknown, "{fade:?}");
+    };
+    // Backing left in the original's voice drowns the tails, so their width says nothing.
+    let drowned = || {
+        let c = case(21, |x| both_sends(x, 0.8), Audio::clone);
+        let room = c.rig.targets().expect("targets").room.expect("a reverb");
+        assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| look(0.8));
+        scope.spawn(drowned);
+        look(2.4);
+    });
+}
+
+#[test]
+fn a_recipe_moves_a_section_once_instead_of_every_phrase_in_it() {
+    let mut c = case(9, release, |x| ride(x, &[[20.0, 40.0, -5.0]]));
+    c.rig.reference.sections = parse("0:00 Verse, 0:20 Chorus, 0:40 Outro", &c.it).expect("sections");
+    let moves = c.rig.targets().expect("targets").moves;
+    assert!(
+        matches!(moves.as_slice(), [[start, end, db]] if (*start, *end) == (20.0, 40.0) && *db > 1.5),
+        "{moves:?}"
+    );
 }
 
 #[test]

@@ -13,7 +13,7 @@ const SECTION_MIN: f64 = 1.0;
 const DELAY_LEVEL_TOL: f64 = 4.0;
 const RIDE_MIN: f64 = 1.5;
 const MISSING: f64 = 20.0;
-const TAIL_ROOM: f64 = 16.0;
+pub(crate) const TAIL_ROOM: f64 = 16.0;
 const SHELVES: [(Kind, &[f64]); 2] = [
     (Kind::LowShelf, &[200.0, 300.0, 400.0]),
     (Kind::HighShelf, &[3000.0, 5000.0, 8000.0, 10000.0]),
@@ -202,6 +202,7 @@ enum Why {
     Bleedy,
     BothDry,
     Dry,
+    Echoing,
 }
 
 fn state(key: &str, r: &Profile, u: &Profile) -> Why {
@@ -226,6 +227,9 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
     if at_floor(u, "tail_early") {
         return if at_floor(r, "tail_early") { Why::BothDry } else { Why::Dry };
     }
+    if key == "tail_rt60" && (rs.delay.is_finite() || us.delay.is_finite()) {
+        return Why::Echoing;
+    }
     if r.get(key).is_finite() && u.get(key).is_finite() {
         Why::Fine
     } else {
@@ -245,6 +249,7 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
             );
         }
         Why::Dry => return (Status::Unknown, "n/a until there's a tail".into()),
+        Why::Echoing => return (Status::Unknown, "can't measure (the echoes hide how the reverb fades)".into()),
         Why::Mono => {
             return (
                 Status::Fix,

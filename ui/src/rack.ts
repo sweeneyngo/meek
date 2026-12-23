@@ -80,6 +80,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   let fitting = goal.moves
   /** The unit that is turning by itself, and where to. */
   let turning: { unit: Unit; to: Desk } | null = null
+  /** The unit the button was pressed for, until it is known where its knobs go. */
+  let aiming: Unit | null = null
   let stopGlide: () => void = still
   let hand = 0
 
@@ -87,7 +89,14 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   function take(): number {
     stopGlide()
     turning = null
+    aiming = null
     return ++hand
+  }
+
+  /** Puts what went wrong on screen. */
+  function fail(e: unknown): null {
+    error.value = e instanceof Error ? e.message : String(e)
+    return null
   }
 
   const heard = () => settingsFrom((u) => (out.value.has(u) ? null : desk.value), moves.value)
@@ -131,7 +140,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
       while (answered !== asked) await measure()
       error.value = null
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e)
+      fail(e)
     }
     busy = false
   }
@@ -148,12 +157,12 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   }
 
   let aims = 0
-  /** Works out where a unit's knobs belong, given how the others are set. False if a newer question overtook it. */
+  /** Works out where a unit's knobs belong, given how the others are set. False if it fails or a newer question overtakes it. */
   async function aim(unit: Unit): Promise<boolean> {
     const mine = ++aims
     const rest = without(unit === 'level' ? heard() : judged(), unit)
-    const to = same(rest, without(goal, unit)) ? goal : await brain.solve(rest, unit)
-    if (mine !== aims) return false
+    const to = same(rest, without(goal, unit)) ? goal : await brain.solve(rest, unit).catch(fail)
+    if (!to || mine !== aims) return false
     marks.value = withUnit(marks.value, unit, deskFor(to))
     if (unit === 'level') fitting = to.moves
     if (!desk.value.riding) moves.value = fitting
@@ -197,10 +206,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
   }
 
-  function show(unit: Unit) {
+  /** Puts the knobs that are still turning where they are going. */
+  function finish() {
     const left = turning
     take()
     if (left) arrive(left)
+  }
+
+  function show(unit: Unit) {
+    finish()
     open.value = unit
     seen.value = new Set([...seen.value, unit])
     band.value = 0
@@ -215,10 +229,19 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void refresh().then(() => (unit === open.value ? undefined : aim(open.value)))
   }
 
+  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. */
   async function fix(unit: Unit) {
+    if (aiming === unit) return
+    if (turning?.unit === unit) {
+      finish()
+      return
+    }
     const mine = take()
+    aiming = unit
     const aimed = await aim(unit)
-    if (!aimed || mine !== hand) return
+    if (mine !== hand) return
+    aiming = null
+    if (!aimed) return
     if (unit === 'level') moves.value = fitting
     const [from, to] = [desk.value, marks.value]
     turning = { unit, to }

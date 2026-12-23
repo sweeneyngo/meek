@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskFor, untouched } from './desk'
-import { GOAL, harness, settle } from './fake-brain'
+import { type Change, GOAL, harness, settle } from './fake-brain'
+import { type Deferred, deferred } from './fixtures'
 import { animate, between } from './glide'
+import type { Settings } from './types'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -26,9 +28,9 @@ describe('turning by itself', () => {
   })
 
   /** A rack whose knobs turn when the test says so, and how many are turning. */
-  async function byHand() {
+  async function byHand(change: Change = {}) {
     const steps = new Set<(at: number) => void>()
-    const rack = await harness().rack((step) => {
+    const rack = await harness(change).rack((step) => {
       steps.add(step)
       return () => steps.delete(step)
     })
@@ -47,15 +49,31 @@ describe('turning by itself', () => {
     expect([turning(), rack.desk.value.level]).toEqual([0, 0])
   })
 
-  it('turns a knob once, however often you press', async () => {
+  it("doesn't start over when you press again: it goes straight to the end", async () => {
     const { rack, turning, to } = await byHand()
     await Promise.all([rack.fix('level'), rack.fix('level')])
     expect(turning()).toBe(1)
     to(0.5)
+    expect(rack.desk.value.level).toBeLessThan(4)
     await rack.fix('level')
+    expect([turning(), rack.desk.value.level]).toEqual([0, 4])
+  })
+
+  it('waits for the answer it asked for, however often you press', async () => {
+    const answers: Deferred<Settings>[] = []
+    const { rack, turning } = await byHand({ solve: () => (answers[answers.length] = deferred<Settings>()).promise })
+    rack.turn({ ...rack.desk.value, level: 1 }, 'level')
+    rack.turn({ ...rack.desk.value, comp: { threshold: -40, ratio: 2 } }, 'comp')
+    const presses = [rack.fix('eq'), rack.fix('eq'), rack.fix('eq')]
+    expect(answers.length).toBe(1)
+    answers[0]?.reject(new Error('no voice'))
+    await Promise.all(presses)
+    expect([rack.error.value, turning()]).toEqual(['no voice', 0])
+    const again = rack.fix('eq')
+    expect(answers.length, 'and works again after one that failed').toBe(2)
+    answers[1]?.resolve(GOAL)
+    await again
     expect(turning()).toBe(1)
-    to(1)
-    expect(rack.desk.value.level).toBe(4)
   })
 
   it('finishes the unit it was setting when you open the next one', async () => {

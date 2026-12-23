@@ -139,7 +139,7 @@ Use lossless rips when you can.
   - Switching between the original and you keeps playing, even in the moment before the sound starts, and lands on the same point of the song.
   - Only the latest of several quick turns is measured, and a knob that is moving by itself stops as soon as you take it.
   - However fast a knob turns, your voice never dips between one setting and the next.
-  - The big button always comes to an end, even for a vocal it can't bring all the way.
+  - The big button always comes to an end, even for a vocal it can't bring all the way, and pressing it again never starts a move over.
 
   The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all six rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
 - **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests. The Rust run builds meek once for each break, so it takes a while; give it a word to run only the breaks with that word in their line.

@@ -104,8 +104,8 @@
   {
     "name": "a late answer doesn't move the marks",
     "file": "ui/src/rack.ts",
-    "old": "    if (mine !== aims) return false\n",
-    "new": ""
+    "old": "    if (!to || mine !== aims) return false\n",
+    "new": "    if (!to) return false\n"
   },
   {
     "name": "a unit is judged with the others set right",
@@ -272,8 +272,8 @@
   {
     "name": "a knob you took is left alone",
     "file": "ui/src/rack.ts",
-    "old": "    if (!aimed || mine !== hand) return\n",
-    "new": "    if (!aimed) return\n"
+    "old": "    if (mine !== hand) return\n    aiming = null\n",
+    "new": "    aiming = null\n"
   },
   {
     "name": "the next unit finishes the last",
@@ -394,5 +394,23 @@
     "file": "ui/src/fade.ts",
     "old": "      old.out.gain.cancelScheduledValues(0)\n      old.end(at)\n",
     "new": ""
+  },
+  {
+    "name": "a second press doesn't start over",
+    "file": "ui/src/rack.ts",
+    "old": "    if (turning?.unit === unit) {\n      finish()\n      return\n    }\n",
+    "new": ""
+  },
+  {
+    "name": "a press asks once",
+    "file": "ui/src/rack.ts",
+    "old": "    if (aiming === unit) return\n",
+    "new": ""
+  },
+  {
+    "name": "a press that fails doesn't leave the button dead",
+    "file": "ui/src/rack.ts",
+    "old": "    aiming = null\n    if (!aimed) return\n",
+    "new": "    if (!aimed) return\n"
   }
 ]

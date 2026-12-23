@@ -14,6 +14,7 @@ const DELAY_LEVEL_TOL: f64 = 4.0;
 const RIDE_MIN: f64 = 1.5;
 const MISSING: f64 = 20.0;
 const TAIL_ROOM: f64 = 16.0;
+const SIGNAL_RANGE: f64 = 60.0;
 const SHELVES: [(Kind, &[f64]); 2] = [
     (Kind::LowShelf, &[200.0, 300.0, 400.0]),
     (Kind::HighShelf, &[3000.0, 5000.0, 8000.0, 10000.0]),
@@ -113,8 +114,14 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, 
             })
         })
         .collect();
+    let kept_hz = || (0..NB).filter(|&b| mask[b]).map(|b| T.centers[b]);
     for (kind, freqs) in SHELVES {
-        candidates.extend(freqs.iter().filter(|&&f| f >= floor_hz).map(|&freq| Band {
+        // A shelf with no kept band on its far side would only move a slope nobody is compared on.
+        let reaches = |f: f64| match kind {
+            Kind::HighShelf => kept_hz().any(|c| c >= f),
+            _ => kept_hz().any(|c| c <= f),
+        };
+        candidates.extend(freqs.iter().filter(|&&f| f >= floor_hz && reaches(f)).map(|&freq| Band {
             kind,
             freq,
             gain: 0.0,
@@ -131,9 +138,11 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, 
         .map(|c| centered(&response(&Band { gain: 6.0, ..c.clone() }).map(|v| v / 6.0)))
         .collect();
     let mut residual = centered(target);
-    let (start, mut bands) = (rms(&residual), Vec::new());
+    let (start, mut bands) = (rms(&residual), Vec::<Band>::new());
     for _ in 0..4 {
-        let scored = candidates.iter().zip(&units).map(|(c, u)| {
+        // One band of a kind per frequency: a second would only get round the 12 dB limit.
+        let free = |c: &Band| !bands.iter().any(|b| b.kind == c.kind && b.freq == c.freq);
+        let scored = candidates.iter().zip(&units).filter(|(c, _)| free(c)).map(|(c, u)| {
             let uu: f64 = u.iter().map(|v| v * v).sum();
             let g = (residual.iter().zip(u).map(|(a, b)| a * b).sum::<f64>() / uu.max(1e-9)).clamp(-12.0, 12.0);
             (rms(&residual.iter().zip(u).map(|(r, v)| r - g * v).collect::<Vec<_>>()), g, c)
@@ -156,6 +165,13 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, 
     }
     let after = rms(&residual);
     (bands, start, after)
+}
+
+/// Per band, whether the voice has something there an EQ could work on: clear of the bleed, and not so far
+/// under its own loudest band that there is nothing to boost.
+fn has_signal(p: &Profile) -> [bool; NB] {
+    let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    std::array::from_fn(|b| p.band_snr[b] - p.bleed_bands[b] >= 6.0 && p.band_power[b] >= loudest - SIGNAL_RANGE)
 }
 
 pub fn eq_level_change(bands: &[Band], band_power: &[f64]) -> f64 {
@@ -544,9 +560,8 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let pitched = rf0[1].is_finite() && uf0[1].is_finite();
     let floor_hz = if pitched { 1.5 * pymax(rf0[1], uf0[1]) } else { 500.0 };
     let target: Vec<f64> = r.tone.iter().zip(&u.tone).map(|(a, b)| a - b).collect();
-    let mask: Vec<bool> = (0..NB)
-        .map(|b| T.centers[b] >= floor_hz && r.band_snr[b] - r.bleed_bands[b] >= 6.0)
-        .collect();
+    let (orig_has, yours_has) = (has_signal(r), has_signal(u));
+    let mask: Vec<bool> = (0..NB).map(|b| T.centers[b] >= floor_hz && orig_has[b] && yours_has[b]).collect();
     let (bands, before, after) = fit_eq(&target, &mask, floor_hz);
     let level_after_eq = level_d + eq_level_change(&bands, &u.band_power);
     let fit = mask.contains(&true).then(|| {
@@ -761,7 +776,7 @@ pub fn render(name: &str, rep: &Report) -> String {
     match &tone.fit {
         None => lines.extend([
             String::new(),
-            "Tone: no bands where the original vocal clears the reference bleed by 6 dB; can't fit an EQ".into(),
+            "Tone: no bands where both vocals have something to compare; can't fit an EQ".into(),
         ]),
         Some(fit) => {
             lines.extend([

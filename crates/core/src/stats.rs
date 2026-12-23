@@ -93,6 +93,15 @@ pub fn runs(mask: &[bool]) -> Vec<(usize, usize)> {
     out
 }
 
+/// Pearson's r of two equally long series; 0 if either is flat.
+pub fn correlation(x: &[f64], y: &[f64]) -> f64 {
+    let (mx, my) = (mean(x), mean(y));
+    let dot: f64 = x.iter().zip(y).map(|(a, b)| (a - mx) * (b - my)).sum();
+    let spread = |v: &[f64], m: f64| v.iter().map(|a| (a - m) * (a - m)).sum::<f64>();
+    let norm = (spread(x, mx) * spread(y, my)).sqrt();
+    if norm > 0.0 { dot / norm } else { 0.0 }
+}
+
 pub fn polyfit_slope(x: &[f64], y: &[f64]) -> f64 {
     let (mx, my) = (mean(x), mean(y));
     let sxy: f64 = x.iter().zip(y).map(|(a, b)| (a - mx) * (b - my)).sum();

@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use meek_core::compare::{Kind, analyse, fit_eq};
+use meek_core::compare::{Band, Kind, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
 use meek_core::plot::timeline;
@@ -30,7 +30,7 @@ fn subtract_recovers_vocal_from_shifted_eqd_full() {
     let coloured = scale(
         &eq(
             &s.inst,
-            &[meek_core::compare::Band {
+            &[Band {
                 kind: Kind::Bell,
                 freq: 1000.0,
                 gain: 1.5,
@@ -163,7 +163,7 @@ fn gain() {
 fn eq_is_fitted_back() {
     let boosted = eq(
         &SONG.vocal,
-        &[meek_core::compare::Band {
+        &[Band {
             kind: Kind::Bell,
             freq: 3150.0,
             gain: 6.0,
@@ -258,6 +258,75 @@ fn delay_time_and_feedback() {
     assert!(text.contains("set time to 450 ms"));
     let verdict = text.lines().skip_while(|l| !l.starts_with("Delay:")).nth(2).unwrap();
     assert!(!verdict.contains("send") && !verdict.contains("feedback"), "{verdict}");
+}
+
+#[test]
+fn sung_rhythm_is_not_an_echo() {
+    let s = &*SONG;
+    for (name, vocal) in [
+        ("reverb", reverb(&rhythm(11, 0.5, 0.95), 1.6, -13.0, 15, -4.0)),
+        ("short notes", reverb(&rhythm(16, 0.25, 0.5), 2.0, -10.0, 13, -4.0)),
+        ("a note too short to be a phrase, in the rest", rhythm(18, 0.4, 0.6)),
+    ] {
+        let delay = measure(&vocal, &s.it).space.delay;
+        assert!(delay.is_nan(), "{name}: heard an echo every {delay} s");
+    }
+}
+
+#[test]
+fn a_delay_on_sung_rhythm_is_still_an_echo() {
+    let s = &*SONG;
+    let wet = reverb(&rhythm(11, 0.5, 0.95), 1.6, -12.0, 21, -4.0);
+    let found = measure(&delay(&wet, 0.4, -16.0, -6.0), &s.it).space.delay;
+    assert!((found - 0.4).abs() < 0.015, "delay {found}");
+}
+
+/// Advice has one band of each kind per frequency, and boosts nothing above `top_hz`.
+fn assert_usable(bands: &[Band], top_hz: f64) {
+    for (i, b) in bands.iter().enumerate() {
+        assert!(
+            !bands[..i].iter().any(|a| a.kind == b.kind && a.freq == b.freq),
+            "stacked: {bands:?}"
+        );
+        assert!(b.gain <= 0.0 || b.freq <= top_hz, "boost where there is nothing: {bands:?}");
+    }
+}
+
+#[test]
+fn eq_leaves_out_bands_either_voice_lacks() {
+    let s = &*SONG;
+    let full = measure(&airy(&s.vocal, &s.phrases), &s.it);
+    for cut in [8000.0, 11000.0, 14000.0] {
+        let dull = track(&lowpass(&s.vocal, cut), true);
+        let dull = profile(&dull, &s.it, -120.0, None, Some(full.spans.clone())).unwrap();
+        for (orig, yours) in [(&full, &dull), (&dull, &full)] {
+            let fit = analyse(orig, yours, None, 0, 0.0, 1.0).tone.fit.unwrap();
+            assert!(
+                fit.top_hz < cut * 2f64.powf(1.0 / 6.0),
+                "fitted up to {} with nothing above {cut}",
+                fit.top_hz
+            );
+            assert_usable(&fit.bands, fit.top_hz);
+        }
+    }
+}
+
+#[test]
+fn eq_never_stacks_one_band_on_another() {
+    let target: Vec<f64> = T.centers.iter().map(|&c| if c > 15000.0 { 60.0 } else { 0.0 }).collect();
+    let mask: Vec<bool> = T.centers.iter().map(|&c| c >= 400.0).collect();
+    let (bands, ..) = fit_eq(&target, &mask, 400.0);
+    assert!(!bands.is_empty());
+    assert_usable(&bands, f64::INFINITY);
+}
+
+#[test]
+fn eq_puts_no_shelf_past_the_last_band_it_compares() {
+    let target = band_response(Kind::HighShelf, 10000.0, 6.0, 1.0);
+    let mask: Vec<bool> = T.centers.iter().map(|&c| (400.0..8500.0).contains(&c)).collect();
+    let (bands, ..) = fit_eq(&target, &mask, 400.0);
+    assert!(!bands.is_empty());
+    assert!(bands.iter().all(|b| b.freq <= 8000.0), "{bands:?}");
 }
 
 #[test]

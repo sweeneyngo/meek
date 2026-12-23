@@ -310,4 +310,22 @@ mod tests {
         let [early, ..] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], -120.0, &[-120.0; NB]);
         assert!((early - db(0.05)).abs() < 1e-5, "{early}");
     }
+
+    #[test]
+    fn a_rest_that_repeats_only_a_quiet_onset_is_not_an_echo() {
+        // Four 2 s phrases, each ending in a loud onset and, 0.35 s later, a soft one. The rest repeats the soft one.
+        let phrase = |t: usize| match t {
+            135..140 => 1.0,
+            0..145 => 0.5,
+            145..160 => 0.5 * 0.02f32.powf((t - 145) as f32 / 15.0),
+            170..175 => 0.1,
+            _ => 0.01,
+        };
+        let rest = |t: usize| if (40..45).contains(&t) { 0.01 } else { 0.001 };
+        let k: Vec<f32> = (0..4).flat_map(|_| (0..200).map(phrase).chain((0..100).map(rest))).collect();
+        let v = Track { k, ..Track::default() };
+        let spans: Vec<[usize; 3]> = (0..4).map(|n| [n * 300, n * 300 + 200, n * 300 + 200]).collect();
+        let [delay, ..] = echo(&v, &spans);
+        assert!(delay.is_nan(), "heard an echo every {delay} s");
+    }
 }

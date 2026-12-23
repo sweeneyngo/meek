@@ -1,11 +1,9 @@
 // Reads meek's source and the words about it in map.md, and says where the two no longer agree.
-//   node docs/guides/code.mjs
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+//   node docs/guides/map.mjs
+import { existsSync, readdirSync } from 'node:fs'
 import { posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
-const read = (path) => readFileSync(ROOT + path, 'utf8')
+import { partsOf, plain, read, report, ROOT } from './words.mjs'
 
 /** Core's list of its own files says nothing about how meek works. */
 const LEFT_OUT = ['crates/core/src/lib.rs']
@@ -105,20 +103,6 @@ function readFiles() {
 const LINK = String.raw`\[([^\]]+)\]\(\.\.\/\.\.\/([^)]+)\)`
 const ROW = new RegExp(String.raw`^\| ${LINK} \| (.+) \|$`)
 const STEP = new RegExp(String.raw`^\d+\. ${LINK}((?: \x60[^\x60]+\x60)+) (.+)$`)
-const plain = (text) => text.replaceAll('`', '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-
-/** The parts under a heading: a name for each smaller heading in it, and what is written there, block by block. */
-function partsOf(page, heading) {
-  const [, body = ''] = page.split(`\n## ${heading}\n`)
-  const [mine] = body.split('\n## ')
-  return mine
-    .split('\n### ')
-    .slice(1)
-    .map((part) => {
-      const [name, ...blocks] = part.split('\n\n').map((block) => block.trim())
-      return { name, blocks: blocks.filter(Boolean) }
-    })
-}
 
 /** Lines that must all look alike. Those that don't are `unread`. */
 function readLines(blocks, like) {
@@ -230,6 +214,5 @@ export function readCode() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { files, wrong } = readCode()
   const uses = Object.values(files).reduce((sum, file) => sum + file.uses.length, 0)
-  console.log(wrong.length ? wrong.join('\n') : `the map fits: ${Object.keys(files).length} files, ${uses} uses`)
-  process.exit(wrong.length ? 1 : 0)
+  report(wrong, `the map fits: ${Object.keys(files).length} files, ${uses} uses`)
 }

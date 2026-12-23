@@ -68,6 +68,7 @@ describe('other programs', () => {
     expect(shown('plugins', 'eq', S, 1)).toMatchObject({ Shape: 'High Shelf', Frequency: '6 kHz', Gain: '+3.0 dB' })
     expect(shown('reaper', 'comp')).toMatchObject({ Threshold: '−22.0 dB', Ratio: '3.0 : 1' })
     expect(shown('reaper', 'delay')).toMatchObject({ Send: '−18.0 dB', 'Length (time)': '375 ms', Feedback: '−6.0 dB' })
+    expect(shown('reaper', 'delay'), 'the length in notes that a new ReaDelay starts with would be added').toMatchObject({ 'Length (musical)': '0' })
     expect(shown('live', 'delay')).toMatchObject({ Feedback: '50%' })
     expect(shown('live', 'level')).toEqual({ Volume: '+2.5 dB' })
   })

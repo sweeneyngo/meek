@@ -15,6 +15,9 @@ const div = (cls, ...kids) => el('div', { class: cls }, ...kids)
 const span = (cls, ...kids) => el('span', { class: cls }, ...kids)
 const note = (...kids) => el('p', { class: 'note' }, ...kids)
 const press = (button, on) => button.setAttribute('aria-pressed', String(on))
+const SOURCE = 'https://github.com/sweeneyngo/meek/blob/master/'
+/** A link to one of meek's files. */
+const toSource = (path, text) => el('a', { href: SOURCE + path }, text, span('is-dim', ' →'))
 /** Words only a screen reader says. */
 const aloud = (...kids) => span('aloud', ...kids)
 
@@ -39,6 +42,10 @@ const facts = (...rows) =>
 const pane = (title, ...body) =>
   div('mk-pane', div('mk-pane__bar', span('mk-pane__title', span('mk-pane__name', title))), ...body)
 
+/** Buttons in a row, with a word in front that says what they are for. */
+const wordRow = (label, ...buttons) =>
+  el('div', { class: 'mk-words', role: 'group', 'aria-label': label }, span('mk-words__label', label), buttons)
+
 /** Words to pick one of. `show` is called with the one picked, and `clear` puts them all out. */
 function words(label, names, show) {
   const buttons = names.map((name) =>
@@ -49,8 +56,7 @@ function words(label, names, show) {
     light(name)
     show(name)
   }
-  const row = div('mk-words', span('mk-words__label', label), buttons)
-  return { row, pick, clear: () => light(null) }
+  return { row: wordRow(label, buttons), pick, clear: () => light(null) }
 }
 
 /* ---------- pictures made of dots, painted again when the theme or the width changes ---------- */
@@ -75,7 +81,7 @@ function picture(label, paint, { shows = null } = {}) {
     was = now
     draw()
   })
-  return canvas
+  return Object.assign(canvas, { draw })
 }
 
 /* ---------- sound: one clip at a time, and going from one to another of its set keeps the place ---------- */
@@ -92,8 +98,8 @@ const say = (text) => (document.querySelector('.foot').textContent = text)
 const playing = (set) => (heard?.set === set ? heard.name : null)
 /** How far into its set's clips the sound is, from 0 to 1, or null. */
 function place(set) {
-  if (heard?.set !== set || !heard.source) return null
-  return (Math.max(0, context.currentTime - heard.from) / heard.source.buffer.duration) % 1
+  if (heard?.set !== set || !heard.sources) return null
+  return (Math.max(0, context.currentTime - heard.from) / heard.seconds) % 1
 }
 
 async function fetchClip(name) {
@@ -107,10 +113,10 @@ function clipOf(name) {
 }
 
 function letGo(old) {
-  if (!old?.source) return
-  old.source.onended = null
+  if (!old?.sources) return
+  old.sources[0].onended = null
   old.gain.gain.setTargetAtTime(0, context.currentTime, 0.01)
-  old.source.stop(context.currentTime + 0.1)
+  old.sources.forEach((source) => source.stop(context.currentTime + 0.1))
 }
 
 function hush() {
@@ -120,32 +126,43 @@ function hush() {
   tell()
 }
 
-/** Plays a clip. `again` goes round and round, for comparing. */
-async function hear(set, name, { again = false } = {}) {
+/**
+ * Plays something from a set. `again` goes round and round, for comparing. It can be made of several `clips` at once.
+ * `wire` puts something between them and your ears: it gets their sum, and a way to play a buffer in step with them.
+ * `as` says what it is played as: the one before goes on until this one has loaded, unless it was something else.
+ */
+async function hear(set, name, { again = false, clips: names = [name], wire = (sum) => sum, as = null } = {}) {
   const mine = ++asked
   const before = heard
-  heard = { ...(before?.set === set ? before : {}), set, name }
+  heard = { ...(before?.set === set ? before : {}), set, name, as }
   // The one before may end while this one loads. That must not stop this one.
-  if (before?.source) before.source.onended = null
-  if (before?.set !== set) letGo(before)
+  if (before?.sources) before.sources[0].onended = null
+  if (before?.set !== set || before.as !== as) letGo(before)
   say('')
-  tell()
+  follow(mine)
   try {
     context ??= new AudioContext()
-    const [buffer] = await Promise.all([clipOf(name), context.resume()])
+    const [buffers] = await Promise.all([Promise.all(names.map(clipOf)), context.resume()])
     if (mine !== asked) return
-    const at = (place(set) ?? 0) * buffer.duration
-    const source = new AudioBufferSourceNode(context, { buffer, loop: again })
-    const gain = new GainNode(context, { gain: 0 })
-    source.connect(gain).connect(context.destination)
-    gain.gain.setTargetAtTime(1, context.currentTime, 0.01)
-    source.start(0, at)
-    source.onended = hush
+    const seconds = buffers[0].duration
+    const at = (place(set) ?? 0) * seconds
+    const soon = context.currentTime + 0.01
+    const sources = []
+    function play(buffer, to) {
+      const source = new AudioBufferSourceNode(context, { buffer, loop: again })
+      source.connect(to)
+      source.start(soon, at)
+      sources.push(source)
+    }
+    const [sum, gain] = [new GainNode(context), new GainNode(context, { gain: 0 })]
+    buffers.forEach((buffer) => play(buffer, sum))
+    wire(sum, play).connect(gain).connect(context.destination)
+    gain.gain.setTargetAtTime(1, soon, 0.01)
+    sources[0].onended = hush
     letGo(heard)
-    heard = { set, name, source, gain, from: context.currentTime - at }
-    follow(mine)
+    heard = { set, name, as, sources, gain, seconds, from: soon - at }
   } catch {
-    clips.delete(name)
+    names.forEach((one) => clips.delete(one))
     if (mine !== asked) return
     hush()
     say('! The sound did not start. Press it once more.')

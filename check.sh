@@ -1,7 +1,8 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")"
-node docs/guides/code.mjs
+node docs/guides/map.mjs
+node docs/guides/ears.mjs
 ./scripts/wasm.sh
 # From inside ui/: Corepack picks pnpm's version from the folder it starts in.
 (cd ui && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build)

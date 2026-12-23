@@ -6,10 +6,18 @@
     <title>meek guides</title>
     <meta
       name="description"
-      content="How meek works, taken apart on its demo song with sound, and a map of its code that you can press."
+      content="How meek works, what it hears, its settings in your DAW, and a map of its code. All of it on one song, with sound."
     />
     <link rel="stylesheet" href="../style-guide/prototype/style.css" />
     <link rel="stylesheet" href="guides.css" />
+    <noscript>
+      <style>
+        .top__nav a,
+        .top .mk-select {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body class="mk">
     <header class="top">
@@ -17,6 +25,8 @@
         <a class="mk-logo" href="../">meek</a>
         <nav class="top__nav" aria-label="Guides">
           <a href="#how">how</a>
+          <a href="#ears">ears</a>
+          <a href="#daw">daw</a>
           <a href="#map">map</a>
         </nav>
         <a href="../">demo</a>
@@ -31,8 +41,9 @@
     <p class="foot" role="status"></p>
     <noscript>
       <p>
-        These guides are drawn by JavaScript. The map also reads as
-        <a href="https://github.com/sweeneyngo/meek/blob/master/docs/guides/map.md">a page on GitHub</a>.
+        These guides are drawn by JavaScript. Two of them also read as pages on GitHub:
+        <a href="https://github.com/sweeneyngo/meek/blob/master/docs/guides/ears.md">what meek hears</a> and
+        <a href="https://github.com/sweeneyngo/meek/blob/master/docs/guides/map.md">the map of the code</a>.
       </p>
     </noscript>
     <!-- The look is the style guide's own. num.js holds the few numbers it expects from its model. -->
@@ -41,8 +52,11 @@
     <script src="../style-guide/prototype/paint.js"></script>
     <script src="data.js"></script>
     <script src="kit.js"></script>
+    <script src="paints.js"></script>
     <script src="how.js"></script>
+    <script src="ears.js"></script>
     <script src="map.js"></script>
-    <script src="page.js"></script>
+    <!-- A module, because "In your DAW" runs code of meek's own page. -->
+    <script type="module" src="page.js"></script>
   </body>
 </html>

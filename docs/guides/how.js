@@ -1,21 +1,7 @@
-/* How meek works: the demo song, taken apart. Every number and picture comes from song.mjs. */
+/* How meek works: the demo song, taken apart. Every number and picture comes from how.mjs. */
 const { parts, song, steps: SET, start, measured } = SONG
 
 /* ---------- 1: take the music away ---------- */
-const digits = (dots) => Uint8Array.from(dots, (digit) => parseInt(digit, 16))
-
-/** Sound over time, low notes at the bottom. */
-function paintSound(screen, sound, color) {
-  sound.levels ??= digits(sound.dots)
-  for (let y = 0; y < screen.h; y++) {
-    const row = Math.floor((y / screen.h) * sound.rows) * sound.columns
-    for (let x = 0; x < screen.w; x++) {
-      const level = sound.levels[row + Math.floor((x / screen.w) * sound.columns)] / 15
-      if (level > 0.14) screen.tone(x, y, level ** 1.5 * 1.1, color)
-    }
-  }
-}
-
 function soundCard(name, label, color) {
   const button = el('button', {
     type: 'button',
@@ -33,8 +19,7 @@ function soundCard(name, label, color) {
     `${label}: ${SONG.partsSeconds} seconds, from low notes to high`,
     (screen) => {
       paintSound(screen, parts[name.replace('apart-', '')], color)
-      const at = place('apart')
-      if (at !== null) screen.box(Math.round(at * screen.w), 0, 1, screen.h, 'ink')
+      paintPlace(screen, 'apart')
     },
     { shows: 'apart' },
   )
@@ -137,26 +122,6 @@ function changes(i) {
   ]
 }
 
-/** The unit as the style guide draws it, at the size of a stamp. */
-function stamp({ unit, settings, curve, taken }) {
-  const { room, delay, level } = settings
-  const blocks = {
-    eq: () => ({ type: 'eq', curve }),
-    comp: () => ({ type: 'comp' }),
-    room: () => ({ type: 'verb', v: { pre: 20, send: room.send, decay: room.decay, size: 60 } }),
-    delay: () => ({
-      type: 'echo',
-      v: { send: delay.level, time: delay.ms, feedback: 100 * 10 ** (delay.feedback / 20) },
-    }),
-    level: () => ({ type: 'out', v: { level } }),
-  }
-  const used = unit === 'level' || (settings[unit] && settings[unit].length !== 0)
-  return picture(
-    null,
-    (screen) => used && paintStamp(screen, { ...blocks[unit](), on: true }, { gr: taken.map((db) => -db) }),
-  )
-}
-
 function readingRow(i) {
   const { name, unit, original } = start[i]
   const text = (value) => (value === null ? 'none' : value.toFixed(unit === 'dB' ? 1 : 0))
@@ -197,7 +162,7 @@ function matching() {
       'button',
       { type: 'button', class: 'line', onclick: () => (halt(), show(i)) },
       span('line__number', i === 0 || i === LAST ? '' : String(i)),
-      state.unit ? stamp(state) : span(''),
+      state.unit ? picture(null, (screen) => paintUnit(screen, state.unit, state)) : span(''),
       span('line__unit', state.title),
       span('line__text', state.text),
       span('line__did', i === LAST ? `within ${SONG.apart.toFixed(1)} dB of what meek expected` : i > 0 && changes(i)),
@@ -258,7 +223,7 @@ function matching() {
   const made = Object.entries(SONG.mixedWith).map(([unit, said]) => [UNITS[unit], span('is-original', said)])
   const body = div(
     'matching',
-    div('matching__bar', run, div('mk-words', span('mk-words__label', 'hear'), original, you), meter),
+    div('matching__bar', run, wordRow('hear', original, you), meter),
     pane('match', div('log', lines)),
     div(
       'matching__side',

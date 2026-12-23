@@ -33,8 +33,10 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `
 2. **Drop your vocal,** rendered from the start of the song: only your vocal, or your whole mix.
 3. **Press the big button.** It sets what is off, one unit at a time, and takes you to the next. Each unit's light turns green when that part matches. If your render already has too much of something, such as compression, it says what to change in your project. To do it yourself, turn the knobs: the small arrow at each one is where meek would put it.
 4. **Switch between Original and You** while it plays, or listen to either voice on its own.
-5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal.
+5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal. [In your DAW](https://ifuxyl.dev/meek/guides/#daw) shows which track each one goes on.
 6. **Render again and press New render,** to check the real thing.
+
+<a href="https://ifuxyl.dev/meek/guides/#daw"><img src="docs/guides/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
 
 Space plays and pauses, 1 and 2 switch between the original and you, V plays the voice only, and the arrow keys skip 5 seconds.
 
@@ -93,33 +95,9 @@ How the page should look is in the [style guide](docs/style-guide/README.md), wi
 
 ## What it measures
 
-Everything is measured over the original's phrases (found from the recovered original vocal), so yours and the original's are compared on exactly the same moments.
+Twelve things, read in both voices along the original's lines: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after them (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.
 
-| Row | Meaning |
-|---|---|
-| Level vs inst | Median over phrases of vocal loudness minus inst loudness (K-weighted, as in LUFS). The "diff" includes the level change the suggested EQ causes. |
-| Phrase-to-phrase swing | p90 − p10 of those per-phrase offsets. Large = inconsistent; fix with rides or a slow leveler. |
-| Syllable dynamics | Median within-phrase p90 − p10 of 50 ms loudness. This is what compression changes. |
-| Presence, worst 10% | Vocal vs inst in 1–5 kHz at the vocal's most buried 10% of moments, after matching level. |
-| Esses p99 | Vocal vs inst in 5–10 kHz at the loudest 1% of moments, after matching level. |
-| Reverb level | Vocal energy 0.1–0.3 s after each phrase ends, relative to the phrase (phrases followed by ≥ 0.8 s gap). A tail has to be 6 dB over the quietest moment of its gap, so a recording's own noise isn't taken for reverb. |
-| Reverb decay, RT60 | A line fitted to the tail's decay in dB, extrapolated to −60 dB. It stops where the tail reaches the bleed or the recording's noise, and needs ≥ 0.2 s and ≥ 10 dB of fall. Not judged when either vocal has a delay, because its repeats hide how the reverb fades. |
-| Reverb tone | The tail's spectrum relative to the phrase's own spectrum: highs (4–13 kHz) and lows (100–400 Hz) against mids (0.8–2.6 kHz). Negative highs = a darker reverb than the dry voice: set the reverb's high cut / damping. |
-| Reverb tail width | Side over mid energy in the tail. A mono reverb return reads −60. |
-| Vocal width | Side over mid energy while singing. A dry centred vocal is −60 (floor). |
-| Tone | The vocal's own 1/3-octave spectrum relative to its loudness, yours minus the original's. Greedy fit of up to 4 bells and shelves to the shape; overall level is left to the level row. |
-
-**Different voices.** Your UTAU voicebank may sing an octave or more below the original singer. Below 1.5 × the higher of the two median pitches, the spectrum is the voice rather than the mix, so the EQ fit starts above that. The report prints both pitch ranges and suggests a high-pass just below your lowest note.
-
-**Settings.** The page doesn't guess what a knob will do. For each turn it works out what `check` would read from a render with those settings: the EQ's effect on every band, the compressor's gain (5 ms attack, 80 ms release, hard knee), the reverb's and delay's energy after each word, and the volume moves. The recipe starts from the report and adjusts each unit until that prediction matches the original, twice through the rack, because each unit changes what the others need. Under a delay, the reverb's length comes from how wide the tails are, because the repeats stay where the voice is.
-
-**Delay.** A delay repeats the phrase's last syllable onsets in the silence after it; a reverb has no onsets. meek correlates the onsets in each phrase's last second with the gap after it, at every lag from 60 ms to 1 s, and reports a delay if the mean correlation at the best lag is ≥ 0.35 across at least 3 gaps. It prints the time in ms and as a note value at the song's tempo (found from the inst), the first echo's level under the phrase, and how much each repeat drops (feedback).
-
-**Sections.** `reference` splits the song into sections from the instrumental alone: a novelty curve over 0.5 s blocks of band shape and loudness, cuts at least 8 s apart, snapped to phrase edges. Sections that sound alike get the same letter (A, B, …), so verses and choruses usually repeat. Name them yourself with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"` if the detection is off. `check` then prints, per section, the original's vocal level against the inst and yours, so a chorus that should sit 1.5 dB hotter shows up as a section ride instead of a scatter of phrase rides.
-
-**Timeline.** `check` writes `songs/<song>/timeline.html` in the data directory: per-phrase vocal-vs-inst level, the original's against yours, over shaded sections. Hover a phrase for its numbers; a table view is under the chart.
-
-**Missing phrases.** If your vocal is > 20 dB quieter than the original in a phrase (a line you didn't sing, or a harmony that's in the full version but not on the off-vocal), that phrase is listed and left out of the level. If there is no voice in it at all, it is left out of everything, so an unfinished take gets advice on what is sung.
+The page doesn't guess what a knob will do. For each turn it works out what `check` would read from a render with those settings: the EQ's effect on every band, the compressor's gain (5 ms attack, 80 ms release, hard knee), the reverb's and delay's energy after each word, and the volume moves. The recipe starts from the report and adjusts each unit until that prediction matches the original, twice through the rack, because each unit changes what the others need. Under a delay, the reverb's length comes from how wide the tails are, because the repeats stay where the voice is.
 
 ## How far to trust it
 

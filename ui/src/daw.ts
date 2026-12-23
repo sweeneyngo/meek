@@ -102,6 +102,8 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
         set('Wet', '0 dB', 0.8),
         set('Dry', '−inf dB', 0),
         like('ms', d, 'Length (time)'),
+        // A new ReaDelay has 4.00 here, and adds it to the time.
+        set('Length (musical)', '0', 0),
         like('feedback', d, 'Feedback', { value: db(d.delay.feedback) }),
       ],
     }),

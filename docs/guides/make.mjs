@@ -1,13 +1,27 @@
-// Builds the guides into a folder to host: the page, the parts of the style guide it wears, and what both guides show.
+// Builds the guides into a folder to host: the page, the parts of the style guide it wears, and what the guides show.
 //   node docs/guides/make.mjs <folder>
 // First run scripts/demo.sh and scripts/wasm.sh, for the song and for core in the browser. Needs ffmpeg.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readCode } from './code.mjs'
-import { readSong } from './song.mjs'
+import { showDaws } from './daw.mjs'
+import { showEars } from './ears.mjs'
+import { showHow } from './how.mjs'
+import { readCode } from './map.mjs'
+import { openSong } from './song.mjs'
 
-const PAGE = ['index.html', 'guides.css', 'num.js', 'kit.js', 'how.js', 'map.js', 'page.js']
+const PAGE = [
+  'index.html',
+  'guides.css',
+  'num.js',
+  'kit.js',
+  'paints.js',
+  'how.js',
+  'ears.js',
+  'daw.js',
+  'map.js',
+  'page.js',
+]
 const LOOK = ['style.css', 'look.js', 'paint.js']
 
 const [, , folder] = process.argv
@@ -30,12 +44,15 @@ const code = {
     Object.entries(files).map(([path, { lines, uses, test }]) => [path, { lines, uses, test }]),
   ),
 }
-const song = await readSong(guides)
-writeFileSync(join(guides, 'data.js'), `const CODE = ${JSON.stringify(code)}\nconst SONG = ${JSON.stringify(song)}\n`)
+const song = await openSong(guides)
+const how = await showHow(song)
+const shown = { CODE: code, SONG: how, EARS: await showEars(song), RECIPE: await showDaws(song, guides) }
+const constants = Object.entries(shown).map(([name, value]) => `const ${name} = ${JSON.stringify(value)}\n`)
+writeFileSync(join(guides, 'data.js'), constants.join(''))
 
 console.log(`${Object.keys(files).length} files on the map. What your vocal goes through:`)
 const line = (name, readings) =>
   `${String(readings.filter(({ ok }) => ok).length).padStart(3)} of ${readings.length}  ${name}`
-console.log(line('as it came', song.start))
-for (const { unit, said, readings } of song.steps) console.log(line(`${unit} ${said}`, readings))
-console.log(line(`a real render, within ${song.apart} dB of that`, song.measured))
+console.log(line('as it came', how.start))
+for (const { unit, said, readings } of how.steps) console.log(line(`${unit} ${said}`, readings))
+console.log(line(`a real render, within ${how.apart} dB of that`, how.measured))

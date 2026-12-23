@@ -7,7 +7,7 @@ A read-only demo of the page, on a synthetic song, is at <https://ifuxyl.dev/mee
 It's written in Rust with a Vue page, and needs ffmpeg on your `PATH` to read audio files. Nothing leaves your machine.
 
 ```sh
-pnpm -C ui install && pnpm -C ui build   # the page, built into the binary below
+(cd ui && pnpm install && pnpm build)     # the page, built into the binary below
 cargo install --path crates/cli          # installs the `meek` command
 meek serve                               # then open http://127.0.0.1:7878
 ```

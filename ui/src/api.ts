@@ -13,6 +13,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+async function bytes(path: string): Promise<ArrayBuffer> {
+  const res = await fetch(path)
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  return res.arrayBuffer()
+}
+
 const post = (body: object): RequestInit => ({
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -28,6 +34,7 @@ const local = {
     call<{ bytes: number }>(`/api/songs/${enc(name)}/files/${role}?ext=${fileExt(file.name)}`, { method: 'PUT', body: file }),
   reference: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/reference`, post({ sections })),
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
+  rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
@@ -41,6 +48,7 @@ const demo: typeof local = {
   upload: refuse,
   reference: refuse,
   check: refuse,
+  rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }
 

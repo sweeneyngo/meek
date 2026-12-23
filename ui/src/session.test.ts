@@ -10,6 +10,7 @@ const deferred = <T>(): Deferred<T> => {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
+const at0 = { available: true, offset: 0 }
 const song = (name: string, version: string): Song => ({
   name,
   duration: 60,
@@ -17,7 +18,8 @@ const song = (name: string, version: string): Song => ({
   sections: [],
   phrases: [],
   envelope: { fps: 20, orig: [], yours: null },
-  audio: { original: { available: true, offset: 0 }, yours: { available: false, offset: 0 }, inst: { available: true, offset: 0 } },
+  audio: { original: at0, inst: at0, vocal: at0, voice: at0 },
+  rig: true,
   check: { time: version, input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 },
   report: null,
 })

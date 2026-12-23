@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>meek style guide</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .guide {
+        max-width: 1560px;
+        margin: 0 auto;
+        padding: 0 var(--space-12) 80px;
+      }
+      .guide > header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-12);
+        height: 52px;
+      }
+      .guide > section {
+        padding-top: 36px;
+      }
+      .guide > section > h2 {
+        margin: 0;
+        padding: 2px 6px 4px;
+        background: var(--bar);
+        color: var(--on-bar);
+      }
+      .guide-parts > article > h3 {
+        margin: 0 0 6px;
+        font: inherit;
+      }
+      .guide > section > p {
+        margin: 10px 0 0;
+      }
+      .guide-row a {
+        color: var(--ink);
+      }
+      .guide-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-16);
+        padding: 8px 0;
+      }
+      .guide-screen {
+        overflow-x: auto;
+        border: var(--edge) solid var(--line);
+      }
+      .guide-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .guide-parts {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 700px), 1fr));
+        gap: 28px 24px;
+        padding-top: 16px;
+      }
+      .guide-parts article {
+        min-width: 0;
+      }
+      .guide-stage {
+        overflow-x: auto;
+        border: var(--edge) solid var(--line);
+      }
+      .guide-theme {
+        display: flex;
+        gap: 10px;
+        padding: 6px 10px;
+      }
+      .guide-theme > div:last-child {
+        flex: 1;
+        min-width: 0;
+      }
+      .guide-theme .mk-picture {
+        height: 48px;
+        margin-top: 6px;
+      }
+      .guide-faces {
+        padding: 8px 10px;
+      }
+      .guide-faces div {
+        display: flex;
+        justify-content: space-between;
+        white-space: nowrap;
+      }
+    </style>
+    <script
+      src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"
+      integrity="sha256-2Unxw2h67a3O2shSYYZfKbF80nOZfn9rK/xTsvnUxN0="
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"
+      integrity="sha256-NfT5dPSyvNRNpzljNH+JUuNB+DkJ5EmCJ9Tia5j2bw0="
+      crossorigin="anonymous"
+    ></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="model.js"></script>
+    <script src="look.js"></script>
+    <script src="paint.js"></script>
+    <script src="app.js"></script>
+    <script src="parts.js"></script>
+    <script src="workbench.js"></script>
+    <script src="examples.js"></script>
+    <script src="page.js"></script>
+  </body>
+</html>

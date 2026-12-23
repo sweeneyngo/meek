@@ -1,11 +1,9 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")"
-pnpm -C ui install --frozen-lockfile
 ./scripts/wasm.sh
-pnpm -C ui lint
-pnpm -C ui test
-pnpm -C ui build
+# From inside ui/: Corepack picks pnpm's version from the folder it starts in.
+(cd ui && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build)
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test

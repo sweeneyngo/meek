@@ -9,7 +9,10 @@ const linesOf = (you) => EARS.lines.map((one) => ({ original: one.original, your
 const inHz = (hz) => (hz < 1000 ? `${Math.round(hz)} Hz` : `${(hz / 1000).toFixed(1)} kHz`)
 const bandSaid = ([low, high]) => (high > 16000 ? `${inHz(low)} and up` : `${inHz(low)} to ${inHz(high)}`)
 const REST = 'the voice alone, with everything but the lit part turned down'
-/** With the music or without, only some of the frequencies, only the sides, and the lit part louder than the rest. */
+/**
+ * With the music or without, only some of the frequencies, only the sides, and the lit part louder than the rest. `up` is
+ * how many dB louder all of that is than it was, because a reverb by itself is quiet.
+ */
 const SOLO = {
   level: { said: 'the voice with the music', music: true },
   swing: { said: 'the voice with the music', music: true },
@@ -22,10 +25,15 @@ const SOLO = {
   },
   esses: { said: `the voice with the music, ${bandSaid(EARS.bands.esses)}`, music: true, band: EARS.bands.esses },
   width: { said: 'only the sides of the voice', sides: true },
-  reverb: { said: REST, lit: true },
-  decay: { said: REST, lit: true },
-  'reverb tone': { said: REST, lit: true },
-  'reverb width': { said: 'only the sides, with everything but the lit part turned down', sides: true, lit: true },
+  reverb: { said: REST, lit: true, up: 6 },
+  decay: { said: REST, lit: true, up: 12 },
+  'reverb tone': { said: REST, lit: true, up: 9 },
+  'reverb width': {
+    said: 'only the sides, with everything but the lit part turned down',
+    sides: true,
+    lit: true,
+    up: 24,
+  },
   delay: { said: REST, lit: true },
 }
 
@@ -45,7 +53,7 @@ function openIn(boxes, seconds) {
 
 /** Puts only what a reading listens to between the clips and your ears. */
 const solo =
-  ({ band, sides, lit }, boxes) =>
+  ({ band, sides, lit, up = 0 }, boxes) =>
   (sum, play) => {
     let last = sum
     const then = (node) => {
@@ -74,6 +82,7 @@ const solo =
       then(new GainNode(context, { gain: 0 }))
       play(openIn(boxes, SHOWN), last.gain)
     }
+    if (up) then(new GainNode(context, { gain: 10 ** (up / 20) }))
     return last
   }
 
@@ -123,11 +132,11 @@ function paintFall(screen, voice, [from, to]) {
   }
 }
 
-/** A box in seconds and Hz as dots. Without Hz it is as high as the picture. */
+/** A box in seconds and Hz as dots, never so narrow that the line of the sound hides it. Without Hz it has full height. */
 const inDots = (screen, [from, to, low, high]) => [
   xAt(screen, from),
   high ? Math.max(0, yAt(screen, high)) : 0,
-  Math.max(xAt(screen, from) + 1, xAt(screen, to)),
+  Math.max(xAt(screen, from) + 2, xAt(screen, to)),
   low ? Math.min(screen.h, yAt(screen, low)) : screen.h,
 ]
 const isIn = (boxes, x, y) =>
@@ -302,10 +311,16 @@ const ears = () => {
     }
     both.ruler.replaceChildren(...rulerOfBoth())
     lead.textContent = now.listens
+    const { said, up } = SOLO[now.name]
     told.replaceChildren(
       facts(
         ['meek says', says.word ?? says.advice],
-        ['you hear', SOLO[now.name].said, isSilent() && '. Yours has none, so there is nothing to hear'],
+        [
+          'you hear',
+          said,
+          up > 0 && `, and all of it ${up} dB up`,
+          isSilent() && '. Yours has none, so there is nothing to hear',
+        ],
         ['close enough', now.close],
         ['turns', now.turns],
         ...(now.quiet ? [['stays quiet', now.quiet]] : []),

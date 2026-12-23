@@ -477,6 +477,13 @@ main {
   flex: none;
   max-width: none;
 }
+/* The way back is only there now and then, so it takes no width of its own. */
+.open__meek .mk-knob button {
+  width: 0;
+  min-width: 100%;
+  display: flex;
+  justify-content: center;
+}
 .open__picture canvas {
   height: 150px;
   border: var(--edge) solid var(--line);

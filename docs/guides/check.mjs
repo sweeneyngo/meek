@@ -85,10 +85,25 @@ const countMarks = () => {
   return top.reduce((marks, dot, i) => marks + (dot === lit && top[i - 1] !== lit), 0)
 }
 
-/** How loud what you hear of a reading is, in dB: in its lit part, and in the rest. Worked out without playing it. */
-const loudnessOf = async ([name, voice]) => {
+/** Which of the two voices are lit up in the pictures of a reading. */
+const litVoices = () => {
+  const style = getComputedStyle(document.documentElement)
+  const seen = [...document.querySelectorAll('.ears canvas')].filter((canvas) => canvas.checkVisibility())
+  const dots = new Set(
+    seen.flatMap((canvas) => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+      return [...new Set(new Uint32Array(data.buffer))]
+    }),
+  )
+  return ['original', 'you'].filter((name) => dots.has(abgr(style.getPropertyValue(`--${name}`).trim())))
+}
+/**
+ * How loud what you hear of a reading is, in dB: in its lit part, in the rest, and all of it. Worked out, not played.
+ * `less` leaves out something that should be between the sound and your ears.
+ */
+const loudnessOf = async ([name, voice, less]) => {
   const RATE = 48000
-  const how = SOLO[name]
+  const how = { ...SOLO[name], [less]: undefined }
   const boxes = EARS.lit[name]?.[voice] ?? [[0, SHOWN]]
   const parts = await Promise.all([`ears-${voice}`, ...(how.music ? ['ears-music'] : [])].map(clipOf))
   const live = context
@@ -114,7 +129,8 @@ const loudnessOf = async ([name, voice]) => {
     part.power += sides[0][i] ** 2 + sides[1][i] ** 2
     part.count += 1
   }
-  return [lit, rest].map(({ power, count }) => 10 * Math.log10(power / Math.max(1, count) + 1e-12))
+  const all = { power: lit.power + rest.power, count: sound.length }
+  return [lit, rest, all].map(({ power, count }) => 10 * Math.log10(power / Math.max(1, count) + 1e-12))
 }
 
 /* ---------- opening it, and what every visit shares ---------- */
@@ -227,6 +243,10 @@ async function pressReadings({ page, state, sounds, look, expect, keep, button }
       await button(name, '.ears__menu').click()
       await sounds(`ears-${voice}`)
       await look(`"${name}" ${how}`)
+      if (voice === 'set') {
+        const lit = await state(litVoices)
+        expect(lit.length === 2, `"${name}" lights up ${lit.join() || 'nothing'}`)
+      }
       const [facts, amounts, rows] = await state(() =>
         [
           document.querySelector('.ears__told').textContent,
@@ -256,14 +276,17 @@ async function hearReadings() {
   const { page, state, sounds, expect, button } = here
   await button('original', '.ears__bar').click()
   await sounds('ears-original')
-  for (const [name, { sides, lit }] of await state(() => Object.entries(SOLO))) {
+  for (const [name, { sides, lit, band }] of await state(() => Object.entries(SOLO))) {
     for (const voice of ['original', 'set', 'you']) {
-      const [inside, outside] = await page.evaluate(loudnessOf, [name, voice])
+      const [inside, outside, all] = await page.evaluate(loudnessOf, [name, voice])
       // Yours has no reverb of its own, so there is nothing to check but that you hear nothing.
       const none = await state(([name, voice]) => amountOf(READINGS.find((one) => one.name === name), voice) === 'none', [name, voice]) // prettier-ignore
       if (none && !sides) continue
-      expect(none ? inside < -90 : inside > -75, `"${name}" of ${voice} sounds at ${Math.round(inside)} dB`)
+      expect(none ? all < -90 : inside > -40, `"${name}" of ${voice} sounds at ${Math.round(inside)} dB`)
       if (lit && !none) expect(inside > outside - 12, `"${name}" of ${voice} is drowned by the rest`)
+      if (!band) continue
+      const [, , whole] = await page.evaluate(loudnessOf, [name, voice, 'band'])
+      expect(all < whole - 2, `"${name}" of ${voice} sounds the same without its band`)
     }
   }
   return here.leave()

@@ -182,6 +182,22 @@ async function visit(width, more = {}) {
 const isPressed = async (button) => (await button.getAttribute('aria-pressed')) === 'true'
 
 /* ---------- the visits ---------- */
+/** Each link at the top goes to its guide, says that you are there, and leaves its name in sight. */
+async function pressLinks({ page, state, expect }) {
+  const links = page.locator('.top__nav a')
+  for (let i = (await links.count()) - 1; i >= 0; i--) {
+    await links.nth(i).click()
+    const name = await links.nth(i).textContent()
+    const lit = `.top__nav a:nth-child(${i + 1})[aria-current]`
+    const arrived = await page.waitForSelector(lit, { timeout: 2000 }).catch(() => null)
+    const [seen, all] = await state(() => {
+      const { top } = document.querySelector(`${location.hash} h2`).getBoundingClientRect()
+      return [top >= 0 && top < innerHeight / 2, document.querySelectorAll('.top__nav [aria-current]').length]
+    })
+    expect(arrived && seen && all === 1, `the link "${name}" does not take you to its guide, or does not say so`)
+  }
+}
+
 /** Each card starts, going to another keeps the place, and pressing again stops. */
 async function pressCards({ page, state, sounds, expect }) {
   const cards = page.locator('.sum .card button')
@@ -447,6 +463,7 @@ async function walk(width) {
   await here.keep('#how', 'how')
   const [marks, lines] = [await here.state(countMarks), await here.state(() => SONG.song.lines.length)]
   here.expect(marks === lines, `${lines} lines are sung, and ${marks} are marked`)
+  await pressLinks(here)
   await pressCards(here)
   await pressLines(here)
   await pressReadings(here)

@@ -6,15 +6,14 @@ tell()
 
 /* ---------- where you are ---------- */
 const links = [...document.querySelectorAll('.top__nav a')]
-const reading = new IntersectionObserver(
-  (seen) => {
-    const now = seen.find((entry) => entry.isIntersecting)
-    if (!now) return
-    links.forEach((link) => (link.ariaCurrent = link.hash === `#${now.target.id}` ? 'true' : null))
-  },
-  { rootMargin: '-30% 0px -65% 0px' },
-)
-document.querySelectorAll('.guide').forEach((section) => reading.observe(section))
+const guides = [...document.querySelectorAll('.guide')]
+/** Lights up the guide that fills most of what you see: the last one that starts in the upper third or above it. */
+function showWhere() {
+  const now = guides.findLast((guide) => guide.getBoundingClientRect().top < innerHeight / 3) ?? guides[0]
+  links.forEach((link) => (link.ariaCurrent = link.hash === `#${now.id}` ? 'true' : null))
+}
+addEventListener('scroll', showWhere, { passive: true })
+showWhere()
 
 /* ---------- themes ---------- */
 const KEPT = 'meek guides theme'

@@ -16,11 +16,12 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
+      - run: rustup show active-toolchain || rustup toolchain install
       - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/wasm.sh
       - run: pnpm -C ui lint
       - run: pnpm -C ui test
       - run: pnpm -C ui build
-      - run: rustup show active-toolchain || rustup toolchain install
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test

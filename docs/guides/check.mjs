@@ -427,17 +427,24 @@ const areDifferent = async (names) => {
   return prints.every(Boolean) && new Set(prints).size === names.length
 }
 
-/** Whether what is marked as a mistake looks like one: it is filled, and nothing else is. */
-const areMarked = () => {
-  const [fill] = [getComputedStyle(document.documentElement).getPropertyValue('--you').trim()]
-  const probe = document.createElement('i')
-  probe.style.color = fill
-  document.body.append(probe)
-  const { color } = getComputedStyle(probe)
+/** What is marked as a mistake and doesn't look like one, or the other way round, and whether as many are as should be. */
+const badMarks = () => {
+  const probe = document.body.appendChild(document.createElement('i'))
+  probe.style.color = 'var(--you)'
+  const fill = getComputedStyle(probe).color
   probe.remove()
-  const isFilled = (one) => getComputedStyle(one).backgroundColor === color
   const all = [...document.querySelectorAll('.files td, .lamps i, .chain__after > :last-child')]
-  return all.filter((one) => isFilled(one) !== one.matches('.is-wrong')).map((one) => one.textContent)
+  const isFilled = (one) => getComputedStyle(one).backgroundColor === fill
+  const bad = all.filter((one) => isFilled(one) !== one.matches('.is-wrong')).map((one) => `"${one.textContent}"`)
+  const { files, chains, close } = TRUST
+  const mistakes = [
+    ...files.flatMap(({ readings }) => readings.filter(({ state }) => state === 'wrong')),
+    ...files.filter(({ lines }) => lines !== files[0].lines),
+    ...[...files, ...chains].flatMap(({ lamps }) => lamps.filter((word) => !['Match', 'By ear'].includes(word))),
+    ...chains.filter(({ after }) => after > close),
+  ]
+  const marked = all.filter((one) => one.matches('.is-wrong')).length
+  return marked === mistakes.length ? bad : [...bad, `${marked} marks for ${mistakes.length} mistakes`]
 }
 
 /** Every kind of file: its column lights up, the text says what the column does, and you hear it from where you were. */
@@ -521,13 +528,13 @@ async function pressChains({ page, state, sounds, look, expect, keep, button }) 
       return want.filter((text) => !said.includes(text))
     }, i)
     expect(!missing.length, `mix ${i + 1} doesn't say: ${missing.join(', ')}`)
-    const marked = await state(areMarked)
-    expect(!marked.length, `with mix ${i + 1} picked, ${marked.join(', ')} looks right or wrong, and is not`)
+    const marks = await state(badMarks)
+    expect(!marks.length, `with mix ${i + 1} picked, the marks are wrong: ${marks.join(', ')}`)
     await look(`mix ${i + 1}`)
   }
   await button('original', '#trust').click()
   await sounds(`chain-${count - 1}-original`)
-  expect((await state(() => heard.sources.length)) === 1, 'the voice alone is not alone')
+  expect((await state(() => heard?.sources?.length)) === 1, 'the voice alone is not alone')
   await button('the music', '#trust').click()
   await sounds(`chain-${count - 1}-original`, 'chain-music')
   await keep('#trust', 'chains')
@@ -621,8 +628,8 @@ async function glance(width) {
   await here.page.locator('.files thead button').last().click()
   await here.page.locator('.chain').last().click()
   await here.look('a file and a mix')
-  const marked = await here.state(areMarked)
-  here.expect(!marked.length, `${marked.join(', ')} looks right or wrong, and is not`)
+  const marks = await here.state(badMarks)
+  here.expect(!marks.length, `the marks are wrong: ${marks.join(', ')}`)
   await here.button('add a unit', '#map').click()
   await here.look('"add a unit"')
   await here.page.locator('.file').first().click()

@@ -282,16 +282,17 @@ function chains() {
 }
 
 /* ---------- 3: what is left to you ---------- */
+const quoted = (names) => names.map((name) => `“${name}”`).join(' and ')
 const yourEars = () =>
   facts(
     ...(UNNOTICED.length
-      ? [['five times Match', `is no proof. It says so for ${UNNOTICED.join(' and ')} too, and that isn’t close.`]]
+      ? [['five times Match', `is no proof. It says so for ${quoted(UNNOTICED)} too, and that isn’t close.`]]
       : []),
     ...(DROWNED.length
       ? [
           [
             'a reverb near 0 dB',
-            `is something else. That is how it hears ${DROWNED.join(' and ')}, and then the compressor and the level are wrong too.`,
+            `is something else. That is how it hears ${quoted(DROWNED)}, and then the compressor and the level are wrong too.`,
           ],
         ]
       : []),

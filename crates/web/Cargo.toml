@@ -1,0 +1,20 @@
+[package]
+name = "meek-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+meek-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Naming a function for the page to call counts as unsafe code, which the workspace forbids.
+[lints.rust]
+unsafe_code = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

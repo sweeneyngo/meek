@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use meek_core::compare::{Report, Status, analyse};
-use meek_core::dsp::{Audio, FPS, HOP, shift};
+use meek_core::dsp::FPS;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -151,9 +151,7 @@ fn detail(name: &str) -> Answer {
         .as_ref()
         .map(|c| analyse(&stored.profile, &c.profile, house.as_ref(), n, c.lag_ms, c.corr));
     let meta = &stored.meta;
-    let yours_offset = check
-        .as_ref()
-        .map_or(0.0, |c| if c.source == Source::Mix { -c.lag_ms / 1000.0 } else { 0.0 });
+    let made = |file: &str| json!({ "available": exists(&store::song_file(name, file)), "offset": 0.0 });
     ok_json(&json!({
         "name": name,
         "duration": inst.k.len() as f64 / FPS,
@@ -168,11 +166,10 @@ fn detail(name: &str) -> Answer {
         "audio": {
             "original": { "available": exists(&meta.full), "offset": -meta.lag_ms / 1000.0 },
             "inst": { "available": exists(&meta.inst), "offset": 0.0 },
-            "yours": {
-                "available": check.as_ref().is_some_and(|c| exists(&c.input) && exists(&meta.inst)),
-                "offset": yours_offset,
-            },
+            "vocal": made("vocal.wav"),
+            "voice": made("voice.wav"),
         },
+        "rig": exists(&store::song_file(name, "rig.bin")),
         "check": check.as_ref().map(|c| json!({
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
         })),
@@ -181,37 +178,10 @@ fn detail(name: &str) -> Answer {
     }))
 }
 
-static MIXING: Mutex<()> = Mutex::new(());
 static WORK: Mutex<()> = Mutex::new(());
 
 fn work() -> Result<std::sync::MutexGuard<'static, ()>, (u16, String)> {
     WORK.lock().map_err(|e| (500, e.to_string()))
-}
-
-fn your_mix(name: &str) -> Result<PathBuf, String> {
-    let check = store::load_check(name)?.ok_or("no check yet")?;
-    if check.source == Source::Mix {
-        return Ok(PathBuf::from(check.input));
-    }
-    let _guard = MIXING.lock().map_err(|e| e.to_string())?;
-    let out = store::song_dir(name).join("yours-mix.wav");
-    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    if modified(&out) >= modified(&store::song_dir(name).join("check.json")) && out.is_file() {
-        return Ok(out);
-    }
-    let (stored, inst_track, _) = store::load_reference(name)?;
-    let inst = crate::load(&stored.meta.inst)?;
-    let lag = (check.lag_ms / 1000.0 * meek_core::dsp::SR as f64).round() as isize;
-    let vocal = shift(&crate::load(&check.input)?, lag, HOP * (inst_track.k.len() - 1))?;
-    let mixed = Audio(std::array::from_fn(|c| {
-        inst.0[c]
-            .iter()
-            .enumerate()
-            .map(|(i, x)| x + vocal.0[c].get(i).copied().unwrap_or(0.0))
-            .collect()
-    }));
-    crate::save(&out.display().to_string(), &mixed)?;
-    Ok(out)
 }
 
 fn audio(name: &str, which: &str, range: Option<&str>) -> Answer {
@@ -220,10 +190,14 @@ fn audio(name: &str, which: &str, range: Option<&str>) -> Answer {
             let (stored, _, _) = store::load_reference(name).map_err(bad(404))?;
             PathBuf::from(if which == "original" { stored.meta.full } else { stored.meta.inst })
         }
-        "yours" => your_mix(name).map_err(bad(404))?,
+        "vocal" | "voice" => PathBuf::from(store::song_file(name, &format!("{which}.wav"))),
         _ => return Err((404, format!("no audio called '{which}'"))),
     };
-    let mut file = File::open(&path).map_err(|e| (404, format!("{}: {e}", path.display())))?;
+    file(&path, range)
+}
+
+fn file(path: &Path, range: Option<&str>) -> Answer {
+    let mut file = File::open(path).map_err(|e| (404, format!("{}: {e}", path.display())))?;
     let total = file.metadata().map_err(|e| (500, e.to_string()))?.len();
     let span = range
         .and_then(|r| r.strip_prefix("bytes="))
@@ -366,6 +340,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Get, ["api", "songs"]) => songs(),
         (Method::Get, ["api", "songs", name]) => detail(&song_name(name)?),
         (Method::Get, ["api", "songs", name, "audio", which]) => audio(&song_name(name)?, which, range.as_deref()),
+        (Method::Get, ["api", "songs", name, "rig"]) => file(Path::new(&store::song_file(&song_name(name)?, "rig.bin")), None),
         (Method::Put, ["api", "songs", name, "files", role]) => upload(&song_name(name)?, role, query, req.as_reader()),
         (Method::Post, ["api", "songs", name, "reference"]) => run_reference(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "check"]) => run_check(&song_name(name)?, req.as_reader()),

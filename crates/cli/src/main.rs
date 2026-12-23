@@ -10,6 +10,7 @@ use meek_core::compare::{analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, coarse_lag, envelope, shift};
 use meek_core::features::{SCALARS, profile, track};
 use meek_core::fmt::{num, signed};
+use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
 
@@ -171,6 +172,7 @@ pub(crate) fn reference(
         onset_corr: corr,
     };
     store::save_reference(song, &meta, &prof, &it, &vt.k)?;
+    save(&store::song_file(song, "voice.wav"), &vocal)?;
     Ok(format!(
         "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz",
         signed(meta.lag_ms, 1),
@@ -211,7 +213,17 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         store::Source::Vocal
     };
     let input = absolute(mix_path.or(vocal_path).unwrap_or_default());
-    store::save_check(song, &input, source, lag_ms, corr, &vt.k, prof)?;
+    let checked = Checked {
+        bleed: prof.bleed,
+        bleed_bands: prof.bleed_bands.clone(),
+        lag_ms,
+        corr,
+    };
+    let envelope = store::envelope(&vt.k);
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
+    save(&store::song_file(song, "vocal.wav"), &vocal)?;
+    std::fs::write(store::song_file(song, "rig.bin"), rig.to_bytes()?).map_err(|e| e.to_string())?;
+    store::save_check(song, &input, source, lag_ms, corr, envelope, prof)?;
     Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
 }
 

@@ -56,6 +56,12 @@ pub fn song_dir(name: &str) -> PathBuf {
     home().join("songs").join(name)
 }
 
+/// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
+/// the song) and `rig.bin` (what trying settings on yours needs).
+pub fn song_file(name: &str, file: &str) -> String {
+    song_dir(name).join(file).display().to_string()
+}
+
 pub const ENVELOPE_FPS: usize = 20;
 
 pub fn envelope(k: &[f32]) -> Vec<f32> {
@@ -82,7 +88,9 @@ fn io(e: impl std::fmt::Display) -> String {
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
     let dir = song_dir(name);
     fs::create_dir_all(&dir).map_err(io)?;
-    let _ = fs::remove_file(dir.join("check.json"));
+    for stale in ["check.json", "rig.bin", "vocal.wav"] {
+        let _ = fs::remove_file(dir.join(stale));
+    }
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
     fs::write(dir.join("reference.json"), stored).map_err(io)?;
     let mut bytes = MAGIC.to_vec();
@@ -183,14 +191,22 @@ fn utc_now() -> String {
     )
 }
 
-pub fn save_check(name: &str, input: &str, source: Source, lag_ms: f64, corr: f64, vocal_k: &[f32], prof: Profile) -> Result<(), String> {
+pub fn save_check(
+    name: &str,
+    input: &str,
+    source: Source,
+    lag_ms: f64,
+    corr: f64,
+    envelope: Vec<f32>,
+    prof: Profile,
+) -> Result<(), String> {
     let check = Check {
         time: utc_now(),
         input: input.to_string(),
         source,
         lag_ms,
         corr,
-        envelope: envelope(vocal_k),
+        envelope,
         profile: prof,
     };
     fs::write(song_dir(name).join("check.json"), serde_json::to_string(&check).map_err(io)?).map_err(io)?;

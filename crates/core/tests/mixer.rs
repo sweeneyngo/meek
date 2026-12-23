@@ -80,7 +80,7 @@ fn case(seed: u64, original: impl Fn(&Audio) -> Audio, yours: impl Fn(&Audio) ->
         lag_ms: 0.0,
         corr: 1.0,
     };
-    let rig = Rig::new(&vocal, it.clone(), reference.clone(), checked);
+    let rig = Rig::new(&vocal, track(&vocal, true), it.clone(), s.track.k, reference.clone(), checked);
     Case { it, reference, vocal, rig }
 }
 
@@ -251,6 +251,21 @@ fn a_recipe_adds_nothing_you_already_have_too_much_of() {
         assert_eq!(recipe.room.is_some(), name == "squashed", "{name}: {recipe:?}");
         assert_eq!(recipe.comp.is_some(), name == "dry original", "{name}: {recipe:?}");
     });
+}
+
+#[test]
+fn a_rig_survives_the_trip_to_the_page() {
+    let c = case(3, release, |x| eq(x, &[band(Kind::Bell, 1000.0, 4.0)]));
+    let sent = c.rig.to_bytes().expect("bytes");
+    let there = Rig::from_bytes(&sent).expect("rig");
+    let s = c.rig.targets().expect("targets");
+    assert_eq!(there.targets().expect("targets"), s);
+    let gap = widest_gap(&there.report(&s).expect("report"), &c.rig.report(&s).expect("report"));
+    assert!(gap.1 < 1e-9, "{gap:?}");
+    assert_eq!(there.original, c.rig.original);
+    assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
+    assert!(Rig::from_bytes(b"MEEKRIG1").is_err());
+    assert!(Rig::from_bytes(b"something else").is_err());
 }
 
 #[test]

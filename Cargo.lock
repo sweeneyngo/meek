@@ -200,6 +200,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "meek-web"
+version = "0.2.0"
+dependencies = [
+ "meek-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

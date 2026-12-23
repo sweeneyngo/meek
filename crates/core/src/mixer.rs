@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compare::{Band, Report, analyse, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
-use crate::features::{Profile, Track, evenness, measure, smooth_db, track};
+use crate::features::{Profile, Track, evenness, measure, smooth_db};
 use crate::space::{echo, reverb};
 use crate::stats::db;
 
@@ -119,6 +119,20 @@ fn wash(x: &[f64], decay: f64) -> Vec<f64> {
         .collect()
 }
 
+/// How much each millisecond around a frame's centre counts towards the frame.
+fn hann() -> Vec<f64> {
+    (0..2 * REACH)
+        .map(|j| (MS * j + MS / 2) as f64 - (REACH * MS) as f64 + (N / 2) as f64)
+        .map(|n| {
+            if (0.0..N as f64).contains(&n) {
+                (0.5 - 0.5 * (2.0 * PI * n / N as f64).cos()).powi(2)
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
 fn repeat(x: &[f64], d: &Repeats) -> Vec<f64> {
     let mut out = vec![0.0; x.len()];
     for k in 0..REPEATS {
@@ -134,10 +148,11 @@ fn repeat(x: &[f64], d: &Repeats) -> Vec<f64> {
 /// A vocal played through some settings.
 pub struct Take {
     pub track: Track,
-    /// What the compressor takes off each millisecond, in dB (0 or less).
-    pub reduction: Vec<f32>,
     /// The gain of each millisecond: the compressor and the volume moves, without the fader.
     pub gain: Vec<f32>,
+    /// The loudest the compressor hears in each frame, and the most it takes off, in dB.
+    pub heard: Vec<f32>,
+    pub reduction: Vec<f32>,
 }
 
 /// What the vocal's gain is doing, by frame and by millisecond.
@@ -156,40 +171,107 @@ pub struct Checked {
     pub corr: f64,
 }
 
+/// A vocal, the backing it sings over, and the original it should match, ready to try settings on.
 pub struct Rig {
     voice: Track,
     power: Vec<f32>,
     window: Vec<f64>,
     inst: Track,
+    /// The original voice's loudness, frame by frame.
+    pub original: Vec<f32>,
     pub reference: Profile,
     checked: Checked,
 }
 
+const MAGIC: &[u8; 8] = b"MEEKRIG1";
+
+fn put(out: &mut Vec<u8>, v: &[f32]) {
+    out.extend((v.len() as u32).to_le_bytes());
+    out.extend(v.iter().flat_map(|x| x.to_le_bytes()));
+}
+
+/// Takes `n` bytes off the front.
+fn bite<'b>(bytes: &mut &'b [u8], n: usize) -> Option<&'b [u8]> {
+    let (head, rest) = bytes.split_at_checked(n)?;
+    *bytes = rest;
+    Some(head)
+}
+
+fn size(bytes: &mut &[u8]) -> Option<usize> {
+    let n = bite(bytes, 4)?;
+    Some(u32::from_le_bytes([n[0], n[1], n[2], n[3]]) as usize)
+}
+
+fn take(bytes: &mut &[u8]) -> Option<Vec<f32>> {
+    let n = size(bytes)?;
+    let raw = bite(bytes, 4 * n)?;
+    Some(raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+}
+
 impl Rig {
-    pub fn new(vocal: &Audio, inst: Track, reference: Profile, checked: Checked) -> Rig {
+    /// `voice` is `vocal` measured; both start where `inst` does.
+    pub fn new(vocal: &Audio, voice: Track, inst: Track, original: Vec<f32>, reference: Profile, checked: Checked) -> Rig {
         let power = vocal.0[0]
             .chunks_exact(MS)
             .zip(vocal.0[1].chunks_exact(MS))
             .map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)
             .collect();
-        let window = (0..2 * REACH)
-            .map(|j| (MS * j + MS / 2) as f64 - (REACH * MS) as f64 + (N / 2) as f64)
-            .map(|n| {
-                if (0.0..N as f64).contains(&n) {
-                    (0.5 - 0.5 * (2.0 * PI * n / N as f64).cos()).powi(2)
-                } else {
-                    0.0
-                }
-            })
-            .collect();
         Rig {
-            voice: track(vocal, true),
+            voice,
             power,
-            window,
+            window: hann(),
             inst,
+            original,
             reference,
             checked,
         }
+    }
+
+    /// Everything but the audio, so a page can go on where the measuring stopped.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+        let about = serde_json::to_vec(&(&self.reference, &self.checked)).map_err(|e| e.to_string())?;
+        let mut out = MAGIC.to_vec();
+        out.extend((about.len() as u32).to_le_bytes());
+        out.extend(about);
+        let v = &self.voice;
+        for part in [&v.k, &v.bands.concat(), &v.mid, &v.side, &v.f0, &self.power] {
+            put(&mut out, part);
+        }
+        for part in [&self.inst.k, &self.inst.bands.concat(), &self.original] {
+            put(&mut out, part);
+        }
+        Ok(out)
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Rig, String> {
+        let mut rest = bytes.strip_prefix(MAGIC).ok_or("not a meek rig")?;
+        let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
+        let (reference, checked) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
+        let mut next = || take(&mut rest).ok_or("the rig is cut short");
+        let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
+        let voice = Track {
+            k: next()?,
+            bands: rows(next()?),
+            mid: next()?,
+            side: next()?,
+            f0: next()?,
+        };
+        let power = next()?;
+        let inst = Track {
+            k: next()?,
+            bands: rows(next()?),
+            ..Track::default()
+        };
+        let original = next()?;
+        Ok(Rig {
+            voice,
+            power,
+            window: hann(),
+            inst,
+            original,
+            reference,
+            checked,
+        })
     }
 
     pub fn frames(&self) -> usize {
@@ -329,7 +411,12 @@ impl Rig {
                 10f64.powf((squeezed + moved) / 20.0) as f32
             })
             .collect();
+        let frame = |t: usize| (t * PER_FRAME).saturating_sub(PER_FRAME / 2)..(t * PER_FRAME + PER_FRAME / 2).min(self.power.len());
+        let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::max);
+        let deepest = |t: usize| frame(t).filter_map(|j| ride.reduction.get(j).copied()).fold(0.0, f32::min);
         Take {
+            heard: (0..n).map(|t| db(f64::from(loudest(t)) * tilt[t]) as f32).collect(),
+            reduction: (0..n).map(deepest).collect(),
             track: Track {
                 k: self.loudness(s, &eq, &ride),
                 bands,
@@ -337,7 +424,6 @@ impl Rig {
                 side: across(&self.voice.side, side),
                 f0: self.voice.f0.clone(),
             },
-            reduction: ride.reduction,
             gain,
         }
     }

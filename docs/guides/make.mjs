@@ -9,6 +9,7 @@ import { showEars } from './ears.mjs'
 import { showHow } from './how.mjs'
 import { readCode } from './map.mjs'
 import { openSong } from './song.mjs'
+import { sayTrust, showTrust } from './trust.mjs'
 
 const PAGE = [
   'index.html',
@@ -46,7 +47,8 @@ const code = {
 }
 const song = await openSong(guides)
 const how = await showHow(song)
-const shown = { CODE: code, SONG: how, EARS: await showEars(song), RECIPE: await showDaws(song, guides) }
+const trust = await showTrust(song, guides)
+const shown = { CODE: code, SONG: how, EARS: await showEars(song), RECIPE: await showDaws(song, guides), TRUST: trust }
 const constants = Object.entries(shown).map(([name, value]) => `const ${name} = ${JSON.stringify(value)}\n`)
 writeFileSync(join(guides, 'data.js'), constants.join(''))
 
@@ -56,3 +58,4 @@ const line = (name, readings) =>
 console.log(line('as it came', how.start))
 for (const { unit, said, readings } of how.steps) console.log(line(`${unit} ${said}`, readings))
 console.log(line(`a real render, within ${how.apart} dB of that`, how.measured))
+console.log(sayTrust(trust))

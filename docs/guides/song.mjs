@@ -1,56 +1,14 @@
 // The demo song for the guides: its sounds, core with your vocal open in it, and every step of what meek does to it.
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadRig } from '../../ui/src/rig.ts'
-import { cut, readWav, run, throughSettings, writeClip, writeWav } from './sound.mjs'
+import { NAME, OFF, WORK, fromJson, madeBy, meek, openRig } from './core.mjs'
+import { cut, readWav, throughSettings, writeClip, writeWav } from './sound.mjs'
 import { ROOT } from './words.mjs'
 
 const DEMO = join(ROOT, 'target/demo')
-const WORK = join(ROOT, 'target/guides')
-const NAME = 'demo'
-
-export const OFF = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
 /** The order core works in, twice over. If it changes there, the guides have to change too: `setUnitByUnit` checks. */
 const ORDER = ['delay', 'room', 'eq', 'comp', 'level']
 const PASSES = 2
-
-export const round = (x, digits) => Number(x.toFixed(digits))
-const fromJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
-
-/* ---------- asking meek ---------- */
-/** Runs the program with a folder of its own, never with your songs. */
-const meek = (home, ...args) =>
-  run(join(ROOT, 'target/release/meek'), args, { env: { ...process.env, MEEK_HOME: join(WORK, home) } })
-const madeBy = (home, file) => join(WORK, home, 'songs', NAME, file)
-
-/** Core in the browser's version, with one vocal open in it. */
-async function openRig(path) {
-  const core = await loadRig(readFileSync(join(ROOT, 'ui/src/meek.wasm')))
-  const rig = readFileSync(path)
-  const { floats: original } = core.open(rig.buffer.slice(rig.byteOffset, rig.byteOffset + rig.length))
-  /**
-   * What a check would read after these settings. Curves are in dB, a hundred a second: how loud the voice is, how loud
-   * it gets to the compressor, and what that takes off. `gain` has a thousand a second.
-   */
-  function play(settings) {
-    const { value, floats } = core.ask({ ask: 'play', settings })
-    const milliseconds = floats.length - 3 * value.frames
-    const curve = (i) => floats.subarray(milliseconds + i * value.frames, milliseconds + (i + 1) * value.frames)
-    return { ...value, gain: floats.subarray(0, milliseconds), loud: curve(0), heard: curve(1), taken: curve(2) }
-  }
-  function room(settings) {
-    if (!settings.room) return null
-    const { floats } = core.ask({ ask: 'impulse', room: settings.room })
-    return [floats.subarray(0, floats.length / 2), floats.subarray(floats.length / 2)]
-  }
-  return {
-    original,
-    play,
-    room,
-    solve: (settings, unit) => core.ask({ ask: 'solve', settings, unit }).value,
-    recipe: () => core.ask({ ask: 'recipe' }).value,
-  }
-}
 
 /** Your vocal, one unit after another, in core's own order. */
 function setUnitByUnit(rig) {

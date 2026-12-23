@@ -1,6 +1,6 @@
 // What the guide "How meek works" shows of the demo song.
 import { response, throughSettings, add, cut, picture } from './sound.mjs'
-import { round } from './song.mjs'
+import { round } from './core.mjs'
 import { read } from './words.mjs'
 
 /** Eight seconds with a rest, a line and the start of the next, to see the music go. */

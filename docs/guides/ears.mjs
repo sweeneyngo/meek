@@ -2,7 +2,7 @@
 //   node docs/guides/ears.mjs    says where the two no longer agree
 import { fileURLToPath } from 'node:url'
 import { pageModule } from './page-code.mjs'
-import { round } from './song.mjs'
+import { round } from './core.mjs'
 import { cut, loudnessIn, picture, spread } from './sound.mjs'
 import { inTicks, partsOf, plain, read, report } from './words.mjs'
 

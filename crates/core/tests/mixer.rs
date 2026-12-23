@@ -199,6 +199,13 @@ fn hissing(x: &Audio) -> Audio {
     mix(x, &scale(&shaped_noise(&mut Rng::new(5), seconds, 0.5, 0.1), -50.0))
 }
 
+/// A voice with every other syllable this much quieter.
+fn jumpy(x: &Audio, by: f64) -> Audio {
+    let quiet = 10f64.powf(-by / 20.0) as f32;
+    let gain = |i: usize| if (i / (SR / 3)).is_multiple_of(2) { 1.0 } else { quiet };
+    Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
+}
+
 /// A voice whose lines end without an ess, so what a reverb holds on to is darker than the line was.
 fn darkening(x: &Audio, phrases: &[(f64, f64)]) -> Audio {
     let dark = eq(x, &[band(Kind::HighShelf, 4000.0, -12.0)]);
@@ -354,11 +361,7 @@ fn a_reverb_that_leftover_music_may_hide_is_not_called_dry() {
 
 #[test]
 fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
-    let uneven = |x: &Audio| {
-        let gain = |i: usize| if (i / (SR / 3)).is_multiple_of(2) { 1.0 } else { 0.3 };
-        Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
-    };
-    let until = |end: f64| case(7, release, |x| hissing(&ride(&uneven(x), &[[end, 60.0, -200.0]])));
+    let until = |end: f64| case(7, release, |x| hissing(&ride(&jumpy(x, 10.5), &[[end, 60.0, -200.0]])));
     let (finished, unfinished, one_line) = std::thread::scope(|scope| {
         let [a, b, c] = [60.0, 22.6, 5.8].map(|end| scope.spawn(move || until(end)));
         (a.join().expect("a"), b.join().expect("b"), c.join().expect("c"))
@@ -436,6 +439,19 @@ fn a_recipe_moves_a_section_once_instead_of_every_phrase_in_it() {
         matches!(moves.as_slice(), [[start, end, db]] if (*start, *end) == (20.0, 40.0) && *db > 1.5),
         "{moves:?}"
     );
+}
+
+#[test]
+fn a_recipe_never_squashes_the_loud_words_to_reach_the_quiet_ones() {
+    let c = case(7, |x| squash(x, 20.0, 8.0), |x| jumpy(x, 18.0));
+    let s = Settings {
+        comp: c.rig.targets().expect("targets").comp,
+        ..Settings::default()
+    };
+    let mut turned = c.rig.play(&s).reduction;
+    turned.sort_unstable_by(f32::total_cmp);
+    let loud = turned[turned.len() / 50];
+    assert!((-9.7..-8.0).contains(&loud), "{loud} dB with {:?}", s.comp);
 }
 
 #[test]

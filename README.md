@@ -12,7 +12,7 @@ Give meek the original song, its off-vocal and your vocal. It hears how the orig
 
 <a href="https://ifuxyl.dev/meek/guides/#how"><img src="docs/guides/apart.png" width="740" alt="Pictures of sound: the original song, minus its off-vocal, is the singer."></a>
 
-[See and hear it step by step](https://ifuxyl.dev/meek/guides/#how): meek takes the music away, finds every sung line, and sets one unit at a time until your vocal reads like the original's.
+[See and hear it step by step](https://ifuxyl.dev/meek/guides/#how): meek takes the music away, finds every sung line, and sets one unit at a time to bring your vocal to the original's.
 
 ## Get it
 

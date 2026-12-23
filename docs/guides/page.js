@@ -7,7 +7,8 @@ const links = [...document.querySelectorAll('.top__nav a')]
 const reading = new IntersectionObserver(
   (seen) => {
     const now = seen.find((entry) => entry.isIntersecting)
-    if (now) links.forEach((link) => link.toggleAttribute('data-now', link.hash === `#${now.target.id}`))
+    if (!now) return
+    links.forEach((link) => (link.ariaCurrent = link.hash === `#${now.target.id}` ? 'true' : null))
   },
   { rootMargin: '-30% 0px -65% 0px' },
 )
@@ -28,10 +29,19 @@ function wear(name) {
   repaint()
 }
 
-const kept = localStorage.getItem(KEPT)
+/** Some private windows keep nothing, and say so by throwing. */
+function remembered(change) {
+  try {
+    if (change) localStorage.setItem(KEPT, change)
+    return localStorage.getItem(KEPT)
+  } catch {
+    return change
+  }
+}
+const kept = remembered()
 picker.value = SCHEMES[kept] ? kept : 'signal'
 picker.addEventListener('change', () => {
-  localStorage.setItem(KEPT, picker.value)
+  remembered(picker.value)
   wear(picker.value)
 })
 wear(picker.value)

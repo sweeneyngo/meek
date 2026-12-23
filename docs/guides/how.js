@@ -19,6 +19,7 @@ function paintSound(screen, sound, color) {
 function soundCard(name, label, color) {
   const button = el('button', {
     type: 'button',
+    'aria-label': `play ${label}`,
     onclick: () => (playing('apart') === name ? hush() : hear('apart', name)),
   })
   const word = span('is-dim')
@@ -35,7 +36,7 @@ function soundCard(name, label, color) {
       const at = place('apart')
       if (at !== null) screen.box(Math.round(at * screen.w), 0, 1, screen.h, 'ink')
     },
-    { moving: true },
+    { shows: 'apart' },
   )
   return el('figure', { class: 'card' }, canvas, button)
 }
@@ -52,7 +53,6 @@ const takeAway = () =>
       span('', '='),
       soundCard('apart-voice', 'the singer', 'orig'),
     ),
-    el('p', { id: 'quiet', role: 'status' }),
     facts(
       ['lines up', 'to the sample. The two files may start up to 20 s apart.'],
       [
@@ -87,7 +87,8 @@ function paintLines(screen) {
     for (let y = 0; y < up; y++) screen.tone(x, middle - 1 - y, 1 - 0.75 * (y / up), 'orig')
     for (let y = 0; y < down; y++) screen.tone(x, middle + 1 + y, 1 - 0.75 * (y / down), 'you')
   }
-  for (const [from, to] of song.lines) screen.box(at(from), 0, at(to) - at(from), 2, 'ink')
+  // One dot short, so that two lines never look like one.
+  for (const [from, to] of song.lines) screen.box(at(from), 0, at(to) - at(from) - 1, 2, 'ink')
 }
 
 const findLines = () =>
@@ -119,7 +120,7 @@ const NOTCHES = 5
 const states = [
   { title: 'your vocal', text: 'as it came', readings: start },
   ...SET.map((set) => ({ ...set, title: UNITS[set.unit], text: set.said })),
-  { title: 'render', text: 'line 10 as real sound, measured like any file', readings: measured },
+  { title: 'render', text: `line ${SET.length} as real sound, measured like any file`, readings: measured },
 ]
 const LAST = states.length - 1
 
@@ -158,20 +159,22 @@ function stamp({ unit, settings, curve, taken }) {
 
 function readingRow(i) {
   const { name, unit, original } = start[i]
-  const digits = unit === 'dB' ? 1 : 0
-  const [value, bar] = [span('mk-c-you'), el('span')]
-  const row = div(
-    'mk-reading',
+  const text = (value) => (value === null ? 'none' : value.toFixed(unit === 'dB' ? 1 : 0))
+  const [value, bar, spoken] = [span('mk-c-you'), el('span'), aloud()]
+  const seen = [
     span('mk-c-label', name),
     value,
-    el('span', { class: 'mk-lean', 'aria-hidden': 'true' }, bar),
-    span('mk-c-original', original.toFixed(digits)),
+    span('mk-lean', bar),
+    span('mk-c-original', text(original)),
     span('mk-c-unit', unit),
-  )
+  ]
+  seen.forEach((cell) => cell.setAttribute('aria-hidden', 'true'))
+  const row = el('li', { class: 'mk-reading' }, spoken, seen)
   function show({ yours, off, ok }) {
     row.classList.toggle('is-ok', ok)
-    value.textContent = yours === null ? 'none' : yours.toFixed(digits)
-    const lean = clamp(off / NOTCHES, -1, 1) * 50
+    value.textContent = text(yours)
+    spoken.textContent = `${name}: yours ${text(yours)}, the original ${text(original)} ${unit}, ${ok ? 'close enough' : 'off'}`
+    const lean = 50 * (off === null ? -1 : clamp(off / NOTCHES, -1, 1))
     bar.style.left = `${50 + Math.min(0, lean)}%`
     bar.style.width = `max(2px, ${Math.abs(lean)}%)`
   }
@@ -261,12 +264,13 @@ function matching() {
       'matching__side',
       pane(
         'against the original',
-        div(
-          'against',
+        el(
+          'ul',
+          { class: 'against' },
           rows.map(({ row }) => row),
         ),
       ),
-      pane('what the original was mixed with', facts(...made)),
+      pane('the original’s own mix', facts(...made)),
     ),
   )
   show(at)
@@ -276,21 +280,24 @@ function matching() {
 const setUnits = () =>
   step(
     3,
-    'Set one unit at a time until every reading agrees',
+    'Set one unit at a time, twice over',
     matching(),
     facts(
       ['one notch', 'on a bar is close enough. Press a line to see and hear your vocal at that point.'],
       ['space first', 'Echoes and reverb fill the gaps between words. Otherwise the compressor would be asked to.'],
-      ['twice', 'because each unit moves the others’ readings.'],
+      ['twice', 'because each unit moves the others’ readings: see what the first five upset.'],
       [
         'no rendering',
-        'meek knows what each setting does to its readings, so it can follow a knob while you turn it. Only the last line is a real render.',
+        'meek knows what each setting does to its readings, so it can follow a knob while you turn it. Only the last line’s readings come from real sound.',
       ],
       [
         'other knobs',
-        'meek never sees how the original was mixed. It gets the readings right, and another singer may need another threshold for that.',
+        'meek never sees how the original was mixed. It gets the readings right, and another singer may need another threshold and level for that.',
       ],
-      ['not shown', 'the tone, and how long, how bright and how wide the reverb is. meek reads those too.'],
+      [
+        'not shown',
+        'the tone, how loud the delay is, and how bright and how wide the reverb is. meek reads those too. How long the reverb lasts can’t be read here, because the echoes hide it.',
+      ],
     ),
     note('Turn the same knobs yourself in ', el('a', { href: '../' }, 'the demo'), '.'),
   )

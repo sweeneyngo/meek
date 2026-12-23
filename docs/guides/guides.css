@@ -1,6 +1,10 @@
 /* What the guides add to meek's look. Every value comes from the style guide. */
+:root {
+  /* How tall the top strip is. */
+  --top: 44px;
+}
 html {
-  scroll-padding-top: 60px;
+  scroll-padding-top: calc(var(--top) + var(--space-16));
 }
 body {
   margin: 0;
@@ -15,6 +19,7 @@ h3,
 h4,
 p,
 ol,
+ul,
 dl,
 dd,
 figure {
@@ -22,8 +27,17 @@ figure {
   padding: 0;
   font: inherit;
 }
-ol {
+ol,
+ul {
   list-style: none;
+}
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .mk a {
   color: inherit;
@@ -58,7 +72,7 @@ main {
   display: flex;
   align-items: center;
   gap: var(--space-16);
-  min-height: 44px;
+  min-height: var(--top);
   color: var(--dim);
 }
 .top .mk-logo,
@@ -72,9 +86,22 @@ main {
 .top__nav a {
   padding: var(--space-4) 7px;
 }
-.top__nav a[data-now] {
+.top__nav a[aria-current] {
   background: var(--ink);
   color: var(--bg);
+}
+
+/* the last line, only there when there is something to say */
+.foot {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 8;
+  padding: var(--space-6) var(--space-16);
+  border-top: var(--edge) solid var(--line);
+  background: var(--bg);
+}
+.foot:empty {
+  display: none;
 }
 
 /* a guide */
@@ -171,9 +198,6 @@ main {
 .card [aria-pressed='true'] span {
   background: var(--ink);
   color: var(--bg);
-}
-#quiet:empty {
-  display: none;
 }
 
 /* the whole song */
@@ -328,7 +352,8 @@ main {
   position: absolute;
   right: 0;
   bottom: 0;
-  min-width: 22px;
+  min-width: 18px;
+  text-align: center;
   padding: 0 var(--space-4);
   background: var(--ink);
   color: var(--bg);
@@ -351,6 +376,7 @@ main {
 
 /* what the map says below itself */
 .told {
+  outline: none;
   display: grid;
   gap: var(--space-12);
   align-content: start;
@@ -423,7 +449,7 @@ main {
   background: var(--ink);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   .matching {
     display: flex;
     flex-direction: column;
@@ -438,23 +464,19 @@ main {
   .matching__side > :first-child {
     order: -1;
     position: sticky;
-    top: 44px;
+    top: var(--top);
     z-index: 2;
     background: var(--bg);
   }
   .against .mk-reading {
     height: 19px;
   }
-}
-@media (max-width: 900px) {
+  /* So that no line hides under them when you come to it by keyboard. */
+  .line {
+    scroll-margin-top: 230px;
+  }
   .map {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .mk .line {
-    grid-template-columns: 2ch 56px 10ch minmax(0, 1fr);
-  }
-  .line__did {
-    grid-column: 4;
   }
   /* What the map says goes above it, next to the words you press. */
   #map .mk-words {
@@ -463,9 +485,45 @@ main {
   .told {
     order: -1;
   }
-  .way,
-  .way li {
-    grid-template-columns: 2ch 96px max-content minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .mk .line {
+    grid-template-columns: 2ch 56px 10ch minmax(0, 1fr);
+  }
+  .line__did {
+    grid-column: 4;
+  }
+}
+@media (max-width: 760px) {
+  .top__row,
+  main {
+    padding-inline: var(--space-10);
+  }
+  .top__row {
+    column-gap: var(--space-10);
+  }
+  .sum {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .card canvas {
+    height: 96px;
+  }
+  .lines__parts {
+    font-size: 14px;
+  }
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Three files side by side take less room than one above the other. */
+  .stack:only-child {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  /* A step takes two rows: what it is, and under it what it does. */
+  .way {
+    grid-template-columns: 2ch 96px minmax(0, max-content) minmax(0, 1fr);
   }
   .way li {
     align-items: start;
@@ -484,41 +542,13 @@ main {
     line-height: var(--text-line);
   }
 }
-@media (max-width: 760px) {
-  .top__row,
-  main {
-    padding-inline: var(--space-10);
-  }
-  .top__row {
-    gap: var(--space-10);
-  }
-  .sum {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-  .card canvas {
-    height: 96px;
-  }
-  .lines__parts {
-    font-size: 14px;
-  }
-}
 @media (max-width: 520px) {
-  .map,
   .facts {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .facts {
     gap: 0;
   }
   .facts dd {
     padding-bottom: var(--space-6);
-  }
-  /* Three files side by side take less room than one above the other. */
-  .stack:only-child {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    align-items: start;
   }
   .mk .line {
     grid-template-columns: 2ch 44px minmax(0, 1fr);
@@ -527,6 +557,24 @@ main {
   .line__text,
   .line__did {
     grid-column: 3;
+  }
+}
+@media (max-width: 370px) {
+  :root {
+    --top: 76px;
+  }
+  .lines__parts {
+    font-size: 13px;
+  }
+  .way li > :nth-child(4) {
+    grid-column: 3 / -1;
+  }
+  .rail {
+    grid-row: 1 / span 3;
+  }
+  .top__row {
+    flex-wrap: wrap;
+    align-content: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {

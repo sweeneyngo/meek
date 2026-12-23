@@ -72,7 +72,7 @@ async function openRig(path) {
 }
 
 /* ---------- what it says, in words and notches ---------- */
-/** How far one reading is from the original's, in notches: one notch is close enough. */
+/** Each reading beside the original's, and how many notches it is off: one notch is close enough. Null is not there. */
 function readingsOf({ dynamics, space, delay }) {
   const rows = [...dynamics, ...space]
   const mine = READINGS.map(({ key, name }) => {
@@ -83,12 +83,12 @@ function readingsOf({ dynamics, space, delay }) {
       unit: 'dB',
       original: round(orig, 1),
       yours: none ? null : round(orig + diff, 1),
-      off: diff / tol,
+      off: none ? null : diff / tol,
       ok: status === 'ok',
     }
   })
   const [from, to] = [delay.orig.ms, delay.yours?.ms ?? null]
-  const off = to === null ? -Infinity : (to / from - 1) / SAME_TIME
+  const off = to === null ? null : (to / from - 1) / SAME_TIME
   return [...mine, { name: 'delay', unit: 'ms', original: from, yours: to, off, ok: delay.status === 'ok' }]
 }
 
@@ -115,16 +115,18 @@ function mixedWith() {
     return found.slice(1).map(Number)
   }
   const [freq, gain] = find(String.raw`freq: ${number},\s*gain: ${number}`)
-  const [threshold, ratio] = find(String.raw`\), ${number}, ${number}\), ${number}\);`)
-  const [seconds, level, feedback] = find(String.raw`delay\(&sung, ${number}, ${number}, ${number}\)`)
-  const [decay, send] = find(String.raw`reverb\(&sung, ${number}, ${number},`)
+  const [threshold, ratio, level] = find(String.raw`\), ${number}, ${number}\), ${number}\);`)
+  const [seconds, echo, feedback] = find(String.raw`delay\(&sung, ${number}, ${number}, ${number}\)`)
+  const [decay, send, , highs] = find(String.raw`reverb\(&sung, ${number}, ${number}, ${number}, ${number}\)`)
   const settings = {
     eq: [{ kind: 'high shelf', freq, gain }],
     comp: { threshold, ratio },
-    delay: { ms: seconds * 1000, level, feedback },
+    level,
     room: { decay, send },
+    delay: { ms: seconds * 1000, level: echo, feedback },
   }
-  return Object.fromEntries(Object.keys(settings).map((unit) => [unit, said(settings, unit)]))
+  const words = Object.fromEntries(Object.keys(settings).map((unit) => [unit, said(settings, unit)]))
+  return { ...words, room: `${words.room}, highs ${signed(highs)} dB` }
 }
 
 /** The EQ as a line from 40 Hz to 18 kHz, with as many points as num.js says. */
@@ -179,8 +181,10 @@ function compareWithRender(expected, measured) {
     db: Math.abs(reading.yours - expected[i].yours),
     unit: reading.unit,
   }))
+  const lost = measured.find((reading, i) => (reading.off === null) !== (expected[i].off === null))
+  if (lost) throw new Error(`only one of a real render and what meek expected has a ${lost.name}`)
   const worst = Math.max(...gaps.map((gap) => gap.notches))
-  if (!(worst < 1)) throw new Error(`a real render is ${worst.toFixed(1)} notches from what meek expected`)
+  if (worst >= 1) throw new Error(`a real render is ${worst.toFixed(1)} notches from what meek expected`)
   return round(Math.max(...gaps.filter((gap) => gap.unit === 'dB').map((gap) => gap.db)), 1)
 }
 
@@ -232,7 +236,6 @@ export async function readSong(site) {
   return {
     parts: threePictures(...apart),
     partsSeconds: TAKEN_APART[1] - TAKEN_APART[0],
-    heardSeconds: HEARD[1] - HEARD[0],
     leftover: Math.round(profile.bleed),
     song: {
       seconds: duration,

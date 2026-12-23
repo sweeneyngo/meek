@@ -18,7 +18,7 @@ flowchart LR
   web --> core
 ```
 
-All of meek's rules are in core. The command line and the page both ask it, so they can't disagree. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, with no other library in it.
+All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
 ## What each file does
 
@@ -36,7 +36,7 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 | [RoomScreen](../../ui/src/components/RoomScreen.vue) | the reverb after a word |
 | [DelayScreen](../../ui/src/components/DelayScreen.vue) | the repeats after a word |
 | [ScreenView](../../ui/src/components/ScreenView.vue) | what every small screen shares |
-| [PhraseBars](../../ui/src/components/PhraseBars.vue) | how loud each line is, against the original |
+| [PhraseBars](../../ui/src/components/PhraseBars.vue) | each line against the original, once your overall level is right |
 | [VuMeter](../../ui/src/components/VuMeter.vue) | a needle |
 | [DawPanel](../../ui/src/components/DawPanel.vue) | the same settings in your DAW |
 | [TransportBar](../../ui/src/components/TransportBar.vue) | play, and which voice you hear |
@@ -109,7 +109,7 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 ### add a song
 
 1. [AddSong](../../ui/src/components/AddSong.vue) `run` you drop the original and its off-vocal
-2. [api](../../ui/src/api.ts) `upload` `reference` sends both files, then asks for a measurement
+2. [api](../../ui/src/api.ts) `upload` `reference` sends the files, then asks for a measurement
 3. [serve](../../crates/cli/src/serve.rs) `run_reference` one at a time, and only for this computer
 4. [main](../../crates/cli/src/main.rs) `reference` reads the files with ffmpeg
 5. [align](../../crates/core/src/align.rs) `separate` lays them on top of each other
@@ -118,6 +118,8 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 8. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
 9. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
 10. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
+
+If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
 
 ### drop your vocal
 
@@ -133,13 +135,15 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 10. [studio](../../ui/src/studio.ts) `load` fetches the pack and opens the rack
 11. [rack](../../ui/src/rack.ts) `openRack` asks for a recipe and sets the marks
 
+From your whole mix, the off-vocal is taken out first, the way it is when you add a song.
+
 ### turn a knob
 
 1. [KnobDial](../../ui/src/components/KnobDial.vue) `drag` you turn it
 2. [UnitControls](../../ui/src/components/UnitControls.vue) `turn` one knob of one unit
 3. [rack](../../ui/src/rack.ts) `change` tells your ears first, then your eyes
 4. [sound](../../ui/src/sound.ts) `set` hands the new settings to the player
-5. [graph](../../ui/src/graph.ts) `set` EQ, gain, reverb and echo glide there: you hear it
+5. [graph](../../ui/src/graph.ts) `set` EQ, level, send amounts and delay glide there: you hear it at once
 6. [brain](../../ui/src/brain.ts) `play` asks core, without holding up the page
 7. [rig.worker](../../ui/src/rig.worker.ts) `message` on a thread of its own
 8. [rig](../../ui/src/rig.ts) `ask` through the door to core
@@ -147,7 +151,8 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 10. [mixer](../../crates/core/src/mixer.rs) `play` your voice through the settings, as numbers
 11. [features](../../crates/core/src/features.rs) `measure` what a check would read
 12. [compare](../../crates/core/src/compare.rs) `analyse` against the original
-13. [verdict](../../ui/src/verdict.ts) `judge` one word for the lamp: you see it
+13. [rack](../../ui/src/rack.ts) `measure` hands the player what core worked out: the compressor's gain, and a new room
+14. [verdict](../../ui/src/verdict.ts) `judge` one word for the lamp: you see it
 
 ### press the big button
 
@@ -158,8 +163,8 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 5. [rig](../../ui/src/rig.ts) `ask` through the door to core
 6. [lib](../../crates/web/src/lib.rs) `Solve` the question is in Rust now
 7. [recipe](../../crates/core/src/recipe.rs) `solve` looks for the settings that close the gap
-8. [mixer](../../crates/core/src/mixer.rs) `play` tries each one, as numbers
-9. [compare](../../crates/core/src/compare.rs) `analyse` says what is still off
+8. [compare](../../crates/core/src/compare.rs) `analyse` how far off your vocal is without this unit
+9. [mixer](../../crates/core/src/mixer.rs) `play` what each setting it tries would do, as numbers
 10. [glide](../../ui/src/glide.ts) `animate` the knobs turn by themselves
 11. [sound](../../ui/src/sound.ts) `set` and you hear them turn
 
@@ -168,9 +173,10 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 ### how close is close enough
 
 1. [compare](../../crates/core/src/compare.rs) `tol` each reading's room for error
-2. [compare](../../crates/core/src/compare.rs) `SECTION_MIN` `RIDE_MIN` `DELAY_LEVEL_TOL` the same for a part, a line and an echo
-3. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
-4. [verdict](../../ui/src/verdict.ts) `near` what still counts as Close
+2. [compare](../../crates/core/src/compare.rs) `SECTION_MIN` `RIDE_MIN` the same for a part and for a line
+3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
+4. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
+5. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` what still counts as Close
 
 ### the word on a lamp
 
@@ -181,8 +187,9 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 ### a knob
 
 1. [knobs](../../ui/src/knobs.ts) `KNOBS` its name, its range and how it reads
-2. [desk](../../ui/src/desk.ts) `FLAT` `COMP` `ROOM` `DELAY` where it rests before anyone turns it
-3. [recipe](../../crates/core/src/recipe.rs) `RATIOS` `CUTS` `LOUDEST` how far meek goes when it turns it
+2. [desk](../../ui/src/desk.ts) `FLAT` `COMP` `ROOM` `DELAY` where it rests when meek has no use for its unit
+3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
+4. [compare](../../crates/core/src/compare.rs) `fit_eq` the same for the EQ's knobs
 
 ### what the big button does next
 
@@ -192,9 +199,9 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 
 ### the words for a DAW
 
-1. [daw](../../ui/src/daw.ts) `DAWS` its name, for a new one too
+1. [daw](../../ui/src/daw.ts) `Daw` `DAWS` its name, for a new one too
 2. [daw](../../ui/src/daw.ts) `PANELS` its plug-in for each unit, and what each control is called
-3. [daw](../../ui/src/daw.ts) `SHAPE` `q` its names for EQ shapes, and how it counts a width
+3. [daw](../../ui/src/daw.ts) `eqPanel` `SHAPE` `q` its names for EQ shapes, and how it counts a width
 4. [daw](../../ui/src/daw.ts) `TRACKS` which track each unit sits on
 
 ### when a line counts as sung
@@ -211,15 +218,19 @@ All of meek's rules are in core. The command line and the page both ask it, so t
 
 ### how the reverb sounds
 
-1. [mixer](../../crates/core/src/mixer.rs) `impulse` `PREDELAY` the room itself. Your ears and the readings both use it.
-2. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
-3. [daw](../../ui/src/daw.ts) `PANELS` the pre-delay, written out for your DAW
+1. [mixer](../../crates/core/src/mixer.rs) `impulse` the room you hear
+2. [mixer](../../crates/core/src/mixer.rs) `wash` `high_cut` `low_cut` the same room for the readings. Change both together.
+3. [mixer](../../crates/core/src/mixer.rs) `PREDELAY` the gap before it, for both
+4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
+5. [daw](../../ui/src/daw.ts) `PANELS` the pre-delay, written out for your DAW
 
 ### what a song keeps
 
-1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` every file in its folder
-2. [features](../../crates/core/src/features.rs) `Profile` the numbers in it
-3. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. Change the mark when you change what is in it.
+1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` what meek measured, and the sound it made
+2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
+3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
+4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.
+5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
 
 Songs measured by an older meek have to keep opening, or say what to do instead.
 
@@ -233,7 +244,7 @@ Songs measured by an older meek have to keep opening, or say what to do instead.
 1. [faces](../../ui/src/faces.ts) `FACES` each unit's name and colors
 2. [pictures](../../ui/src/pictures.ts) `line` `area` how curves are drawn
 
-The colors and sizes for the whole page are in `ui/src/style.css`. The look it is being rebuilt to is in the [style guide](../style-guide/README.md).
+The colors the whole page shares are in `ui/src/style.css`. Each component keeps its own styles at its end. The look it is being rebuilt to is in the [style guide](../style-guide/README.md).
 
 ### add a reading
 
@@ -241,27 +252,28 @@ The colors and sizes for the whole page are in `ui/src/style.css`. The look it i
 2. [compare](../../crates/core/src/compare.rs) `tol` `advise` `analyse` give it room for error, words and a row
 3. [mixer](../../crates/core/src/mixer.rs) `play` what each setting does to it
 4. [recipe](../../crates/core/src/recipe.rs) `solve` which unit should bring it closer
-5. [verdict](../../ui/src/verdict.ts) `JUDGES` which lamp says so
+5. [verdict](../../ui/src/verdict.ts) `comp` `TAILS` `level` the unit whose lamp should say so
 
 ### add a unit
 
 1. [mixer](../../crates/core/src/mixer.rs) `Settings` `play` what it does to the readings
 2. [recipe](../../crates/core/src/recipe.rs) `Unit` `UNITS` `targets` `solve` how meek sets it, and when
 3. [types](../../ui/src/types.ts) `Unit` `Settings` the same names for the page
-4. [desk](../../ui/src/desk.ts) `Desk` `PART` `uses` `without` its knobs, and what they add
-5. [knobs](../../ui/src/knobs.ts) `KNOBS` `KNOBS_OF` each knob
-6. [graph](../../ui/src/graph.ts) `chain` how it sounds
-7. [verdict](../../ui/src/verdict.ts) `JUDGES` its words
-8. [faces](../../ui/src/faces.ts) `FACES` its name and colors
-9. [RackView](../../ui/src/components/RackView.vue) `units` its screen
-10. [daw](../../ui/src/daw.ts) `PANELS` `TRACKS` its plug-in in each DAW
+4. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `untouched` `PART` `uses` `without` its knobs, and what they add
+5. [rack](../../ui/src/rack.ts) `each` `firstWords` its place among the others
+6. [knobs](../../ui/src/knobs.ts) `KNOBS` `KNOBS_OF` each knob
+7. [graph](../../ui/src/graph.ts) `chain` how it sounds
+8. [verdict](../../ui/src/verdict.ts) `JUDGES` its words
+9. [faces](../../ui/src/faces.ts) `FACES` its name and colors
+10. [RackView](../../ui/src/components/RackView.vue) `units` its screen
+11. [daw](../../ui/src/daw.ts) `PANELS` `TRACKS` its plug-in in each DAW
 
 ## After a change
 
 - Changed `crates/core` or `crates/web`? Run `./scripts/wasm.sh`, because the page has its own copy.
 - A changed rule needs a test that fails without it. For readings and advice that is [behaviour.rs](../../crates/core/tests/behaviour.rs), for settings [mixer.rs](../../crates/core/tests/mixer.rs), for the server [serve.rs](../../crates/cli/tests/serve.rs), and for the page the `.test.ts` beside the file.
-- `./check.sh` runs everything. GitHub runs it too.
-- A new, moved or renamed file belongs in this map. `node docs/guides/code.mjs` says what is missing, and GitHub's check fails until it is there.
+- `./check.sh` runs every check. GitHub runs the same ones.
+- A new, moved or renamed source file belongs in this map. `node docs/guides/code.mjs` says what is missing, and GitHub's check fails until it is there.
 
 ## Everything else
 
@@ -270,7 +282,7 @@ The colors and sizes for the whole page are in `ui/src/style.css`. The look it i
 | [demo-song.mjs](../../scripts/demo-song.mjs) | writes the hosted page's song from scratch |
 | [demo.sh](../../scripts/demo.sh) | mixes that song, and has meek measure it |
 | [wasm.sh](../../scripts/wasm.sh) | builds core for the browser |
-| [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break core on purpose, one way at a time: the tests must notice |
+| [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |

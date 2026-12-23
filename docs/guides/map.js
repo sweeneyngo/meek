@@ -138,8 +138,8 @@ function drawMap(onPick) {
 }
 
 const map = () => {
-  const told = div('told')
-  told.setAttribute('role', 'status')
+  const told = el('div', { class: 'told', tabindex: '-1' })
+  const spoken = el('p', { class: 'aloud', role: 'status' })
   const { drawn, light, pick } = drawMap(showFile)
   const happens = words(
     'what happens when you',
@@ -156,6 +156,7 @@ const map = () => {
     ;(lists === CODE.happens ? change : happens).clear()
     const { steps, then } = lists.find((one) => one.name === name)
     light(steps)
+    spoken.textContent = `${steps.length} steps in ${new Set(steps.map(({ path }) => path)).size} files`
     told.replaceChildren(laneNames(), stepList(steps), ...then.map((text) => note(text)))
   }
 
@@ -163,7 +164,9 @@ const map = () => {
     happens.clear()
     change.clear()
     pick(path)
-    const { about, lines, uses, test } = FILES[path]
+    const { short, about, lines, uses, test } = FILES[path]
+    spoken.textContent = `${short}: ${about}`
+    const fromBelow = told.contains(document.activeElement)
     const others = (paths) =>
       paths.length === 0
         ? 'nothing here'
@@ -180,6 +183,9 @@ const map = () => {
         ...(test ? [['tested in', toSource(test, test.split('/').at(-1))]] : []),
       ),
     )
+    // The name that was pressed below the map is gone now. On a narrow page all this is above the map.
+    if (fromBelow) told.focus({ preventScroll: true })
+    told.scrollIntoView({ block: 'nearest' })
   }
 
   const uses = Object.values(FILES).reduce((sum, file) => sum + file.uses.length, 0)
@@ -193,6 +199,7 @@ const map = () => {
       drawn,
       note('A block is as tall as its file is long. The numbers are lines of code. Press any file.'),
       told,
+      spoken,
     ),
     note(
       `Read from the source: ${Object.keys(FILES).length} files and the ${uses} ways they use each other. When a file moves or a step is gone, GitHub’s check fails until `,

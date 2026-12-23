@@ -32,4 +32,10 @@ const code = {
 }
 const song = await readSong(guides)
 writeFileSync(join(guides, 'data.js'), `const CODE = ${JSON.stringify(code)}\nconst SONG = ${JSON.stringify(song)}\n`)
-console.log(`${places.flatMap((place) => place.files).length} files on the map, ${song.steps.length} steps in the song`)
+
+console.log(`${Object.keys(files).length} files on the map. What your vocal goes through:`)
+const line = (name, readings) =>
+  `${String(readings.filter(({ ok }) => ok).length).padStart(3)} of ${readings.length}  ${name}`
+console.log(line('as it came', song.start))
+for (const { unit, said, readings } of song.steps) console.log(line(`${unit} ${said}`, readings))
+console.log(line(`a real render, within ${song.apart} dB of that`, song.measured))

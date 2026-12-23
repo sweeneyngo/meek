@@ -15,6 +15,8 @@ const div = (cls, ...kids) => el('div', { class: cls }, ...kids)
 const span = (cls, ...kids) => el('span', { class: cls }, ...kids)
 const note = (...kids) => el('p', { class: 'note' }, ...kids)
 const press = (button, on) => button.setAttribute('aria-pressed', String(on))
+/** Words only a screen reader says. */
+const aloud = (...kids) => span('aloud', ...kids)
 
 /** One guide: a pane with its name, the question it answers, and its steps. */
 const guide = ({ id, name, jp, asks }, ...steps) =>
@@ -56,8 +58,8 @@ const look = { scheme: 'signal', dither: 'bayer', cell: 2 }
 const pictures = []
 const repaint = () => pictures.forEach((paint) => paint())
 
-/** `moving` pictures are also painted while sound plays, to move the line that shows where it is. */
-function picture(label, paint, { moving = false } = {}) {
+/** A picture that shows where the sound of a set is gets painted again as that moves. */
+function picture(label, paint, { shows = null } = {}) {
   const canvas = el('canvas', label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' })
   const draw = () => {
     if (!canvas.clientWidth) return
@@ -66,8 +68,14 @@ function picture(label, paint, { moving = false } = {}) {
     screen.show()
   }
   pictures.push(draw)
-  if (moving) onSound(draw)
-  return Object.assign(canvas, { draw })
+  let was = null
+  onSound(() => {
+    const now = shows && place(shows)
+    if (now === was) return
+    was = now
+    draw()
+  })
+  return canvas
 }
 
 /* ---------- sound: one clip at a time, and going from one to another of its set keeps the place ---------- */
@@ -78,6 +86,8 @@ let heard = null
 let asked = 0
 const onSound = (listener) => listeners.push(listener)
 const tell = () => listeners.forEach((listener) => listener())
+/** Puts a line at the foot of the page, or takes it away. */
+const say = (text) => (document.querySelector('.foot').textContent = text)
 /** The name of the clip that plays from a set, or null. */
 const playing = (set) => (heard?.set === set ? heard.name : null)
 /** How far into its set's clips the sound is, from 0 to 1, or null. */
@@ -115,7 +125,10 @@ async function hear(set, name, { again = false } = {}) {
   const mine = ++asked
   const before = heard
   heard = { ...(before?.set === set ? before : {}), set, name }
+  // The one before may end while this one loads. That must not stop this one.
+  if (before?.source) before.source.onended = null
   if (before?.set !== set) letGo(before)
+  say('')
   tell()
   try {
     context ??= new AudioContext()
@@ -135,7 +148,7 @@ async function hear(set, name, { again = false } = {}) {
     clips.delete(name)
     if (mine !== asked) return
     hush()
-    document.querySelector('#quiet').textContent = '! The sound did not start. Press it once more.'
+    say('! The sound did not start. Press it once more.')
   }
 }
 

@@ -1,7 +1,7 @@
 // Reads meek's source and the words about it in map.md, and says where the two no longer agree.
 //   node docs/guides/code.mjs
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, posix } from 'node:path'
+import { posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -14,40 +14,66 @@ const DOORS = [
   ['ui/src/api.ts', 'crates/cli/src/serve.rs'],
   ['ui/src/rig.ts', 'crates/web/src/lib.rs'],
 ]
-/** The names of the five places in map.md's chart. */
-const CHART = { see: 0, knows: 1, cli: 2, web: 3, core: 4 }
+/** The places in map.md, in order, by the names its chart gives them. */
+const CHART = ['see', 'knows', 'cli', 'web', 'core']
 
 /* ---------- the code ---------- */
-const inFolder = (folder, kind) =>
-  readdirSync(ROOT + folder)
-    .filter((name) => kind.test(name))
-    .map((name) => `${folder}/${name}`)
-const isTest = (path) => /\.test\.|fixtures|fake-|\.d\.ts$/.test(path)
+const isSource = (path) => /\.(rs|ts|js|vue)$/.test(path) && !/\.test\.|fixtures|fake-|\.d\.ts$/.test(path)
 
 function sources() {
-  const rust = ['core', 'cli', 'web'].flatMap((crate) => inFolder(`crates/${crate}/src`, /\.rs$/))
-  const page = ['ui/src', 'ui/src/components'].flatMap((folder) => inFolder(folder, /\.(ts|vue)$/))
-  return [...rust, ...page].filter((path) => !LEFT_OUT.includes(path) && !isTest(path))
+  const crates = readdirSync(`${ROOT}crates`).map((crate) => `crates/${crate}/src`)
+  const inside = (folder) => readdirSync(ROOT + folder, { recursive: true }).map((name) => posix.join(folder, name))
+  return [...crates, 'ui/src'].flatMap(inside).filter((path) => isSource(path) && !LEFT_OUT.includes(path))
+}
+
+/** The code without its tests and without what is said about it. */
+function bare(text) {
+  return text
+    .split(/^#\[cfg\(test\)\]\s*mod /m)[0]
+    .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')
+    .replace(/(^|\s)\/\/.*$/gm, '$1')
+}
+
+/** What stands right after `name::`, also from a group such as `crate::{dsp::{N, T}, stats}`. */
+function namedAfter(text, name) {
+  const after = [...text.matchAll(new RegExp(String.raw`\b${name}::`, 'g'))].map(({ index, 0: all }) =>
+    text.slice(index + all.length),
+  )
+  return after.flatMap((rest) => {
+    if (rest[0] !== '{') return rest.match(/^\w+/) ?? []
+    let depth = 0
+    let group = ''
+    for (const letter of rest) {
+      if (letter === '{') depth += 1
+      if (depth === 1 && letter !== '{') group += letter
+      if (letter === '}') depth -= 1
+      if (depth === 0) break
+    }
+    return group.split(',').flatMap((one) => one.match(/\w+/) ?? [])
+  })
 }
 
 /** The files a Rust file names, in its own crate or in core. */
 function usesOfRust(path, text) {
-  const own = dirname(path)
+  const own = `${path.split('/src/')[0]}/src`
+  const fileOf = (folder) => (name) => {
+    const file = [`${folder}/${name}.rs`, `${folder}/${name}/mod.rs`].find((one) => existsSync(ROOT + one))
+    // `crate::check(…)` is a function of the crate's first file.
+    return file ?? `${own}/main.rs`
+  }
   const modules = [...text.matchAll(/^mod (\w+);/gm)].map(([, name]) => name)
-  const named = [
-    ...[...text.matchAll(/\bmeek_core::(\w+)/g)].map(([, name]) => `crates/core/src/${name}.rs`),
-    ...[...text.matchAll(/\bcrate::(\w+)/g)].map(([, name]) => `${own}/${name}.rs`),
-    ...modules.map((name) => `${own}/${name}.rs`),
+  return [
+    ...namedAfter(text, 'meek_core').map(fileOf('crates/core/src')),
+    ...[...namedAfter(text, 'crate'), ...modules].map(fileOf(own)),
   ]
-  // `crate::check(…)` is a function of the crate's first file.
-  return named.map((file) => (existsSync(ROOT + file) ? file : `${own}/main.rs`))
 }
 
+/** The files a part of the page imports, however the import is written, and the workers it starts. */
 function usesOfPage(path, text) {
-  const imports = [...text.matchAll(/(?:^import [^\n]*from |new URL\()'(\.\.?\/[^'?]+)'/gm)]
+  const imports = [...text.matchAll(/(?:\bfrom|\bimport|\bnew URL)\s*\(?\s*['"](\.\.?\/[^'"?]+)/g)]
   return imports.map(([, to]) => {
-    const file = posix.join(dirname(path), to)
-    return /\.(ts|vue|wasm)$/.test(file) ? file : `${file}.ts`
+    const file = posix.join(posix.dirname(path), to)
+    return [file, `${file}.ts`, `${file}.js`, `${file}/index.ts`].find((one) => isSource(one) && existsSync(ROOT + one))
   })
 }
 
@@ -56,19 +82,19 @@ function readFiles() {
   const files = {}
   for (const path of sources()) {
     const text = read(path)
-    const uses = path.endsWith('.rs') ? usesOfRust(path, text) : usesOfPage(path, text)
-    const test = path.replace(/\.ts$/, '.test.ts')
+    const code = bare(text)
+    const test = path.replace(/\.(ts|js)$/, '.test.$1')
     files[path] = {
       lines: text
-        .split(/^#\[cfg\(test\)\]/m)[0]
+        .split(/^#\[cfg\(test\)\]\s*mod /m)[0]
         .trimEnd()
         .split('\n').length,
-      uses,
+      uses: path.endsWith('.rs') ? usesOfRust(path, code) : usesOfPage(path, code),
       test: test !== path && existsSync(ROOT + test) ? test : null,
-      text,
+      code,
     }
   }
-  for (const [from, to] of DOORS) files[from].uses.push(to)
+  for (const [from, to] of DOORS) files[from]?.uses.push(to)
   for (const [path, file] of Object.entries(files)) {
     file.uses = [...new Set(file.uses)].filter((used) => files[used] && used !== path)
   }
@@ -77,56 +103,69 @@ function readFiles() {
 
 /* ---------- the words ---------- */
 const LINK = String.raw`\[([^\]]+)\]\(\.\.\/\.\.\/([^)]+)\)`
+const ROW = new RegExp(String.raw`^\| ${LINK} \| (.+) \|$`)
+const STEP = new RegExp(String.raw`^\d+\. ${LINK}((?: \x60[^\x60]+\x60)+) (.+)$`)
 const plain = (text) => text.replaceAll('`', '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 
-/** The parts under a heading: `{ name, body }` for every smaller heading in it. */
+/** The parts under a heading: a name for each smaller heading in it, and what is written there, block by block. */
 function partsOf(page, heading) {
   const [, body = ''] = page.split(`\n## ${heading}\n`)
   const [mine] = body.split('\n## ')
   return mine
     .split('\n### ')
     .slice(1)
-    .map((part) => ({ name: part.slice(0, part.indexOf('\n')), body: part.slice(part.indexOf('\n')) }))
+    .map((part) => {
+      const [name, ...blocks] = part.split('\n\n').map((block) => block.trim())
+      return { name, blocks: blocks.filter(Boolean) }
+    })
 }
 
-/** A numbered list of files, the names to look for in each, and what happens there. */
-function list({ name, body }) {
-  const step = new RegExp(String.raw`^\d+\. ${LINK}((?: \x60[^\x60]+\x60)+) (.+)$`, 'gm')
-  const steps = [...body.matchAll(step)].map(([, short, path, names, what]) => ({
+/** Lines that must all look alike. Those that don't are `unread`. */
+function readLines(blocks, like) {
+  const lines = blocks.flatMap((block) => block.split('\n'))
+  return {
+    read: lines.map((line) => like.exec(line)).filter(Boolean),
+    unread: lines.filter((line) => !like.test(line)),
+  }
+}
+
+/** A numbered list of files, the names to look for in each, and what happens there. Then what is left to say. */
+function list({ name, blocks }) {
+  const isList = (block) => /^\d+\. /.test(block)
+  const { read, unread } = readLines(blocks.filter(isList), STEP)
+  const steps = read.map(([, short, path, names, what]) => ({
     short,
     path,
     names: [...names.matchAll(/`([^`]+)`/g)].map(([, one]) => one),
     what: plain(what),
   }))
-  const numbered = body.match(/^\d+\. /gm)?.length ?? 0
-  const then = body
-    .split('\n\n')
-    .filter((text) => text.trim() && !/^\s*\d+\. /.test(text))
-    .map((text) => plain(text.trim()))
-  return { name, steps, then, unread: numbered - steps.length }
+  return { name, steps, unread, then: blocks.filter((block) => !isList(block)).map(plain) }
+}
+
+function table({ name, blocks }) {
+  const [, , ...rows] = blocks.flatMap((block) => block.split('\n'))
+  const { read, unread } = readLines(rows, ROW)
+  return { name, unread, files: read.map(([, short, path, about]) => ({ short, path, about: plain(about) })) }
 }
 
 function readWords() {
   const page = read('docs/guides/map.md')
-  const row = new RegExp(String.raw`^\| ${LINK} \| (.+) \|$`, 'gm')
-  const places = partsOf(page, 'What each file does').map(({ name, body }) => ({
-    name,
-    files: [...body.matchAll(row)].map(([, short, path, about]) => ({ short, path, about: plain(about) })),
-  }))
-  const arrows = [...page.matchAll(/^ {2}(\w+) --(?: ".*" --)?> (\w+)$/gm)].map(([, from, to]) => `${from} → ${to}`)
   return {
-    places,
-    arrows,
+    places: partsOf(page, 'What each file does').map(table),
     happens: partsOf(page, 'What happens when you').map(list),
     change: partsOf(page, 'Where to change').map(list),
+    arrows: [...page.matchAll(/^ {2}(\w+) --(?: ".*" --)?> (\w+)$/gm)].map(([, from, to]) => `${from} → ${to}`),
     links: [...page.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)].map(([, to]) => posix.join('docs/guides', to)),
   }
 }
 
 /* ---------- do they agree? ---------- */
-function gapsInTable(files, places) {
+const cannotRead = ({ name, unread }) => unread.map((line) => `"${name}" has a line that can't be read: ${line}`)
+
+function gapsInTables(files, places) {
   const told = places.flatMap((place) => place.files.map((file) => file.path))
   return [
+    ...places.flatMap(cannotRead),
     ...Object.keys(files)
       .filter((path) => !told.includes(path))
       .map((path) => `${path} is not in the map`),
@@ -135,7 +174,7 @@ function gapsInTable(files, places) {
   ]
 }
 
-const has = (text, name) => new RegExp(String.raw`(?<![\w$])${name.replace(/\W/g, '\\$&')}(?![\w$])`).test(text)
+const has = (code, name) => new RegExp(String.raw`(?<![\w$])${name.replace(/\W/g, '\\$&')}(?![\w$])`).test(code)
 
 /** Two files are close if one uses the other, or if a third puts them together. */
 function close(files, a, b) {
@@ -143,13 +182,15 @@ function close(files, a, b) {
   return Object.values(files).some(({ uses }) => uses.includes(a) && uses.includes(b))
 }
 
-function gapsInList(files, { name, steps, unread }, { linked }) {
+function gapsInList(files, part, { linked }) {
+  const { name, steps } = part
   const known = steps.filter(({ path }) => files[path])
   const wrong = [
-    ...(unread || !steps.length ? [`"${name}" has a line that can't be read`] : []),
+    ...cannotRead(part),
+    ...(steps.length ? [] : [`"${name}" has no steps`]),
     ...steps.filter(({ path }) => !files[path]).map(({ path }) => `"${name}": there is no ${path}`),
     ...known.flatMap(({ path, names }) =>
-      names.filter((one) => !has(files[path].text, one)).map((one) => `"${name}": ${path} has no ${one}`),
+      names.filter((one) => !has(files[path].code, one)).map((one) => `"${name}": ${path} has no ${one}`),
     ),
   ]
   if (!linked) return wrong
@@ -159,15 +200,13 @@ function gapsInList(files, { name, steps, unread }, { linked }) {
 
 /** The chart shows every way one place uses another, and no other. */
 function gapsInChart(files, places, arrows) {
-  const placeOf = Object.fromEntries(places.flatMap((place, i) => place.files.map(({ path }) => [path, i])))
-  const names = Object.keys(CHART)
+  const placeOf = Object.fromEntries(places.flatMap(({ files: told }, i) => told.map(({ path }) => [path, CHART[i]])))
   const real = new Set()
   for (const [path, { uses }] of Object.entries(files)) {
-    for (const used of uses) {
-      const [from, to] = [placeOf[path], placeOf[used]]
-      // The first file of the page opens everything else, so it says nothing about who uses whom.
-      if (from !== to && path !== 'ui/src/main.ts') real.add(`${names[from]} → ${names[to]}`)
-    }
+    // The first file of the page opens everything else, so it says nothing about who uses whom.
+    if (path === 'ui/src/main.ts' || !placeOf[path]) continue
+    for (const used of uses)
+      if (placeOf[used] && placeOf[used] !== placeOf[path]) real.add(`${placeOf[path]} → ${placeOf[used]}`)
   }
   return [
     ...[...real].filter((arrow) => !arrows.includes(arrow)).map((arrow) => `the chart leaves out ${arrow}`),
@@ -179,7 +218,7 @@ export function readCode() {
   const files = readFiles()
   const { places, arrows, happens, change, links } = readWords()
   const wrong = [
-    ...gapsInTable(files, places),
+    ...gapsInTables(files, places),
     ...happens.flatMap((part) => gapsInList(files, part, { linked: true })),
     ...change.flatMap((part) => gapsInList(files, part, { linked: false })),
     ...gapsInChart(files, places, arrows),

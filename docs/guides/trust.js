@@ -1,14 +1,18 @@
 /* How far to trust it: meek on better and worse files, and on chains it doesn't have. Every number comes from trust.mjs. */
-const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES, close: CLOSE, unnoticed: UNNOTICED } = TRUST
+const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES, close: CLOSE, unnoticed: UNNOTICED, drowned: DROWNED } = TRUST
 const isRight = (word) => word === 'Match'
 /** What a lamp says when it can't tell. That is no mistake. */
 const isUnsure = (word) => word === 'By ear'
-/** The five lamps, small: white where meek says Match, and gray where it can't tell. */
+/** The five lamps, small: a letter each. It is filled if meek hears a mistake, and in a frame if it can't tell. */
 const lampRow = (words) =>
   span(
     'lamps',
-    words.map((word) =>
-      el('i', { class: isRight(word) ? 'is-right' : isUnsure(word) ? 'is-unsure' : null, 'aria-hidden': 'true' }),
+    words.map((word, i) =>
+      el(
+        'i',
+        { class: isRight(word) ? null : isUnsure(word) ? 'is-unsure' : 'is-wrong', 'aria-hidden': 'true' },
+        LAMP_NAMES[i][0].toUpperCase(),
+      ),
     ),
   )
 /** What the lamps that don't say Match say, each in its own color. */
@@ -31,10 +35,12 @@ function paintLeft(screen, { picture: sound }) {
   paintPlace(screen, 'files')
 }
 
+/** How many lines are sung. */
+const LINES = TRIED[0].lines
 const STATES = { right: 'right', wrong: 'wrong', quiet: 'says nothing' }
 
 function files() {
-  let at = TRIED.findIndex(({ short }) => short === '320k')
+  let at = TRIED.findIndex(({ short }) => short === 'two mp3s')
   const columns = TRIED.map(() => [])
   /** A cell that lights up with its column, and picks it. */
   function cell(i, cls, ...kids) {
@@ -42,13 +48,8 @@ function files() {
     columns[i].push(made)
     return made
   }
-  const heads = TRIED.map(({ name, short, tiny }, i) =>
-    el(
-      'button',
-      { type: 'button', 'aria-label': name, onclick: () => pick(i) },
-      span('files__short', short),
-      span('files__tiny', tiny),
-    ),
+  const heads = TRIED.map(({ name, short }, i) =>
+    el('button', { type: 'button', 'aria-label': name, onclick: () => pick(i) }, short),
   )
   const row = (name, cells) => el('tr', null, el('th', { scope: 'row' }, name), cells)
   const table = el(
@@ -74,8 +75,8 @@ function files() {
             i,
             null,
             left === null
-              ? [span('files__short', 'none'), span('files__tiny', '-')]
-              : [String(Math.round(left)), span('files__unit', ' dB')],
+              ? [span('files__wide', 'none'), span('files__narrow', '-')]
+              : [String(Math.round(left)), span('files__wide', ' dB')],
           ),
         ),
       ),
@@ -84,13 +85,19 @@ function files() {
           name,
           TRIED.map(({ readings }, i) => {
             const { state, text } = readings[r]
-            return cell(i, `is-${state}`, el('i', { 'aria-hidden': 'true' }), aloud(STATES[state]), span('', text))
+            return cell(
+              i,
+              `is-${state}`,
+              el('i', { 'aria-hidden': 'true' }),
+              aloud(STATES[state]),
+              span('files__wide', text),
+            )
           }),
         ),
       ),
       row(
         'lines found',
-        TRIED.map(({ lines }, i) => cell(i, lines < TRIED[0].lines ? 'is-few' : null, String(lines))),
+        TRIED.map(({ lines }, i) => cell(i, lines === LINES ? null : 'is-wrong', String(lines))),
       ),
       row(
         'lamps',
@@ -104,26 +111,32 @@ function files() {
   const canvas = picture('What meek gets out of these files', (screen) => paintLeft(screen, TRIED[at]), {
     shows: 'files',
   })
-  const told = div('files__told')
-  const isOn = (i) => playing('files') === `file-${i}`
-  const listen = (i) => (isOn(i) ? hush() : void hear('files', `file-${i}`, { again: true }))
-  const got = el('button', { type: 'button', onclick: () => listen(at) }, 'what meek gets')
-  const alone = el('button', { type: 'button', onclick: () => listen(0) }, 'the singer alone')
-  onSound(() => {
-    press(got, isOn(at) && at !== 0)
-    press(alone, isOn(0))
-  })
+  const told = el('div', { class: 'files__told', 'aria-live': 'polite' })
+  /** Whether you hear what meek gets, or the singer alone whatever is picked. */
+  let isWithFile = true
+  const isOn = () => playing('files') !== null
+  const listen = () => void hear('files', `file-${isWithFile ? at : 0}`, { again: true })
+  const button = (name, withFile) => {
+    function toggle() {
+      if (isOn() && isWithFile === withFile) return hush()
+      isWithFile = withFile
+      listen()
+    }
+    const made = el('button', { type: 'button', onclick: toggle }, name)
+    onSound(() => press(made, isOn() && isWithFile === withFile))
+    return made
+  }
 
   function pick(i) {
-    const wasHeard = isOn(at) && at !== 0
+    const isNew = i !== at
     at = i
     heads.forEach((head, k) => press(head, k === i))
     columns.forEach((cells, k) => cells.forEach((one) => one.classList.toggle('is-picked', k === i)))
-    const { name, left, readings, lamps } = TRIED[i]
-    const inState = (state) => readings.filter((one) => one.state === state).map((one) => one.name)
-    const [wrong, quiet] = [inState('wrong'), inState('quiet')]
+    const { name, left, lines, readings, lamps } = TRIED[i]
+    const wrong = readings.filter(({ state }) => state === 'wrong').map((one) => `${one.name} ${one.text}`)
+    if (lines !== LINES) wrong.push(`${lines} lines for ${LINES}`)
+    const quiet = readings.filter(({ state }) => state === 'quiet').map((one) => one.name)
     whose.textContent = `from ${name}`
-    got.disabled = i === 0
     told.replaceChildren(
       facts(
         ['music left over', left === null ? 'none: nothing has to be taken out' : `${Math.round(left)} dB`],
@@ -133,16 +146,18 @@ function files() {
       ),
     )
     canvas.draw()
-    if (wasHeard) listen(i)
+    if (isNew && isOn() && isWithFile) listen()
     else tell()
   }
   pick(at)
   return div(
     'trust',
     note(
-      'One song as seven kinds of files, and then a perfect copy of its vocal to check. The numbers say how far off each reading is, ',
-      span('is-you', 'in orange'),
-      ' if it is too far to be a match. A dot: meek says nothing about it.',
+      'One song as seven kinds of files, each checked with a perfect copy of its vocal. How far off is ',
+      el('a', { href: '#ears' }, 'what meek hears'),
+      '? ',
+      span('is-wrong', 'Marked'),
+      ' is too far for a match, and a dot means that it says nothing.',
     ),
     table,
     div(
@@ -150,9 +165,9 @@ function files() {
       div(
         '',
         el('figure', { class: 'card' }, div('card__top', whose), canvas),
-        note(span('is-original', 'the voice'), ', and in white the music that is left in it'),
+        note(span('is-original', 'the voice'), ', and ', span('is-ink', 'the music that is left in it')),
       ),
-      div('', wordRow('hear', got, alone), told),
+      div('', wordRow('hear', button('what meek gets', true), button('the singer alone', false)), told),
     ),
   )
 }
@@ -181,9 +196,13 @@ function chains() {
       span('chain__name', one.name),
       span('chain__is', one.is),
       picture(null, (screen) => paintGap(screen, one)),
-      span(`chain__after${one.after > CLOSE ? ' is-you' : ''}`, `${one.after.toFixed(1)} dB`),
+      span(
+        'chain__after',
+        aloud(', apart after: '),
+        span(one.after > CLOSE ? 'is-wrong' : '', `${one.after.toFixed(1)} dB`),
+      ),
       lampRow(one.lamps),
-      aloud(`. Before: ${one.before.toFixed(1)} dB. meek then says `, ...lampsSay(one.lamps)),
+      aloud(`, before: ${one.before.toFixed(1)} dB. meek then says `, ...lampsSay(one.lamps)),
     ),
   )
   const clip = (who) => `chain-${at}-${who}`
@@ -218,18 +237,28 @@ function chains() {
     card(span('is-original', 'original'), 'original', 'orig'),
     card(span('is-you', 'you, as meek sets it'), 'set', 'you'),
   ]
-  const told = div('')
+  const told = el('div', { 'aria-live': 'polite' })
+  /** What is in the columns. A screen reader hears that in every row. */
+  const head = el(
+    'div',
+    { class: 'chain chain__head', 'aria-hidden': 'true' },
+    span('chain__name', 'mixed as'),
+    span('chain__is', 'its chain'),
+    span('chain__scale', span('', 'after'), span('', 'before')),
+    span('chain__after', 'apart'),
+    span('chain__lamps', 'lamps'),
+  )
 
   function pick(i) {
     const who = ['original', 'set'].find(isOn)
     at = i
     rows.forEach((row, k) => press(row, k === i))
-    const { is, set, lamps, after } = MIXED[i]
+    const { is, set, lamps, before, after } = MIXED[i]
     told.replaceChildren(
       facts(
         ['the original is', is],
         ['meek sets', set],
-        ['how close', `${after.toFixed(1)} dB apart, and `, ...lampsSay(lamps)],
+        ['how close', `${before.toFixed(1)} dB apart before, ${after.toFixed(1)} dB after, and `, ...lampsSay(lamps)],
       ),
     )
     cards.forEach(({ canvas }) => canvas.draw())
@@ -240,9 +269,9 @@ function chains() {
   return div(
     'trust',
     note(
-      'One singer mixed in nine ways, and the same singer’s dry voice matched to each. meek has the original’s voice on a track of its own here. How far apart are the two?',
+      `One singer mixed in ${MIXED.length} ways, and the same singer’s dry voice matched to each. meek has the original’s voice on a track of its own here. How far apart are the two?`,
     ),
-    pane('nine mixes of one singer', div('log', rows)),
+    pane(`${MIXED.length} mixes of one singer`, div('log', head, rows)),
     div('hearing', wordRow('hear', button('original', 'original'), button('set', 'you')), music.row),
     div(
       'cards',
@@ -256,7 +285,15 @@ function chains() {
 const yourEars = () =>
   facts(
     ...(UNNOTICED.length
-      ? [['five times Match', `is no proof. meek says so for ${UNNOTICED.join(' and ')}, and they are not close.`]]
+      ? [['five times Match', `is no proof. It says so for ${UNNOTICED.join(' and ')} too, and that isn’t close.`]]
+      : []),
+    ...(DROWNED.length
+      ? [
+          [
+            'a reverb near 0 dB',
+            `is something else. That is how it hears ${DROWNED.join(' and ')}, and then the compressor and the level are wrong too.`,
+          ],
+        ]
       : []),
     [
       'what comes and goes',

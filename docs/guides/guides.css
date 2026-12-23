@@ -53,6 +53,23 @@ ul {
 .is-ink {
   color: var(--ink);
 }
+/* A mistake is filled, so that it takes no eye for colors to see it. */
+.trust .is-wrong {
+  background: var(--you);
+  color: var(--bg);
+}
+.trust span.is-wrong {
+  display: inline-block;
+  padding: 0 var(--space-4);
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* Pressed, and its sound is still loading. */
+.is-waiting [aria-label='hear'] [aria-pressed='true'] {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
 
 /* the top strip */
 .top {
@@ -608,7 +625,7 @@ main {
   background: var(--ink);
   color: var(--bg);
 }
-.files__tiny {
+.files__narrow {
   display: none;
 }
 .files tr {
@@ -619,21 +636,15 @@ main {
   padding: 0 var(--space-8);
   cursor: pointer;
 }
-.files td.is-picked {
+.files td.is-picked:not(.is-wrong) {
   background: var(--low);
 }
 .files td > i {
   display: none;
 }
-.files .is-wrong {
-  color: var(--you);
-}
 .files .is-quiet::after {
   content: '·';
   color: var(--dim);
-}
-.files .is-few {
-  color: var(--you);
 }
 .files__picked {
   display: grid;
@@ -648,27 +659,25 @@ main {
 }
 .lamps {
   display: inline-flex;
-  gap: 4px;
+  gap: 2px;
 }
 .lamps i {
-  width: 10px;
-  height: 10px;
-  background: var(--you);
-}
-.lamps .is-right {
-  background: var(--ink);
+  width: 12px;
+  font-style: normal;
+  line-height: 18px;
+  text-align: center;
 }
 .lamps .is-unsure {
-  background: var(--dim);
+  box-shadow: inset 0 0 0 var(--edge) var(--dim);
 }
 
-/* the nine mixes */
+/* the mixes */
 .mk .chain {
   width: 100%;
   min-height: var(--control);
   padding: 2px var(--space-10);
   display: grid;
-  grid-template-columns: 24ch minmax(0, 1fr) 180px 7ch max-content;
+  grid-template-columns: 24ch minmax(0, 1fr) 180px 8ch max-content;
   gap: 0 var(--space-12);
   align-items: center;
   text-align: left;
@@ -683,19 +692,35 @@ main {
 .chain__after {
   text-align: right;
 }
+.chain__after .is-wrong {
+  margin-right: calc(-1 * var(--space-4));
+}
+.chain__head {
+  color: var(--dim);
+}
+.mk .chain__head {
+  min-height: 0;
+}
+.chain__scale {
+  display: flex;
+  justify-content: space-between;
+}
+/* as wide as the lamps under it */
+.chain__lamps {
+  width: 68px;
+}
 .chain[aria-pressed='true'] {
   background: var(--ink);
   color: var(--bg);
 }
-.chain[aria-pressed='true'] span {
+.chain[aria-pressed='true'] .chain__is {
   color: inherit;
 }
-.chain[aria-pressed='true'] :is(canvas, .lamps) {
+.chain[aria-pressed='true'] canvas {
   background: var(--bg);
 }
-.chain[aria-pressed='true'] .lamps {
-  padding: 4px;
-  margin: -4px;
+.chain[aria-pressed='true'] .is-unsure {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
 }
 
 /* the map */
@@ -893,11 +918,14 @@ main {
 }
 @media (max-width: 900px) {
   .mk .chain {
-    grid-template-columns: 24ch minmax(0, 1fr) 7ch max-content;
+    grid-template-columns: 24ch minmax(0, 1fr) 8ch max-content;
   }
   .chain__is {
     grid-row: 2;
     grid-column: 1 / -1;
+  }
+  .chain__head .chain__is {
+    display: none;
   }
   .mixer {
     grid-template-columns: minmax(0, 1fr);
@@ -955,47 +983,38 @@ main {
   }
 }
 @media (max-width: 760px) {
-  /* Only marks fit here. The numbers of the picked one are under the table. */
-  .files__short,
-  .files__unit,
-  .files td > i + .aloud + span {
+  /* Only marks fit here. What is wrong, and by how much, is under the table. */
+  .files__wide {
     display: none;
   }
-  .files__tiny {
+  .files__narrow {
     display: inline;
   }
   .files :is(th, td):first-child {
-    width: 108px;
+    width: 104px;
   }
-  .files thead button,
+  .files thead button {
+    height: 84px;
+    padding: var(--space-6) 0;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
   .files td:not(:first-child) {
     padding: 0;
     text-align: center;
   }
-  .files td > i {
+  .files .is-right > i {
     display: block;
     width: 6px;
     height: 6px;
     margin: 0 auto;
     background: var(--ink);
   }
-  .files .is-wrong > i {
-    width: calc(100% - 4px);
-    height: 21px;
-    background: var(--you);
-  }
-  .files .is-quiet > i {
-    display: none;
-  }
   .files .lamps {
     display: grid;
-    gap: 2px;
     justify-content: center;
+    gap: 1px;
     padding: 3px 0;
-  }
-  .files .lamps i {
-    width: 12px;
-    height: 4px;
   }
   .files__picked {
     grid-template-columns: minmax(0, 1fr);
@@ -1013,6 +1032,9 @@ main {
   .chain__after {
     grid-column: 2;
     grid-row: 1;
+  }
+  .chain__head :is(.chain__name, .chain__after) {
+    display: none;
   }
   .ears,
   .cards {

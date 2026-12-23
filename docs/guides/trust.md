@@ -35,7 +35,7 @@ The decay says nothing in any row: this original has a delay, and its repeats hi
 
 ## Mixes
 
-meek never sees how the original was mixed. It has an EQ, one compressor, a reverb, a delay and a level, and sets them until your vocal reads like the original's. Here one singer is mixed in nine ways, and meek matches the same singer's dry voice to each. It gets the original's voice on a track of its own and the names of the song's parts, so this is the best case.
+meek never sees how the original was mixed. It has an EQ, one compressor, a reverb, a delay and a level, and sets them until your vocal reads like the original's. Here one singer is mixed in ten ways, and meek matches the same singer's dry voice to each. It gets the original's voice on a track of its own and the names of the song's parts, so this is the best case.
 
 | The original | Its chain | Before | After | Lamps afterwards |
 |---|---|---|---|---|
@@ -44,14 +44,17 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 | parallel compression | `eq \| dry + comp > verb` | 13.8 dB | 2.3 dB | all Match |
 | four EQs, a de-esser | `eq \| eq \| comp \| eq \| eq \| deess > verb` | 13.9 dB | 2.9 dB | all Match |
 | doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Too narrow |
-| wet chorus, dry verse | `eq \| comp > verb, 17 dB more in the chorus` | 13.8 dB | 5.7 dB | reverb Too narrow |
-| echo on last words | `eq \| comp > verb > echo on the last word of a line` | 14.2 dB | 4.4 dB | all Match |
+| wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.7 dB | reverb Too narrow |
+| echo on last words | `eq \| comp > verb > echo on the last word of a line` | 14.7 dB | 3.4 dB | compressor Uneven, reverb Too muddy |
+| loud echo on last words | `eq \| comp > verb > echo on the last word, 3 dB louder and longer` | 15.0 dB | 10.1 dB | reverb Too thin |
 | phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | all Match |
 | an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
 
-Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. The textbook chain is the closest meek can get, because it has every unit in it.
+Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. meek has every unit of the textbook chain, so about 2.5 dB is as close as it gets here.
 
-UNNOTICED Each unit is set once for the whole song, so meek doesn't notice what changes inside it.
+- **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp cost at most half a dB against the textbook chain.
+- **What only one part has stays out.** Every unit is set once for the whole song. The lamps can miss that. Not close, although every lamp says `Match`: phone voice in the verse.
+- **An echo on last words becomes a delay on every word**, which comes close. But a loud one meek takes for a reverb, and then the compressor and the level are wrong too. A reverb about as loud as the voice, where there was none: loud echo on last words. If you see one near 0 dB, mix that song by ear.
 
 ## Where to use your ears
 

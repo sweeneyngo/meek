@@ -78,7 +78,8 @@ function chainOf(settings) {
   const step = (unit, name) => (has(unit) ? [`${name} ${said(settings, unit)}`] : [])
   const line = [...step('eq', 'eq'), ...step('comp', 'comp')].join(' | ')
   const sends = [...step('room', 'verb'), ...step('delay', 'echo')].map((send) => ` > ${send}`).join('')
-  const moves = settings.moves.length ? `, ${settings.moves.length} volume moves` : ''
+  const count = settings.moves.length
+  const moves = count ? `, ${count} volume move${count > 1 ? 's' : ''}` : ''
   return `${line}${sends} = ${said(settings, 'level')}${moves}`
 }
 
@@ -94,7 +95,6 @@ export async function showTrust({ clip, sounds }, site) {
   const files = tried.map(({ report: found, ...made }, i) => ({
     name: FILES[i].name,
     short: FILES[i].short,
-    tiny: FILES[i].tiny,
     ...made,
     lamps: UNITS.map((unit) => judge(found, unit).word),
     readings: readings.map((one) => ({ name: one.name, ...readIn(one, found) })),
@@ -107,7 +107,8 @@ export async function showTrust({ clip, sounds }, site) {
   }))
   // One dB more than the textbook chain, which meek has itself.
   const close = chains[0].after + 1
-  return { files, chains, close, unnoticed: unnoticedIn({ chains, close }), lamps: LAMPS }
+  const drowned = chains.filter((_, i) => mixed[i].settings.room?.send > -3).map(({ name }) => name)
+  return { files, chains, close, unnoticed: unnoticedIn({ chains, close }), drowned, lamps: LAMPS }
 }
 
 /* ---------- the same as text: for trust.md, and for the build's log ---------- */
@@ -123,8 +124,8 @@ const row = (...cells) => `| ${cells.join(' | ')} |`
 const unnoticedIn = ({ chains, close }) =>
   chains.filter(({ after, lamps }) => after > close && lamps.every((word) => word === 'Match')).map(({ name }) => name)
 
-/** The two tables of trust.md, and the sentence under the second, as this build measured them. */
-export function tablesOf({ files, chains, close }) {
+/** The two tables of trust.md, and two sentences under the second, as this build measured them. */
+export function tablesOf({ files, chains, unnoticed, drowned }) {
   return {
     files: files.map(
       (one) =>
@@ -134,7 +135,10 @@ export function tablesOf({ files, chains, close }) {
       (one) =>
       row(one.name, `\`${one.is.replaceAll('|', '\\|')}\``, `${one.before.toFixed(1)} dB`, `${one.after.toFixed(1)} dB`, lampsSaid(one)), // prettier-ignore
     ),
-    unnoticed: `These end in \`Match\` on every lamp and are not close: ${listed(unnoticedIn({ chains, close }))}.`,
+    said: [
+      `Not close, although every lamp says \`Match\`: ${listed(unnoticed)}.`,
+      `A reverb about as loud as the voice, where there was none: ${listed(drowned)}.`,
+    ],
   }
 }
 
@@ -188,7 +192,7 @@ function fitsChain(line, now) {
   return words(line) === words(now) && isNear(line, now, ROOM.chains)
 }
 
-/** What trust.md no longer says as this build measured it: its two tables, row by row, and the sentence under the second. */
+/** What trust.md no longer says as this build measured it: its two tables, row by row, and what it says under the second. */
 export function staleRows(trust) {
   const now = tablesOf(trust)
   const [files, chains] = [tableUnder('Files'), tableUnder('Mixes')]
@@ -197,8 +201,8 @@ export function staleRows(trust) {
     chains.length === now.chains.length &&
     now.files.every((row, i) => fitsFile(files[i], row, trust.files[i])) &&
     now.chains.every((row, i) => fitsChain(chains[i], row)) &&
-    read(PAGE).includes(now.unnoticed)
-  return fits ? [] : [...now.files, '', ...now.chains, '', now.unnoticed]
+    now.said.every((sentence) => read(PAGE).includes(sentence))
+  return fits ? [] : [...now.files, '', ...now.chains, '', ...now.said]
 }
 
 /** Everything the two tests found, for the build's log. */

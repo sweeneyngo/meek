@@ -12,6 +12,9 @@ meek-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+realfft.workspace = true
+
 # Naming a function for the page to call counts as unsafe code, which the workspace forbids.
 [lints.rust]
 unsafe_code = "warn"

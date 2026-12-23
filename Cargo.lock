@@ -204,6 +204,7 @@ name = "meek-web"
 version = "0.2.0"
 dependencies = [
  "meek-core",
+ "realfft",
  "serde",
  "serde_json",
 ]

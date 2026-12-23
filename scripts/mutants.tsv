@@ -30,3 +30,22 @@ crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http:
 crates/cli/src/serve.rs	&& !s.starts_with('.')	&& !s.is_empty()	no dot-leading song names
 crates/cli/src/serve.rs	len: (end - start + 1) as usize,	len: (end - start) as usize,	range length
 crates/cli/src/serve.rs	.filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))	.filter(|e| !e.is_empty())	upload extension is checked
+crates/core/src/mixer.rs	pub const ATTACK_MS: f64 = 5.0;	pub const ATTACK_MS: f64 = 50.0;	the compressor is as quick as the page's
+crates/core/src/mixer.rs	T.centers.map(|f| one_pole(corner, f)[0])	T.centers.map(|f| one_pole(corner, f)[1])	a reverb's high cut
+crates/core/src/mixer.rs	f64::from(k + 1) * d.ms / 1000.0 * FPS	f64::from(k) * d.ms / 1000.0 * FPS	when an echo comes
+crates/core/src/mixer.rs	if mid + side > 0.0 { mid / (mid + side) } else { 1.0 }	if mid + side > 0.0 { 1.0 } else { 1.0 }	a reverb hears in mono
+crates/core/src/mixer.rs	width * width / (1.0 + width * width)	width / (1.0 + width)	a reverb's width
+crates/core/src/mixer.rs	let tilt = self.tilt(gain, &T.k_band);	let tilt = self.tilt(gain, &[1.0; NB]);	loudness after an EQ
+crates/core/src/mixer.rs	10f64.powf((squeezed + moved) / 20.0) as f32	10f64.powf(squeezed / 20.0) as f32	the gain curve has the volume moves
+crates/core/src/mixer.rs	let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };	let want = (c.threshold - db(p)) * slope;	a compressor only turns down
+crates/core/src/recipe.rs	let hidden = orig.delay.is_finite() ||	let hidden = false &&	a reverb the backing hides
+crates/core/src/recipe.rs	status(key) == Some((Status::Fix, true))	status(key).is_some_and(|s| s.0 == Status::Fix)	no more reverb for a wet voice
+crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {	let (Status::Fix, Some(orig), _) = (found.status, found.orig, found.yours) else {	no second delay
+crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice
+crates/core/src/recipe.rs	for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {	for unit in [Unit::Comp, Unit::Eq, Unit::Room, Unit::Delay, Unit::Level] {	space before the compressor
+crates/core/src/recipe.rs	const PASSES: usize = 2;	const PASSES: usize = 1;	a second round, now that all are in place
+crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
+crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
+crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	known.fold(e, |e, _| e)	a file called what the page calls it
+crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
+crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(take.heard.iter().copied());	what the compressor takes off

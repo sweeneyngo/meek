@@ -159,6 +159,11 @@ fn at_once(cases: &[(&str, &(dyn Fn() -> Case + Sync))], look: impl Fn(&str, &Ca
     });
 }
 
+/// A voice in one ear only: a reverb, which hears both together, gets half of it.
+fn one_ear(x: &Audio) -> Audio {
+    Audio([x.0[0].clone(), vec![0.0; x.len()]])
+}
+
 #[test]
 fn a_prediction_is_what_a_real_render_measures() {
     let c = case(7, release, |x| scale(x, 2.5));
@@ -196,16 +201,17 @@ fn a_prediction_is_what_a_real_render_measures() {
             ..Settings::default()
         },
     ];
-    let c = &c;
+    let compare = |c: &Case, s: &Settings| {
+        let (predicted, real) = (c.rig.report(s).expect("report"), c.check(s));
+        let gap = widest_gap(&predicted, &real);
+        assert!(gap.1 < 0.6, "{gap:?} with {s:?}");
+        assert!((predicted.level - real.level).abs() < 0.1, "{} {}", predicted.level, real.level);
+    };
     std::thread::scope(|scope| {
         for s in &tries {
-            scope.spawn(move || {
-                let (predicted, real) = (c.rig.report(s).expect("report"), c.check(s));
-                let gap = widest_gap(&predicted, &real);
-                assert!(gap.1 < 0.6, "{gap:?} with {s:?}");
-                assert!((predicted.level - real.level).abs() < 0.1, "{} {}", predicted.level, real.level);
-            });
+            scope.spawn(|| compare(&c, s));
         }
+        scope.spawn(|| compare(&case(7, release, one_ear), &tries[2]));
     });
 }
 
@@ -238,18 +244,21 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
 #[test]
 fn a_recipe_adds_nothing_you_already_have_too_much_of() {
     let too_wet = |x: &Audio| delay(&reverb(x, 2.5, -4.0, 9, 0.0), 0.3, -8.0, -6.0);
-    let cases: [(&str, &(dyn Fn() -> Case + Sync)); 3] = [
+    let cases: [(&str, &(dyn Fn() -> Case + Sync)); 4] = [
         ("too wet", &|| case(7, release, too_wet)),
         ("squashed", &|| {
             case(7, |x| reverb(x, 1.4, -12.0, 1, -4.0), |x| squash(x, 20.0, 8.0))
         }),
         ("dry original", &|| case(15, |x| squash(x, 12.0, 4.0), Audio::clone)),
+        ("another delay", &|| case(21, echoing, |x| delay(x, 0.4, -8.0, -9.0))),
     ];
     at_once(&cases, |name, c| {
         let recipe = c.rig.targets().expect("targets");
         assert_eq!(recipe.delay, None, "{name}");
-        assert_eq!(recipe.room.is_some(), name == "squashed", "{name}: {recipe:?}");
-        assert_eq!(recipe.comp.is_some(), name == "dry original", "{name}: {recipe:?}");
+        if name != "another delay" {
+            assert_eq!(recipe.room.is_some(), name == "squashed", "{name}: {recipe:?}");
+            assert_eq!(recipe.comp.is_some(), name == "dry original", "{name}: {recipe:?}");
+        }
     });
 }
 

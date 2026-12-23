@@ -1,4 +1,4 @@
-/* Map of the code. The files and their uses are read from the source, and the words from map.md (code.mjs). */
+/* Map of the code. The files and their uses are read from the source, and the words from map.md (map.mjs). */
 const SOURCE = 'https://github.com/sweeneyngo/meek/blob/master/'
 /** Which of the four parts of meek each place on the map belongs to, and how many stacks of files it gets. */
 const PARTS_OF_MEEK = ['the page', 'your computer', 'core, in the browser', 'core']

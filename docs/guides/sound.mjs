@@ -147,6 +147,47 @@ export function picture(sound, { columns, rows, top = null, depth = 58 }) {
   return { columns, rows, top: brightest, dots: dots.join('') }
 }
 
+/** How loud some bands of a sound are, in dB, a hundred times a second. Both channels go through as one signal. */
+export function loudnessIn(bands, [left, right]) {
+  const hop = RATE / 100
+  const curves = bands.map(() => new Float64Array(Math.floor(left.length / hop) + 1))
+  for (let at = 0; at < curves[0].length; at++) {
+    const [re, im] = [new Float64Array(WINDOW), new Float64Array(WINDOW)]
+    for (let i = 0; i < WINDOW; i++) {
+      const j = at * hop + i - WINDOW / 2
+      const soft = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW)
+      re[i] = (left[j] ?? 0) * soft
+      im[i] = (right[j] ?? 0) * soft
+    }
+    fourier(re, im)
+    bands.forEach(([low, high], b) => {
+      let sum = 1e-12
+      for (let k = Math.ceil((low / RATE) * WINDOW); k <= (high / RATE) * WINDOW; k++) {
+        const mirror = WINDOW - k
+        sum += (re[k] ** 2 + im[k] ** 2 + re[mirror] ** 2 + im[mirror] ** 2) / 2
+      }
+      curves[b][at] = 10 * Math.log10(sum)
+    })
+  }
+  return curves
+}
+
+/** Left against right, as a picture: what is the same in both is a line up the middle, and the rest spreads out. */
+export function spread([left, right], { columns, rows }) {
+  const counts = Array.from({ length: rows }, () => new Float64Array(columns))
+  const middle = left.map((value, i) => (value + right[i]) / 2)
+  const loud = Math.sqrt(middle.reduce((sum, value) => sum + value ** 2, 0) / middle.length) * 3 || 1
+  middle.forEach((value, i) => {
+    const side = ((left[i] - right[i]) / 2) * Math.sign(value || 1)
+    const x = Math.floor(((side / loud) * 0.5 + 0.5) * columns)
+    const y = rows - 1 - Math.floor((Math.abs(value) / loud) * rows)
+    if (x >= 0 && x < columns && y >= 0) counts[y][x] += 1
+  })
+  const most = Math.log1p(Math.max(...counts.map((row) => Math.max(...row))))
+  const digit = (count) => Math.round((15 * Math.log1p(count)) / most).toString(16)
+  return { columns, rows, dots: counts.map((row) => Array.from(row, digit).join('')).join('') }
+}
+
 /* ---------- a vocal through settings, the way the page plays it (ui/src/graph.ts) ---------- */
 /** The same filters as in crates/core/src/compare.rs. */
 function filter({ kind, freq, gain, bw }) {

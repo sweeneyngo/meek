@@ -16,7 +16,8 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
-      - run: node docs/guides/code.mjs
+      - run: node docs/guides/map.mjs
+      - run: node docs/guides/ears.mjs
       - run: rustup show active-toolchain || rustup toolchain install
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh

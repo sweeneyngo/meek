@@ -69,6 +69,7 @@ const looksWrong = () => {
       wrong.push(`${name.textContent} is under its number`)
   }
   for (const canvas of document.querySelectorAll('canvas[role=img]')) {
+    if (!canvas.checkVisibility()) continue
     const dots = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
     if (new Set(new Uint32Array(dots.buffer)).size < 2) {
       wrong.push(`the picture "${canvas.getAttribute('aria-label').slice(0, 30)}" is empty`)
@@ -84,9 +85,42 @@ const countMarks = () => {
   return top.reduce((marks, dot, i) => marks + (dot === lit && top[i - 1] !== lit), 0)
 }
 
+/** How loud what you hear of a reading is, in dB: in its lit part, and in the rest. Worked out without playing it. */
+const loudnessOf = async ([name, voice]) => {
+  const RATE = 48000
+  const how = SOLO[name]
+  const boxes = EARS.lit[name]?.[voice] ?? [[0, SHOWN]]
+  const parts = await Promise.all([`ears-${voice}`, ...(how.music ? ['ears-music'] : [])].map(clipOf))
+  const live = context
+  context = new OfflineAudioContext(2, RATE * SHOWN, RATE)
+  const sum = new GainNode(context)
+  function play(buffer, to) {
+    const source = new AudioBufferSourceNode(context, { buffer })
+    source.connect(to)
+    source.start()
+  }
+  parts.forEach((buffer) => play(buffer, sum))
+  solo(how, boxes)(sum, play).connect(context.destination)
+  const rendering = context.startRendering()
+  context = live
+  const sound = await rendering
+  const [lit, rest] = [
+    { power: 0, count: 0 },
+    { power: 0, count: 0 },
+  ]
+  const sides = [sound.getChannelData(0), sound.getChannelData(1)]
+  for (let i = 0; i < sound.length; i++) {
+    const part = boxes.some(([from, to]) => i >= from * RATE && i < to * RATE) ? lit : rest
+    part.power += sides[0][i] ** 2 + sides[1][i] ** 2
+    part.count += 1
+  }
+  return [lit, rest].map(({ power, count }) => 10 * Math.log10(power / Math.max(1, count) + 1e-12))
+}
+
 /* ---------- opening it, and what every visit shares ---------- */
 async function visit(width, more = {}) {
   const wrong = []
+  const known = new Set()
   const page = await chrome.newPage({ viewport: { width, height: 900 }, ...more })
   page.on('pageerror', (error) => wrong.push(error.message))
   page.on('console', (message) => message.type() === 'error' && wrong.push(message.text()))
@@ -98,13 +132,21 @@ async function visit(width, more = {}) {
     page,
     wrong,
     state: (what, about) => page.evaluate(what, about),
-    look: async (when) => wrong.push(...(await page.evaluate(looksWrong)).map((what) => `${when}: ${what}`)),
+    /** Says what is wrong with the page as it is now, and leaves out what it said before. */
+    look: async (when) => {
+      const fresh = (await page.evaluate(looksWrong)).filter((what) => !known.has(what))
+      fresh.forEach((what) => known.add(what))
+      wrong.push(...fresh.map((what) => `${when}: ${what}`))
+    },
     expect: (fine, what) => fine || wrong.push(what),
     keep: (selector, name) => page.locator(selector).screenshot({ path: join(pictures, `${name}-${width}.png`) }),
     button: (name, within = 'main') => page.locator(within).getByRole('button', { name, exact: true }),
     /** Waits until this clip is what sounds, and not the one before it. */
     sounds: (name) =>
-      page.waitForFunction(async (one) => heard?.name === one && heard.source?.buffer === (await clips.get(one)), name),
+      page.waitForFunction(
+        async (one) => heard?.name === one && heard.sources?.[0].buffer === (await clips.get(one)),
+        name,
+      ),
     leave: async () => {
       await page.close()
       return [...new Set(wrong)].map((what) => `${width}px: ${what}`)
@@ -116,7 +158,7 @@ const isPressed = async (button) => (await button.getAttribute('aria-pressed')) 
 /* ---------- the visits ---------- */
 /** Each card starts, going to another keeps the place, and pressing again stops. */
 async function pressCards({ page, state, sounds, expect }) {
-  const cards = page.locator('.card button')
+  const cards = page.locator('.sum .card button')
   for (const [i, name] of ['apart-original', 'apart-music', 'apart-voice'].entries()) {
     await cards.nth(i).click()
     await sounds(name)
@@ -168,6 +210,133 @@ async function pressLines({ page, state, sounds, expect, keep, button }) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await button('match', '.matching__bar').click()
   expect(await isPressed(lines.nth(last - 1)), 'without motion, match does not go straight to the end')
+}
+
+/** Every reading of both voices: it says something, its pictures and its sound are there, and the place is kept. */
+async function pressReadings({ page, state, sounds, look, expect, keep, button }) {
+  const readings = await state(() => READINGS.map(({ name }) => name))
+  await button('you', '.ears__bar').click()
+  await sounds('ears-you')
+  const told = new Set()
+  for (const [how, voice] of [
+    ['as it came', 'you'],
+    ['as meek sets it', 'set'],
+  ]) {
+    await button(how, '.ears__bar').click()
+    for (const name of readings) {
+      await button(name, '.ears__menu').click()
+      await sounds(`ears-${voice}`)
+      await look(`"${name}" ${how}`)
+      const [facts, amounts, rows] = await state(() =>
+        [
+          document.querySelector('.ears__told').textContent,
+          [...document.querySelectorAll('.ears .card__amount')].filter((one) => one.checkVisibility()),
+          document.querySelectorAll('.ears__told dd').length,
+        ].map((one) => (Array.isArray(one) ? one.map(({ textContent }) => textContent).join(' / ') : one)),
+      )
+      told.add(facts + amounts)
+      expect(rows >= 5 && /\d/.test(amounts), `"${name}" ${how} says too little: ${amounts}`)
+      if (['reverb', 'presence', 'tone'].includes(name)) await keep('#ears', `${name.replace(' ', '-')}-${voice}`)
+    }
+  }
+  expect(
+    told.size === 2 * readings.length,
+    `only ${told.size} of ${2 * readings.length} readings say something of their own`,
+  )
+  expect((await state(() => place('ears'))) !== null, 'the sound stops while you go through the readings')
+  await button('original', '.ears__bar').click()
+  await sounds('ears-original')
+  await button('original', '.ears__bar').click()
+  expect((await state(() => heard)) === null, 'the original of a reading does not stop')
+}
+
+/** What you hear of a reading is there, and it is the part the page says. */
+async function hearReadings() {
+  const here = await visit(1180)
+  const { page, state, sounds, expect, button } = here
+  await button('original', '.ears__bar').click()
+  await sounds('ears-original')
+  for (const [name, { sides, lit }] of await state(() => Object.entries(SOLO))) {
+    for (const voice of ['original', 'set', 'you']) {
+      const [inside, outside] = await page.evaluate(loudnessOf, [name, voice])
+      // Yours has no reverb of its own, so there is nothing to check but that you hear nothing.
+      const none = await state(([name, voice]) => amountOf(READINGS.find((one) => one.name === name), voice) === 'none', [name, voice]) // prettier-ignore
+      if (none && !sides) continue
+      expect(none ? inside < -90 : inside > -75, `"${name}" of ${voice} sounds at ${Math.round(inside)} dB`)
+      if (lit && !none) expect(inside > outside - 12, `"${name}" of ${voice} is drowned by the rest`)
+    }
+  }
+  return here.leave()
+}
+
+/** Every unit in every DAW, and every knob: the plug-in follows it, and it finds its way back. */
+async function pressMixer({ page, state, look, expect, keep, button }, width) {
+  const seen = () =>
+    state(() => ({
+      plugin: document.querySelector('.open .mk-pane + .mk-pane .mk-pane__name').textContent,
+      controls: [...document.querySelectorAll('.control')].map((one) => one.textContent),
+      near: [...document.querySelectorAll('.control.is-near')].map((one) => one.textContent),
+      tip: document.querySelector('.open .mk-pane > .note').textContent,
+      isSeen: document.querySelector('.open__meek').getBoundingClientRect().top < innerHeight,
+    }))
+  const units = await state(() =>
+    [...document.querySelectorAll('.strip__slot, .strip button.strip__level')].map((one) => one.className),
+  )
+  expect(units.length === 5, `${units.length} units on the mixer`)
+  for (const daw of await page.locator('#daw .mk-words button').allTextContents()) {
+    await button(daw, '#daw').click()
+    for (let i = 0; i < units.length; i++) {
+      await page.locator('.strip__slot, .strip button.strip__level').nth(i).click()
+      const first = await seen()
+      const where = `${first.plugin} in ${daw}`
+      expect(first.isSeen, `opening ${where} shows nothing you can see`)
+      await look(where)
+      const knobs = page.locator('.open__meek .mk-knob__dial')
+      for (let k = 0; k < (await knobs.count()); k++) {
+        await knobs.nth(k).focus()
+        const before = await seen()
+        const up = (await knobs.nth(k).getAttribute('aria-valuenow')) < 50
+        for (let n = 0; n < 5; n++) await page.keyboard.press(up ? 'ArrowUp' : 'ArrowDown')
+        const after = await seen()
+        const follows = before.near.length === 1 && after.near.length === 1 && before.near[0] !== after.near[0]
+        expect(follows || / has no knob for /.test(before.tip), `knob ${k + 1} of ${where} turns nothing there`)
+        if (k === 0) await look(`${where}, turned`)
+        await page.locator('.open__meek .mk-knob').nth(k).locator('button').click()
+        const back = await seen()
+        expect(back.controls.join() === before.controls.join(), `knob ${k + 1} of ${where} does not go back`)
+      }
+      if (daw === 'REAPER' || i === 2) await keep('#daw', `${first.plugin.replace(' ', '-')}`)
+    }
+  }
+  // By hand, on the first knob there is.
+  await page.locator('.strip__slot').first().click()
+  const dial = page.locator('.open__meek .mk-knob__dial').first()
+  await dial.scrollIntoViewIfNeeded()
+  const { x, y, width: wide } = await dial.boundingBox()
+  const before = await dial.getAttribute('aria-valuetext')
+  await page.mouse.move(x + wide / 2, y + wide / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + wide / 2, y + wide / 2 + 60, { steps: 6 })
+  await page.mouse.up()
+  const after = await dial.getAttribute('aria-valuetext')
+  expect(before !== after, 'dragging a knob does not turn it')
+  await page.mouse.move(x + wide / 2, y + 200)
+  expect((await dial.getAttribute('aria-valuetext')) === after, 'a knob goes on turning after you let go')
+
+  const rows = page.locator('.same li')
+  for (let i = 0; i < (await rows.count()); i++) {
+    const knob = rows.nth(i).locator('.mk-knob__dial')
+    if (!(await knob.count())) continue
+    const said = () => rows.nth(i).locator('.same__said').allTextContents()
+    const before = await said()
+    await knob.focus()
+    for (let n = 0; n < 8; n++) await page.keyboard.press('ArrowDown')
+    const after = await said()
+    const still = after.filter((text, k) => text === before[k] && !text.includes('no such knob'))
+    expect(!still.length, `row ${i + 1} of the numbers stays at ${still.join(' and ')}`)
+  }
+  await look('the numbers, turned')
+  if (width === 375) await keep('.same', 'numbers')
 }
 
 /** Every list and every file, and where they lead. */
@@ -234,6 +403,8 @@ async function walk(width) {
   here.expect(marks === lines, `${lines} lines are sung, and ${marks} are marked`)
   await pressCards(here)
   await pressLines(here)
+  await pressReadings(here)
+  await pressMixer(here, width)
   await pressMap(here)
   await tryThemes(here, width)
   return here.leave()
@@ -243,6 +414,9 @@ async function walk(width) {
 async function glance(width) {
   const here = await visit(width)
   await here.look('at first')
+  await here.button('reverb width', '.ears__menu').click()
+  await here.page.locator('.strip__slot').nth(2).click()
+  await here.look('a reverb')
   await here.button('add a unit', '#map').click()
   await here.look('"add a unit"')
   await here.page.locator('.file').first().click()
@@ -281,7 +455,7 @@ async function takeForReadme() {
   return here.leave()
 }
 
-const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), takeForReadme()]
+const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), takeForReadme()]
 const wrong = (await Promise.all(visits)).flat()
 await chrome.close()
 server.close()

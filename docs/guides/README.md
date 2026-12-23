@@ -1,18 +1,24 @@
 # Guides
 
-Both are on one page, [ifuxyl.dev/meek/guides](https://ifuxyl.dev/meek/guides/), and it is rebuilt on every push to `master`.
+All four are on one page, [ifuxyl.dev/meek/guides](https://ifuxyl.dev/meek/guides/), and it is rebuilt on every push to `master`.
 
 | Guide | Answers | Made from |
 |---|---|---|
 | [How meek works](https://ifuxyl.dev/meek/guides/#how) | Where do the numbers come from? | the demo song, taken apart by meek itself |
+| [What meek hears](ears.md) | What does it listen to when it says Dry? | the words in `ears.md`, core's own readings, and the demo song |
+| [In your DAW](https://ifuxyl.dev/meek/guides/#daw) | What do I type into ReaComp? | the code of meek's own page |
 | [Map of the code](map.md) | Where do I change this? | the source, and the words in `map.md` |
 
-No picture is drawn by hand, and the demo song's numbers and sounds come from a run of meek. The sentences are written by hand. `code.mjs` notices when a file or a name in the map is gone, but not when a sentence about it is no longer true.
+No picture is drawn by hand, and the demo song's numbers and sounds come from a run of meek. The sentences are written by hand. `ears.mjs` and `map.mjs` notice when a number, a word on a lamp, a file or a name in them is gone, but not when a sentence about it is no longer true.
 
 ## Changing one
 
-- **The map.** Change the words in `map.md`. `node docs/guides/code.mjs` says where they and the code disagree: a file nobody described, a function that is gone, a step nothing leads to, an arrow missing from the chart.
-- **How meek works.** `song.mjs` decides what it shows, and `how.js` draws it. If core's recipe no longer comes out like the guide's steps, `make.mjs` stops and says so.
+A guide has up to three files: `x.md` has its words, `x.mjs` holds them against the code and makes its data, and `x.js` draws it.
+
+- **What meek hears.** Change the words in `ears.md`. `node docs/guides/ears.mjs` says where they and the code disagree: how close is close enough, a word on a lamp or a tip that the page doesn't use, or a reading nobody described.
+- **The map.** Change the words in `map.md`. `node docs/guides/map.mjs` says where they and the code disagree: a file nobody described, a function that is gone, a step nothing leads to, an arrow missing from the chart.
+- **In your DAW.** The names and numbers are `ui/src/daw.ts`'s, so change them there. `daw.js` only has the tips and the pictures.
+- **How meek works.** `how.mjs` decides what it shows. If core's recipe no longer comes out like the guide's steps, `make.mjs` stops and says so.
 - **The look** is the [style guide](../style-guide/README.md)'s own. `guides.css` only adds what it doesn't have.
 
 To see it:

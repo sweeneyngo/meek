@@ -275,13 +275,23 @@ fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
         .ok_or((400, format!("upload the {role} file first")))
 }
 
+/// Says what the page calls an upload where an error has the name it is kept under.
+fn in_words(name: &str) -> impl Fn(String) -> (u16, String) {
+    let words = ["The original song", "The off-vocal", "The original's voice", "Your render"];
+    let kept = ROLES.map(|role| find_file(name, role).and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())));
+    move |e| {
+        let known = kept.iter().zip(words).filter_map(|(file, word)| Some((file.as_ref()?, word)));
+        (422, known.fold(e, |e, (file, word)| e.replace(file, word)))
+    }
+}
+
 fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     let req: ReferenceBody = read_json(body)?;
     let _guard = work()?;
     let (full, inst) = (path_of(name, "full")?, path_of(name, "inst")?);
     let stem = find_file(name, "stem").map(|p| p.display().to_string());
     let marks = req.sections.filter(|s| !s.trim().is_empty());
-    crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(bad(422))?;
+    crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(in_words(name))?;
     detail(name)
 }
 
@@ -293,7 +303,7 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
         Source::Vocal => (Some(input.as_str()), None),
         Source::Mix => (None, Some(input.as_str())),
     };
-    crate::check(name, vocal, mix, None).map_err(bad(422))?;
+    crate::check(name, vocal, mix, None).map_err(in_words(name))?;
     detail(name)
 }
 

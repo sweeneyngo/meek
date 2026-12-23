@@ -76,7 +76,9 @@ export function createSound() {
     const awake = context.resume()
     await loading
     await awake
-    if (mine === turn && state.value === 'ready') start()
+    if (mine !== turn) return
+    if (state.value === 'ready') start()
+    else playing.value = false
   }
 
   function pause() {
@@ -123,7 +125,9 @@ export function createSound() {
         if (song === next) state.value = 'ready'
       })
       .catch((e: unknown) => {
-        if (song === next) fail(e)
+        if (song !== next) return
+        state.value = 'empty'
+        fail(e)
       })
   }
 

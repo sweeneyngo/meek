@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeContext, heard, installAudio, starts } from './fake-audio'
+import { type Deferred, deferred, song, tick } from './fixtures'
+import { createSound } from './sound'
+
+let card: ReturnType<typeof installAudio>
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setInterval'] })
+  card = installAudio(60)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+async function playing() {
+  const sound = createSound()
+  sound.load(song('A'))
+  await sound.play()
+  return sound
+}
+
+describe('sound', () => {
+  it('plays your vocal over the music, or the original, from the same moment', async () => {
+    const sound = await playing()
+    expect(heard(card.context())).toEqual(['inst', 'vocal'])
+    card.run(3.06)
+    sound.hear('original')
+    expect(heard(card.context())).toEqual(['original'])
+    expect(sound.time.value).toBeCloseTo(3)
+    expect(starts(card.context(), 'original'), 'switching must not start anything again').toEqual([0])
+  })
+
+  it('plays either voice on its own, and only then reads the original one', async () => {
+    const sound = await playing()
+    expect(starts(card.context(), 'voice')).toEqual([])
+    card.run(2.06)
+    sound.solo(true)
+    expect(heard(card.context())).toEqual(['vocal'])
+    card.hide(3)
+    await tick()
+    sound.hear('original')
+    expect(heard(card.context())).toEqual(['voice'])
+    expect(starts(card.context(), 'voice')[0], 'where the song has got to').toBeCloseTo(5)
+  })
+
+  it('starts once the song has been read, if you press play too early', async () => {
+    const files: Deferred<string>[] = []
+    card = installAudio(60, () => {
+      const file = deferred<string>()
+      files.push(file)
+      return file.promise
+    })
+    const sound = createSound()
+    sound.load(song('A'))
+    const started = sound.play()
+    await tick()
+    expect(sound.playing.value).toBe(true)
+    expect(heard(card.context())).toEqual([])
+    files.forEach((f, i) => f.resolve(['original', 'inst', 'vocal'][i] ?? ''))
+    await started
+    expect(heard(card.context())).toEqual(['inst', 'vocal'])
+  })
+
+  it('stays quiet if you pause before the sound starts', async () => {
+    const sound = createSound()
+    sound.load(song('A'))
+    const started = sound.play()
+    sound.pause()
+    await started
+    expect(sound.playing.value).toBe(false)
+    expect(heard(card.context())).toEqual([])
+  })
+
+  it('stops the old song the moment another one is picked, and never plays its files', async () => {
+    const files: { url: string; file: Deferred<string> }[] = []
+    card = installAudio(60, (url) => {
+      const file = deferred<string>()
+      files.push({ url, file })
+      return file.promise
+    })
+    const sound = createSound()
+    sound.load(song('A'))
+    const started = sound.play()
+    sound.load(song('B'))
+    expect(sound.playing.value).toBe(false)
+    files.filter((f) => f.url.includes('/A/')).forEach((f) => f.file.resolve('old'))
+    await tick()
+    expect(sound.loading.value, 'B is still being read').toBe(true)
+    files.filter((f) => f.url.includes('/B/')).forEach((f) => f.file.resolve('new'))
+    await started
+    expect(heard(card.context())).toEqual([])
+    await sound.play()
+    expect(heard(card.context())).toEqual(['new', 'new'])
+  })
+
+  it('stops when the song is taken away', async () => {
+    const sound = await playing()
+    sound.load(null)
+    expect(heard(card.context())).toEqual([])
+    await sound.play()
+    expect(sound.playing.value).toBe(false)
+  })
+
+  it('goes round a part of the song until you go somewhere else', async () => {
+    const sound = await playing()
+    sound.repeat([10, 14])
+    expect(sound.time.value).toBe(10)
+    card.run(4.06 + 1.5)
+    expect(sound.time.value).toBeCloseTo(11.5)
+    sound.seek(13)
+    expect(sound.loop.value).toEqual([10, 14])
+    sound.seek(20)
+    expect(sound.loop.value).toBe(null)
+    card.run(1.06)
+    expect(sound.time.value).toBeCloseTo(21)
+  })
+
+  it('stops at the end and goes back to the start', async () => {
+    const sound = await playing()
+    sound.seek(59)
+    card.run(2)
+    expect(sound.playing.value).toBe(false)
+    expect(sound.time.value).toBe(0)
+  })
+
+  it('says so when a file cannot be read', async () => {
+    card = installAudio(60, async () => '')
+    const sound = createSound()
+    sound.load(song('A'))
+    await sound.play()
+    expect(sound.playing.value).toBe(false)
+    expect(sound.error.value).toContain('could not be read')
+    expect(sound.loading.value).toBe(false)
+    await sound.play()
+    expect(sound.playing.value, 'there is nothing to play').toBe(false)
+  })
+
+  it('wakes the sound card only when you press play', async () => {
+    const sound = createSound()
+    sound.load(song('A'))
+    await tick()
+    expect(FakeContext.all).toEqual([])
+    await sound.play()
+    expect(FakeContext.all.length).toBe(1)
+  })
+})

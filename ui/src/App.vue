@@ -17,7 +17,7 @@ const sheet = ref<'song' | 'vocal' | null>(null)
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const phase = computed(() => checks.value[selected.value ?? ''] ?? { kind: 'idle' as const })
 const ready = computed(() => (rack.value.kind === 'ready' ? rack.value.rack : null))
-const matched = computed(() => ready.value?.todo.value.length === 0)
+const matched = computed(() => ready.value?.matched.value === true)
 const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? null)
 
 const fromHash = () => {
@@ -40,7 +40,7 @@ async function created(added: Song) {
 
 async function check(name: string, file: File, source: Source) {
   await runCheck(name, file, source)
-  if (checks.value[name]?.kind === 'done') sheet.value = null
+  if (selected.value === name && checks.value[name]?.kind === 'done') sheet.value = null
 }
 
 function onHash() {
@@ -113,7 +113,7 @@ watch(song, (s) => {
     <template v-else-if="song">
       <template v-if="ready">
         <TimeStrip :song="song" :sound="sound" :original="ready.original" :yours="ready.played.value.loud" :matched="matched" />
-        <RackView :key="studio.taken.value" :rack="ready" :sound="sound" :song="song" />
+        <RackView :key="studio.taken.value" :rack="ready" :sound="sound" :song="song" @render="sheet = 'vocal'" />
       </template>
       <p v-else-if="rack.kind === 'opening'" class="wait" role="status">Working out your settings…</p>
       <section v-else class="start">
@@ -137,7 +137,7 @@ watch(song, (s) => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 24px 20px;
+  padding: 14px 24px 12px;
 }
 .top {
   display: flex;
@@ -192,16 +192,27 @@ select {
   .top {
     gap: 8px;
   }
-  .song {
-    flex: 1 1 0;
+  .center {
+    order: 1;
+    width: 100%;
   }
-  .song select {
+}
+/* On a phone: the song, then what you hear, then the rest. */
+@media (max-width: 620px) {
+  .song,
+  .end {
+    display: contents;
+  }
+  select {
     flex: 1 1 0;
     max-width: none;
   }
-  .center {
-    order: 3;
-    width: 100%;
+  .song .plain,
+  .end .plain {
+    order: 2;
+    flex: 1 1 auto;
+    padding: 0 8px;
+    justify-content: center;
   }
 }
 </style>

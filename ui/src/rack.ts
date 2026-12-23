@@ -64,7 +64,7 @@ async function firstWords(brain: Brain, goal: Settings): Promise<Words> {
 const hasDelay = (r: Report) => r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
 
-export type Action = { kind: 'in' | 'fix' | 'next' | 'done'; unit: Unit }
+export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }
 
 /**
  * The rack: your vocal, where every knob is, and how close each unit brings it. To the others, a unit nobody
@@ -134,6 +134,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     busy = true
     try {
       while (answered !== asked) await measure()
+      error.value = null
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
     }
@@ -165,20 +166,26 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const adds = (u: Unit) => uses(settingsFrom((x) => (x === u ? desk.value : null), moves), u)
   const close = (u: Unit) => verdicts.value[u].status === 'fix' && !helps(u) && adds(u)
   const words = computed(() => each((u) => (close(u) ? CLOSE : verdicts.value[u])))
-  const todo = computed(() => units.filter((u) => !out.value.has(u) && helps(u)))
+  /** Too much of something your render already has, which nothing here can take away. */
+  const stuck = (u: Unit) => words.value[u].status === 'fix' && !helps(u) && !out.value.has(u)
+  /** Units that have been on screen: what a stuck one asks for only has to be read once. */
+  const seen = shallowRef(new Set([opening()]))
+  const waits = (u: Unit) => !out.value.has(u) && (helps(u) || (stuck(u) && !seen.value.has(u)))
 
   const action = computed<Action>(() => {
     const unit = open.value
     if (out.value.has(unit)) return { kind: 'in', unit }
     if (helps(unit)) return { kind: 'fix', unit }
     const at = units.indexOf(unit)
-    const next = [...units.slice(at + 1), ...units.slice(0, at)].find((u) => todo.value.includes(u))
-    return next ? { kind: 'next', unit: next } : { kind: 'done', unit }
+    const next = [...units.slice(at + 1), ...units.slice(0, at)].find(waits)
+    if (next) return { kind: 'next', unit: next }
+    return { kind: units.some(stuck) ? 'render' : 'done', unit }
   })
 
   function show(unit: Unit) {
     stopGlide()
     open.value = unit
+    seen.value = new Set([...seen.value, unit])
     band.value = 0
     void aim(unit)
   }
@@ -210,6 +217,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     out.value = new Set()
     best.value = {}
     open.value = opening()
+    seen.value = new Set([open.value])
     band.value = 0
     void refresh()
   }
@@ -227,11 +235,10 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     open,
     band,
     error,
-    todo,
     action,
+    matched: computed(() => units.every((u) => words.value[u].status !== 'fix')),
     moves: () => (desk.value.riding ? moves : []),
-    /** Too much of something your render already has, which nothing here can take away. */
-    stuck: (u: Unit) => words.value[u].status === 'fix' && !helps(u) && !out.value.has(u),
+    stuck,
     turn: (next: Desk, unit: Unit) => {
       stopGlide()
       change(next, unit)
@@ -240,10 +247,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     flip,
     fix,
     reset,
-    close: () => {
-      stopGlide()
-      brain.close()
-    },
+    /** Stops a knob that is still turning by itself. */
+    close: () => stopGlide(),
   }
 }
 

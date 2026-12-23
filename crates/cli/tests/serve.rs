@@ -223,6 +223,29 @@ fn the_page_gets_what_it_needs_to_change_your_vocal() {
 }
 
 #[test]
+fn a_file_that_is_not_sound_is_named_the_way_the_page_does() {
+    let dir = scratch("not-sound");
+    let server = Server::start(&dir.join("home"));
+    let (inst, tone, _) = synth_song(40.0, 1);
+    let (full, off, text) = (dir.join("full.wav"), dir.join("inst.wav"), dir.join("text.wav"));
+    wav(&full, &mix(&inst, &tone));
+    wav(&off, &inst);
+    std::fs::write(&text, "not a sound file").expect("text file");
+    let said = |reply: &Reply| (reply.status, reply.json()["error"].as_str().unwrap_or_default().to_string());
+
+    server.put_file("/api/songs/T/files/full?ext=wav", &full);
+    server.put_file("/api/songs/T/files/inst?ext=wav", &text);
+    let made = server.post("/api/songs/T/reference", "{}");
+    assert_eq!(said(&made), (422, "The off-vocal can't be read. Is it a sound file?".to_string()));
+
+    server.put_file("/api/songs/T/files/inst?ext=wav", &off);
+    assert_eq!(server.post("/api/songs/T/reference", "{}").status, 200);
+    server.put_file("/api/songs/T/files/yours?ext=wav", &text);
+    let checked = server.post("/api/songs/T/check", r#"{"source":"vocal"}"#);
+    assert_eq!(said(&checked), (422, "Your render can't be read. Is it a sound file?".to_string()));
+}
+
+#[test]
 fn the_server_refuses_other_sites_and_odd_names() {
     let dir = scratch("guard");
     let server = Server::start(&dir.join("home"));

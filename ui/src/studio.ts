@@ -30,6 +30,7 @@ export function createStudio(api: typeof realApi, brainOf: () => Brain = createB
 
   function load(song: Song | null) {
     taken.value += 1
+    if (rack.value.kind === 'ready') rack.value.rack.close()
     brain?.close()
     brain = null
     sound.load(song?.rig === true ? song : null)

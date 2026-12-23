@@ -9,6 +9,17 @@ export function line(points: Point[]): string {
   return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')
 }
 
+/** More points in between, so that a line through evenly spaced ones has no corners. */
+export function soften(points: Point[]): Point[] {
+  const at = (i: number): Point => points[clamp(i, 0, points.length - 1)] ?? [0, 0]
+  const between = (i: number, t: number): Point => {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]
+    const mix = (k: 0 | 1) => b[k] + (t * (c[k] - a[k] + t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k])))) / 2
+    return [mix(0), mix(1)]
+  }
+  return points.slice(0, -1).flatMap((_, i) => [0, 0.2, 0.4, 0.6, 0.8].map((t) => between(i, t))).concat(points.slice(-1))
+}
+
 /** The line with everything under it, down (or up) to `base`. */
 export function area(points: Point[], base: number): string {
   const [first, last] = [points[0], points.at(-1)]

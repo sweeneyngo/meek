@@ -105,7 +105,7 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
   },
   plugins: {
     eq: eqPanel('plugins', 'Pro-Q 4', 'FabFilter'),
-    comp: compPanel('Pro-C 3', 'FabFilter', 'Auto gain'),
+    comp: compPanel('Pro-C 3', 'FabFilter', 'Auto Gain'),
     room: (d) => ({
       plugin: 'VintageVerb',
       maker: 'Valhalla',
@@ -141,6 +141,7 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
         set('Dry/Wet', '100%', 1),
         set('Predelay', '20 ms', 0.15),
         like('decay', d, 'Decay'),
+        like('width', d, 'Stereo', { value: `${num(120 * d.room.width, 0)}°`, rough: true }),
         like('high_cut', d, 'Hi Cut', { rough: true }),
         like('low_cut', d, 'Lo Cut', { rough: true }),
       ],
@@ -151,7 +152,7 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
       controls: [
         send(d, 'echo'),
         set('Dry/Wet', '100%', 1),
-        like('ms', d, 'Delay Time'),
+        like('ms', d, 'Time'),
         like('feedback', d, 'Feedback', { value: `${percent(d.delay.feedback)}%` }),
       ],
     }),

@@ -2,6 +2,7 @@ mod serve;
 mod store;
 
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand};
@@ -79,10 +80,9 @@ pub(crate) fn load(path: &str) -> Result<Audio, String> {
         .output()
         .map_err(|e| format!("can't run ffmpeg: {e}"))?;
     if !out.status.success() {
-        return Err(format!(
-            "ffmpeg couldn't read {path}: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        eprint!("{}", String::from_utf8_lossy(&out.stderr));
+        let file = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("{file} can't be read. Is it a sound file?"));
     }
     let channel = |c: usize| {
         out.stdout

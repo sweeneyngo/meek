@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { DAWS, type Daw, PANELS, TRACKS } from '../daw'
 import { FACES } from '../faces'
 import { clock, signed } from '../format'
-import { KNOBS, percent, place } from '../knobs'
+import { KNOBS, place } from '../knobs'
 import { arc, onDial } from '../pictures'
 import type { Rack } from '../rack'
 import type { Settings, Unit } from '../types'
@@ -33,7 +33,7 @@ const faders = computed(() => [
   { name: 'Music', value: 0, you: false },
   { name: 'Vocal', value: desk.value.level, you: true },
 ])
-const height = (v: number) => `${percent(0) * place(KNOBS.level.scale, v)}%`
+const height = (v: number) => `${100 * place(KNOBS.level.scale, v)}%`
 </script>
 
 <template>

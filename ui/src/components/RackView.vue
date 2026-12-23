@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { readOnly } from '../api'
 import type { Settings, Song, Unit } from '../types'
 import { FACES } from '../faces'
 import { KNOBS, clamp } from '../knobs'
@@ -17,6 +18,7 @@ import UnitControls from './UnitControls.vue'
 import VuMeter from './VuMeter.vue'
 
 const props = defineProps<{ rack: Rack; sound: Sound; song: Song }>()
+const emit = defineEmits<{ render: [] }>()
 const { units, desk, marks, out, words, played, open, band, action, original } = props.rack
 const { time, playing, ear } = props.sound
 
@@ -43,15 +45,29 @@ const deepest = computed(() => {
 const taken = computed(() => (playing.value ? (played.value.cut[frame.value] ?? 0) : deepest.value))
 const good = (unit: Unit) => words.value[unit].status === 'ok'
 
-const LABELS = { in: () => 'Switch in', fix: () => 'Set it for me', next: (u: Unit) => `Next: ${FACES[u].name}`, done: () => (ear.value === 'you' ? 'Hear original' : 'Hear yours') }
-const label = computed(() => LABELS[action.value.kind](action.value.unit))
+const LABELS = {
+  in: () => 'Switch in',
+  fix: () => 'Set it for me',
+  next: (u: Unit) => `Next: ${FACES[u].name}`,
+  render: () => 'New render',
+  done: () => (ear.value === 'you' ? 'Hear original' : 'Hear yours'),
+}
+const kind = computed(() => (readOnly && action.value.kind === 'render' ? 'done' : action.value.kind))
+const label = computed(() => LABELS[kind.value](action.value.unit))
 
 function act() {
-  const { kind, unit } = action.value
-  if (kind === 'in') props.rack.flip(unit)
-  if (kind === 'fix') void props.rack.fix(unit)
-  if (kind === 'next') props.rack.show(unit)
-  if (kind !== 'done') return
+  const { unit } = action.value
+  const does = {
+    in: () => props.rack.flip(unit),
+    fix: () => void props.rack.fix(unit),
+    next: () => props.rack.show(unit),
+    render: () => emit('render'),
+    done: compare,
+  }
+  does[kind.value]()
+}
+
+function compare() {
   props.sound.hear(ear.value === 'you' ? 'original' : 'you')
   if (!playing.value) void props.sound.play()
 }
@@ -82,7 +98,7 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
 <template>
   <main class="pair" :style="{ '--units': units.length }">
     <div class="rack">
-      <RackUnit v-for="u in units" :key="u" :unit="u" :verdict="words[u]" :open="open === u" :out="out.has(u)" @show="rack.show(u)" @flip="rack.flip(u)">
+      <RackUnit v-for="u in units" :key="u" :unit="u" :verdict="words[u]" :open="open === u" :out="out.has(u)" :class="{ noted: rack.stuck(u) }" @show="rack.show(u)" @flip="rack.flip(u)">
         <EqScreen
           v-if="u === 'eq'"
           :tone="played.tone"
@@ -122,9 +138,10 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
 }
 /* The picture takes what is left of the window, so that every unit stays in view. */
 .rack {
-  --head: 48px;
+  --head: 44px;
   --knob: 110px;
-  --screen-height: clamp(130px, calc(100vh - 402px - var(--units) * 56px), 340px);
+  --left: clamp(104px, calc(100vh - 390px - var(--units) * 52px), 340px);
+  --screen-height: var(--left);
   flex: 1 1 760px;
   min-width: 0;
   background: var(--ink);
@@ -133,6 +150,10 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* Makes room for the line that says what to do. */
+.noted {
+  --screen-height: max(104px, calc(var(--left) - 56px));
 }
 .two {
   display: grid;
@@ -153,12 +174,12 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
   .rack {
     --head: 58px;
     --knob: 132px;
-    --screen-height: clamp(130px, calc(100vh - 430px - var(--units) * 66px), 340px);
+    --left: clamp(104px, calc(100vh - 411px - var(--units) * 66px), 340px);
   }
 }
 @media (max-width: 900px) {
   .rack {
-    --screen-height: 210px;
+    --left: 210px;
     --knob: 116px;
     padding: 6px;
   }

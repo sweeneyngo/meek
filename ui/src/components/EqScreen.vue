@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { hz } from '../format'
 import { KNOBS, clamp } from '../knobs'
-import { CENTERS, type Point, across, area, drop, freqAt, line, response } from '../pictures'
+import { CENTERS, type Point, across, area, drop, freqAt, line, response, soften } from '../pictures'
 import type { Band } from '../types'
 import ScreenView from './ScreenView.vue'
 
@@ -25,7 +25,7 @@ const MARKS = [100, 200, 500, 1000, 2000, 5000, 10000]
 const top = computed(() => Math.max(...props.tone.orig) + 5)
 const curve = (values: number[], w: number, h: number): Point[] => {
   const y = drop(top.value, SPAN, h)
-  return CENTERS.map((f, i) => [across(f, w), y(values[i] ?? -100)])
+  return soften(CENTERS.map((f, i) => [across(f, w), y(values[i] ?? -100)]))
 }
 const gainAt = (gain: number, h: number) => h / 2 - (gain / MOST) * (h / 2)
 const bend = (w: number, h: number): Point[] =>

@@ -108,4 +108,9 @@ const ride = () => props.rack.turn({ ...desk.value, riding: !desk.value.riding }
 .green {
   background: var(--match);
 }
+@media (max-width: 520px) {
+  .big {
+    flex: 1 1 100%;
+  }
+}
 </style>

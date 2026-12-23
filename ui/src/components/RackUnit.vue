@@ -100,7 +100,7 @@ const lamp = computed(() => (props.out ? '#6C7473' : LAMPS[props.verdict.status]
   font-size: 19px;
 }
 .switch {
-  min-height: 48px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -138,11 +138,14 @@ const lamp = computed(() => (props.out ? '#6C7473' : LAMPS[props.verdict.status]
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
-  padding: 5px 0 18px;
+  padding: 5px 0 12px;
 }
 @media (max-width: 900px) {
   .screw {
     display: none;
+  }
+  .head {
+    padding: 6px 0;
   }
 }
 </style>

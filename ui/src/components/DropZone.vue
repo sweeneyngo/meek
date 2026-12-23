@@ -11,6 +11,12 @@ function take(files: FileList | null | undefined) {
   if (f && !props.disabled) emit('pick', f)
 }
 
+/** Forgets the choice at once, so that picking a file with the same name again counts. */
+function chosen() {
+  take(input.value?.files)
+  if (input.value) input.value.value = ''
+}
+
 function drop(e: DragEvent) {
   over.value = false
   take(e.dataTransfer?.files)
@@ -19,7 +25,7 @@ function drop(e: DragEvent) {
 
 <template>
   <label class="zone" :class="{ over, chosen: file, disabled, tall }" @dragover.prevent="over = !disabled" @dragleave="over = false" @drop.prevent="drop">
-    <input ref="input" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg" class="sr-only" :disabled="disabled" @change="take(input?.files)" />
+    <input ref="input" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg" class="sr-only" :disabled="disabled" @change="chosen" />
     <span class="jack" aria-hidden="true" />
     <span class="text">
       <strong>{{ label }}</strong>

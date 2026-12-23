@@ -23,6 +23,9 @@ const HEADROOM = 0.7
 const LEAD = 0.06
 const GLIDE = 0.012
 const FADE = 0.03
+/** How long the sound dips for where a loop goes round, and for how many rounds that is planned ahead. */
+const SEAM = 0.006
+const ROUNDS = 400
 const BANDS = 4
 const LONGEST_ECHO = 1.5
 const SHAPES = { bell: 'peaking', 'low shelf': 'lowshelf', 'high shelf': 'highshelf' } as const
@@ -148,6 +151,15 @@ function chain(c: BaseAudioContext, to: AudioNode, run: Run): Chain {
   }
 }
 
+/** A loop's end rarely meets its start: a short dip there hides the click. */
+function hideSeams(gain: AudioParam, first: number, every: number) {
+  for (let at = first; at < first + ROUNDS * every; at += every) {
+    gain.setValueAtTime(1, at - SEAM)
+    gain.linearRampToValueAtTime(0, at)
+    gain.linearRampToValueAtTime(1, at + SEAM)
+  }
+}
+
 /** Every track running together, so that switching between them never loses the place. */
 export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from: number; loop: Loop | null }): Graph {
   const when = c.currentTime + LEAD
@@ -165,7 +177,9 @@ export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from
   const master = chained(new GainNode(c, { gain: 0 }), c.destination)
   master.gain.setValueAtTime(0, when)
   master.gain.linearRampToValueAtTime(HEADROOM, when + FADE)
-  const bus = () => chained(new GainNode(c, { gain: 0 }), master)
+  const whole = chained(new GainNode(c), master)
+  if (loop) hideSeams(whole.gain, when + loop[1] - from, loop[1] - loop[0])
+  const bus = () => chained(new GainNode(c, { gain: 0 }), whole)
   const [original, voice, inst, you] = [bus(), bus(), bus(), bus()]
   const { input, set, curve, room } = chain(c, you, run)
 

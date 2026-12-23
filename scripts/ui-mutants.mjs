@@ -1,8 +1,9 @@
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const MUTANTS = JSON.parse(readFileSync(new URL('./ui-mutants.json', import.meta.url), 'utf8'))
-const root = new URL('..', import.meta.url).pathname
+const root = fileURLToPath(new URL('..', import.meta.url))
 let caught = 0
 for (const m of MUTANTS) {
   const path = root + m.file

@@ -292,7 +292,7 @@ const yourEars = () =>
       ? [
           [
             'a reverb near 0 dB',
-            `is something else. That is how it hears ${quoted(DROWNED)}, and then the compressor and the level are wrong too.`,
+            `can be an echo that fills the rests. That is how it hears ${quoted(DROWNED)}, and then it sets no compressor either.`,
           ],
         ]
       : []),

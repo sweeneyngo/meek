@@ -156,9 +156,9 @@ async function visit(width, more = {}) {
   await page.evaluate(() => document.fonts.ready)
   // A strip that sticks to the top would cover whatever is photographed.
   await page.addStyleTag({ content: '.top { position: static !important }' })
-  /** Gives something two seconds to become true in the page. */
+  /** Gives something five seconds to become true in the page. */
   async function until(what, about, otherwise) {
-    for (let tries = 0; tries < 40; tries++) {
+    for (let tries = 0; tries < 100; tries++) {
       if (await page.evaluate(what, about)) return
       await page.waitForTimeout(50)
     }
@@ -167,8 +167,8 @@ async function visit(width, more = {}) {
   /** Waits until these clips are what sounds, and not the ones before them. */
   function sounds(...names) {
     const areThey = async (all) => {
-      const [buffers, sources] = [await Promise.all(all.map((name) => clips.get(name))), heard?.sources ?? []]
-      return buffers.every((buffer, i) => buffer && buffer === sources[i]?.buffer)
+      const buffers = await Promise.all(all.map((name) => clips.get(name)))
+      return heard?.name === all[0] && buffers.every((buffer, i) => buffer && buffer === heard.sources?.[i]?.buffer)
     }
     return until(areThey, names, `${names.join(' and ')} should sound, and does not`)
   }
@@ -427,24 +427,26 @@ const areDifferent = async (names) => {
   return prints.every(Boolean) && new Set(prints).size === names.length
 }
 
-/** What is marked as a mistake and doesn't look like one, or the other way round, and whether as many are as should be. */
+/** Which marks are wrong: what the data calls a mistake is filled, in the table, the lamps and the mixes, and nothing else. */
 const badMarks = () => {
   const probe = document.body.appendChild(document.createElement('i'))
   probe.style.color = 'var(--you)'
   const fill = getComputedStyle(probe).color
   probe.remove()
-  const all = [...document.querySelectorAll('.files td, .lamps i, .chain__after > :last-child')]
-  const isFilled = (one) => getComputedStyle(one).backgroundColor === fill
-  const bad = all.filter((one) => isFilled(one) !== one.matches('.is-wrong')).map((one) => `"${one.textContent}"`)
   const { files, chains, close } = TRUST
+  const wrong = (word) => !['Match', 'By ear'].includes(word)
+  // As they stand on the page: the music left, twelve readings, the lines, and a cell with five lamps for every file.
   const mistakes = [
-    ...files.flatMap(({ readings }) => readings.filter(({ state }) => state === 'wrong')),
-    ...files.filter(({ lines }) => lines !== files[0].lines),
-    ...[...files, ...chains].flatMap(({ lamps }) => lamps.filter((word) => !['Match', 'By ear'].includes(word))),
-    ...chains.filter(({ after }) => after > close),
+    ...files.map(() => false),
+    ...files[0].readings.flatMap((_, r) => files.map(({ readings }) => readings[r].state === 'wrong')),
+    ...files.map(({ lines }) => lines !== files[0].lines),
+    ...files.flatMap(({ lamps }) => [false, ...lamps.map(wrong)]),
+    ...chains.flatMap(({ after, lamps }) => [after > close, ...lamps.map(wrong)]),
   ]
-  const marked = all.filter((one) => one.matches('.is-wrong')).length
-  return marked === mistakes.length ? bad : [...bad, `${marked} marks for ${mistakes.length} mistakes`]
+  const all = [...document.querySelectorAll('.files tbody td, .lamps i, .chain__after > :last-child')]
+  if (all.length !== mistakes.length) return [`${all.length} places for ${mistakes.length} readings`]
+  const isFilled = (one) => getComputedStyle(one).backgroundColor === fill
+  return all.filter((one, i) => isFilled(one) !== mistakes[i]).map((one) => `"${one.textContent}"`)
 }
 
 /** Every kind of file: its column lights up, the text says what the column does, and you hear it from where you were. */
@@ -644,13 +646,19 @@ async function watchMatch() {
   const { page, state, expect, button } = here
   const now = () =>
     state(() => [...document.querySelectorAll('.line')].findIndex((line) => line.ariaPressed === 'true'))
+  // The page notes every line itself: looking from here now and then can miss one.
+  await state(() => {
+    window.went = []
+    const look = () => {
+      const at = [...document.querySelectorAll('.line')].findIndex((line) => line.ariaPressed === 'true')
+      if (at !== went.at(-1)) went.push(at)
+    }
+    const changes = { subtree: true, attributeFilter: ['aria-pressed'] }
+    new MutationObserver(look).observe(document.querySelector('.line').parentElement, changes)
+  })
   await button('match', '.matching__bar').click()
-  const seen = [await now()]
-  while (await button('stop', '.matching__bar').isVisible()) {
-    await page.waitForTimeout(200)
-    if (seen.at(-1) !== (await now())) seen.push(await now())
-  }
-  const last = (await page.locator('.line').count()) - 2
+  await button('match', '.matching__bar').waitFor()
+  const [seen, last] = [await state(() => went), (await page.locator('.line').count()) - 2]
   expect(seen.join() === Array.from({ length: last + 1 }, (_, i) => i).join(), `match goes through ${seen.join(', ')}`)
   await button('match', '.matching__bar').click()
   await page.locator('.line').nth(3).click()
@@ -662,25 +670,27 @@ async function watchMatch() {
 /** While a sound loads, its button is only framed, because you still hear the one before. */
 async function waitForSound() {
   const here = await visit(1440)
-  const { page, state, sounds, expect, button } = here
-  let load = null
+  const { page, until, sounds, button } = here
+  let load
+  const held = new Promise((resolve) => (load = resolve))
   await page.route('**/file-5.mp3', async (route) => {
-    await new Promise((resolve) => (load = resolve))
+    await held
     await route.continue()
   })
-  const got = button('what meek gets', '#trust')
-  const isFilled = () => got.evaluate((one) => getComputedStyle(one).backgroundColor !== 'rgba(0, 0, 0, 0)')
-  await got.click()
-  await sounds(`file-${await state(() => TRUST.files.findIndex(({ short }) => short === 'two mp3s'))}`)
-  await page.waitForTimeout(50)
-  expect(await isFilled(), 'what sounds does not light up')
+  const isLit = (want) => {
+    const [got] = document.querySelectorAll('#trust [aria-label="hear"] button')
+    const isFilled = getComputedStyle(got).backgroundColor !== 'rgba(0, 0, 0, 0)'
+    return got.ariaPressed === 'true' && isFilled === want
+  }
+  await page.locator('.files thead button').nth(4).click()
+  await button('what meek gets', '#trust').click()
+  await sounds('file-4')
+  await until(isLit, true, 'what sounds does not light up')
   await page.locator('.files thead button').nth(5).click()
-  await page.waitForTimeout(200)
-  expect(!(await isFilled()) && (await isPressed(got)), 'a sound that still loads looks as if it played')
-  load?.()
+  await until(isLit, false, 'a sound that still loads looks as if it played')
+  load()
   await sounds('file-5')
-  await page.waitForTimeout(50)
-  expect(await isFilled(), 'a sound that has loaded does not light up')
+  await until(isLit, true, 'a sound that has loaded does not light up')
   return here.leave()
 }
 

@@ -50,6 +50,8 @@ jobs:
       - run: ./scripts/wasm.sh
       - run: node docs/guides/make.mjs target/site
       - run: node docs/guides/check.mjs target/site target/guide-pictures
+      - run: node docs/guides/trust.mjs target/site
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:

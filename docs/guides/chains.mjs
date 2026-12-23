@@ -90,8 +90,8 @@ function during(length, stretches) {
   }
   return out
 }
-/** The last word of every line, in seconds: the half second before a rest. */
-function lastWords([side]) {
+/** The end of every line, in seconds: the half second before a rest. */
+function lineEnds([side]) {
   const step = RATE / 100
   const sung = Array.from({ length: Math.ceil(side.length / step) }, (_, j) =>
     side.subarray(j * step, (j + 1) * step).some((value) => Math.abs(value) > 1e-4),
@@ -183,10 +183,10 @@ const [VERSE, CHORUS] = [[[8, 24]], [[24, 40], [48, 64]]] // prettier-ignore
 const AIR = ['high shelf', 5000, 5]
 const textbook = (dry) => compress(eq(dry, AIR), { below: 12, ratio: 4 })
 const roomy = (voice) => add(voice, reverb(voice, -11))
-/** The textbook mix, with the last word of every line sent to an echo. */
+/** The textbook mix, with the end of every line sent to an echo. */
 function withThrows(dry, how) {
   const voice = textbook(dry)
-  return add(roomy(voice), echo(faded(voice, during(voice[0].length, lastWords(dry))), how))
+  return add(roomy(voice), echo(faded(voice, during(voice[0].length, lineEnds(dry))), how))
 }
 
 /** `is` is the chain as the style guide writes one: `|` for the next step, `+` beside, `>` for a send. */
@@ -249,12 +249,12 @@ export const CHAINS = [
   },
   {
     name: 'echo on last words',
-    is: 'eq | comp > verb > echo on the last word of a line',
+    is: 'eq | comp > verb > echo on the end of a line',
     make: (dry) => withThrows(dry, { ms: 375, level: -8, feedback: -8 }),
   },
   {
     name: 'loud echo on last words',
-    is: 'eq | comp > verb > echo on the last word, 3 dB louder and longer',
+    is: 'eq | comp > verb > echo on the end of a line, 3 dB louder and longer',
     make: (dry) => withThrows(dry, { ms: 375, level: -5, feedback: -5 }),
   },
   {

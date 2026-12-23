@@ -1,8 +1,8 @@
 // The guide "How far to trust it": what meek makes of worse and worse files, and of chains it doesn't have. Its words are
 // in trust.md.
-//   node docs/guides/trust.mjs    says where trust.md no longer agrees with core. The build holds its tables against what
-//                                 it measures.
-import { mkdirSync } from 'node:fs'
+//   node docs/guides/trust.mjs             says where trust.md no longer agrees with core
+//   node docs/guides/trust.mjs <folder>    and with what the build in that folder measured
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHAINS } from './chains.mjs'
@@ -113,12 +113,14 @@ export async function showTrust({ clip, sounds }, site) {
 
 /* ---------- the same as text: for trust.md, and for the build's log ---------- */
 const listed = (names) => (names.length ? names.join(', ') : 'nothing')
-const inState = ({ readings }, state) => listed(readings.filter((one) => one.state === state).map(({ name }) => name))
+const inState = ({ readings }, state) => readings.filter((one) => one.state === state).map(({ name }) => name)
 const lampsSaid = ({ lamps }) => {
   const off = lamps.flatMap((word, i) => (word === 'Match' ? [] : [`${LAMPS[i]} ${word}`]))
   return off.length ? off.join(', ') : 'all Match'
 }
 const row = (...cells) => `| ${cells.join(' | ')} |`
+/** Lines that meek hears too many or too few of. The singer's own track has them all. */
+const linesOff = ({ lines }, own) => (lines === own.lines ? [] : [`${lines} lines for ${own.lines}`])
 
 /** Mixes that are not close although every lamp says Match, so meek doesn't notice. */
 const unnoticedIn = ({ chains, close }) =>
@@ -129,7 +131,7 @@ export function tablesOf({ files, chains, unnoticed, drowned }) {
   return {
     files: files.map(
       (one) =>
-      row(one.name, one.left === null ? 'none' : `${Math.round(one.left)} dB`, inState(one, 'wrong'), inState(one, 'quiet'), lampsSaid(one)), // prettier-ignore
+      row(one.name, one.left === null ? 'none' : `${Math.round(one.left)} dB`, listed([...inState(one, 'wrong'), ...linesOff(one, files[0])]), listed(inState(one, 'quiet')), lampsSaid(one)), // prettier-ignore
     ),
     chains: chains.map(
       (one) =>
@@ -137,7 +139,7 @@ export function tablesOf({ files, chains, unnoticed, drowned }) {
     ),
     said: [
       `Not close, although every lamp says \`Match\`: ${listed(unnoticed)}.`,
-      `A reverb about as loud as the voice, where there was none: ${listed(drowned)}.`,
+      `It sets one about as loud as the voice, though no mix here has that: ${listed(drowned)}.`,
     ],
   }
 }
@@ -181,15 +183,16 @@ function fitsFile(line, now, { readings }) {
   const [a, b] = [line, now].map(cellsOf)
   return (
     a[0] === b[0] &&
-    isNear(line, now, ROOM.files) &&
+    isNear(a[1], b[1], ROOM.files) &&
     between(a[2], b[2]).every((one) => edge.includes(one)) &&
     a[3] === b[3] &&
     between(a[4], b[4]).every((one) => lamps.some((lamp) => one.startsWith(`${lamp} `)))
   )
 }
 function fitsChain(line, now) {
-  const words = (text) => text.replace(/-?\d+(?:\.\d+)? dB/g, '# dB')
-  return words(line) === words(now) && isNear(line, now, ROOM.chains)
+  const [a, b] = [line, now].map(cellsOf)
+  const same = [0, 1, 4].every((i) => a[i] === b[i])
+  return same && [2, 3].every((i) => isNear(a[i], b[i], ROOM.chains))
 }
 
 /** What trust.md no longer says as this build measured it: its two tables, row by row, and what it says under the second. */
@@ -236,5 +239,13 @@ const REPEATED = [
 ]
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  report(staleNumbers(PAGE, REPEATED), `trust.md fits core: ${REPEATED.length} numbers`)
+  const [, , built] = process.argv
+  const wrong = staleNumbers(PAGE, REPEATED)
+  if (built) {
+    const [, trust] = /^const TRUST = (.*)$/m.exec(readFileSync(join(built, 'guides/data.js'), 'utf8'))
+    const rows = staleRows(JSON.parse(trust))
+    if (rows.length)
+      wrong.push('trust.md no longer has what this build measured. This is what it should have:', ...rows)
+  }
+  report(wrong, `trust.md fits core: ${REPEATED.length} numbers${built ? ', and both tables' : ''}`)
 }

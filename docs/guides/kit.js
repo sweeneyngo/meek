@@ -1,0 +1,146 @@
+/* Small tools that every guide uses. */
+
+/* ---------- elements ---------- */
+const el = (tag, props, ...kids) => {
+  const made = document.createElement(tag)
+  for (const [name, value] of Object.entries(props ?? {})) {
+    if (value == null || value === false) continue
+    if (name.startsWith('on')) made.addEventListener(name.slice(2), value)
+    else made.setAttribute(name, value === true ? '' : value)
+  }
+  made.append(...kids.flat(9).filter((kid) => kid != null && kid !== false))
+  return made
+}
+const div = (cls, ...kids) => el('div', { class: cls }, ...kids)
+const span = (cls, ...kids) => el('span', { class: cls }, ...kids)
+const note = (...kids) => el('p', { class: 'note' }, ...kids)
+const press = (button, on) => button.setAttribute('aria-pressed', String(on))
+
+/** One guide: a pane with its name, the question it answers, and its steps. */
+const guide = ({ id, name, jp, asks }, ...steps) =>
+  el(
+    'section',
+    { id, class: 'guide', 'aria-labelledby': `${id}-name` },
+    el('h2', { id: `${id}-name` }, name, span('mk-jp', jp)),
+    el('p', { class: 'is-dim' }, asks),
+    ...steps,
+  )
+const step = (number, title, ...body) =>
+  el('section', { class: 'step' }, el('h3', null, number && el('b', null, number), title), ...body)
+/** Facts in two columns: a dim word, and what there is to say about it. */
+const facts = (...rows) =>
+  el(
+    'dl',
+    { class: 'facts' },
+    rows.map(([name, ...text]) => [el('dt', null, name), el('dd', null, ...text)]),
+  )
+const pane = (title, ...body) =>
+  div('mk-pane', div('mk-pane__bar', span('mk-pane__title', span('mk-pane__name', title))), ...body)
+
+/** Words to pick one of. `show` is called with the one picked, and `clear` puts them all out. */
+function words(label, names, show) {
+  const buttons = names.map((name) =>
+    el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => pick(name) }, name),
+  )
+  const light = (name) => buttons.forEach((button, i) => press(button, names[i] === name))
+  function pick(name) {
+    light(name)
+    show(name)
+  }
+  const row = div('mk-words', span('mk-words__label', label), buttons)
+  return { row, pick, clear: () => light(null) }
+}
+
+/* ---------- pictures made of dots, painted again when the theme or the width changes ---------- */
+const look = { scheme: 'signal', dither: 'bayer', cell: 2 }
+const pictures = []
+const repaint = () => pictures.forEach((paint) => paint())
+
+/** `moving` pictures are also painted while sound plays, to move the line that shows where it is. */
+function picture(label, paint, { moving = false } = {}) {
+  const canvas = el('canvas', label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' })
+  const draw = () => {
+    if (!canvas.clientWidth) return
+    const screen = new Screen(canvas, look)
+    paint(screen)
+    screen.show()
+  }
+  pictures.push(draw)
+  if (moving) onSound(draw)
+  return Object.assign(canvas, { draw })
+}
+
+/* ---------- sound: one clip at a time, and going from one to another of its set keeps the place ---------- */
+const clips = new Map()
+const listeners = []
+let context = null
+let heard = null
+let asked = 0
+const onSound = (listener) => listeners.push(listener)
+const tell = () => listeners.forEach((listener) => listener())
+/** The name of the clip that plays from a set, or null. */
+const playing = (set) => (heard?.set === set ? heard.name : null)
+/** How far into its set's clips the sound is, from 0 to 1, or null. */
+function place(set) {
+  if (heard?.set !== set || !heard.source) return null
+  return (Math.max(0, context.currentTime - heard.from) / heard.source.buffer.duration) % 1
+}
+
+async function fetchClip(name) {
+  const answer = await fetch(`sound/${name}.mp3`)
+  if (!answer.ok) throw new Error(`no sound called ${name}`)
+  return context.decodeAudioData(await answer.arrayBuffer())
+}
+function clipOf(name) {
+  if (!clips.has(name)) clips.set(name, fetchClip(name))
+  return clips.get(name)
+}
+
+function letGo(old) {
+  if (!old?.source) return
+  old.source.onended = null
+  old.gain.gain.setTargetAtTime(0, context.currentTime, 0.01)
+  old.source.stop(context.currentTime + 0.1)
+}
+
+function hush() {
+  asked += 1
+  letGo(heard)
+  heard = null
+  tell()
+}
+
+/** Plays a clip. `again` goes round and round, for comparing. */
+async function hear(set, name, { again = false } = {}) {
+  const mine = ++asked
+  const before = heard
+  heard = { ...(before?.set === set ? before : {}), set, name }
+  if (before?.set !== set) letGo(before)
+  tell()
+  try {
+    context ??= new AudioContext()
+    const [buffer] = await Promise.all([clipOf(name), context.resume()])
+    if (mine !== asked) return
+    const at = (place(set) ?? 0) * buffer.duration
+    const source = new AudioBufferSourceNode(context, { buffer, loop: again })
+    const gain = new GainNode(context, { gain: 0 })
+    source.connect(gain).connect(context.destination)
+    gain.gain.setTargetAtTime(1, context.currentTime, 0.01)
+    source.start(0, at)
+    source.onended = hush
+    letGo(heard)
+    heard = { set, name, source, gain, from: context.currentTime - at }
+    follow(mine)
+  } catch {
+    clips.delete(name)
+    if (mine !== asked) return
+    hush()
+    document.querySelector('#quiet').textContent = '! The sound did not start. Press it once more.'
+  }
+}
+
+function follow(mine) {
+  if (mine !== asked) return
+  tell()
+  requestAnimationFrame(() => follow(mine))
+}

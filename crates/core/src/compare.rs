@@ -1,6 +1,6 @@
 use std::f64::consts::{LN_2, PI};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{Profile, SCALARS};
@@ -30,7 +30,7 @@ fn tol(key: &str) -> f64 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
     #[serde(rename = "bell")]
     Bell,
@@ -50,7 +50,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Band {
     pub kind: Kind,
     pub freq: f64,
@@ -529,12 +529,10 @@ fn swing(offs: &[f64]) -> f64 {
 
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
-    let missing = all
-        .iter()
-        .filter(|(a, b)| a[2] - b[2] < -MISSING)
-        .map(|p| [p.0[0], p.0[1]])
-        .collect();
-    let pairs: Vec<Pair> = all.into_iter().filter(|(a, b)| a[2] - b[2] >= -MISSING).collect();
+    let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
+    let quiet = percentile(&offs, 90.0).min(0.0) - MISSING;
+    let missing = all.iter().filter(|(a, b)| a[2] - b[2] < quiet).map(|p| [p.0[0], p.0[1]]).collect();
+    let pairs: Vec<Pair> = all.into_iter().filter(|(a, b)| a[2] - b[2] >= quiet).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
     let level_d = median(&diffs);
     let ref_offsets: Vec<f64> = pairs.iter().map(|p| p.1[2]).collect();

@@ -204,11 +204,42 @@ impl Profile {
     }
 }
 
+/// How far words swing within a phrase: the median over phrases of p90 − p10 of the smoothed level.
+pub fn evenness(lv: &[f64], spans: &[[usize; 3]]) -> f64 {
+    let swings: Vec<f64> = spans
+        .iter()
+        .map(|&[a, _, end]| {
+            let seg = clip(lv, a as isize, end as isize);
+            let cut = median(seg) - 15.0;
+            let kept: Vec<f64> = seg.iter().copied().filter(|&x| x > cut).collect();
+            percentile(&kept, 90.0) - percentile(&kept, 10.0)
+        })
+        .collect();
+    median(&swings)
+}
+
 fn band_range(lo: f64, hi: f64) -> Vec<usize> {
     (0..NB).filter(|&b| T.centers[b] >= lo && T.centers[b] <= hi).collect()
 }
 
 pub fn profile(
+    v: &Track,
+    i: &Track,
+    bleed_db: f64,
+    bleed_bands: Option<Vec<f64>>,
+    spans: Option<Vec<[usize; 3]>>,
+) -> Result<Profile, String> {
+    let vocal = measure(v, i, bleed_db, bleed_bands, spans)?;
+    let phrases: Vec<[f64; 2]> = vocal.phrases.iter().map(|p| [p[0], p[1]]).collect();
+    Ok(Profile {
+        tempo: tempo(&i.k),
+        sections: detect(i, &phrases),
+        ..vocal
+    })
+}
+
+/// `profile` without the instrumental's own tempo and sections, which take longer than everything else together.
+pub fn measure(
     v: &Track,
     i: &Track,
     bleed_db: f64,
@@ -222,15 +253,6 @@ pub fn profile(
     }
     let lv = smooth_db(&v.k);
     let offsets: Vec<f64> = spans.iter().map(|&[a, b, _]| mean_db(&v.k, a, b) - mean_db(&i.k, a, b)).collect();
-    let micro: Vec<f64> = spans
-        .iter()
-        .map(|&[a, _, end]| {
-            let seg = clip(&lv, a as isize, end as isize);
-            let cut = median(seg) - 15.0;
-            let kept: Vec<f64> = seg.iter().copied().filter(|&x| x > cut).collect();
-            percentile(&kept, 90.0) - percentile(&kept, 10.0)
-        })
-        .collect();
     let len = v.k.len();
     let mut sung = vec![false; len];
     for &[a, b, _] in &spans {
@@ -263,7 +285,6 @@ pub fn profile(
     let sub: Vec<usize> = (0..NB).filter(|&b| T.centers[b] * 2f64.powf(1.0 / 6.0) < 0.8 * f0_pct[0]).collect();
     let total: f64 = vb.iter().sum();
     let sum_of = |tr: &[f32]| frames.iter().map(|&t| f64::from(tr[t])).sum::<f64>();
-    let section_spans: Vec<[f64; 2]> = spans.iter().map(|&[a, b, _]| [a as f64 / FPS, b as f64 / FPS]).collect();
     Ok(Profile {
         phrases: spans
             .iter()
@@ -272,7 +293,7 @@ pub fn profile(
             .collect(),
         level: median(&offsets),
         spread: percentile(&offsets, 90.0) - percentile(&offsets, 10.0),
-        micro: median(&micro),
+        micro: evenness(&lv, &spans),
         tone: vb.iter().map(|&x| db(x) - db(k_sum)).collect(),
         band_snr: vb.iter().zip(&ib).map(|(&a, &b)| db(a) - db(b)).collect(),
         band_power: vb.iter().map(|&x| db(x)).collect(),
@@ -286,8 +307,8 @@ pub fn profile(
             pymax(db(sub.iter().map(|&b| vb[b]).sum()) - db(total), FLOOR)
         },
         bleed: bleed_db,
-        tempo: tempo(&i.k),
-        sections: detect(i, &section_spans),
+        tempo: f64::NAN,
+        sections: Vec::new(),
         space: Space::measure(reverb(v, i, &spans, bleed_db, &bleed_bands), echo(v, &spans)),
         bleed_bands,
         spans,

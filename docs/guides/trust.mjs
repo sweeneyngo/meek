@@ -27,22 +27,28 @@ function signed(db) {
 }
 const QUIET = { state: 'quiet', text: null }
 
-/** One reading of the original out of some files, held against a perfect copy: right, wrong, or nothing said about it. */
+/**
+ * One reading of the original out of some files, held against a perfect copy: right, wrong, or nothing said about it.
+ * `far` is how far off it is, where 1 is the most that still counts as a match.
+ */
 function readIn({ name, keys }, { tone, delay, level, dynamics, space, rides, sections }) {
   if (name === 'tone') {
     if (!tone.fit) return QUIET
-    return { state: tone.fit.bands.length ? 'wrong' : 'right', text: `${tone.fit.before.toFixed(1)} dB` }
+    return { state: tone.fit.bands.length ? 'wrong' : 'right', text: `${tone.fit.before.toFixed(1)} dB`, far: null }
   }
   if (name === 'delay') {
     const { status, orig, yours } = delay
     if (status === 'unknown') return QUIET
     // The song has one, so not to hear it is wrong too.
-    if (!orig) return { state: 'wrong', text: 'missed' }
-    if (status === 'ok') return { state: 'right', text: `${orig.ms} ms` }
-    if (!yours || Math.abs(orig.ms / yours.ms - 1) > 0.05) return { state: 'wrong', text: `${orig.ms} ms` }
-    // Either it is louder or quieter than it should be, or it fades faster or slower.
-    const [level, fade] = [orig.level - yours.level, orig.feedback - yours.feedback]
-    return { state: 'wrong', text: Math.abs(level) >= 4 ? signed(level) : `fades ${signed(fade)}` }
+    if (!orig) return { state: 'wrong', text: 'missed', far: null }
+    const state = status === 'ok' ? 'right' : 'wrong'
+    if (!yours) return { state, text: `${orig.ms} ms`, far: null }
+    // Another time, or louder than it should be, or slower to fade.
+    const off = [(orig.ms / yours.ms - 1) / 0.05, (orig.level - yours.level) / 4, (orig.feedback - yours.feedback) / 3]
+    const [time, louder, slower] = off.map(Math.abs)
+    const far = Math.max(time, louder, slower)
+    if (state === 'right' || time > 1) return { state, text: `${orig.ms} ms`, far }
+    return { state, text: louder >= 1 ? signed(orig.level - yours.level) : `fades ${signed(orig.feedback - yours.feedback)}`, far } // prettier-ignore
   }
   const rows = keys.map((key) => [...dynamics, ...space].find((row) => row.key === key))
   const known = rows.filter(({ status }) => status !== 'unknown')
@@ -50,7 +56,11 @@ function readIn({ name, keys }, { tone, delay, level, dynamics, space, rides, se
   const worst = known.reduce((a, b) => (Math.abs(b.diff / b.tol) > Math.abs(a.diff / a.tol) ? b : a))
   const jumps = rides.length > 0 || sections.some(({ status }) => status === 'fix')
   const wrong = name === 'swing' ? jumps : known.some(({ status }) => status === 'fix')
-  return { state: wrong ? 'wrong' : 'right', text: signed(name === 'level' ? -level : -worst.diff) }
+  return {
+    state: wrong ? 'wrong' : 'right',
+    text: signed(name === 'level' ? -level : -worst.diff),
+    far: Math.abs(worst.diff / worst.tol),
+  }
 }
 
 /** Every chain in a process of its own, a few at a time. */
@@ -119,17 +129,44 @@ export function tablesOf({ files, chains }) {
 
 /** How far a number of a table may be off, in dB: every encoder is a bit different. */
 const ROOM = { files: 1.5, chains: 0.4 }
+/** The lamp that shows a reading. */
+const LAMP_OF = { evenness: 'compressor', tone: 'EQ', delay: 'delay', level: 'level', swing: 'level' }
 
-/** Rows that trust.md no longer has as this build measured them. */
+/** Rows that trust.md no longer has as this build measured them. A reading right on its limit may be either way there. */
 export function staleRows(trust) {
   const lines = read(PAGE).split('\n')
-  const words = (line) => line.replace(/-?\d+(?:\.\d+)? dB/g, '# dB')
   const numbers = (line) => [...line.matchAll(/-?\d+(?:\.\d+)?(?= dB)/g)].map(Number)
-  return Object.entries(tablesOf(trust)).flatMap(([table, rows]) => {
-    const isNear = (now) => (line) =>
-      words(line) === words(now) && numbers(line).every((db, i) => Math.abs(db - numbers(now)[i]) <= ROOM[table])
-    return rows.filter((now) => !lines.some(isNear(now)))
+  const tables = tablesOf(trust)
+  const isNear = (line, now, room) => {
+    const [a, b] = [numbers(line), numbers(now)]
+    return a.length === b.length && a.every((db, i) => Math.abs(db - b[i]) <= room)
+  }
+  const cellsOf = (line) => line.replace(/^\| | \|$/g, '').split(' | ')
+  /** What two lists in a cell don't share. */
+  const between = (a, b) => {
+    const [x, y] = [a, b].map((cell) => (/^(nothing|all Match)$/.test(cell) ? [] : cell.split(', ')))
+    return [...x.filter((one) => !y.includes(one)), ...y.filter((one) => !x.includes(one))]
+  }
+  const files = tables.files.filter((now, i) => {
+    const edge = trust.files[i].readings.filter(({ far }) => far > 0.85 && far < 1.15).map(({ name }) => name)
+    const lamps = edge.map((name) => LAMP_OF[name] ?? 'reverb')
+    const [name, , wrong, quiet, said] = cellsOf(now)
+    return !lines.some((line) => {
+      const cells = cellsOf(line)
+      return (
+        cells[0] === name &&
+        isNear(line, now, ROOM.files) &&
+        between(cells[2], wrong).every((one) => edge.includes(one)) &&
+        cells[3] === quiet &&
+        between(cells[4], said).every((one) => lamps.some((lamp) => one.startsWith(lamp)))
+      )
+    })
   })
+  const words = (line) => line.replace(/-?\d+(?:\.\d+)? dB/g, '# dB')
+  const chains = tables.chains.filter(
+    (now) => !lines.some((line) => words(line) === words(now) && isNear(line, now, ROOM.chains)),
+  )
+  return [...files, ...chains]
 }
 
 /** Everything the two tests found, for the build's log. */

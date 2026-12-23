@@ -1,12 +1,17 @@
 /* How far to trust it: meek on better and worse files, and on chains it doesn't have. Every number comes from trust.mjs. */
 const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES } = TRUST
 const isRight = (word) => word === 'Match'
+/** What a lamp says when it can't tell. That is no mistake. */
+const isUnsure = (word) => word === 'By ear'
+const isMistaken = (words) => words.some((word) => !isRight(word) && !isUnsure(word))
 
-/** The five lamps, small: white where meek says Match. */
+/** The five lamps, small: white where meek says Match, and gray where it can't tell. */
 const lampRow = (words) =>
   span(
     'lamps',
-    words.map((word) => el('i', { class: isRight(word) ? 'is-right' : null, 'aria-hidden': 'true' })),
+    words.map((word) =>
+      el('i', { class: isRight(word) ? 'is-right' : isUnsure(word) ? 'is-unsure' : null, 'aria-hidden': 'true' }),
+    ),
   )
 /** What the lamps that don't say Match say. */
 const lampsSay = (words) => {
@@ -63,9 +68,15 @@ function files() {
       'tbody',
       null,
       row(
-        'music left over',
+        'music left',
         TRIED.map(({ left }, i) =>
-          cell(i, 'files__left', left === null ? 'none' : [String(Math.round(left)), span('files__unit', ' dB')]),
+          cell(
+            i,
+            null,
+            left === null
+              ? [span('files__short', 'none'), span('files__tiny', '-')]
+              : [String(Math.round(left)), span('files__unit', ' dB')],
+          ),
         ),
       ),
       TRIED[0].readings.map(({ name }, r) =>
@@ -118,7 +129,7 @@ function files() {
         ['music left over', left === null ? 'none: nothing has to be taken out' : `${Math.round(left)} dB`],
         ['wrong', span(wrong.length ? 'is-you' : '', wrong.join(', ') || 'nothing')],
         ['says nothing', quiet.length ? `about ${quiet.join(', ')}` : 'about nothing: it reads them all'],
-        ['a perfect copy', 'gets ', span(lamps.every(isRight) ? '' : 'is-you', lampsSay(lamps))],
+        ['a perfect copy', 'gets ', span(isMistaken(lamps) ? 'is-you' : '', lampsSay(lamps))],
       ),
     )
     canvas.draw()
@@ -128,6 +139,11 @@ function files() {
   pick(at)
   return div(
     'trust',
+    note(
+      'One song as seven kinds of files, and then a perfect copy of its vocal to check. This is how far off each reading is. ',
+      span('is-you', 'Too far'),
+      ' for meek to call it a match, or a dot where it says nothing.',
+    ),
     table,
     div(
       'files__picked',
@@ -186,7 +202,8 @@ function chains() {
   }
   const music = words('with', ['the voice alone', 'the music'], (name) => {
     withMusic = name === 'the music'
-    for (const who of ['original', 'set']) if (isOn(who)) listen(who)
+    const who = ['original', 'set'].find(isOn)
+    if (who) listen(who)
   })
   const card = (whose, who, color) => {
     const canvas = picture(
@@ -215,11 +232,7 @@ function chains() {
       facts(
         ['the original is', is],
         ['meek sets', set],
-        [
-          'how close',
-          `${after.toFixed(1)} dB apart, and `,
-          span(lamps.every(isRight) ? '' : 'is-you', lampsSay(lamps)),
-        ],
+        ['how close', `${after.toFixed(1)} dB apart, and `, span(isMistaken(lamps) ? 'is-you' : '', lampsSay(lamps))],
       ),
     )
     cards.forEach(({ canvas }) => canvas.draw())
@@ -229,15 +242,41 @@ function chains() {
   pick(at)
   return div(
     'trust',
+    note('One singer mixed in nine ways, and the same singer’s dry voice matched to each. How far apart are the two?'),
     pane('nine mixes of one singer', div('log', rows)),
-    div('ears__bar', wordRow('hear', button('original', 'original'), button('set', 'you')), music.row),
+    div('hearing', wordRow('hear', button('original', 'original'), button('set', 'you')), music.row),
     div(
-      'ears__cards',
+      'cards',
       cards.map(({ made }) => made),
     ),
     told,
   )
 }
+
+/* ---------- 3: what is left to you ---------- */
+/** Mixes that are not close although every lamp says Match, so meek doesn't notice. */
+const UNNOTICED = MIXED.filter(({ after, lamps }) => after > CLOSE && lamps.every(isRight)).map(({ name }) => name)
+
+const yourEars = () =>
+  facts(
+    ...(UNNOTICED.length
+      ? [['five times Match', `is no proof. So it ends for: ${UNNOTICED.join(', ')}. None of them is close.`]]
+      : []),
+    [
+      'what comes and goes',
+      'EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with its parts and lines.',
+    ],
+    [
+      'a second voice',
+      'counts as the singer if it isn’t in the off-vocal: doubles, choirs, shouts. meek can’t add them to yours.',
+    ],
+    ['grit', 'None of the twelve readings hears distortion, only what it does to loudness and tone.'],
+    ['long delays', 'are never found over 1 s, and can be missed from 0.75 s on if the rests are short.'],
+    [
+      'the singer',
+      'The tone is only compared above both singers’ notes. Below that a voice is a voice, and yours stays yours.',
+    ],
+  )
 
 /* ---------- the guide ---------- */
 const trust = () =>
@@ -245,6 +284,6 @@ const trust = () =>
     { id: 'trust', name: 'How far to trust it', jp: '信頼', asks: 'When is it wrong?' },
     step(1, 'It hears what your files let it hear', files()),
     step(2, 'It has five units, whatever the original was mixed with', chains()),
-    step(3, 'Use your ears for'),
-    note('The same as a page to read, with a real song’s numbers: ', toSource('docs/guides/trust.md', 'in words'), '.'),
+    step(3, 'Use your ears for the rest', yourEars()),
+    note('The same as a page to read, and a real song’s numbers: ', toSource('docs/guides/trust.md', 'in words'), '.'),
   )

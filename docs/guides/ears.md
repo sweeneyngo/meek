@@ -151,7 +151,7 @@ The end of a line coming back.
 
 **Parts.** The song is split into parts from the off-vocal alone, wherever its sound or loudness changes for good. Cuts are picked at least 8 s apart, and one inside a sung line then moves to its nearer end. Parts that sound alike get the same letter, so verses and choruses usually repeat. Name them yourself if they are off: on the page under "Name the parts yourself", or with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"`.
 
-**Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Tone and the readings after a line say when that is too much for them. [How far to trust it](../../README.md#how-far-to-trust-it) has the numbers.
+**Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Tone and the readings after a line say when that is too much for them. [How far to trust it](trust.md) shows how much is too much.
 
 ## On the command line
 

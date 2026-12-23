@@ -374,8 +374,8 @@ const ears = () => {
       div(
         'ears__body',
         lead,
-        div('ears__bar', hearing, state.row),
-        div('ears__cards', theirs.made, mine.made, both.made),
+        div('hearing', hearing, state.row),
+        div('cards', theirs.made, mine.made, both.made),
         told,
       ),
     ),

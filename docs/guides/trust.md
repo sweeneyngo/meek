@@ -8,14 +8,22 @@ meek sets your vocal against the original's. If it hears the original wrongly, i
 
 ## Files
 
-meek gets one song as seven kinds of files: the demo's singer in front of strings, about 4 dB under them. Then it checks a perfect copy of that vocal. Every lamp should say `Match`, so anything else is a mistake.
+meek gets one song as seven kinds of files: the demo's singer in front of strings, about 4 dB under them. Then it checks a perfect copy of that vocal. Every lamp should say `Match`. `By ear` means that meek can't tell, and anything else is a mistake.
 
 | meek gets | Music left over | Wrong | Says nothing about | Lamps for the perfect copy |
 |---|---|---|---|---|
+| the singer’s own track | none | nothing | decay | all Match |
+| two lossless files | -34 dB | nothing | decay, reverb tone, reverb width | all Match |
+| two lossless files, mastered loud | -35 dB | nothing | decay, reverb tone, reverb width | all Match |
+| a 320k mp3 and a lossless off-vocal | -29 dB | delay | decay, reverb tone, reverb width | delay Different |
+| two 320k mp3s | -25 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
+| a video’s sound and a lossless off-vocal | -15 dB | evenness, delay | reverb, decay, reverb tone, reverb width | compressor Uneven, reverb By ear, delay Different |
+| two 128k mp3s | -10 dB | width, delay | reverb, decay, reverb tone, reverb width | reverb Too narrow, delay Not in the original |
 
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. A loud master is fine.
-- **An mp3 costs you the reverb first,** then the delay. From a video, only level and tone are worth reading.
+- **With an mp3 the delay goes wrong first.** Then the reverb can't be read.
+- **With a video's sound or 128k mp3s** even the voice itself reads wrong: how even it is, or how wide.
 
 `meek reference` prints the music left over as `bleed`.
 
@@ -31,8 +39,19 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 
 | The original | Its chain | Before | After | Lamps afterwards |
 |---|---|---|---|---|
+| textbook | `eq \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
+| two compressors | `eq \| comp \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
+| parallel compression | `eq \| dry + comp > verb` | 13.8 dB | 2.3 dB | all Match |
+| four EQs, a de-esser | `eq \| eq \| comp \| eq \| eq \| deess > verb` | 13.9 dB | 2.9 dB | all Match |
+| doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Too narrow |
+| wet chorus, dry verse | `eq \| comp > verb, 17 dB more in the chorus` | 13.8 dB | 5.7 dB | reverb Too narrow |
+| echo on last words | `eq \| comp > verb > echo on the last word of a line` | 14.2 dB | 4.4 dB | all Match |
+| phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | all Match |
+| an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
 
 Before and after say how far the two mixes are apart: in twelve bands, moment by moment, once both are equally loud. 0 dB would be the same sound.
+
+Two of them end in `Match` on every lamp and are not close: the echo on last words and the phone voice in the verse. Each unit is set once for the whole song, so meek doesn't notice what changes inside it.
 
 ## Where to use your ears
 

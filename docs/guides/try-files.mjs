@@ -43,15 +43,15 @@ const encode = (from, to, ...how) =>
   run('ffmpeg', ['-v', 'error', '-y', '-i', at(from), '-ar', '44100', ...how, at(to)])
 const mp3 = (from, to, rate) => encode(from, to, '-c:a', 'libmp3lame', '-b:a', rate)
 
-/** Which files meek gets. `loud` ones were mastered 4 dB hotter, and so was the voice in them. `tiny` is for phones. */
+/** Which files meek gets, from the best to the worst. `loud` ones were mastered 4 dB hotter, and so was the voice in them. `tiny` is for phones. */
 export const FILES = [
   { name: 'the singer’s own track', short: 'own track', tiny: 'own', full: 'loud.wav', off: 'loud-off.wav', loud: true, own: true }, // prettier-ignore
   { name: 'two lossless files', short: 'lossless', tiny: 'flac', full: 'full.wav', off: 'off.wav' },
   { name: 'two lossless files, mastered loud', short: 'loud', tiny: 'loud', full: 'loud.wav', off: 'loud-off.wav', loud: true }, // prettier-ignore
-  { name: 'two 320k mp3s', short: '320k', tiny: '320', full: 'loud-320.mp3', off: 'loud-off-320.mp3', loud: true },
   { name: 'a 320k mp3 and a lossless off-vocal', short: 'one of each', tiny: 'mix', full: 'loud-320.mp3', off: 'loud-off.wav', loud: true }, // prettier-ignore
-  { name: 'two 128k mp3s', short: '128k', tiny: '128', full: 'loud-128.mp3', off: 'loud-off-128.mp3', loud: true },
+  { name: 'two 320k mp3s', short: '320k', tiny: '320', full: 'loud-320.mp3', off: 'loud-off-320.mp3', loud: true },
   { name: 'a video’s sound and a lossless off-vocal', short: 'video', tiny: 'vid', full: 'loud.m4a', off: 'loud-off.wav', loud: true }, // prettier-ignore
+  { name: 'two 128k mp3s', short: '128k', tiny: '128', full: 'loud-128.mp3', off: 'loud-off-128.mp3', loud: true },
 ]
 
 /** The same song as every kind of file. The voice is about 4 dB under the music, as in the real song in trust.md. */

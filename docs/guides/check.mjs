@@ -168,11 +168,14 @@ async function visit(width, more = {}) {
     keep: (selector, name) => page.locator(selector).screenshot({ path: join(pictures, `${name}-${width}.png`) }),
     button: (name, within = 'main') => page.locator(within).getByRole('button', { name, exact: true }),
     /** Waits until this clip is what sounds, and not the one before it. */
-    sounds: (name) =>
-      page.waitForFunction(
-        async (one) => heard?.name === one && heard.sources?.[0].buffer === (await clips.get(one)),
-        name,
-      ),
+    sounds: async (name) => {
+      const isIt = async (one) => heard?.name === one && heard.sources?.[0].buffer === (await clips.get(one))
+      for (let tries = 0; tries < 40; tries++) {
+        if (await page.evaluate(isIt, name)) return
+        await page.waitForTimeout(50)
+      }
+      wrong.push(`${name} should sound, and it is ${await page.evaluate(() => heard?.name ?? 'nothing')}`)
+    },
     leave: async () => {
       await page.close()
       return [...new Set(wrong)].map((what) => `${width}px: ${what}`)
@@ -257,14 +260,14 @@ async function pressLines({ page, state, sounds, expect, keep, button }) {
 /** Every reading of both voices: it says something, its pictures and its sound are there, and the place is kept. */
 async function pressReadings({ page, state, sounds, look, expect, keep, button }) {
   const readings = await state(() => READINGS.map(({ name }) => name))
-  await button('you', '.ears__bar').click()
+  await button('you', '#ears .hearing').click()
   await sounds('ears-you')
   const told = new Set()
   for (const [how, voice] of [
     ['as it came', 'you'],
     ['as meek sets it', 'set'],
   ]) {
-    await button(how, '.ears__bar').click()
+    await button(how, '#ears .hearing').click()
     for (const name of readings) {
       await button(name, '.ears__menu').click()
       await sounds(`ears-${voice}`)
@@ -290,9 +293,9 @@ async function pressReadings({ page, state, sounds, look, expect, keep, button }
     `only ${told.size} of ${2 * readings.length} readings say something of their own`,
   )
   expect((await state(() => place('ears'))) !== null, 'the sound stops while you go through the readings')
-  await button('original', '.ears__bar').click()
+  await button('original', '#ears .hearing').click()
   await sounds('ears-original')
-  await button('original', '.ears__bar').click()
+  await button('original', '#ears .hearing').click()
   expect((await state(() => heard)) === null, 'the original of a reading does not stop')
 }
 
@@ -300,7 +303,7 @@ async function pressReadings({ page, state, sounds, look, expect, keep, button }
 async function hearReadings() {
   const here = await visit(1180)
   const { page, state, sounds, expect, button } = here
-  await button('original', '.ears__bar').click()
+  await button('original', '#ears .hearing').click()
   await sounds('ears-original')
   for (const [name, { sides, lit, band }] of await state(() => Object.entries(SOLO))) {
     for (const voice of ['original', 'set', 'you']) {
@@ -401,6 +404,83 @@ async function pressMixer({ page, wrong, state, look, expect, keep, button }, wi
   if (width === 375) await keep('.same', 'numbers')
 }
 
+/** Whether these clips are all there, loud enough to hear, and none is another one again. */
+const areDifferent = async (names) => {
+  const prints = await Promise.all(
+    names.map(async (name) => {
+      const side = (await clipOf(name)).getChannelData(0)
+      const loud = Math.sqrt(side.reduce((sum, value) => sum + value * value, 0) / side.length)
+      return loud > 0.005 && side.reduce((sum, value, i) => sum + value * (i % 97), 0)
+    }),
+  )
+  return prints.every(Boolean) && new Set(prints).size === names.length
+}
+
+/** Every kind of file: its column lights up, it has something to say, and you hear it from where you were. */
+async function pressFiles({ page, state, sounds, look, expect, keep, button }) {
+  const heads = page.locator('.files thead button')
+  const count = await heads.count()
+  await button('the singer alone', '#trust').click()
+  await sounds('file-0')
+  for (let i = count - 1; i >= 0; i--) {
+    await heads.nth(i).click()
+    // From the second on, picking a file goes on with its sound.
+    if (i === count - 1) await button('what meek gets', '#trust').click()
+    await sounds(`file-${i}`)
+    const [picked, told, marks] = await state(() => {
+      const cells = [...document.querySelectorAll('.files td.is-picked')]
+      return [
+        cells.map((cell) => cell.cellIndex - 1),
+        document.querySelectorAll('.files__told dd').length,
+        cells.filter((cell) => /is-(right|wrong|quiet)/.test(cell.className)).length,
+      ]
+    })
+    expect(await isPressed(heads.nth(i)), `file ${i + 1} is not picked`)
+    expect(
+      picked.length === 15 && picked.every((column) => column === i) && marks === 12 && told === 4,
+      `file ${i + 1} lights up ${picked.length} cells of columns ${[...new Set(picked)].join()}, ${marks} of them readings`,
+    )
+    await look(`file ${i + 1}`)
+    if (i === 5) await keep('#trust', 'files')
+  }
+  const names = Array.from({ length: count }, (_, i) => `file-${i}`)
+  expect(
+    count === 7 && (await page.evaluate(areDifferent, names)),
+    'two kinds of files sound the same, or like nothing',
+  )
+  const wordless = await state(
+    () =>
+      [...document.querySelectorAll('.files td.is-right, .files td.is-wrong')].filter(
+        (cell) => !cell.lastChild.textContent,
+      ).length,
+  )
+  expect(wordless === 0, `${wordless} readings have no number`)
+}
+
+/** Every mix: both voices sound, with the music and without, and going on to the next mix keeps the voice. */
+async function pressChains({ page, state, sounds, look, expect, keep, button }) {
+  const rows = page.locator('.chain')
+  const count = await rows.count()
+  await rows.first().click()
+  await button('you', '#trust').click()
+  for (let i = 0; i < count; i++) {
+    await rows.nth(i).click()
+    await sounds(`chain-${i}-set`)
+    expect(await isPressed(rows.nth(i)), `mix ${i + 1} is not picked`)
+    await look(`mix ${i + 1}`)
+  }
+  await button('original', '#trust').click()
+  await sounds(`chain-${count - 1}-original`)
+  expect((await state(() => heard.sources.length)) === 1, 'the voice alone is not alone')
+  await button('the music', '#trust').click()
+  await page.waitForFunction(() => heard?.sources?.length === 2)
+  await keep('#trust', 'chains')
+  await button('original', '#trust').click()
+  expect((await state(() => heard)) === null, 'a mix does not stop')
+  const names = Array.from({ length: count }, (_, i) => [`chain-${i}-original`, `chain-${i}-set`]).flat()
+  expect(count === 9 && (await page.evaluate(areDifferent, names)), 'two mixes sound the same, or like nothing')
+}
+
 /** Every list and every file, and where they lead. */
 async function pressMap({ page, state, look, expect, keep, button }) {
   for (const name of await page.locator('#map .mk-words button').allTextContents()) {
@@ -468,6 +548,8 @@ async function walk(width) {
   await pressLines(here)
   await pressReadings(here)
   await pressMixer(here, width)
+  await pressFiles(here)
+  await pressChains(here)
   await pressMap(here)
   await tryThemes(here, width)
   return here.leave()
@@ -480,6 +562,9 @@ async function glance(width) {
   await here.button('reverb width', '.ears__menu').click()
   await here.page.locator('.strip__slot').nth(2).click()
   await here.look('a reverb')
+  await here.page.locator('.files thead button').last().click()
+  await here.page.locator('.chain').last().click()
+  await here.look('a file and a mix')
   await here.button('add a unit', '#map').click()
   await here.look('"add a unit"')
   await here.page.locator('.file').first().click()
@@ -517,7 +602,8 @@ async function takeForDocs() {
   // Without the word that starts the sound.
   await narrow.page.addStyleTag({ content: '.card .is-dim:first-child { display: none }' })
   await take(narrow, '.sum', 'apart')
-  await take(narrow, '.ears__cards', 'ears')
+  await take(narrow, '#ears .cards', 'ears')
+  await take(wide, '.files', 'trust')
   await take(wide, '.mixer', 'daw')
   return [...(await narrow.leave()), ...(await wide.leave())]
 }

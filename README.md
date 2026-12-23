@@ -101,14 +101,9 @@ The page doesn't guess what a knob will do. For each turn it works out what `che
 
 ## How far to trust it
 
-`reference` prints the **bleed**: how much of the instrumental survived the subtraction. It's measured in the quietest-vocal 10% of one-second windows, relative to the inst.
+meek is as good as the files it gets. With the singer's own track, or two lossless files from the same release, a perfect copy of the original's vocal reads as a match on every lamp. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
 
-- Lossless full version and off-vocal from the same master: about −40 dB. Everything is reliable.
-- Lossy full version (320k mp3): about −33 dB. Level, tone and dynamics are still fine. Reverb readings run a few dB hot, and `check` prints "reference too bleedy to judge reverb" when the tail is within 6 dB of the bleed.
-- Bands where the original vocal is within 6 dB of the bleed are left out of the EQ fit.
-- Reverb decay, reverb tone and delay need the original's tail to sit at least 16 dB above the bleed: the decay fit stops 6 dB above the bleed and needs 10 dB of fall, and echoes need the same room. Otherwise those rows say "reference too bleedy to judge this" and the delay line says to set it by ear.
-
-Use lossless rips when you can.
+[How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, nine ways of mixing and a real song, and says what is left to your ears. You can also [hear them all](https://ifuxyl.dev/meek/guides/#trust).
 
 ## Validation
 
@@ -128,40 +123,7 @@ Use lossless rips when you can.
 
   The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all five rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
 - **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests, and a Rust break that doesn't build counts as missed. The Rust run builds meek once for each break, so it takes a while: GitHub splits it into 12 parts that run side by side. Give it a word to run only the breaks with that word in their line.
-- **Real-audio oracle** (opt-in, needs your files):
-
-  ```sh
-  MEEK_OFFVOCAL=off-vocal.wav MEEK_VOCAL=utau-stem.wav cargo test --release -p meek --test oracle -- --ignored --nocapture
-  ```
-
-  It builds a fake "original" from a real off-vocal plus your vocal, through a known chain: EQ, 4:1 compression, a 1.6 s reverb with highs cut 4 dB, and a 400 ms delay at −16 dB with −6 dB feedback. That "original" is optionally mastered through a limiter and encoded to mp3. The oracle then checks that meek recovers the chain. Results on Snow Halation (off-vocal + UTAU stem), errors measured on the same phrases:
-
-| "Original" given to `reference` | Bleed | Level error | Syllable-dynamics error | Reverb-level error | Width error | Tone error (rms, ≥ 300 Hz) |
-|---|---|---|---|---|---|---|
-| Lossless, no limiter | −40 dB | −0.02 dB | −0.02 dB | +0.05 dB | +0.05 dB | 0.21 dB |
-| Lossless, limited master | −39 dB | −0.68 dB | −0.12 dB | +0.7 dB | +0.3 dB | 0.43 dB |
-| 320k mp3, limited master | −31 dB | −0.64 dB | +1.3 dB | +2.7 dB | +0.7 dB | 2.2 dB |
-
-Space, on the lossless reference without a limiter (truth measured on the wet vocal alone):
-
-| Reading | meek | Truth |
-|---|---|---|
-| Reverb decay, RT60 | +0.13 s off | 3.9 s (the delay's feedback lengthens the 1.6 s reverb's tail) |
-| Reverb highs vs mids | +0.36 dB off | −7.5 dB |
-| Delay time | 390 ms | 390 ms (400 ms in the chain; the analysis resolves 10 ms) |
-| Delay first echo | −14.6 dB | −14.7 dB |
-| Delay feedback | −6.5 dB | −6.7 dB |
-
-On the 320k mp3 reference the tail sits only 7 dB above the bleed, so decay, tone and delay are withheld rather than guessed.
-
-The −0.6 dB level error in limited masters is real, not separation error. The vocal pushes the limiter harder in the full version than the inst alone does in the off-vocal, so the released vocal really is a little quieter against the off-vocal.
-
-On the lossless reference, three checks behave as intended:
-- The original's own vocal comes back all `ok`.
-- The vocal +3 dB comes back as "lower the vocal 3.0 dB".
-- A +4 dB push on a single phrase comes back as a −4.0 dB ride on exactly that phrase.
-
-The dry UTAU stem gets the full recipe: add reverb to −15 dB, add stereo returns, and the EQ fit takes the shape mismatch from 2.7 to 0.7 dB rms.
+- **A real song** (opt-in, needs your files). `crates/cli/tests/oracle.rs` builds an "original" from a real off-vocal and a vocal of yours, through a known chain, and says how far off meek's readings of it are. [Its results on Snow Halation](docs/guides/trust.md#a-real-song), and how to run it.
 
 ### The port from Python
 

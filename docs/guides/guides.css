@@ -326,21 +326,21 @@ main {
   gap: var(--space-12);
   align-content: start;
 }
-.ears__bar {
+.hearing {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-16);
 }
-.ears__cards {
+.cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-8);
 }
 /* Both voices in one picture. */
-.ears__cards .card:nth-child(3) {
+.cards .card:nth-child(3) {
   grid-column: 1 / -1;
 }
-.ears__cards .card canvas {
+.cards .card canvas {
   height: 190px;
 }
 .card[hidden] {
@@ -657,6 +657,9 @@ main {
 }
 .lamps .is-right {
   background: var(--ink);
+}
+.lamps .is-unsure {
+  background: var(--dim);
 }
 
 /* the nine mixes */
@@ -977,7 +980,7 @@ main {
     background: var(--ink);
   }
   .files .is-wrong > i {
-    width: 100%;
+    width: calc(100% - 4px);
     height: 21px;
     background: var(--you);
   }
@@ -1012,7 +1015,7 @@ main {
     grid-row: 1;
   }
   .ears,
-  .ears__cards {
+  .cards {
     grid-template-columns: minmax(0, 1fr);
   }
   .ears__menu .mk-menu {
@@ -1022,7 +1025,7 @@ main {
   .ears__menu .mk-menu button {
     width: auto;
   }
-  .ears__cards .card canvas {
+  .cards .card canvas {
     height: 140px;
   }
   .top__row,

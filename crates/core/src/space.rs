@@ -130,11 +130,14 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
         let (w0, w1) = (end + frames(0.1), end + frames(0.7));
         let (hiss, hiss_of) = noise(v, end, nxt);
         let ring = mean_at(&v.k, w0 as isize, (end + frames(0.3)) as isize);
-        // Under the noise there may be a tail or not, unless the noise is so faint that it wouldn't count.
-        early.push(match 4.0 * hiss {
-            least if ring > least => db(ring) - level,
-            least if db(least) - level < NO_TAIL => FLOOR,
-            _ => f64::NAN,
+        // What the noise hides may be a tail or not, unless the noise is so faint that it wouldn't count as one.
+        let least = 4.0 * hiss;
+        early.push(if ring > least {
+            db(ring) - level
+        } else if db(least) - level < NO_TAIL {
+            FLOOR
+        } else {
+            f64::NAN
         });
         floor.push(db(mean_at(&i.k, w0 as isize, w1 as isize)) + bleed_db - level);
         let stop = nxt.min(end + frames(2.5));

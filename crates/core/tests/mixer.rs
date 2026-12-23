@@ -324,6 +324,19 @@ fn a_short_reverb_that_dies_before_the_next_line_is_not_noise() {
 }
 
 #[test]
+fn a_reverb_that_leftover_music_may_hide_is_not_called_dry() {
+    let heard = |send: f64, left: f64| {
+        let sung = reverb(&SONG.vocal, 1.4, send, 1, 0.0);
+        measure(&mix(&sung, &scale(&SONG.inst, left)), &SONG.it).space.tail_early
+    };
+    for send in [-60.0, -20.0, -12.0] {
+        assert!(heard(send, -20.0).is_nan(), "{send}: {}", heard(send, -20.0));
+    }
+    let (clean, faint) = (heard(-12.0, -120.0), heard(-12.0, -34.0));
+    assert!((clean - faint).abs() < 2.0, "{clean} {faint}");
+}
+
+#[test]
 fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
     let uneven = |x: &Audio| {
         let gain = |i: usize| if (i / (SR / 3)).is_multiple_of(2) { 1.0 } else { 0.3 };

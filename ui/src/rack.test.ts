@@ -206,6 +206,8 @@ describe('rack', () => {
       return unit === 'comp' ? { ...s, comp: { threshold: -20 - n / 10, ratio: 3 } } : { ...s, level: 4, moves: [] }
     }
     const rack = await harness({ measure: contrary, solve }).rack()
+    rack.turn(KNOBS.send.set(rack.desk.value, -8, 0), 'room')
+    await settle()
     let presses = 0
     while (!['done', 'render'].includes(rack.action.value.kind) && presses < 100) {
       const { kind, unit } = rack.action.value

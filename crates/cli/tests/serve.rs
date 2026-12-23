@@ -7,11 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use common::{SONG, breath, compress, eq, mix, reverb, scale, synth_song};
+use common::{SONG, compress, delay, eq, mix, reverb, scale, synth_song};
 use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
 use meek_core::mixer::{Rig, Settings};
-use meek_core::stats::{db, percentile};
 use serde_json::Value;
 
 fn wav(path: &Path, x: &Audio) {
@@ -261,59 +260,56 @@ fn the_server_refuses_other_sites_and_odd_names() {
     assert_eq!(server.get("/").status, 200);
 }
 
+/// A dry track of the demo song, as scripts/demo-song.mjs writes it.
+fn dry(tracks: &Path, name: &str, channels: usize) -> Audio {
+    let bytes = std::fs::read(tracks.join(format!("{name}.f32"))).expect("dry track");
+    let samples = bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let samples: Vec<f32> = samples.collect();
+    Audio(std::array::from_fn(|side| {
+        samples.chunks_exact(channels).map(|s| s[side % channels]).collect()
+    }))
+}
+
 #[test]
-#[ignore = "writes the hosted page's demo song into MEEK_DEMO_OUT; run by scripts/demo.sh"]
+#[ignore = "mixes the hosted page's demo song from MEEK_DEMO_TRACKS into MEEK_DEMO_OUT; run by scripts/demo.sh"]
 fn write_the_demo_song() {
-    let out = PathBuf::from(std::env::var("MEEK_DEMO_OUT").expect("MEEK_DEMO_OUT"));
+    let folder = |name: &str| PathBuf::from(std::env::var(name).expect("scripts/demo.sh says which folder"));
+    let (tracks, out) = (folder("MEEK_DEMO_TRACKS"), folder("MEEK_DEMO_OUT"));
     std::fs::create_dir_all(&out).expect("demo dir");
     let dir = scratch("demo");
-    let (inst, tone, _) = synth_song(75.0, 7);
-    let dry = mix(&tone, &breath(&tone));
-    let power: Vec<f64> = dry.0[0].iter().map(|&s| f64::from(s) * f64::from(s)).collect();
-    let bands = [
-        Band {
-            kind: Kind::Bell,
-            freq: 400.0,
-            gain: -3.0,
-            bw: 1.0,
-        },
-        Band {
-            kind: Kind::HighShelf,
-            freq: 8000.0,
-            gain: 3.0,
-            bw: 1.0,
-        },
-    ];
-    let original = reverb(
-        &compress(&eq(&dry, &bands), db(percentile(&power, 99.5)) - 12.0, 4.0),
-        1.4,
-        -12.0,
-        1,
-        -4.0,
-    );
+    let bright = Band {
+        kind: Kind::HighShelf,
+        freq: 5000.0,
+        gain: 5.0,
+        bw: 1.0,
+    };
+    let sung = scale(&compress(&eq(&dry(&tracks, "theirs", 1), &[bright]), -24.0, 4.0), 4.5);
+    let original = reverb(&delay(&sung, 0.375, -14.0, -9.0), 1.4, -11.0, 1, -4.0);
+    let inst = dry(&tracks, "music", 2);
     let (full, off, yours) = (dir.join("full.wav"), dir.join("inst.wav"), dir.join("yours.wav"));
     wav(&full, &mix(&inst, &original));
     wav(&off, &inst);
-    wav(&yours, &scale(&dry, 2.5));
+    wav(&yours, &scale(&dry(&tracks, "yours", 1), -2.0));
+
     let server = Server::start(&dir.join("home"));
-    assert_eq!(server.put_file("/api/songs/Demo%20song/files/full?ext=wav", &full).status, 200);
-    assert_eq!(server.put_file("/api/songs/Demo%20song/files/inst?ext=wav", &off).status, 200);
+    let song = "/api/songs/Demo%20song";
+    let upload = |role: &str, file: &Path| server.put_file(&format!("{song}/files/{role}?ext=wav"), file).status;
+    assert_eq!((upload("full", &full), upload("inst", &off)), (200, 200));
     let made = server.post(
-        "/api/songs/Demo%20song/reference",
-        r#"{"sections":"0:00 Verse, 0:26 Chorus, 0:51 Verse 2"}"#,
+        &format!("{song}/reference"),
+        r#"{"sections":"0:00 Intro, 0:08 Verse, 0:24 Chorus, 0:40 Break, 0:48 Chorus, 1:04 Outro"}"#,
     );
     assert_eq!(made.status, 200, "{}", String::from_utf8_lossy(&made.body));
-    assert_eq!(server.put_file("/api/songs/Demo%20song/files/yours?ext=wav", &yours).status, 200);
-    let checked = server.post("/api/songs/Demo%20song/check", r#"{"source":"vocal"}"#);
+    assert_eq!(upload("yours", &yours), 200);
+    let checked = server.post(&format!("{song}/check"), r#"{"source":"vocal"}"#);
     assert_eq!(checked.status, 200, "{}", String::from_utf8_lossy(&checked.body));
-    let mut song = checked.json();
-    song["check"]["input"] = Value::from("demo-vocal.wav");
-    assert!(song["report"]["dynamics"][0]["status"] == "fix");
-    std::fs::write(out.join("song.json"), song.to_string()).expect("song.json");
+    let mut checked = checked.json();
+    checked["check"]["input"] = Value::from("demo-vocal.wav");
+    std::fs::write(out.join("song.json"), checked.to_string()).expect("song.json");
     std::fs::write(out.join("songs.json"), server.get("/api/songs").body).expect("songs.json");
-    std::fs::write(out.join("rig.bin"), server.get("/api/songs/Demo%20song/rig").body).expect("rig.bin");
+    std::fs::write(out.join("rig.bin"), server.get(&format!("{song}/rig")).body).expect("rig.bin");
     for which in ["original", "inst", "vocal", "voice"] {
-        let audio = server.get(&format!("/api/songs/Demo%20song/audio/{which}"));
+        let audio = server.get(&format!("{song}/audio/{which}"));
         assert_eq!(audio.status, 200, "{which}");
         std::fs::write(out.join(format!("{which}.wav")), audio.body).expect("demo audio");
     }

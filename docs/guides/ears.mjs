@@ -20,12 +20,12 @@ function reading({ name, blocks: [listens, fields = '', ...more] }, group) {
     group,
     unread,
     listens: plain(listens),
-    exactly: said.Exactly,
-    close: said['Close enough'],
+    exactly: plain(said.Exactly ?? ''),
+    close: plain(said['Close enough'] ?? ''),
     lamp: inTicks(said.Lamp ?? ''),
     tip: inTicks(said.Tip ?? '')[0] ?? null,
-    turns: said.Turns,
-    quiet: said['Stays quiet'] ?? null,
+    turns: plain(said.Turns ?? ''),
+    quiet: said['Stays quiet'] ? plain(said['Stays quiet']) : null,
     keys: inTicks(said['In the code'] ?? ''),
     missing: FIELDS.filter((field) => !said[field] && !['Lamp', 'Tip', 'Stays quiet'].includes(field)),
     strange: Object.keys(said).filter((field) => !FIELDS.includes(field)),
@@ -98,6 +98,68 @@ function saidFor({ judge, tips }, key) {
   }
 }
 
+/* ---------- numbers that the words repeat ---------- */
+const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE] = ['compare', 'features', 'space', 'sections', 'recipe'].map(
+  (name) => `crates/core/src/${name}.rs`,
+)
+const re = String.raw
+/**
+ * What ears.md says with a number of core's in it, and where core has that number: `#` in both. `#k` is in Hz there, `#m`
+ * in seconds and `#p` a share of 1. The last one is how often it is said, if more than once.
+ */
+const REPEATED = [
+  ['more than # dB under where it should be', COMPARE, 'const MISSING: f64 = #'],
+  ['no line # dB or more off', COMPARE, 'const RIDE_MIN: f64 = #'],
+  ['no part # dB or more off', COMPARE, 'const SECTION_MIN: f64 = #'],
+  ["the #th percentile of the lines' levels minus the #th", COMPARE, re`percentile\(offs, #\) - percentile\(offs, #\)`],
+  ['the #th percentile minus the #th of loudness', FEATURES, re`percentile\(&kept, #\) - percentile\(&kept, #\)`],
+  ['more than # dB under the middle of their line', FEATURES, re`let cut = median\(seg\) - #;\s+let kept`],
+  ['at # times the higher of the two middle pitches', COMPARE, re`if pitched \{ # \* pymax`],
+  ['no band of # dB or more', COMPARE, re`gain\.abs\(\) < #`],
+  ['at least # dB closer', COMPARE, '- err < #'],
+  ['a band where the music left over is within # dB', COMPARE, re`p\.band_snr\[b\] - p\.bleed_bands\[b\] >= #`],
+  ['voice minus music from #k to', FEATURES, re`let presence = per_frame\(&band_range\(#,`],
+  ['at the #th percentile of sung moments', FEATURES, re`percentile\(&presence, #\)`],
+  ['voice minus music from #k to', FEATURES, re`let sib = per_frame\(&band_range\(#,`],
+  ['at the #th percentile of sung moments', FEATURES, re`percentile\(&sib, #\)`],
+  ['at least # s of rest after them', SPACE, 'const GAP: f64 = #'],
+  [
+    "from # to # s after a line, over the line's own",
+    SPACE,
+    re`end \+ frames\(#\), [\s\S]*?w0 as isize, \(end \+ frames\(#\)\)`,
+  ],
+  ["the original's reverb is within # dB of the music left over, or", COMPARE, re`if key == "tail_early" \{ # \}`],
+  ["the original's reverb is within # dB of the music left over", COMPARE, 'const TAIL_ROOM: f64 = #', 4],
+  ['from # s after a line to # s at most', SPACE, re`end \+ frames\(#\), [\s\S]*?nxt\.min\(end \+ frames\(#\)\)`],
+  ['needs # s and # dB of fall', SPACE, re`\(n as f64\) < # \* FPS \|\| env_db\[0\] - env_db\[n - 1\] < #`],
+  ['from # to # s after a line', SPACE, re`end \+ frames\(#\), end \+ frames\(#\)`, 2],
+  ['the highs (#k to #k kHz) and the lows (# to # Hz)', SPACE, re`rel\(in_band\(#, #\)\),\s+rel\(in_band\(#, #\)\)`],
+  ['the middle (#k to #k kHz)', SPACE, re`let mids = in_band\(#, #\)`],
+  ['they stay at #k kHz and # Hz', RECIPE, re`const USUAL[^}]+high_cut: #,\s+low_cut: #`],
+  ['from #m ms to # s', SPACE, re`\(frames\(#\)\.\.frames\(#\)\)`],
+  ['the match is # or more', SPACE, 'const ECHO_CORR: f64 = #'],
+  ['#p % in time', COMPARE, re`\(us\.delay / rs\.delay - 1\.0\)\.abs\(\) > #`],
+  ['# dB in amount', COMPARE, 'const DELAY_LEVEL_TOL: f64 = #'],
+  ['# dB in feedback', COMPARE, re`fb_gap\.abs\(\) >= #`],
+  ['Cuts are at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
+]
+const INTO = { k: (hz) => hz / 1000, m: (seconds) => seconds * 1000, p: (share) => share * 100 }
+
+/** Sentences whose number is no longer core's. */
+function staleNumbers() {
+  const page = read('docs/guides/ears.md')
+  return REPEATED.flatMap(([says, path, pattern, times = 1]) => {
+    const found = new RegExp(pattern.replaceAll('#', re`([\d._]+)`)).exec(read(path))
+    if (!found) return [`${path} no longer has the number that ears.md repeats in "${says}"`]
+    const numbers = found.slice(1).map((number) => Number(number.replaceAll('_', '')))
+    const now = says.replace(/#([kmp]?)/g, (_, unit) => {
+      const number = numbers.shift()
+      return String(round(INTO[unit]?.(number) ?? number, 3))
+    })
+    return page.split(now).length > times ? [] : [`ears.md should say "${now}", as core does`]
+  })
+}
+
 /* ---------- do they agree? ---------- */
 const same = (a, b) => a.length === b.length && a.every((one) => b.includes(one))
 
@@ -129,6 +191,7 @@ export async function readReadings() {
   const wrong = [
     ...readings.flatMap((one) => gapsIn(one, code)),
     ...code.rows.filter((key) => !told.includes(key)).map((key) => `core reads ${key}, and ears.md doesn't say so`),
+    ...staleNumbers(),
   ]
   return { readings, verdict: code.verdict, wrong }
 }
@@ -229,28 +292,34 @@ function whatIsLit({ line, looks, delay, shares }) {
   }
 }
 
-/** Moments of a voice that are quieter than this don't count as sung, as in core's `measure`. */
-function quietest(curve, spans) {
-  return (
-    percentile(
-      spans.flatMap(([start, end]) => curve.slice(start, end)),
-      0.95,
-    ) - 20
-  )
-}
-
-/** The moments of this line where the music buries the voice most, and where its esses stand out most. */
-function momentsIn(voice, music, looks, counts) {
+/**
+ * The moments that count for presence and for esses, over the whole song as in core's `measure`: the tenth where the music
+ * buries the voice most, and the hundredth where its esses stand out most. Only the ones in the window, in its seconds.
+ */
+function momentsIn(voice, curve, { music, looks, spans, window: [from, to] }) {
   const bands = [looks.presence, looks.esses]
-  const [mine, theirs] = [loudnessIn(bands, voice), loudnessIn(bands, music)]
-  const over = bands.map((_, b) => Array.from(mine[b], (db, i) => (counts(i) ? db - theirs[b][i] : null)))
-  const [words, esses] = over.map((list) => list.filter((value) => value !== null))
-  const [buried, sharp] = [percentile(words, 0.1), percentile(esses, 0.99)]
-  const seconds = (list) => list.map(([from, to]) => [from / FRAMES, to / FRAMES])
-  return {
-    presence: seconds(runs(over[0], (value) => value !== null && value <= buried)),
-    esses: seconds(runs(over[1], (value) => value !== null && value >= sharp)),
-  }
+  const isInside = new Uint8Array(curve.length)
+  for (const [start, end] of spans) isInside.fill(1, start, end)
+  const smoothed = smooth(curve)
+  const least = percentile(
+    smoothed.filter((_, i) => isInside[i]),
+    0.95,
+  )
+  const mine = loudnessIn(bands, voice)
+  const over = mine.map((band, b) =>
+    Array.from(band, (db, i) => (isInside[i] && smoothed[i] > least - 20 ? db - music[b][i] : null)),
+  )
+  const [buried, sharp] = [0.1, 0.99].map((share, b) =>
+    percentile(
+      over[b].filter((value) => value !== null),
+      share,
+    ),
+  )
+  const near = (list, passes) =>
+    runs(list, (value, i) => value !== null && i >= from * FRAMES && i < to * FRAMES && passes(value)).map((run) =>
+      run.map((frame) => round(frame / FRAMES - from, 2)),
+    )
+  return { presence: near(over[0], (value) => value <= buried), esses: near(over[1], (value) => value >= sharp) }
 }
 
 /** What meek says about a report when it looks at one reading only: a lamp's word, or else core's advice. */
@@ -303,22 +372,24 @@ export async function showEars(song) {
   const here = Object.fromEntries(Object.entries(line).map(([name, at]) => [name, at - from]))
   const near = (sound) => cut(sound, ...window)
   const voices = { original: near(sounds.voice), you: near(sounds.vocal), set: near(sounds.set) }
-  const music = near(sounds.music)
 
   const inFrames = (curve) => smooth(curve.subarray(Math.round(from * FRAMES), Math.round((from + SHOWN) * FRAMES)))
   const loud = { original: inFrames(song.rig.original), you: inFrames(start.loud), set: inFrames(last.loud) }
-  const whole = { original: song.rig.original, you: start.loud, set: last.loud }
-  const shares = each((voice) => {
-    const least = quietest(smooth(whole[voice]), song.spans)
-    const counts = (i) => i >= here.start * FRAMES && i < here.end * FRAMES && loud[voice][i] > least
-    return momentsIn(voices[voice], music, looks, counts)
-  })
+  const whole = {
+    original: [sounds.voice, song.rig.original],
+    you: [sounds.vocal, start.loud],
+    set: [sounds.set, last.loud],
+  }
+  const about = { looks, spans: song.spans, window, music: loudnessIn([looks.presence, looks.esses], sounds.music) }
+  const shares = each((voice) => momentsIn(...whole[voice], about))
   const steady = each((voice) => {
     const moments = loud[voice].slice(Math.round(here.start * FRAMES), Math.round(here.held * FRAMES))
     const heard = moments.filter((db) => db > percentile(moments, 0.5) - 15)
     return [percentile(heard, 0.1), percentile(heard, 0.9)]
   })
   const { report } = start
+  /** How much louder than the original yours is, with the suggested EQ counted in. */
+  const louder = ({ dynamics }) => dynamics.find(({ key }) => key === 'level').diff
   const size = { columns: 240, rows: 64 }
   const pictures = { original: picture(voices.original, size) }
   // Yours is quieter as it came. Its brightest dot is still its own loudest, so that the pictures can be compared.
@@ -355,8 +426,8 @@ export async function showEars(song) {
     lines: report.phrases.map(({ orig, yours, start: from, end: to }, i) => ({
       part: song.sections.findLastIndex(([a]) => a <= (from + to) / 2),
       original: round(orig, 1),
-      you: round(yours + report.level, 1),
-      set: round(last.report.phrases[i].yours + last.report.level, 1),
+      you: round(yours + louder(report), 1),
+      set: round(last.report.phrases[i].yours + louder(last.report), 1),
     })),
     parts: song.sections.map(([, , name]) => name.toLowerCase()),
     tone: {
@@ -376,6 +447,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { readings, wrong } = await readReadings()
   report(
     wrong,
-    `the readings fit: ${readings.length} of them, with ${readings.flatMap(({ lamp }) => lamp).length} words for the lamps`,
+    `the readings fit: ${readings.length} of them, with ${readings.flatMap(({ lamp }) => lamp).length} words for the lamps, and ${REPEATED.length} numbers`,
   )
 }

@@ -223,7 +223,7 @@ function matching() {
   const made = Object.entries(SONG.mixedWith).map(([unit, said]) => [UNITS[unit], span('is-original', said)])
   const body = div(
     'matching',
-    div('matching__bar', run, div('mk-words', span('mk-words__label', 'hear'), original, you), meter),
+    div('matching__bar', run, wordRow('hear', original, you), meter),
     pane('match', div('log', lines)),
     div(
       'matching__side',

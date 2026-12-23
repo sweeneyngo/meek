@@ -36,6 +36,8 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `
 5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal. [In your DAW](https://ifuxyl.dev/meek/guides/#daw) shows which track each one goes on.
 6. **Render again and press New render,** to check the real thing.
 
+<a href="https://ifuxyl.dev/meek/guides/#daw"><img src="docs/guides/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
+
 Space plays and pauses, 1 and 2 switch between the original and you, V plays the voice only, and the arrow keys skip 5 seconds.
 
 Every song you add is kept with its files on your machine. Songs measured from the command line show up on the page too.
@@ -93,7 +95,7 @@ How the page should look is in the [style guide](docs/style-guide/README.md), wi
 
 ## What it measures
 
-Twelve things, on the same moments of both voices: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after the lines (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.
+Twelve things, over the same lines of both voices: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after the lines (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.
 
 The page doesn't guess what a knob will do. For each turn it works out what `check` would read from a render with those settings: the EQ's effect on every band, the compressor's gain (5 ms attack, 80 ms release, hard knee), the reverb's and delay's energy after each word, and the volume moves. The recipe starts from the report and adjusts each unit until that prediction matches the original, twice through the rack, because each unit changes what the others need. Under a delay, the reverb's length comes from how wide the tails are, because the repeats stay where the voice is.
 

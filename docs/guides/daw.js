@@ -30,15 +30,26 @@ function drawDial(box, at, goal = null) {
   return box
 }
 
-const KEYS = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02, PageUp: 0.1, PageDown: -0.1 }
+/** How far each key turns a knob, where 1 is all the way. */
+const KEYS = {
+  ArrowUp: 0.02,
+  ArrowRight: 0.02,
+  ArrowDown: -0.02,
+  ArrowLeft: -0.02,
+  PageUp: 0.1,
+  PageDown: -0.1,
+  End: 1,
+  Home: -1,
+}
 /** Pixels of dragging from one end to the other. With Shift it takes four times as many. */
 const TRAVEL = 220
 
 /**
  * A knob to drag, or to turn with the arrow keys. `get` and `set` are its value, `said` puts one in words, and `goal`
- * is where meek had it: a double-click goes back there. `touched` is called when someone reaches for it.
+ * is where meek had it: a double-click goes back there. `touched` is called when someone reaches for it. `of` is what it
+ * belongs to, for those who can't see that.
  */
-function knob({ name, scale, goal, said, get, set, touched = () => {} }) {
+function knob({ name, of, scale, goal, said, get, set, touched = () => {} }) {
   let held = null
   const turn = (by) => set(valueAt(scale, clamp(place(scale, get()) + by, 0, 1)))
   function back() {
@@ -49,7 +60,7 @@ function knob({ name, scale, goal, said, get, set, touched = () => {} }) {
     class: 'mk-knob__dial',
     role: 'slider',
     tabindex: '0',
-    'aria-label': name,
+    'aria-label': `${name}, ${of}`,
     'aria-valuemin': '0',
     'aria-valuemax': '100',
     onpointerdown: (event) => {
@@ -77,7 +88,12 @@ function knob({ name, scale, goal, said, get, set, touched = () => {} }) {
   })
   const label = span('mk-knob__label', name)
   const value = span('mk-knob__value')
-  const home = el('button', { type: 'button', class: 'is-original', onclick: back }, `→ ${typed(said(goal))}`)
+  const way = `→ ${typed(said(goal))}`
+  const home = el(
+    'button',
+    { type: 'button', class: 'is-original', 'aria-label': `${way}, ${name} as meek sets it`, onclick: back },
+    way,
+  )
   function draw() {
     const [at, to] = [get(), goal].map((one) => place(scale, one))
     const isAway = Math.abs(at - to) > 0.012
@@ -111,15 +127,43 @@ const delayOf = ({ delay }) => ({
   v: { send: delay.level, time: delay.ms, feedback: 100 * 10 ** (delay.feedback / 20) },
 })
 
-/** A word, then its reverb and its repeats. meek's own are outlined in blue. */
-const paintSends = (solo) => (screen, desk) =>
-  paintTime(screen, {
-    verbs: [reverbOf(desk)],
-    taps: [delayOf(desk)],
-    orig: [reverbOf(FOUND), delayOf(FOUND)],
-    bpm: TEMPO,
-    solo,
-  })
+/** What a filter of 6 dB an octave keeps, so many times past its corner, in dB. */
+const cut = (times) => -10 * Math.log10(1 + times ** 2)
+/** How loud a reverb is at a frequency, so long after a word. */
+const ring = ({ send, decay, high_cut, low_cut }, seconds, hz) =>
+  send - (60 * seconds) / decay + cut(hz / high_cut) + cut(low_cut / hz)
+
+/** One word, and its reverb with time across and low to high upwards. On the right is how wide it is. */
+function paintRoom(screen, { room }) {
+  const [SECONDS, WORD, QUIET] = [1.6, 0.085, -50]
+  const wide = Math.round(screen.h * 0.7)
+  const long = screen.w - wide - 8
+  const hzAt = (y) => 80 * (18000 / 80) ** (1 - (y + 0.5) / screen.h)
+  const start = Math.round((WORD / SECONDS) * long)
+  for (const seconds of [0.5, 1, 1.5]) screen.dots(start + Math.round((seconds / SECONDS) * long), 'line', 3)
+  screen.box(0, 0, start, screen.h, 'ink', 0.55)
+  for (let y = 0; y < screen.h; y++) {
+    for (let x = start; x < long; x++) {
+      const db = ring(room, ((x - start) / long) * SECONDS, hzAt(y))
+      if (db > QUIET) screen.tone(x, y, 0.1 + 0.75 * (1 - db / QUIET), 'you')
+    }
+    // Where meek's own reverb gets as quiet.
+    const end = ((ring(FOUND.room, 0, hzAt(y)) - QUIET) / 60) * FOUND.room.decay
+    if (end > 0) screen.box(start + Math.round((end / SECONDS) * long), y, 2, 1, 'orig')
+  }
+  screen.dots(long + 4, 'line', 2)
+  paintReach(screen, room.width, [screen.w - wide, 'you'])
+  paintReach(screen, FOUND.room.width, [screen.w - wide, 'orig', 'outline'])
+}
+/** How far a reverb reaches to the sides, from the middle at the bottom outwards. */
+function paintReach(screen, width, [left = 0, color = 'ink', how = 'filled'] = []) {
+  const middle = (left + screen.w) / 2
+  for (let y = 0; y < screen.h; y++) {
+    const out = 1 + ((screen.h - y) / screen.h) * width * Math.min(middle - left - 2, screen.h)
+    if (how === 'outline') for (const x of [middle - out - 1, middle + out]) screen.dot(x, y, color)
+    else for (let x = Math.ceil(middle - out); x < middle + out; x++) screen.tone(x, y, 0.5, color)
+  }
+}
 const PAINTS = {
   eq: (screen, { eq }) => paintBalance(screen, { yours: bent(eq), eq: eqOf(eq), want: eqOf(FOUND.eq) }),
   comp: (screen, { comp }) => {
@@ -131,31 +175,60 @@ const PAINTS = {
       threshold: comp.threshold,
       bend: (db) => squeezed(comp, db),
       list: SUNG.map((_, i) => i),
+      floor: KNOBS.threshold.scale.lo - 4,
     })
   },
-  room: paintSends('verb'),
-  delay: paintSends('echo'),
+  room: paintRoom,
+  delay: (screen, desk) =>
+    paintTime(screen, {
+      verbs: [reverbOf(desk)],
+      taps: [delayOf(desk)],
+      orig: [reverbOf(FOUND), delayOf(FOUND)],
+      bpm: TEMPO,
+      solo: 'echo',
+    }),
   level: (screen, { level }) => {
     const lines = EARS.lines.map(({ original, set }) => ({ original, yours: set + level - FOUND.level }))
     paintLevels(screen, 'level', lines, LEVELS)
   },
 }
+const [theirs, yours] = [(text) => span('is-original', text), (text) => span('is-you', text)]
+/** What the pictures show. Blue is where meek had it, as at the knobs, and the original's voice where there is one. */
 const SEEN = {
-  eq: [span('is-original', 'the original'), ', ', span('is-you', 'you'), ', and the EQ in white'],
-  comp: ['your vocal, and in white what is taken off'],
-  room: ['one word and its reverb, ', span('is-original', 'as meek sets it'), ' in outline'],
-  delay: ['one word and its repeats, ', span('is-original', 'as meek sets them'), ' in outline'],
-  level: ['each line, ', span('is-original', 'the original'), ' and ', span('is-you', 'you')],
+  eq: [
+    theirs('the original'),
+    ', ',
+    yours('you'),
+    ' through the EQ, and the EQ in white. ',
+    theirs('Dashed'),
+    ': as meek sets it',
+  ],
+  comp: [yours('your vocal'), ' as it comes out, and in white what is taken off'],
+  room: [
+    'one word and its ',
+    yours('reverb'),
+    ', low to high, and how wide. ',
+    theirs('Outlined'),
+    ': as meek sets it',
+  ],
+  delay: ['one word and its ', yours('repeats'), ', over the reverb. ', theirs('Outlined'), ': as meek sets them'],
+  level: ['every line of ', theirs('the original'), ' and of ', yours('you'), ', with the rest as meek sets it'],
 }
 
 /** What to know before typing a unit's settings in. */
+const OWN_TRACK = 'On a track of its own, with none of the dry voice.'
 const TIPS = {
   eq: () => 'Goes after what you already use on the vocal.',
   comp: () =>
     'Attack and release are the ones meek reckons with. Leave make-up off: the level already gives back what this takes away.',
   room: (mix) =>
-    `On a track of its own, with none of the dry voice.${mix === 'reaper' ? ' Room size has no seconds: turn it until a word rings about that long.' : ''}`,
-  delay: () => 'On a track of its own, with none of the dry voice.',
+    mix === 'reaper' ? `${OWN_TRACK} Room size has no seconds: turn it until a word rings about that long.` : OWN_TRACK,
+  delay: (mix) =>
+    ({
+      reaper: `${OWN_TRACK} A new ReaDelay starts with a musical length of 4.00, which counts as well: set it to 0.`,
+      plugins: `${OWN_TRACK} Pick its plainest mode, because meek’s repeats are exact copies.`,
+      live: `${OWN_TRACK} Switch its time to ms, and its filter off.`,
+    })[mix],
   level: () => 'The vocal track’s own fader. Volume moves go here too, as automation, and the sends follow them.',
 }
 
@@ -200,10 +273,14 @@ function mixer() {
     return [el('span', { class: 'strip__fader', 'aria-hidden': 'true' }, cap), following('', text)]
   }
   const levelAt = (db) => place(KNOBS.level.scale, db)
+  /** The vocal goes on the track with the fader, and sends to all the others. */
+  const hasVocal = ({ units }) => units.includes('level')
+  const sends = TRACKS.filter((track) => !hasVocal(track)).flatMap(({ units }) => units)
   /** A track from top to bottom, the way a mixer shows it: plug-ins, sends, fader. */
-  const strip = ({ name, units }) => {
+  const strip = (track) => {
+    const { name, units } = track
     const plugins = units.filter((unit) => unit !== 'level')
-    const isVocal = units.includes('level')
+    const isVocal = hasVocal(track)
     return el(
       'section',
       { class: `strip${isVocal ? ' strip--vocal' : ''}`, 'aria-label': name },
@@ -219,14 +296,12 @@ function mixer() {
           ),
         ),
       ),
-      div(
-        'strip__sends',
-        isVocal && TRACKS.flatMap(({ units: [unit] }) => (KNOBS_OF[unit].length > 2 ? send(unit) : [])),
-      ),
+      div('strip__sends', isVocal && sends.map(send)),
       isVocal
         ? opener(
             'level',
             'strip__level',
+            aloud('volume '),
             ...fader(
               () => levelAt(desk.level),
               () => typed(KNOBS.level.show(desk.level)),
@@ -298,12 +373,13 @@ function mixer() {
     near = KNOBS_OF[unit][0]
     openers.forEach((one) => press(one.made, one.unit === unit))
     name.textContent = `meek’s ${UNITS[unit]}`
-    seen.replaceChildren(...SEEN[unit].map((part) => (part.cloneNode ? part.cloneNode(true) : part)))
+    seen.replaceChildren(...SEEN[unit])
     turned = KNOBS_OF[unit].map((id) => {
       const { name: label, show: said, get, set } = KNOBS[id]
       const goal = get(FOUND, 0)
       const one = knob({
         name: label.toLowerCase(),
+        of: `meek’s ${UNITS[unit]}`,
         scale: scaleOf(id, goal),
         goal,
         said,
@@ -371,15 +447,6 @@ const SAME = [
   }
 })
 
-/** How far a reverb reaches to the sides, from the middle at the bottom outwards. */
-function paintReach(screen, width) {
-  const middle = screen.w / 2
-  for (let y = 0; y < screen.h; y++) {
-    const out = 2 + ((screen.h - y) / screen.h) * width * Math.min(middle - 2, screen.h)
-    for (let x = Math.ceil(middle - out); x < middle + out; x++) screen.tone(x, y, 0.15 + (0.4 * y) / screen.h, 'ink')
-  }
-  screen.box(middle - 1, 0, 2, screen.h, 'ink')
-}
 function paintSame(screen, unit, desk) {
   if (unit === 'eq') paintStamp(screen, { type: 'eq', on: true, curve: eqOf(desk.eq) })
   if (unit === 'delay') paintStamp(screen, { type: 'echo', on: true, ...delayOf(desk) })
@@ -391,7 +458,7 @@ function same({ name, unit, desk, find, text, knob: about }) {
   let value = about?.goal
   const canvas = picture(null, (screen) => paintSame(screen, unit, desk(value)))
   const said = DAWS.map(() => div('same__said'))
-  const turning = about && knob({ ...about, get: () => value, set: (next) => ((value = next), show()) })
+  const turning = about && knob({ ...about, of: name, get: () => value, set: (next) => ((value = next), show()) })
   function show() {
     turning?.draw()
     canvas.draw()
@@ -432,5 +499,9 @@ export const daw = () =>
         el('ul', null, SAME.map(same)),
       ),
     ),
-    note('Turn the same knobs with sound in ', el('a', { href: '../' }, 'the demo'), '.'),
+    note(
+      'These are the demo song’s settings. Turn the same knobs with sound in ',
+      el('a', { href: '../' }, 'the demo'),
+      '.',
+    ),
   )

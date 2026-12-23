@@ -61,6 +61,9 @@ const looksWrong = () => {
     if (parseFloat(getComputedStyle(one).fontSize) < 13) wrong.push(`${name} is too small`)
     if (isCut(one, end)) wrong.push(`${name} is cut off`)
     else if (end > innerWidth + 1) wrong.push(`${name} sticks out`)
+    // The way back under a knob may be wider than its knob: it is centred, and there is room beside it.
+    else if (end > one.getBoundingClientRect().right + 1 && !one.matches('.mk-knob button'))
+      wrong.push(`${name} runs over what is beside it`)
   }
   for (const file of document.querySelectorAll('.file:has(i)')) {
     const [name, number] = [file.querySelector('span'), file.querySelector('i')]
@@ -68,6 +71,13 @@ const looksWrong = () => {
     if (beside && endOf(name) > number.getBoundingClientRect().left + 1)
       wrong.push(`${name.textContent} is under its number`)
   }
+  const nameOf = (one) => one.getAttribute('aria-label') ?? one.textContent
+  for (const one of document.querySelectorAll('main button, main [role=slider]')) {
+    if (one.checkVisibility({ visibilityProperty: true }) && !/[a-z]{3}/i.test(nameOf(one)))
+      wrong.push(`"${nameOf(one)}" doesn't say what it does`)
+  }
+  const sliders = [...document.querySelectorAll('[role=slider]')].map(nameOf)
+  sliders.forEach((name, i) => sliders.indexOf(name) < i && wrong.push(`two knobs are called "${name}"`))
   for (const canvas of document.querySelectorAll('canvas[role=img]')) {
     if (!canvas.checkVisibility()) continue
     const dots = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
@@ -255,7 +265,7 @@ async function pressReadings({ page, state, sounds, look, expect, keep, button }
         ].map((one) => (Array.isArray(one) ? one.map(({ textContent }) => textContent).join(' / ') : one)),
       )
       told.add(facts + amounts)
-      expect(rows >= 5 && /\d/.test(amounts), `"${name}" ${how} says too little: ${amounts}`)
+      expect(rows >= 5 && /\d|can’t tell/.test(amounts), `"${name}" ${how} says too little: ${amounts}`)
       if (['reverb', 'presence', 'tone'].includes(name)) await keep('#ears', `${name.replace(' ', '-')}-${voice}`)
     }
   }
@@ -282,7 +292,9 @@ async function hearReadings() {
       // Yours has no reverb of its own, so there is nothing to check but that you hear nothing.
       const none = await state(([name, voice]) => amountOf(READINGS.find((one) => one.name === name), voice) === 'none', [name, voice]) // prettier-ignore
       if (none && !sides) continue
-      expect(none ? all < -90 : inside > -40, `"${name}" of ${voice} sounds at ${Math.round(inside)} dB`)
+      // A moment that counts may not be in this line, and then there is only the whole of it to listen to.
+      const heard = inside < -100 ? all : inside
+      expect(none ? all < -90 : heard > -40, `"${name}" of ${voice} sounds at ${Math.round(heard)} dB`)
       if (lit && !none) expect(inside > outside - 12, `"${name}" of ${voice} is drowned by the rest`)
       if (!band) continue
       const [, , whole] = await page.evaluate(loudnessOf, [name, voice, 'band'])
@@ -293,7 +305,7 @@ async function hearReadings() {
 }
 
 /** Every unit in every DAW, and every knob: the plug-in follows it, and it finds its way back. */
-async function pressMixer({ page, state, look, expect, keep, button }, width) {
+async function pressMixer({ page, wrong, state, look, expect, keep, button }, width) {
   const seen = () =>
     state(() => ({
       plugin: document.querySelector('.open .mk-pane + .mk-pane .mk-pane__name').textContent,
@@ -301,6 +313,7 @@ async function pressMixer({ page, state, look, expect, keep, button }, width) {
       near: [...document.querySelectorAll('.control.is-near')].map((one) => one.textContent),
       tip: document.querySelector('.open .mk-pane > .note').textContent,
       isSeen: document.querySelector('.open__meek').getBoundingClientRect().top < innerHeight,
+      picture: document.querySelector('.open__picture canvas').toDataURL(),
     }))
   const units = await state(() =>
     [...document.querySelectorAll('.strip__slot, .strip button.strip__level')].map((one) => one.className),
@@ -321,10 +334,20 @@ async function pressMixer({ page, state, look, expect, keep, button }, width) {
         const up = (await knobs.nth(k).getAttribute('aria-valuenow')) < 50
         for (let n = 0; n < 5; n++) await page.keyboard.press(up ? 'ArrowUp' : 'ArrowDown')
         const after = await seen()
+        expect(before.picture !== after.picture, `knob ${k + 1} of ${where} leaves the picture as it is`)
         const follows = before.near.length === 1 && after.near.length === 1 && before.near[0] !== after.near[0]
         expect(follows || / has no knob for /.test(before.tip), `knob ${k + 1} of ${where} turns nothing there`)
         if (k === 0) await look(`${where}, turned`)
-        await page.locator('.open__meek .mk-knob').nth(k).locator('button').click()
+        // At both ends too, where a picture may have run out of room.
+        const ends = []
+        for (const key of ['Home', 'PageUp', 'End', 'PageDown']) {
+          await page.keyboard.press(key)
+          ends.push((await seen()).picture)
+        }
+        expect(new Set(ends).size === 4, `knob ${k + 1} of ${where} leaves the picture as it is at an end`)
+        const home = page.locator('.open__meek .mk-knob').nth(k).locator('button')
+        if (await home.isVisible()) await home.click()
+        else wrong.push(`knob ${k + 1} of ${where} shows no way back`)
         const back = await seen()
         expect(back.controls.join() === before.controls.join(), `knob ${k + 1} of ${where} does not go back`)
       }
@@ -469,16 +492,20 @@ async function watchMatch() {
   return here.leave()
 }
 
-/** The first picture of the guide at twice its size, for meek's README. */
-async function takeForReadme() {
-  const here = await visit(772, { deviceScaleFactor: 2 })
+/** The pictures that meek's README and ears.md show, at twice their size. */
+async function takeForDocs() {
+  const sharp = { deviceScaleFactor: 2 }
+  const [narrow, wide] = await Promise.all([visit(772, sharp), visit(1240, sharp)])
+  const take = ({ page }, selector, name) => page.locator(selector).screenshot({ path: join(pictures, `${name}.png`) })
   // Without the word that starts the sound.
-  await here.page.addStyleTag({ content: '.card .is-dim:first-child { display: none }' })
-  await here.page.locator('.sum').screenshot({ path: join(pictures, 'apart.png') })
-  return here.leave()
+  await narrow.page.addStyleTag({ content: '.card .is-dim:first-child { display: none }' })
+  await take(narrow, '.sum', 'apart')
+  await take(narrow, '.ears__cards', 'ears')
+  await take(wide, '.mixer', 'daw')
+  return [...(await narrow.leave()), ...(await wide.leave())]
 }
 
-const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), takeForReadme()]
+const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), takeForDocs()]
 const wrong = (await Promise.all(visits)).flat()
 await chrome.close()
 server.close()

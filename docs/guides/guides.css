@@ -378,7 +378,7 @@ main {
   gap: var(--space-16);
   align-items: start;
   /* As tall as its tallest unit, so that nothing moves when you open another. */
-  min-height: 414px;
+  min-height: 464px;
 }
 .strips {
   display: grid;
@@ -773,18 +773,6 @@ main {
   .mixer {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mk .line {
-    grid-template-columns: 2ch 56px 10ch minmax(0, 1fr);
-  }
-  .line__did {
-    grid-column: 4;
-  }
-}
-@media (max-width: 760px) {
-  .ears,
-  .ears__cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
   /* The knob beside its picture, and under them a row for each program. */
   .same__head,
   .same__knob:empty {
@@ -809,6 +797,38 @@ main {
   }
   .same__maker {
     display: inline;
+  }
+  .mk .line {
+    grid-template-columns: 2ch 56px 10ch minmax(0, 1fr);
+  }
+  .line__did {
+    grid-column: 4;
+  }
+  /* A step takes two rows: what it is, and under it what it does. */
+  .way {
+    grid-template-columns: 2ch 96px minmax(0, max-content) minmax(0, 1fr);
+  }
+  .way li {
+    align-items: start;
+    line-height: 24px;
+  }
+  .rail {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .way li > :first-child {
+    grid-row: 1;
+  }
+  .way__what {
+    grid-column: 3 / -1;
+    padding-bottom: var(--space-6);
+    line-height: var(--text-line);
+  }
+}
+@media (max-width: 760px) {
+  .ears,
+  .ears__cards {
+    grid-template-columns: minmax(0, 1fr);
   }
   .ears__menu .mk-menu {
     display: flex;
@@ -845,26 +865,6 @@ main {
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     align-items: start;
-  }
-  /* A step takes two rows: what it is, and under it what it does. */
-  .way {
-    grid-template-columns: 2ch 96px minmax(0, max-content) minmax(0, 1fr);
-  }
-  .way li {
-    align-items: start;
-    line-height: 24px;
-  }
-  .rail {
-    grid-row: 1 / span 2;
-    grid-column: 2;
-  }
-  .way li > :first-child {
-    grid-row: 1;
-  }
-  .way__what {
-    grid-column: 3 / -1;
-    padding-bottom: var(--space-6);
-    line-height: var(--text-line);
   }
 }
 @media (max-width: 520px) {

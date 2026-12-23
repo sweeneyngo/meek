@@ -15,6 +15,9 @@ const div = (cls, ...kids) => el('div', { class: cls }, ...kids)
 const span = (cls, ...kids) => el('span', { class: cls }, ...kids)
 const note = (...kids) => el('p', { class: 'note' }, ...kids)
 const press = (button, on) => button.setAttribute('aria-pressed', String(on))
+const SOURCE = 'https://github.com/sweeneyngo/meek/blob/master/'
+/** A link to one of meek's files. */
+const toSource = (path, text) => el('a', { href: SOURCE + path }, text, span('is-dim', ' →'))
 /** Words only a screen reader says. */
 const aloud = (...kids) => span('aloud', ...kids)
 
@@ -39,6 +42,10 @@ const facts = (...rows) =>
 const pane = (title, ...body) =>
   div('mk-pane', div('mk-pane__bar', span('mk-pane__title', span('mk-pane__name', title))), ...body)
 
+/** Buttons in a row, with a word in front that says what they are for. */
+const wordRow = (label, ...buttons) =>
+  el('div', { class: 'mk-words', role: 'group', 'aria-label': label }, span('mk-words__label', label), buttons)
+
 /** Words to pick one of. `show` is called with the one picked, and `clear` puts them all out. */
 function words(label, names, show) {
   const buttons = names.map((name) =>
@@ -49,8 +56,7 @@ function words(label, names, show) {
     light(name)
     show(name)
   }
-  const row = div('mk-words', span('mk-words__label', label), buttons)
-  return { row, pick, clear: () => light(null) }
+  return { row: wordRow(label, buttons), pick, clear: () => light(null) }
 }
 
 /* ---------- pictures made of dots, painted again when the theme or the width changes ---------- */
@@ -123,16 +129,17 @@ function hush() {
 /**
  * Plays something from a set. `again` goes round and round, for comparing. It can be made of several `clips` at once.
  * `wire` puts something between them and your ears: it gets their sum, and a way to play a buffer in step with them.
+ * `as` says what it is played as: the one before goes on until this one has loaded, unless it was something else.
  */
-async function hear(set, name, { again = false, clips: names = [name], wire = (sum) => sum } = {}) {
+async function hear(set, name, { again = false, clips: names = [name], wire = (sum) => sum, as = null } = {}) {
   const mine = ++asked
   const before = heard
-  heard = { ...(before?.set === set ? before : {}), set, name }
+  heard = { ...(before?.set === set ? before : {}), set, name, as }
   // The one before may end while this one loads. That must not stop this one.
   if (before?.sources) before.sources[0].onended = null
-  if (before?.set !== set) letGo(before)
+  if (before?.set !== set || before.as !== as) letGo(before)
   say('')
-  tell()
+  follow(mine)
   try {
     context ??= new AudioContext()
     const [buffers] = await Promise.all([Promise.all(names.map(clipOf)), context.resume()])
@@ -153,8 +160,7 @@ async function hear(set, name, { again = false, clips: names = [name], wire = (s
     gain.gain.setTargetAtTime(1, soon, 0.01)
     sources[0].onended = hush
     letGo(heard)
-    heard = { set, name, sources, gain, seconds, from: soon - at }
-    follow(mine)
+    heard = { set, name, as, sources, gain, seconds, from: soon - at }
   } catch {
     names.forEach((one) => clips.delete(one))
     if (mine !== asked) return

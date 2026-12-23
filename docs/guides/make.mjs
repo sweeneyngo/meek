@@ -1,4 +1,4 @@
-// Builds the guides into a folder to host: the page, the parts of the style guide it wears, and what both guides show.
+// Builds the guides into a folder to host: the page, the parts of the style guide it wears, and what the guides show.
 //   node docs/guides/make.mjs <folder>
 // First run scripts/demo.sh and scripts/wasm.sh, for the song and for core in the browser. Needs ffmpeg.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'

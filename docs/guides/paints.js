@@ -51,13 +51,17 @@ function share(list, part) {
   return lerp(sorted[Math.floor(at)], sorted[Math.ceil(at)], at % 1)
 }
 
+const middleOf = (list) => share(list, 0.5)
+
 /**
- * How far both voices are over the music, line by line. On the right is what counts: for `level` the line in the
- * middle, for `swing` how far they spread. `range` keeps the picture still while yours moves.
+ * How far both voices are over the music, line by line. On the right is what counts: for `level` the original's middle
+ * line, and yours as far from it as your lines are from the original's in the middle. For `swing` it is how far they
+ * spread. The picture shows at least `range`, so that it keeps still while yours moves a little.
  */
-function paintLevels(screen, name, lines, range = lines.flatMap(({ original, yours }) => [original, yours])) {
-  const [top, bottom] = [Math.max(...range) + 1, Math.min(...range) - 1]
-  const y = (db) => Math.round(((top - clamp(db, bottom, top)) / (top - bottom)) * (screen.h - 3))
+function paintLevels(screen, name, lines, range = []) {
+  const seen = [...range, ...lines.flatMap(({ original, yours }) => [original, yours])]
+  const [top, bottom] = [Math.max(...seen) + 1, Math.min(...seen) - 1]
+  const y = (db) => Math.round(((top - db) / (top - bottom)) * (screen.h - 3))
   const slot = (screen.w - 40) / lines.length
   lines.forEach(({ original, yours }, i) => {
     const [from, wide] = [Math.round(i * slot) + 2, Math.round(slot) - 4]
@@ -67,21 +71,22 @@ function paintLevels(screen, name, lines, range = lines.flatMap(({ original, you
     screen.box(middle + 1 - (square >> 1), b - 2, square, 6, 'you')
     screen.box(from, a, wide, 2, 'orig')
   })
-  for (const [voice, color, x] of [
-    ['original', 'orig', screen.w - 28],
-    ['yours', 'you', screen.w - 14],
+  const middle = middleOf(lines.map(({ original }) => original))
+  const away = middleOf(lines.map(({ original, yours }) => yours - original))
+  for (const [voice, color, x, counts] of [
+    ['original', 'orig', screen.w - 28, middle],
+    ['yours', 'you', screen.w - 14, middle + away],
   ]) {
-    const levels = lines.map((one) => one[voice])
     if (name === 'level') {
-      const middle = y(share(levels, 0.5))
-      for (let dot = 0; dot < screen.w; dot += 4) screen.box(dot, middle, 2, 1, color)
-      screen.box(x, middle - 2, 10, 6, color)
-    } else {
-      const [low, high] = [share(levels, 0.1), share(levels, 0.9)].map(y)
-      screen.box(x, high, 8, low - high + 1, color, 0.5)
-      screen.box(x, high, 8, 2, color)
-      screen.box(x, low, 8, 2, color)
+      for (let dot = 0; dot < screen.w; dot += 4) screen.box(dot, y(counts), 2, 1, color)
+      screen.box(x, y(counts) - 2, 10, 6, color)
+      continue
     }
+    const levels = lines.map((one) => one[voice])
+    const [low, high] = [share(levels, 0.1), share(levels, 0.9)].map(y)
+    screen.box(x, high, 8, low - high + 1, color, 0.5)
+    screen.box(x, high, 8, 2, color)
+    screen.box(x, low, 8, 2, color)
   }
 }
 

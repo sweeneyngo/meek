@@ -24,15 +24,19 @@ const SOLO = {
     band: EARS.bands.presence,
   },
   esses: { said: `the voice with the music, ${bandSaid(EARS.bands.esses)}`, music: true, band: EARS.bands.esses },
-  width: { said: 'only the sides of the voice', sides: true },
+  width: { said: 'only the sides of the voice', sides: true, up: 6 },
   reverb: { said: REST, lit: true, up: 6 },
   decay: { said: REST, lit: true, up: 12 },
-  'reverb tone': { said: REST, lit: true, up: 9 },
+  'reverb tone': {
+    said: 'the voice alone, with everything before and after the lit part turned down',
+    lit: true,
+    up: 9,
+  },
   'reverb width': {
     said: 'only the sides, with everything but the lit part turned down',
     sides: true,
     lit: true,
-    up: 24,
+    up: 30,
   },
   delay: { said: REST, lit: true },
 }
@@ -71,7 +75,7 @@ const solo =
     }
     if (sides) {
       const split = new ChannelSplitterNode(context, { numberOfOutputs: 2 })
-      const [turned, side] = [new GainNode(context, { gain: -1 }), new GainNode(context)]
+      const [turned, side] = [new GainNode(context, { gain: -1 }), new GainNode(context, { gain: 0.5 })]
       last.connect(split)
       split.connect(side, 0)
       split.connect(turned, 1)
@@ -115,7 +119,7 @@ function paintEvenness(screen, voice, [from, to]) {
   screen.box(to + 12, high, 2, low - high + 1, 'ink')
 }
 
-/** The loudness of the rest, and the straight line that core puts through it. */
+/** The loudness of the rest, and the straight line that core puts through it, unless repeats stick out of it. */
 function paintFall(screen, voice, [from, to]) {
   const { y, at } = loudnessOf(screen, voice)
   screen.line(
@@ -124,7 +128,7 @@ function paintFall(screen, voice, [from, to]) {
     1,
   )
   const seconds = READINGS.find(({ name }) => name === 'decay').numbers[0][voice]
-  if (seconds === null) return
+  if (seconds === null || hasRepeats(voice)) return
   const start = at(from + 2)
   for (let x = from; x < to; x += 1) {
     const after = ((x - from) / screen.w) * SHOWN
@@ -142,12 +146,12 @@ const inDots = (screen, [from, to, low, high]) => [
 const isIn = (boxes, x, y) =>
   boxes.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom)
 
-/** The moments a reading picks out of one band: too short for a frame of their own, so the band has one. */
-function paintMoments(screen, voice, moments) {
-  const [[, , low, high]] = moments
+/** The moments a reading picks out of its band: too short for a frame of their own, so the band has one. */
+function paintMoments(screen, voice, name) {
+  const [low, high] = EARS.bands[name]
   const band = inDots(screen, [LINE.start, LINE.end, low, high])
   paintSound(screen, EARS.pictures[voice], (x, y) => (isIn([band], x, y) ? 'dim' : 'line'))
-  for (const [left, top, right, bottom] of moments.map((moment) => inDots(screen, moment))) {
+  for (const [left, top, right, bottom] of EARS.lit[name][voice].map((moment) => inDots(screen, moment))) {
     screen.box(left, top, right - left, bottom - top, COLOR[voice])
     screen.box(left, top - 4, right - left, 3, 'ink')
   }
@@ -155,7 +159,7 @@ function paintMoments(screen, voice, moments) {
 }
 
 function paintVoice(screen, voice, name) {
-  if (name === 'presence' || name === 'esses') paintMoments(screen, voice, EARS.lit[name][voice])
+  if (name === 'presence' || name === 'esses') paintMoments(screen, voice, name)
   else {
     const boxes = EARS.lit[name][voice].map((box) => inDots(screen, box))
     const [[left, , right]] = boxes
@@ -167,15 +171,16 @@ function paintVoice(screen, voice, name) {
   paintPlace(screen, 'ears')
 }
 
-/** Left, middle and right as a fan. A voice in the centre is a line up the middle. */
-function paintFan(screen, voice, name) {
-  const { columns, rows, dots } = EARS.stereo[name][voice]
+/** Left, middle and right as a fan. A voice in the centre is a line up the middle, and no reverb is nothing at all. */
+function paintFan(screen, voice, reading) {
+  const { columns, rows, dots } = EARS.stereo[reading.name][voice]
   const wide = Math.min(screen.w, Math.round((screen.h * columns) / rows))
   const left = Math.round((screen.w - wide) / 2)
   for (let y = 0; y < screen.h; y += 2) {
     const out = ((screen.h - y) / screen.h) * (wide / 2)
     for (const x of [-out, 0, out]) screen.dot(left + wide / 2 + x, y, 'line')
   }
+  if (reading.name === 'reverb width' && isMissing(reading, voice)) return
   for (let y = 0; y < screen.h; y++) {
     for (let x = 0; x < wide; x++) {
       const dot = dots[Math.floor((y / screen.h) * rows) * columns + Math.floor((x / wide) * columns)]
@@ -185,6 +190,10 @@ function paintFan(screen, voice, name) {
 }
 
 /* ---------- numbers and words ---------- */
+/** Repeats hide how a reverb falls, so its decay can't be told. */
+const hasRepeats = (voice) => EARS.delay[voice] !== null
+/** Whether a voice has nothing of what a reading is about, such as a reverb. */
+const isMissing = ({ numbers }, voice) => numbers.length > 0 && numbers.every((one) => one[voice] === null)
 const PARTS_SAID = { tail_highs: 'highs ', tail_lows: 'lows ' }
 function amountOf({ name, numbers }, voice) {
   if (name === 'tone') return voice === 'original' ? '' : `${EARS.tone.apart[voice].toFixed(1)} dB apart`
@@ -192,12 +201,20 @@ function amountOf({ name, numbers }, voice) {
     const echo = EARS.delay[voice]
     return echo ? `${echo.ms} ms at ${echo.level.toFixed(1)} dB, ${echo.feedback.toFixed(1)} dB a repeat` : 'none'
   }
-  if (numbers.every((one) => one[voice] === null)) return 'none'
+  if (isMissing({ numbers }, voice)) return 'none'
+  if (name === 'decay' && hasRepeats(voice)) return 'can’t tell'
   return numbers
     .map((one) => (PARTS_SAID[one.key] ?? '') + (one[voice] === null ? 'none' : `${one[voice].toFixed(1)} ${one.unit}`))
     .join(', ')
 }
 
+/** What is lit, where the picture alone doesn't say so. */
+const LIT = {
+  presence: 'this line’s part of the tenth of the song where the music buries the voice most',
+  esses: 'this line’s part of the hundredth of the song with the strongest esses',
+  'reverb tone': 'the highs, the middle and the lows of the rest',
+  delay: 'the end of the line, and its first two repeats',
+}
 const VIEWS = { level: 'levels', swing: 'levels', tone: 'balance', width: 'fan', 'reverb width': 'fan' }
 const RULERS = {
   voice: [
@@ -223,14 +240,14 @@ const ears = () => {
   }
   const single = (voice) => (screen) => {
     const which = voice === 'original' ? voice : you
-    if (view() === 'fan') paintFan(screen, which, now.name)
+    if (view() === 'fan') paintFan(screen, which, now)
     if (view() === 'voice') paintVoice(screen, which, now.name)
   }
   const theirs = card(span('is-original', 'original'), single('original'), 'The original’s voice')
-  theirs.amount.classList.add('is-original')
   const mine = card(span('is-you', 'you'), single('you'), 'Your voice')
+  const line = span('is-ink')
   const both = card(
-    span('', span('is-original', 'original'), ' and ', span('is-you', 'you')),
+    span('', span('is-original', 'original'), ' and ', span('is-you', 'you'), line),
     (screen) => {
       if (view() === 'levels') paintLevels(screen, now.name, linesOf(you))
       if (view() === 'balance') paintBalance(screen, { yours: EARS.tone[you], eq: you === 'you' && LAST_EQ })
@@ -247,6 +264,7 @@ const ears = () => {
       again: true,
       clips: how.music ? [clip, 'ears-music'] : [clip],
       wire: solo(how, EARS.lit[now.name]?.[voice] ?? []),
+      as: now.name,
     })
   }
   const button = (name, on, press) => {
@@ -254,9 +272,8 @@ const ears = () => {
     onSound(() => made.setAttribute('aria-pressed', String(on())))
     return made
   }
-  const hearing = div(
-    'mk-words',
-    span('mk-words__label', 'hear'),
+  const hearing = wordRow(
+    'hear',
     button(
       'original',
       () => isOn('original'),
@@ -287,8 +304,9 @@ const ears = () => {
     show()
   }
 
+  const isUnlit = () => EARS.lit[now.name][you].length === 0
   /** A voice in the middle has no sides. */
-  const isSilent = () => SOLO[now.name].sides && amountOf(now, you) === 'none'
+  const isSilent = () => SOLO[now.name].sides && isMissing(now, you)
 
   function show() {
     menu.forEach(({ picks, names }) => picks.forEach((made, i) => press(made, names[i] === now.name)))
@@ -297,6 +315,7 @@ const ears = () => {
     mine.made.hidden = wide
     both.made.hidden = !wide
     const says = now.says[you]
+    theirs.amount.className = `card__amount ${amountOf(now, 'original') === 'can’t tell' ? 'is-dim' : 'is-original'}`
     const looks = says.unsure ? 'is-dim' : says.word === 'Match' || says.advice === 'ok' ? '' : 'is-you'
     theirs.amount.textContent = amountOf(now, 'original')
     mine.amount.textContent = amountOf(now, you)
@@ -310,11 +329,13 @@ const ears = () => {
       )
     }
     both.ruler.replaceChildren(...rulerOfBoth())
+    line.textContent = now.name === 'tone' && you === 'you' ? ', and the EQ meek sets' : ''
     lead.textContent = now.listens
     const { said, up } = SOLO[now.name]
     told.replaceChildren(
       facts(
-        ['meek says', says.word ?? says.advice],
+        [says.word ? 'meek says' : 'meek check says', says.word ?? says.advice],
+        ...(LIT[now.name] ? [['lit', LIT[now.name], isUnlit() && '. Yours has none in it']] : []),
         [
           'you hear',
           said,
@@ -359,6 +380,7 @@ const ears = () => {
       ),
     ),
     facts(
+      ['pictures', `show one line of the demo song. The numbers count all ${EARS.lines.length}.`],
       [
         'pitch',
         `the original sings ${range(voice.orig)}, you ${range(voice.yours)}. Tone counts from ${Math.round(EARS.tone.floor)} Hz up: 1.5 times the higher middle pitch.`,
@@ -367,7 +389,7 @@ const ears = () => {
         'tempo',
         `read from the off-vocal, to name a delay: ${EARS.delay.original.ms} ms is a ${EARS.delay.original.note}.`,
       ],
-      ['parts', 'found in the off-vocal alone, wherever its sound changes for good.'],
+      ['parts', 'found in the off-vocal alone, wherever its sound changes for good. This song’s are named by hand.'],
     ),
     note('The same as a page to read: ', toSource('docs/guides/ears.md', 'every reading in words'), '.'),
   )

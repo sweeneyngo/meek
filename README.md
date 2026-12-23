@@ -127,7 +127,7 @@ Use lossless rips when you can.
 
 ## Validation
 
-`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. CI runs all but the mutation runs on every push.
+`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. GitHub runs all of it too: the mutation runs on every pull request, the rest on every push.
 
 - **Analysis tests** (about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
 - **Recipe tests** (about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures. A noisy recording and an unfinished take must get the advice their clean and finished versions get.
@@ -142,7 +142,7 @@ Use lossless rips when you can.
   - The big button always comes to an end, even for a vocal it can't bring all the way, and pressing it again never starts a move over.
 
   The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all six rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
-- **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests. The Rust run builds meek once for each break, so it takes a while; give it a word to run only the breaks with that word in their line.
+- **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests, and a Rust break that doesn't build counts as missed. The Rust run builds meek once for each break, so it takes a while: GitHub splits it into 12 parts that run side by side. Give it a word to run only the breaks with that word in their line.
 - **Real-audio oracle** (opt-in, needs your files):
 
   ```sh

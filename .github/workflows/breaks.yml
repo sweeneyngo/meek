@@ -1,0 +1,41 @@
+name: breaks
+# Breaks the code on purpose, one way at a time. The tests must notice every time.
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: breaks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: ./scripts/mutants.sh
+        env:
+          JOBS: 1
+          PART: ${{ strategy.job-index }}/${{ strategy.job-total }}
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/wasm.sh
+      - run: node scripts/ui-mutants.mjs

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Break the code one way at a time (scripts/mutants.tsv: file, original, mutant, name) and require the tests to
 # fail. It works on copies in target/mutants, JOBS at a time, and leaves your files alone.
-# Give a word to run only the mutants with that word in their name.
+# Give a word to run only the mutants with that word in their name. PART=0/12 runs the first of 12 equal parts,
+# counted from 0: GitHub runs all of them side by side.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-jobs=${JOBS:-3} only=${1:-}
+jobs=${JOBS:-3} only=${1:-} part=${PART:-0/1}
+export CARGO_PROFILE_DEV_DEBUG=0 # builds faster, and nobody reads a backtrace here
 work=target/mutants
 mkdir -p "$work"
-grep -F -- "$only" scripts/mutants.tsv >"$work/list"
+grep -F -- "$only" scripts/mutants.tsv |
+  awk -v part="${part%/*}" -v parts="${part#*/}" 'NR % parts == part' >"$work/list"
 
 suite() {
   case "$1" in
@@ -18,14 +21,15 @@ suite() {
 }
 
 # shellcheck disable=SC2046
-try() { (cd "$1" && nice cargo test -q $(suite "$2")) >/dev/null 2>&1; }
+try() { (cd "$1" && nice cargo test -q $(suite "$2") ${3:-}) >/dev/null 2>&1; }
 
 worker() {
-  local slot=$1 copy="$work/$1" n=0 file old new name
+  local slot=$1 copy="$work/$1" n=0 file old new name crate
   mkdir -p "$copy"
   rsync -rc --delete Cargo.toml Cargo.lock rust-toolchain.toml crates "$copy/"
-  for part in crates/core crates/cli crates/web; do
-    try "$copy" "$part/" || { echo "BROKEN $part: its tests fail before anything is changed"; return; }
+  for crate in crates/core crates/cli crates/web; do
+    grep -q "^$crate/" "$work/list" || continue
+    try "$copy" "$crate/" || { echo "BROKEN $crate: its tests fail before anything is changed"; return; }
   done
   while IFS=$'\t' read -r file old new name; do
     n=$((n + 1))
@@ -34,7 +38,9 @@ worker() {
       echo "STALE  $name: pattern not found exactly once"; continue
     fi
     OLD="$old" NEW="$new" perl -0pe 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$file" >"$copy/$file"
-    if try "$copy" "$file"; then echo "MISSED $name"; else echo "caught $name"; fi
+    if ! try "$copy" "$file" --no-run; then echo "STALE  $name: it doesn't build, so no test has run"
+    elif try "$copy" "$file"; then echo "MISSED $name"
+    else echo "caught $name"; fi
     cp "$file" "$copy/$file"
   done <"$work/list"
 }

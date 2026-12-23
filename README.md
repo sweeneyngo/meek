@@ -101,9 +101,9 @@ The page doesn't guess what a knob will do. For each turn it works out what `che
 
 ## How far to trust it
 
-meek is as good as the files it gets. With the singer's own track, or two lossless files from the same release, a perfect copy of the original's vocal reads as a match on every lamp. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
+meek is as good as the files it gets. On the demo song, with the singer's own track or two lossless files, a perfect copy of the original's vocal is a match on every lamp. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
 
-[How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, nine ways of mixing and a real song, and says what is left to your ears. You can also [hear them all](https://ifuxyl.dev/meek/guides/#trust).
+[How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, nine ways of mixing and a real song, and says what is left to your ears. You can also [hear the files and the mixes](https://ifuxyl.dev/meek/guides/#trust).
 
 ## Validation
 

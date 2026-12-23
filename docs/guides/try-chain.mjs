@@ -1,4 +1,4 @@
-// Tries one of the nine chains: mixes the demo's singer that way, lets meek match the same singer to it, and says how far
+// Tries one of the chains in chains.mjs: mixes the demo's singer that way, lets meek match the same singer to it, and says how far
 // apart the two are. trust.mjs runs it once for each chain, side by side.
 //   node docs/guides/try-chain.mjs <which one> <folder for its two clips>
 import { mkdirSync, readFileSync } from 'node:fs'

@@ -54,7 +54,7 @@ export const FILES = [
   { name: 'two 128k mp3s', short: '128k', tiny: '128', full: 'loud-128.mp3', off: 'loud-off-128.mp3', loud: true },
 ]
 
-/** The same song as every kind of file. The voice is about 4 dB under the music, as in the real song in trust.md. */
+/** The same song as every kind of file. The voice is about 4 dB under the music, as in crates/cli/tests/oracle.rs. */
 async function writeFiles() {
   mkdirSync(PLACE, { recursive: true })
   const demo = (name) => readWav(join(ROOT, 'target/demo', `${name}.wav`))

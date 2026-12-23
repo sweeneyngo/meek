@@ -31,7 +31,7 @@ const QUIET = { state: 'quiet', text: null }
  * One reading of the original out of some files, held against a perfect copy: right, wrong, or nothing said about it.
  * `far` is how far off it is, where 1 is the most that still counts as a match.
  */
-function readIn({ name, keys }, { tone, delay, level, dynamics, space, rides, sections }) {
+function readIn({ name, keys }, { tone, delay, dynamics, space, rides, sections }) {
   if (name === 'tone') {
     if (!tone.fit) return QUIET
     return { state: tone.fit.bands.length ? 'wrong' : 'right', text: `${tone.fit.before.toFixed(1)} dB`, far: null }
@@ -42,12 +42,13 @@ function readIn({ name, keys }, { tone, delay, level, dynamics, space, rides, se
     // The song has one, so not to hear it is wrong too.
     if (!orig) return { state: 'wrong', text: 'missed', far: null }
     const state = status === 'ok' ? 'right' : 'wrong'
-    if (!yours) return { state, text: `${orig.ms} ms`, far: null }
+    const later = `${orig.ms > yours?.ms ? '+' : ''}${yours ? orig.ms - yours.ms : orig.ms} ms`
+    if (!yours) return { state, text: later, far: null }
     // Another time, or louder than it should be, or slower to fade.
     const off = [(orig.ms / yours.ms - 1) / 0.05, (orig.level - yours.level) / 4, (orig.feedback - yours.feedback) / 3]
     const [time, louder, slower] = off.map(Math.abs)
     const far = Math.max(time, louder, slower)
-    if (state === 'right' || time > 1) return { state, text: `${orig.ms} ms`, far }
+    if (state === 'right' || time > 1) return { state, text: later, far }
     return { state, text: louder >= 1 ? signed(orig.level - yours.level) : `fades ${signed(orig.feedback - yours.feedback)}`, far } // prettier-ignore
   }
   const rows = keys.map((key) => [...dynamics, ...space].find((row) => row.key === key))
@@ -58,8 +59,9 @@ function readIn({ name, keys }, { tone, delay, level, dynamics, space, rides, se
   const wrong = name === 'swing' ? jumps : known.some(({ status }) => status === 'fix')
   return {
     state: wrong ? 'wrong' : 'right',
-    text: signed(name === 'level' ? -level : -worst.diff),
-    far: Math.abs(worst.diff / worst.tol),
+    text: signed(-worst.diff),
+    // Swing is judged line by line, and not by its number.
+    far: name === 'swing' ? null : Math.abs(worst.diff / worst.tol),
   }
 }
 
@@ -86,6 +88,8 @@ export async function showTrust({ clip, sounds }, site) {
   const [{ readings }, { judge }] = [await readReadings(), await pageModule('verdict')]
   const tried = await tryFiles(clip)
   const mixed = await tryChains(folder)
+  // All of what meek set, so that the build's log is enough to make a mix again.
+  mixed.forEach(({ settings }, i) => console.log(`${CHAINS[i].name}: ${JSON.stringify(settings)}`))
   await clip('chain-music', sounds.music, CHAIN_HEARD)
   const files = tried.map(({ report: found, ...made }, i) => ({
     name: FILES[i].name,
@@ -101,7 +105,9 @@ export async function showTrust({ clip, sounds }, site) {
     ...made,
     set: chainOf(settings),
   }))
-  return { files, chains, lamps: LAMPS }
+  // One dB more than the textbook chain, which meek has itself.
+  const close = chains[0].after + 1
+  return { files, chains, close, unnoticed: unnoticedIn({ chains, close }), lamps: LAMPS }
 }
 
 /* ---------- the same as text: for trust.md, and for the build's log ---------- */
@@ -113,8 +119,12 @@ const lampsSaid = ({ lamps }) => {
 }
 const row = (...cells) => `| ${cells.join(' | ')} |`
 
-/** The two tables of trust.md, as this build measured them. */
-export function tablesOf({ files, chains }) {
+/** Mixes that are not close although every lamp says Match, so meek doesn't notice. */
+const unnoticedIn = ({ chains, close }) =>
+  chains.filter(({ after, lamps }) => after > close && lamps.every((word) => word === 'Match')).map(({ name }) => name)
+
+/** The two tables of trust.md, and the sentence under the second, as this build measured them. */
+export function tablesOf({ files, chains, close }) {
   return {
     files: files.map(
       (one) =>
@@ -124,54 +134,76 @@ export function tablesOf({ files, chains }) {
       (one) =>
       row(one.name, `\`${one.is.replaceAll('|', '\\|')}\``, `${one.before.toFixed(1)} dB`, `${one.after.toFixed(1)} dB`, lampsSaid(one)), // prettier-ignore
     ),
+    unnoticed: `These end in \`Match\` on every lamp and are not close: ${listed(unnoticedIn({ chains, close }))}.`,
   }
 }
 
 /** How far a number of a table may be off, in dB: every encoder is a bit different. */
 const ROOM = { files: 1.5, chains: 0.4 }
-/** The lamp that shows a reading. */
-const LAMP_OF = { evenness: 'compressor', tone: 'EQ', delay: 'delay', level: 'level', swing: 'level' }
+/** The lamp that shows a reading, if one does. */
+const LAMP_OF = {
+  evenness: 'compressor',
+  tone: 'EQ',
+  delay: 'delay',
+  level: 'level',
+  width: 'reverb',
+  reverb: 'reverb',
+  'reverb tone': 'reverb',
+  'reverb width': 'reverb',
+}
 
-/** Rows that trust.md no longer has as this build measured them. A reading right on its limit may be either way there. */
-export function staleRows(trust) {
-  const lines = read(PAGE).split('\n')
-  const numbers = (line) => [...line.matchAll(/-?\d+(?:\.\d+)?(?= dB)/g)].map(Number)
-  const tables = tablesOf(trust)
-  const isNear = (line, now, room) => {
-    const [a, b] = [numbers(line), numbers(now)]
-    return a.length === b.length && a.every((db, i) => Math.abs(db - b[i]) <= room)
-  }
-  const cellsOf = (line) => line.replace(/^\| | \|$/g, '').split(' | ')
-  /** What two lists in a cell don't share. */
-  const between = (a, b) => {
-    const [x, y] = [a, b].map((cell) => (/^(nothing|all Match)$/.test(cell) ? [] : cell.split(', ')))
-    return [...x.filter((one) => !y.includes(one)), ...y.filter((one) => !x.includes(one))]
-  }
-  const files = tables.files.filter((now, i) => {
-    const edge = trust.files[i].readings.filter(({ far }) => far > 0.85 && far < 1.15).map(({ name }) => name)
-    const lamps = edge.map((name) => LAMP_OF[name] ?? 'reverb')
-    const [name, , wrong, quiet, said] = cellsOf(now)
-    return !lines.some((line) => {
-      const cells = cellsOf(line)
-      return (
-        cells[0] === name &&
-        isNear(line, now, ROOM.files) &&
-        between(cells[2], wrong).every((one) => edge.includes(one)) &&
-        cells[3] === quiet &&
-        between(cells[4], said).every((one) => lamps.some((lamp) => one.startsWith(lamp)))
-      )
-    })
-  })
-  const words = (line) => line.replace(/-?\d+(?:\.\d+)? dB/g, '# dB')
-  const chains = tables.chains.filter(
-    (now) => !lines.some((line) => words(line) === words(now) && isNear(line, now, ROOM.chains)),
+const cellsOf = (line) => line.replace(/^\| | \|$/g, '').split(' | ')
+/** The rows of the table under a heading of trust.md. */
+function tableUnder(heading) {
+  const [, part = ''] = read(PAGE).split(`\n## ${heading}\n`)
+  const lines = part.split('\n## ')[0].split('\n')
+  return lines.filter((line) => line.startsWith('| ')).slice(1)
+}
+const numbers = (line) => [...line.matchAll(/-?\d+(?:\.\d+)?(?= dB)/g)].map(Number)
+const isNear = (line, now, room) => {
+  const [a, b] = [numbers(line), numbers(now)]
+  return a.length === b.length && a.every((db, i) => Math.abs(db - b[i]) <= room)
+}
+/** What two lists in a cell don't share. */
+function between(a, b) {
+  const [x, y] = [a, b].map((cell) => (/^(nothing|all Match)$/.test(cell) ? [] : cell.split(', ')))
+  return [...x.filter((one) => !y.includes(one)), ...y.filter((one) => !x.includes(one))]
+}
+
+/** Whether a row about files still holds. A reading right on its limit may be either way in it, and so may its lamp. */
+function fitsFile(line, now, { readings }) {
+  const edge = readings.filter(({ far }) => far > 0.85 && far < 1.15).map(({ name }) => name)
+  const lamps = edge.flatMap((name) => LAMP_OF[name] ?? [])
+  const [a, b] = [line, now].map(cellsOf)
+  return (
+    a[0] === b[0] &&
+    isNear(line, now, ROOM.files) &&
+    between(a[2], b[2]).every((one) => edge.includes(one)) &&
+    a[3] === b[3] &&
+    between(a[4], b[4]).every((one) => lamps.some((lamp) => one.startsWith(`${lamp} `)))
   )
-  return [...files, ...chains]
+}
+function fitsChain(line, now) {
+  const words = (text) => text.replace(/-?\d+(?:\.\d+)? dB/g, '# dB')
+  return words(line) === words(now) && isNear(line, now, ROOM.chains)
+}
+
+/** What trust.md no longer says as this build measured it: its two tables, row by row, and the sentence under the second. */
+export function staleRows(trust) {
+  const now = tablesOf(trust)
+  const [files, chains] = [tableUnder('Files'), tableUnder('Mixes')]
+  const fits =
+    files.length === now.files.length &&
+    chains.length === now.chains.length &&
+    now.files.every((row, i) => fitsFile(files[i], row, trust.files[i])) &&
+    now.chains.every((row, i) => fitsChain(chains[i], row)) &&
+    read(PAGE).includes(now.unnoticed)
+  return fits ? [] : [...now.files, '', ...now.chains, '', now.unnoticed]
 }
 
 /** Everything the two tests found, for the build's log. */
 export function sayTrust(trust) {
-  const cell = (value, width = 12) => String(value ?? '-').padStart(width)
+  const cell = (value, width = 18) => String(value ?? '-').padStart(width)
   const { files, chains } = trust
   const { files: fileRows, chains: chainRows } = tablesOf(trust)
   return [

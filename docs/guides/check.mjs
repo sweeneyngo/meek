@@ -54,7 +54,7 @@ const looksWrong = () => {
   }
   for (const one of document.querySelectorAll('main *, header *')) {
     const text = [...one.childNodes].some((node) => node.nodeType === 3 && node.data.trim())
-    if (!text || !one.checkVisibility() || one.matches('.aloud, option')) continue
+    if (!text || !one.checkVisibility() || one.closest('.aloud, option')) continue
     const name = `"${one.textContent.trim().slice(0, 30)}"`
     const end = endOf(one)
     if (/undefined|NaN|Infinity|\[object/.test(one.textContent)) wrong.push(`${name} is not a word`)
@@ -154,6 +154,19 @@ async function visit(width, more = {}) {
   await page.evaluate(() => document.fonts.ready)
   // A strip that sticks to the top would cover whatever is photographed.
   await page.addStyleTag({ content: '.top { position: static !important }' })
+  /** Gives something two seconds to become true in the page. */
+  async function until(what, about, otherwise) {
+    for (let tries = 0; tries < 40; tries++) {
+      if (await page.evaluate(what, about)) return
+      await page.waitForTimeout(50)
+    }
+    wrong.push(otherwise)
+  }
+  /** Waits until this clip is what sounds, and not the one before it. */
+  function sounds(name) {
+    const isIt = async (one) => heard?.name === one && heard.sources?.[0].buffer === (await clips.get(one))
+    return until(isIt, name, `${name} should sound, and does not`)
+  }
   return {
     page,
     wrong,
@@ -167,15 +180,8 @@ async function visit(width, more = {}) {
     expect: (fine, what) => fine || wrong.push(what),
     keep: (selector, name) => page.locator(selector).screenshot({ path: join(pictures, `${name}-${width}.png`) }),
     button: (name, within = 'main') => page.locator(within).getByRole('button', { name, exact: true }),
-    /** Waits until this clip is what sounds, and not the one before it. */
-    sounds: async (name) => {
-      const isIt = async (one) => heard?.name === one && heard.sources?.[0].buffer === (await clips.get(one))
-      for (let tries = 0; tries < 40; tries++) {
-        if (await page.evaluate(isIt, name)) return
-        await page.waitForTimeout(50)
-      }
-      wrong.push(`${name} should sound, and it is ${await page.evaluate(() => heard?.name ?? 'nothing')}`)
-    },
+    until,
+    sounds,
     leave: async () => {
       await page.close()
       return [...new Set(wrong)].map((what) => `${width}px: ${what}`)
@@ -458,7 +464,7 @@ async function pressFiles({ page, state, sounds, look, expect, keep, button }) {
 }
 
 /** Every mix: both voices sound, with the music and without, and going on to the next mix keeps the voice. */
-async function pressChains({ page, state, sounds, look, expect, keep, button }) {
+async function pressChains({ page, state, until, sounds, look, expect, keep, button }) {
   const rows = page.locator('.chain')
   const count = await rows.count()
   await rows.first().click()
@@ -473,7 +479,7 @@ async function pressChains({ page, state, sounds, look, expect, keep, button }) 
   await sounds(`chain-${count - 1}-original`)
   expect((await state(() => heard.sources.length)) === 1, 'the voice alone is not alone')
   await button('the music', '#trust').click()
-  await page.waitForFunction(() => heard?.sources?.length === 2)
+  await until(() => heard?.sources?.length === 2, null, 'the music does not join the voice')
   await keep('#trust', 'chains')
   await button('original', '#trust').click()
   expect((await state(() => heard)) === null, 'a mix does not stop')

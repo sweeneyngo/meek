@@ -7,10 +7,10 @@ All five are on one page, [ifuxyl.dev/meek/guides](https://ifuxyl.dev/meek/guide
 | [How meek works](https://ifuxyl.dev/meek/guides/#how) | Where do the numbers come from? | the demo song, taken apart by meek itself |
 | [What meek hears](ears.md) | What does it listen to when it says Dry? | the words in `ears.md`, core's own readings, and the demo song |
 | [In your DAW](https://ifuxyl.dev/meek/guides/#daw) | What do I type into ReaComp? | the code of meek's own page |
-| [How far to trust it](trust.md) | When is it wrong? | meek itself, given seven kinds of files and nine other mixes at every build |
+| [How far to trust it](trust.md) | When is it wrong? | meek itself, given seven kinds of files and nine mixes at every build |
 | [Map of the code](map.md) | Where do I change this? | the source, and the words in `map.md` |
 
-No picture is drawn by hand, and the demo song's numbers and sounds come from a run of meek. The sentences are written by hand. `ears.mjs` and `map.mjs` notice when a word on a lamp, a file, a name or most of the numbers in them no longer match the code, but not when the sentence around them is no longer true.
+No picture is drawn by hand, and the demo song's numbers and sounds come from a run of meek. The sentences are written by hand. `ears.mjs`, `trust.mjs` and `map.mjs` notice when a word on a lamp, a file, a name or most of the numbers in them no longer match the code, but not when the sentence around them is no longer true.
 
 ## Changing one
 

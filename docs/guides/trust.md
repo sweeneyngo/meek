@@ -2,7 +2,7 @@
 
 meek sets your vocal against the original's. If it hears the original wrongly, its advice is wrong too. Here it is tried where the right answer is known.
 
-<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The three on the left are right everywhere. The worse the files, the more is wrong or missing."></a>
+<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The three on the left are wrong nowhere. The worse the files, the more is wrong or missing."></a>
 
 **[Press it instead](https://ifuxyl.dev/meek/guides/#trust):** both tests below, with sound.
 
@@ -22,7 +22,7 @@ meek gets one song as seven kinds of files: the demo's singer in front of string
 
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. A loud master is fine.
-- **With an mp3 the delay goes wrong first.** Then the reverb can't be read.
+- **With an mp3 the delay goes wrong first.** With two mp3s the reverb can't be read either.
 - **With a video's sound or 128k mp3s** even the voice itself reads wrong: how even it is, or how wide.
 
 `meek reference` prints the music left over as `bleed`.
@@ -31,11 +31,11 @@ meek gets one song as seven kinds of files: the demo's singer in front of string
 
 Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB, and so does saying that there is no delay. A band of the tone takes 6 dB.
 
-The decay says nothing at all in this song, because the original has a delay and its repeats hide how the reverb falls.
+The decay says nothing in any row: this original has a delay, and its repeats hide how the reverb falls.
 
 ## Mixes
 
-meek never sees how the original was mixed. It has an EQ, one compressor, a reverb, a delay and a level, and sets them until your vocal reads like the original's. Here one singer is mixed in nine ways, and meek matches the same singer's dry voice to each.
+meek never sees how the original was mixed. It has an EQ, one compressor, a reverb, a delay and a level, and sets them until your vocal reads like the original's. Here one singer is mixed in nine ways, and meek matches the same singer's dry voice to each. It gets the original's voice on a track of its own and the names of the song's parts, so this is the best case.
 
 | The original | Its chain | Before | After | Lamps afterwards |
 |---|---|---|---|---|
@@ -49,24 +49,24 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 | phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | all Match |
 | an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
 
-Before and after say how far the two mixes are apart: in twelve bands, moment by moment, once both are equally loud. 0 dB would be the same sound.
+Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. The textbook chain is the closest meek can get, because it has every unit in it.
 
-Two of them end in `Match` on every lamp and are not close: the echo on last words and the phone voice in the verse. Each unit is set once for the whole song, so meek doesn't notice what changes inside it.
+UNNOTICED Each unit is set once for the whole song, so meek doesn't notice what changes inside it.
 
 ## Where to use your ears
 
 - **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines.
 - **A second voice.** Whatever is not in the off-vocal counts as the singer: doubles, choirs, shouts. meek can't add them to yours.
 - **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
-- **Long delays.** Over 1 s meek finds none. From 0.75 s on it can miss one if the rests are short.
+- **Long delays.** Over 1 s meek finds none. From 0.75 s on it misses one if the rests are shorter than two repeats.
 - **Very wet voices.** Lines less than about a second apart can run together under a long reverb, and then there is no rest to read it in.
-- **The singer.** The tone is only compared above both singers' notes. Below that a voice is a voice, and yours stays yours.
+- **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours.
 
 ## A real song
 
-The same test by hand, on Snow Halation: its off-vocal with another vocal, sent through a known chain (EQ, 4:1 compression, a 1.6 s reverb, a 400 ms delay). How far off the readings were:
+Another test, run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it reads reverbs and delays has changed a little since.
 
-| The original as | Music left over | Level | Evenness | Reverb | Width | Tone |
+| The original as | Music left over | Level | Evenness | Reverb | Width | Tone (rms, from 300 Hz) |
 |---|---|---|---|---|---|---|
 | lossless | -40 dB | -0.02 dB | -0.02 dB | +0.05 dB | +0.05 dB | 0.21 dB |
 | lossless, mastered loud | -39 dB | -0.68 dB | -0.12 dB | +0.7 dB | +0.3 dB | 0.43 dB |
@@ -80,11 +80,13 @@ What it read of the reverb and the delay in the lossless one, against the vocal 
 |---|---|---|
 | Decay | +0.13 s off | 3.9 s, because the delay lengthens the 1.6 s reverb |
 | Reverb's highs | +0.36 dB off | -7.5 dB |
-| Delay | 390 ms | 390 ms |
+| Delay | 390 ms | 390 ms: 400 ms in the chain, and meek reads in steps of 10 |
 | First repeat | -14.6 dB | -14.7 dB |
 | Each repeat after it | -6.5 dB | -6.7 dB |
 
 From the mp3 it said nothing about decay, reverb tone and delay, because the reverb was only 7 dB over the music left over.
+
+Its advice was right too. Against the lossless original, its own vocal came back all `ok`. The same vocal 3 dB louder came back as "lower the vocal 3.0 dB", and one line pushed by 4 dB as a -4.0 dB move on exactly that line.
 
 To try it with your own files, a lossless off-vocal and a vocal without effects:
 

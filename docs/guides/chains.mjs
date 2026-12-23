@@ -1,4 +1,4 @@
-// Nine ways the original could have been mixed, from the demo's dry singer. All of them come out as stereo sound.
+// Ten ways the original could have been mixed, from the demo's dry singer. All of them come out as stereo sound.
 import { RATE, add, amp, convolve, equalise } from './sound.mjs'
 
 const db = (power) => 10 * Math.log10(Math.max(power, 1e-14))
@@ -90,6 +90,16 @@ function during(length, stretches) {
   }
   return out
 }
+/** The last word of every line, in seconds: the half second before a rest. */
+function lastWords([side]) {
+  const step = RATE / 100
+  const sung = Array.from({ length: Math.ceil(side.length / step) }, (_, j) =>
+    side.subarray(j * step, (j + 1) * step).some((value) => Math.abs(value) > 1e-4),
+  )
+  const isLast = (j) =>
+    sung.slice(Math.max(0, j - 49), j + 1).every(Boolean) && !sung.slice(j + 1, j + 51).includes(true)
+  return sung.flatMap((_, j) => (isLast(j) ? [[(j + 1) / 100 - 0.5, (j + 1) / 100]] : []))
+}
 const faded = (sound, curve, out = false) =>
   both(sound, (side) => side.map((value, i) => value * (out ? 1 - curve[i] : curve[i])))
 
@@ -168,13 +178,16 @@ function deess(sound) {
   return add(low, compress(high, { below: 14, ratio: 5, attack: 1, release: 50 }))
 }
 
-/* ---------- the nine ---------- */
+/* ---------- the ten ---------- */
 const [VERSE, CHORUS] = [[[8, 24]], [[24, 40], [48, 64]]] // prettier-ignore
-/** The last words of every line of the demo song. */
-const LAST_WORDS = [8, 24, 48].flatMap((part) => [0, 1, 2, 3].map((line) => part + 4 * line)).map((at) => [at + 2.75, at + 3.4]) // prettier-ignore
 const AIR = ['high shelf', 5000, 5]
 const textbook = (dry) => compress(eq(dry, AIR), { below: 12, ratio: 4 })
 const roomy = (voice) => add(voice, reverb(voice, -11))
+/** The textbook mix, with the last word of every line sent to an echo. */
+function withThrows(dry, how) {
+  const voice = textbook(dry)
+  return add(roomy(voice), echo(faded(voice, during(voice[0].length, lastWords(dry))), how))
+}
 
 /** `is` is the chain as the style guide writes one: `|` for the next step, `+` beside, `>` for a send. */
 export const CHAINS = [
@@ -226,7 +239,7 @@ export const CHAINS = [
   },
   {
     name: 'wet chorus, dry verse',
-    is: 'eq | comp > verb, 17 dB more in the chorus',
+    is: 'eq | comp > verb, louder and longer in the chorus',
     make: (dry) => {
       const voice = textbook(dry)
       const inChorus = during(voice[0].length, CHORUS)
@@ -237,11 +250,12 @@ export const CHAINS = [
   {
     name: 'echo on last words',
     is: 'eq | comp > verb > echo on the last word of a line',
-    make: (dry) => {
-      const voice = textbook(dry)
-      const thrown = faded(voice, during(voice[0].length, LAST_WORDS))
-      return add(roomy(voice), echo(thrown, { ms: 375, level: -5, feedback: -5 }))
-    },
+    make: (dry) => withThrows(dry, { ms: 375, level: -8, feedback: -8 }),
+  },
+  {
+    name: 'loud echo on last words',
+    is: 'eq | comp > verb > echo on the last word, 3 dB louder and longer',
+    make: (dry) => withThrows(dry, { ms: 375, level: -5, feedback: -5 }),
   },
   {
     name: 'phone voice in the verse',

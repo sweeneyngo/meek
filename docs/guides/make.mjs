@@ -62,6 +62,6 @@ console.log(line(`a real render, within ${how.apart} dB of that`, how.measured))
 console.log(sayTrust(trust))
 const stale = staleRows(trust)
 if (stale.length) {
-  console.error(`\ntrust.md no longer has what this build measured. These rows are new:\n${stale.join('\n')}`)
+  console.error(`\ntrust.md no longer has what this build measured. This is what it should have:\n${stale.join('\n')}`)
   process.exitCode = 1
 }

@@ -54,13 +54,18 @@ fn home() -> PathBuf {
 }
 
 /// The one rule for song names: a name is the name of one folder directly inside `songs/`.
+/// Older versions also measured nested names such as `AC/DC`; those that exist stay reachable.
 pub fn song_dir(name: &str) -> Result<PathBuf, String> {
-    let mut parts = Path::new(name).components();
-    match (parts.next(), parts.next()) {
-        (Some(Component::Normal(only)), None) if only == name && !name.contains('\0') => Ok(home().join("songs").join(name)),
-        _ => Err(format!(
+    let dir = home().join("songs").join(name);
+    let parts: Vec<Component> = Path::new(name).components().collect();
+    let inside = !name.contains('\0') && parts.iter().all(|p| matches!(p, Component::Normal(_)));
+    let one_folder = matches!(parts.as_slice(), [only] if only.as_os_str() == name);
+    if inside && (one_folder || (parts.len() > 1 && dir.join("reference.json").is_file())) {
+        Ok(dir)
+    } else {
+        Err(format!(
             "'{name}' isn't a usable song name: it names a folder, so it can't be empty, '.' or '..', or contain '/'"
-        )),
+        ))
     }
 }
 
@@ -72,10 +77,7 @@ pub fn replace<T, E: From<String>>(path: &Path, fill: impl FnOnce(&Path) -> Resu
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_file_name(format!(".tmp-{}-{n}-{file}", std::process::id()));
     let done = fill(&tmp).and_then(|out| {
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&tmp)
-            .and_then(|f| f.sync_all())
+        sync(&tmp)
             .and_then(|()| fs::rename(&tmp, path))
             .map_err(|e| format!("can't save {}: {e}", path.display()))?;
         Ok(out)
@@ -84,6 +86,10 @@ pub fn replace<T, E: From<String>>(path: &Path, fill: impl FnOnce(&Path) -> Resu
         let _ = fs::remove_file(&tmp);
     }
     done
+}
+
+fn sync(path: &Path) -> std::io::Result<()> {
+    fs::OpenOptions::new().write(true).open(path)?.sync_all()
 }
 
 pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<(), String> {
@@ -141,6 +147,7 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
     // Both files are written in full before either one replaces the old one.
     replace(&dir.join("tracks.bin"), |tracks| {
         fs::write(tracks, bytes).map_err(io)?;
+        sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
             let _ = fs::remove_file(dir.join("check.json"));

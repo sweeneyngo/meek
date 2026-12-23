@@ -211,6 +211,7 @@ fn the_server_refuses_other_sites_and_odd_names() {
     assert_eq!(server.get("/api/songs/missing").status, 404);
     assert_eq!(server.send("PUT", "/api/songs/x/files/secret?ext=wav", &[], b"x").status, 404);
     assert_eq!(server.send("PUT", "/api/songs/x/files/full?ext=../../x", &[], b"x").status, 400);
+    assert_eq!(server.send("PUT", "/api/songs/x/files/full?ext=a.b", &[], b"x").status, 400);
     assert_eq!(server.post("/api/songs/x/check", r#"{"source":"vocal"}"#).status, 400);
     assert_eq!(server.get("/").status, 200);
 }
@@ -341,6 +342,78 @@ fn a_damaged_check_or_history_keeps_the_song_usable() {
     let fresh = checked(&server, "x", &t.vocal, "vocal");
     assert_eq!(fresh.status, 200, "{}", error(&fresh));
     assert_eq!(fresh.json()["history"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn a_song_whose_numbers_do_not_fit_together_leaves_the_list_working() {
+    let dir = scratch("misshapen");
+    let (home, t) = (dir.join("home"), takes(&dir));
+    for name in ["good", "bad"] {
+        assert!(measure(&home, name, &t).0);
+        assert!(check_vocal(&home, name, &t).0);
+    }
+    let path = home.join("songs/bad/reference.json");
+    let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).expect("reference")).expect("json");
+    stored["profile"]["tone"] = Value::Array(Vec::new());
+    std::fs::write(&path, stored.to_string()).expect("edit");
+
+    let server = Server::start(&home);
+    let songs = server.get("/api/songs");
+    assert_eq!(songs.status, 200, "{}", error(&songs));
+    let songs = songs.json();
+    assert_eq!(listed(&songs, "good")["damaged"], Value::Null);
+    assert!(
+        listed(&songs, "bad")["damaged"]
+            .as_str()
+            .is_some_and(|d| d.contains("'bad' is damaged"))
+    );
+    let bad = server.get("/api/songs/bad");
+    assert_eq!(bad.status, 200, "{}", error(&bad));
+    assert_eq!(bad.json()["report"], Value::Null);
+    assert!(bad.json()["damaged"].as_str().is_some());
+}
+
+#[test]
+fn a_song_measured_under_a_nested_name_stays_reachable() {
+    let dir = scratch("nested");
+    let (home, t) = (dir.join("home"), takes(&dir));
+    assert!(measure(&home, "DC", &t).0);
+    std::fs::create_dir_all(home.join("songs/AC")).expect("folder");
+    std::fs::rename(home.join("songs/DC"), home.join("songs/AC/DC")).expect("move");
+    let (ok, text) = check_vocal(&home, "AC/DC", &t);
+    assert!(ok, "{text}");
+    let (ok, text) = measure(&home, "AC/DC", &t);
+    assert!(ok, "{text}");
+}
+
+#[test]
+fn a_damaged_file_never_costs_the_uploads_it_was_measured_from() {
+    let dir = scratch("unknown-use");
+    let (home, t) = (dir.join("home"), takes(&dir));
+    let junk = dir.join("junk.wav");
+    std::fs::write(&junk, b"not audio at all").expect("junk");
+    let server = Server::start(&home);
+    let kept = || {
+        std::fs::read_dir(home.join("songs/x/files"))
+            .expect("files")
+            .flatten()
+            .map(|e| std::fs::read(e.path()).expect("upload"))
+            .collect::<Vec<_>>()
+    };
+    let first = measured(&server, "x", &[("full", &t.full), ("inst", &t.inst), ("stem", &t.vocal)]);
+    assert_eq!(first.status, 200, "{}", error(&first));
+    let original = kept();
+    halve(&home.join("songs/x/reference.json"));
+
+    assert_eq!(server.put_file("/api/songs/x/files/full?ext=wav", &junk).status, 200);
+    let now = kept();
+    assert!(original.iter().all(|f| now.contains(f)), "an upload was removed");
+
+    let again = measured(&server, "x", &[("full", &t.full), ("inst", &t.inst)]);
+    assert_eq!(again.status, 200, "{}", error(&again));
+    let text = std::fs::read_to_string(home.join("songs/x/reference.json")).expect("reference");
+    assert_eq!(serde_json::from_str::<Value>(&text).expect("json")["meta"]["stem"], Value::Null);
+    assert_eq!(kept().len(), 2, "old uploads pile up");
 }
 
 #[test]

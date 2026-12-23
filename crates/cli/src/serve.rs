@@ -3,8 +3,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use meek_core::compare::{Report, Status, analyse};
+use meek_core::compare::{House, Report, Status, analyse};
 use meek_core::dsp::{Audio, FPS, HOP, shift};
+use meek_core::features::{Profile, Track};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -122,24 +123,20 @@ fn same_file(a: &Path, b: &str) -> bool {
 }
 
 /// The files that the saved original and the saved check were measured from. Uploads never touch them.
-fn in_use(name: &str) -> Vec<String> {
+/// `None` when a damaged file means there's no telling which those are.
+fn in_use(name: &str) -> Option<Vec<String>> {
     let mut files = Vec::new();
-    if let Ok(stored) = store::load_stored(name) {
-        files.extend(
-            [Some(stored.meta.full), Some(stored.meta.inst), stored.meta.stem]
-                .into_iter()
-                .flatten(),
-        );
+    if store::song_dir(name).ok()?.join("reference.json").exists() {
+        let meta = store::load_stored(name).ok()?.meta;
+        files.extend([Some(meta.full), Some(meta.inst), meta.stem].into_iter().flatten());
     }
-    if let Ok(Some(check)) = store::load_check(name) {
-        files.push(check.input);
-    }
-    files
+    files.extend(store::load_check(name).ok()?.map(|c| c.input));
+    Some(files)
 }
 
 /// Removes the uploads for `role` that nothing was measured from, except `keep`.
 fn tidy(name: &str, role: &str, keep: Option<&Path>) -> Result<(), (u16, String)> {
-    let used = in_use(name);
+    let Some(used) = in_use(name) else { return Ok(()) };
     for (_, path) in uploads(name, role) {
         if Some(path.as_path()) != keep && !used.iter().any(|u| same_file(&path, u)) {
             fs::remove_file(path).map_err(|e| (500, e.to_string()))?;
@@ -160,6 +157,12 @@ fn fixes(rep: &Report) -> usize {
         + rep.rides.len()
 }
 
+/// The report on a check. Saved numbers that don't fit together can panic the analysis; that's one damaged song.
+fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, String> {
+    std::panic::catch_unwind(|| analyse(original, &check.profile, house, n, check.lag_ms, check.corr))
+        .map_err(|_| format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it."))
+}
+
 fn songs() -> Answer {
     let (house, n) = store::house();
     let mut list = Vec::new();
@@ -168,14 +171,14 @@ fn songs() -> Answer {
             Ok(prof) => (Some(prof), store::load_check(&name)),
             Err(why) => (None, Err(why)),
         };
-        let (check, damaged) = match check {
+        let (check, mut damaged) = match check {
             Ok(check) => (check, None),
             Err(why) => (None, Some(why)),
         };
         let rep = prof
             .as_ref()
             .zip(check.as_ref())
-            .map(|(p, c)| analyse(p, &c.profile, house.as_ref(), n, c.lag_ms, c.corr));
+            .and_then(|(p, c)| report(&name, p, c, house.as_ref(), n).map_err(|why| damaged = Some(why)).ok());
         list.push(json!({
             "name": name,
             "phrases": prof.map_or(0, |p| p.phrases.len()),
@@ -189,7 +192,7 @@ fn songs() -> Answer {
 }
 
 /// A song that was never measured is missing (404); one whose files are damaged can't be used (422).
-fn reference_of(name: &str) -> Result<(store::Stored, meek_core::features::Track, Vec<f32>), (u16, String)> {
+fn reference_of(name: &str) -> Result<(store::Stored, Track, Vec<f32>), (u16, String)> {
     store::load_reference(name).map_err(|e| {
         let measured = store::song_dir(name).is_ok_and(|d| d.join("reference.json").exists());
         (if measured { 422 } else { 404 }, e)
@@ -198,14 +201,19 @@ fn reference_of(name: &str) -> Result<(store::Stored, meek_core::features::Track
 
 fn detail(name: &str) -> Answer {
     let (stored, inst, ref_k) = reference_of(name)?;
-    let (check, damaged) = match store::load_check(name) {
+    let (mut check, mut damaged) = match store::load_check(name) {
         Ok(check) => (check, None),
         Err(why) => (None, Some(why)),
     };
     let (house, n) = store::house();
-    let report = check
-        .as_ref()
-        .map(|c| analyse(&stored.profile, &c.profile, house.as_ref(), n, c.lag_ms, c.corr));
+    let report = check.as_ref().and_then(|c| {
+        report(name, &stored.profile, c, house.as_ref(), n)
+            .map_err(|why| damaged = Some(why))
+            .ok()
+    });
+    if report.is_none() {
+        check = None;
+    }
     let meta = &stored.meta;
     let yours_offset = check
         .as_ref()
@@ -366,21 +374,21 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
     fs::create_dir_all(&dir).map_err(|e| (500, e.to_string()))?;
     let n = uploads(name, role).into_iter().map(|(n, _)| n).max().map_or(1, |n| n + 1);
     let path = dir.join(format!("{role}.{n}.{ext}"));
+    let mut broke_off = false;
     let size = store::replace(&path, |tmp| {
         let size = File::create(tmp)
             .and_then(|mut file| std::io::copy(body, &mut file))
             .map_err(|e| format!("the upload failed: {e}"))?;
         match length {
-            Some(length) if length as u64 != size => Err(format!("the upload broke off after {size} of {length} bytes")),
+            Some(length) if length as u64 != size => {
+                broke_off = true;
+                Err(format!("the upload broke off after {size} of {length} bytes"))
+            }
             _ => Ok(size),
         }
     })
-    .map_err(bad(400))?;
+    .map_err(|e| (if broke_off { 400 } else { 500 }, e))?;
     tidy(name, role, Some(&path))?;
-    // A stem belongs to the original it came with, so a new original starts without one.
-    if role == "full" {
-        tidy(name, "stem", None)?;
-    }
     ok_json(&json!({ "role": role, "bytes": size }))
 }
 
@@ -410,11 +418,11 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     let req: ReferenceBody = read_json(body)?;
     let _guard = work();
     let (full, inst) = (path_of(name, "full")?, path_of(name, "inst")?);
-    let saved = store::load_stored(name).ok().map(|s| s.meta);
-    let same_original = saved.as_ref().is_some_and(|m| same_file(Path::new(&full), &m.full));
-    let old_stem = saved.and_then(|m| m.stem);
+    // A stem belongs to the original it came with: a new original only takes one uploaded after it.
+    let same_original = store::load_stored(name).is_ok_and(|s| same_file(Path::new(&full), &s.meta.full));
+    let uploaded = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     let stem = newest(name, "stem")
-        .filter(|s| same_original || !old_stem.as_ref().is_some_and(|old| same_file(s, old)))
+        .filter(|s| same_original || uploaded(s) >= uploaded(Path::new(&full)))
         .map(|p| p.display().to_string());
     let marks = req.sections.filter(|s| !s.trim().is_empty());
     crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(bad(422))?;

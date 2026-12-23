@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use meek_core::compare::{Report, Status, analyse};
 use meek_core::dsp::{Audio, FPS, HOP, shift};
@@ -20,7 +20,7 @@ struct Reply {
     kind: &'static str,
     body: Body,
     len: usize,
-    range: Option<(u64, u64, u64)>,
+    content_range: Option<String>,
 }
 
 type Answer = Result<Reply, (u16, String)>;
@@ -31,7 +31,7 @@ fn bytes(status: u16, kind: &'static str, data: Vec<u8>) -> Reply {
         kind,
         len: data.len(),
         body: Box::new(std::io::Cursor::new(data)),
-        range: None,
+        content_range: None,
     }
 }
 
@@ -86,30 +86,66 @@ fn decode(s: &str) -> Option<String> {
 }
 
 fn song_name(s: &str) -> Result<String, (u16, String)> {
-    let fine = !s.is_empty()
-        && s.chars().count() <= 64
-        && !s.starts_with('.')
-        && s.chars().all(|c| c.is_alphanumeric() || " -_.()'!&".contains(c));
-    if fine {
-        Ok(s.to_string())
-    } else {
-        Err((
-            400,
-            format!("'{s}' isn't a usable song name: letters, digits, spaces and - _ . ( ) ' ! &, up to 64"),
-        ))
-    }
+    store::song_dir(s).map_err(bad(400))?;
+    Ok(s.to_string())
 }
 
-fn files_dir(name: &str) -> PathBuf {
-    store::song_dir(name).join("files")
+fn files_dir(name: &str) -> Result<PathBuf, String> {
+    Ok(store::song_dir(name)?.join("files"))
 }
 
-fn find_file(name: &str, role: &str) -> Option<PathBuf> {
-    fs::read_dir(files_dir(name))
-        .ok()?
+/// Every upload for `role`, numbered in the order they arrived: `role.N.ext`, or `role.ext` from older versions.
+fn uploads(name: &str, role: &str) -> Vec<(u64, PathBuf)> {
+    let Ok(entries) = files_dir(name).and_then(|d| fs::read_dir(d).map_err(|e| e.to_string())) else {
+        return Vec::new();
+    };
+    entries
         .flatten()
-        .map(|e| e.path())
-        .find(|p| p.file_stem().is_some_and(|s| s == role))
+        .filter_map(|e| {
+            let file = e.file_name().into_string().ok()?;
+            let n = match file.split('.').collect::<Vec<_>>().as_slice() {
+                [r, _] if *r == role => 0,
+                [r, n, _] if *r == role => n.parse().ok()?,
+                _ => return None,
+            };
+            Some((n, e.path()))
+        })
+        .collect()
+}
+
+fn newest(name: &str, role: &str) -> Option<PathBuf> {
+    uploads(name, role).into_iter().max().map(|(_, p)| p)
+}
+
+fn same_file(a: &Path, b: &str) -> bool {
+    fs::canonicalize(a).is_ok_and(|a| fs::canonicalize(b).is_ok_and(|b| a == b))
+}
+
+/// The files that the saved original and the saved check were measured from. Uploads never touch them.
+fn in_use(name: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    if let Ok(stored) = store::load_stored(name) {
+        files.extend(
+            [Some(stored.meta.full), Some(stored.meta.inst), stored.meta.stem]
+                .into_iter()
+                .flatten(),
+        );
+    }
+    if let Ok(Some(check)) = store::load_check(name) {
+        files.push(check.input);
+    }
+    files
+}
+
+/// Removes the uploads for `role` that nothing was measured from, except `keep`.
+fn tidy(name: &str, role: &str, keep: Option<&Path>) -> Result<(), (u16, String)> {
+    let used = in_use(name);
+    for (_, path) in uploads(name, role) {
+        if Some(path.as_path()) != keep && !used.iter().any(|u| same_file(&path, u)) {
+            fs::remove_file(path).map_err(|e| (500, e.to_string()))?;
+        }
+    }
+    Ok(())
 }
 
 fn exists(path: &str) -> bool {
@@ -125,28 +161,48 @@ fn fixes(rep: &Report) -> usize {
 }
 
 fn songs() -> Answer {
-    let (house, n) = store::house().map_err(bad(500))?;
+    let (house, n) = store::house();
     let mut list = Vec::new();
-    for (name, prof, _) in store::all_songs().map_err(bad(500))? {
-        let check = store::load_check(&name).map_err(bad(500))?;
-        let rep = check
+    for (name, prof) in store::all_songs() {
+        let (prof, check) = match prof {
+            Ok(prof) => (Some(prof), store::load_check(&name)),
+            Err(why) => (None, Err(why)),
+        };
+        let (check, damaged) = match check {
+            Ok(check) => (check, None),
+            Err(why) => (None, Some(why)),
+        };
+        let rep = prof
             .as_ref()
-            .map(|c| analyse(&prof, &c.profile, house.as_ref(), n, c.lag_ms, c.corr));
+            .zip(check.as_ref())
+            .map(|(p, c)| analyse(p, &c.profile, house.as_ref(), n, c.lag_ms, c.corr));
         list.push(json!({
             "name": name,
-            "phrases": prof.phrases.len(),
+            "phrases": prof.map_or(0, |p| p.phrases.len()),
             "checked": check.as_ref().map(|c| c.time.clone()),
             "level": rep.as_ref().map(|r| r.level),
             "fixes": rep.as_ref().map(fixes),
+            "damaged": damaged,
         }));
     }
     ok_json(&json!({ "songs": list, "house": n }))
 }
 
+/// A song that was never measured is missing (404); one whose files are damaged can't be used (422).
+fn reference_of(name: &str) -> Result<(store::Stored, meek_core::features::Track, Vec<f32>), (u16, String)> {
+    store::load_reference(name).map_err(|e| {
+        let measured = store::song_dir(name).is_ok_and(|d| d.join("reference.json").exists());
+        (if measured { 422 } else { 404 }, e)
+    })
+}
+
 fn detail(name: &str) -> Answer {
-    let (stored, inst, ref_k) = store::load_reference(name).map_err(bad(404))?;
-    let check = store::load_check(name).map_err(bad(500))?;
-    let (house, n) = store::house().map_err(bad(500))?;
+    let (stored, inst, ref_k) = reference_of(name)?;
+    let (check, damaged) = match store::load_check(name) {
+        Ok(check) => (check, None),
+        Err(why) => (None, Some(why)),
+    };
+    let (house, n) = store::house();
     let report = check
         .as_ref()
         .map(|c| analyse(&stored.profile, &c.profile, house.as_ref(), n, c.lag_ms, c.corr));
@@ -178,14 +234,24 @@ fn detail(name: &str) -> Answer {
         })),
         "report": report,
         "history": store::history(name).map_err(bad(500))?,
+        "damaged": damaged,
     }))
 }
 
 static MIXING: Mutex<()> = Mutex::new(());
 static WORK: Mutex<()> = Mutex::new(());
 
-fn work() -> Result<std::sync::MutexGuard<'static, ()>, (u16, String)> {
-    WORK.lock().map_err(|e| (500, e.to_string()))
+// The locks guard no data, so one left behind by a crash is as good as new.
+fn lock(m: &'static Mutex<()>) -> MutexGuard<'static, ()> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn work() -> MutexGuard<'static, ()> {
+    lock(&WORK)
+}
+
+fn mixing() -> MutexGuard<'static, ()> {
+    lock(&MIXING)
 }
 
 fn your_mix(name: &str) -> Result<PathBuf, String> {
@@ -193,10 +259,10 @@ fn your_mix(name: &str) -> Result<PathBuf, String> {
     if check.source == Source::Mix {
         return Ok(PathBuf::from(check.input));
     }
-    let _guard = MIXING.lock().map_err(|e| e.to_string())?;
-    let out = store::song_dir(name).join("yours-mix.wav");
+    let _guard = mixing();
+    let out = store::song_dir(name)?.join("yours-mix.wav");
     let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    if modified(&out) >= modified(&store::song_dir(name).join("check.json")) && out.is_file() {
+    if modified(&out) >= modified(&out.with_file_name("check.json")) && out.is_file() {
         return Ok(out);
     }
     let (stored, inst_track, _) = store::load_reference(name)?;
@@ -210,14 +276,46 @@ fn your_mix(name: &str) -> Result<PathBuf, String> {
             .map(|(i, x)| x + vocal.0[c].get(i).copied().unwrap_or(0.0))
             .collect()
     }));
-    crate::save(&out.display().to_string(), &mixed)?;
+    store::replace::<_, String>(&out, |tmp| crate::save(&tmp.display().to_string(), &mixed))?;
     Ok(out)
+}
+
+enum Span {
+    Whole,
+    Part(u64, u64),
+    PastTheEnd,
+}
+
+/// The bytes a `Range` header asks for. Anything that isn't one well-formed range gets the whole file.
+fn span(range: Option<&str>, total: u64) -> Span {
+    let Some((a, b)) = range.and_then(|r| r.strip_prefix("bytes=")).and_then(|r| r.split_once('-')) else {
+        return Span::Whole;
+    };
+    let last = total.saturating_sub(1);
+    if a.is_empty() {
+        return match b.parse::<u64>() {
+            Ok(n) if n == 0 || total == 0 => Span::PastTheEnd,
+            Ok(n) => Span::Part(total.saturating_sub(n), last),
+            Err(_) => Span::Whole,
+        };
+    }
+    let Ok(start) = a.parse::<u64>() else { return Span::Whole };
+    let end = match b.parse::<u64>() {
+        Ok(end) if start <= end => end,
+        Err(_) if b.is_empty() => last,
+        _ => return Span::Whole,
+    };
+    if start >= total {
+        Span::PastTheEnd
+    } else {
+        Span::Part(start, end.min(last))
+    }
 }
 
 fn audio(name: &str, which: &str, range: Option<&str>) -> Answer {
     let path = match which {
         "original" | "inst" => {
-            let (stored, _, _) = store::load_reference(name).map_err(bad(404))?;
+            let (stored, _, _) = reference_of(name)?;
             PathBuf::from(if which == "original" { stored.meta.full } else { stored.meta.inst })
         }
         "yours" => your_mix(name).map_err(bad(404))?,
@@ -225,39 +323,35 @@ fn audio(name: &str, which: &str, range: Option<&str>) -> Answer {
     };
     let mut file = File::open(&path).map_err(|e| (404, format!("{}: {e}", path.display())))?;
     let total = file.metadata().map_err(|e| (500, e.to_string()))?.len();
-    let span = range
-        .and_then(|r| r.strip_prefix("bytes="))
-        .and_then(|r| r.split_once('-'))
-        .and_then(|(a, b)| {
-            let start: u64 = a.parse().ok()?;
-            let end: u64 = if b.is_empty() { total.saturating_sub(1) } else { b.parse().ok()? };
-            (start <= end && end < total).then_some((start, end))
-        });
     let kind = kind_of(&path.display().to_string());
-    match span {
-        Some((start, end)) => {
+    match span(range, total) {
+        Span::Part(start, end) => {
             file.seek(SeekFrom::Start(start)).map_err(|e| (500, e.to_string()))?;
             Ok(Reply {
                 status: 206,
                 kind,
                 len: (end - start + 1) as usize,
                 body: Box::new(file.take(end - start + 1)),
-                range: Some((start, end, total)),
+                content_range: Some(format!("bytes {start}-{end}/{total}")),
             })
         }
-        None => Ok(Reply {
+        Span::PastTheEnd => Ok(Reply {
+            content_range: Some(format!("bytes */{total}")),
+            ..bytes(416, kind, Vec::new())
+        }),
+        Span::Whole => Ok(Reply {
             status: 200,
             kind,
             len: total as usize,
             body: Box::new(file),
-            range: None,
+            content_range: None,
         }),
     }
 }
 
 const ROLES: [&str; 4] = ["full", "inst", "stem", "yours"];
 
-fn upload(name: &str, role: &str, query: &str, body: &mut dyn Read) -> Answer {
+fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut dyn Read) -> Answer {
     if !ROLES.contains(&role) {
         return Err((404, format!("can't upload a '{role}' file")));
     }
@@ -267,15 +361,26 @@ fn upload(name: &str, role: &str, query: &str, body: &mut dyn Read) -> Answer {
         .map(str::to_ascii_lowercase)
         .filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))
         .ok_or((400, "pass ?ext= with the file's extension".to_string()))?;
-    let _guard = work()?;
-    let dir = files_dir(name);
+    let _guard = work();
+    let dir = files_dir(name).map_err(bad(400))?;
     fs::create_dir_all(&dir).map_err(|e| (500, e.to_string()))?;
-    while let Some(old) = find_file(name, role) {
-        fs::remove_file(old).map_err(|e| (500, e.to_string()))?;
+    let n = uploads(name, role).into_iter().map(|(n, _)| n).max().map_or(1, |n| n + 1);
+    let path = dir.join(format!("{role}.{n}.{ext}"));
+    let size = store::replace(&path, |tmp| {
+        let size = File::create(tmp)
+            .and_then(|mut file| std::io::copy(body, &mut file))
+            .map_err(|e| format!("the upload failed: {e}"))?;
+        match length {
+            Some(length) if length as u64 != size => Err(format!("the upload broke off after {size} of {length} bytes")),
+            _ => Ok(size),
+        }
+    })
+    .map_err(bad(400))?;
+    tidy(name, role, Some(&path))?;
+    // A stem belongs to the original it came with, so a new original starts without one.
+    if role == "full" {
+        tidy(name, "stem", None)?;
     }
-    let path = dir.join(format!("{role}.{ext}"));
-    let mut file = File::create(&path).map_err(|e| (500, e.to_string()))?;
-    let size = std::io::copy(body, &mut file).map_err(|e| (500, e.to_string()))?;
     ok_json(&json!({ "role": role, "bytes": size }))
 }
 
@@ -296,30 +401,39 @@ fn read_json<T: for<'de> Deserialize<'de>>(body: &mut dyn Read) -> Result<T, (u1
 }
 
 fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
-    find_file(name, role)
+    newest(name, role)
         .map(|p| p.display().to_string())
         .ok_or((400, format!("upload the {role} file first")))
 }
 
 fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     let req: ReferenceBody = read_json(body)?;
-    let _guard = work()?;
+    let _guard = work();
     let (full, inst) = (path_of(name, "full")?, path_of(name, "inst")?);
-    let stem = find_file(name, "stem").map(|p| p.display().to_string());
+    let saved = store::load_stored(name).ok().map(|s| s.meta);
+    let same_original = saved.as_ref().is_some_and(|m| same_file(Path::new(&full), &m.full));
+    let old_stem = saved.and_then(|m| m.stem);
+    let stem = newest(name, "stem")
+        .filter(|s| same_original || !old_stem.as_ref().is_some_and(|old| same_file(s, old)))
+        .map(|p| p.display().to_string());
     let marks = req.sections.filter(|s| !s.trim().is_empty());
     crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(bad(422))?;
+    for role in ["full", "inst", "stem"] {
+        tidy(name, role, None)?;
+    }
     detail(name)
 }
 
 fn run_check(name: &str, body: &mut dyn Read) -> Answer {
     let req: CheckBody = read_json(body)?;
-    let _guard = work()?;
+    let _guard = work();
     let input = path_of(name, "yours")?;
     let (vocal, mix) = match req.source {
         Source::Vocal => (Some(input.as_str()), None),
         Source::Mix => (None, Some(input.as_str())),
     };
     crate::check(name, vocal, mix, None).map_err(bad(422))?;
+    tidy(name, "yours", None)?;
     detail(name)
 }
 
@@ -334,7 +448,7 @@ fn asset(path: &str) -> Answer {
         None => Ok(bytes(
             200,
             "text/plain; charset=utf-8",
-            b"The page isn't built into this binary. Run `pnpm -C ui install && pnpm -C ui build`, then rebuild meek.".to_vec(),
+            b"The page isn't built into this binary. Run `cd ui && pnpm install && pnpm build`, then rebuild meek.".to_vec(),
         )),
     }
 }
@@ -366,7 +480,10 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Get, ["api", "songs"]) => songs(),
         (Method::Get, ["api", "songs", name]) => detail(&song_name(name)?),
         (Method::Get, ["api", "songs", name, "audio", which]) => audio(&song_name(name)?, which, range.as_deref()),
-        (Method::Put, ["api", "songs", name, "files", role]) => upload(&song_name(name)?, role, query, req.as_reader()),
+        (Method::Put, ["api", "songs", name, "files", role]) => {
+            let length = req.body_length();
+            upload(&song_name(name)?, role, query, length, req.as_reader())
+        }
         (Method::Post, ["api", "songs", name, "reference"]) => run_reference(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "check"]) => run_check(&song_name(name)?, req.as_reader()),
         (_, ["api", ..]) => Err((404, format!("no route for {method} {path}"))),
@@ -383,8 +500,8 @@ fn respond(mut req: Request, port: u16) {
         "Accept-Ranges: bytes".to_string(),
         "Cache-Control: no-store".to_string(),
     ];
-    if let Some((a, b, total)) = reply.range {
-        headers.push(format!("Content-Range: bytes {a}-{b}/{total}"));
+    if let Some(range) = reply.content_range {
+        headers.push(format!("Content-Range: {range}"));
     }
     let headers: Vec<Header> = headers.iter().filter_map(|h| h.parse().ok()).collect();
     let response = Response::new(StatusCode(reply.status), headers, reply.body, Some(reply.len), None);
@@ -398,4 +515,22 @@ pub fn run(port: u16) -> Result<String, String> {
         std::thread::spawn(move || respond(req, port));
     }
     Ok(String::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crash_while_holding_a_lock_does_not_block_the_next_request() {
+        for take in [work, mixing] {
+            let crashed = std::thread::spawn(move || {
+                let _guard = take();
+                panic!("crash while measuring");
+            })
+            .join();
+            assert!(crashed.is_err());
+            drop(take());
+        }
+    }
 }

@@ -1,6 +1,7 @@
 use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
+use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use meek_core::compare::House;
@@ -52,8 +53,45 @@ fn home() -> PathBuf {
     )
 }
 
-pub fn song_dir(name: &str) -> PathBuf {
-    home().join("songs").join(name)
+/// The one rule for song names: a name is the name of one folder directly inside `songs/`.
+pub fn song_dir(name: &str) -> Result<PathBuf, String> {
+    let mut parts = Path::new(name).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(only)), None) if only == name && !name.contains('\0') => Ok(home().join("songs").join(name)),
+        _ => Err(format!(
+            "'{name}' isn't a usable song name: it names a folder, so it can't be empty, '.' or '..', or contain '/'"
+        )),
+    }
+}
+
+/// Fills a temporary file beside `path`, then renames it over `path`, so a crash never leaves `path` half-written.
+/// The temporary file keeps `path`'s extension, which ffmpeg reads the format from.
+pub fn replace<T, E: From<String>>(path: &Path, fill: impl FnOnce(&Path) -> Result<T, E>) -> Result<T, E> {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    let n = COUNT.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".tmp-{}-{n}-{file}", std::process::id()));
+    let done = fill(&tmp).and_then(|out| {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&tmp)
+            .and_then(|f| f.sync_all())
+            .and_then(|()| fs::rename(&tmp, path))
+            .map_err(|e| format!("can't save {}: {e}", path.display()))?;
+        Ok(out)
+    });
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
+}
+
+pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<(), String> {
+    replace(path, |tmp| fs::write(tmp, data).map_err(io))
+}
+
+fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
+    format!("'{name}' is damaged ({file}: {why}). Measure the original again to replace it.")
 }
 
 pub const ENVELOPE_FPS: usize = 20;
@@ -64,15 +102,21 @@ pub fn envelope(k: &[f32]) -> Vec<f32> {
 }
 
 pub fn load_check(name: &str) -> Result<Option<Check>, String> {
-    match fs::read_to_string(song_dir(name).join("check.json")) {
-        Ok(text) => serde_json::from_str(&text).map(Some).map_err(io),
-        Err(_) => Ok(None),
+    let broken = |e: &dyn std::fmt::Display| format!("'{name}' has a damaged last check (check.json: {e}). Check your mix again.");
+    match fs::read_to_string(song_dir(name)?.join("check.json")) {
+        Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| broken(&e)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(broken(&e)),
     }
 }
 
+/// One entry per check. A line cut short by a crash is left out.
 pub fn history(name: &str) -> Result<Vec<Value>, String> {
-    let text = fs::read_to_string(song_dir(name).join("checks.jsonl")).unwrap_or_default();
-    text.lines().map(|l| serde_json::from_str(l).map_err(io)).collect()
+    let text = fs::read(song_dir(name)?.join("checks.jsonl")).unwrap_or_default();
+    Ok(String::from_utf8_lossy(&text)
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect())
 }
 
 fn io(e: impl std::fmt::Display) -> String {
@@ -80,11 +124,9 @@ fn io(e: impl std::fmt::Display) -> String {
 }
 
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
-    let dir = song_dir(name);
+    let dir = song_dir(name)?;
     fs::create_dir_all(&dir).map_err(io)?;
-    let _ = fs::remove_file(dir.join("check.json"));
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
-    fs::write(dir.join("reference.json"), stored).map_err(io)?;
     let mut bytes = MAGIC.to_vec();
     let mut put = |v: &[f32]| {
         bytes.extend((v.len() as u64).to_le_bytes());
@@ -96,71 +138,101 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
     put(&inst.side);
     put(&inst.f0);
     put(ref_k);
-    fs::write(dir.join("tracks.bin"), bytes).map_err(io)
+    // Both files are written in full before either one replaces the old one.
+    replace(&dir.join("tracks.bin"), |tracks| {
+        fs::write(tracks, bytes).map_err(io)?;
+        replace(&dir.join("reference.json"), |reference| {
+            fs::write(reference, stored).map_err(io)?;
+            let _ = fs::remove_file(dir.join("check.json"));
+            Ok(())
+        })
+    })
+}
+
+/// The start and length of each array in tracks.bin, in the order `save_reference` writes them.
+fn layout(f: &mut (impl Read + Seek)) -> Result<[(usize, usize); 6], String> {
+    let cut = |_| "it's cut off".to_string();
+    let len = f.seek(SeekFrom::End(0)).map_err(io)?;
+    f.rewind().map_err(io)?;
+    let mut word = [0; 8];
+    f.read_exact(&mut word).map_err(cut)?;
+    if &word != MAGIC {
+        return Err("it isn't a meek tracks file".into());
+    }
+    let mut at = MAGIC.len() as u64;
+    let mut arrays = [(0, 0); 6];
+    for array in &mut arrays {
+        f.seek(SeekFrom::Start(at)).map_err(io)?;
+        f.read_exact(&mut word).map_err(cut)?;
+        at += 8;
+        let n = u64::from_le_bytes(word);
+        let size = n.checked_mul(4).filter(|size| *size <= len - at).ok_or("it's cut off")?;
+        *array = (at as usize, n as usize);
+        at += size;
+    }
+    let [k, bands, mid, side, f0, _] = arrays.map(|(_, n)| n);
+    if at != len || k == 0 || bands != k * NB || [mid, side, f0] != [k; 3] {
+        return Err("its contents don't add up".into());
+    }
+    Ok(arrays)
+}
+
+pub fn load_stored(name: &str) -> Result<Stored, String> {
+    let text = fs::read_to_string(song_dir(name)?.join("reference.json")).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => format!("no reference for '{name}': run `meek reference {name} --full ... --inst ...` first"),
+        _ => damaged(name, "reference.json", e),
+    })?;
+    serde_json::from_str(&text).map_err(|e| damaged(name, "reference.json", e))
 }
 
 pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {
-    let dir = song_dir(name);
-    let text = fs::read_to_string(dir.join("reference.json"))
-        .map_err(|_| format!("no reference for '{name}': run `meek reference {name} --full ... --inst ...` first"))?;
-    let stored: Stored = serde_json::from_str(&text).map_err(io)?;
-    let bytes = fs::read(dir.join("tracks.bin")).map_err(io)?;
-    if !bytes.starts_with(MAGIC) {
-        return Err(format!("{} is not a meek tracks file", dir.join("tracks.bin").display()));
-    }
-    let mut at = MAGIC.len();
-    let mut take = || -> Vec<f32> {
-        let n = u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap_or_default()) as usize;
-        at += 8;
-        let v = bytes[at..at + 4 * n]
+    let stored = load_stored(name)?;
+    let broken = |why: String| damaged(name, "tracks.bin", why);
+    let bytes = fs::read(song_dir(name)?.join("tracks.bin")).map_err(|e| broken(io(e)))?;
+    let [k, bands, mid, side, f0, ref_k] = layout(&mut Cursor::new(&bytes)).map_err(broken)?.map(|(at, n)| {
+        bytes[at..at + 4 * n]
             .chunks_exact(4)
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect();
-        at += 4 * n;
-        v
-    };
-    let k = take();
-    let bands = take().chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
-    let (mid, side, f0) = (take(), take(), take());
-    let ref_k = take();
+            .collect::<Vec<f32>>()
+    });
+    let bands = bands.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
     Ok((stored, Track { k, bands, mid, side, f0 }, ref_k))
 }
 
-fn profiles() -> Result<Vec<(String, Profile)>, String> {
+/// Each measured song, with its original's numbers or what is wrong with it.
+pub type Song = (String, Result<Profile, String>);
+
+pub fn all_songs() -> Vec<Song> {
     let Ok(entries) = fs::read_dir(home().join("songs")) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        if let Ok(text) = fs::read_to_string(entry.path().join("reference.json")) {
-            let stored: Stored = serde_json::from_str(&text).map_err(io)?;
-            out.push((entry.file_name().to_string_lossy().into_owned(), stored.profile));
-        }
-    }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(out)
-}
-
-pub fn house() -> Result<(Option<House>, usize), String> {
-    let refs = profiles()?;
-    if refs.len() < 2 {
-        return Ok((None, refs.len()));
-    }
-    let house = std::array::from_fn(|i| nanmedian(&refs.iter().map(|(_, p)| p.get(SCALARS[i])).collect::<Vec<_>>()));
-    Ok((Some(house), refs.len()))
-}
-
-pub type Song = (String, Profile, Option<Map<String, Value>>);
-
-pub fn all_songs() -> Result<Vec<Song>, String> {
-    profiles()?
-        .into_iter()
-        .map(|(name, prof)| {
-            let checks = fs::read_to_string(song_dir(&name).join("checks.jsonl")).unwrap_or_default();
-            let last = checks.lines().last().map(|l| serde_json::from_str(l).map_err(io)).transpose()?;
-            Ok((name, prof, last))
+    let mut out: Vec<Song> = entries
+        .flatten()
+        .filter(|e| e.path().join("reference.json").exists())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .map(|name| {
+            let profile = load_stored(&name).and_then(|stored| {
+                fs::File::open(song_dir(&name)?.join("tracks.bin"))
+                    .map_err(io)
+                    .and_then(|mut f| layout(&mut f))
+                    .map_err(|why| damaged(&name, "tracks.bin", why))?;
+                Ok(stored.profile)
+            });
+            (name, profile)
         })
-        .collect()
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The median of the healthy originals.
+pub fn house() -> (Option<House>, usize) {
+    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, p)| p.ok()).collect();
+    if refs.len() < 2 {
+        return (None, refs.len());
+    }
+    let house = std::array::from_fn(|i| nanmedian(&refs.iter().map(|p| p.get(SCALARS[i])).collect::<Vec<_>>()));
+    (Some(house), refs.len())
 }
 
 fn utc_now() -> String {
@@ -193,7 +265,8 @@ pub fn save_check(name: &str, input: &str, source: Source, lag_ms: f64, corr: f6
         envelope: envelope(vocal_k),
         profile: prof,
     };
-    fs::write(song_dir(name).join("check.json"), serde_json::to_string(&check).map_err(io)?).map_err(io)?;
+    let dir = song_dir(name)?;
+    write(&dir.join("check.json"), serde_json::to_string(&check).map_err(io)?)?;
     let mut entry = Map::new();
     entry.insert("time".into(), Value::from(check.time.clone()));
     entry.insert("input".into(), Value::from(input));
@@ -204,10 +277,15 @@ pub fn save_check(name: &str, input: &str, source: Source, lag_ms: f64, corr: f6
             serde_json::Number::from_f64(prof.get(key)).map_or(Value::Null, Value::Number),
         );
     }
-    let mut f = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(song_dir(name).join("checks.jsonl"))
-        .map_err(io)?;
-    writeln!(f, "{}", Value::Object(entry)).map_err(io)
+    let log = dir.join("checks.jsonl");
+    let mut lines = match fs::read(&log) {
+        Ok(lines) => lines,
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(io(e)),
+    };
+    if lines.last().is_some_and(|b| *b != b'\n') {
+        lines.push(b'\n');
+    }
+    lines.extend(format!("{}\n", Value::Object(entry)).into_bytes());
+    write(&log, lines)
 }

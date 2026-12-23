@@ -27,6 +27,6 @@ crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
 crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
 crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http://{l}")))	.is_none_or(|_| true)	refuse cross-site writes
-crates/cli/src/serve.rs	&& !s.starts_with('.')	&& !s.is_empty()	no dot-leading song names
+crates/cli/src/store.rs	(Some(Component::Normal(only)), None) if only == name && !name.contains('\0') =>	(_, _) =>	a song name is one folder
 crates/cli/src/serve.rs	len: (end - start + 1) as usize,	len: (end - start) as usize,	range length
 crates/cli/src/serve.rs	.filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))	.filter(|e| !e.is_empty())	upload extension is checked

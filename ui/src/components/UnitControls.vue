@@ -71,7 +71,7 @@ const ride = () => props.rack.turn({ ...desk.value, riding: !desk.value.riding }
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px 18px;
+  gap: 10px clamp(10px, 1.2vw, 18px);
 }
 .bands {
   align-self: center;

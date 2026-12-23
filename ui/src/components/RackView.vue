@@ -142,7 +142,7 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
   --knob: 110px;
   --left: clamp(104px, calc(100vh - 390px - var(--units) * 52px), 340px);
   --screen-height: var(--left);
-  flex: 1 1 760px;
+  flex: 1.6 1 700px;
   min-width: 0;
   background: var(--ink);
   border-radius: 10px;
@@ -162,7 +162,7 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
 }
 .three {
   display: grid;
-  grid-template-columns: calc(var(--screen-height) * 1.3) calc(var(--screen-height) * 1.3) minmax(0, 1fr);
+  grid-template-columns: repeat(2, min(calc(var(--screen-height) * 1.3), 30%)) minmax(0, 1fr);
   gap: 20px;
 }
 .two > .vu,
@@ -177,25 +177,36 @@ const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.
     --left: clamp(104px, calc(100vh - 411px - var(--units) * 66px), 340px);
   }
 }
+@media (max-width: 1360px), (max-height: 760px) {
+  .rack {
+    --head: 40px;
+    --knob: 100px;
+  }
+}
 @media (max-width: 900px) {
   .rack {
+    --head: 44px;
     --left: 210px;
     --knob: 116px;
     padding: 6px;
   }
-  .two {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .three {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .two > .vu,
   .three > .vu {
     height: auto;
   }
   .three > :last-child {
     grid-column: 1 / -1;
     height: 150px;
+  }
+}
+@media (max-width: 620px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .two > .vu {
+    height: auto;
   }
 }
 </style>

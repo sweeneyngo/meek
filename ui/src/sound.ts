@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { api } from './api'
+import { api, ask } from './api'
 import type { Impulse } from './brain'
 import { BYPASS } from './desk'
 import { type Graph, type Loop, RATE, type Tracks, curveBuffer, lineUp, position, roomBuffer, wire } from './graph'
@@ -9,10 +9,21 @@ export type Ear = 'original' | 'you'
 
 const FIRST: AudioName[] = ['original', 'inst', 'vocal']
 
+const AGAIN: Record<AudioName, string> = {
+  original: 'The original song',
+  inst: 'The off-vocal',
+  vocal: 'Your vocal',
+  voice: "The original's voice",
+}
+
+/** What to do about sound that isn't there or can't be played. */
+export const lost = (name: AudioName) => `${AGAIN[name]} can't be played. ${name === 'vocal' ? 'Drop a new render.' : 'Add the song once more.'}`
+
 async function fetchTrack(song: Song, name: AudioName): Promise<AudioBuffer> {
-  const res = await fetch(api.audio(song, name))
-  if (!res.ok) throw new Error(`The sound of ${song.name} could not be read (${res.status}).`)
-  const file = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await res.arrayBuffer())
+  const res = await ask(api.audio(song, name))
+  const read = async () => new OfflineAudioContext(2, 1, RATE).decodeAudioData(await res.arrayBuffer())
+  const file = res.ok ? await read().catch(() => null) : null
+  if (!file) throw new Error(lost(name))
   return lineUp(file, song.audio[name].offset, song.duration)
 }
 

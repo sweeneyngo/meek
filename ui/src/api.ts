@@ -3,8 +3,16 @@ import type { AudioName, Song, SongSummary, Source } from './types'
 
 const enc = encodeURIComponent
 
+export async function ask(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init)
+  } catch (cause) {
+    throw new Error("meek doesn't answer. Is it still running?", { cause })
+  }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init)
+  const res = await ask(path, init)
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const error = body !== null && typeof body === 'object' && 'error' in body ? String(body.error) : `${res.status} ${res.statusText}`
@@ -14,7 +22,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function bytes(path: string): Promise<ArrayBuffer> {
-  const res = await fetch(path)
+  const res = await ask(path)
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return res.arrayBuffer()
 }

@@ -13,7 +13,7 @@ const lamp = computed(() => (props.out ? '#6C7473' : LAMPS[props.verdict.status]
 </script>
 
 <template>
-  <section class="unit" :class="{ open }" :style="{ background: face.face, color: face.ink }">
+  <section class="unit" :class="{ open }" :aria-label="face.name" :style="{ background: face.face, color: face.ink }">
     <span class="screw left" aria-hidden="true" />
     <span class="screw right" aria-hidden="true" />
     <div class="head">
@@ -37,7 +37,7 @@ const lamp = computed(() => (props.out ? '#6C7473' : LAMPS[props.verdict.status]
 .unit {
   position: relative;
   border-radius: 4px;
-  padding: 0 clamp(14px, 3.4vw, 46px);
+  padding: 0 clamp(14px, 1.6vw, 24px);
   display: flex;
   flex-direction: column;
 }
@@ -64,11 +64,12 @@ const lamp = computed(() => (props.out ? '#6C7473' : LAMPS[props.verdict.status]
   align-items: center;
   gap: 14px;
   min-height: var(--head);
+  padding: 0 clamp(0px, 1.8vw, 22px);
 }
 .name {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 44px;
+  min-height: min(44px, var(--head));
   align-self: stretch;
   display: flex;
   align-items: center;
@@ -100,7 +101,7 @@ const lamp = computed(() => (props.out ? '#6C7473' : LAMPS[props.verdict.status]
   font-size: 19px;
 }
 .switch {
-  min-height: 44px;
+  min-height: min(44px, var(--head));
   display: flex;
   align-items: center;
   gap: 10px;

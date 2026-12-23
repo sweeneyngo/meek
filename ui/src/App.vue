@@ -7,6 +7,7 @@ import RackView from './components/RackView.vue'
 import SheetDialog from './components/SheetDialog.vue'
 import TimeStrip from './components/TimeStrip.vue'
 import TransportBar from './components/TransportBar.vue'
+import { lost } from './sound'
 import { createStudio } from './studio'
 import type { Song, Source } from './types'
 
@@ -18,7 +19,9 @@ const song = computed(() => (view.value.kind === 'song' ? view.value.song : null
 const phase = computed(() => checks.value[selected.value ?? ''] ?? { kind: 'idle' as const })
 const ready = computed(() => (rack.value.kind === 'ready' ? rack.value.rack : null))
 const matched = computed(() => ready.value?.matched.value === true)
-const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? null)
+/** A song measured from files that have since moved can't be heard. */
+const gone = computed(() => (['original', 'inst'] as const).find((name) => song.value?.audio[name].available === false))
+const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && gone.value ? lost(gone.value) : null))
 
 const fromHash = () => {
   const m = /^#\/song\/(.+)$/.exec(location.hash)
@@ -117,7 +120,7 @@ watch(song, (s) => {
       </template>
       <p v-else-if="rack.kind === 'opening'" class="wait" role="status">Working out your settings…</p>
       <section v-else class="start">
-        <p v-if="rack.kind === 'failed'" class="oops" role="alert">{{ rack.message }}</p>
+        <p v-if="rack.kind === 'failed'" class="oops" role="alert" :title="rack.message">Your last render can't be opened. Drop it once more.</p>
         <p v-else-if="song.check" class="oops">An older meek listened to this vocal. Drop it once more.</p>
         <DropVocal v-if="!readOnly" :key="song.name" :song="song" :phase="phase" @run="check" />
       </section>

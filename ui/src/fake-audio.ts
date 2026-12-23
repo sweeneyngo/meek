@@ -123,6 +123,7 @@ export function installAudio(seconds: number, file: (url: string) => Promise<str
   const frames: ((t: number) => void)[] = []
   class Reader {
     decodeAudioData(name: string) {
+      if (name === 'not sound') return Promise.reject(new Error('Unable to decode audio data'))
       return Promise.resolve(new FakeBuffer({ length: seconds * 48000, numberOfChannels: 2, sampleRate: 48000 }, name))
     }
   }

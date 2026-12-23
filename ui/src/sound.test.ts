@@ -122,13 +122,16 @@ describe('sound', () => {
     expect(sound.time.value).toBe(0)
   })
 
-  it('says so when a file cannot be read', async () => {
-    card = installAudio(60, async () => '')
+  it.each([
+    ['is gone', ''],
+    ['is not sound', 'not sound'],
+  ])('says what to do when a file %s', async (_, file) => {
+    card = installAudio(60, async (url) => (url.includes('vocal') ? file : 'fine'))
     const sound = createSound()
     sound.load(song('A'))
     await sound.play()
     expect(sound.playing.value).toBe(false)
-    expect(sound.error.value).toContain('could not be read')
+    expect(sound.error.value).toBe("Your vocal can't be played. Drop a new render.")
     expect(sound.loading.value).toBe(false)
     await sound.play()
     expect(sound.playing.value, 'there is nothing to play').toBe(false)

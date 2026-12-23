@@ -13,5 +13,5 @@ self.addEventListener('message', (e: MessageEvent<Call>) => {
   rig
     .then((r) => ('open' in call ? r.open(call.open) : r.ask(call.question)))
     .then(({ value, floats }) => self.postMessage({ id: call.id, value, floats } satisfies Reply, { transfer: [floats.buffer] }))
-    .catch((error: unknown) => self.postMessage({ id: call.id, error: String(error) } satisfies Reply))
+    .catch((error: unknown) => self.postMessage({ id: call.id, error: error instanceof Error ? error.message : String(error) } satisfies Reply))
 })

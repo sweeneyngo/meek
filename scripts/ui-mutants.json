@@ -232,5 +232,17 @@
     "file": "ui/src/rig.ts",
     "old": "    if (!fine) throw new Error(text)\n",
     "new": "    if (!fine) return { value: text, floats: new Float32Array() }\n"
+  },
+  {
+    "name": "a delay off the beat isn't called synced",
+    "file": "ui/src/verdict.ts",
+    "old": "said(!beat.startsWith('free time'), ",
+    "new": "said(true, "
+  },
+  {
+    "name": "only an ess that is too hot needs taming",
+    "file": "ui/src/verdict.ts",
+    "old": "said(esses > 0, ",
+    "new": "said(esses !== 0, "
   }
 ]

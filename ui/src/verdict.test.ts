@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { report } from './fixtures'
 import type { Report, Unit } from './types'
-import { extras, judge, redo } from './verdict'
+import { judge, redo, tips } from './verdict'
 
 const word = (unit: Unit, r: Report) => judge(r, unit).word
 const heard = (by_band: [number, number][]) =>
@@ -58,11 +58,24 @@ describe('verdict', () => {
   })
 
   it('adds what no unit here can do, only when it is needed', () => {
-    expect(extras(report())).toEqual([])
-    expect(extras(report({ sib_peak: 4, presence_p10: -3 }))).toEqual([
+    expect(tips(report()).level).toEqual([])
+    expect(tips(report({ sib_peak: 4, presence_p10: -3 })).level).toEqual([
       'De-ess: your esses are 4 dB hotter.',
       "Duck the music's 1–5 kHz under the voice: it gets buried by 3 dB.",
     ])
-    expect(extras(report({ sib_peak: -4, presence_p10: 3 }))).toEqual([])
+    expect(tips(report({ sib_peak: -4, presence_p10: 3 })).level).toEqual([])
+  })
+
+  it('says which note a delay repeats on, if it is on one', () => {
+    const echo = (note: string) => report({}, { delay: { orig: { ms: 370, note, level: -10, feedback: -8 }, yours: null, status: 'fix', advice: '' } })
+    expect(tips(echo('dotted 1/8 at 120 BPM')).delay).toEqual(['Synced to the song: dotted 1/8 at 120 BPM.'])
+    expect(tips(echo('free time (0.46 beats at 120 BPM)')).delay).toEqual([])
+    expect(tips(report()).delay).toEqual([])
+  })
+
+  it('gives a low cut that leaves your lowest note alone', () => {
+    expect(tips(report()).eq).toEqual(['Low cut: safe up to 180 Hz for your lowest note.'])
+    const silent = report()
+    expect(tips({ ...silent, voice: { ...silent.voice, highpass: null } }).eq).toEqual([])
   })
 })

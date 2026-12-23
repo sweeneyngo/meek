@@ -94,12 +94,22 @@ export function redo(unit: Unit, v: Verdict): string {
   return `${what[unit]}, then drop a new render.`
 }
 
-/** Things no unit here can do, worth doing anyway. */
-export function extras(r: Report): string[] {
+const said = (when: boolean, text: string) => (when ? [text] : [])
+
+/** What to know in your DAW beside a unit's settings, once they match. */
+export function tips(r: Report): Record<Unit, string[]> {
+  const { highpass } = r.voice
+  const beat = r.delay.orig?.note ?? 'free time'
   const wrong = (key: string) => (row(r, key)?.status === 'fix' ? gap(r, key) : 0)
   const [esses, buried] = [wrong('sib_peak'), wrong('presence_p10')]
-  return [
-    esses > 0 ? `De-ess: your esses are ${num(esses, 0)} dB hotter.` : '',
-    buried < 0 ? `Duck the music's 1–5 kHz under the voice: it gets buried by ${num(-buried, 0)} dB.` : '',
-  ].filter((x) => x !== '')
+  return {
+    eq: said(highpass !== null, `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
+    comp: [],
+    room: [],
+    delay: said(!beat.startsWith('free time'), `Synced to the song: ${beat}.`),
+    level: [
+      ...said(esses > 0, `De-ess: your esses are ${num(esses, 0)} dB hotter.`),
+      ...said(buried < 0, `Duck the music's 1–5 kHz under the voice: it gets buried by ${num(-buried, 0)} dB.`),
+    ],
+  }
 }

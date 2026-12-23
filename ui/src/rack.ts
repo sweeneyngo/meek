@@ -3,7 +3,7 @@ import type { Brain, Impulse, Played } from './brain'
 import { type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
 import { KNOBS, KNOBS_OF, type KnobId, place, scaleOf, valueAt } from './knobs'
 import type { Report, Room, Settings, Unit } from './types'
-import { type Verdict, extras, judge } from './verdict'
+import { type Verdict, judge, tips } from './verdict'
 
 /** Where the rack's settings go to be heard. */
 export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
@@ -225,8 +225,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   return {
     units,
     original,
-    notes: extras(matched),
-    highpass: matched.voice.highpass,
+    tips: tips(matched),
     desk,
     marks,
     out,

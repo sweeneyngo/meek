@@ -10,7 +10,7 @@ import type { Settings, Unit } from '../types'
 
 const props = defineProps<{ rack: Rack; moves: Settings['moves'] }>()
 const emit = defineEmits<{ listen: [time: number] }>()
-const { units, desk, open, band, notes, highpass } = props.rack
+const { units, desk, open, band, tips } = props.rack
 
 const KEY = 'meek daw'
 const known = (id: string | null): Daw => DAWS.find((d) => d.id === id)?.id ?? 'reaper'
@@ -25,10 +25,6 @@ const pin = computed(() => FACES[open.value].pin)
 const tracks = computed(() => TRACKS.map((t) => ({ ...t, units: t.units.filter((u) => units.includes(u)) })).filter((t) => t.units.length > 0))
 const slot = (u: Unit) => (u === 'level' ? 'Volume' : PANELS[daw.value][u](desk.value, 0).plugin)
 const spot = (at: number, radius: number) => onDial(at, radius, 22).map((v) => v.toFixed(1)).join(' ')
-const extra = computed(() => {
-  const low = highpass === null ? [] : [`Low cut: safe up to ${Math.round(highpass)} Hz for your lowest note.`]
-  return { eq: low, comp: [], room: [], delay: [], level: notes }[open.value]
-})
 const faders = computed(() => [
   { name: 'Music', value: 0, you: false },
   { name: 'Vocal', value: desk.value.level, you: true },
@@ -91,7 +87,7 @@ const height = (v: number) => `${100 * place(KNOBS.level.scale, v)}%`
           </div>
         </dl>
         <footer>
-          <p v-for="n in extra" :key="n">{{ n }}</p>
+          <p v-for="n in tips[open]" :key="n">{{ n }}</p>
           <p v-if="panel.controls.some((c) => c.rough)">≈ Finish these by ear.</p>
           <p>Put these after what you already use.</p>
         </footer>

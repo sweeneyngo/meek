@@ -39,6 +39,19 @@ fn ride(x: &Audio, moves: &[[f64; 3]]) -> Audio {
     Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
 }
 
+/// A delay that feeds itself, as they all do: it goes on until nothing is left.
+fn feed(x: &Audio, d: &Repeats) -> Audio {
+    let step = (d.ms / 1000.0 * SR as f64) as usize;
+    let [level, again] = [d.level, d.feedback].map(|v| 10f64.powf(v / 20.0));
+    Audio(x.0.clone().map(|ch| {
+        let mut wet = vec![0.0; ch.len()];
+        for s in step..ch.len() {
+            wet[s] = level * f64::from(ch[s - step]) + again * wet[s - step];
+        }
+        ch.iter().zip(&wet).map(|(&d, w)| (f64::from(d) + w) as f32).collect()
+    }))
+}
+
 /// Puts the vocal through real effects, the way the page plays them.
 fn render(x: &Audio, s: &Settings) -> Audio {
     let mut dry = eq(x, &s.eq);
@@ -46,10 +59,7 @@ fn render(x: &Audio, s: &Settings) -> Audio {
         dry = compress(&dry, c.threshold, c.ratio);
     }
     dry = scale(&ride(&dry, &s.moves), s.level);
-    let mut out = s
-        .delay
-        .as_ref()
-        .map_or_else(|| dry.clone(), |d| delay(&dry, d.ms / 1000.0, d.level, d.feedback));
+    let mut out = s.delay.as_ref().map_or_else(|| dry.clone(), |d| feed(&dry, d));
     if let Some(room) = &s.room {
         let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
         let g = 10f64.powf(room.send / 20.0);
@@ -183,6 +193,12 @@ fn at_once(cases: &[(&str, &(dyn Fn() -> Case + Sync))], look: impl Fn(&str, &Ca
     });
 }
 
+/// A voice with the noise of a room and a microphone, 45 dB under it.
+fn hissing(x: &Audio) -> Audio {
+    let seconds = x.len() as f64 / SR as f64;
+    mix(x, &scale(&shaped_noise(&mut Rng::new(5), seconds, 0.5, 0.1), -50.0))
+}
+
 /// A voice in one ear only: a reverb, which hears both together, gets half of it.
 fn one_ear(x: &Audio) -> Audio {
     Audio([x.0[0].clone(), vec![0.0; x.len()]])
@@ -263,6 +279,72 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
         let gap = widest_gap(&predicted, &real);
         assert!(gap.1 < 0.8, "{name}: {gap:?}");
     });
+}
+
+#[test]
+fn an_echo_goes_on_until_it_has_faded() {
+    let c = case(7, release, Audio::clone);
+    let s = Settings {
+        delay: Some(Repeats {
+            ms: 380.0,
+            level: -10.0,
+            feedback: -2.0,
+        }),
+        ..Settings::default()
+    };
+    let last = c.reference.spans.last().expect("phrases")[1];
+    let late = |k: &[f32]| db(k[last + 400..last + 500].iter().map(|&x| f64::from(x)).sum::<f64>() / 100.0);
+    let (said, real) = (late(&c.rig.play(&s).track.k), late(&track(&render(&c.vocal, &s), false).k));
+    assert!((said - real).abs() < 1.5, "{said} {real}");
+}
+
+#[test]
+fn the_noise_of_a_recording_is_not_a_reverb() {
+    let (clean, noisy) = std::thread::scope(|scope| {
+        let noisy = scope.spawn(|| case(7, release, hissing));
+        (case(7, release, Audio::clone), noisy.join().expect("noisy"))
+    });
+    let bare = noisy.rig.report(&Settings::default()).expect("report");
+    let said = |key: &str| bare.space.iter().find(|r| r.key == key).expect("row").advice.clone();
+    assert!(said("tail_early").starts_with("yours is dry"), "{}", said("tail_early"));
+    assert_eq!(said("tail_lows"), "n/a until there's a tail");
+    let room = |c: &Case| c.rig.targets().expect("targets").room.expect("a reverb");
+    let (want, got) = (room(&clean), room(&noisy));
+    let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.1;
+    assert!((got.send - want.send).abs() < 1.1, "{got:?} {want:?}");
+    assert!(near(got.decay, want.decay) && near(got.high_cut, want.high_cut), "{got:?} {want:?}");
+    assert!(near(got.low_cut, want.low_cut), "{got:?} {want:?}");
+}
+
+#[test]
+fn a_short_reverb_that_dies_before_the_next_line_is_not_noise() {
+    let heard = |x: &Audio| measure(x, &SONG.it).space.tail_early;
+    let short = heard(&reverb(&SONG.vocal, 0.4, -12.0, 1, 0.0));
+    assert!((-45.0..-30.0).contains(&short), "{short}");
+}
+
+#[test]
+fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
+    let uneven = |x: &Audio| {
+        let gain = |i: usize| if (i / (SR / 3)).is_multiple_of(2) { 1.0 } else { 0.3 };
+        Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
+    };
+    let until = |end: f64| case(7, release, |x| hissing(&ride(&uneven(x), &[[end, 60.0, -200.0]])));
+    let (finished, unfinished, one_line) = std::thread::scope(|scope| {
+        let [a, b, c] = [60.0, 22.6, 5.8].map(|end| scope.spawn(move || until(end)));
+        (a.join().expect("a"), b.join().expect("b"), c.join().expect("c"))
+    });
+    let all = finished.rig.targets().expect("targets");
+    let bare = |c: &Case| c.rig.report(&Settings::default()).expect("report");
+    let send = |s: &Settings| s.room.as_ref().expect("a reverb").send;
+    for (name, c, sung) in [("two fifths", &unfinished, 5), ("one line", &one_line, 1)] {
+        let (report, some) = (bare(c), c.rig.targets().expect("targets"));
+        assert_eq!(report.total - report.missing.len(), sung, "{name}: {:?}", report.missing);
+        assert!((report.level - bare(&finished).level).abs() < 1.0, "{name}: {}", report.level);
+        assert!(all.comp.is_some() && some.comp.is_some(), "{name}: {some:?} {all:?}");
+        assert!((send(&some) - send(&all)).abs() < 1.6, "{name}: {some:?} {all:?}");
+        assert_eq!(some.moves, all.moves, "{name}");
+    }
 }
 
 #[test]
@@ -356,7 +438,8 @@ fn the_gain_curve_is_the_compressor() {
         moves: vec![[5.0, 9.0, 3.0]],
         ..Settings::default()
     };
-    let gain = c.rig.play(&s).gain;
+    let take = c.rig.play(&s);
+    let gain = &take.gain;
     let real = ride(&compress(&dry, loud(&dry) - 12.0, 4.0), &s.moves);
     let (mut error, mut power) = (0.0, 0.0);
     for (i, (&x, &want)) in dry.0[0].iter().zip(&real.0[0]).enumerate() {
@@ -365,4 +448,34 @@ fn the_gain_curve_is_the_compressor() {
         power += f64::from(want).powi(2);
     }
     assert!(db(error) - db(power) < -28.0, "{}", db(error) - db(power));
+
+    // The meters: how loud the compressor hears a frame, and how far it turns it down, where nothing else moves.
+    let ms = SR / 1000;
+    let both = |j: usize| {
+        dry.0
+            .iter()
+            .flat_map(move |ch| &ch[j * ms..(j + 1) * ms])
+            .map(|v| f64::from(v * v))
+            .sum::<f64>()
+    };
+    let moved = |t: usize| (490..910).contains(&t);
+    let mut worked = 0;
+    for t in (100..1900).step_by(7).filter(|&t| !moved(t)) {
+        let near = 10 * t - 5..10 * t + 5;
+        let loudest = near.clone().map(both).fold(0.0, f64::max) / (2 * ms) as f64;
+        let deepest = near.map(|j| gain[j]).fold(1.0, f32::min);
+        assert!(
+            (f64::from(take.heard[t]) - db(loudest)).abs() < 0.01,
+            "heard at {t}: {}",
+            take.heard[t]
+        );
+        let turned = 2.0 * db(f64::from(deepest));
+        assert!(
+            (f64::from(take.reduction[t]) - turned).abs() < 0.01,
+            "turned down at {t}: {}",
+            take.reduction[t]
+        );
+        worked += usize::from(turned < -3.0);
+    }
+    assert!(worked > 20, "the compressor hardly worked: {worked}");
 }

@@ -1,5 +1,7 @@
 import type { Brain, Played } from './brain'
-import { report } from './fixtures'
+import { report, tick } from './fixtures'
+import type { Glide } from './glide'
+import { type Sink, openRack } from './rack'
 import type { Report, Settings } from './types'
 
 /** What the pretend vocal needs. */
@@ -57,4 +59,24 @@ export function fakeBrain({ measure = measured, goal = GOAL, ...change }: Change
     ...change,
   }
   return { brain, asked }
+}
+
+/** Knobs that are where they should be at once. */
+const at1: Glide = (step) => {
+  step(1)
+  return nothing
+}
+
+/** A rack for a pretend vocal, and all it sends to be heard. */
+export function harness(change: Change = {}) {
+  const sent: Settings[] = []
+  const rooms: number[] = []
+  const { brain, asked } = fakeBrain(change)
+  const sink: Sink = { set: (s) => sent.push(s), curve: nothing, room: () => rooms.push(sent.at(-1)?.room?.decay ?? 0) }
+  return { asked, sent, rooms, rack: (glide: Glide = at1) => openRack(brain, sink, new ArrayBuffer(0), glide) }
+}
+
+/** Lets every answer that is on its way come in. */
+export const settle = async () => {
+  for (let i = 0; i < 5; i++) await tick()
 }

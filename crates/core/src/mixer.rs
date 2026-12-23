@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compare::{Band, Report, analyse, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
-use crate::features::{Profile, Track, evenness, measure, smooth_db};
+use crate::features::{Profile, Track, evenness, measure, smooth_db, sung};
 use crate::space::{echo, reverb};
 use crate::stats::db;
 
@@ -18,7 +18,8 @@ const REACH: usize = N / 2 / MS + 1;
 pub const ATTACK_MS: f64 = 5.0;
 pub const RELEASE_MS: f64 = 80.0;
 const PREDELAY: usize = 2;
-const REPEATS: i32 = 8;
+/// How far an echo falls before it no longer counts, in dB.
+const GONE: f64 = 60.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Comp {
@@ -135,7 +136,8 @@ fn hann() -> Vec<f64> {
 
 fn repeat(x: &[f64], d: &Repeats) -> Vec<f64> {
     let mut out = vec![0.0; x.len()];
-    for k in 0..REPEATS {
+    let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE) as i32;
+    for k in 0..times {
         let (gain, lag) = (power(d.level + f64::from(k) * d.feedback), f64::from(k + 1) * d.ms / 1000.0 * FPS);
         let (whole, part) = (lag.floor() as usize, lag.fract());
         for t in whole + 1..x.len() {
@@ -181,6 +183,8 @@ pub struct Rig {
     pub original: Vec<f32>,
     pub reference: Profile,
     checked: Checked,
+    /// Which of the original's phrases your voice sings too.
+    sung: Vec<bool>,
 }
 
 const MAGIC: &[u8; 8] = b"MEEKRIG1";
@@ -217,6 +221,7 @@ impl Rig {
             .map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)
             .collect();
         Rig {
+            sung: sung(&voice, &inst, &reference.spans, checked.bleed),
             voice,
             power,
             window: hann(),
@@ -246,7 +251,7 @@ impl Rig {
     pub fn from_bytes(bytes: &[u8]) -> Result<Rig, String> {
         let mut rest = bytes.strip_prefix(MAGIC).ok_or("not a meek rig")?;
         let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
-        let (reference, checked) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
+        let (reference, checked): (Profile, Checked) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
         let mut next = || take(&mut rest).ok_or("the rig is cut short");
         let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
         let voice = Track {
@@ -264,6 +269,7 @@ impl Rig {
         };
         let original = next()?;
         Ok(Rig {
+            sung: sung(&voice, &inst, &reference.spans, checked.bleed),
             voice,
             power,
             window: hann(),
@@ -435,8 +441,14 @@ impl Rig {
             &self.inst,
             c.bleed,
             Some(c.bleed_bands.clone()),
-            Some(self.reference.spans.clone()),
+            Some((self.reference.spans.clone(), self.sung.clone())),
         )
+    }
+
+    /// The phrases your voice sings.
+    fn voiced(&self) -> Vec<[usize; 3]> {
+        let all = self.reference.spans.iter().zip(&self.sung);
+        all.filter(|(_, sung)| **sung).map(|(span, _)| *span).collect()
     }
 
     pub fn compare(&self, yours: &Profile) -> Report {
@@ -450,7 +462,7 @@ impl Rig {
     pub(crate) fn evenness(&self, s: &Settings) -> f64 {
         let eq = equalise(&s.eq);
         let ride = self.ride(s, &eq);
-        evenness(&smooth_db(&self.loudness(s, &eq, &ride)), &self.reference.spans)
+        evenness(&smooth_db(&self.loudness(s, &eq, &ride)), &self.voiced())
     }
 
     /// The deepest the compressor goes on loud words: its 98th percentile, in dB.
@@ -476,13 +488,13 @@ impl Rig {
     /// Reverb level, floor, decay, highs, lows and width, as `Space` keeps them.
     pub(crate) fn tails(&self, s: &Settings) -> [f64; 6] {
         let (track, c) = (self.play(s).track, &self.checked);
-        reverb(&track, &self.inst, &self.reference.spans, c.bleed, &c.bleed_bands)
+        reverb(&track, &self.inst, &self.voiced(), c.bleed, &c.bleed_bands)
     }
 
     pub(crate) fn echoes(&self, s: &Settings) -> [f64; 3] {
         let eq = equalise(&s.eq);
         let k = self.loudness(s, &eq, &self.ride(s, &eq));
-        echo(&Track { k, ..Track::default() }, &self.reference.spans)
+        echo(&Track { k, ..Track::default() }, &self.voiced())
     }
 }
 

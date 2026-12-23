@@ -104,14 +104,14 @@
   {
     "name": "a late answer doesn't move the marks",
     "file": "ui/src/rack.ts",
-    "old": "    if (mine !== aims) return\n",
+    "old": "    if (mine !== aims) return false\n",
     "new": ""
   },
   {
     "name": "a unit is judged with the others set right",
     "file": "ui/src/rack.ts",
-    "old": "judge((await brain.play(without(goal, unit))).report, unit)",
-    "new": "judge((await brain.play(BYPASS)).report, unit)"
+    "old": "say((await brain.play(rest)).report, unit, rest)",
+    "new": "say((await brain.play(BYPASS)).report, unit, rest)"
   },
   {
     "name": "the level goes by what you hear",
@@ -122,8 +122,8 @@
   {
     "name": "set as well as it can be is close",
     "file": "ui/src/rack.ts",
-    "old": "verdicts.value[u].status === 'fix' && best.value[u] !== around(u) &&",
-    "new": "verdicts.value[u].status === 'fix' &&"
+    "old": "!tired(u) && !settled.value.has(state(u)) &&",
+    "new": "!tired(u) &&"
   },
   {
     "name": "too much already is not a match",
@@ -140,18 +140,18 @@
   {
     "name": "your hand stops a knob that turns itself",
     "file": "ui/src/rack.ts",
-    "old": "    turn: (next: Desk, unit: Unit) => {\n      stopGlide()\n",
+    "old": "    turn: (next: Desk, unit: Unit) => {\n      take()\n",
     "new": "    turn: (next: Desk, unit: Unit) => {\n"
   },
   {
     "name": "reset puts bypassed units back",
     "file": "ui/src/rack.ts",
-    "old": "    live.value = right()\n    out.value = new Set()\n",
-    "new": "    live.value = right()\n"
+    "old": "    live.value = new Set(fine)\n    out.value = new Set()\n",
+    "new": "    live.value = new Set(fine)\n"
   },
   {
     "name": "dials that double turn that way",
-    "file": "ui/src/rack.ts",
+    "file": "ui/src/glide.ts",
     "old": "return set(d, valueAt(scale, x + (y - x) * at), i)",
     "new": "return set(d, get(start, i) + (get(b, i) - get(start, i)) * at, i)"
   },
@@ -188,14 +188,14 @@
   {
     "name": "no reverb is dry, not dark",
     "file": "ui/src/verdict.ts",
-    "old": "  if (yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR) return { status: 'fix', word: 'Dry' }\n",
+    "old": "  if (yours(r, 'tail_early') < FLOOR) return { status: 'fix', word: 'Dry' }\n",
     "new": ""
   },
   {
     "name": "lines that stick out are not a match",
     "file": "ui/src/verdict.ts",
-    "old": "const jumps = r.rides.length > 0 || r.sections.some((s) => s.status === 'fix')",
-    "new": "const jumps = r.sections.some((s) => s.status === 'fix')"
+    "old": "[...r.rides.map((x) => x.db), ...r.sections",
+    "new": "[...r.sections"
   },
   {
     "name": "nothing touched, nothing changed",
@@ -250,5 +250,125 @@
     "file": "ui/src/format.ts",
     "old": ".slice(0, 64)",
     "new": ""
+  },
+  {
+    "name": "reverb in mono is still reverb",
+    "file": "ui/src/verdict.ts",
+    "old": "  if (yours(r, 'tail_early') < FLOOR) return",
+    "new": "  if (yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR) return"
+  },
+  {
+    "name": "only what your render had too much of is held against it",
+    "file": "ui/src/verdict.ts",
+    "old": "=> over(own) && over(now)",
+    "new": "=> over(now)"
+  },
+  {
+    "name": "far off is not close",
+    "file": "ui/src/rack.ts",
+    "old": "verdicts.value[u].near === true && !helps(u)",
+    "new": "!helps(u)"
+  },
+  {
+    "name": "a knob you took is left alone",
+    "file": "ui/src/rack.ts",
+    "old": "    if (!aimed || mine !== hand) return\n",
+    "new": "    if (!aimed) return\n"
+  },
+  {
+    "name": "the next unit finishes the last",
+    "file": "ui/src/rack.ts",
+    "old": "    if (left) arrive(left)\n",
+    "new": ""
+  },
+  {
+    "name": "opening the level changes nothing you hear",
+    "file": "ui/src/rack.ts",
+    "old": "    if (!desk.value.riding) moves.value = fitting\n",
+    "new": "    moves.value = fitting\n"
+  },
+  {
+    "name": "no band past the last",
+    "file": "ui/src/rack.ts",
+    "old": "    band.value = Math.min(band.value, next.eq.length - 1)\n",
+    "new": ""
+  },
+  {
+    "name": "the level makes up for a unit left out",
+    "file": "ui/src/rack.ts",
+    "old": "spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest",
+    "new": "rest"
+  },
+  {
+    "name": "one clock follows the song",
+    "file": "ui/src/sound.ts",
+    "old": "    cancelAnimationFrame(frame)\n",
+    "new": ""
+  },
+  {
+    "name": "the fader turns the voice up",
+    "file": "ui/src/graph.ts",
+    "old": "glide(fader.gain, amp(s.level))",
+    "new": "glide(fader.gain, 1)"
+  },
+  {
+    "name": "the reverb gets what its send says",
+    "file": "ui/src/graph.ts",
+    "old": "s.room ? amp(s.room.send) : 0",
+    "new": "s.room ? 1 : 0"
+  },
+  {
+    "name": "the reverb is plugged in",
+    "file": "ui/src/graph.ts",
+    "old": "      send.connect(node)\n",
+    "new": ""
+  },
+  {
+    "name": "the compressor is plugged in",
+    "file": "ui/src/graph.ts",
+    "old": "      out.connect(squeeze.gain)\n",
+    "new": ""
+  },
+  {
+    "name": "old gain curves go",
+    "file": "ui/src/graph.ts",
+    "old": "      source.addEventListener('ended', () => out.disconnect())\n",
+    "new": ""
+  },
+  {
+    "name": "what has ended isn't kept",
+    "file": "ui/src/graph.ts",
+    "old": "    source.addEventListener('ended', () => running.delete(source))\n",
+    "new": ""
+  },
+  {
+    "name": "a shelf's width in REAPER",
+    "file": "ui/src/daw.ts",
+    "old": "b.kind === 'bell' ? b.bw : SHELF",
+    "new": "b.bw"
+  },
+  {
+    "name": "a knob only keeps its arrows",
+    "file": "ui/src/keys.ts",
+    "old": "return key.startsWith('Arrow')",
+    "new": "return true"
+  },
+  {
+    "name": "a clicked button gives the keys back",
+    "file": "ui/src/keys.ts",
+    "old": "if (detail > 0 && ",
+    "new": "if (detail < 0 && "
+  },
+  {
+    "name": "two units that upset each other come to an end",
+    "file": "ui/src/rack.ts",
+    "old": "!tired(u) && !settled",
+    "new": "!settled"
+  },
+  {
+    "name": "echoes don't make a dry voice wet",
+    "file": "ui/src/rack.ts",
+    "old": "now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now",
+    "new": "now"
   }
 ]

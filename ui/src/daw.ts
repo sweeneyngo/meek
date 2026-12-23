@@ -31,6 +31,9 @@ const only = (name: string, value: string): Control => ({ name, value })
 const set = (name: string, value: string, at: number): Control => ({ name, value, at })
 const send = (d: Desk, id: 'send' | 'echo') => like(id, d, 'Send', { value: quiet(KNOBS[id].get(d, 0)) })
 
+/** How wide REAPER would call a shelf as gentle as meek's, by its own way of counting bells. */
+const SHELF = 1.9
+
 /** Bell widths: octaves in REAPER, a Q elsewhere. FabFilter counts its Q from a wider bell than the others. */
 export function q({ freq, bw, kind }: Band, times: number): number {
   if (kind !== 'bell') return times * Math.SQRT1_2
@@ -49,8 +52,9 @@ type Show = (d: Desk, band: number) => Panel
 function eqPanel(daw: Daw, plugin: string, maker: string): Show {
   return (d, band) => {
     const b = d.eq[band] ?? { kind: 'bell', freq: 1000, gain: 0, bw: 1 }
+    const octaves = b.kind === 'bell' ? b.bw : SHELF
     const width = {
-      reaper: set('Bandwidth', `${num(b.bw)} oct`, b.bw / 4),
+      reaper: { ...set('Bandwidth', `${num(octaves)} oct`, octaves / 4), rough: b.kind !== 'bell' },
       plugins: { ...set('Q', num(q(b, Math.SQRT2)), 0.5), rough: b.kind === 'bell' },
       live: { ...set('Q', num(q(b, 1), 2), 0.5), rough: b.kind === 'bell' },
     }

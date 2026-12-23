@@ -74,6 +74,13 @@ struct Source {
     mix: Option<String>,
 }
 
+/// A vocal this far under the original's is noise, not a quiet take.
+const TOO_QUIET: f64 = -45.0;
+
+fn file_name(path: &str) -> String {
+    Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
 pub(crate) fn load(path: &str) -> Result<Audio, String> {
     let out = Command::new("ffmpeg")
         .args(["-v", "error", "-i", path, "-ac", "2", "-ar", &SR.to_string(), "-f", "f32le", "-"])
@@ -81,8 +88,7 @@ pub(crate) fn load(path: &str) -> Result<Audio, String> {
         .map_err(|e| format!("can't run ffmpeg: {e}"))?;
     if !out.status.success() {
         eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        let file = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
-        return Err(format!("{file} can't be read. Is it a sound file?"));
+        return Err(format!("{} can't be read. Is it a sound file?", file_name(path)));
     }
     let channel = |c: usize| {
         out.stdout
@@ -108,7 +114,7 @@ pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
             "-i",
             "-",
             "-c:a",
-            "pcm_s24le",
+            "pcm_f32le",
             path,
         ])
         .stdin(Stdio::piped())
@@ -200,10 +206,17 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone()))?;
+    let nobody = |_| {
+        let file = file_name(mix_path.or(vocal_path).unwrap_or_default());
+        format!("{file} has no voice where the original sings. Is it the right file?")
+    };
+    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone())).map_err(nobody)?;
     let (house, n) = store::house()?;
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
     let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    if data.level < TOO_QUIET {
+        return Err(nobody(String::new()));
+    }
     let text = render(song, &data);
     let plot = store::song_dir(song).join("timeline.html");
     std::fs::write(&plot, timeline(song, &data)).map_err(|e| e.to_string())?;

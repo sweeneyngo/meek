@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::compare::{Band, Report, Status, TAIL_ROOM};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
-use crate::space::Space;
+use crate::space::{FLOOR, Space};
 use crate::stats::{db, mean};
 
 const PASSES: usize = 2;
@@ -27,7 +27,7 @@ const LOUDEST_GUESS: f64 = -8.0;
 const LOUDEST: f64 = 0.0;
 /// A reverb quieter than this is not worth adding.
 const FAINTEST: f64 = -26.0;
-const CUTS: [[f64; 2]; 2] = [[1000.0, 20_000.0], [20.0, 1000.0]];
+const CUTS: [[f64; 2]; 2] = [[2000.0, 20_000.0], [20.0, 600.0]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -74,6 +74,14 @@ fn in_db(kept: [f64; NB], lo: f64, hi: f64) -> f64 {
 fn pull(kept: [f64; NB], highs: bool) -> f64 {
     let [lo, hi] = if highs { [4000.0, 13_000.0] } else { [100.0, 400.0] };
     in_db(kept, lo, hi) - in_db(kept, 800.0, 2600.0)
+}
+
+/// The highs and lows a reverb's cuts give its tails, over a voice that has none of its own. Read from the tails
+/// themselves, they would have the noise of the recording in them.
+fn tone(room: &Room) -> [f64; 2] {
+    let (high, low) = (high_cut(room.high_cut), low_cut(room.low_cut));
+    let kept = std::array::from_fn(|b| high[b] * low[b]);
+    [true, false].map(|highs| pull(kept, highs))
 }
 
 fn corner(now: f64, change: f64, highs: bool) -> f64 {
@@ -179,6 +187,7 @@ impl Rig {
         // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb.
         let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
+        let dry = self.tails(&bare)[0] <= FLOOR + 0.5;
         for _ in 0..8 {
             let with = Settings {
                 room: Some(room.clone()),
@@ -191,7 +200,10 @@ impl Rig {
                 }
                 self.reference.width - self.measure(&self.play(&with))?.width
             } else {
-                let now = self.tails(&with);
+                let mut now = self.tails(&with);
+                if dry {
+                    [now[3], now[4]] = tone(&room);
+                }
                 room = nearer(room, orig, now);
                 orig.tail_early - now[0]
             };

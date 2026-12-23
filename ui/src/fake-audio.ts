@@ -30,6 +30,9 @@ export class FakeNode {
   type = 'peaking'
   started: { at: number; from: number } | null = null
   stopped = false
+  /** How often it was told to stop. */
+  stops = 0
+  private ended: (() => void)[] = []
   constructor(
     readonly context: FakeContext,
     readonly options: Options = {},
@@ -50,7 +53,13 @@ export class FakeNode {
     this.started = { at, from }
   }
   stop() {
+    this.stops += 1
+    if (this.stopped) return
     this.stopped = true
+    this.ended.forEach((f) => f())
+  }
+  addEventListener(_: 'ended', f: () => void) {
+    this.ended.push(f)
   }
 }
 
@@ -96,7 +105,7 @@ export class FakeContext {
 }
 
 /** How loud `node` reaches the speakers, along its loudest way there. A delay feeds itself, so `seen` ends the search. */
-function reach(node: FakeNode | FakeParam, seen: FakeNode[] = []): number {
+export function reach(node: FakeNode | FakeParam, seen: FakeNode[] = []): number {
   if (node instanceof FakeParam || seen.includes(node)) return 0
   if (node === node.context.destination) return 1
   const own = node instanceof FakeGain && !node.gain.driven ? node.gain.value : 1
@@ -117,6 +126,8 @@ export const nodesOf = (context: FakeContext | undefined, kind: 'filter' | 'dela
   return context?.nodes.filter((n) => n instanceof type) ?? []
 }
 
+const idle = () => undefined
+
 /** Puts the fake in place of the browser's sound. Files are read when `file` answers. */
 export function installAudio(seconds: number, file: (url: string) => Promise<string> = async (url) => url.replace(/^.*audio\/(\w+).*$/, '$1')) {
   FakeContext.all = []
@@ -136,13 +147,15 @@ export function installAudio(seconds: number, file: (url: string) => Promise<str
   vi.stubGlobal('BiquadFilterNode', FakeFilter)
   vi.stubGlobal('ConvolverNode', FakeRoom)
   vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => frames.push(f))
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.splice(id - 1, 1, () => undefined))
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.splice(id - 1, 1, idle))
   vi.stubGlobal('fetch', async (url: string) => {
     const name = await file(url)
     return { ok: name !== '', status: name === '' ? 404 : 200, arrayBuffer: () => Promise.resolve(name) }
   })
   return {
     context: () => FakeContext.all.at(-1),
+    /** How many callbacks wait for the next frame. */
+    waiting: () => frames.filter((f) => f !== idle).length,
     /** Lets the audio clock run on while the page isn't drawn, as in a hidden tab. */
     hide: (by: number) => {
       const context = FakeContext.all.at(-1)

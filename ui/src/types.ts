@@ -8,6 +8,8 @@ export type Row = {
   yours: Num
   house: Num
   diff: Num
+  /** How far off still counts as the same. */
+  tol: number
   status: Status
   advice: string
 }

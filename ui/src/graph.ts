@@ -139,6 +139,7 @@ function chain(c: BaseAudioContext, to: AudioNode, run: Run): Chain {
       out.connect(squeeze.gain)
       squeeze.gain.value = 0
       const source = run(buffer, out)
+      source.addEventListener('ended', () => out.disconnect())
       gain = swap(gain, { out, end: (at) => source.stop(at) }, c.currentTime + 0.01)
     },
     room: (buffer) => {
@@ -163,14 +164,16 @@ function hideSeams(gain: AudioParam, first: number, every: number) {
 /** Every track running together, so that switching between them never loses the place. */
 export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from: number; loop: Loop | null }): Graph {
   const when = c.currentTime + LEAD
-  const running: AudioBufferSourceNode[] = []
+  /** What still plays. A gain curve is as long as the song, so the old ones have to go. */
+  const running = new Set<AudioBufferSourceNode>()
 
   const run: Run = (buffer, to) => {
     const at = Math.max(when, c.currentTime + 0.01)
     const [loopStart, loopEnd] = loop ?? [0, 0]
     const source = chained(new AudioBufferSourceNode(c, { buffer, loop: loop !== null, loopStart, loopEnd }), to)
     source.start(at, position(from + at - when, loop))
-    running.push(source)
+    running.add(source)
+    source.addEventListener('ended', () => running.delete(source))
     return source
   }
 

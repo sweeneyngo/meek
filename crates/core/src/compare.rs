@@ -411,6 +411,8 @@ pub struct Row {
     pub yours: f64,
     pub house: f64,
     pub diff: f64,
+    /// How far off still counts as the same.
+    pub tol: f64,
     pub status: Status,
     pub advice: String,
 }
@@ -535,7 +537,9 @@ fn swing(offs: &[f64]) -> f64 {
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
     let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
-    let quiet = percentile(&offs, 90.0).min(0.0) - MISSING;
+    let there = |p: usize| u.sung.get(p).is_none_or(|&sung| sung);
+    let sung: Vec<f64> = (0..offs.len()).filter(|&p| there(p)).map(|p| offs[p]).collect();
+    let quiet = percentile(&sung, 90.0).min(0.0) - MISSING;
     let missing = all.iter().filter(|(a, b)| a[2] - b[2] < quiet).map(|p| [p.0[0], p.0[1]]).collect();
     let pairs: Vec<Pair> = all.into_iter().filter(|(a, b)| a[2] - b[2] >= quiet).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
@@ -576,6 +580,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
             yours,
             house: hv(key),
             diff,
+            tol: tol(key),
             status,
             advice,
         }

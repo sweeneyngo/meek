@@ -114,6 +114,17 @@ describe('sound', () => {
     expect(sound.time.value).toBeCloseTo(21)
   })
 
+  it('follows the song once per frame, however often you jump about in it', async () => {
+    const sound = await playing()
+    for (const t of [5, 10, 15, 20]) sound.seek(t)
+    expect(card.waiting()).toBe(1)
+    card.run(1.06)
+    expect(card.waiting()).toBe(1)
+    expect(sound.time.value).toBeCloseTo(21)
+    sound.pause()
+    expect(card.waiting()).toBe(0)
+  })
+
   it('stops at the end and goes back to the start', async () => {
     const sound = await playing()
     sound.seek(59)

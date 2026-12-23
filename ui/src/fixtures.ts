@@ -7,7 +7,7 @@ const SPACE = ['tail_early', 'tail_rt60', 'tail_highs', 'tail_lows', 'tail_width
 export function report(off: Record<string, number> = {}, change: Partial<Report> = {}): Report {
   const row = (key: string): Row => {
     const diff = off[key] ?? 0
-    return { key, label: key, orig: 0, yours: diff, house: null, diff, status: diff === 0 ? 'ok' : 'fix', advice: '' }
+    return { key, label: key, orig: 0, yours: diff, house: null, diff, tol: key.startsWith('tail') ? 3 : 1, status: diff === 0 ? 'ok' : 'fix', advice: '' }
   }
   return {
     lag_ms: 0,

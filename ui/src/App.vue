@@ -8,6 +8,7 @@ import RackView from './components/RackView.vue'
 import SheetDialog from './components/SheetDialog.vue'
 import TimeStrip from './components/TimeStrip.vue'
 import TransportBar from './components/TransportBar.vue'
+import { letGo, taken } from './keys'
 import { lost } from './sound'
 import { createStudio } from './studio'
 import type { Song, Source } from './types'
@@ -60,12 +61,9 @@ const KEYS: Record<string, () => void> = {
   ArrowRight: () => sound.seek(sound.time.value + 5),
 }
 
-const elsewhere = (e: KeyboardEvent) =>
-  e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, select, button, summary') !== null)
-
 function onKey(e: KeyboardEvent) {
   const action = KEYS[e.key]
-  if (!action || !ready.value || sheet.value !== null || elsewhere(e)) return
+  if (!action || !ready.value || sheet.value !== null || taken(e)) return
   e.preventDefault()
   action()
 }
@@ -92,7 +90,7 @@ watch(song, (s) => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" @click="letGo">
     <header class="top">
       <h1>meek</h1>
       <div class="song">

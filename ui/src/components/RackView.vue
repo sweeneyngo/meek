@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { readOnly } from '../api'
-import type { Settings, Song, Unit } from '../types'
+import type { Song, Unit } from '../types'
 import { FACES } from '../faces'
 import { KNOBS, clamp } from '../knobs'
 import { loud } from '../pictures'
@@ -19,7 +19,7 @@ import VuMeter from './VuMeter.vue'
 
 const props = defineProps<{ rack: Rack; sound: Sound; song: Song }>()
 const emit = defineEmits<{ render: [] }>()
-const { units, desk, marks, out, words, played, open, band, action, original } = props.rack
+const { units, desk, marks, moves, out, words, played, open, band, action, original } = props.rack
 const { time, playing, ear } = props.sound
 
 const FPS = 100
@@ -55,12 +55,21 @@ const LABELS = {
 const kind = computed(() => (readOnly && action.value.kind === 'render' ? 'done' : action.value.kind))
 const label = computed(() => LABELS[kind.value](action.value.unit))
 
-function act() {
+const shelf = ref<HTMLElement | null>(null)
+
+/** The button that was pressed goes with its unit. Whoever pressed it by keyboard goes on from the next one. */
+async function next(unit: Unit, byKey: boolean) {
+  props.rack.show(unit)
+  await nextTick()
+  if (byKey) shelf.value?.querySelector<HTMLElement>('.big')?.focus()
+}
+
+function act(byKey: boolean) {
   const { unit } = action.value
   const does = {
     in: () => props.rack.flip(unit),
     fix: () => void props.rack.fix(unit),
-    next: () => props.rack.show(unit),
+    next: () => void next(unit, byKey),
     render: () => emit('render'),
     done: compare,
   }
@@ -91,13 +100,11 @@ function moveDelay(louder: number, longer: number) {
   const later = ms.set(desk.value, clamp(desk.value.delay.ms * 4 ** longer, ms.scale.lo, ms.scale.hi), 0)
   props.rack.turn(echo.set(later, clamp(desk.value.delay.level + louder, echo.scale.lo, echo.scale.hi), 0), 'delay')
 }
-
-const moves = computed<Settings['moves']>(() => (desk.value.riding ? props.rack.moves() : []))
 </script>
 
 <template>
   <main class="pair" :style="{ '--units': units.length }">
-    <div class="rack">
+    <div ref="shelf" class="rack">
       <RackUnit v-for="u in units" :key="u" :unit="u" :verdict="words[u]" :open="open === u" :out="out.has(u)" :class="{ noted: rack.stuck(u) }" @show="rack.show(u)" @flip="rack.flip(u)">
         <EqScreen
           v-if="u === 'eq'"

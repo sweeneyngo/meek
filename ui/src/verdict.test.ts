@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { report } from './fixtures'
 import type { Report, Unit } from './types'
-import { judge, redo, tips } from './verdict'
+import { inRender, judge, redo, tips } from './verdict'
 
 const word = (unit: Unit, r: Report) => judge(r, unit).word
 const heard = (by_band: [number, number][]) =>
@@ -29,8 +29,23 @@ describe('verdict', () => {
     expect(word('room', report({ tail_early: -70, tail_highs: 3 }))).toBe('Dry')
   })
 
+  it('never calls a voice dry that has reverb, even in mono', () => {
+    expect(word('room', report({ tail_early: 8, width: -70 }))).toBe('Too wet')
+    expect(word('room', report({ width: -70 }))).toBe('Too narrow')
+  })
+
+  it('knows what is off by little: about twice what would still be a match', () => {
+    const near = (unit: Unit, r: Report) => judge(r, unit).near
+    expect([near('comp', report({ micro: 1.9 })), near('comp', report({ micro: 2.1 }))]).toEqual([true, false])
+    expect([near('room', report({ tail_early: 5 })), near('room', report({ tail_early: 5, tail_rt60: 7 }))]).toEqual([true, false])
+    const jump = (db: number) => report({ level: 1.5 }, { rides: [{ start: 1, end: 2, db }] })
+    expect([near('level', jump(2.5)), near('level', jump(-4))]).toEqual([true, false])
+    const tone = (gain: number) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 3, after: 1, bands: [{ kind: 'bell', freq: 1000, gain, bw: 1 }], by_band: [] } } })
+    expect([near('eq', tone(-2)), near('eq', tone(-5))]).toEqual([true, false])
+  })
+
   it('names the amount of reverb before how it sounds, and says by how much it is over', () => {
-    expect(judge(report({ tail_early: 8.4, tail_highs: 3 }), 'room')).toEqual({ status: 'fix', word: 'Too wet', more: 'about 8 dB' })
+    expect(judge(report({ tail_early: 8.4, tail_highs: 3 }), 'room')).toEqual({ status: 'fix', word: 'Too wet', more: 'about 8 dB', near: false })
   })
 
   it('listens for moments that stick out once the level is right', () => {
@@ -50,11 +65,22 @@ describe('verdict', () => {
     expect(delay(echo, null)).toBe('Missing')
     expect(delay(null, echo)).toBe('Not in the original')
     expect(delay(echo, { ...echo, ms: 300 })).toBe('Different')
+    const near = (yours: typeof echo) => judge(report({}, { delay: { orig: echo, yours, status: 'fix', advice: '' } }), 'delay').near
+    expect([near({ ...echo, ms: 410, level: -21 }), near({ ...echo, ms: 300 }), near({ ...echo, level: -30 })]).toEqual([true, false, false])
   })
 
   it('says what to change in your project when you already have too much', () => {
-    expect(redo('room', { status: 'fix', word: 'Too wet', more: 'about 8 dB' })).toBe('Turn the reverb in your project down about 8 dB, then drop a new render.')
-    expect(redo('room', { status: 'fix', word: 'Too long' })).toBe('Your reverb is too long. Change it in your project, then drop a new render.')
+    expect(redo('room', { status: 'fix', word: 'Too wet', more: 'about 8 dB' }, true)).toBe('Turn the reverb in your project down about 8 dB, then drop a new render.')
+    expect(redo('room', { status: 'fix', word: 'Too long' }, true)).toBe('Your reverb is too long. Change it in your project, then drop a new render.')
+    expect(redo('comp', { status: 'fix', word: 'Squashed' }, false), 'where there is nowhere to drop one').toBe('Use less compression or reverb in your project.')
+  })
+
+  it('only holds against your render what it had too much of to begin with', () => {
+    const bare = (off: Record<string, number>, unit: Unit) => judge(report(off), unit)
+    const [squashed, uneven] = [bare({ micro: -3 }, 'comp'), bare({ micro: 3 }, 'comp')]
+    const [wet, long, dry] = [bare({ tail_early: 8 }, 'room'), bare({ tail_rt60: 4 }, 'room'), bare({ tail_early: -70 }, 'room')]
+    expect([inRender(squashed, squashed), inRender(long, wet)]).toEqual([true, true])
+    expect([inRender(uneven, squashed), inRender(dry, wet), inRender(uneven, uneven), inRender(bare({}, 'room'), wet)]).toEqual([false, false, false, false])
   })
 
   it('adds what no unit here can do, only when it is needed', () => {

@@ -1,8 +1,8 @@
 import { num } from './format'
-import type { Report, Row, Status, Unit } from './types'
+import type { Echo, Report, Row, Status, Unit } from './types'
 
-/** How one unit compares with the original: a word for its lamp, and which way it is off. */
-export type Verdict = { status: Status; word: string; more?: string }
+/** How one unit compares with the original: a word for its lamp, and which way it is off. `near` is off by little. */
+export type Verdict = { status: Status; word: string; more?: string; near?: boolean }
 
 const MATCH: Verdict = { status: 'ok', word: 'Match' }
 const EAR: Verdict = { status: 'unknown', word: 'By ear' }
@@ -12,6 +12,8 @@ const row = (r: Report, key: string): Row | undefined => [...r.dynamics, ...r.sp
 
 const yours = (r: Report, key: string) => row(r, key)?.yours ?? 0
 const gap = (r: Report, key: string) => row(r, key)?.diff ?? 0
+
+const near = (x: Row) => x.status !== 'fix' || Math.abs(x.diff ?? 0) < 2 * x.tol
 
 /** `[under, over]` for a reading that is off; null when it isn't. */
 function off(r: Report, key: string, [under, over]: [string, string]): string | null {
@@ -38,12 +40,12 @@ function eq(r: Report): Verdict {
     return { mean, word: mean < 0 ? words[0] : words[1] }
   })
   const worst = parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a))
-  return { status: 'fix', word: worst.word }
+  return { status: 'fix', word: worst.word, near: fit.bands.every((b) => Math.abs(b.gain) < 3) }
 }
 
 function comp(r: Report): Verdict {
   const word = off(r, 'micro', ['Squashed', 'Uneven'])
-  return word === null ? MATCH : { status: 'fix', word }
+  return word === null ? MATCH : { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'micro').every(near) }
 }
 
 const TAILS: [string, [string, string]][] = [
@@ -56,42 +58,54 @@ const TAILS: [string, [string, string]][] = [
 ]
 
 function room(r: Report): Verdict {
-  const wrong = TAILS.map(([key, words]) => ({ key, word: off(r, key, words) })).find((x) => x.word !== null)
+  const [wrong] = TAILS.map(([key, words]) => ({ key, word: off(r, key, words) })).filter((x) => x.word !== null)
   if (!wrong?.word) return row(r, 'tail_early')?.status === 'unknown' ? EAR : MATCH
-  if (yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR) return { status: 'fix', word: 'Dry' }
+  if (yours(r, 'tail_early') < FLOOR) return { status: 'fix', word: 'Dry' }
   const more = wrong.key === 'tail_early' ? { more: `about ${num(Math.abs(gap(r, wrong.key)), 0)} dB` } : {}
-  return { status: 'fix', word: wrong.word, ...more }
+  return { status: 'fix', word: wrong.word, near: r.space.every(near), ...more }
 }
 
+const apart = (a: number | null, b: number | null) => Math.abs((a ?? 0) - (b ?? 0))
+
+/** Whether two echoes would pass for each other: the same time, and about as loud and as many. */
+const alike = (a: Echo, b: Echo) => Math.abs(a.ms / b.ms - 1) <= 0.05 && apart(a.level, b.level) < 8 && apart(a.feedback, b.feedback) < 6
+
 function delay(r: Report): Verdict {
-  const { status, orig } = r.delay
+  const { status, orig, yours: mine } = r.delay
   if (status === 'ok') return MATCH
   if (status === 'unknown') return EAR
   if (orig === null) return { status, word: 'Not in the original' }
-  return { status, word: r.delay.yours === null ? 'Missing' : 'Different' }
+  return mine === null ? { status, word: 'Missing' } : { status, word: 'Different', near: alike(orig, mine) }
 }
 
 function level(r: Report): Verdict {
-  const word = off(r, 'level', ['Too quiet', 'Too loud'])
-  if (word !== null) return { status: 'fix', word }
-  const jumps = r.rides.length > 0 || r.sections.some((s) => s.status === 'fix')
-  return jumps ? { status: 'fix', word: 'Jumps around' } : MATCH
+  const jumps = [...r.rides.map((x) => x.db), ...r.sections.filter((s) => s.status === 'fix').map((s) => s.diff ?? 0)]
+  const word = off(r, 'level', ['Too quiet', 'Too loud']) ?? (jumps.length > 0 ? 'Jumps around' : null)
+  if (word === null) return MATCH
+  return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'level').every(near) && jumps.every((db) => Math.abs(db) < 3) }
 }
 
 const JUDGES: Record<Unit, (r: Report) => Verdict> = { eq, comp, room, delay, level }
 
 export const judge = (r: Report, unit: Unit): Verdict => JUDGES[unit](r)
 
+/** What a unit is there to add. Anything else a unit can be is too much, or the wrong kind. */
+const LACKS = new Set(['Uneven', 'Dry', 'Missing'])
+const over = (v: Verdict) => v.status === 'fix' && !LACKS.has(v.word)
+
+/** Whether what is wrong `now` came with the render, which says `own` by itself. */
+export const inRender = (own: Verdict, now: Verdict) => over(own) && over(now)
+
 /** What to do about a unit that already has too much, which nothing added here can take away. */
-export function redo(unit: Unit, v: Verdict): string {
+export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   const what: Record<Unit, string> = {
     eq: 'Ease the EQ in your project',
-    comp: 'Ease the compressor in your project',
+    comp: 'Use less compression or reverb in your project',
     room: v.word === 'Too wet' && v.more !== undefined ? `Turn the reverb in your project down ${v.more}` : `Your reverb is ${v.word.toLowerCase()}. Change it in your project`,
     delay: 'Turn the delay in your project off',
     level: 'Even out the volume in your project',
   }
-  return `${what[unit]}, then drop a new render.`
+  return `${what[unit]}${drop ? ', then drop a new render' : ''}.`
 }
 
 const said = (when: boolean, text: string) => (when ? [text] : [])

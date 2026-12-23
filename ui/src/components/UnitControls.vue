@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { readOnly } from '../api'
 import { KNOBS, KNOBS_OF, type KnobId, scaleOf } from '../knobs'
 import type { Rack } from '../rack'
 import type { Unit } from '../types'
@@ -7,7 +8,7 @@ import { redo } from '../verdict'
 import KnobDial from './KnobDial.vue'
 
 const props = defineProps<{ unit: Unit; rack: Rack; label: string }>()
-const emit = defineEmits<{ act: [] }>()
+const emit = defineEmits<{ act: [byKey: boolean] }>()
 const { desk, marks, words, band, action, open } = props.rack
 
 const matched = computed(() => words.value[props.unit].status === 'ok')
@@ -27,7 +28,7 @@ const ride = () => props.rack.turn({ ...desk.value, riding: !desk.value.riding }
 </script>
 
 <template>
-  <p v-if="stuck" class="redo">{{ redo(unit, words[unit]) }}</p>
+  <p v-if="stuck" class="redo">{{ redo(unit, words[unit], !readOnly) }}</p>
   <div class="row">
     <div class="knobs">
       <div v-if="unit === 'eq' && desk.eq.length > 1" class="bands" role="group" aria-label="EQ band">
@@ -48,7 +49,7 @@ const ride = () => props.rack.turn({ ...desk.value, riding: !desk.value.riding }
       />
       <button v-if="riding" type="button" class="ride" :aria-pressed="desk.riding" @click="ride">Volume moves<br />{{ desk.riding ? 'On' : 'Off' }}</button>
     </div>
-    <button v-if="open === unit" type="button" class="big" :class="{ green: action.kind === 'next' || action.kind === 'done' }" @click="emit('act')">{{ label }}</button>
+    <button v-if="open === unit" type="button" class="big" :class="{ green: action.kind === 'next' || action.kind === 'done' }" @click="(e) => emit('act', e.detail === 0)">{{ label }}</button>
   </div>
 </template>
 

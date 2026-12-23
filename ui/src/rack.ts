@@ -1,64 +1,37 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
-import { type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
-import { KNOBS, KNOBS_OF, type KnobId, place, scaleOf, valueAt } from './knobs'
+import { BYPASS, type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
+import { type Glide, animate, between, still } from './glide'
 import type { Report, Room, Settings, Unit } from './types'
-import { type Verdict, judge, tips } from './verdict'
+import { type Verdict, inRender, judge, tips } from './verdict'
 
 /** Where the rack's settings go to be heard. */
 export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
 
-/** Calls `step` from 0 to 1 and returns a way to stop it. */
-export type Glide = (step: (at: number) => void) => () => void
-
-const SLOW = 900
 const CLOSE: Verdict = { status: 'unknown', word: 'Close' }
-const still = () => undefined
-
-/** Turns the knobs by themselves, slowly enough to follow with eyes and ears. */
-export const animate: Glide = (step) => {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    step(1)
-    return still
-  }
-  const begun = performance.now()
-  let frame = 0
-  const next = (t: number) => {
-    const x = Math.min(1, Math.max(0, t - begun) / SLOW)
-    step(x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2)
-    if (x < 1) frame = requestAnimationFrame(next)
-  }
-  frame = requestAnimationFrame(next)
-  return () => cancelAnimationFrame(frame)
-}
-
+/** How often the button sets one unit before it leaves it at that. */
+const TRIES = 2
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-/** One unit's knobs part of the way from `a` to `b`. */
-export function between(a: Desk, b: Desk, unit: Unit, at: number): Desk {
-  if (at >= 1) return withUnit(a, unit, b)
-  const eq = b.eq.map((band, i) => {
-    const was = a.eq[i]
-    return was?.kind === band.kind ? { ...band, freq: was.freq, gain: was.gain } : { ...band, gain: 0 }
-  })
-  const start = unit === 'eq' ? { ...a, eq } : a
-  const move = (d: Desk, id: KnobId, i: number) => {
-    const { get, set } = KNOBS[id]
-    const scale = scaleOf(id, get(b, i))
-    const [x, y] = [place(scale, get(start, i)), place(scale, get(b, i))]
-    return set(d, valueAt(scale, x + (y - x) * at), i)
-  }
-  const bands = unit === 'eq' ? eq.map((_, i) => i) : [0]
-  return bands.reduce((d, i) => KNOBS_OF[unit].reduce((e, id) => move(e, id, i), d), start)
-}
 
 type Words = Record<Unit, Verdict>
 const each = (word: (u: Unit) => Verdict): Words => ({ eq: word('eq'), comp: word('comp'), room: word('room'), delay: word('delay'), level: word('level') })
 
+type Say = (r: Report, unit: Unit, s: Settings) => Verdict
+
 /** What each unit says before anyone touches it: itself off, with the others where they should be. */
-async function firstWords(brain: Brain, goal: Settings): Promise<Words> {
-  const word = async (unit: Unit) => judge((await brain.play(without(goal, unit))).report, unit)
+async function firstWords(brain: Brain, goal: Settings, say: Say): Promise<Words> {
+  const word = async (unit: Unit) => {
+    const rest = without(goal, unit)
+    return say((await brain.play(rest)).report, unit, rest)
+  }
   return { eq: await word('eq'), comp: await word('comp'), room: await word('room'), delay: await word('delay'), level: await word('level') }
+}
+
+/** What is right without a unit doesn't need it. The level then makes up for what that unit no longer does. */
+async function trim(brain: Brain, recipe: Settings, fine: Unit[]): Promise<Settings> {
+  const spare = fine.filter((u) => uses(recipe, u))
+  const rest = spare.reduce(without, recipe)
+  return spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest
 }
 
 const hasDelay = (r: Report) => r.delay.orig !== null || r.delay.yours !== null
@@ -73,34 +46,56 @@ export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Un
  */
 export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide: Glide = animate) {
   const original = await brain.open(rig)
-  const goal = await brain.recipe()
-  const matched = (await brain.play(goal)).report
-  const first = await firstWords(brain, goal)
+  const recipe = await brain.recipe()
+  const after = (await brain.play(recipe)).report
+  const bare = await brain.play(BYPASS)
+  const own = each((u) => judge(bare.report, u))
+  /** Your render with only its tone put right. What is still too much then was too much before it came here. */
+  const toned = (await brain.play({ ...BYPASS, eq: recipe.eq })).report
+  const render = each((u) => judge(toned, u))
+  /** Echoes fill the rests of a dry voice too, but it stays dry until it gets a reverb. */
+  const say: Say = (r, u, s) => {
+    const now = judge(r, u)
+    return now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now
+  }
+  const first = await firstWords(brain, recipe, say)
+  const fine = UNITS.filter((u) => first[u].status === 'ok')
+  const goal = await trim(brain, recipe, fine)
   const target = deskFor(goal)
   const start = untouched(target)
-  const units = UNITS.filter((u) => u !== 'delay' || hasDelay(matched))
-  const right = () => new Set(UNITS.filter((u) => first[u].status === 'ok'))
+  const units = UNITS.filter((u) => u !== 'delay' || hasDelay(after))
   const opening = () => units.find((u) => first[u].status === 'fix' && uses(goal, u)) ?? 'eq'
-  const bare = await brain.play(settingsFrom(() => start, []))
-  const opened = (): Words => ({ ...first, level: judge(bare.report, 'level') })
+  const opened = (): Words => ({ ...first, level: own.level })
 
   const desk = shallowRef(start)
   const marks = shallowRef(target)
-  const live = shallowRef(right())
+  const live = shallowRef(new Set(fine))
   const out = shallowRef(new Set<Unit>())
   const verdicts = shallowRef(opened())
   const open = ref<Unit>(opening())
   const band = ref(0)
   const error = ref<string | null>(null)
-  let moves = goal.moves
+  /** The volume moves in use, and the ones that would fit now. */
+  const moves = shallowRef(goal.moves)
+  let fitting = goal.moves
+  /** The unit that is turning by itself, and where to. */
+  let turning: { unit: Unit; to: Desk } | null = null
   let stopGlide: () => void = still
+  let hand = 0
 
-  const heard = () => settingsFrom((u) => (out.value.has(u) ? null : desk.value), moves)
+  /** Takes the knobs away from meek: whatever it was turning, or about to turn, stays where it is. */
+  function take(): number {
+    stopGlide()
+    turning = null
+    return ++hand
+  }
+
+  const heard = () => settingsFrom((u) => (out.value.has(u) ? null : desk.value), moves.value)
   const judged = () =>
     settingsFrom((u) => {
       if (!live.value.has(u)) return target
       return out.value.has(u) ? null : desk.value
-    }, moves)
+    }, moves.value)
 
   const played = shallowRef<Played>(bare)
   sink.set(heard())
@@ -118,7 +113,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     played.value = mine
     sink.curve(mine.gain)
     const { report } = same(now, all) ? mine : await brain.play(all)
-    const word = (u: Unit) => (live.value.has(u) ? judge(report, u) : first[u])
+    const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
     verdicts.value = { ...each(word), level: judge(mine.report, 'level') }
     if (now.room && shape(now.room) !== sounding) {
       sounding = shape(now.room)
@@ -141,33 +136,44 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     busy = false
   }
 
-  function change(next: Desk, unit: Unit) {
+  function put(next: Desk) {
     desk.value = next
+    band.value = Math.min(band.value, next.eq.length - 1)
+  }
+
+  function change(next: Desk, unit: Unit) {
+    put(next)
     live.value = new Set([...live.value, unit])
     void refresh()
   }
 
   let aims = 0
-  /** Works out where a unit's knobs belong, given how the others are set. */
-  async function aim(unit: Unit) {
+  /** Works out where a unit's knobs belong, given how the others are set. False if a newer question overtook it. */
+  async function aim(unit: Unit): Promise<boolean> {
     const mine = ++aims
     const rest = without(unit === 'level' ? heard() : judged(), unit)
     const to = same(rest, without(goal, unit)) ? goal : await brain.solve(rest, unit)
-    if (mine !== aims) return
+    if (mine !== aims) return false
     marks.value = withUnit(marks.value, unit, deskFor(to))
-    if (unit === 'level') moves = to.moves
-    if (!live.value.has(unit)) desk.value = withUnit(desk.value, unit, untouched(deskFor(to)))
+    if (unit === 'level') fitting = to.moves
+    if (!desk.value.riding) moves.value = fitting
+    if (!live.value.has(unit)) put(withUnit(desk.value, unit, untouched(deskFor(to))))
+    return true
   }
 
-  /** The settings each unit was last set in: as long as they hold, it can't do any better. */
-  const best = shallowRef<Partial<Record<Unit, string>>>({})
-  const around = (u: Unit) => JSON.stringify(u === 'level' ? heard() : without(heard(), 'level'))
-  const helps = (u: Unit) => verdicts.value[u].status === 'fix' && best.value[u] !== around(u) && (u === 'level' || live.value.has(u) || uses(goal, u))
-  const adds = (u: Unit) => uses(settingsFrom((x) => (x === u ? desk.value : null), moves), u)
-  const close = (u: Unit) => verdicts.value[u].status === 'fix' && !helps(u) && adds(u)
-  const words = computed(() => each((u) => (close(u) ? CLOSE : verdicts.value[u])))
+  /** Every state a unit has been set in: there it can't do any better. */
+  const settled = shallowRef(new Set<string>())
+  const state = (u: Unit) => `${u} ${JSON.stringify(u === 'level' ? heard() : without(judged(), 'level'))}`
+  /** How often each unit was set since you last turned something. Two that upset each other would go on for ever. */
+  const times = shallowRef<Partial<Record<Unit, number>>>({})
+  const tired = (u: Unit) => u !== 'level' && (times.value[u] ?? 0) >= TRIES
+  const better = (u: Unit) => !tired(u) && !settled.value.has(state(u)) && (u === 'level' || live.value.has(u) || uses(goal, u))
+  const helps = (u: Unit) => verdicts.value[u].status === 'fix' && better(u)
+  const adds = (u: Unit) => uses(settingsFrom((x) => (x === u ? desk.value : null), moves.value), u)
   /** Too much of something your render already has, which nothing here can take away. */
-  const stuck = (u: Unit) => words.value[u].status === 'fix' && !helps(u) && !out.value.has(u)
+  const stuck = (u: Unit) => inRender(render[u], verdicts.value[u]) && !helps(u) && !adds(u) && !out.value.has(u)
+  const close = (u: Unit) => verdicts.value[u].near === true && !helps(u) && !stuck(u)
+  const words = computed(() => each((u) => (close(u) ? CLOSE : verdicts.value[u])))
   /** Units that have been on screen: what a stuck one asks for only has to be read once. */
   const seen = shallowRef(new Set([opening()]))
   const waits = (u: Unit) => !out.value.has(u) && (helps(u) || (stuck(u) && !seen.value.has(u)))
@@ -182,8 +188,17 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return { kind: units.some(stuck) ? 'render' : 'done', unit }
   })
 
+  function arrive({ unit, to }: { unit: Unit; to: Desk }) {
+    turning = null
+    change(withUnit(desk.value, unit, to), unit)
+    settled.value = new Set([...settled.value, state(unit)])
+    times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
+  }
+
   function show(unit: Unit) {
-    stopGlide()
+    const left = turning
+    take()
+    if (left) arrive(left)
     open.value = unit
     seen.value = new Set([...seen.value, unit])
     band.value = 0
@@ -194,28 +209,31 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     const next = new Set(out.value)
     if (!next.delete(unit)) next.add(unit)
     out.value = next
+    times.value = {}
     void refresh().then(() => (unit === open.value ? undefined : aim(open.value)))
   }
 
   async function fix(unit: Unit) {
-    stopGlide()
-    await aim(unit)
+    const mine = take()
+    const aimed = await aim(unit)
+    if (!aimed || mine !== hand) return
+    if (unit === 'level') moves.value = fitting
     const [from, to] = [desk.value, marks.value]
-    stopGlide = glide((at) => {
-      change(between(from, to, unit, at), unit)
-      if (at >= 1) best.value = { ...best.value, [unit]: around(unit) }
-    })
+    turning = { unit, to }
+    stopGlide = glide((at) => (at < 1 ? change(between(from, to, unit, at), unit) : arrive({ unit, to })))
   }
 
   function reset() {
-    stopGlide()
+    take()
     aims += 1
     desk.value = start
     marks.value = target
-    moves = goal.moves
-    live.value = right()
+    fitting = goal.moves
+    moves.value = fitting
+    live.value = new Set(fine)
     out.value = new Set()
-    best.value = {}
+    settled.value = new Set()
+    times.value = {}
     open.value = opening()
     seen.value = new Set([open.value])
     band.value = 0
@@ -225,7 +243,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   return {
     units,
     original,
-    tips: tips(matched),
+    tips: tips(after),
     desk,
     marks,
     out,
@@ -236,10 +254,11 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     error,
     action,
     matched: computed(() => units.every((u) => words.value[u].status !== 'fix')),
-    moves: () => (desk.value.riding ? moves : []),
+    moves: computed(() => (desk.value.riding ? moves.value : [])),
     stuck,
     turn: (next: Desk, unit: Unit) => {
-      stopGlide()
+      take()
+      times.value = {}
       change(next, unit)
     },
     show,
@@ -247,7 +266,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     fix,
     reset,
     /** Stops a knob that is still turning by itself. */
-    close: () => stopGlide(),
+    close: () => void take(),
   }
 }
 

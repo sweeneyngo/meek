@@ -84,6 +84,19 @@ pub fn bleed(residue: &Track, inst: &Track) -> (f64, Vec<f64>) {
     (percentile(&overall, 10.0), bands)
 }
 
+/// A phrase this far under a voice's loudest one has no voice in it.
+const UNSUNG: f64 = 30.0;
+const SILENCE: f64 = -100.0;
+
+/// Which of these phrases a voice sings. The others are silent, or have only what is left of a backing.
+pub fn sung(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64) -> Vec<bool> {
+    let level = |x: &Track, s: &[usize; 3]| mean_db(&x.k, s[0], s[1]);
+    let loudest = spans.iter().map(|s| level(v, s)).fold(f64::NEG_INFINITY, f64::max);
+    let floor = (loudest - UNSUNG).max(SILENCE);
+    let there = |s: &[usize; 3]| level(v, s) > floor && level(v, s) - level(i, s) > bleed_db + 3.0;
+    spans.iter().map(there).collect()
+}
+
 pub fn split_tails(a: usize, b: usize, lv: &[f64]) -> Vec<(usize, usize)> {
     let seg = &lv[a..b];
     let cut = median(seg) - 12.0;
@@ -141,6 +154,9 @@ fn nan_arr<'d, D: Deserializer<'d>>(d: D) -> Result<[f64; 3], D::Error> {
 pub struct Profile {
     pub spans: Vec<[usize; 3]>,
     pub phrases: Vec<[f64; 3]>,
+    /// Whether the voice sings each of `phrases`. Everything below is measured where it does.
+    #[serde(default)]
+    pub sung: Vec<bool>,
     #[serde(deserialize_with = "nan_f64")]
     pub level: f64,
     #[serde(deserialize_with = "nan_f64")]
@@ -229,7 +245,11 @@ pub fn profile(
     bleed_bands: Option<Vec<f64>>,
     spans: Option<Vec<[usize; 3]>>,
 ) -> Result<Profile, String> {
-    let vocal = measure(v, i, bleed_db, bleed_bands, spans)?;
+    let given = spans.map(|s| {
+        let there = sung(v, i, &s, bleed_db);
+        (s, there)
+    });
+    let vocal = measure(v, i, bleed_db, bleed_bands, given)?;
     let phrases: Vec<[f64; 2]> = vocal.phrases.iter().map(|p| [p[0], p[1]]).collect();
     Ok(Profile {
         tempo: tempo(&i.k),
@@ -239,28 +259,35 @@ pub fn profile(
 }
 
 /// `profile` without the instrumental's own tempo and sections, which take longer than everything else together.
+/// `given` are another voice's phrases, and which of them this one sings.
 pub fn measure(
     v: &Track,
     i: &Track,
     bleed_db: f64,
     bleed_bands: Option<Vec<f64>>,
-    spans: Option<Vec<[usize; 3]>>,
+    given: Option<(Vec<[usize; 3]>, Vec<bool>)>,
 ) -> Result<Profile, String> {
     let bleed_bands = bleed_bands.unwrap_or_else(|| vec![-120.0; NB]);
-    let spans = spans.unwrap_or_else(|| phrases(v, i, bleed_db));
-    if spans.is_empty() {
+    let (spans, sung) = given.unwrap_or_else(|| {
+        let own = phrases(v, i, bleed_db);
+        let all = vec![true; own.len()];
+        (own, all)
+    });
+    let voiced: Vec<[usize; 3]> = spans.iter().zip(&sung).filter(|(_, s)| **s).map(|(x, _)| *x).collect();
+    if voiced.is_empty() {
         return Err("no sung phrases found in the vocal".into());
     }
     let lv = smooth_db(&v.k);
-    let offsets: Vec<f64> = spans.iter().map(|&[a, b, _]| mean_db(&v.k, a, b) - mean_db(&i.k, a, b)).collect();
+    let offset = |&[a, b, _]: &[usize; 3]| mean_db(&v.k, a, b) - mean_db(&i.k, a, b);
+    let offsets: Vec<f64> = voiced.iter().map(offset).collect();
     let len = v.k.len();
-    let mut sung = vec![false; len];
-    for &[a, b, _] in &spans {
-        sung[a.min(len)..b.min(len)].fill(true);
+    let mut inside = vec![false; len];
+    for &[a, b, _] in &voiced {
+        inside[a.min(len)..b.min(len)].fill(true);
     }
-    let sung_lv: Vec<f64> = (0..sung.len()).filter(|&t| sung[t]).map(|t| lv[t]).collect();
-    let cut = percentile(&sung_lv, 95.0) - 20.0;
-    let frames: Vec<usize> = (0..sung.len()).filter(|&t| sung[t] && lv[t] > cut).collect();
+    let inside_lv: Vec<f64> = (0..len).filter(|&t| inside[t]).map(|t| lv[t]).collect();
+    let cut = percentile(&inside_lv, 95.0) - 20.0;
+    let frames: Vec<usize> = (0..len).filter(|&t| inside[t] && lv[t] > cut).collect();
     let sum_band = |tr: &Track, b: usize| frames.iter().map(|&t| f64::from(tr.bands[t][b])).sum::<f64>();
     let vb: Vec<f64> = (0..NB).map(|b| sum_band(v, b)).collect();
     let ib: Vec<f64> = (0..NB).map(|b| sum_band(i, b)).collect();
@@ -286,14 +313,10 @@ pub fn measure(
     let total: f64 = vb.iter().sum();
     let sum_of = |tr: &[f32]| frames.iter().map(|&t| f64::from(tr[t])).sum::<f64>();
     Ok(Profile {
-        phrases: spans
-            .iter()
-            .zip(&offsets)
-            .map(|(&[a, b, _], &off)| [a as f64 / FPS, b as f64 / FPS, off])
-            .collect(),
+        phrases: spans.iter().map(|s| [s[0] as f64 / FPS, s[1] as f64 / FPS, offset(s)]).collect(),
         level: median(&offsets),
         spread: percentile(&offsets, 90.0) - percentile(&offsets, 10.0),
-        micro: evenness(&lv, &spans),
+        micro: evenness(&lv, &voiced),
         tone: vb.iter().map(|&x| db(x) - db(k_sum)).collect(),
         band_snr: vb.iter().zip(&ib).map(|(&a, &b)| db(a) - db(b)).collect(),
         band_power: vb.iter().map(|&x| db(x)).collect(),
@@ -309,8 +332,9 @@ pub fn measure(
         bleed: bleed_db,
         tempo: f64::NAN,
         sections: Vec::new(),
-        space: Space::measure(reverb(v, i, &spans, bleed_db, &bleed_bands), echo(v, &spans)),
+        space: Space::measure(reverb(v, i, &voiced, bleed_db, &bleed_bands), echo(v, &voiced)),
         bleed_bands,
         spans,
+        sung,
     })
 }

@@ -105,6 +105,21 @@ fn mean_at(v: &[f32], a: isize, b: isize) -> f64 {
     mean32(clip(v, a, b))
 }
 
+/// The noise under a recording, in all and per band: its power at the quietest moment of a rest.
+fn noise(v: &Track, from: usize, to: usize) -> (f64, [f64; NB]) {
+    const MOMENT: usize = 20;
+    let level = |a: usize| mean_at(&v.k, a as isize, (a + MOMENT) as isize);
+    let moments = (from..to.min(v.k.len()).saturating_sub(MOMENT)).step_by(MOMENT / 4);
+    let Some(quietest) = moments.min_by(|&a, &b| level(a).total_cmp(&level(b))) else {
+        return (0.0, [0.0; NB]);
+    };
+    let bands = band_sum(&v.bands, quietest, quietest + MOMENT);
+    (level(quietest), bands.map(|x| x / MOMENT as f64))
+}
+
+/// A tail this far under its phrase is as good as none.
+const NO_TAIL: f64 = -30.0;
+
 pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
     let lv: Vec<f64> = smooth(&v.k, 5).into_iter().map(db).collect();
     let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
@@ -113,20 +128,29 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
     for (a, end, nxt) in gaps(spans, v.k.len()) {
         let level = db(mean_at(&v.k, a as isize, end as isize));
         let (w0, w1) = (end + frames(0.1), end + frames(0.7));
-        early.push(db(mean_at(&v.k, (end + frames(0.1)) as isize, (end + frames(0.3)) as isize)) - level);
+        let (hiss, hiss_of) = noise(v, end, nxt);
+        let ring = mean_at(&v.k, w0 as isize, (end + frames(0.3)) as isize);
+        // Under the noise there may be a tail or not, unless the noise is so faint that it wouldn't count.
+        early.push(match 4.0 * hiss {
+            least if ring > least => db(ring) - level,
+            least if db(least) - level < NO_TAIL => FLOOR,
+            _ => f64::NAN,
+        });
         floor.push(db(mean_at(&i.k, w0 as isize, w1 as isize)) + bleed_db - level);
         let stop = nxt.min(end + frames(2.5));
         let stop_db = pymax(db(mean_at(&i.k, end as isize, stop as isize)) + bleed_db + 6.0, level - 50.0);
-        decays.push(rt60(clip(&lv, w0 as isize, stop as isize), stop_db));
-        let (tail, body, noise) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end), band_sum(&i.bands, w0, w1));
+        decays.push(rt60(clip(&lv, w0 as isize, stop as isize), pymax(stop_db, db(hiss) + 6.0)));
+        let (tail, body, left) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end), band_sum(&i.bands, w0, w1));
+        let under = hiss_of.map(|x| x * clip(&v.k, w0 as isize, w1 as isize).len() as f64);
         for b in 0..NB {
-            tail_b[b] += tail[b];
+            tail_b[b] += (tail[b] - under[b]).max(0.0);
             body_b[b] += body[b];
-            noise_b[b] += noise[b] * 10f64.powf(bleed_bands[b] / 10.0);
+            noise_b[b] += (left[b] * 10f64.powf(bleed_bands[b] / 10.0)).max(under[b]);
         }
         mid += sum32(&v.mid, w0, w1);
         side += sum32(&v.side, w0, w1);
     }
+    early.retain(|x| x.is_finite());
     if early.is_empty() {
         return [f64::NAN; 6];
     }

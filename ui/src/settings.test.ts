@@ -62,6 +62,7 @@ describe('other programs', () => {
 
   it('get the same settings in their own words', () => {
     expect(shown('reaper', 'eq')).toEqual({ Type: 'Band', Frequency: '1000 Hz', Gain: '−4.0 dB', Bandwidth: '1.0 oct' })
+    expect(shown('reaper', 'eq', S, 1), 'a shelf as gentle as the others show it').toMatchObject({ Type: 'High shelf', Bandwidth: '1.9 oct' })
     expect(shown('live', 'eq')).toEqual({ Filter: 'Bell', Freq: '1 kHz', Gain: '−4.0 dB', Q: '1.41' })
     expect(shown('plugins', 'eq').Q, "FabFilter's Q of 1 is as wide as 0.71 elsewhere").toBe('2.0')
     expect(shown('plugins', 'eq', S, 1)).toMatchObject({ Shape: 'High Shelf', Frequency: '6 kHz', Gain: '+3.0 dB' })

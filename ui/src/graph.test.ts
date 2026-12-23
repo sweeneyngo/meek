@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BYPASS } from './desk'
-import { FakeBuffer, FakeContext, heard, installAudio, nodesOf } from './fake-audio'
+import { FakeBuffer, FakeContext, type FakeNode, heard, installAudio, nodesOf, reach } from './fake-audio'
 import { bellQ, curveBuffer, lineUp, position, wire } from './graph'
 
 beforeEach(() => void installAudio(10))
@@ -65,5 +65,48 @@ describe('graph', () => {
     expect(echo?.delayTime.value).toBeCloseTo(0.4)
     expect(into().map((v) => Math.round(20 * Math.log10(v)))).toEqual([-20, -6])
     expect(heard(context)).toEqual(['inst', 'vocal'])
+  })
+
+  const from = (context: FakeContext, name: string) => nodesOf(context, 'source').filter((n) => n.options.buffer?.name === name)
+  const curveOf = (name: string) => new FakeBuffer({ length: 80, numberOfChannels: 1, sampleRate: 8000 }, name)
+  const dB = (v: number) => Math.round(20 * Math.log10(v) * 10) / 10
+
+  it('turns your voice up with the fader, and the reverb and delay with it', () => {
+    const { context, graph } = wired()
+    // @ts-expect-error A fake room.
+    graph.room(new FakeBuffer({ length: 48000, numberOfChannels: 2, sampleRate: 48000 }, 'room'))
+    graph.mix('you', false)
+    const loudness = (nodes: FakeNode[]) => nodes.map((n) => dB(reach(n)))
+    const before = loudness(from(context, 'vocal'))
+    graph.set({ ...BYPASS, level: 5 })
+    expect(loudness(from(context, 'vocal')).map((v, i) => dB(10 ** ((v - (before[i] ?? 0)) / 20)))).toEqual([5])
+    expect(loudness(from(context, 'inst')), 'the music stays').toEqual(before)
+    const [room] = nodesOf(context, 'room')
+    const into = (to: FakeNode | undefined) => context.nodes.filter((n) => to && n.to.includes(to))
+    const sends = into(room)
+    expect(sends.map((n) => n.gain.value), 'no reverb until it is asked for').toEqual([0])
+    graph.set({ ...BYPASS, level: 5, room: { decay: 1, send: -12, high_cut: 6000, low_cut: 100, width: 1 } })
+    expect(sends.map((n) => dB(n.gain.value))).toEqual([-12])
+    expect(sends.flatMap(into).map((n) => dB(n.gain.value)), 'taken after the fader').toEqual([5])
+    expect(room && reach(room), 'and heard').toBeGreaterThan(0)
+  })
+
+  it('rides the voice by the newest gain curve, and lets go of the old ones', () => {
+    const { context, graph } = wired()
+    const names = ['first', 'second', 'third']
+    // @ts-expect-error A fake curve.
+    names.forEach((name) => graph.curve(curveOf(name)))
+    const drives = (name: string) =>
+      from(context, name)
+        .flatMap((source) => source.to)
+        .flatMap((out) => ('to' in out ? out.to : []))
+    const ridden = context.nodes.filter((n) => drives('third').includes(n.gain))
+    expect(ridden.length).toBe(1)
+    expect(ridden.map((n) => n.gain.value), 'the curve is all there is').toEqual([0])
+    graph.mix('you', false)
+    expect(ridden.map((n) => reach(n) > 0), 'on the way to the speakers').toEqual([true])
+    expect([drives('first'), drives('second')], 'as long as the song, they would pile up').toEqual([[], []])
+    graph.stop()
+    expect(names.map((name) => from(context, name)[0]?.stops)).toEqual([1, 1, 1])
   })
 })

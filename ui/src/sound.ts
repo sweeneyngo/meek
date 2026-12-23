@@ -47,11 +47,14 @@ export function createSound() {
   let settings: Settings = BYPASS
   let curve: AudioBuffer | null = null
   let room: AudioBuffer | null = null
+  let frame = 0
 
   const now = () => (context ? position(from + Math.max(0, context.currentTime - started), loop.value) : time.value)
 
   function silence() {
-    graph?.stop()
+    if (!graph) return
+    cancelAnimationFrame(frame)
+    graph.stop()
     graph = null
   }
 
@@ -63,7 +66,7 @@ export function createSound() {
       time.value = 0
       return
     }
-    requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
   }
 
   function start() {

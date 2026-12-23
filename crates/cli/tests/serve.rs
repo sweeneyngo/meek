@@ -245,6 +245,62 @@ fn a_file_that_is_not_sound_is_named_the_way_the_page_does() {
 }
 
 #[test]
+fn a_render_without_a_voice_in_it_is_refused() {
+    let dir = scratch("silent");
+    let (full, inst) = (dir.join("full.wav"), dir.join("inst.wav"));
+    wav(&full, &mix(&SONG.inst, &SONG.vocal));
+    wav(&inst, &SONG.inst);
+    let server = Server::start(&dir.join("home"));
+    server.put_file("/api/songs/T/files/full?ext=wav", &full);
+    server.put_file("/api/songs/T/files/inst?ext=wav", &inst);
+    assert_eq!(server.post("/api/songs/T/reference", "{}").status, 200);
+    let hiss = scale(&SONG.inst, -70.0);
+    let renders = [
+        ("silence", "vocal", scale(&SONG.vocal, -300.0)),
+        ("hiss", "vocal", hiss.clone()),
+        ("the off-vocal", "mix", mix(&SONG.inst, &hiss)),
+    ];
+    for (name, source, render) in renders {
+        let file = dir.join("render.wav");
+        wav(&file, &render);
+        server.put_file("/api/songs/T/files/yours?ext=wav", &file);
+        let checked = server.post("/api/songs/T/check", &format!(r#"{{"source":"{source}"}}"#));
+        assert_eq!(checked.status, 422, "{name}: {}", String::from_utf8_lossy(&checked.body));
+        let said = checked.json()["error"].as_str().unwrap_or_default().to_string();
+        assert_eq!(
+            said, "Your render has no voice where the original sings. Is it the right file?",
+            "{name}"
+        );
+    }
+}
+
+/// The highest sample of a 32-bit float WAV.
+fn peak(wav: &[u8]) -> f32 {
+    let data = wav.windows(4).position(|w| w == b"data").expect("samples") + 8;
+    let samples = wav[data..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    samples.fold(0.0, |most, x| most.max(x.abs()))
+}
+
+#[test]
+fn a_render_over_full_scale_is_played_as_it_is() {
+    let dir = scratch("hot");
+    let (full, inst, hot) = (dir.join("full.wav"), dir.join("inst.wav"), dir.join("hot.wav"));
+    wav(&full, &mix(&SONG.inst, &SONG.vocal));
+    wav(&inst, &SONG.inst);
+    let loud = scale(&SONG.vocal, 24.0);
+    wav(&hot, &loud);
+    let server = Server::start(&dir.join("home"));
+    server.put_file("/api/songs/T/files/full?ext=wav", &full);
+    server.put_file("/api/songs/T/files/inst?ext=wav", &inst);
+    server.post("/api/songs/T/reference", "{}");
+    server.put_file("/api/songs/T/files/yours?ext=wav", &hot);
+    assert_eq!(server.post("/api/songs/T/check", r#"{"source":"vocal"}"#).status, 200);
+    let most = loud.0[0].iter().fold(0.0f32, |most, x| most.max(x.abs()));
+    let kept = peak(&server.get("/api/songs/T/audio/vocal").body);
+    assert!(most > 1.2 && (kept / most - 1.0).abs() < 0.01, "{kept} {most}");
+}
+
+#[test]
 fn the_server_refuses_other_sites_and_odd_names() {
     let dir = scratch("guard");
     let server = Server::start(&dir.join("home"));

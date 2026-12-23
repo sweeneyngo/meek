@@ -1,22 +1,29 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, readOnly } from './api'
 import AddSong from './components/AddSong.vue'
-import CheckCard from './components/CheckCard.vue'
-import Icon from './components/Icon.vue'
-import MeasureCard from './components/MeasureCard.vue'
-import PlayerCard from './components/PlayerCard.vue'
-import RecipeCard from './components/RecipeCard.vue'
-import SectionsCard from './components/SectionsCard.vue'
-import SongList from './components/SongList.vue'
-import { SOURCES, usePlayer } from './player'
-import { createSession } from './session'
-import type { Song } from './types'
+import DarkRack from './components/DarkRack.vue'
+import DropVocal from './components/DropVocal.vue'
+import RackView from './components/RackView.vue'
+import SheetDialog from './components/SheetDialog.vue'
+import TimeStrip from './components/TimeStrip.vue'
+import TransportBar from './components/TransportBar.vue'
+import { letGo, taken } from './keys'
+import { lost } from './sound'
+import { createStudio } from './studio'
+import type { Song, Source } from './types'
 
-const player = usePlayer()
-const session = createSession(api, player)
+const studio = createStudio(api)
+const { sound, session, rack } = studio
 const { songs, selected, view, checks, refreshList, open, apply, runCheck } = session
-const adding = ref(false)
+const sheet = ref<'song' | 'vocal' | null>(null)
+const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
+const phase = computed(() => checks.value[selected.value ?? ''] ?? { kind: 'idle' as const })
+const ready = computed(() => (rack.value.kind === 'ready' ? rack.value.rack : null))
+const matched = computed(() => ready.value?.matched.value === true)
+/** A song measured from files that have since moved can't be heard. */
+const gone = computed(() => (['original', 'inst'] as const).find((name) => song.value?.audio[name].available === false))
+const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && gone.value ? lost(gone.value) : null))
 
 const fromHash = () => {
   const m = /^#\/song\/(.+)$/.exec(location.hash)
@@ -27,30 +34,38 @@ function select(name: string) {
   location.hash = `#/song/${encodeURIComponent(name)}`
 }
 
-async function created(song: Song) {
-  adding.value = false
+const picked = computed({ get: () => selected.value ?? '', set: select })
+
+async function created(added: Song) {
+  sheet.value = null
   await refreshList()
-  if (selected.value === song.name) apply(song)
-  else select(song.name)
+  if (selected.value === added.name) apply(added)
+  else select(added.name)
+}
+
+async function check(name: string, file: File, source: Source) {
+  await runCheck(name, file, source)
+  if (selected.value === name && checks.value[name]?.kind === 'done') sheet.value = null
 }
 
 function onHash() {
   void open(fromHash() ?? songs.value[0]?.name ?? null)
 }
 
-const KEYS: Record<string, () => unknown> = {
-  ' ': () => player.toggle(),
-  ArrowLeft: () => player.seek(player.time.value - 5),
-  ArrowRight: () => player.seek(player.time.value + 5),
-  ...Object.fromEntries(SOURCES.map((s, i) => [String(i + 1), () => player.use(s.name)])),
+const KEYS: Record<string, () => void> = {
+  ' ': () => void sound.toggle(),
+  1: () => sound.hear('original'),
+  2: () => sound.hear('you'),
+  v: () => sound.solo(!sound.alone.value),
+  ArrowLeft: () => sound.seek(sound.time.value - 5),
+  ArrowRight: () => sound.seek(sound.time.value + 5),
 }
 
 function onKey(e: KeyboardEvent) {
   const action = KEYS[e.key]
-  const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, button, [role="radio"], summary') !== null
-  if (!action || adding.value || typing || e.metaKey || e.ctrlKey || e.altKey) return
+  if (!action || !ready.value || sheet.value !== null || taken(e)) return
   e.preventDefault()
-  void action()
+  action()
 }
 
 onMounted(async () => {
@@ -66,149 +81,144 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHash)
   window.removeEventListener('keydown', onKey)
-  player.load(null)
+  studio.close()
 })
 
-watch(
-  () => view.value.kind,
-  (kind) => {
-    document.title = kind === 'song' && selected.value ? `${selected.value} · meek` : 'meek'
-  },
-)
+watch(song, (s) => {
+  document.title = s ? `${s.name} · meek` : 'meek'
+})
 </script>
 
 <template>
-  <div class="top">
-    <span class="brand"><Icon name="wave" :size="24" /> meek</span>
-    <span class="muted">How your vocal sits against the original release</span>
-  </div>
-  <div class="layout">
-    <aside>
-      <SongList :songs="songs" :selected="selected" :can-add="!readOnly" @select="select" @add="adding = true" />
-    </aside>
-    <main>
-      <section v-if="view.kind === 'empty'" class="card hero">
-        <header>
-          <h2>Measure your first original</h2>
-          <p>Three steps, once per song.</p>
-        </header>
-        <div class="body">
-          <ol class="how">
-            <li><strong>Add the song.</strong> Drop the original release and the off-vocal you mix on. meek separates the vocal and measures how it sits.</li>
-            <li><strong>Render your mix.</strong> From REAPER, render your vocal bus or your whole mix from the start of the off-vocal.</li>
-            <li><strong>Drop it in.</strong> meek lists what to change: level, EQ, compression, reverb, delay and per-phrase rides.</li>
-          </ol>
-        </div>
-        <footer>
-          <button class="btn primary" type="button" @click="adding = true"><Icon name="plus" /> Add a song</button>
-        </footer>
-      </section>
-      <p v-else-if="view.kind === 'failed'" class="banner bad"><Icon name="alert" /> <span>{{ view.message }}</span></p>
-      <p v-else-if="view.kind === 'loading'" class="muted loading">Loading…</p>
-      <template v-else>
-        <PlayerCard :song="view.song" :player="player" />
-        <div class="pair">
-          <RecipeCard v-if="view.song.report" :report="view.song.report" @listen="player.playFrom" />
-          <section v-else class="card">
-            <header><h2>What to change</h2></header>
-            <div class="body">
-              <p class="banner warn">
-                <Icon name="help" />
-                <span>The original is measured. Drop a render in "Check your mix" to see what to change.</span>
-              </p>
-            </div>
-          </section>
-          <section v-if="readOnly" class="card">
-            <header><h2>Check your mix</h2></header>
-            <div class="body">
-              <p class="banner warn">
-                <Icon name="help" />
-                <span>This is a demo song. To check your own mix, run meek on your computer.</span>
-              </p>
-            </div>
-            <footer>
-              <a class="btn primary" href="https://github.com/sweeneyngo/meek#readme"><Icon name="plus" /> Get meek</a>
-            </footer>
-          </section>
-          <CheckCard
-            v-else
-            :key="view.song.name"
-            :song="view.song"
-            :phase="checks[view.song.name] ?? { kind: 'idle' }"
-            @run="runCheck"
-          />
-        </div>
-        <MeasureCard v-if="view.song.report" :report="view.song.report" />
-        <SectionsCard v-if="view.song.report" :sections="view.song.report.sections" @listen="player.playFrom" />
+  <div class="page" @click="letGo">
+    <header class="top">
+      <h1>meek</h1>
+      <div class="song">
+        <select v-if="songs.length > 0" v-model="picked" aria-label="Song">
+          <option v-for="s in songs" :key="s.name" :value="s.name">{{ s.name }}</option>
+        </select>
+        <a v-if="readOnly" class="plain link" href="https://github.com/sweeneyngo/meek#readme">Get meek</a>
+        <button v-else-if="songs.length > 0" type="button" class="plain" @click="sheet = 'song'">Add a song</button>
+      </div>
+      <TransportBar v-if="ready" class="center" :sound="sound" :matched="matched" />
+      <div v-if="ready" class="end">
+        <button type="button" class="plain" @click="ready.reset()">Reset</button>
+        <button v-if="!readOnly" type="button" class="plain" @click="sheet = 'vocal'">New render</button>
+      </div>
+    </header>
+
+    <p v-if="oops" class="oops" role="alert">{{ oops }}</p>
+    <p v-if="view.kind === 'failed'" class="oops" role="alert">{{ view.message }}</p>
+    <section v-else-if="view.kind === 'empty'" class="start">
+      <DarkRack />
+      <h2>Make your vocal sit like the original’s</h2>
+      <button type="button" class="big" @click="sheet = 'song'">Add your first song</button>
+    </section>
+    <template v-else-if="song">
+      <template v-if="ready">
+        <TimeStrip :song="song" :sound="sound" :original="ready.original" :yours="ready.played.value.loud" :matched="matched" />
+        <RackView :key="studio.taken.value" :rack="ready" :sound="sound" :song="song" @render="sheet = 'vocal'" />
       </template>
-    </main>
+      <p v-else-if="rack.kind === 'opening'" class="wait" role="status">Working out your settings…</p>
+      <section v-else class="start">
+        <p v-if="rack.kind === 'failed'" class="oops" role="alert" :title="rack.message">Your last render can't be opened. Drop it once more.</p>
+        <p v-else-if="song.check" class="oops">An older meek listened to this vocal. Drop it once more.</p>
+        <DropVocal v-if="!readOnly" :key="song.name" :song="song" :phase="phase" @run="check" />
+        <DarkRack />
+      </section>
+    </template>
+    <p v-else class="wait" role="status">Loading…</p>
   </div>
-  <AddSong v-if="adding" :existing="songs.map((s) => s.name)" @close="adding = false" @created="created" />
+
+  <AddSong v-if="sheet === 'song'" :existing="songs.map((s) => s.name)" @close="sheet = null" @created="created" />
+  <SheetDialog v-if="sheet === 'vocal' && song" title="New render" :busy="phase.kind === 'uploading' || phase.kind === 'measuring'" @close="sheet = null">
+    <DropVocal :key="song.name" :song="song" :phase="phase" @run="check" />
+  </SheetDialog>
 </template>
 
 <style scoped>
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 24px 12px;
+}
 .top {
   display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 16px 24px 4px;
   flex-wrap: wrap;
-}
-.brand {
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 22px;
-  font-weight: 800;
-  align-self: center;
+  gap: 10px 20px;
 }
-.layout {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 20px;
-  padding: 16px 24px 40px;
-  max-width: 1440px;
-  margin: 0 auto;
-  align-items: start;
+h1 {
+  font: 700 40px/1 var(--title);
 }
-aside {
-  position: sticky;
-  top: 16px;
-}
-main {
+.song,
+.end {
   display: flex;
-  flex-direction: column;
-  gap: 20px;
+  gap: 8px;
   min-width: 0;
 }
-.pair {
+.center {
+  margin: 0 auto;
+}
+select {
+  min-width: 0;
+  max-width: 240px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  font-weight: 700;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.start {
+  width: min(640px, 100%);
+  margin: 6vh auto;
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 20px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
-.how {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.start > .big {
+  min-height: 90px;
 }
-.loading {
-  padding: 24px;
+.wait {
+  margin: 20vh auto;
+  font: 700 28px/1.1 var(--title);
 }
-@media (max-width: 1100px) {
-  .pair {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 900px) {
+  .page {
+    padding: 10px 10px 16px;
+  }
+  .top {
+    gap: 8px;
+  }
+  .center {
+    order: 1;
+    width: 100%;
   }
 }
-@media (max-width: 800px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
+/* On a phone: the song, then what you hear, then the rest. */
+@media (max-width: 620px) {
+  .song,
+  .end {
+    display: contents;
   }
-  aside {
-    position: static;
+  select {
+    flex: 1 1 45%;
+    max-width: none;
+  }
+  .song .plain,
+  .end .plain {
+    order: 2;
+    flex: 1 1 auto;
+    padding: 0 8px;
+    justify-content: center;
   }
 }
 </style>

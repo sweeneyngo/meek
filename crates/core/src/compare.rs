@@ -1,6 +1,6 @@
 use std::f64::consts::{LN_2, PI};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{Profile, SCALARS};
@@ -13,7 +13,7 @@ const SECTION_MIN: f64 = 1.0;
 const DELAY_LEVEL_TOL: f64 = 4.0;
 const RIDE_MIN: f64 = 1.5;
 const MISSING: f64 = 20.0;
-const TAIL_ROOM: f64 = 16.0;
+pub(crate) const TAIL_ROOM: f64 = 16.0;
 const SIGNAL_RANGE: f64 = 60.0;
 const SHELVES: [(Kind, &[f64]); 2] = [
     (Kind::LowShelf, &[200.0, 300.0, 400.0]),
@@ -31,7 +31,7 @@ fn tol(key: &str) -> f64 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
     #[serde(rename = "bell")]
     Bell,
@@ -51,7 +51,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Band {
     pub kind: Kind,
     pub freq: f64,
@@ -218,6 +218,7 @@ enum Why {
     Bleedy,
     BothDry,
     Dry,
+    Echoing,
 }
 
 fn state(key: &str, r: &Profile, u: &Profile) -> Why {
@@ -242,6 +243,9 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
     if at_floor(u, "tail_early") {
         return if at_floor(r, "tail_early") { Why::BothDry } else { Why::Dry };
     }
+    if key == "tail_rt60" && (rs.delay.is_finite() || us.delay.is_finite()) {
+        return Why::Echoing;
+    }
     if r.get(key).is_finite() && u.get(key).is_finite() {
         Why::Fine
     } else {
@@ -261,6 +265,7 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
             );
         }
         Why::Dry => return (Status::Unknown, "n/a until there's a tail".into()),
+        Why::Echoing => return (Status::Unknown, "can't measure (the echoes hide how the reverb fades)".into()),
         Why::Mono => {
             return (
                 Status::Fix,
@@ -422,6 +427,8 @@ pub struct Row {
     pub yours: f64,
     pub house: f64,
     pub diff: f64,
+    /// How far off still counts as the same.
+    pub tol: f64,
     pub status: Status,
     pub advice: String,
 }
@@ -545,12 +552,13 @@ fn swing(offs: &[f64]) -> f64 {
 
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
-    let missing = all
-        .iter()
-        .filter(|(a, b)| a[2] - b[2] < -MISSING)
-        .map(|p| [p.0[0], p.0[1]])
-        .collect();
-    let pairs: Vec<Pair> = all.into_iter().filter(|(a, b)| a[2] - b[2] >= -MISSING).collect();
+    let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
+    let there = |p: usize| u.sung.get(p).is_none_or(|&sung| sung);
+    let sung: Vec<f64> = (0..offs.len()).filter(|&p| there(p)).map(|p| offs[p]).collect();
+    let quiet = percentile(&sung, 90.0).min(0.0) - MISSING;
+    let counts = |p: usize| there(p) && offs[p] >= quiet;
+    let missing = (0..all.len()).filter(|&p| !counts(p)).map(|p| [all[p].0[0], all[p].0[1]]).collect();
+    let pairs: Vec<Pair> = (0..all.len()).filter(|&p| counts(p)).map(|p| all[p]).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
     let level_d = median(&diffs);
     let ref_offsets: Vec<f64> = pairs.iter().map(|p| p.1[2]).collect();
@@ -588,6 +596,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
             yours,
             house: hv(key),
             diff,
+            tol: tol(key),
             status,
             advice,
         }
@@ -712,7 +721,7 @@ pub fn render(name: &str, rep: &Report) -> String {
             stamps.push_str(" ...");
         }
         lines.push(format!(
-            "skipped {} phrases where yours is >{MISSING:.0} dB quieter than the original (missing line, or bleed in the reference): {stamps}",
+            "skipped {} phrases where yours is missing or >{MISSING:.0} dB quieter than the original (a line not sung yet, or bleed in the reference): {stamps}",
             rep.missing.len()
         ));
     }

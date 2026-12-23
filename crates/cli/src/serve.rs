@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use meek_core::compare::{House, Report, Status, analyse};
-use meek_core::dsp::{Audio, FPS, HOP, shift};
+use meek_core::dsp::FPS;
 use meek_core::features::{Profile, Track};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -145,6 +145,11 @@ fn tidy(name: &str, role: &str, keep: Option<&Path>) -> Result<(), (u16, String)
     Ok(())
 }
 
+/// A file meek made for the page.
+fn made(name: &str, file: &str) -> Result<PathBuf, (u16, String)> {
+    store::song_file(name, file).map_err(bad(400))
+}
+
 fn exists(path: &str) -> bool {
     Path::new(path).is_file()
 }
@@ -215,9 +220,8 @@ fn detail(name: &str) -> Answer {
         check = None;
     }
     let meta = &stored.meta;
-    let yours_offset = check
-        .as_ref()
-        .map_or(0.0, |c| if c.source == Source::Mix { -c.lag_ms / 1000.0 } else { 0.0 });
+    let there = |file: &str| made(name, file).is_ok_and(|p| p.is_file());
+    let own = |file: &str| json!({ "available": there(file), "offset": 0.0 });
     ok_json(&json!({
         "name": name,
         "duration": inst.k.len() as f64 / FPS,
@@ -232,11 +236,10 @@ fn detail(name: &str) -> Answer {
         "audio": {
             "original": { "available": exists(&meta.full), "offset": -meta.lag_ms / 1000.0 },
             "inst": { "available": exists(&meta.inst), "offset": 0.0 },
-            "yours": {
-                "available": check.as_ref().is_some_and(|c| exists(&c.input) && exists(&meta.inst)),
-                "offset": yours_offset,
-            },
+            "vocal": own("vocal.wav"),
+            "voice": own("voice.wav"),
         },
+        "rig": there("rig.bin"),
         "check": check.as_ref().map(|c| json!({
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
         })),
@@ -246,46 +249,11 @@ fn detail(name: &str) -> Answer {
     }))
 }
 
-static MIXING: Mutex<()> = Mutex::new(());
 static WORK: Mutex<()> = Mutex::new(());
 
-// The locks guard no data, so one left behind by a crash is as good as new.
-fn lock(m: &'static Mutex<()>) -> MutexGuard<'static, ()> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
+// The lock guards no data, so one left behind by a crash is as good as new.
 fn work() -> MutexGuard<'static, ()> {
-    lock(&WORK)
-}
-
-fn mixing() -> MutexGuard<'static, ()> {
-    lock(&MIXING)
-}
-
-fn your_mix(name: &str) -> Result<PathBuf, String> {
-    let check = store::load_check(name)?.ok_or("no check yet")?;
-    if check.source == Source::Mix {
-        return Ok(PathBuf::from(check.input));
-    }
-    let _guard = mixing();
-    let out = store::song_dir(name)?.join("yours-mix.wav");
-    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    if modified(&out) >= modified(&out.with_file_name("check.json")) && out.is_file() {
-        return Ok(out);
-    }
-    let (stored, inst_track, _) = store::load_reference(name)?;
-    let inst = crate::load(&stored.meta.inst)?;
-    let lag = (check.lag_ms / 1000.0 * meek_core::dsp::SR as f64).round() as isize;
-    let vocal = shift(&crate::load(&check.input)?, lag, HOP * (inst_track.k.len() - 1))?;
-    let mixed = Audio(std::array::from_fn(|c| {
-        inst.0[c]
-            .iter()
-            .enumerate()
-            .map(|(i, x)| x + vocal.0[c].get(i).copied().unwrap_or(0.0))
-            .collect()
-    }));
-    store::replace::<_, String>(&out, |tmp| crate::save(&tmp.display().to_string(), &mixed))?;
-    Ok(out)
+    WORK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 enum Span {
@@ -326,10 +294,14 @@ fn audio(name: &str, which: &str, range: Option<&str>) -> Answer {
             let (stored, _, _) = reference_of(name)?;
             PathBuf::from(if which == "original" { stored.meta.full } else { stored.meta.inst })
         }
-        "yours" => your_mix(name).map_err(bad(404))?,
+        "vocal" | "voice" => made(name, &format!("{which}.wav"))?,
         _ => return Err((404, format!("no audio called '{which}'"))),
     };
-    let mut file = File::open(&path).map_err(|e| (404, format!("{}: {e}", path.display())))?;
+    file(&path, range)
+}
+
+fn file(path: &Path, range: Option<&str>) -> Answer {
+    let mut file = File::open(path).map_err(|e| (404, format!("{}: {e}", path.display())))?;
     let total = file.metadata().map_err(|e| (500, e.to_string()))?.len();
     let kind = kind_of(&path.display().to_string());
     match span(range, total) {
@@ -414,6 +386,16 @@ fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
         .ok_or((400, format!("upload the {role} file first")))
 }
 
+/// Says what the page calls an upload where an error has the name it is kept under.
+fn in_words(name: &str) -> impl Fn(String) -> (u16, String) {
+    let words = ["The original song", "The off-vocal", "The original's voice", "Your render"];
+    let kept = ROLES.map(|role| newest(name, role).and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())));
+    move |e| {
+        let known = kept.iter().zip(words).filter_map(|(file, word)| Some((file.as_ref()?, word)));
+        (422, known.fold(e, |e, (file, word)| e.replace(file, word)))
+    }
+}
+
 fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     let req: ReferenceBody = read_json(body)?;
     let _guard = work();
@@ -425,7 +407,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         .filter(|s| same_original || uploaded(s) >= uploaded(Path::new(&full)))
         .map(|p| p.display().to_string());
     let marks = req.sections.filter(|s| !s.trim().is_empty());
-    crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(bad(422))?;
+    crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(in_words(name))?;
     for role in ["full", "inst", "stem"] {
         tidy(name, role, None)?;
     }
@@ -440,7 +422,7 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
         Source::Vocal => (Some(input.as_str()), None),
         Source::Mix => (None, Some(input.as_str())),
     };
-    crate::check(name, vocal, mix, None).map_err(bad(422))?;
+    crate::check(name, vocal, mix, None).map_err(in_words(name))?;
     tidy(name, "yours", None)?;
     detail(name)
 }
@@ -488,6 +470,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Get, ["api", "songs"]) => songs(),
         (Method::Get, ["api", "songs", name]) => detail(&song_name(name)?),
         (Method::Get, ["api", "songs", name, "audio", which]) => audio(&song_name(name)?, which, range.as_deref()),
+        (Method::Get, ["api", "songs", name, "rig"]) => file(&made(&song_name(name)?, "rig.bin")?, None),
         (Method::Put, ["api", "songs", name, "files", role]) => {
             let length = req.body_length();
             upload(&song_name(name)?, role, query, length, req.as_reader())
@@ -531,14 +514,12 @@ mod tests {
 
     #[test]
     fn a_crash_while_holding_a_lock_does_not_block_the_next_request() {
-        for take in [work, mixing] {
-            let crashed = std::thread::spawn(move || {
-                let _guard = take();
-                panic!("crash while measuring");
-            })
-            .join();
-            assert!(crashed.is_err());
-            drop(take());
-        }
+        let crashed = std::thread::spawn(|| {
+            let _guard = work();
+            panic!("crash while measuring");
+        })
+        .join();
+        assert!(crashed.is_err());
+        drop(work());
     }
 }

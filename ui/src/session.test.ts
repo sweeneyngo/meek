@@ -1,26 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createSession } from './session'
+import { type Deferred, deferred, song as blank, tick } from './fixtures'
 import type { Song } from './types'
 
-type Deferred<T> = { promise: Promise<T>; resolve: (v: T) => void }
-const deferred = <T>(): Deferred<T> => {
-  let resolve: (v: T) => void = () => {}
-  const promise = new Promise<T>((r) => (resolve = r))
-  return { promise, resolve }
-}
-const tick = () => new Promise((r) => setTimeout(r, 0))
-
-const song = (name: string, version: string): Song => ({
-  name,
-  duration: 60,
-  tempo: 120,
-  sections: [],
-  phrases: [],
-  envelope: { fps: 20, orig: [], yours: null },
-  audio: { original: { available: true, offset: 0 }, yours: { available: false, offset: 0 }, inst: { available: true, offset: 0 } },
-  check: { time: version, input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 },
-  report: null,
-})
+const song = (name: string, time: string): Song => blank(name, { check: { time, input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 } })
 
 function harness() {
   const loads: Deferred<Song>[] = []

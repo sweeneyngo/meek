@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SONG_NAME, clock, fileExt, hz, num, signed, stamp } from './format'
+import { SONG_NAME, clock, fileExt, hz, num, signed, songName } from './format'
 
 describe('format', () => {
   it('prints numbers with a true minus and a dash for missing values', () => {
@@ -11,11 +11,10 @@ describe('format', () => {
     expect(signed(-1.25, 1)).toBe('−1.3')
   })
 
-  it('stamps never print 60 seconds', () => {
-    expect(stamp(59.96)).toBe('1:00.0')
-    expect(stamp(75.25)).toBe('1:15.3')
-    expect(stamp(5)).toBe('0:05.0')
-    expect(clock(89.6)).toBe('1:30')
+  it('tells the time in whole seconds, never 60 of them', () => {
+    expect(clock(59.4)).toBe('0:59')
+    expect(clock(59.6)).toBe('1:00')
+    expect(clock(-3)).toBe('0:00')
   })
 
   it('names frequencies the way an EQ does', () => {
@@ -29,6 +28,17 @@ describe('format', () => {
     expect(fileExt('mix.final.WAV')).toBe('wav')
     expect(fileExt('noext')).toBe('wav')
     expect(fileExt('a.b/../x')).toBe('wav')
+  })
+
+  it('names a song after its file, in a way the server accepts', () => {
+    expect(songName('Night train.flac')).toBe('Night train')
+    expect(songName('01. スノハレ [Hi-Res].wav')).toBe('01. スノハレ Hi-Res')
+    expect(songName('.hidden/x: "y".mp3')).toBe('hidden x y')
+    expect(songName(`${'long '.repeat(30)}.wav`)).toHaveLength(64)
+    for (const file of ['a?b.wav', '…', 'no extension', 'ü'.repeat(99)]) {
+      const name = songName(file)
+      expect(name === '' || SONG_NAME.test(name), file).toBe(true)
+    }
   })
 
   it('accepts the song names the server accepts', () => {

@@ -110,7 +110,9 @@
     },
     {
       "files": [
-        "src/api.ts"
+        "src/api.ts",
+        "src/rig.ts",
+        "src/brain.ts"
       ],
       "rules": {
         "typescript/consistent-type-assertions": "off"
@@ -118,7 +120,8 @@
     },
     {
       "files": [
-        "src/player.ts"
+        "src/sound.ts",
+        "src/rack.ts"
       ],
       "rules": {
         "eslint/max-lines-per-function": "off"

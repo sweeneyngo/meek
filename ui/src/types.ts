@@ -8,6 +8,8 @@ export type Row = {
   yours: Num
   house: Num
   diff: Num
+  /** How far off still counts as the same. */
+  tol: number
   status: Status
   advice: string
 }
@@ -53,8 +55,16 @@ export type Report = {
   phrases: Phrase[]
 }
 
+export type Unit = 'eq' | 'comp' | 'room' | 'delay' | 'level'
+export type Comp = { threshold: number; ratio: number }
+export type Room = { decay: number; send: number; high_cut: number; low_cut: number; width: number }
+export type Repeats = { ms: number; level: number; feedback: number }
+/** Volume automation: start and end in seconds, and dB. */
+export type Move = [number, number, number]
+export type Settings = { eq: Band[]; comp: Comp | null; room: Room | null; delay: Repeats | null; level: number; moves: Move[] }
+
 export type Source = 'vocal' | 'mix'
-export type AudioName = 'original' | 'yours' | 'inst'
+export type AudioName = 'original' | 'inst' | 'vocal' | 'voice'
 export type AudioInfo = { available: boolean; offset: number }
 export type Section = [number, number, string, Num]
 export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num }
@@ -67,6 +77,7 @@ export type Song = {
   phrases: [number, number, number][]
   envelope: { fps: number; orig: number[]; yours: number[] | null }
   audio: Record<AudioName, AudioInfo>
+  rig: boolean
   check: CheckInfo | null
   report: Report | null
 }

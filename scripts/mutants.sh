@@ -1,27 +1,55 @@
 #!/usr/bin/env bash
-# Break the code one way at a time (scripts/mutants.tsv: file, original, mutant, name) and require the tests to fail.
+# Break the code one way at a time (scripts/mutants.tsv: file, original, mutant, name) and require the tests to
+# fail. It works on copies in target/mutants, JOBS at a time, and leaves your files alone.
+# Give a word to run only the mutants with that word in their name. PART=0/12 runs the first of 12 equal parts,
+# counted from 0: GitHub runs all of them side by side.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-export CARGO_TARGET_DIR=target/mutants
-caught=0 total=0 survivors=()
-while IFS=$'\t' read -r file old new name; do
-  total=$((total + 1))
-  if [ "$(grep -cF -- "$old" "$file")" != 1 ]; then
-    echo "STALE  $name: pattern not found exactly once"; survivors+=("$name"); continue
-  fi
-  cp "$file" "$file.orig"
-  trap 'mv "$file.orig" "$file"' EXIT INT TERM
-  OLD="$old" NEW="$new" perl -0pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$file"
-  case "$file" in
-    crates/cli/*) tests=(-p meek --test serve) ;;
-    *) tests=(-p meek-core) ;;
+jobs=${JOBS:-3} only=${1:-} part=${PART:-0/1}
+export CARGO_PROFILE_DEV_DEBUG=0 # builds faster, and nobody reads a backtrace here
+work=target/mutants
+mkdir -p "$work"
+grep -F -- "$only" scripts/mutants.tsv |
+  awk -v part="${part%/*}" -v parts="${part#*/}" 'NR % parts == part' >"$work/list"
+
+suite() {
+  case "$1" in
+    crates/cli/*) echo "-p meek --test serve" ;;
+    crates/web/*) echo "-p meek-web" ;;
+    *) echo "-p meek-core" ;;
   esac
-  if cargo test -q "${tests[@]}" >/dev/null 2>&1; then
-    echo "MISSED $name"; survivors+=("$name")
-  else
-    echo "caught $name"; caught=$((caught + 1))
-  fi
-  mv "$file.orig" "$file"; trap - EXIT INT TERM
-done < scripts/mutants.tsv
+}
+
+# shellcheck disable=SC2046
+try() { (cd "$1" && nice cargo test -q $(suite "$2") ${3:-}) >/dev/null 2>&1; }
+
+worker() {
+  local slot=$1 copy="$work/$1" n=0 file old new name crate
+  mkdir -p "$copy"
+  # One of the tests reads README.md and check.sh.
+  rsync -rc --delete Cargo.toml Cargo.lock rust-toolchain.toml README.md check.sh crates "$copy/"
+  for crate in crates/core crates/cli crates/web; do
+    grep -q "^$crate/" "$work/list" || continue
+    try "$copy" "$crate/" || { echo "BROKEN $crate: its tests fail before anything is changed"; return; }
+  done
+  while IFS=$'\t' read -r file old new name; do
+    n=$((n + 1))
+    [ $((n % jobs)) -eq "$slot" ] || continue
+    if [ "$(grep -cF -- "$old" "$file")" != 1 ]; then
+      echo "STALE  $name: pattern not found exactly once"; continue
+    fi
+    OLD="$old" NEW="$new" perl -0pe 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$file" >"$copy/$file"
+    if ! try "$copy" "$file" --no-run; then echo "STALE  $name: it doesn't build, so no test has run"
+    elif try "$copy" "$file"; then echo "MISSED $name"
+    else echo "caught $name"; fi
+    cp "$file" "$copy/$file"
+  done <"$work/list"
+}
+
+{
+  for slot in $(seq 0 $((jobs - 1))); do worker "$slot" & done
+  wait
+} | tee "$work/log"
+caught=$(grep -c '^caught ' "$work/log") total=$(grep -c '' "$work/list")
 echo "$caught/$total mutants caught"
-[ ${#survivors[@]} -eq 0 ]
+[ "$caught" -eq "$total" ] && [ "$total" -gt 0 ]

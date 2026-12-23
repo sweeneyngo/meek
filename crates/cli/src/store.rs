@@ -100,6 +100,12 @@ fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
     format!("'{name}' is damaged ({file}: {why}). Measure the original again to replace it.")
 }
 
+/// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
+/// the song) and `rig.bin` (what trying settings on yours needs).
+pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
+    Ok(song_dir(name)?.join(file))
+}
+
 pub const ENVELOPE_FPS: usize = 20;
 
 pub fn envelope(k: &[f32]) -> Vec<f32> {
@@ -150,7 +156,9 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
         sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
-            let _ = fs::remove_file(dir.join("check.json"));
+            for stale in ["check.json", "rig.bin", "vocal.wav"] {
+                let _ = fs::remove_file(dir.join(stale));
+            }
             Ok(())
         })
     })
@@ -262,14 +270,22 @@ fn utc_now() -> String {
     )
 }
 
-pub fn save_check(name: &str, input: &str, source: Source, lag_ms: f64, corr: f64, vocal_k: &[f32], prof: Profile) -> Result<(), String> {
+pub fn save_check(
+    name: &str,
+    input: &str,
+    source: Source,
+    lag_ms: f64,
+    corr: f64,
+    envelope: Vec<f32>,
+    prof: Profile,
+) -> Result<(), String> {
     let check = Check {
         time: utc_now(),
         input: input.to_string(),
         source,
         lag_ms,
         corr,
-        envelope: envelope(vocal_k),
+        envelope,
         profile: prof,
     };
     let dir = song_dir(name)?;

@@ -6,3 +6,4 @@ target/
 ui/node_modules/
 ui/dist/
 ui/public/demo/
+ui/src/meek.wasm

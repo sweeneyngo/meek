@@ -5,7 +5,7 @@ crates/core/src/compare.rs	"micro" => {	"micro" => { let up = !up;	compression a
 crates/core/src/compare.rs	{ Why::BothDry } else { Why::Dry }	{ Why::BothDry } else { Why::Fine }	dry reverb advice
 crates/core/src/compare.rs	at_floor(u, "width") && !at_floor(r, "width")	at_floor(u, "width")	mono only if the original isn't
 crates/core/src/space.rs	        median(&floor),	        pymax(median(&floor), FLOOR),	bleed floor not clamped
-crates/core/src/space.rs	(end + frames(0.3)) as isize)) - level	(end + frames(0.1) + 1) as isize)) - level	tail window
+crates/core/src/space.rs	let ring = mean_at(&v.k, w0 as isize, (end + frames(0.3)) as isize);	let ring = mean_at(&v.k, w0 as isize, (end + frames(0.1) + 1) as isize);	tail window
 crates/core/src/features.rs	percentile(&kept, 90.0) - percentile(&kept, 10.0)	percentile(&kept, 90.0) - percentile(&kept, 50.0)	micro percentile
 crates/core/src/features.rs	db(sum_of(&v.side)) - db(sum_of(&v.mid))	db(sum_of(&v.mid)) - db(sum_of(&v.side))	width
 crates/core/src/dsp.rs	let norm = |i: usize| ac[i] / t.win_ac[i];	let norm = |i: usize| ac[i] / t.win_ac[0];	pitch window correction
@@ -30,3 +30,36 @@ crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http:
 crates/cli/src/store.rs	parts.iter().all(|p| matches!(p, Component::Normal(_)))	parts.iter().all(|_| true)	a song name stays inside songs/
 crates/cli/src/serve.rs	len: (end - start + 1) as usize,	len: (end - start) as usize,	range length
 crates/cli/src/serve.rs	.filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))	.filter(|e| !e.is_empty())	upload extension is checked
+crates/core/src/mixer.rs	pub const ATTACK_MS: f64 = 5.0;	pub const ATTACK_MS: f64 = 50.0;	the compressor is as quick as the page's
+crates/core/src/mixer.rs	T.centers.map(|f| one_pole(corner, f)[0])	T.centers.map(|f| one_pole(corner, f)[1])	a reverb's high cut
+crates/core/src/mixer.rs	f64::from(k + 1) * d.ms / 1000.0 * FPS	f64::from(k) * d.ms / 1000.0 * FPS	when an echo comes
+crates/core/src/mixer.rs	if mid + side > 0.0 { mid / (mid + side) } else { 1.0 }	if mid + side > 0.0 { 1.0 } else { 1.0 }	a reverb hears in mono
+crates/core/src/mixer.rs	width * width / (1.0 + width * width)	width / (1.0 + width)	a reverb's width
+crates/core/src/mixer.rs	let tilt = self.tilt(gain, &T.k_band);	let tilt = self.tilt(gain, &[1.0; NB]);	loudness after an EQ
+crates/core/src/mixer.rs	10f64.powf((squeezed + moved) / 20.0) as f32	10f64.powf(squeezed / 20.0) as f32	the gain curve has the volume moves
+crates/core/src/mixer.rs	let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };	let want = (c.threshold - db(p)) * slope;	a compressor only turns down
+crates/core/src/recipe.rs	let hidden = orig.delay.is_finite() ||	let hidden = false &&	a reverb the backing hides
+crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {	let (Status::Fix, Some(orig), _) = (found.status, found.orig, found.yours) else {	no second delay
+crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice
+crates/core/src/recipe.rs	for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {	for unit in [Unit::Comp, Unit::Eq, Unit::Room, Unit::Delay, Unit::Level] {	space before the compressor
+crates/core/src/recipe.rs	const PASSES: usize = 2;	const PASSES: usize = 1;	a second round, now that all are in place
+crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	let clear = false;	the reverb's length under an echo
+crates/core/src/recipe.rs	 && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	;	a tail that the bleed drowns says nothing
+crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt6" && (rs.delay	no decay advice under echoes
+crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
+crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
+crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	known.fold(e, |e, _| e)	a file called what the page calls it
+crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
+crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(vec![0f32; take.reduction.len()]);	what the compressor takes off
+crates/core/src/features.rs	let there = |s: &[usize; 3]| level(v, s) > floor &&	let there = |s: &[usize; 3]| true || level(v, s) > floor &&	only what is sung is measured
+crates/core/src/compare.rs	is_none_or(|&sung| sung)	is_none_or(|_| true)	which lines are missing goes by the sung ones
+crates/core/src/space.rs	early.push(if ring > least {	early.push(if ring > 0.0 {	the noise of a room is not its reverb
+crates/core/src/space.rs	} else if db(least) - level < NO_TAIL {	} else if true {	a tail that something louder may hide is not a dry voice
+crates/core/src/space.rs	pymax(stop_db, db(hiss) + 6.0)	stop_db	a tail ends where the noise begins
+crates/core/src/recipe.rs	                if dry {	                if false {	a reverb's tone without the noise
+crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE) as i32;	let times = 8;	an echo repeats until it has faded
+crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::min);	what the compressor hears
+crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ride.reduction.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
+crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
+crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
+crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line

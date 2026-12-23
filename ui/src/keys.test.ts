@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { letGo, taken } from './keys'
+
+/** A control on the page, as far as the keys care. */
+class Control {
+  focused = true
+  constructor(readonly selectors: string[]) {}
+  closest(list: string) {
+    return list.split(', ').some((s) => this.selectors.includes(s)) ? this : null
+  }
+  blur() {
+    this.focused = false
+  }
+}
+
+beforeEach(() => void vi.stubGlobal('Element', Control))
+afterEach(() => vi.unstubAllGlobals())
+
+const [knob, button, name, page] = [['input', 'input[type=range]'], ['button'], ['input'], []].map((s) => new Control(s))
+// @ts-expect-error A fake control.
+const press = (key: string, target: Control | undefined, held = false) => taken({ key, target, metaKey: held, ctrlKey: false, altKey: false })
+// @ts-expect-error A fake control.
+const click = (detail: number, target: Control) => letGo({ detail, target })
+
+describe('keys', () => {
+  it('play the song after you have used a knob, which only needs its arrows', () => {
+    expect([' ', '1', '2', 'v'].map((key) => press(key, knob))).toEqual([false, false, false, false])
+    expect(press('ArrowLeft', knob)).toBe(true)
+  })
+
+  it('stay with whoever is typing, choosing or using a shortcut', () => {
+    expect(['1', ' ', 'v'].map((key) => press(key, name))).toEqual([true, true, true])
+    expect(press('1', page, true)).toBe(true)
+  })
+
+  it('leave the space bar to a button you got to by keyboard, and take it back from one you clicked', () => {
+    expect([press(' ', button), press('1', button)]).toEqual([true, false])
+    const [clicked, pressed] = [new Control(['button']), new Control(['button'])]
+    click(1, clicked)
+    click(0, pressed)
+    expect([clicked.focused, pressed.focused]).toEqual([false, true])
+  })
+})

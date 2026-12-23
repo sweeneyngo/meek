@@ -8,4 +8,5 @@ export default defineConfig({
   plugins: [vue()],
   server: { proxy: { '/api': { target: meek, changeOrigin: true, headers: { origin: meek } } } },
   build: { target: 'es2022' },
+  worker: { format: 'es' },
 })

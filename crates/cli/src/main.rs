@@ -2,6 +2,7 @@ mod serve;
 mod store;
 
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand};
@@ -10,6 +11,7 @@ use meek_core::compare::{analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, coarse_lag, envelope, shift};
 use meek_core::features::{SCALARS, profile, track};
 use meek_core::fmt::{num, signed};
+use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
 
@@ -72,16 +74,21 @@ struct Source {
     mix: Option<String>,
 }
 
+/// A vocal this far under the original's is noise, not a quiet take.
+const TOO_QUIET: f64 = -45.0;
+
+fn file_name(path: &str) -> String {
+    Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
 pub(crate) fn load(path: &str) -> Result<Audio, String> {
     let out = Command::new("ffmpeg")
         .args(["-v", "error", "-i", path, "-ac", "2", "-ar", &SR.to_string(), "-f", "f32le", "-"])
         .output()
         .map_err(|e| format!("can't run ffmpeg: {e}"))?;
     if !out.status.success() {
-        return Err(format!(
-            "ffmpeg couldn't read {path}: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        eprint!("{}", String::from_utf8_lossy(&out.stderr));
+        return Err(format!("{} can't be read. Is it a sound file?", file_name(path)));
     }
     let channel = |c: usize| {
         out.stdout
@@ -107,7 +114,7 @@ pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
             "-i",
             "-",
             "-c:a",
-            "pcm_s24le",
+            "pcm_f32le",
             path,
         ])
         .stdin(Stdio::piped())
@@ -131,6 +138,11 @@ pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
     } else {
         Err(format!("ffmpeg couldn't write {path}"))
     }
+}
+
+/// Saves sound that the page plays beside the song's numbers.
+fn keep(song: &str, file: &str, x: &Audio) -> Result<(), String> {
+    store::replace(&store::song_file(song, file)?, |tmp| save(&tmp.display().to_string(), x))
 }
 
 fn absolute(path: &str) -> String {
@@ -172,6 +184,7 @@ pub(crate) fn reference(
         onset_corr: corr,
     };
     store::save_reference(song, &meta, &prof, &it, &vt.k)?;
+    keep(song, "voice.wav", &vocal)?;
     Ok(format!(
         "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz",
         signed(meta.lag_ms, 1),
@@ -199,10 +212,17 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone()))?;
+    let nobody = |_| {
+        let file = file_name(mix_path.or(vocal_path).unwrap_or_default());
+        format!("{file} has no voice where the original sings. Is it the right file?")
+    };
+    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone())).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
     let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    if data.level < TOO_QUIET {
+        return Err(nobody(String::new()));
+    }
     let text = render(song, &data);
     let plot = store::song_dir(song)?.join("timeline.html");
     store::write(&plot, timeline(song, &data))?;
@@ -212,7 +232,17 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         store::Source::Vocal
     };
     let input = absolute(mix_path.or(vocal_path).unwrap_or_default());
-    store::save_check(song, &input, source, lag_ms, corr, &vt.k, prof)?;
+    let checked = Checked {
+        bleed: prof.bleed,
+        bleed_bands: prof.bleed_bands.clone(),
+        lag_ms,
+        corr,
+    };
+    let envelope = store::envelope(&vt.k);
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
+    keep(song, "vocal.wav", &vocal)?;
+    store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
+    store::save_check(song, &input, source, lag_ms, corr, envelope, prof)?;
     Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
 }
 

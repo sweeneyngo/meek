@@ -75,7 +75,8 @@ for name in sys.argv[1:]:
     String::from_utf8_lossy(&out.stdout).into_owned()
 '''))
         change(S, ('    if total[best] < 2.0 * median(&total) ||', '''    eprintln!("#echo|{:.0} ms|match {:.3} of 0.35|{:.2} of 2 over the median|{} rests", 1000.0 * lags[best] as f64 / FPS, total[best] / scores.len() as f64, total[best] / median(&total), scores.len());
-    if total[best] < 2.0 * median(&total) ||'''))
+    if total[best] < 2.0 * median(&total) ||'''), ('    scores.len() >= 3 && mean(&scores) >= ECHO_FOLLOW', '''    eprintln!("#echo-follows|{:.3} of 0.35|{} rests", mean(&scores), scores.len());
+    scores.len() >= 3 && mean(&scores) >= ECHO_FOLLOW'''))
     elif '=' in name:
         for one in name.split('/'):
             who, _, levels = one.partition('=')

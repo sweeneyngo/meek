@@ -25,13 +25,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
         levels:
-          - low=-1.5,-14/middle=-4.5/high=-6.5,-11/noisy=-2.5
-          - low=-2,-12/middle=-5/high=-7,-12/noisy=-2
-          - low=-1,-13/middle=-4/high=-6,-12/noisy=-1.5
-          - low=-7,-13/middle=-5.5/high=-1.5,-12/noisy=-3
-          - low=-0.5,-15/middle=-3.5/high=-2,-11/noisy=-1
+          - low=-1,-13/middle=-4/high=-6,-9/noisy=-1
+          - low=-0.5,-13/middle=-4.5/high=-6,-8/noisy=-0.5
+          - low=0,-14/middle=-4.25/high=-5,-10/noisy=0
+          - low=-0.5,-14/middle=-5/high=-7,-9/noisy=-1.5
+          - low=-1,-12/middle=-3/high=-4,-9/noisy=-6
+          - low=0,-13/middle=-2.5/high=-3,-10/noisy=-7
+          - low=0.5,-14/middle=-2/high=0,-12/noisy=0.5
+          - low=-1,-14/middle=-4/high=1,-11/noisy=-0.75
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

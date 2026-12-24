@@ -250,7 +250,9 @@ async function goToToday({ page, expect }) {
     const back = page.url()
     await leave()
     await page.waitForURL(to, { timeout: 5000 }).catch(() => expect(false, `the way to today's page ends at ${page.url()}, not at ${to}`))
-    await page.goto(back, { waitUntil: 'networkidle' })
+    // Not until the network is quiet: that page may still be loading core, and Chrome never says that it stopped.
+    await page.goto(back)
+    await settled(page)
   }
 }
 

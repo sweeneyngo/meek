@@ -1,4 +1,4 @@
-// Opens the page in the new look in Chrome, plays the song, presses everything, and says what broke. Keeps pictures of it.
+// Opens the page in the new look in Chrome, plays the song, presses everything, types all of it too, and says what broke. Keeps pictures of it.
 //   node scripts/page-check.mjs <folder with the built site> <folder for pictures>
 // Needs Chrome, and the demo song in the built site.
 import { mkdirSync, readFileSync } from 'node:fs'

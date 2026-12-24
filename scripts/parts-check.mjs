@@ -140,7 +140,7 @@ async function walk(width) {
   await pickEverything(here)
   await here.look('after every pick')
   await goByKeyboard(here)
-  await drawAnOpenLine(here)
+  await drawAnOpenLine(here).catch((error) => here.expect(false, `a line that is drawn open: ${error.message}`))
   await typeAndComeBack(here)
   await here.page.screenshot({ path: join(pictures, `parts-paper-${width}.png`), fullPage: true })
   return here.leave()

@@ -177,8 +177,9 @@ async function comeBack(here) {
 
 async function goByKeyboard(here) {
   const { page, expect } = here
-  const all = await page.locator('button:visible, select:visible, a:visible, [tabindex="0"]:visible').count()
-  await page.locator('header select').first().focus()
+  const places = page.locator('button:visible, select:visible, a:visible, [tabindex="0"]:visible')
+  const all = await places.count()
+  await places.first().focus()
   const there = 1 + (await tabThrough(here, 'Tab'))
   expect(there >= all, `the keyboard gets to ${there} places, and there are ${all}`)
 }

@@ -29,16 +29,18 @@ function attempt(number, doing) {
 }
 
 /* ---------- the label ---------- */
+/** A line of its own above the page. In a corner it would lie over whatever a page keeps there. The ring of the keyboard is inside, as a header can cover what is below. */
 const STYLE =
-  'position:fixed;right:0;bottom:0;z-index:99;padding:2px 8px;background:#f2ede4;color:#0c0a0a;font:13px/20px ui-monospace,Menlo,Consolas,monospace;text-decoration:none'
+  'display:block;padding:2px 12px;background:#f2ede4;color:#0c0a0a;font:13px/20px ui-monospace,Menlo,Consolas,monospace;text-decoration:none;box-shadow:none;outline-color:#0c0a0a;outline-offset:-3px'
 
 /** A page that says which pull request it is a copy of, and that search engines leave alone. */
 export function labelled(page, number, commit) {
-  if (!page.includes('</head>') || !page.includes('</body>')) throw new Error('there is no room for the label')
+  const [body] = /<body[^>]*>/.exec(page) ?? []
+  if (!page.includes('</head>') || !body) throw new Error('there is no room for the label')
   const label = `<a id="copy-of" href="https://github.com/${REPO}/pull/${number}" style="${STYLE}">copy of #${number} at ${commit.slice(0, 7)}</a>`
   return page
     .replace('</head>', '<meta name="robots" content="noindex" /></head>')
-    .replace('</body>', () => `${label}</body>`)
+    .replace(body, () => `${body}${label}`)
 }
 /** Which pull request a page says it is a copy of. The real site's pages say nothing. */
 export const numberOn = (page) => Number(/<a id="copy-of" href="[^"]*\/pull\/(\d+)"/.exec(page)?.[1] ?? 0)

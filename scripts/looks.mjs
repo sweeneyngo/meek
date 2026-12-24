@@ -123,7 +123,9 @@ export async function tabThrough({ page, expect }, key) {
       rest.remove()
       const { top, bottom } = one.getBoundingClientRect()
       const [header, line] = [document.querySelector('header'), document.querySelector('.docked')]
-      const free = header.contains(one) ? 0 : header.getBoundingClientRect().bottom
+      const { top: over, bottom: under } = header.getBoundingClientRect()
+      // A copy to try has a label above the header.
+      const free = header.contains(one) || bottom <= over ? 0 : under
       const end = !line || line.contains(one) ? innerHeight : line.getBoundingClientRect().top
       // In a field, the browser only sees to it that the line you are on is in view: 19px, and what is over it.
       const isCovered = Math.min(bottom, end) - Math.max(top, free) < Math.min(bottom - top, one.matches('textarea') ? 28 : Infinity)

@@ -113,8 +113,8 @@ const REPEATED = [
   ['the #th percentile minus the #th of loudness', FEATURES, re`percentile\(&kept, #\) - percentile\(&kept, #\)`],
   ['more than # dB under the middle of their line', FEATURES, re`let cut = median\(seg\) - #;\s+let kept`],
   ['at # times the higher of the two middle pitches', COMPARE, re`if pitched \{ # \* pymax`],
-  ['no band of # dB or more', COMPARE, re`gain\.abs\(\) < #`],
-  ['at least # dB closer', COMPARE, '- err < #'],
+  ['no band of # dB or more', COMPARE, re`const WORTH: \[f64; 2\] = \[#, `],
+  ['at least # dB closer', COMPARE, re`const WORTH: \[f64; 2\] = \[[\d.]+, #\]`],
   ['a band where the music left over is within # dB', COMPARE, re`p\.band_snr\[b\] - p\.bleed_bands\[b\] >= #`],
   ['voice minus music from #k to', FEATURES, re`let presence = per_frame\(&band_range\(#,`],
   ['at the #th percentile of sung moments', FEATURES, re`percentile\(&presence, #\)`],
@@ -131,8 +131,8 @@ const REPEATED = [
   ['from # s after a line to # s at most', SPACE, re`end \+ frames\(#\), [\s\S]*?nxt\.min\(end \+ frames\(#\)\)`],
   ['needs # s and # dB of fall', SPACE, re`\(n as f64\) < # \* FPS \|\| env_db\[0\] - env_db\[n - 1\] < #`],
   ['from # to # s after a line', SPACE, re`end \+ frames\(#\), end \+ frames\(#\)`, 2],
-  ['the highs (#k to #k kHz) and the lows (# to # Hz)', SPACE, re`rel\(in_band\(#, #\)\),\s+rel\(in_band\(#, #\)\)`],
-  ['the middle (#k to #k kHz)', SPACE, re`let mids = in_band\(#, #\)`],
+  ['the highs (#k to #k kHz) and the lows (# to # Hz)', SPACE, re`part\(#, #\) - mids,\s+part\(#, #\) - mids`],
+  ['the middle (#k to #k kHz)', SPACE, re`let mids = part\(#, #\)`],
   ['it stays at # s', RECIPE, re`const USUAL[^}]+decay: #`],
   ['that stays at #p %', RECIPE, re`const USUAL[^}]+width: #`],
   ['they stay at #k kHz and # Hz', RECIPE, re`const USUAL[^}]+high_cut: #,\s+low_cut: #`],
@@ -206,12 +206,12 @@ function whereCoreLooks() {
   }
   const range = (name) =>
     bands(numbers(features, String.raw`let ${name} = per_frame\(&band_range\(${number}, ${number}\)\)`))
-  const inTail = (name) => bands(numbers(space, String.raw`${name}in_band\(${number}, ${number}\)`))
+  const inTail = (name) => bands(numbers(space, String.raw`${name}part\(${number}, ${number}\)`))
   const [start, end] = numbers(space, String.raw`\(end \+ frames\(${number}\), end \+ frames\(${number}\)\)`)
   const [early] = numbers(space, String.raw`let ring = mean_at\(&v\.k, w0 as isize, \(end \+ frames\(${number}\)\)`)
   const [gap] = numbers(space, String.raw`const GAP: f64 = ${number}`)
   const [last] = numbers(space, String.raw`let stop = nxt\.min\(end \+ frames\(${number}\)\)`)
-  const [highs, lows] = [...read(space).matchAll(/rel\(in_band\(([\d.]+), ([\d.]+)\)\)/g)].map(([, a, b]) =>
+  const [highs, lows] = [...read(space).matchAll(/part\(([\d.]+), ([\d.]+)\) - mids/g)].map(([, a, b]) =>
     bands([Number(a), Number(b)]),
   )
   return {

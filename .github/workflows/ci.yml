@@ -76,6 +76,8 @@ jobs:
           name: ${{ github.event_name == 'pull_request' && format('copy-{0}', github.event.pull_request.number) || 'site' }}
           path: ui/dist
       - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
+      - run: node scripts/page-check.mjs ui/dist target/pictures/page
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
       - run: node docs/guides/check.mjs ui/dist target/pictures/guides
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
       - run: node docs/guides/trust.mjs ui/dist

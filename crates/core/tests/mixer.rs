@@ -287,7 +287,7 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
         ("ending on darker words", &|| case(7, |x| release(&ends_dark(x)), ends_dark)),
         ("uneven", &|| case(9, release, uneven)),
         ("quiet and unfinished", &|| case(7, release, quiet_and_unfinished)),
-        ("against a reverb the backing hides", &|| case(11, bright, Audio::clone)),
+        ("against a reverb whose fall the backing hides", &|| case(22, bright, Audio::clone)),
         ("against a delay", &|| case(21, echoing, Audio::clone)),
     ];
     at_once(&cases, |name, c| {
@@ -444,7 +444,7 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
 #[test]
 fn a_doubled_voice_does_not_make_the_reverb_short() {
     let doubled = |x: &Audio| Audio([x.0[0].clone(), [vec![0.0; SR / 80], x.0[1][..x.len() - SR / 80].to_vec()].concat()]);
-    let c = case(11, |x| doubled(&bright(x)), Audio::clone);
+    let c = case(22, |x| doubled(&bright(x)), Audio::clone);
     let space = &c.reference.space;
     assert!(space.tail_rt60.is_nan() && space.tail_early > space.tail_floor + 6.0, "{space:?}");
     let room = c.rig.targets().expect("targets").room.expect("a reverb");

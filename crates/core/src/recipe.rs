@@ -10,9 +10,9 @@ use crate::space::{FLOOR, Space};
 use crate::stats::{db, mean};
 
 const PASSES: usize = 2;
-/// How much of what the check lets pass an EQ may leave. A render never comes out quite as meek works it out, and with
-/// all of it, the check would ask for one more band about every eighth time.
-const AIM: f64 = 0.7;
+/// How much of what the check lets pass an EQ may leave. No render comes out quite as meek works it out: with all of it,
+/// the check wanted one more band after every ninth recipe.
+const AIM: f64 = 0.8;
 const RATIOS: [f64; 5] = [2.0, 3.0, 4.0, 6.0, 10.0];
 const DEEPEST_DIP: f64 = 9.0;
 const UNEVEN: f64 = 1.0;

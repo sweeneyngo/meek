@@ -152,12 +152,21 @@ fn a_voice_says_how_much_of_the_music_may_be_left_in_it() {
     let off = guess_is_off(&ridden(&mix(&s.inst, &s.vocal), jumps), &s.inst, &ridden(&s.vocal, jumps), |t| {
         !sung(t)
     });
+    println!("NUMBERS jumps: {off}");
     assert!(off.abs() < 4.0, "{off} dB off after jumps");
+    // Music that stops for a moment while the voice goes on. Then there is no level to find, and none that changes.
+    let stops = |i: usize| if (40..50).contains(&(i % SR * 100 / SR)) { 1e-5 } else { 1.0 };
+    let inst = ridden(&s.inst, stops);
+    let full = ridden(&mix(&inst, &s.vocal), jumps);
+    let off = guess_is_off(&full, &inst, &ridden(&s.vocal, jumps), |_| true);
+    println!("NUMBERS stops: {off}");
+    assert!(off.abs() < 4.0, "{off} dB off where the music stops");
     // Loud noise for a voice, which hides the level that the music is at.
     let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
     let (voice, slow) = (resting(0.3), |i: usize| 1.0 + 0.03 * (i as f64 / SR as f64).sin());
     let full = ridden(&mix(&inst, &voice), slow);
     let off = guess_is_off(&full, &inst, &ridden(&voice, slow), |t| t % 100 < 70);
+    println!("NUMBERS loud voice: {off}");
     assert!(off.abs() < 4.0, "{off} dB off under a loud voice");
 }
 

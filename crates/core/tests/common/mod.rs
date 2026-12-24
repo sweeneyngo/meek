@@ -183,8 +183,8 @@ pub fn shaped_noise(rng: &mut Rng, seconds: f64, tilt: f64, rms: f64) -> Audio {
     Audio(ch.map(|c| c.iter().map(|v| (v / sd * rms) as f32).collect()))
 }
 
-/// No song may have this seed: its backing would be the same noise as the breath, and only a bad subtraction reads that.
-const BREATH: u64 = 12;
+/// The noise of the breath. No song may have the same: its voice would be partly its own backing.
+const BREATH: u64 = 11;
 
 /// Breath that follows a voice, so it has sound above its harmonics like a real one.
 pub fn breath(voice: &Audio) -> Audio {

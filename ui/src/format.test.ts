@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SONG_NAME, clock, fileExt, hz, num, signed, songName } from './format'
+import { SONG_NAME, clock, fileExt, hz, num, running, signed, songName } from './format'
 
 describe('format', () => {
   it('prints numbers with a true minus and a dash for missing values', () => {
@@ -15,6 +15,10 @@ describe('format', () => {
     expect(clock(59.4)).toBe('0:59')
     expect(clock(59.6)).toBe('1:00')
     expect(clock(-3)).toBe('0:00')
+  })
+
+  it('runs a clock in tenths, always as wide', () => {
+    expect([5.29, 59.99, 60, 725.5, -1].map(running)).toEqual(['0:05.2', '0:59.9', '1:00.0', '12:05.5', '0:00.0'])
   })
 
   it('names frequencies the way an EQ does', () => {

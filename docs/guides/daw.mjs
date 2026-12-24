@@ -1,7 +1,7 @@
 // What the guide "In your DAW" needs: the demo's settings, and the code of meek's own page that puts them in each DAW's words.
 import { join } from 'node:path'
 import { pageModule, writeModules } from './page-code.mjs'
-import { OFF, round } from './song.mjs'
+import { OFF, round } from './core.mjs'
 
 /** The compressor's picture shows this many tenths of a second. */
 const WORDS = 48

@@ -98,7 +98,7 @@ function fourier(re, im, back = false) {
 }
 
 /** `sound` as if it were played in a room. Both sides of the room go through in one pass, as one complex signal. */
-function convolve(sound, [left, right]) {
+export function convolve(sound, [left, right]) {
   const size = 2 ** Math.ceil(Math.log2(sound.length + left.length))
   const [re, im, roomRe, roomIm] = [0, 1, 2, 3].map(() => new Float64Array(size))
   re.set(sound)
@@ -172,6 +172,75 @@ export function loudnessIn(bands, [left, right]) {
   return curves
 }
 
+/* ---------- how far two sounds are apart ---------- */
+const EDGES = Array.from({ length: 13 }, (_, i) => 90 * (15000 / 90) ** (i / 12))
+
+/** How loud a sound is in twelve bands, over and over: first what is in the middle, then what is at the sides. */
+function cells([left, right]) {
+  const size = 4096
+  const hop = size / 2
+  const middle = left.map((value, i) => (value + right[i]) / 2)
+  const sides = left.map((value, i) => (value - right[i]) / 2)
+  const bins = EDGES.map((hz) => Math.ceil((hz / RATE) * size))
+  const out = [[], []]
+  for (let at = 0; at + size <= left.length; at += hop) {
+    // Both at once: the middle as the real half of the signal, the sides as the other.
+    const [re, im] = [new Float64Array(size), new Float64Array(size)]
+    for (let i = 0; i < size; i++) {
+      const soft = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size)
+      re[i] = middle[at + i] * soft
+      im[i] = sides[at + i] * soft
+    }
+    fourier(re, im)
+    const row = [new Float64Array(12), new Float64Array(12)]
+    for (let b = 0; b < 12; b++) {
+      for (let k = bins[b]; k < bins[b + 1]; k++) {
+        const m = size - k
+        row[0][b] += ((re[k] + re[m]) ** 2 + (im[k] - im[m]) ** 2) / 4
+        row[1][b] += ((im[k] + im[m]) ** 2 + (re[m] - re[k]) ** 2) / 4
+      }
+    }
+    row.forEach((bands, half) => out[half].push(bands))
+  }
+  return out
+}
+
+/** Each band over about a second. Two reverbs are never the same moment by moment, and nobody hears that. */
+function steady(rows) {
+  const reach = 12
+  return rows.map((bands, t) =>
+    bands.map((_, b) => {
+      const near = rows.slice(Math.max(0, t - reach), t + reach + 1)
+      return near.reduce((sum, row) => sum + row[b], 0) / near.length
+    }),
+  )
+}
+
+/**
+ * How far one mix is from another in dB, once both are equally loud: in twelve bands, every twentieth of a second in the
+ * middle, and over a second at the sides, where the reverb is. What is too quiet to hear in both doesn't count.
+ */
+export function distance(a, b) {
+  const [mine, theirs] = [a, b].map(cells).map(([middle, sides]) => [middle, steady(sides)])
+  const total = (bands) => bands.reduce((sum, power) => sum + power, 0)
+  const all = ([middle]) => middle.reduce((sum, bands) => sum + total(bands), 0)
+  const gain = all(mine) / all(theirs)
+  const levels = mine[0].map(total).sort((x, y) => x - y)
+  const quiet = levels[Math.floor(levels.length * 0.95)] * 3e-4
+  let [sum, count] = [0, 0]
+  mine.forEach((half, h) =>
+    half.forEach((bands, t) =>
+      bands.forEach((power, i) => {
+        const other = theirs[h][t][i] * gain
+        if (Math.max(power, other) < quiet) return
+        sum += Math.min(20, Math.abs(10 * Math.log10((power + 1e-14) / (other + 1e-14)))) ** 2
+        count += 1
+      }),
+    ),
+  )
+  return Math.sqrt(sum / count)
+}
+
 /** Left against right, as a picture: what is the same in both is a line up the middle, and the rest spreads out. */
 export function spread([left, right], { columns, rows }) {
   const counts = Array.from({ length: rows }, () => new Float64Array(columns))
@@ -219,7 +288,7 @@ export function response(bands, freq) {
   return bands.map(filter).reduce((sum, { b, a }) => sum + 10 * Math.log10(power(b) / power(a)), 0)
 }
 
-function equalise(sound, band) {
+export function equalise(sound, band) {
   const { b, a } = filter(band)
   let [x1, x2, y1, y2] = [0, 0, 0, 0]
   return sound.map((x) => {

@@ -2,9 +2,9 @@
 //   node docs/guides/ears.mjs    says where the two no longer agree
 import { fileURLToPath } from 'node:url'
 import { pageModule } from './page-code.mjs'
-import { round } from './song.mjs'
+import { round } from './core.mjs'
 import { cut, loudnessIn, picture, spread } from './sound.mjs'
-import { inTicks, partsOf, plain, read, report } from './words.mjs'
+import { inTicks, partsOf, plain, read, report, staleNumbers } from './words.mjs'
 
 const GROUPS = ['While someone sings', 'After a line']
 const FIELDS = ['Exactly', 'Close enough', 'Lamp', 'Tip', 'Turns', 'Stays quiet', 'In the code']
@@ -103,10 +103,7 @@ const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE] = ['compare', 'features', 'sp
   (name) => `crates/core/src/${name}.rs`,
 )
 const re = String.raw
-/**
- * What ears.md says with a number of core's in it, and where core has that number: `#` in both. `#k` is in Hz there, `#m`
- * in seconds and `#p` a share of 1. The last one is how often it is said, if more than once.
- */
+/** What ears.md says with a number of core's in it, for `staleNumbers`. */
 const REPEATED = [
   ['more than # dB under where it should be', COMPARE, 'const MISSING: f64 = #'],
   ['no line # dB or more off', COMPARE, 'const RIDE_MIN: f64 = #'],
@@ -146,23 +143,6 @@ const REPEATED = [
   ['# dB in feedback', COMPARE, re`fb_gap\.abs\(\) >= #`],
   ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
 ]
-const INTO = { k: (hz) => hz / 1000, m: (seconds) => seconds * 1000, p: (share) => share * 100 }
-
-/** Sentences whose number is no longer core's. */
-function staleNumbers() {
-  const page = read('docs/guides/ears.md')
-  return REPEATED.flatMap(([says, path, pattern, times = 1]) => {
-    const found = new RegExp(pattern.replaceAll('#', re`([\d._]+)`)).exec(read(path))
-    if (!found) return [`${path} no longer has the number that ears.md repeats in "${says}"`]
-    const numbers = found.slice(1).map((number) => Number(number.replaceAll('_', '')))
-    const now = says.replace(/#([kmp]?)/g, (_, unit) => {
-      const number = numbers.shift()
-      return String(round(INTO[unit]?.(number) ?? number, 3))
-    })
-    return page.split(now).length > times ? [] : [`ears.md should say "${now}", as core does`]
-  })
-}
-
 /* ---------- do they agree? ---------- */
 const same = (a, b) => a.length === b.length && a.every((one) => b.includes(one))
 
@@ -194,7 +174,7 @@ export async function readReadings() {
   const wrong = [
     ...readings.flatMap((one) => gapsIn(one, code)),
     ...code.rows.filter((key) => !told.includes(key)).map((key) => `core reads ${key}, and ears.md doesn't say so`),
-    ...staleNumbers(),
+    ...staleNumbers('docs/guides/ears.md', REPEATED),
   ]
   return { readings, verdict: code.verdict, wrong }
 }

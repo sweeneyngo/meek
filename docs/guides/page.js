@@ -1,7 +1,7 @@
 /* Puts the guides on the page, and the theme on all of it. */
 import { daw } from './daw.js'
 
-document.querySelector('main').append(how(), ears(), daw(), map())
+document.querySelector('main').append(how(), ears(), daw(), trust(), map())
 tell()
 
 /* ---------- where you are ---------- */

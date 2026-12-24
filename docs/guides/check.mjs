@@ -54,15 +54,17 @@ const looksWrong = () => {
   }
   for (const one of document.querySelectorAll('main *, header *')) {
     const text = [...one.childNodes].some((node) => node.nodeType === 3 && node.data.trim())
-    if (!text || !one.checkVisibility() || one.matches('.aloud, option')) continue
+    if (!text || !one.checkVisibility() || one.closest('.aloud, option')) continue
     const name = `"${one.textContent.trim().slice(0, 30)}"`
     const end = endOf(one)
     if (/undefined|NaN|Infinity|\[object/.test(one.textContent)) wrong.push(`${name} is not a word`)
+    if (/\b(white|orange|blue|gray|grey)\b/i.test(one.textContent))
+      wrong.push(`${name} names a color, and themes change it`)
     if (parseFloat(getComputedStyle(one).fontSize) < 13) wrong.push(`${name} is too small`)
     if (isCut(one, end)) wrong.push(`${name} is cut off`)
     else if (end > innerWidth + 1) wrong.push(`${name} sticks out`)
     // The way back under a knob may be wider than its knob: it is centred, and there is room beside it.
-    else if (end > one.getBoundingClientRect().right + 1 && !one.matches('.mk-knob button'))
+    else if (end > (one.closest('td, th') ?? one).getBoundingClientRect().right + 1 && !one.matches('.mk-knob button'))
       wrong.push(`${name} runs over what is beside it`)
   }
   for (const file of document.querySelectorAll('.file:has(i)')) {
@@ -154,6 +156,22 @@ async function visit(width, more = {}) {
   await page.evaluate(() => document.fonts.ready)
   // A strip that sticks to the top would cover whatever is photographed.
   await page.addStyleTag({ content: '.top { position: static !important }' })
+  /** Gives something five seconds to become true in the page. */
+  async function until(what, about, otherwise) {
+    for (let tries = 0; tries < 100; tries++) {
+      if (await page.evaluate(what, about)) return
+      await page.waitForTimeout(50)
+    }
+    wrong.push(otherwise)
+  }
+  /** Waits until these clips are what sounds, and not the ones before them. */
+  function sounds(...names) {
+    const areThey = async (all) => {
+      const buffers = await Promise.all(all.map((name) => clips.get(name)))
+      return heard?.name === all[0] && buffers.every((buffer, i) => buffer && buffer === heard.sources?.[i]?.buffer)
+    }
+    return until(areThey, names, `${names.join(' and ')} should sound, and does not`)
+  }
   return {
     page,
     wrong,
@@ -167,12 +185,8 @@ async function visit(width, more = {}) {
     expect: (fine, what) => fine || wrong.push(what),
     keep: (selector, name) => page.locator(selector).screenshot({ path: join(pictures, `${name}-${width}.png`) }),
     button: (name, within = 'main') => page.locator(within).getByRole('button', { name, exact: true }),
-    /** Waits until this clip is what sounds, and not the one before it. */
-    sounds: (name) =>
-      page.waitForFunction(
-        async (one) => heard?.name === one && heard.sources?.[0].buffer === (await clips.get(one)),
-        name,
-      ),
+    until,
+    sounds,
     leave: async () => {
       await page.close()
       return [...new Set(wrong)].map((what) => `${width}px: ${what}`)
@@ -257,14 +271,14 @@ async function pressLines({ page, state, sounds, expect, keep, button }) {
 /** Every reading of both voices: it says something, its pictures and its sound are there, and the place is kept. */
 async function pressReadings({ page, state, sounds, look, expect, keep, button }) {
   const readings = await state(() => READINGS.map(({ name }) => name))
-  await button('you', '.ears__bar').click()
+  await button('you', '#ears .hearing').click()
   await sounds('ears-you')
   const told = new Set()
   for (const [how, voice] of [
     ['as it came', 'you'],
     ['as meek sets it', 'set'],
   ]) {
-    await button(how, '.ears__bar').click()
+    await button(how, '#ears .hearing').click()
     for (const name of readings) {
       await button(name, '.ears__menu').click()
       await sounds(`ears-${voice}`)
@@ -290,9 +304,9 @@ async function pressReadings({ page, state, sounds, look, expect, keep, button }
     `only ${told.size} of ${2 * readings.length} readings say something of their own`,
   )
   expect((await state(() => place('ears'))) !== null, 'the sound stops while you go through the readings')
-  await button('original', '.ears__bar').click()
+  await button('original', '#ears .hearing').click()
   await sounds('ears-original')
-  await button('original', '.ears__bar').click()
+  await button('original', '#ears .hearing').click()
   expect((await state(() => heard)) === null, 'the original of a reading does not stop')
 }
 
@@ -300,7 +314,7 @@ async function pressReadings({ page, state, sounds, look, expect, keep, button }
 async function hearReadings() {
   const here = await visit(1180)
   const { page, state, sounds, expect, button } = here
-  await button('original', '.ears__bar').click()
+  await button('original', '#ears .hearing').click()
   await sounds('ears-original')
   for (const [name, { sides, lit, band }] of await state(() => Object.entries(SOLO))) {
     for (const voice of ['original', 'set', 'you']) {
@@ -401,6 +415,137 @@ async function pressMixer({ page, wrong, state, look, expect, keep, button }, wi
   if (width === 375) await keep('.same', 'numbers')
 }
 
+/** Whether these clips are all there, loud enough to hear, and none is another one again. */
+const areDifferent = async (names) => {
+  const prints = await Promise.all(
+    names.map(async (name) => {
+      const side = (await clipOf(name)).getChannelData(0)
+      const loud = Math.sqrt(side.reduce((sum, value) => sum + value * value, 0) / side.length)
+      return loud > 0.005 && side.reduce((sum, value, i) => sum + value * (i % 97), 0)
+    }),
+  )
+  return prints.every(Boolean) && new Set(prints).size === names.length
+}
+
+/** Which marks are wrong: what the data calls a mistake is filled, in the table, the lamps and the mixes, and nothing else. */
+const badMarks = () => {
+  const probe = document.body.appendChild(document.createElement('i'))
+  probe.style.color = 'var(--you)'
+  const fill = getComputedStyle(probe).color
+  probe.remove()
+  const { files, chains, close } = TRUST
+  const wrong = (word) => !['Match', 'By ear'].includes(word)
+  // As they stand on the page: the music left, twelve readings, the lines, and a cell with five lamps for every file.
+  const mistakes = [
+    ...files.map(() => false),
+    ...files[0].readings.flatMap((_, r) => files.map(({ readings }) => readings[r].state === 'wrong')),
+    ...files.map(({ lines }) => lines !== files[0].lines),
+    ...files.flatMap(({ lamps }) => [false, ...lamps.map(wrong)]),
+    ...chains.flatMap(({ after, lamps }) => [after > close, ...lamps.map(wrong)]),
+  ]
+  const all = [...document.querySelectorAll('.files tbody td, .lamps i, .chain__after > :last-child')]
+  if (all.length !== mistakes.length) return [`${all.length} places for ${mistakes.length} readings`]
+  const isFilled = (one) => getComputedStyle(one).backgroundColor === fill
+  return all.filter((one, i) => isFilled(one) !== mistakes[i]).map((one) => `"${one.textContent}"`)
+}
+
+/** Every kind of file: its column lights up, the text says what the column does, and you hear it from where you were. */
+async function pressFiles({ page, state, sounds, look, expect, keep, button }) {
+  const heads = page.locator('.files thead button')
+  const count = await heads.count()
+  await button('the singer alone', '#trust').click()
+  await sounds('file-0')
+  await heads.nth(3).click()
+  await sounds('file-0')
+  await button('what meek gets', '#trust').click()
+  for (let i = count - 1; i >= 0; i--) {
+    // By its name, or by any of its cells.
+    await (i % 2 ? heads.nth(i) : page.locator(`.files tbody tr:nth-child(${i + 2}) td:nth-child(${i + 2})`)).click()
+    await sounds(`file-${i}`)
+    const [picked, marks, missing] = await state((at) => {
+      const cells = [...document.querySelectorAll('.files td.is-picked')]
+      const { name, lines, readings, lamps } = TRUST.files[at]
+      const said = (label) =>
+        [...document.querySelectorAll('.files__told dt')].find((dt) => dt.textContent === label)?.nextSibling
+          .textContent
+      const of = (state) => readings.filter((one) => one.state === state)
+      const want = [
+        ...of('wrong').map((one) => ['wrong', `${one.name} ${one.text}`]),
+        ...(of('wrong').length || lines !== TRUST.files[0].lines ? [] : [['wrong', 'nothing']]),
+        ...of('quiet').map((one) => ['says nothing', one.name]),
+        ...lamps.flatMap((word, k) => (word === 'Match' ? [] : [['a perfect copy', `${TRUST.lamps[k]} ${word}`]])),
+        ...(lamps.every((word) => word === 'Match') ? [['a perfect copy', 'Match on all five lamps']] : []),
+      ]
+      const right = document.querySelector('.files__picked .card__top').textContent === `from ${name}`
+      return [
+        cells.map((cell) => cell.cellIndex - 1),
+        cells.filter((cell) => cell.querySelector('i + .aloud')).length,
+        [
+          ...want.filter(([label, text]) => !said(label)?.includes(text)).map(([, text]) => text),
+          ...(right ? [] : [name]),
+        ],
+      ]
+    }, i)
+    expect(await isPressed(heads.nth(i)), `file ${i + 1} is not picked`)
+    expect(
+      picked.length === 15 && picked.every((column) => column === i) && marks === 12,
+      `file ${i + 1} lights up ${picked.length} cells of columns ${[...new Set(picked)].join()}, ${marks} of them readings`,
+    )
+    expect(!missing.length, `file ${i + 1} doesn't say: ${missing.join(', ')}`)
+    await look(`file ${i + 1}`)
+    if (i === 5) await keep('#trust', 'files')
+  }
+  await heads.first().click()
+  await page.waitForTimeout(100)
+  await sounds('file-0')
+  const names = Array.from({ length: count }, (_, i) => `file-${i}`)
+  expect(
+    count === 7 && (await page.evaluate(areDifferent, names)),
+    'two kinds of files sound the same, or like nothing',
+  )
+  const wordless = await state(
+    () =>
+      [...document.querySelectorAll('.files .is-right, .files td.is-wrong')].filter(
+        (cell) => !cell.lastChild.textContent,
+      ).length,
+  )
+  expect(wordless === 0, `${wordless} readings have no number`)
+}
+
+/** Every mix: both voices sound, with the music and without, and going on to the next mix keeps the voice. */
+async function pressChains({ page, state, sounds, look, expect, keep, button }) {
+  const rows = page.locator('.chain[aria-pressed]')
+  const count = await rows.count()
+  await rows.first().click()
+  await button('you', '#trust').click()
+  for (let i = 0; i < count; i++) {
+    await rows.nth(i).click()
+    await sounds(`chain-${i}-set`)
+    expect(await isPressed(rows.nth(i)), `mix ${i + 1} is not picked`)
+    const missing = await state((at) => {
+      const { is, set, before, after, lamps } = TRUST.chains[at]
+      const off = lamps.flatMap((word, k) => (word === 'Match' ? [] : [`${TRUST.lamps[k]} ${word}`]))
+      const want = [is, set, ...[before, after].map((db) => `${db.toFixed(1)} dB`), ...off]
+      const said = document.querySelector('#trust .step:nth-of-type(2) .facts').textContent
+      return want.filter((text) => !said.includes(text))
+    }, i)
+    expect(!missing.length, `mix ${i + 1} doesn't say: ${missing.join(', ')}`)
+    const marks = await state(badMarks)
+    expect(!marks.length, `with mix ${i + 1} picked, the marks are wrong: ${marks.join(', ')}`)
+    await look(`mix ${i + 1}`)
+  }
+  await button('original', '#trust').click()
+  await sounds(`chain-${count - 1}-original`)
+  expect((await state(() => heard?.sources?.length)) === 1, 'the voice alone is not alone')
+  await button('the music', '#trust').click()
+  await sounds(`chain-${count - 1}-original`, 'chain-music')
+  await keep('#trust', 'chains')
+  await button('original', '#trust').click()
+  expect((await state(() => heard)) === null, 'a mix does not stop')
+  const names = Array.from({ length: count }, (_, i) => [`chain-${i}-original`, `chain-${i}-set`]).flat()
+  expect(count >= 9 && (await page.evaluate(areDifferent, names)), 'two mixes sound the same, or like nothing')
+}
+
 /** Every list and every file, and where they lead. */
 async function pressMap({ page, state, look, expect, keep, button }) {
   for (const name of await page.locator('#map .mk-words button').allTextContents()) {
@@ -468,6 +613,8 @@ async function walk(width) {
   await pressLines(here)
   await pressReadings(here)
   await pressMixer(here, width)
+  await pressFiles(here)
+  await pressChains(here)
   await pressMap(here)
   await tryThemes(here, width)
   return here.leave()
@@ -480,6 +627,11 @@ async function glance(width) {
   await here.button('reverb width', '.ears__menu').click()
   await here.page.locator('.strip__slot').nth(2).click()
   await here.look('a reverb')
+  await here.page.locator('.files thead button').last().click()
+  await here.page.locator('.chain').last().click()
+  await here.look('a file and a mix')
+  const marks = await here.state(badMarks)
+  here.expect(!marks.length, `the marks are wrong: ${marks.join(', ')}`)
   await here.button('add a unit', '#map').click()
   await here.look('"add a unit"')
   await here.page.locator('.file').first().click()
@@ -494,18 +646,51 @@ async function watchMatch() {
   const { page, state, expect, button } = here
   const now = () =>
     state(() => [...document.querySelectorAll('.line')].findIndex((line) => line.ariaPressed === 'true'))
+  // The page notes every line itself: looking from here now and then can miss one.
+  await state(() => {
+    window.went = []
+    const look = () => {
+      const at = [...document.querySelectorAll('.line')].findIndex((line) => line.ariaPressed === 'true')
+      if (at !== went.at(-1)) went.push(at)
+    }
+    const changes = { subtree: true, attributeFilter: ['aria-pressed'] }
+    new MutationObserver(look).observe(document.querySelector('.line').parentElement, changes)
+  })
   await button('match', '.matching__bar').click()
-  const seen = [await now()]
-  while (await button('stop', '.matching__bar').isVisible()) {
-    await page.waitForTimeout(200)
-    if (seen.at(-1) !== (await now())) seen.push(await now())
-  }
-  const last = (await page.locator('.line').count()) - 2
+  await button('match', '.matching__bar').waitFor()
+  const [seen, last] = [await state(() => went), (await page.locator('.line').count()) - 2]
   expect(seen.join() === Array.from({ length: last + 1 }, (_, i) => i).join(), `match goes through ${seen.join(', ')}`)
   await button('match', '.matching__bar').click()
   await page.locator('.line').nth(3).click()
   await page.waitForTimeout(1500)
   expect((await now()) === 3, 'match goes on after you press a line')
+  return here.leave()
+}
+
+/** While a sound loads, its button is only framed, because you still hear the one before. */
+async function waitForSound() {
+  const here = await visit(1440)
+  const { page, until, sounds, button } = here
+  let load
+  const held = new Promise((resolve) => (load = resolve))
+  await page.route('**/file-5.mp3', async (route) => {
+    await held
+    await route.continue()
+  })
+  const isLit = (want) => {
+    const [got] = document.querySelectorAll('#trust [aria-label="hear"] button')
+    const isFilled = getComputedStyle(got).backgroundColor !== 'rgba(0, 0, 0, 0)'
+    return got.ariaPressed === 'true' && isFilled === want
+  }
+  await page.locator('.files thead button').nth(4).click()
+  await button('what meek gets', '#trust').click()
+  await sounds('file-4')
+  await until(isLit, true, 'what sounds does not light up')
+  await page.locator('.files thead button').nth(5).click()
+  await until(isLit, false, 'a sound that still loads looks as if it played')
+  load()
+  await sounds('file-5')
+  await until(isLit, true, 'a sound that has loaded does not light up')
   return here.leave()
 }
 
@@ -517,12 +702,13 @@ async function takeForDocs() {
   // Without the word that starts the sound.
   await narrow.page.addStyleTag({ content: '.card .is-dim:first-child { display: none }' })
   await take(narrow, '.sum', 'apart')
-  await take(narrow, '.ears__cards', 'ears')
+  await take(narrow, '#ears .cards', 'ears')
+  await take(wide, '.files', 'trust')
   await take(wide, '.mixer', 'daw')
   return [...(await narrow.leave()), ...(await wide.leave())]
 }
 
-const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), takeForDocs()]
+const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), waitForSound(), takeForDocs()]
 const wrong = (await Promise.all(visits)).flat()
 await chrome.close()
 server.close()

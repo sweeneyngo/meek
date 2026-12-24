@@ -91,7 +91,10 @@ let context = null
 let heard = null
 let asked = 0
 const onSound = (listener) => listeners.push(listener)
-const tell = () => listeners.forEach((listener) => listener())
+function tell() {
+  document.body.classList.toggle('is-waiting', heard?.isWaiting === true)
+  listeners.forEach((listener) => listener())
+}
 /** Puts a line at the foot of the page, or takes it away. */
 const say = (text) => (document.querySelector('.foot').textContent = text)
 /** The name of the clip that plays from a set, or null. */
@@ -134,7 +137,7 @@ function hush() {
 async function hear(set, name, { again = false, clips: names = [name], wire = (sum) => sum, as = null } = {}) {
   const mine = ++asked
   const before = heard
-  heard = { ...(before?.set === set ? before : {}), set, name, as }
+  heard = { ...(before?.set === set ? before : {}), set, name, as, isWaiting: true }
   // The one before may end while this one loads. That must not stop this one.
   if (before?.sources) before.sources[0].onended = null
   if (before?.set !== set || before.as !== as) letGo(before)

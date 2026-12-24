@@ -1,6 +1,6 @@
 // What the guide "How meek works" shows of the demo song.
 import { response, throughSettings, add, cut, picture } from './sound.mjs'
-import { round } from './song.mjs'
+import { round } from './core.mjs'
 import { read } from './words.mjs'
 
 /** Eight seconds with a rest, a line and the start of the next, to see the music go. */
@@ -54,7 +54,8 @@ const SAID = {
   delay: ({ ms, level, feedback }) => `${ms} ms at ${level.toFixed(1)} dB, ${feedback.toFixed(1)} dB a repeat`,
   level: (level) => `${signed(level)} dB`,
 }
-function said(settings, unit) {
+/** One unit's settings in a few words. */
+export function said(settings, unit) {
   const now = settings[unit]
   return now === null || now.length === 0 ? 'nothing to do' : SAID[unit](now)
 }

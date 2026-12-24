@@ -53,6 +53,23 @@ ul {
 .is-ink {
   color: var(--ink);
 }
+/* A mistake is filled, so that it takes no eye for colors to see it. */
+.trust .is-wrong {
+  background: var(--you);
+  color: var(--bg);
+}
+.trust span.is-wrong {
+  display: inline-block;
+  padding: 0 var(--space-4);
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* Pressed, and its sound is still loading. */
+.is-waiting [aria-label='hear'] [aria-pressed='true'] {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
 
 /* the top strip */
 .top {
@@ -326,20 +343,21 @@ main {
   gap: var(--space-12);
   align-content: start;
 }
-.ears__bar {
+.hearing {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-16);
 }
-.ears__cards {
+.cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-8);
 }
-.ears__cards .card:last-child {
+/* Both voices in one picture. */
+.cards .card:nth-child(3) {
   grid-column: 1 / -1;
 }
-.ears__cards .card canvas {
+.cards .card canvas {
   height: 190px;
 }
 .card[hidden] {
@@ -576,6 +594,135 @@ main {
   grid-row: 1 / 4;
 }
 
+/* the files meek may get, and what it reads in each */
+.trust {
+  display: grid;
+  gap: var(--space-12);
+}
+.trust > * {
+  min-width: 0;
+}
+.files {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.files th {
+  font-weight: inherit;
+  text-align: left;
+}
+.files :is(th, td):first-child {
+  width: 148px;
+  color: var(--dim);
+}
+.files thead button {
+  width: 100%;
+  min-height: var(--control);
+  text-align: left;
+  padding: 0 var(--space-8);
+}
+.files thead [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.files__narrow {
+  display: none;
+}
+.files tr {
+  border-bottom: var(--edge) solid var(--line);
+}
+.files td {
+  height: 25px;
+  padding: 0 var(--space-8);
+  cursor: pointer;
+}
+.files td.is-picked:not(.is-wrong) {
+  background: var(--low);
+}
+.files td > i {
+  display: none;
+}
+.files .is-quiet::after {
+  content: '·';
+  color: var(--dim);
+}
+.files__picked {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+.files__picked > * {
+  min-width: 0;
+}
+.files__picked .card canvas {
+  height: 150px;
+}
+.lamps {
+  display: inline-flex;
+  gap: 2px;
+}
+.lamps i {
+  width: 12px;
+  font-style: normal;
+  line-height: 18px;
+  text-align: center;
+}
+.lamps .is-unsure {
+  box-shadow: inset 0 0 0 var(--edge) var(--dim);
+}
+
+/* the mixes */
+.mk .chain {
+  width: 100%;
+  min-height: var(--control);
+  padding: 2px var(--space-10);
+  display: grid;
+  grid-template-columns: 24ch minmax(0, 1fr) 180px 8ch max-content;
+  gap: 0 var(--space-12);
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+}
+.chain canvas {
+  height: 20px;
+}
+.chain__is {
+  color: var(--dim);
+}
+.chain__after {
+  text-align: right;
+}
+.chain__after .is-wrong {
+  margin-right: calc(-1 * var(--space-4));
+}
+.chain__head {
+  color: var(--dim);
+}
+.mk .chain__head {
+  min-height: 0;
+}
+.chain__scale {
+  display: flex;
+  justify-content: space-between;
+}
+/* as wide as the lamps under it */
+.chain__lamps {
+  width: 68px;
+}
+.chain[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.chain[aria-pressed='true'] .chain__is {
+  color: inherit;
+}
+.chain[aria-pressed='true'] canvas {
+  background: var(--bg);
+}
+.chain[aria-pressed='true'] .is-unsure {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
+
 /* the map */
 .map {
   display: grid;
@@ -770,6 +917,16 @@ main {
   }
 }
 @media (max-width: 900px) {
+  .mk .chain {
+    grid-template-columns: 24ch minmax(0, 1fr) 8ch max-content;
+  }
+  .chain__is {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .chain__head .chain__is {
+    display: none;
+  }
   .mixer {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -826,8 +983,61 @@ main {
   }
 }
 @media (max-width: 760px) {
+  /* Only marks fit here. What is wrong, and by how much, is under the table. */
+  .files__wide {
+    display: none;
+  }
+  .files__narrow {
+    display: inline;
+  }
+  .files :is(th, td):first-child {
+    width: 104px;
+  }
+  .files thead button {
+    height: 84px;
+    padding: var(--space-6) 0;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+  .files td:not(:first-child) {
+    padding: 0;
+    text-align: center;
+  }
+  .files .is-right > i {
+    display: block;
+    width: 6px;
+    height: 6px;
+    margin: 0 auto;
+    background: var(--ink);
+  }
+  .files .lamps {
+    display: grid;
+    justify-content: center;
+    gap: 1px;
+    padding: 3px 0;
+  }
+  .files__picked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A mix takes three rows: its name, its chain, and how close meek gets. */
+  .mk .chain {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 2px var(--space-12);
+    padding: var(--space-6) var(--space-8);
+  }
+  .chain__is {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .chain__after {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .chain__head :is(.chain__name, .chain__after) {
+    display: none;
+  }
   .ears,
-  .ears__cards {
+  .cards {
     grid-template-columns: minmax(0, 1fr);
   }
   .ears__menu .mk-menu {
@@ -837,7 +1047,7 @@ main {
   .ears__menu .mk-menu button {
     width: auto;
   }
-  .ears__cards .card canvas {
+  .cards .card canvas {
     height: 140px;
   }
   .top__row,

@@ -19,4 +19,4 @@ row
 
 The picture is there a few minutes after the pull request is merged. Until then it is in the pull request's own copy, at `https://ifuxyl.dev/meek/try/<number>/pictures/<name>.png`. If a line can't be drawn, the check called `site` fails and says which one.
 
-[pictures.mjs](../../scripts/pictures.mjs) also takes the pictures of the site itself: `page`, `apart`, `ears`, `daw` and `trust`. And it takes `banner` and `link`, which are [the logo](../logo/README.md) on red.
+[pictures.mjs](../../scripts/pictures.mjs) also takes the pictures of the site itself: `page`, `new`, `apart`, `ears`, `daw` and `trust`. And it takes `banner` and `link`, which are [the logo](../logo/README.md) on red.

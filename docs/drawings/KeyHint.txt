@@ -1,0 +1,7 @@
+keyhint m match
+keyhint a original / you
+keyhint [] block
+keyhint l lock
+keyhint t theme
+keyhint f font
+keyhint / command

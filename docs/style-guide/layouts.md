@@ -59,6 +59,7 @@ Changing colors and faces on the screen you work with.
 | `suggestions` | what meek would change, best first |
 | `patch file` | the chain as a text file |
 | `song` | the whole song, both voices, and levels over it |
+| `close up` | the section you are in, word by word. Where no block is open, it has the most room |
 | `takes` | how close each take got, and a way back to it |
 | `your songs` | what you end up changing, song by song |
 | `blocks` | every kind of block you can add |

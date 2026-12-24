@@ -10,13 +10,17 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-defineProps<{ title: string }>()
+defineProps<{
+  title: string
+  /** What is inside goes right up to the frame and fills it. */
+  isFull?: boolean
+}>()
 </script>
 
 <template>
   <section class="pane" :aria-label="title">
     <div class="bar">{{ title }}</div>
-    <div class="body"><slot /></div>
+    <div class="body" :class="{ full: isFull }"><slot /></div>
   </section>
 </template>
 
@@ -43,5 +47,11 @@ defineProps<{ title: string }>()
   flex: 1;
   min-width: 0;
   padding: var(--space-10);
+}
+.full {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
 }
 </style>

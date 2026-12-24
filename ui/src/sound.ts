@@ -19,6 +19,12 @@ const AGAIN: Record<AudioName, string> = {
 /** What to do about sound that isn't there or can't be played. */
 export const lost = (name: AudioName) => `${AGAIN[name]} can't be played. ${name === 'vocal' ? 'Drop a new render.' : 'Add the song once more.'}`
 
+/** A song measured from files that have since moved can't be heard. */
+export function moved(song: Song): string | null {
+  const gone = (['original', 'inst'] as const).find((name) => !song.audio[name].available)
+  return gone ? lost(gone) : null
+}
+
 async function fetchTrack(song: Song, name: AudioName): Promise<AudioBuffer> {
   const res = await ask(api.audio(song, name))
   const read = async () => new OfflineAudioContext(2, 1, RATE).decodeAudioData(await res.arrayBuffer())

@@ -499,7 +499,7 @@
   },
   {
     "name": "a kept choice that no longer exists is dropped",
-    "file": "ui/src/parts/page/kept.ts",
+    "file": "ui/src/parts/kept.ts",
     "old": "was !== null && fits(was)",
     "new": "was !== null"
   },
@@ -550,5 +550,95 @@
     "file": "ui/src/parts/drawing.ts",
     "old": "[...PLAIN, ...WHOLE.keys()]",
     "new": "[...PLAIN, ...WHOLE.keys(), 'pane']"
+  },
+  {
+    "name": "parts of a kind are numbered in order",
+    "file": "ui/src/timeline.ts",
+    "old": "names.slice(0, i + 1).filter",
+    "new": "names.slice(0, i).filter"
+  },
+  {
+    "name": "a part that is alone keeps its plain name",
+    "file": "ui/src/timeline.ts",
+    "old": ".length === 1",
+    "new": ".length === 0"
+  },
+  {
+    "name": "the close-up leaves out parts without singing",
+    "file": "ui/src/timeline.ts",
+    "old": "return sung.length > 0 ? sung : pieces",
+    "new": "return pieces"
+  },
+  {
+    "name": "a line belongs where most of it is",
+    "file": "ui/src/timeline.ts",
+    "old": "(start + end) / 2 / duration",
+    "new": "start / duration"
+  },
+  {
+    "name": "the close-up shows what comes next",
+    "file": "ui/src/timeline.ts",
+    "old": "pieces.find(({ to }) => to > at)",
+    "new": "pieces.findLast(({ from }) => from <= at)"
+  },
+  {
+    "name": "a long part is cut into pieces",
+    "file": "ui/src/timeline.ts",
+    "old": "const LONGEST = 40",
+    "new": "const LONGEST = 4000"
+  },
+  {
+    "name": "times stand on round seconds",
+    "file": "ui/src/timeline.ts",
+    "old": "Math.ceil(start / step)",
+    "new": "start / step"
+  },
+  {
+    "name": "both voices are measured from the original",
+    "file": "ui/src/parts/voices.ts",
+    "old": "heightOf(loudest - zero)",
+    "new": "heightOf(loudest - loud(Float32Array.from(curve)))"
+  },
+  {
+    "name": "a voice stays in its picture",
+    "file": "ui/src/parts/voices.ts",
+    "old": "clamp(1 - (ROOM - db) / RANGE, 0, 1)",
+    "new": "1 - (ROOM - db) / RANGE"
+  },
+  {
+    "name": "the original is above the middle",
+    "file": "ui/src/parts/voices.ts",
+    "old": "y: middle - 1, way: -1",
+    "new": "y: middle + 1, way: 1"
+  },
+  {
+    "name": "the voice you hear stands out",
+    "file": "ui/src/parts/voices.ts",
+    "old": "(ear === voice ? 1 : QUIET[voice])",
+    "new": "QUIET[voice]"
+  },
+  {
+    "name": "only the part that repeats is lit",
+    "file": "ui/src/parts/voices.ts",
+    "old": "here.from >= repeats.from && here.from < repeats.to ? 1 : OUTSIDE",
+    "new": "1"
+  },
+  {
+    "name": "the words are those of the stretch",
+    "file": "ui/src/parts/voices.ts",
+    "old": "from: stretch.from + i * size",
+    "new": "from: i * size"
+  },
+  {
+    "name": "a running clock keeps its width",
+    "file": "ui/src/format.ts",
+    "old": "toFixed(1).padStart(4, '0')",
+    "new": "toFixed(1)"
+  },
+  {
+    "name": "a song without your vocal still plays",
+    "file": "ui/src/sound.ts",
+    "old": "(['original', 'inst'] as const).find",
+    "new": "(['original', 'inst', 'vocal'] as const).find"
   }
 ]

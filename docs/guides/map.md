@@ -13,6 +13,7 @@ flowchart LR
   web["<b>Core, in the browser</b><br>crates/web"]
   core["<b>Core: listens and solves</b><br>crates/core"]
   see --> knows
+  see --> parts
   parts --> knows
   knows -- "files, checks" --> cli
   knows -- "every turn of a knob" --> web
@@ -22,7 +23,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The new look is being built beside the page, one part at a time. So far only [the parts page](https://ifuxyl.dev/meek/parts/) uses it.
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song.
 
 ## What each file does
 
@@ -31,6 +32,7 @@ The new look is being built beside the page, one part at a time. So far only [th
 | File | What it does |
 |---|---|
 | [App](../../ui/src/App.vue) | the page itself, and the keys you can press |
+| [Workbench](../../ui/src/Workbench.vue) | the page in the new look, and its keys |
 | [RackView](../../ui/src/components/RackView.vue) | the rack, its big button, and the DAW panel beside it |
 | [RackUnit](../../ui/src/components/RackUnit.vue) | one unit: its name, its lamp, its word |
 | [UnitControls](../../ui/src/components/UnitControls.vue) | the knobs of the open unit |
@@ -60,23 +62,28 @@ The new look is being built beside the page, one part at a time. So far only [th
 | [ThemeTile](../../ui/src/parts/ThemeTile.vue) | a theme in its own colors |
 | [TypeTile](../../ui/src/parts/TypeTile.vue) | a pair of typefaces at work |
 | [Pane](../../ui/src/parts/Pane.vue) | a frame with a title bar |
+| [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
+| [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
 | [Button](../../ui/src/parts/Button.vue) | a word you press |
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
 | [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
 | [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
 | [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
 | [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
+| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or word by word |
+| [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
+| [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look |
 | [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |
 | [library](../../ui/src/parts/library.ts) | finds every part |
 | [drawing](../../ui/src/parts/drawing.ts) | typed lines to parts, and a pick by hand back to lines |
 | [PartsPage](../../ui/src/parts/page/PartsPage.vue) | the parts page |
 | [DrawingBoard](../../ui/src/parts/page/DrawingBoard.vue) | lines on one side, the drawing on the other |
 | [DrawnLines](../../ui/src/parts/page/DrawnLines.vue) | what the lines draw |
-| [kept](../../ui/src/parts/page/kept.ts) | a choice that is still there after a reload |
 | [main](../../ui/src/parts/page/main.ts) | starts the parts page |
 
 ### The page: what it knows
@@ -84,6 +91,8 @@ The new look is being built beside the page, one part at a time. So far only [th
 | File | What it does |
 |---|---|
 | [main](../../ui/src/main.ts) | starts the page |
+| [new](../../ui/src/new.ts) | starts the page in the new look |
+| [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [studio](../../ui/src/studio.ts) | one song at a time: its sound and its rack |
 | [rack](../../ui/src/rack.ts) | where every knob is, and what the big button does next |
@@ -92,6 +101,7 @@ The new look is being built beside the page, one part at a time. So far only [th
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
 | [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
+| [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
 | [fade](../../ui/src/fade.ts) | swaps a sound without a click |
 | [brain](../../ui/src/brain.ts) | questions for core, asked without holding up the page |
@@ -285,7 +295,8 @@ Songs measured by an older meek have to keep opening, or say what to do instead.
 ### a key
 
 1. [App](../../ui/src/App.vue) `KEYS` what each key does
-2. [keys](../../ui/src/keys.ts) `taken` when the control you are on needs that key itself
+2. [Workbench](../../ui/src/Workbench.vue) `KEYS` the same in the new look, where the last line shows them too
+3. [keys](../../ui/src/keys.ts) `taken` when the control you are on needs that key itself
 
 ### the look
 

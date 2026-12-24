@@ -31,13 +31,16 @@ const picked = defineModel<string | undefined>()
 .select {
   position: relative;
   display: inline-block;
+  max-width: 100%;
   border: var(--edge) solid var(--line);
 }
 select {
   display: block;
+  max-width: 100%;
   height: var(--title-bar);
   padding: 0 29px 0 7px;
   appearance: none;
+  text-overflow: ellipsis;
 }
 option {
   background: var(--bg);

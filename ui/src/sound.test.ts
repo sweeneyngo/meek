@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeContext, heard, installAudio, starts } from './fake-audio'
 import { type Deferred, deferred, song, tick } from './fixtures'
-import { createSound } from './sound'
+import { createSound, moved } from './sound'
 
 let card: ReturnType<typeof installAudio>
 
@@ -19,6 +19,14 @@ async function playing() {
 }
 
 describe('sound', () => {
+  it('says which file is gone, before anyone presses play', () => {
+    const { audio } = song('A')
+    const gone = { available: false, offset: 0 }
+    expect(moved(song('A'))).toBeNull()
+    expect(moved(song('A', { audio: { ...audio, vocal: gone } })), 'a song without your vocal still plays').toBeNull()
+    expect(moved(song('A', { audio: { ...audio, inst: gone } }))).toMatch(/^The off-vocal can't be played/)
+  })
+
   it('plays your vocal over the music, or the original, from the same moment', async () => {
     const sound = await playing()
     expect(heard(card.context())).toEqual(['inst', 'vocal'])

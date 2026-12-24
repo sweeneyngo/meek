@@ -30,7 +30,7 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 
 ### When it says nothing
 
-Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, meek still says that there is none. A band of the tone takes 6 dB, and the lows or highs of a reverb need that in all of their bands.
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, meek still says that there is none. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in all of their bands.
 
 With the singer's own track, and with two lossless files, only the decay is missing. This original has a delay, and its repeats hide how the reverb falls.
 

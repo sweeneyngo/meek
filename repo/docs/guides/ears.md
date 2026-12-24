@@ -49,7 +49,7 @@ The voice's own balance from low to high, a third of an octave at a time.
 - **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer
 - **Lamp:** `Dull` `Harsh` `Hollow` `Honky` `Thin` `Muddy`
 - **Turns:** the EQ
-- **Stays quiet:** about a band where the music left over is within 6 dB, or where one of the voices has nothing.
+- **Stays quiet:** about a band where the music left over is within 8 dB, or where one of the voices has nothing. Over 9 kHz the music left under the singing counts too, and not only in the quietest seconds.
 - **In the code:** `tone`
 
 ### presence

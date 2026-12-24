@@ -122,13 +122,17 @@ fn noise(v: &Track, from: usize, to: usize) -> (f64, [f64; NB]) {
 const NO_TAIL: f64 = -30.0;
 
 /// What may be left of the music from frame `a` to `b`: as much as in the quietest seconds of the song, or as much as the
-/// voice's own frames say, which is more where a limiter works. In all, and per band as a sum.
+/// voice's own frames say, which is more where a limiter works. They say it in two ways, and over a rest each of them can
+/// be far too much, so the smaller one counts. In all, and per band as a sum.
 fn left_over(v: &Track, i: &Track, a: usize, b: usize, bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
-    let share = |t: usize, bleed: f64| v.left.get(t).map_or(0.0, |&x| f64::from(x)).max(10f64.powf(bleed / 10.0));
     let frames = a.min(i.k.len())..b.min(i.k.len());
-    let all: Vec<f64> = frames.clone().map(|t| f64::from(i.k[t]) * share(t, bleed.0)).collect();
-    let band = |b: usize| frames.clone().map(|t| f64::from(i.bands[t][b]) * share(t, bleed.1[b])).sum();
-    (mean(&all), std::array::from_fn(band))
+    let left = |music: &dyn Fn(usize) -> f32, bleed: f64| {
+        let sum = |share: &dyn Fn(usize) -> f64| frames.clone().map(|t| f64::from(music(t)) * share(t)).sum::<f64>();
+        let [unsure, away] = v.left.each_ref().map(|x| sum(&|t| x.get(t).map_or(0.0, |&x| f64::from(x))));
+        unsure.min(away).max(sum(&|_| 10f64.powf(bleed / 10.0)))
+    };
+    let all = left(&|t| i.k[t], bleed.0) / frames.len() as f64;
+    (all, std::array::from_fn(|b| left(&|t| i.bands[t][b], bleed.1[b])))
 }
 
 pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
@@ -371,25 +375,30 @@ mod tests {
             bands: vec![std::array::from_fn(|b| if b == bass { 1000.0 } else { 1.0 }); 700],
             ..Track::default()
         };
-        let read = |left: f32, bleed: f64| {
+        let read = |left: [f32; 2], bleed: f64| {
             let v = Track {
-                left: vec![left; 700],
+                left: left.map(|x| vec![x; 700]),
                 ..v.clone()
             };
             let [_, floor, _, highs, lows, _] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], bleed, &[bleed; NB]);
             (floor, highs, lows)
         };
-        let (floor, highs, lows) = read(0.0, -80.0);
+        let (floor, highs, lows) = read([0.0; 2], -80.0);
         assert!(
             (floor + 80.0).abs() < 1e-6 && highs.abs() < 1e-6 && lows.abs() < 1e-6,
             "{floor} {highs} {lows}"
         );
         // As much music in the rests as a limiter leaves, though the quietest seconds have next to none.
-        let (floor, highs, lows) = read(1e-4, -80.0);
+        let (floor, highs, lows) = read([1e-4; 2], -80.0);
         assert!(
             (floor + 40.0).abs() < 1e-4 && highs.abs() < 1e-6 && lows.is_nan(),
             "{floor} {highs} {lows}"
         );
+        // Of two guesses the smaller one counts.
+        for left in [[1e-4, 1e-6], [1e-6, 1e-4]] {
+            let (floor, ..) = read(left, -80.0);
+            assert!((floor + 60.0).abs() < 1e-4, "{floor} for {left:?}");
+        }
         // A voice by itself has no music that could drown anything, not even above 8 kHz where this one has nothing.
         let dull = |t: usize| std::array::from_fn(|b| if T.centers[b] > 8100.0 { 0.0 } else { level(t) });
         let v = Track {

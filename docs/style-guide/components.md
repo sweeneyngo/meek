@@ -447,7 +447,7 @@ The first line of a phone: what is open, how it compares, and how close you are.
 
 ### Steps
 
-<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. One reverb is too dry, the other says by ear.">
+<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. Words for what is off are in the color of your voice. An echo that says by ear is dim.">
 
 The chain from top to bottom, in the order the sound takes.
 
@@ -475,17 +475,17 @@ Each kind of block has its own words for what is off. [What meek hears](../guide
 | | `jumps around` | `jumps around` | swing |
 | `deess` | `too soft` | `too sharp` | esses. Today they only give a tip, so **the words are new** |
 | `double` | `too narrow` | `too wide` | width. Today only `verb` has these words |
-| `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says nothing |
-| `gate`, `split` | | | none. Their place stays empty |
+| `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says as little as a gate |
+| `gate`, `split` | | | none, so their place stays empty. They only ever say `off` |
 
-And any block can say one of these instead:
+What else a block can say, and the color of each word:
 
 | Word | When | Color |
 |---|---|---|
 | any of the above | something is off | `you` |
 | `match` | nothing is off | `ink` |
 | `close` | it is off by little, and a match brings it no closer | `dim` |
-| `by ear` | meek can't tell, because music or noise hides what it would go by. Its knobs have no targets then | `dim` |
+| `by ear` | meek can't tell, because music or noise hides what it would go by. Today that can happen to `eq`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |
 
 ### OpenBlock

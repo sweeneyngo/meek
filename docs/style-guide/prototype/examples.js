@@ -826,7 +826,7 @@ const EXAMPLES = {
             steps = stepsOf(v, (b) => b.pick()).map((s) => (s.name === hidden ? { ...s, word: 'by ear' } : s))
           return inMiddle(h(Steps, { steps }))
         }
-        return onPhones(420, h(One, { route: 'simple' }), h(One, { route: 'parallel', hidden: 'verb' }))
+        return onPhones(420, h(One, { route: 'simple', hidden: 'echo' }), h(One, { route: 'parallel' }))
       },
     },
     OpenBlock: {

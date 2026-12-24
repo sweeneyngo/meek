@@ -1,5 +1,6 @@
 /* The guide as one page, with every component working.
- * `index.html?screen=review` shows the whole program in that layout instead. */
+ * `index.html?screen=review` shows the whole program in that layout instead, `?screen=phone` on a phone, and
+ * `?phones=path` the phones of one picture side by side. */
 const SCREENS = {
   bench: { route: 'serial' },
   focus: { route: 'vintage', sel: 2 },
@@ -18,6 +19,68 @@ const SCREENS = {
   library: { route: 'simple' },
   look: { route: 'serial' },
 }
+
+/* The phones side by side in each picture of `../pictures/phone-*`: what is under one, then how it opens. */
+const STEPS = [
+  ['adding a vocal', { place: 'vocal', vocal: 'none' }],
+  ['the chain', { place: 'chain' }],
+  ['one block', { place: 'block' }],
+  ['the readings', { place: 'readings' }],
+  ['the song', { place: 'song' }],
+]
+const bare_ = { safe: [0, 0, 0] }
+const PHONES = {
+  path: STEPS,
+  words: STEPS,
+  page: STEPS,
+  mix: [
+    ['a longer chain, with two lanes', { place: 'chain', route: 'parallel' }],
+    ['the readings after a match', { place: 'readings', run: ['match'] }],
+    ['the same chain in your DAW', { place: 'daw', run: ['match'] }],
+  ],
+  block: [
+    ['an EQ, with band 2 in hand', { place: 'block', sel: 0, run: ['match', 'eq'] }],
+    ['a reverb, beside the voice', { place: 'block', sel: 2 }],
+    ['what can be done with a block', { place: 'block', open: true }],
+  ],
+  add: [
+    ['a file without a voice', { place: 'vocal', vocal: 'wrong' }],
+    ['a new song', { place: 'new' }],
+    ['a new block', { place: 'add' }],
+  ],
+  small: [
+    ['412 by 915', { place: 'block', size: [412, 915], ...bare_ }],
+    ['375 by 635: with the bars of the browser', { place: 'block', size: [375, 635], ...bare_ }],
+    ['320 by 568', { place: 'block', size: [320, 568], ...bare_ }],
+    ['320 by 454: the least', { place: 'block', size: [320, 454], ...bare_ }],
+  ],
+  lying: [['812 by 375', { place: 'block', size: [812, 375], safe: [0, 44, 21] }]],
+  typing: [
+    ['a value', { place: 'block', type: 'comp threshold -14.0db', keys: 335 }],
+    ['a command', { place: 'block', type: 'add', keys: 335 }],
+  ],
+}
+/** A phone with what it keeps for itself: the notch, the bar along the bottom, and its keyboard, `keys` high. */
+const Held = ({ about, size: [wide, high] = [375, 812], safe = [44, 0, 34], keys = 0, ...start }) =>
+  h(
+    'figure',
+    null,
+    h(
+      'div',
+      { className: 'guide-phone', style: { width: wide + 4 } },
+      h(Phone, { size: [wide, high - keys], safe: keys ? [safe[0], safe[1], 0] : safe, ...start }),
+      keys > 0 && h('div', { className: 'guide-phone__keys', style: { height: keys } }, "the phone's own keyboard"),
+      safe[0] > 0 && h('i', { className: 'guide-phone__notch' }),
+      safe[2] > 0 && h('i', { className: 'guide-phone__bar' }),
+    ),
+    h('figcaption', null, about),
+  )
+const Row = ({ name }) =>
+  h(
+    Look,
+    { className: 'mk-card guide-phones' },
+    PHONES[name].map(([about, start]) => h(Held, { key: about, about, way: WAYS[name] ? name : PICK, ...start })),
+  )
 
 /** Sets the page's own colors and faces. Everything without a `Look` of its own follows them. */
 function dress(name, pair) {
@@ -160,7 +223,13 @@ function Guide() {
   )
 }
 
-const wanted = new URLSearchParams(location.search).get('screen')
+/** What the address asks for. `?screen=phone` also takes a theme, a pair, a place and a command to begin with. */
+function Asked({ screen, phones, theme, pair, run, ...start }) {
+  if (PHONES[phones]) return h(Row, { name: phones })
+  if (SCREENS[screen]) return h(Workbench, { layout: screen, ...SCREENS[screen] })
+  if (screen !== 'phone') return h(Guide)
+  return h(Phone, { ...start, run: run?.split(','), look: { ...(theme && { scheme: theme }), pair } })
+}
 ReactDOM.createRoot(document.getElementById('root')).render(
-  SCREENS[wanted] ? h(Workbench, { layout: wanted, ...SCREENS[wanted] }) : h(Guide),
+  h(Asked, Object.fromEntries(new URLSearchParams(location.search))),
 )

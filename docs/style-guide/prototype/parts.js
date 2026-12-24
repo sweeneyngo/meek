@@ -637,7 +637,17 @@ function BlockTile({ name, title, jp, about, count, paint, onAdd }) {
 /** The big picture of a block, with what you can drag on it: numbered points, a level flag, a time flag. */
 /** The legend steps aside when a flag is dragged up to it. */
 const beside = (y) => (y == null ? '8px' : `clamp(8px, (38px - ${100 * y}cqh) * 99, 8ch + 26px)`)
-function Plot({ paint, label, legend = ['original', 'you'], axis = [], points = [], levels = [], times = [], onAdd }) {
+function Plot({
+  paint,
+  label,
+  legend = ['original', 'you'],
+  tip,
+  axis = [],
+  points = [],
+  levels = [],
+  times = [],
+  onAdd,
+}) {
   return h(
     'div',
     { className: 'mk-plot', onDoubleClick: onAdd },
@@ -645,9 +655,15 @@ function Plot({ paint, label, legend = ['original', 'you'], axis = [], points = 
     h(
       'div',
       { className: 'mk-plot__key', style: { left: beside(levels[0]?.y) } },
-      h('span', { className: 'is-original' }, legend[0]),
-      h('span', { className: 'is-you' }, legend[1]),
-      legend[2] && h('span', null, legend[2]),
+      tip
+        ? h('span', null, tip)
+        : h(
+            Fragment,
+            null,
+            h('span', { className: 'is-original' }, legend[0]),
+            h('span', { className: 'is-you' }, legend[1]),
+            legend[2] && h('span', null, legend[2]),
+          ),
     ),
     axis.map((a) => h('span', { key: a.at, className: 'mk-plot__axis', style: { left: pct(a.at) } }, a.label)),
     points.map((p) => h(Point, { key: p.n, ...p })),
@@ -708,7 +724,8 @@ function BlockInfo({ name, jp, title, about, actions }) {
     actions && h(Menu, { label: 'What to do with this block', columns: 2, items: actions }),
   )
 }
-/** A dial. `value` and `target` run from 0 to 1, `text` is the value as a person reads it. */
+/** A dial. `value` and `target` run from 0 to 1, `text` is the value as a person reads it.
+ * With `onHold` it is one for a thumb: all of it turns, and its buttons are in `InHand`. */
 function Knob({
   label,
   name,
@@ -724,6 +741,8 @@ function Knob({
   onGrab,
   onKey,
   onWheel,
+  held,
+  onHold,
 }) {
   const ref = useRef(null),
     far = target != null && Math.abs(target - value) > 0.012,
@@ -732,34 +751,48 @@ function Knob({
     hint = far ? 'meek would pick ' + targetText : undefined,
     step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02, PageUp: 0.1, PageDown: -0.1 }
   useWheel(ref, onWheel || (onTurn && ((e) => to(value + (e.deltaY < 0 ? 0.015 : -0.015)))))
+  const grab = onGrab || ((e) => hold(e, (dx, dy, ev) => to(value + (dx - dy) / (ev.shiftKey ? 900 : 220))))
+  const turns = {
+    ref,
+    role: 'slider',
+    tabIndex: 0,
+    'aria-label': [name, label].filter(Boolean).join(' '),
+    'aria-valuemin': 0,
+    'aria-valuemax': 100,
+    'aria-valuenow': Math.round(value * 100),
+    'aria-valuetext': text,
+    title: hint,
+    onDoubleClick: onTake,
+    onPointerDown: grab,
+    onKeyDown:
+      onKey ||
+      ((e) => {
+        if (step[e.key]) {
+          e.preventDefault()
+          to(value + step[e.key])
+        }
+      }),
+  }
+  const thumb = onHold && {
+    ...turns,
+    title: undefined,
+    onDoubleClick: undefined,
+    onFocus: onHold,
+    onPointerDown: (e) => {
+      onHold()
+      grab(e)
+    },
+    onContextMenu: (e) => e.preventDefault(),
+  }
+  const below = (kind, does, words) =>
+    thumb ? h('span', { className: kind }, words) : btn({ className: kind, ...does }, words)
   return h(
     'div',
-    { className: 'mk-knob' },
+    { className: cx('mk-knob', thumb && 'mk-knob--thumb', held && 'is-chosen'), ...thumb },
     h('span', { className: 'mk-knob__label' }, label),
     h(
       'div',
-      {
-        ref,
-        className: 'mk-knob__dial',
-        role: 'slider',
-        tabIndex: 0,
-        'aria-label': [name, label].filter(Boolean).join(' '),
-        'aria-valuemin': 0,
-        'aria-valuemax': 100,
-        'aria-valuenow': Math.round(value * 100),
-        'aria-valuetext': text,
-        title: hint,
-        onDoubleClick: onTake,
-        onPointerDown: onGrab || ((e) => hold(e, (dx, dy, ev) => to(value + (dx - dy) / (ev.shiftKey ? 900 : 220)))),
-        onKeyDown:
-          onKey ||
-          ((e) => {
-            if (step[e.key]) {
-              e.preventDefault()
-              to(value + step[e.key])
-            }
-          }),
-      },
+      { className: 'mk-knob__dial', ...(thumb ? {} : turns) },
       h(
         'svg',
         { viewBox: '-1 -1 28 28', width: 56, height: 56, shapeRendering: 'crispEdges', 'aria-hidden': true },
@@ -769,9 +802,32 @@ function Knob({
         h('path', { d: d.want, fill: 'var(--original)' }),
       ),
     ),
-    btn({ title: 'Type a value', onClick: onType }, text),
-    far && btn({ className: 'is-original', 'aria-label': hint, onClick: onTake }, '→ ' + targetText),
-    note && btn({ className: 'is-dim', onClick: onNote }, note),
+    below(undefined, { title: 'Type a value', onClick: onType }, text),
+    far && below('is-original', { 'aria-label': hint, onClick: onTake }, '→ ' + targetText),
+    note && below('is-dim', { onClick: onNote }, note),
+  )
+}
+/** The knob a thumb has hold of. Its number stands here, above the thumb, with everything else that can be done to it. With
+ * an empty `targetText` the place stays, or `+` would slide under the thumb that just took the target. */
+function InHand({ label, text, targetText, note, onHold, onStep, onType, onTake, onNote }) {
+  return h(
+    'div',
+    { className: 'mk-hand', role: 'group', 'aria-label': label + ', in hand', onClickCapture: onHold },
+    btn({ 'aria-label': label + ', a little less', onClick: () => onStep?.(-1) }, '-'),
+    btn(
+      { className: 'mk-hand__value', 'aria-label': `Type a value for ${label}, now ${text}`, onClick: onType },
+      h('span', { className: 'is-dim' }, label),
+      h('span', { className: 'mk-hand__number' }, text),
+    ),
+    btn({ 'aria-label': label + ', a little more', onClick: () => onStep?.(1) }, '+'),
+    note && btn({ className: 'mk-hand__note', onClick: onNote }, note),
+    targetText === ''
+      ? h('span', { className: 'mk-hand__target' })
+      : targetText &&
+          btn(
+            { className: 'mk-hand__target', 'aria-label': 'Take ' + targetText + ', as meek would', onClick: onTake },
+            '→ ' + targetText,
+          ),
   )
 }
 const Drag = ({ text, tone, onGrab }) => btn({ className: cx('mk-drag', tone), onPointerDown: onGrab }, text)
@@ -1039,17 +1095,12 @@ function Song({ paint, parts, head, lifts = [], onSeek }) {
     h(
       'div',
       { className: 'mk-song__parts' },
-      parts.map((z, i) =>
-        btn(
-          {
-            key: i,
-            'aria-pressed': !!z.chosen,
-            style: { left: pct(z.from), width: pct(z.to - z.from) },
-            onClick: z.onPick,
-          },
-          z.name,
-        ),
-      ),
+      parts.map((z, i) => {
+        const style = { left: pct(z.from), width: pct(z.to - z.from) }
+        return z.onPick
+          ? btn({ key: i, 'aria-pressed': !!z.chosen, style, onClick: z.onPick }, z.name)
+          : h('span', { key: i, className: cx(z.chosen && 'is-chosen'), style }, z.name)
+      }),
     ),
     h(
       'div',

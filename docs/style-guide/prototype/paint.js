@@ -241,7 +241,7 @@ function paintSong(s, { st, ear }) {
     if (t < w.t || t > w.t + w.d) continue
     const env = Math.min(1, (t - w.t) * 14, (w.t + w.d - t) * 9 + 0.3) * grain[x],
       a = clamp((ORIGINAL.st.L[k] + 34) / 26, 0.04, 1) * env * (mid - 2),
-      b = clamp((st.L[k] + 34) / 26, 0.04, 1) * env * (s.h - mid - 3)
+      b = st ? clamp((st.L[k] + 34) / 26, 0.04, 1) * env * (s.h - mid - 3) : 0
     for (let y = 0; y < a; y++) s.tone(x, mid - 1 - y, (1.05 - 0.8 * (y / a)) * (ear === 'original' ? 1 : 0.55), 'orig')
     for (let y = 0; y < b; y++) s.tone(x, mid + 1 + y, (1.05 - 0.8 * (y / b)) * (ear === 'original' ? 0.4 : 1), 'you')
   }

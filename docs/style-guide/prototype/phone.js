@@ -1,0 +1,738 @@
+/* ---------- meek on a phone: one pane at a time ----------
+ * Three ways to get from one pane to the next, around the same panes. `index.html?screen=phone` shows the pick and
+ * `&way=words` another one, so this word is the whole pick. docs/decisions/phone.md says why it is this one. */
+const PICK = 'path'
+
+/** How much room an element has: in pixels, and across in digits of its own typeface. */
+function useRoom() {
+  const ref = useRef(null),
+    [room, setRoom] = useState({ wide: 0, high: 0, digits: 0 })
+  useLayoutEffect(() => {
+    const look = () => {
+      const el = ref.current
+      if (!el) return
+      const ruler = el.appendChild(document.createElement('i'))
+      ruler.style.cssText = 'position: absolute; visibility: hidden; width: 100ch'
+      setRoom({ wide: el.clientWidth, high: el.clientHeight, digits: (100 * el.clientWidth) / ruler.offsetWidth })
+      ruler.remove()
+    }
+    const watch = new ResizeObserver(look)
+    look()
+    watch.observe(ref.current)
+    document.fonts?.ready.then(look)
+    return () => watch.disconnect()
+  }, [])
+  return [ref, room]
+}
+const bare = (label, onClick, className) => h(Button, { kind: 'bare', className, onClick }, label)
+const does = (label, onPick, accent) => ({ label, onPick, accent })
+
+/* ---------- one block, open ---------- */
+/* Heights: the lowest a picture gets, a row to press, a knob with its name and number, a line below that. */
+const PICTURE = 64,
+  THUMB = 44,
+  KNOB = 90,
+  LINE = 17,
+  GAP = 6
+/** How an open block uses its room. Picture and knobs stand side by side when the phone lies down, and on a low screen the
+ * two rows of an EQ become one. `each` is how many knobs are left room for. */
+function fit({ wide, high }, { digits }, { bands, styles }, knobs, flows) {
+  const below = Math.max(1, ...knobs.map((k) => (k.target == null ? 0 : 1) + (k.note[0] === '=' ? 1 : 0))),
+    cell = KNOB + LINE * below,
+    across = clamp(Math.floor(digits / 11), 2, Math.max(2, knobs.length)),
+    under = (rows) => PICTURE + rows * (THUMB + GAP),
+    lies = !flows && wide > 1.5 * high,
+    tight = !!bands && !flows && !lies && high < under(3) + cell,
+    rows = bands ? (tight ? 2 : 3) : styles ? 2 : 1,
+    left = high + GAP - (lies ? (bands ? THUMB + GAP : 0) : under(rows))
+  return { cell, across, lies, tight, each: across * (flows ? 9 : clamp(Math.floor(left / (cell + GAP)), 1, 9)) }
+}
+/** One block: its picture, the knob in hand, and all its knobs. Nothing here scrolls, so a thumb on a knob can only turn it.
+ * Knobs without room are behind `more`. With `flows` it is as long as it gets, for a page that scrolls. */
+function OpenBlock({ v, flows }) {
+  const e = CONTENT.editor.props(v),
+    [box, room] = useRoom(),
+    [dials, own] = useRoom(),
+    [held, setHeld] = useState(null),
+    [page, setPage] = useState(0),
+    [covered, setCovered] = useState(false),
+    band = e.bands?.find((b) => b.chosen),
+    knobs = e.bands ? e.dials : e.knobs,
+    { cell, across, lies, tight, each } = fit(room, own, e, knobs, flows),
+    first = page * each < knobs.length ? page * each : 0,
+    shown = knobs.slice(first, first + each),
+    isLast = first + each >= knobs.length,
+    hand = shown.find((k) => k.label === held) || shown.find((k) => k.target != null) || shown[0]
+  /** A finger on the picture covers what it moves, so that is written along the top. */
+  const over = (label, grab) => (ev) => {
+    const off = () => {
+      setCovered(false)
+      window.removeEventListener('pointerup', off)
+      window.removeEventListener('pointercancel', off)
+    }
+    window.addEventListener('pointerup', off)
+    window.addEventListener('pointercancel', off)
+    setCovered(true)
+    setHeld(label)
+    grab(ev)
+  }
+  const says = band
+    ? [`${band.n} ${TYPES[band.type]}`, band.freq, band.gain !== '-' && band.gain, band.q]
+    : [hand?.label, hand?.text]
+  const row = (...kids) => h('div', { className: 'mk-open__row' }, ...kids)
+  const ofBand = band && [
+    h(Select, { key: 'kind', label: 'Kind of band', options: band.types, value: band.type, onPick: band.onType }),
+    h(Words, {
+      key: 'is',
+      name: 'This band',
+      items: [
+        { label: 'on', on: band.on, onPick: band.onPower },
+        { label: 'dynamic', on: band.dynamic, onPick: band.onDynamic },
+      ],
+    }),
+    h(Button, { key: 'remove', kind: 'bare', className: 'mk-open__end is-dim', onClick: band.onDrop }, 'remove'),
+  ]
+  return h(
+    'div',
+    { ref: box, className: cx('mk-open', lies && 'mk-open--lies', flows && 'mk-open--flows') },
+    h(
+      'div',
+      { className: 'mk-open__top' },
+      h(Plot, {
+        ...e.plot,
+        tip: covered && says.filter(Boolean).join('  '),
+        points: e.plot.points.map((p) => ({ ...p, onGrab: over('frequency', p.onGrab) })),
+        levels: e.plot.levels.map((p) => ({ ...p, onGrab: over('threshold', p.onGrab) })),
+        times: e.plot.times.map((p, i) => ({ ...p, onGrab: over(v.ed.sides[i].k, p.onGrab) })),
+      }),
+      (e.styles || e.bands || knobs.length > each) &&
+        row(
+          e.styles && h(Words, { name: 'Style', items: e.styles }),
+          e.bands &&
+            h(Words, {
+              name: 'Bands',
+              items: e.bands.map((b) => ({ label: String(b.n), on: b.chosen, onPick: b.onPick })),
+            }),
+          e.bands && bare('+ band', e.addBand[0].onPick),
+          tight && ofBand,
+          knobs.length > each && bare(isLast ? 'back' : 'more', () => setPage(isLast ? 0 : page + 1), 'mk-open__end'),
+        ),
+      band && !tight && !lies && row(ofBand),
+      hand &&
+        h(InHand, {
+          ...hand,
+          targetText: band ? undefined : hand.target == null ? '' : hand.targetText,
+          onHold: () => setHeld(hand.label),
+        }),
+    ),
+    h(
+      'div',
+      { className: 'mk-open__knobs' },
+      band && lies && row(ofBand),
+      h(
+        'div',
+        {
+          ref: dials,
+          className: 'mk-dials',
+          style: { gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gridAutoRows: cell },
+        },
+        shown.map((k) =>
+          h(Knob, {
+            key: k.label,
+            ...k,
+            note: k.note[0] === '=' ? k.note : '',
+            held: k === hand,
+            onHold: () => setHeld(k.label),
+          }),
+        ),
+      ),
+    ),
+  )
+}
+
+/* ---------- the whole mix ---------- */
+/** A block as a row: its name, what it does, how it compares, what it is set to, and its switch. */
+function Step({ name, value, word, on, chosen, paint, label, onPick, onPower }) {
+  return h(
+    'div',
+    { className: cx('mk-step', !on && 'is-off', chosen && 'is-chosen') },
+    btn(
+      { className: 'mk-step__open', 'aria-label': `Open ${label}${word ? ', ' + word : ''}`, onClick: onPick },
+      h('span', { className: 'mk-step__name' }, name),
+      h(Picture, { paint, small: true }),
+      h(
+        'span',
+        { className: 'mk-step__says' },
+        h('span', { className: word === 'match' || !on ? '' : 'is-you' }, word),
+        h('span', { className: 'is-dim' }, value),
+      ),
+    ),
+    h(Power, { on, name, onClick: onPower }),
+  )
+}
+/** The chain as rows, in the order of the sound. What is in a lane stands under its split. `open` goes under the open block. */
+function Steps({ v, onOpen, onAdd, open }) {
+  const row = (b, inLane) =>
+    h(
+      'div',
+      { key: b.id, className: cx(inLane && 'mk-steps__lane') },
+      h(Step, { ...blockOf(b), word: b.word, chosen: open && b.here, onPick: () => onOpen(b) }),
+      b.here && open,
+    )
+  return h(
+    'div',
+    { className: 'mk-steps' },
+    [...v.chain, ...v.sends, v.fader].flatMap((b) => [
+      row(b),
+      ...(b.lanes || []).flatMap((l) => l.items.map((x) => row(x, true))),
+    ]),
+    h(Button, { onClick: onAdd }, '+ add a block'),
+  )
+}
+/** The readings, and what counts towards the score. */
+const Against = ({ v }) =>
+  h(
+    'div',
+    { className: 'mk-against' },
+    h(Words, { label: 'match', items: v.cares.map(wordOf) }),
+    h(Words, { label: 'how close', items: v.nears.map(wordOf) }),
+    h(Readings, CONTENT.readings.props(v)),
+  )
+/** What to set in your DAW, track by track, in the words of its own plug-ins. */
+function Tracks({ v }) {
+  const part = (name, ...kids) => h('section', { key: name }, h('h2', { className: 'mk-label is-you' }, name), ...kids)
+  return h(
+    'div',
+    { className: 'mk-tracks' },
+    h(Select, {
+      label: 'Your DAW',
+      options: v.daws.map((d) => d.label),
+      value: v.daws.find((d) => d.on).label,
+      onPick: (k) => v.daws.find((d) => d.label === k).go(),
+    }),
+    v
+      .tracks()
+      .filter((t) => t.plugs.length)
+      .map((t) =>
+        part(
+          t.name,
+          ...t.plugs.map((p) =>
+            h(
+              'div',
+              { key: p.name },
+              h('h3', null, p.plugin, ' ', h('span', { className: 'is-dim' }, p.on ? p.name : p.name + ', off')),
+              h(Pairs, { rows: p.rows }),
+            ),
+          ),
+        ),
+      ),
+    v.lifts.length > 0 &&
+      part(
+        'volume moves',
+        h(Pairs, { rows: v.lifts.map((l) => ({ label: l.aria.toLowerCase(), value: l.label.replace('verb ', '') })) }),
+      ),
+  )
+}
+
+/* ---------- adding things ---------- */
+/** The song before anyone sang to it. */
+const unsung = (s) => paintSong(s, { st: null, ear: 'original' })
+/** The step all of this is for: your vocal goes in. `voice` is none, busy, wrong or there. */
+function YourVocal({ v, voice, setVoice, go, waits }) {
+  const [whole, setWhole] = useState(false),
+    wait = useRef(0),
+    pick = () => {
+      setVoice('busy')
+      wait.current = setTimeout(() => (setVoice('there'), go('chain')), 1400)
+    },
+    said = {
+      busy: [{ text: 'reading it, 38 MB' }, { text: 'listening to it' }],
+      wrong: [{ text: 'no sung phrases found in the vocal. Pick the file with your voice on it.', kind: 'wrong' }],
+    }[voice]
+  useEffect(() => () => clearTimeout(wait.current), [])
+  return h(
+    'div',
+    { className: 'mk-form' },
+    h(Picture, {
+      paint: waits ? unsung : v.songRef.paint,
+      label: waits
+        ? 'The original above the line, and room for you below it'
+        : 'The original above the line, you below it',
+    }),
+    waits
+      ? h('p', null, 'Your vocal for night-train, rendered from the start of the song.')
+      : h('p', null, 'take-02.wav', h('span', { className: 'is-dim' }, ', from the start of the song')),
+    h(Words, {
+      label: 'it is',
+      items: [
+        { label: 'only my vocal', on: !whole, onPick: () => setWhole(false) },
+        { label: 'my whole mix', on: whole, onPick: () => setWhole(true) },
+      ],
+    }),
+    said && h(Log, { lines: [{ text: 'vocal take-02.wav' }, ...said.map((x) => ({ kind: 'result', ...x }))] }),
+    voice !== 'busy' &&
+      h(
+        Button,
+        { kind: voice === 'there' ? 'plain' : 'main', onClick: pick },
+        voice === 'there' ? 'pick another file' : 'pick a file',
+      ),
+    voice === 'there' &&
+      h(Rows, { rows: v.takes.map((t) => ({ name: 'take ' + t.n, about: t.note, value: t.score, onPick: t.go })) }),
+  )
+}
+const FILES = {
+  'original song': 'with the voice on it',
+  'off-vocal': 'the music you mix on',
+  'original voice alone': 'only if you have it',
+}
+/** A new song: its files, and its parts if meek should not guess them. */
+function NewSong({ onDone }) {
+  const [has, setHas] = useState({ 'original song': 'night-train.flac' }),
+    typed = { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false }
+  return h(
+    'form',
+    { className: 'mk-form', onSubmit: (e) => (e.preventDefault(), onDone()) },
+    h('label', null, 'name', h('input', { defaultValue: 'night-train', ...typed })),
+    Object.entries(FILES).map(([name, about]) =>
+      h(
+        'div',
+        { key: name, className: 'mk-form__file' },
+        h('span', null, name, h('span', { className: 'is-dim' }, has[name] || about)),
+        h(
+          Button,
+          { 'aria-label': 'Pick the ' + name, onClick: () => setHas({ ...has, [name]: name + '.flac' }) },
+          has[name] ? 'change' : 'pick',
+        ),
+      ),
+    ),
+    h(
+      'label',
+      null,
+      'parts, if you want to name them',
+      h('input', { placeholder: '0:00 intro, 0:14 verse', ...typed }),
+    ),
+    h(Button, { kind: 'main', type: 'submit' }, 'listen to it'),
+  )
+}
+/** Every kind of block that can go where you want one. */
+const Kinds = ({ v, go }) =>
+  h(Menu, {
+    label: 'Add a block',
+    first: '7ch',
+    row: THUMB,
+    items: v.choices.map((z) => ({ label: z.name, about: z.about, accent: true, onPick: () => (z.go(), go('block')) })),
+  })
+const Looks = ({ v }) =>
+  h(
+    'div',
+    { className: 'mk-form' },
+    themes(v, 104),
+    faces(v, 'minmax(104px, 1fr)', 'auto-fill'),
+    h('div', { className: 'mk-room__grid' }, texture(v)),
+  )
+/** The song with room to work in. Some of its parts are narrower than a thumb, so they are picked from the words below, and
+ * the ones narrower than their name go without. */
+function WholeSong({ v }) {
+  const [box, room] = useRoom(),
+    song = CONTENT.song.props(v),
+    names = song.parts.map(({ onPick, name, ...z }) => ({
+      ...z,
+      name: (z.to - z.from) * room.digits > name.length + 1 ? name : '',
+    }))
+  return h(
+    'div',
+    { ref: box, className: 'mk-whole' },
+    h(Song, {
+      ...song,
+      parts: names,
+      lifts: song.lifts.map((l) => ({ ...l, label: l.label.replace(' dB', '\u00a0dB') })),
+    }),
+    h(Words, { label: 'part', items: v.parts.map(wordOf) }),
+    h(Words, { label: 'hear', items: v.ears.map(wordOf) }),
+    h(
+      'div',
+      { className: 'mk-whole__tempo' },
+      'tempo',
+      h(Stepper, {
+        label: 'Tempo',
+        less: 'Slower',
+        more: 'Faster',
+        value: v.bpm + ' bpm',
+        onStep: (n) => (n < 0 ? v.slower() : v.faster()),
+        onType: v.typeBpm,
+      }),
+    ),
+  )
+}
+
+/* ---------- what stays on the screen ---------- */
+/** What is in the middle and what can be done with it, then how close you are. What lies over the rest has a cross instead
+ * of the list. */
+function Top({ title, word, list, power, onClose, open: begins, children }) {
+  const [open, setOpen] = useState(begins)
+  return h(
+    Fragment,
+    null,
+    h(
+      'header',
+      { className: 'mk-top' },
+      h(
+        'div',
+        { className: 'mk-top__what' },
+        onClose
+          ? h('h1', { className: 'mk-top__name mk-label' }, title)
+          : btn(
+              { className: 'mk-top__name', 'aria-expanded': !!open, onClick: () => setOpen(!open) },
+              h('span', { className: 'mk-label' }, title),
+              h('span', { 'aria-hidden': true }, '▼'),
+            ),
+        word && h('span', { className: 'mk-top__word' }, word),
+      ),
+      power,
+      onClose &&
+        btn({ className: 'mk-top__close', 'aria-label': 'Close', onClick: onClose }, h(Icon, { name: 'close' })),
+    ),
+    children && h('div', { className: 'mk-top__end' }, children),
+    open && h('div', { className: 'mk-behind', onClick: () => setOpen(false) }),
+    open &&
+      h(Menu, {
+        className: 'mk-pop',
+        label: `What to do with ${title}`,
+        columns: 2,
+        row: THUMB,
+        items: list.map((x) => ({ ...x, onPick: () => (setOpen(false), x.onPick()) })),
+      }),
+  )
+}
+/** What stands before a block when you type the chain. A lane is in brackets. */
+const markOf = (lane, was) => {
+  const [inside, before] = [lane, was].map((x) => !!x?.includes('.'))
+  if (inside) return !before ? '(' : lane === was ? '|' : '+'
+  return (before ? ') ' : '') + (lane === 's' ? '>' : '|')
+}
+/** The chain on one line, from your vocal to the mix. Every word is a place to go, and the one you are at stays in view. */
+function Path({ v, at, go, waits }) {
+  const line = useRef(null),
+    whole = ['chain', 'readings', 'daw'].includes(at)
+  useLayoutEffect(() => {
+    const el = line.current,
+      now = el.querySelector('[aria-current]')
+    if (now) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2
+  }, [at, v.ed.name])
+  const stop = (name, mark, here, onClick, on = true) =>
+    btn(
+      {
+        key: name,
+        className: cx(!on && 'is-off'),
+        'aria-current': here ? 'page' : undefined,
+        disabled: waits && name !== 'vocal',
+        onClick,
+      },
+      mark && h('span', { className: 'mk-path__mark' }, mark),
+      h('span', { className: 'mk-path__word' }, name),
+    )
+  return h(
+    'nav',
+    { ref: line, className: 'mk-path', 'aria-label': 'The chain' },
+    stop('vocal', '', at === 'vocal', () => go('vocal')),
+    v.pips.map((b, i) =>
+      stop(b.name, markOf(b.lane, v.pips[i - 1]?.lane), at === 'block' && b.here, () => (b.pick(), go('block')), b.on),
+    ),
+    stop('mix', '=', whole, () => go('chain')),
+  )
+}
+/** Play, where you are in the song, and whose voice you hear. The song opens from here. */
+function Deck({ v, at, go, back, waits }) {
+  const isOriginal = waits || v.ears[0].on,
+    isOpen = at === 'song'
+  return h(
+    'div',
+    { className: 'mk-deck' },
+    h(Button, { kind: 'chosen', onClick: v.play }, v.playLabel),
+    btn(
+      {
+        className: cx('mk-deck__song', isOpen && 'is-chosen'),
+        'aria-label': `The song, at ${v.clock}`,
+        'aria-expanded': isOpen,
+        disabled: waits,
+        onClick: () => (isOpen ? back() : go('song')),
+      },
+      h(Picture, { paint: waits ? unsung : v.songRef.paint, small: true }),
+      h('span', { className: 'mk-song__head', style: { left: v.head } }),
+      h('span', { className: 'mk-deck__clock' }, v.clock),
+    ),
+    btn(
+      {
+        className: 'mk-deck__hear',
+        'aria-label': `You hear ${isOriginal ? 'the original' : 'yourself'}. Press for the other`,
+        disabled: waits,
+        onClick: v.ears[isOriginal ? 1 : 0].go,
+      },
+      h('span', { className: cx(isOriginal && 'is-on') }, 'original'),
+      h('span', { className: cx(!isOriginal && 'is-on') }, 'you'),
+    ),
+  )
+}
+/** The last line, with `undo` beside it for a knob that was brushed. */
+const Last = ({ v }) =>
+  h(
+    'div',
+    { className: cx('mk-last', v.cmdOpen && 'is-open') },
+    h(CommandLine, {
+      last: v.last,
+      wrong: v.lastColor === 'var(--you)',
+      open: v.cmdOpen,
+      value: v.cmd,
+      hints: v.hints.map((z) => ({ label: z.t, about: z.about, on: z.on, onPick: z.go })),
+      onOpen: v.openCmd,
+      onChange: v.typed,
+      onKey: v.cmdKey,
+      inputRef: v.prompt,
+    }),
+    bare(v.cmdOpen ? 'close' : 'undo', v.cmdOpen ? v.shutCmd : v.undo),
+  )
+
+/* ---------- the three ways ---------- */
+/** What can stand in the middle. The ones with a title of their own lie over the rest and have a cross. */
+const PANE = {
+  vocal: { title: 'vocal', draw: (p) => h(YourVocal, p) },
+  block: { draw: (p) => h(OpenBlock, { key: p.v.ed.name, v: p.v }) },
+  chain: { draw: ({ v, go, add }) => h(Steps, { v, onOpen: (b) => (b.pick(), go('block')), onAdd: () => add() }) },
+  readings: { draw: ({ v }) => h(Against, { v }) },
+  daw: { draw: ({ v }) => h(Tracks, { v }) },
+  song: { title: 'song', over: 1, draw: ({ v }) => h(WholeSong, { v }) },
+  add: { title: 'add a block', over: 1, draw: (p) => h(Kinds, p) },
+  new: {
+    title: 'new song',
+    over: 1,
+    draw: ({ go, setVoice }) => h(NewSong, { onDone: () => (setVoice('none'), go('vocal')) }),
+  },
+  look: { title: 'look', over: 1, draw: ({ v }) => h(Looks, { v }) },
+}
+/** Where you are, and what a press does there. The three ways only put it in different places. With `keeps`, every place is
+ * an entry in the browser's history, so the phone's own way back goes to the pane before instead of leaving the page. */
+function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...start }) {
+  const [v, app] = useMeek({ route: 'simple', panes: ['chain', 'editor', 'song', 'type'], ...start }),
+    [at, setAt] = useState(place),
+    [was, setWas] = useState('chain'),
+    [voice, setVoice] = useState(vocal),
+    go = (to) => {
+      if (!PANE[at].over) setWas(at)
+      setAt(to)
+      if (keeps) history.pushState({ at: to, sel: app.state.sel }, '')
+    },
+    add = (slot) => {
+      app.setState({ menu: { slot } })
+      go('add')
+    }
+  useEffect(() => {
+    if (type != null) app.prefill(type)
+    if (!keeps) return
+    history.replaceState({ at: place, sel: app.state.sel }, '')
+    const back = ({ state }) => {
+      if (!state) return
+      app.setState({ sel: state.sel, band: 0 })
+      setAt(state.at)
+    }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+  return {
+    v,
+    app,
+    at,
+    go,
+    add,
+    back: () => (keeps ? history.back() : go(was)),
+    voice,
+    setVoice,
+    waits: voice !== 'there',
+    open,
+  }
+}
+/** The part of the window above the keyboard. iOS lays its keyboard over the page and moves the page up behind it. */
+function useWindow() {
+  const [room, setRoom] = useState(null)
+  useEffect(() => {
+    const eye = window.visualViewport,
+      look = () => setRoom(eye.scale > 1 ? null : { height: eye.height, top: eye.offsetTop })
+    eye.addEventListener('resize', look)
+    eye.addEventListener('scroll', look)
+    return () => {
+      eye.removeEventListener('resize', look)
+      eye.removeEventListener('scroll', look)
+    }
+  }, [])
+  return room
+}
+/** What can be done with what is in the middle. It ends with what the last line is for, which goes away on a low screen. */
+function listOf({ v, app, at, go, add }) {
+  const e = v.ed,
+    moves = e.moves
+      ? [
+          does('earlier', () => e.shift(-1)),
+          does('later', () => e.shift(2)),
+          does('+ before', () => add(e.slots[0])),
+          does('+ after', () => add(e.slots[1])),
+          does('copy', e.twin),
+          does('remove', e.drop),
+        ]
+      : [],
+    own =
+      at === 'block'
+        ? [
+            does('match ' + e.name, e.match, true),
+            does(e.lockLabel, e.lock),
+            ...moves,
+            ...(e.canSplit ? [does('parallel', e.beside)] : []),
+          ]
+        : [
+            does('new song', () => go('new')),
+            does('look', () => go('look')),
+            does('save as a take', () => app.run('save')),
+          ]
+  return [...own, does('undo', v.undo), does('redo', v.redo), does('type a command', v.openCmd)]
+}
+const topOf = (p) => {
+  const { v, at } = p,
+    { title, over } = PANE[at],
+    isBlock = at === 'block',
+    b = [...v.chain.flatMap((x) => [x, ...(x.lanes || []).flatMap((l) => l.items)]), ...v.sends, v.fader].find(
+      (x) => x.here,
+    )
+  return h(
+    Top,
+    {
+      key: at + v.ed.name,
+      title: title || (isBlock ? v.ed.name : v.song),
+      word: isBlock && b.word,
+      list: listOf(p),
+      power: isBlock && h(Power, { on: b.on, name: b.name, onClick: b.flip }),
+      onClose: over && p.back,
+      open: p.open,
+    },
+    !p.waits &&
+      at !== 'new' &&
+      h(
+        Fragment,
+        null,
+        h(Meter, { value: v.pct / 100, bar: false }),
+        h(Button, { kind: 'main', onClick: v.matchAll }, v.matchLabel),
+      ),
+  )
+}
+const Middle = ({ children }) => h('main', { className: 'mk-middle' }, children)
+const WHOLE = { chain: 'chain', readings: 'readings', daw: 'in your DAW' }
+const WAYS = {
+  /** The chain is the way through: from your vocal, block by block, to the mix. */
+  path: (p) =>
+    h(
+      Fragment,
+      null,
+      topOf(p),
+      h(
+        Middle,
+        null,
+        WHOLE[p.at] &&
+          h(Words, {
+            name: 'The mix',
+            items: Object.entries(WHOLE).map(([k, label]) => ({ label, on: p.at === k, onPick: () => p.go(k) })),
+          }),
+        PANE[p.at].draw(p),
+      ),
+      h(Path, p),
+      h(Deck, p),
+      h(Last, p),
+    ),
+  /** A word for every pane. */
+  words: (p) =>
+    h(
+      Fragment,
+      null,
+      topOf(p),
+      h(Middle, null, PANE[p.at].draw(p)),
+      h(Deck, p),
+      h(
+        'nav',
+        { className: 'mk-path mk-path--words', 'aria-label': 'Panes' },
+        ['vocal', 'chain', 'block', 'readings', 'song', 'daw'].map((k) =>
+          btn(
+            {
+              key: k,
+              'aria-current': p.at === k ? 'page' : undefined,
+              disabled: p.waits && k !== 'vocal',
+              onClick: () => p.go(k),
+            },
+            h('span', { className: 'mk-path__word' }, k === 'daw' ? 'DAW' : k),
+          ),
+        ),
+      ),
+      h(Last, p),
+    ),
+  /** One long page, where a block opens in its place in the chain. */
+  page: (p) => {
+    const isOver = PANE[p.at].over
+    return h(
+      Fragment,
+      null,
+      topOf(isOver ? p : { ...p, at: 'chain' }),
+      isOver ? h(Middle, null, PANE[p.at].draw(p)) : h(Long, p),
+      h(Deck, p),
+      h(Last, p),
+    )
+  },
+}
+/** Every pane under the one before. Going to one scrolls there. */
+function Long(p) {
+  const { v, at, go, add, waits } = p,
+    box = useRef(null),
+    open = at === 'block' && h(OpenBlock, { key: v.ed.name, v, flows: true }),
+    toggle = (b) => {
+      b.pick()
+      go(open && b.here ? 'chain' : 'block')
+    },
+    part = (k, pane) =>
+      h('section', { key: k, className: 'is-' + k }, h('h2', { className: 'mk-label is-you' }, WHOLE[k] || k), pane)
+  useLayoutEffect(() => {
+    const to = box.current.querySelector(open ? '.mk-step.is-chosen' : '.is-' + at)
+    box.current.scrollTop += to.getBoundingClientRect().top - box.current.getBoundingClientRect().top - (open ? GAP : 0)
+  }, [at, v.ed.name])
+  return h(
+    'main',
+    { ref: box, className: 'mk-middle mk-middle--long' },
+    part('vocal', PANE.vocal.draw(p)),
+    !waits && part('chain', h(Steps, { v, open, onOpen: toggle, onAdd: () => add() })),
+    !waits && part('readings', PANE.readings.draw(p)),
+    !waits && part('daw', PANE.daw.draw(p)),
+  )
+}
+
+/** meek on a phone, on a made-up song. `way` is how you get around, `place` is what it opens with, and `size` makes a small
+ * one of [width, height] for a picture. `safe` is what the phone keeps for itself: [top, side, bottom]. */
+function Phone({ way = PICK, size, safe, ...start }) {
+  const p = usePhone({ keeps: !size, ...start }),
+    { v, app } = p,
+    now = app.look,
+    room = useWindow()
+  return h(
+    Look,
+    {
+      theme: colorsOf(now),
+      faces: [now.titles, now.text],
+      scan: now.scan,
+      dither: now.dither,
+      dots: now.cell,
+      className: cx('mk-phone', 'mk-phone--' + way, !size && 'mk-phone--whole'),
+      style: {
+        ...(size ? { width: size[0], height: size[1] } : room),
+        ...(safe && { '--safe-top': safe[0] + 'px', '--safe-side': safe[1] + 'px', '--safe-bottom': safe[2] + 'px' }),
+      },
+      tabIndex: 0,
+      onKeyDown: v.keys,
+      innerRef: v.root,
+    },
+    h('div', { className: cx('mk-phone__page', v.cmdOpen && 'is-typing') }, WAYS[way](p)),
+    v.flash && h(Flash, { jp: v.vjp, text: v.flashText }),
+  )
+}
+Object.assign(window.Meek, { Phone, OpenBlock, InHand, Step, Steps, Path, Deck })

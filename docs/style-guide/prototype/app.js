@@ -181,6 +181,39 @@ function makeApp(Base, START, KNOWN) {
     punch: 'comp',
     tone: 'eq',
   }
+  /* What a block is there for, and the word for too little and for too much of it. As the lamps of today's page say it. */
+  const LAMPS = {
+    comp: [['even', 'squashed', 'uneven']],
+    deess: [['esses', 'too soft', 'too sharp']],
+    drive: [['grit', 'too clean', 'too rough']],
+    double: [['width', 'too narrow', 'too wide']],
+    verb: [
+      ['tail', 'too dry', 'too wet'],
+      ['length', 'too short', 'too long'],
+    ],
+    echo: [
+      ['echo', 'too quiet', 'too loud'],
+      ['every', 'different', 'different'],
+    ],
+    out: [['level', 'too quiet', 'too loud']],
+  }
+  /** How a block compares with the original, in a word. */
+  function lamp(b, { rows, far }) {
+    const row = (k) => rows.find((r) => r.k === k)
+    if (!b.on) return 'off'
+    if (b.type === 'eq') {
+      const heard = (from, to) => mean(far.filter((_, i) => FREQ[i] >= from && FREQ[i] < to)),
+        [most, less, more] = [
+          [heard(4000, 15000), 'dull', 'harsh'],
+          [heard(900, 4000), 'hollow', 'honky'],
+          [heard(90, 900), 'thin', 'muddy'],
+        ].reduce((a, z) => (Math.abs(z[0]) > Math.abs(a[0]) ? z : a))
+      return row('tone').ok ? 'match' : most < 0 ? less : more
+    }
+    if (b.type === 'echo' && row('echo').yours <= -36) return 'missing'
+    const off = (LAMPS[b.type] || []).find(([k]) => !row(k).ok)
+    return off ? off[row(off[0]).d < 0 ? 1 : 2] : LAMPS[b.type] ? 'match' : ''
+  }
   const laneOf = (d, key) =>
     key === 'c'
       ? d.chain
@@ -767,19 +800,26 @@ function makeApp(Base, START, KNOWN) {
       this.tick = requestAnimationFrame(go)
     }
 
-    /* hands: follow the pointer until it lets go */
+    /* hands: follow the pointer until it lets go. A second finger has to wait, and a thumb wobbles before it means to move */
     hold = (e, move, done) => {
+      if (this.holding) return
+      this.holding = true
       e.preventDefault()
       e.stopPropagation?.()
-      const x = e.clientX,
-        y = e.clientY
-      let moved = false
+      const still = e.pointerType === 'touch' ? 8 : 3
+      let x = e.clientX,
+        y = e.clientY,
+        moved = false
       const on = (ev) => {
-          if (!moved && Math.hypot(ev.clientX - x, ev.clientY - y) < 3) return
+          if (ev.pointerId !== e.pointerId) return
+          if (!moved && Math.hypot(ev.clientX - x, ev.clientY - y) < still) return
+          if (!moved && still > 3) [x, y] = [ev.clientX, ev.clientY]
           moved = true
           move(ev.clientX - x, ev.clientY - y, ev)
         },
         off = (ev) => {
+          if (ev.pointerId !== e.pointerId) return
+          this.holding = false
           window.removeEventListener('pointermove', on)
           window.removeEventListener('pointerup', off)
           window.removeEventListener('pointercancel', off)
@@ -789,6 +829,15 @@ function makeApp(Base, START, KNOWN) {
       window.addEventListener('pointerup', off)
       window.addEventListener('pointercancel', off)
     }
+    /** How much of its range a drag turns a knob. A thumb moves in an arc, so only the way it set off in counts. */
+    travel(e) {
+      if (e.pointerType !== 'touch') return (dx, dy, ev) => (dx - dy) / (ev.shiftKey ? 900 : 220)
+      let across = null
+      return (dx, dy, ev) => {
+        across ??= Math.abs(ev.clientX - e.clientX) > Math.abs(ev.clientY - e.clientY)
+        return (across ? dx : -dy) / 300
+      }
+    }
     turn(id, fn, line) {
       const before = this.state.d
       return [
@@ -797,13 +846,23 @@ function makeApp(Base, START, KNOWN) {
           fn(index(d).find((x) => x.b.id === id).b, ...a)
           this.setState({ d })
         },
-        (moved) => {
+        (moved, ev) => {
+          /* the phone took the finger away, to scroll or for a call: nobody let go of the knob there */
+          if (ev?.type === 'pointercancel') return this.setState({ d: before })
           if (moved) {
             const x = index(this.state.d).find((y) => y.b.id === id)
             this.commit(this.state.d, line(x.b, x.name), before)
           }
         },
       ]
+    }
+    /** Moves a control by a share of its range, or by one note. */
+    nudge(b, p, n) {
+      if (!p.note || !b.sync[p.k]) return this.setParam(b, p, toU(p, b.v[p.k]) + n)
+      const all = Object.keys(NOTES).sort((m, k) => NOTES[m] - NOTES[k]),
+        i = clamp(all.indexOf(b.sync[p.k]) + Math.sign(n), 0, all.length - 1)
+      b.sync[p.k] = all[i]
+      b.v[p.k] = noteMs(all[i], this.state.bpm)
     }
     setParam(b, p, u) {
       let v = fromU(p, u)
@@ -863,9 +922,7 @@ function makeApp(Base, START, KNOWN) {
           t,
           near && near.lane
             ? near.lane + ':' + (near.i + (r[1] === 'before' ? 0 : 1))
-            : BLOCKS[t].send
-              ? 's:' + d.sends.length
-              : 'c:' + d.chain.length,
+            : undefined,
         )
       }
       if (a === 'rm') return need(r[0], (x) => this.remove(x.b.id))
@@ -932,6 +989,18 @@ function makeApp(Base, START, KNOWN) {
                   ),
               )
             : bad('eq + bell 3.2k +2 q1.1')
+        }
+        if (x.b.type === 'eq' && x.b.bands[r[0] - 1] && r[1]) {
+          const wide = r.find((t) => t[0] === 'q'),
+            f = number(r[1]),
+            g = number(r.slice(2).find((t) => t !== wide)),
+            q = number(wide?.slice(1))
+          return this.edit(line, (n) => {
+            const z = index(n).find((y) => y.b.id === x.b.id).b.bands[r[0] - 1]
+            if (f) z.f = clamp(f, 20, 20000)
+            if (!Number.isNaN(g)) z.g = clamp(g, -18, 18)
+            if (q) z.q = clamp(q, 0.1, 12)
+          })
         }
         const p = BLOCKS[x.b.type].params.find(
           (q) =>
@@ -1213,7 +1282,7 @@ function makeApp(Base, START, KNOWN) {
     }
 
     /* the chain */
-    add(type, slot) {
+    add(type, slot = BLOCKS[type].send ? 's:' + this.state.d.sends.length : 'c:' + this.state.d.chain.length) {
       const b = make(
         type,
         type === 'comp' ? { threshold: -20 } : {},
@@ -1380,16 +1449,7 @@ function makeApp(Base, START, KNOWN) {
         want = rec && !b.lock && Math.abs(toU(p, rec.v[p.k]) - u) > 0.012 ? toU(p, rec.v[p.k]) : null,
         label = p.label.replace(/ /g, '-'),
         line = (q) => `${name} ${label} ${this.text(q, p)}`
-      const nudge = (n) =>
-        this.edit(null, (d, ix) => {
-          const q = ix.find((y) => y.b.id === b.id).b
-          if (p.note && q.sync[p.k]) {
-            const all = Object.keys(NOTES).sort((m, k) => NOTES[m] - NOTES[k]),
-              i = clamp(all.indexOf(q.sync[p.k]) + Math.sign(n), 0, all.length - 1)
-            q.sync[p.k] = all[i]
-            q.v[p.k] = noteMs(all[i], this.state.bpm)
-          } else this.setParam(q, p, u + n)
-        })
+      const nudge = (n) => this.edit(null, (d, ix) => this.nudge(ix.find((y) => y.b.id === b.id).b, p, n))
       return {
         ...dial(u, want),
         u,
@@ -1404,12 +1464,9 @@ function makeApp(Base, START, KNOWN) {
         unit: !p.note ? '' : b.sync[p.k] ? '= ' + show(p, b.v[p.k]) : 'sync',
         hint: want == null ? '' : 'meek would pick ' + (p.note && rec.sync[p.k] ? rec.sync[p.k] : show(p, rec.v[p.k])),
         grab: (e) => {
-          const [go, end] = this.turn(
-            b.id,
-            (q, dx, dy, fine) => this.setParam(q, p, u + (dx - dy) / (fine ? 900 : 220)),
-            line,
-          )
-          this.hold(e, (dx, dy, ev) => go(dx, dy, ev.shiftKey), end)
+          const far = this.travel(e),
+            [go, end] = this.turn(b.id, (q, by) => this.setParam(q, p, u + by), line)
+          this.hold(e, (...a) => go(far(...a)), end)
         },
         take: () => {
           if (rec)
@@ -1434,6 +1491,11 @@ function makeApp(Base, START, KNOWN) {
           } else if (e.key === 'Enter') this.prefill(line(b))
         },
         wheel: (e) => nudge(e.deltaY < 0 ? 0.015 : -0.015),
+        step: (n) => {
+          const q = copy(b)
+          this.nudge(q, p, n / 100)
+          this.edit(line(q), (d, ix) => Object.assign(ix.find((y) => y.b.id === b.id).b, { v: q.v, sync: q.sync }))
+        },
         type: () => this.prefill(line(b)),
         swap: () => {
           const note = nearNote(b.v[p.k], this.state.bpm)
@@ -1446,6 +1508,40 @@ function makeApp(Base, START, KNOWN) {
             }
           })
         },
+      }
+    }
+    /** One number of an EQ band as a knob. */
+    bandKnob({ b, name }, i, k, label, value, line) {
+      const p = BAND[k],
+        u = toU(p, b.bands[i][k]),
+        put = (q, by) => (q.bands[i][k] = fromU(p, u + by)),
+        step = (n) => {
+          const q = copy(b)
+          put(q, n / 100)
+          this.edit(line(q.bands[i], i), (d, ix) => (ix.find((y) => y.b.id === b.id).b.bands = q.bands))
+        }
+      return {
+        u,
+        want01: null,
+        label,
+        value,
+        aria: `${name} band ${i + 1} ${label}`,
+        target: '',
+        unit: '',
+        step,
+        grab: (e) => {
+          const far = this.travel(e),
+            [go, end] = this.turn(b.id, put, (q) => line(q.bands[i], i))
+          this.hold(e, (...a) => go(far(...a)), end)
+        },
+        key: (e) => {
+          const n = { ArrowUp: 2, ArrowRight: 2, ArrowDown: -2, ArrowLeft: -2, PageUp: 10, PageDown: -10 }[e.key]
+          if (n) {
+            e.preventDefault()
+            step(n)
+          } else if (e.key === 'Enter') this.prefill(line(b.bands[i], i))
+        },
+        type: () => this.prefill(line(b.bands[i], i)),
       }
     }
     editor(st, seen, ix, rec, cmp) {
@@ -1468,6 +1564,8 @@ function makeApp(Base, START, KNOWN) {
         lockLabel: b.lock ? 'unlock' : 'lock',
         locked: b.lock,
         moves: !!x.lane,
+        slots: x.lane && [`${x.lane}:${x.i}`, `${x.lane}:${x.i + 1}`],
+        shift: (n) => this.move(b.id, `${x.lane}:${clamp(x.i + n, 0, laneOf(this.state.d, x.lane).length)}`),
         flip: () => this.flip(b.id, 'on'),
         lock: () => this.flip(b.id, 'lock'),
         twin: () => this.twin(b.id),
@@ -1561,7 +1659,13 @@ function makeApp(Base, START, KNOWN) {
             tip: i === at ? `${fmtHz(q.f)}  ${flat(q) ? '' : sign(q.g) + ' dB  '}Q ${q.q.toFixed(2)}` : '',
             grab: (e) => {
               this.setState({ band: i })
-              const box = e.currentTarget.parentElement
+              const box = e.currentTarget.parentElement,
+                own = e.currentTarget.getBoundingClientRect(),
+                /* a finger is rarely on the middle of a point, which would jump there */
+                under = (dx, dy, ev) =>
+                  e.pointerType === 'touch'
+                    ? { clientX: own.left + own.width / 2 + dx, clientY: own.top + own.height / 2 + dy }
+                    : ev
               const [go, end] = this.turn(
                 b.id,
                 (z, f, g) => {
@@ -1573,7 +1677,7 @@ function makeApp(Base, START, KNOWN) {
               this.hold(
                 e,
                 (dx, dy, ev) => {
-                  const [f, g] = hz(ev, box)
+                  const [f, g] = hz(under(dx, dy, ev), box)
                   go(f, ev.shiftKey ? q.g : g)
                 },
                 end,
@@ -1651,6 +1755,15 @@ function makeApp(Base, START, KNOWN) {
                 this.edit(`${name} - ${i + 1}`, (d, i2) => i2.find((y) => y.b.id === b.id).b.bands.splice(i, 1)),
             }
           })
+          out.dials = !b.bands[at]
+            ? []
+            : [
+                ['f', 'frequency'],
+                ['g', 'gain'],
+                ['q', 'q'],
+              ]
+                .filter(([k]) => k !== 'g' || !flat(b.bands[at]))
+                .map(([k, label]) => this.bandKnob(x, at, k, label, out.bands[at][k].text, line))
           const free = (t, f, g, k) => () => {
             this.setState({ band: b.bands.length })
             this.edit(`${name} + ${t} ${fmtHz(f).replace(/ |Hz/g, '')} ${sign(g)} q${k}`, (d, i2) =>
@@ -1733,6 +1846,7 @@ function makeApp(Base, START, KNOWN) {
           {
             left: (((b.v[k] / 1000 + (b.type === 'verb' ? 0.085 : 0)) / FADE) * 100).toFixed(2) + '%',
             label: p.label + ' ' + (b.sync[k] || show(p, b.v[k])),
+            k: p.label,
             grab: (e) => {
               const w = e.currentTarget.parentElement.clientWidth,
                 v0 = b.v[k],
@@ -1784,8 +1898,7 @@ function makeApp(Base, START, KNOWN) {
           fix: miss ? '+ ' + NAME[miss] : '',
           needs: !!miss,
           bar: !miss,
-          add: () =>
-            this.add(miss, BLOCKS[miss].send ? 's:' + this.state.d.sends.length : 'c:' + this.state.d.chain.length),
+          add: () => this.add(miss),
         }
       })
     }
@@ -1856,7 +1969,7 @@ function makeApp(Base, START, KNOWN) {
             lines: [{ k: r.label, was: '', now: 'nothing in your chain changes this', arrow: '' }],
             ring: 'transparent',
             pick: () => {},
-            take: () => this.add(t, BLOCKS[t].send ? 's:' + d.sends.length : 'c:' + d.chain.length),
+            take: () => this.add(t),
             keep: () => this.setState({ skip: { ...skip, ['+' + t]: 1 } }),
           })
         }
@@ -1899,7 +2012,7 @@ function makeApp(Base, START, KNOWN) {
         c = colorsOf(look),
         tf = faceOf(look.titles, 'title'),
         bf = faceOf(look.text, 'text')
-      const has = (t) => START.all || rows.some((r) => r.cols.some((q) => q.panes.some((p) => p.type === t))),
+      const has = (t) => START.panes?.includes(t) || START.all || rows.some((r) => r.cols.some((q) => q.panes.some((p) => p.type === t))),
         stamp = (b, key = 'st' + b.id) => this.cv(key, (z) => paintStamp(z, b, seen[b.id], bpm))
       const card = (q) => {
         const b = q.b,
@@ -1912,6 +2025,7 @@ function makeApp(Base, START, KNOWN) {
           jp: JP[b.type],
           tag: b.tag || BLOCKS[b.type].name.toLowerCase(),
           sum: brief(b),
+          word: lamp(b, cmp),
           ref: stamp(b),
           here: on,
           ring: on ? 'var(--ink)' : 'transparent',
@@ -2077,14 +2191,16 @@ function makeApp(Base, START, KNOWN) {
       const map = MAPS[s.daw],
         word = (p) => map.words[p.k] || p.label[0].toUpperCase() + p.label.slice(1),
         oct = (q) => ((2 * Math.asinh(1 / (2 * q))) / Math.LN2).toFixed(2)
-      const daw = has('daw')
-        ? x.b.type === 'eq'
-          ? x.b.bands.map((q, i) => ({
+      const asked = (b) =>
+        b.type === 'eq'
+          ? b.bands.map((q, i) => ({
               label: `Band ${i + 1}  ${TYPES[q.t]}`,
               value: `${fmtHz(q.f)}  ${/cut|notch/.test(q.t) ? '' : sign(q.g) + ' dB  '}${s.daw === 'REAPER' ? oct(q.q) + ' oct' : 'Q ' + q.q.toFixed(2)}`,
             }))
-          : BLOCKS[x.b.type].params.map((p) => ({ label: word(p), value: p.of ? x.b.v[p.k] : show(p, x.b.v[p.k]) }))
-        : []
+          : BLOCKS[b.type].params.map((p) => ({ label: word(p), value: p.of ? b.v[p.k] : show(p, b.v[p.k]) }))
+      const daw = has('daw') ? asked(x.b) : []
+      const plug = (q) => ({ name: q.name, plugin: map[q.b.type] || 'Two tracks', on: q.b.on, rows: asked(q.b) }),
+        track = (name, of) => ({ name, plugs: ix.filter(of).map(plug) })
       const routes = Object.entries(ROUTES).map(([k, r]) => {
         const n = s.tried[k]
         return {
@@ -2277,6 +2393,11 @@ function makeApp(Base, START, KNOWN) {
         dawName: map[x.b.type] || 'Two tracks',
         daws: Object.keys(MAPS).map((k) => this.tog(k, s.daw === k, () => this.setState({ daw: k }))),
         selName: x.name,
+        tracks: () => [
+          track('vocal track', (q) => q.lane !== 's'),
+          track('reverb track', (q) => q.b.type === 'verb'),
+          track('delay track', (q) => q.b.type === 'echo'),
+        ],
         songRef: has('song')
           ? this.cv('song', (z) =>
               paintSong(z, { st: s.ear === 'dry' ? play({ chain: [], sends: [], out: make('out') }) : st, ear: s.ear }),
@@ -2421,10 +2542,10 @@ function makeApp(Base, START, KNOWN) {
           .filter(
             (k) =>
               k !== 'out' &&
-              (!s.menu?.slot.startsWith('s') || BLOCKS[k].send) &&
-              !(s.menu?.slot.includes('.') && k === 'split'),
+              (!s.menu?.slot?.startsWith('s') || BLOCKS[k].send) &&
+              !(s.menu?.slot?.includes('.') && k === 'split'),
           )
-          .map((k) => ({ name: NAME[k], jp: JP[k], about: BLOCKS[k].about, go: () => this.add(k, s.menu.slot) })),
+          .map((k) => ({ name: NAME[k], jp: JP[k], about: BLOCKS[k].about, go: () => this.add(k, s.menu?.slot) })),
         looksOpen: s.looks,
         openLooks: () => this.setState({ looks: !s.looks, peek: null }),
         ownLook: () => {
@@ -2437,6 +2558,7 @@ function makeApp(Base, START, KNOWN) {
         cmdShut: cmd == null,
         cmd: cmd ?? '',
         openCmd: () => this.prefill(''),
+        shutCmd: () => this.setState({ cmd: null }),
         typed: (e) => this.setState({ cmd: e.target.value, hint: null }),
         cmdKey: (e) => {
           const h = all[lit]
@@ -2514,6 +2636,7 @@ function makeApp(Base, START, KNOWN) {
           here: q.b.id === s.sel,
           on: !!q.b.on,
           name: q.name,
+          lane: q.lane,
           pick: () => this.setState({ sel: q.b.id, band: 0 }),
           bg: q.b.id === s.sel ? 'var(--ink)' : q.b.on ? 'var(--bar)' : 'transparent',
           edge: q.b.id === s.sel ? 'var(--ink)' : 'var(--bar)',

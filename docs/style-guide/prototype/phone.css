@@ -1,0 +1,655 @@
+/* meek on a phone. What a thumb presses is 44 px high and wide, and what is drawn of it stays as high as anywhere else. */
+:root {
+  --thumb: 44px;
+}
+.mk-phone {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --drawn: calc((var(--thumb) - var(--control)) / 2);
+  container: phone / size;
+  overflow: auto;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.mk-phone--whole {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100dvh;
+}
+html:has(.mk-phone--whole) {
+  background: var(--bg);
+  overscroll-behavior: none;
+}
+.mk-phone__page {
+  position: relative;
+  height: 100%;
+  min-width: 320px;
+  min-height: 280px;
+  padding: var(--safe-top) var(--safe-side) var(--safe-bottom);
+  display: grid;
+  grid-template:
+    'top end' auto 'middle middle' minmax(0, 1fr)
+    'path path' auto 'deck deck' auto 'last last' auto / minmax(0, 1fr) auto;
+}
+.mk-phone--words .mk-phone__page {
+  grid-template:
+    'top end' auto 'middle middle' minmax(0, 1fr)
+    'deck deck' auto 'path path' auto 'last last' auto / minmax(0, 1fr) auto;
+}
+.mk-middle {
+  grid-area: middle;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* a thumb high, with the ground in the middle of it */
+.mk-phone :is(.mk-button, .mk-words button, .mk-stepper button, .mk-select select, .mk-reading__fix) {
+  min-width: var(--thumb);
+  height: var(--thumb);
+  border: solid transparent;
+  border-width: var(--drawn) 0;
+  background-clip: padding-box;
+}
+.mk-phone :is(.mk-button--plain, .mk-select select) {
+  box-shadow: inset 0 0 0 var(--edge) var(--line);
+}
+.mk-phone .mk-select {
+  flex: none;
+  border: 0;
+}
+.mk-phone .mk-arrow {
+  top: calc(var(--drawn) + 4px);
+}
+.mk-phone .mk-power {
+  flex: 0 0 var(--thumb);
+  height: auto;
+  min-height: var(--thumb);
+}
+.mk-phone .mk-rows button {
+  flex: none;
+  height: var(--thumb);
+  max-height: none;
+  padding: 0;
+}
+.mk-phone .mk-theme {
+  height: var(--thumb);
+}
+.mk-phone input {
+  /* under 16 px, iOS zooms into what you type */
+  font-size: max(16px, 1em);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* what stays on the screen */
+.mk-top {
+  grid-area: top;
+  min-width: 0;
+  height: var(--thumb);
+  display: flex;
+  background: var(--bar);
+  color: var(--on-bar);
+}
+/* the word steps aside when the name needs the room */
+.mk-top__what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.mk-top__name {
+  max-width: 100%;
+  min-width: var(--thumb);
+  height: var(--thumb);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+}
+.mk-top__name .mk-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mk-top__word {
+  margin-left: auto;
+  line-height: var(--thumb);
+}
+.mk-top__close {
+  width: var(--thumb);
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+}
+.mk-top__end {
+  grid-area: end;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+}
+.mk-top__end .mk-meter__number {
+  text-align: right;
+}
+.mk-phone .mk-pop {
+  left: var(--safe-side);
+  right: var(--safe-side);
+  top: calc(var(--safe-top) + var(--thumb));
+  max-height: calc(100% - var(--safe-top) - var(--thumb));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
+  overflow-y: auto;
+}
+.mk-path {
+  grid-area: path;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  border-top: var(--edge) solid var(--line);
+}
+.mk-path button {
+  flex: 1 0 auto;
+  min-width: var(--thumb);
+  height: var(--thumb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mk-path__mark {
+  flex: 1 0 auto;
+  text-align: center;
+  color: var(--dim);
+}
+.mk-path__word {
+  padding: 0 var(--space-4);
+  line-height: var(--control);
+}
+.mk-path .is-off .mk-path__word {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.mk-path button:disabled {
+  color: var(--dim);
+}
+.mk-phone :where(button:disabled) {
+  cursor: default;
+  box-shadow: none;
+}
+.mk-path [aria-current] .mk-path__word {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-deck {
+  grid-area: deck;
+  min-width: 0;
+  display: flex;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border-top: var(--edge) solid var(--line);
+}
+.mk-deck__song {
+  position: relative;
+  flex: 1;
+  min-width: var(--thumb);
+  height: var(--thumb);
+  overflow: hidden;
+}
+.mk-deck__song .mk-picture {
+  height: 100%;
+}
+.mk-deck__song.is-chosen {
+  outline: var(--edge) solid var(--ink);
+  outline-offset: -2px;
+}
+.mk-deck__clock {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0 var(--space-4);
+  background: var(--bg);
+  line-height: 17px;
+}
+.mk-deck__hear {
+  flex: none;
+  height: var(--thumb);
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+}
+.mk-deck__hear span {
+  padding: 0 var(--space-6);
+  line-height: var(--control);
+}
+.mk-deck__hear .is-on {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-last {
+  grid-area: last;
+  min-width: 0;
+  display: flex;
+  padding-left: var(--space-8);
+  border-top: var(--edge) solid var(--line);
+}
+.mk-last .mk-command {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  height: var(--thumb);
+}
+.mk-last :is(.mk-command__last, input) {
+  height: var(--thumb);
+}
+.mk-last .mk-command__list {
+  bottom: calc(var(--safe-bottom) + var(--thumb) + var(--edge));
+  width: auto;
+  right: 0;
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 2 * var(--thumb) - var(--edge));
+  overflow-y: auto;
+}
+.mk-last .mk-menu__rich {
+  min-height: var(--thumb) !important;
+  display: block;
+  white-space: normal;
+}
+/* half of the screen is a keyboard now */
+.mk-phone__page:is(.is-typing, :has(input:focus)) {
+  min-height: 0;
+}
+.mk-phone__page:is(.is-typing, :has(input:focus)) > :is(.mk-path, .mk-deck, .mk-last:not(.is-open)) {
+  display: none;
+}
+.is-typing > .mk-middle {
+  visibility: hidden;
+}
+.mk-phone .mk-flash span {
+  font-size: 4em;
+}
+.mk-phone .mk-flash {
+  gap: 20px;
+}
+
+.mk-middle > .mk-words {
+  flex: none;
+  padding: 0 var(--space-8);
+}
+
+/* one block, open */
+.mk-open {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-6) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mk-open__top {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mk-open .mk-plot {
+  flex: 1 1 64px;
+  min-height: 64px;
+}
+.mk-open__row {
+  flex: none;
+  height: var(--thumb);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mk-open__row > * {
+  flex: none;
+}
+.mk-open__end {
+  margin-left: auto;
+}
+.mk-open__row .mk-words {
+  flex-wrap: nowrap;
+}
+.mk-hand {
+  container: hand / inline-size;
+  flex: none;
+  height: var(--thumb);
+  display: flex;
+  background: var(--low);
+  white-space: nowrap;
+}
+.mk-hand button {
+  flex: none;
+  min-width: var(--thumb);
+  padding: 0 var(--space-8);
+}
+.mk-hand .mk-hand__note {
+  min-width: 10ch;
+  color: var(--dim);
+}
+.mk-hand .mk-hand__target {
+  min-width: 12ch;
+  color: var(--original);
+}
+.mk-hand .mk-hand__value {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-4);
+  overflow: hidden;
+}
+.mk-hand__value span {
+  display: block;
+  line-height: 15px;
+}
+.mk-hand__value .mk-hand__number {
+  font-size: 1.5em;
+  line-height: 23px;
+}
+@container hand (max-width: 295px) {
+  .mk-hand__value .mk-hand__number {
+    font-size: 1em;
+  }
+}
+.mk-open__knobs {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mk-dials {
+  flex: none;
+  display: grid;
+  row-gap: var(--space-6);
+}
+.mk-knob--thumb {
+  min-width: 0;
+  max-width: none;
+  line-height: 17px;
+  outline: var(--edge) solid transparent;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.mk-knob--thumb.is-chosen {
+  outline-color: var(--ink);
+}
+.mk-open--lies {
+  flex-direction: row;
+  gap: var(--space-12);
+}
+.mk-open--lies > * {
+  flex: 1 1 0;
+}
+.mk-open--lies .mk-open__knobs {
+  justify-content: center;
+}
+.mk-open--flows .mk-plot {
+  flex: none;
+  height: 200px;
+}
+.mk-phone .mk-point {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin: calc(var(--thumb) / -2) 0 0 calc(var(--thumb) / -2);
+}
+.mk-phone .mk-point.is-chosen {
+  z-index: 1;
+}
+.mk-phone .mk-plot__time {
+  top: min(34px, calc(100% - var(--thumb)));
+}
+.mk-phone .mk-plot__level {
+  height: var(--thumb);
+  margin-top: calc(var(--thumb) / -2);
+  border: solid transparent;
+  border-width: var(--drawn) 0;
+  background-clip: padding-box;
+}
+
+/* the whole mix, and adding to it */
+.mk-steps,
+.mk-against,
+.mk-tracks,
+.mk-form,
+.mk-whole,
+.mk-middle > .mk-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mk-steps,
+.mk-form,
+.mk-whole {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8);
+}
+.mk-steps__lane {
+  padding-left: var(--space-16);
+  border-left: var(--lane-edge) solid var(--bar);
+}
+.mk-steps > div:not(.mk-steps__lane) {
+  flex: 1 0 56px;
+  max-height: 96px;
+  display: flex;
+}
+.mk-steps > div:has(.mk-open) {
+  display: block;
+  flex: none;
+  max-height: none;
+}
+.mk-step {
+  flex: 1;
+  min-height: 56px;
+  display: flex;
+  border: var(--edge) solid var(--bar);
+  outline: var(--edge) solid transparent;
+}
+.mk-step.is-off {
+  border-color: var(--line);
+}
+.mk-step.is-chosen {
+  outline-color: var(--ink);
+}
+.mk-step__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+.mk-step__name {
+  flex: 0 0 84px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding-left: var(--space-6);
+  background: var(--bar);
+  color: var(--on-bar);
+  font: var(--title-weight) var(--title-width) var(--title-size)/1 var(--title-font);
+  text-transform: uppercase;
+}
+.mk-step.is-off .mk-step__name {
+  background: var(--line);
+  color: var(--ink);
+}
+.mk-step .mk-picture {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: calc(100% - 12px);
+  margin: 0 var(--space-8);
+}
+.mk-step__says {
+  flex: 0 0 12ch;
+}
+.mk-step__says span {
+  display: block;
+}
+.mk-against {
+  display: flex;
+  flex-direction: column;
+}
+.mk-against .mk-words {
+  flex: none;
+  padding: 0 var(--space-10);
+}
+.mk-against .mk-readings {
+  flex: 1 0 336px;
+  overflow: visible;
+}
+.mk-against .mk-readings__rows {
+  max-height: 408px;
+}
+.mk-against .mk-reading:has(.mk-reading__fix) {
+  flex-basis: var(--thumb);
+}
+.mk-tracks {
+  padding: var(--space-8) var(--space-12);
+}
+.mk-tracks :is(h2, h3) {
+  margin: var(--space-12) 0 0;
+}
+.mk-tracks h3 {
+  font: inherit;
+}
+.mk-tracks .mk-pairs {
+  padding: 0;
+  overflow: visible;
+}
+.mk-form > * {
+  flex: none;
+}
+.mk-form p {
+  margin: 0;
+}
+.mk-form > .mk-picture {
+  flex: 1 0 96px;
+  min-height: 0;
+  height: 0;
+}
+.mk-form label {
+  display: block;
+}
+.mk-form input {
+  display: block;
+  width: 100%;
+  height: var(--thumb);
+  border-bottom: var(--edge) solid var(--line);
+  outline: none;
+}
+.mk-form__file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.mk-form__file .is-dim {
+  display: block;
+}
+.mk-form .mk-log__lines {
+  padding: 0;
+}
+.mk-middle > .mk-menu {
+  border-width: 0;
+}
+.mk-middle > .mk-menu .mk-menu__rich {
+  white-space: normal;
+}
+.mk-whole .mk-song {
+  flex: 1 0 160px;
+}
+.mk-whole__tempo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mk-phone .mk-song__parts span {
+  position: absolute;
+  height: 22px;
+  padding: 0 var(--space-4);
+  border-left: var(--edge) solid var(--line);
+  color: var(--dim);
+  overflow: hidden;
+}
+.mk-phone .mk-song__parts .is-chosen {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-phone .mk-lift {
+  height: var(--thumb);
+  margin-top: calc(var(--thumb) / -2);
+}
+.mk-phone .mk-lift span {
+  width: min-content;
+  line-height: 17px;
+  white-space: normal;
+}
+
+/* everything on one long page */
+.mk-middle--long {
+  display: block;
+  overflow-y: auto;
+}
+.mk-middle--long h2 {
+  margin: 0;
+  padding: var(--space-8) var(--space-8) 0;
+}
+.mk-middle--long > section > div {
+  overflow: visible;
+}
+.mk-middle--long .mk-form > .mk-picture {
+  height: 96px;
+}
+.mk-middle--long :is(.mk-knob--thumb, .mk-knob__dial) {
+  touch-action: pan-y;
+}
+
+/* what goes away: the last line on a low screen, then the chain moves up beside the title when the phone lies down */
+@container phone (max-width: 359px) {
+  .mk-path__word {
+    padding: 0 2px;
+  }
+}
+@container phone (max-height: 599px) {
+  .mk-last:not(.is-open) {
+    display: none;
+  }
+}
+@container phone (min-width: 480px) and (max-height: 479px) {
+  .mk-phone__page,
+  .mk-phone--words .mk-phone__page {
+    grid-template:
+      'top path end' auto 'middle middle middle' minmax(0, 1fr)
+      'deck deck deck' auto 'last last last' auto / auto minmax(0, 1fr) auto;
+  }
+  .mk-path {
+    border-top: 0;
+    justify-content: safe center;
+  }
+}
+@media (hover: none) {
+  .mk-phone :where(button, select):hover {
+    box-shadow: none;
+  }
+}
+.mk-phone :where(button, select):active {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}

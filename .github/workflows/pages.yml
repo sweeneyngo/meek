@@ -1,5 +1,5 @@
 name: pages
-# Puts online what ci has built: master's site at the top, and under try/ a copy for every open pull request.
+# Puts online what ci has built: the newest master that passed at the top, and under try/ a copy for every open pull request.
 # It always runs from master's own files, so no pull request can change what it does.
 on:
   workflow_run:

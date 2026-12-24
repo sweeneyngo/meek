@@ -17,7 +17,7 @@ const gh = (...words) => execFileSync('gh', words, { encoding: 'utf8', maxBuffer
 const github = {
   ask: (path) => JSON.parse(gh('api', `repos/${REPO}/${path}`)),
   write: (how, path, body) => gh('api', '-X', how, `repos/${REPO}/${path}`, '-f', `body=${body}`),
-  fetchSite: (run, folder) => gh('run', 'download', String(run), '--repo', REPO, '--name', 'site', '--dir', folder),
+  fetch: (run, name, folder) => gh('run', 'download', String(run), '--repo', REPO, '--name', name, '--dir', folder),
 }
 /** Does something for one pull request. If that goes wrong, the others and the real site go on without it. */
 function attempt(number, doing) {
@@ -53,49 +53,42 @@ export function label(folder, number, commit) {
   console.log(`copy of #${number} is on ${pages.join(', ')}`)
 }
 
-/* ---------- which build goes where ---------- */
-/** What ci ran on a branch for this repository, newest first. A fork can give its branch any name it likes. */
-function runsOn(hub, branch, isCopy) {
-  const { workflow_runs: runs } = hub.ask(`actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`)
-  return runs
-    .filter(({ event, head_repository: from }) => from?.full_name === REPO && (event === 'pull_request') === isCopy)
-    .sort((a, b) => b.run_number - a.run_number)
-}
-/**
- * Whether a run has ever been green. While it is repeated it isn't, and it can go red then. But its commit passed
- * before and may be online, so an older one must not take its place.
- */
-function hasPassed(hub, { id, conclusion, run_attempt: latest }) {
-  const earlier = Array.from({ length: latest - 1 }, (_, i) => `actions/runs/${id}/attempts/${i + 1}`)
-  return conclusion === 'success' || earlier.some((path) => hub.ask(path).conclusion === 'success')
-}
-/** GitHub keeps what a run built for 90 days. */
-const hasSite = (hub, { id }) => hub.ask(`actions/runs/${id}/artifacts?name=site`).artifacts.some(({ expired }) => !expired)
+/* ---------- putting the site together ---------- */
+/** What ci has kept under a name, for 90 days. A fork can use any name, so only what this repository built itself counts. */
+const keptAs = (hub, name) =>
+  hub
+    .ask(`actions/artifacts?name=${name}&per_page=100`)
+    .artifacts.filter(({ expired, workflow_run: run }) => !expired && run.head_repository_id === run.repository_id)
 
+/** ci keeps a site as `passed` when nothing was red. The newest run counts, and repeating an old one doesn't make it newer. */
+function topOf(hub, branch) {
+  const all = keptAs(hub, 'passed').map(({ workflow_run: run }) => run)
+  return all.filter(({ head_branch: from }) => from === branch).sort((a, b) => b.id - a.id)[0]
+}
+
+/** The copy built from the newest commit, or the one before it while that is being built. */
 function copyOf(hub, { number, head }, folder) {
-  const to = join(folder, 'try', String(number))
+  const [name, to] = [`copy-${number}`, join(folder, 'try', String(number))]
   const commit = attempt(number, () => {
-    const run = runsOn(hub, head.ref, true).find((one) => hasSite(hub, one))
+    const all = keptAs(hub, name).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    const run = (all.find((one) => one.workflow_run.head_sha === head.sha) ?? all[0])?.workflow_run
     if (!run) return
-    hub.fetchSite(run.id, to)
-    if (numberOf(to) !== number) throw new Error(`the site built on ${head.ref} is not a copy of it`)
+    hub.fetch(run.id, name, to)
+    if (numberOf(to) !== number) throw new Error(`what was built for it says that it is a copy of #${numberOf(to)}`)
     return run.head_sha
   })
   if (!commit) rmSync(to, { recursive: true, force: true })
   return commit ? [{ number, commit }] : []
 }
 
-/** Puts the site together and says which copies are in it, or nothing if the site has to stay as it is for now. */
+/** Puts the site together and says which copies are in it, or nothing if the site has to stay as it is. */
 export function gather(folder, branch, hub = github) {
-  const runs = runsOn(hub, branch, false)
-  const top = runs.find((run) => hasPassed(hub, run))
-  if (!top || !hasSite(hub, top)) {
-    const isComing = runs.some(({ status }) => status !== 'completed')
-    if (!isComing) throw new Error(`there is no green site of ${branch} to put online. Run ci on it by hand.`)
-    console.log(`::notice::ci is not done with ${branch}. When it is, this starts again. Until then the site stays as it is.`)
+  const top = topOf(hub, branch)
+  if (!top) {
+    console.log(`::warning::The site stays as it is: ci has kept none of ${branch} that passed. If it isn't running, start it by hand.`)
     return
   }
-  hub.fetchSite(top.id, folder)
+  hub.fetch(top.id, 'passed', folder)
   if (numberOf(folder)) throw new Error('what should go to the top is a copy')
   const copies = hub.ask('pulls?state=open&per_page=100').flatMap((pull) => copyOf(hub, pull, folder))
   console.log(`top: ${branch} at ${top.head_sha}`)

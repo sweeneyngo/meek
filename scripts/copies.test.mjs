@@ -17,39 +17,24 @@ const read = (...path) => readFileSync(join(...path), 'utf8')
 /** A site, as it is built at a commit, for the top or for a pull request. */
 const siteAt = (commit, number) => (number ? labelled(PAGE, number, commit) : PAGE).replace('<main>', `<main>${commit}`)
 
-/** A run of ci. The later it is made, the higher its number. */
+/** Files that ci has kept. The later the run, the higher its id. `at` is the minute they were kept, which can be later. */
 let runs = 0
-const run = (branch, commit, { event = 'push', went = ['success'], from = REPO, site = siteAt(commit), kept = true } = {}) => {
+function kept(name, branch, commit, { from = REPO, expired = false, at = runs, site = siteAt(commit) } = {}) {
   runs += 1
-  const latest = went.at(-1)
-  return {
-    id: runs * 10,
-    run_number: runs,
-    run_attempt: went.length,
-    status: latest ? 'completed' : 'in_progress',
-    conclusion: latest,
-    event,
-    head_branch: branch,
-    head_sha: commit,
-    head_repository: { full_name: from },
-    went,
-    site,
-    kept,
-  }
+  const owner = (repo) => (repo === REPO ? 1 : 2)
+  const run = { id: runs, head_branch: branch, head_sha: commit, repository_id: 1, head_repository_id: owner(from) }
+  return { name, expired, created_at: new Date(at * 60_000).toISOString(), workflow_run: run, site }
 }
-const forPull = (number, branch, commit, more) => run(branch, commit, { event: 'pull_request', site: siteAt(commit, number), ...more })
-const pull = (number, ref, from = REPO) => ({ number, head: { ref, repo: { full_name: from } } })
+const passed = (commit, more, branch = 'master') => kept('passed', branch, commit, more)
+const copy = (number, commit, more) => kept(`copy-${number}`, 'x', commit, { site: siteAt(commit, number), ...more })
+const pull = (number, commit) => ({ number, head: { sha: commit } })
 const byBot = (body, id = 1) => ({ id, body, user: { login: 'github-actions[bot]' } })
 
-/** GitHub, with these runs, pull requests and comments. `down` is what it answers with an error. */
+/** GitHub, with these files, pull requests and comments. `down` is what it answers with an error. */
 function hubOf({ all = [], open = [], closed = [], comments = {}, down = /never/ }) {
   const written = []
-  const byId = (id) => all.find((one) => one.id === Number(id))
   const answers = [
-    // Oldest first, because GitHub doesn't promise an order.
-    [/^actions\/workflows\/ci\.yml\/runs\?branch=([^&]+)/, (name) => ({ workflow_runs: all.filter(({ head_branch }) => head_branch === decodeURIComponent(name)) })],
-    [/^actions\/runs\/(\d+)\/attempts\/(\d+)$/, (id, nth) => ({ conclusion: byId(id).went[nth - 1] })],
-    [/^actions\/runs\/(\d+)\/artifacts\?name=site$/, (id) => ({ artifacts: byId(id).site ? [{ expired: !byId(id).kept }] : [] })],
+    [/^actions\/artifacts\?name=([\w-]+)&/, (name) => ({ artifacts: all.filter((one) => one.name === name) })],
     [/^pulls\?state=open/, () => open],
     [/^pulls\?state=closed/, () => closed],
     [/^issues\/(\d+)\/comments/, (number) => comments[number] ?? []],
@@ -62,9 +47,10 @@ function hubOf({ all = [], open = [], closed = [], comments = {}, down = /never/
       return answer(...pattern.exec(path).slice(1))
     },
     write: (how, path, body) => written.push({ how, path, body }),
-    fetchSite(id, to) {
+    fetch(id, name, to) {
+      const { site } = all.find((one) => one.name === name && one.workflow_run.id === id)
       mkdirSync(join(to, 'guides'), { recursive: true })
-      for (const page of ['index.html', 'guides/index.html']) writeFileSync(join(to, page), byId(id).site)
+      for (const page of ['index.html', 'guides/index.html']) writeFileSync(join(to, page), site)
     },
   }
 }
@@ -88,47 +74,45 @@ test('every page of a copy says which pull request it is, and at which commit', 
   assert.throws(() => labelled('<p>meek</p>', 27, '1a2b3c4d5e'), /no room/)
 })
 
-test('the newest green master goes to the top', () => {
-  assert.equal(topAfter(run('master', 'a'), run('master', 'b')), 'b')
-  assert.equal(topAfter(run('master', 'a'), run('master', 'b', { went: ['failure'] })), 'a')
-  assert.equal(topAfter(run('master', 'a'), run('master', 'b', { went: [null] })), 'a')
+test('the newest master that passed goes to the top', () => {
+  const [a, b] = [passed('a'), passed('b')]
+  assert.equal(topAfter(a, b), 'b')
+  assert.equal(topAfter(b, a), 'b')
 })
-test('an older master never takes its place, even while it is repeated or when that fails', () => {
-  assert.equal(topAfter(run('master', 'a'), run('master', 'b', { went: ['success', null] })), 'b')
-  assert.equal(topAfter(run('master', 'a'), run('master', 'b', { went: ['success', 'failure'] })), 'b')
-  assert.equal(topAfter(run('master', 'a'), run('master', 'b', { went: ['success', null], site: null })), undefined)
-  assert.throws(() => topAfter(run('master', 'a'), run('master', 'b', { kept: false })), /no green site/)
+test('an older master never comes back, also not when it is tested again', () => {
+  const [a, b] = [passed('a', { at: 900 }), passed('b', { at: 5 })]
+  assert.equal(topAfter(a, b), 'b')
 })
-test('without any green master the site stays as it is', () => {
-  assert.equal(topAfter(run('master', 'a', { went: [null] })), undefined)
-  assert.throws(() => topAfter(run('master', 'a', { went: ['failure'] })), /no green site/)
+test('without a master that passed, the site stays as it is', () => {
+  assert.equal(topAfter(), undefined)
+  assert.equal(topAfter(passed('a', { expired: true })), undefined)
+  assert.equal(topAfter(kept('site', 'master', 'a')), undefined)
 })
 test('nothing but master itself goes to the top', () => {
-  const master = run('master', 'a')
-  assert.equal(topAfter(master, run('master', 'b', { from: 'someone/meek' })), 'a')
-  assert.equal(topAfter(master, run('master', 'b', { event: 'pull_request' })), 'a')
-  assert.equal(topAfter(master, run('try-link', 'b')), 'a')
-  assert.throws(() => topAfter(master, run('master', 'b', { site: siteAt('b', 27) })), /is a copy/)
+  const master = passed('a')
+  assert.equal(topAfter(master, passed('b', { from: 'someone/meek' })), 'a')
+  assert.equal(topAfter(master, passed('b', {}, 'try-link')), 'a')
+  assert.throws(() => topAfter(master, passed('b', { site: siteAt('b', 27) })), /is a copy/)
 })
 
-test('every open pull request has its newest site, green or not', () => {
+test('every open pull request has the copy of its newest commit, or the one before while that is built', () => {
   const to = folder()
-  const all = [run('master', 'a'), forPull(27, 'x', 'b'), forPull(27, 'x', 'c', { went: ['failure'] }), forPull(27, 'x', 'd', { went: [null], site: null })]
-  assert.deepEqual(gather(to, 'master', hubOf({ all, open: [pull(27, 'x'), pull(28, 'y')] })), [{ number: 27, commit: 'c' }])
+  const all = [passed('a'), copy(27, 'b', { at: 900 }), copy(27, 'c', { at: 5 }), copy(28, 'e', { at: 6 }), copy(28, 'd', { at: 7 })]
+  const open = [pull(27, 'c'), pull(28, 'f'), pull(29, 'g')]
+  assert.deepEqual(gather(to, 'master', hubOf({ all, open })), [{ number: 27, commit: 'c' }, { number: 28, commit: 'd' }])
   assert.equal(numberOn(read(to, 'try/27/guides/index.html')), 27)
-  assert.ok(!existsSync(join(to, 'try/28')))
+  assert.ok(!existsSync(join(to, 'try/29')))
 })
-test('a fork gets no copy, and its build is nobody else’s', () => {
+test('a fork gets no copy, and can’t replace anyone else’s', () => {
   const to = folder()
-  const all = [run('master', 'a'), forPull(27, 'x', 'b'), forPull(27, 'x', 'c', { from: 'someone/meek' }), forPull(31, 'z', 'd', { from: 'someone/meek' })]
-  const open = [pull(27, 'x'), pull(31, 'z', 'someone/meek'), pull(32, 'x', 'someone/meek')]
-  assert.deepEqual(gather(to, 'master', hubOf({ all, open })), [{ number: 27, commit: 'b' }])
-  assert.ok(!existsSync(join(to, 'try/31')) && !existsSync(join(to, 'try/32')))
+  const all = [passed('a'), copy(27, 'b'), copy(27, 'c', { from: 'someone/meek' }), copy(31, 'd', { from: 'someone/meek' })]
+  assert.deepEqual(gather(to, 'master', hubOf({ all, open: [pull(27, 'c'), pull(31, 'd')] })), [{ number: 27, commit: 'b' }])
+  assert.ok(!existsSync(join(to, 'try/31')))
 })
 test('a copy that is wrong or can’t be had is left out, and nothing else is', () => {
   const to = folder()
-  const all = [run('master', 'a'), forPull(10, 'x', 'b'), forPull(28, 'y', 'c'), forPull(29, 'z', 'd')]
-  const hub = hubOf({ all, open: [pull(27, 'x'), pull(28, 'y'), pull(29, 'z')], down: /branch=y/ })
+  const all = [passed('a'), copy(27, 'b', { site: siteAt('b', 10) }), copy(28, 'c'), copy(29, 'd')]
+  const hub = hubOf({ all, open: [pull(27, 'b'), pull(28, 'c'), pull(29, 'd')], down: /copy-28/ })
   assert.deepEqual(gather(to, 'master', hub), [{ number: 29, commit: 'd' }])
   assert.ok(!existsSync(join(to, 'try/27')) && !existsSync(join(to, 'try/28')))
   assert.match(read(to, 'index.html'), /<main>a/)
@@ -168,7 +152,9 @@ test('every pull request closed in the last day learns that its copy is gone, if
   assert.match(hub.written[0].body, /its copy of meek is gone/)
 })
 test('one pull request that can’t be told doesn’t keep it from the others', () => {
-  const hub = hubOf({ down: /issues\/26/ })
-  tell([{ ...COPY, number: 26 }, COPY], hub)
-  assert.deepEqual(hub.written.map(({ path }) => path), ['issues/27/comments'])
+  const now = Date.parse('2026-12-24T12:00:00Z')
+  const closed = [24, 25].map((number) => ({ number, closed_at: '2026-12-24T11:00:00Z' }))
+  const hub = hubOf({ closed, comments: { 25: [byBot(linkTo(COPY), 5)] }, down: /issues\/2[46]/ })
+  tell([{ ...COPY, number: 26 }, COPY], hub, now)
+  assert.deepEqual(hub.written.map(({ path }) => path), ['issues/27/comments', 'issues/comments/5'])
 })

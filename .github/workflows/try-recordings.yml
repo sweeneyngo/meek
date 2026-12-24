@@ -25,16 +25,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15]
+        core: [mine]
         levels:
-          - low=-1,-13/middle=-4/high=-6,-9/noisy=-1
-          - low=-0.5,-13/middle=-4.5/high=-6,-8/noisy=-0.5
-          - low=0,-14/middle=-4.25/high=-5,-10/noisy=0
-          - low=-0.5,-14/middle=-5/high=-7,-9/noisy=-1.5
-          - low=-1,-12/middle=-3/high=-4,-9/noisy=-6
-          - low=0,-13/middle=-2.5/high=-3,-10/noisy=-7
-          - low=0.5,-14/middle=-2/high=0,-12/noisy=0.5
-          - low=-1,-14/middle=-4/high=1,-11/noisy=-0.75
+          - low=-1,-12/middle=-5/high=0.5,-11.5/noisy=-3
+          - low=-1,-12/middle=-4.5/high=-7,-9/noisy=-1.5
+          - low=-0.5,-12/middle=-5/high=1,-12/noisy=-3.5
+        include:
+          - { os: ubuntu-latest, core: cleaner-original, levels: 'low=-1,-12/middle=-5/high=0.5,-11.5/noisy=-3' }
+          - { os: ubuntu-latest, core: cleaner-original, levels: 'low=-1,-12/middle=-4.5/high=-7,-9/noisy=-1.5' }
+          - { os: ubuntu-latest, core: cleaner-original, levels: 'low=-0.5,-12/middle=-5/high=1,-12/noisy=-3.5' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -51,5 +51,6 @@ jobs:
           key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
       - run: |
           uname -a; ffmpeg -version | head -1; (lscpu || sysctl -n machdep.cpu.brand_string) | grep -E 'Model name|Apple' || true
+          if [ ${{ matrix.core }} != mine ]; then git fetch -q origin ${{ matrix.core }} && git checkout FETCH_HEAD -- crates/core/src crates/cli/src; fi
           python3 scripts/try-breaks.py show ${{ matrix.levels }}
           ./scripts/recordings.sh || true

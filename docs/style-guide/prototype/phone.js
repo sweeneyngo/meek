@@ -686,12 +686,10 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
       setListed(false)
       trail.go(spot(to))
     },
-    /* what you type or pick from a list gets an answer, also where the last line has no room. A block you name opens */
+    /* what you type or pick from a list gets an answer, also where the last line has no room */
     ask = (run) => {
-      const { sel, d, log } = app.state
-      setAsked(log)
+      setAsked(app.state.log)
       run()
-      if (app.state.sel !== sel && app.state.d === d) go('block')
     },
     add = (slot) => {
       app.setState({ menu: { slot } })
@@ -707,6 +705,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
       }, 1400)
     }
   now.current = at
+  app.shown = () => voice === 'there' && go('block')
   useEffect(() => {
     if (type != null) app.prefill(type)
     return () => clearTimeout(wait.current)

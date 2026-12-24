@@ -903,6 +903,11 @@ function makeApp(Base, START, KNOWN) {
     }
 
     /* typing */
+    /** Opens a block that was asked for by its name or with a key. A phone has to go there. */
+    show(to) {
+      this.setState(to)
+      this.shown?.()
+    }
     run(line) {
       const w = line.trim().toLowerCase().split(/\s+/),
         [a, ...r] = w,
@@ -992,7 +997,7 @@ function makeApp(Base, START, KNOWN) {
         return k ? this.back(k) : bad(`take: 1 to ${this.state.takes.length}`)
       }
       return need(a, (x) => {
-        if (!r.length) return this.setState({ sel: x.b.id })
+        if (!r.length) return this.show({ sel: x.b.id })
         if (x.b.type === 'eq' && r[0] === '+') {
           const t = Object.keys(TYPES).find((k) => k === r[1]) || 'bell',
             f = number(r[2])
@@ -1426,7 +1431,7 @@ function makeApp(Base, START, KNOWN) {
       if (t === 'input' || t === 'select' || e.metaKey || e.ctrlKey) return
       const ix = index(this.state.d),
         i = ix.findIndex((x) => x.b.id === this.state.sel),
-        go = (n) => this.setState({ sel: ix[(i + n + ix.length) % ix.length].b.id, band: 0 }),
+        go = (n) => this.show({ sel: ix[(i + n + ix.length) % ix.length].b.id, band: 0 }),
         k = e.key
       const act = {
         m: () => this.match(),

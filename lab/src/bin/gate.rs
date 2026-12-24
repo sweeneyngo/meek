@@ -34,14 +34,18 @@ fn bands(full: &Audio, off: &Audio, voice: &Audio) -> String {
     let least = |x: f64| 10f64.powf(x / 10.0);
     let left = |t: usize| f64::from(v.left[t]);
     let all_said = sum(&|t| f64::from(got.it.k[t]) * left(t).max(least(got.bleed))) - sum(&|t| f64::from(got.it.k[t]));
-    let mut out = vec![format!("sung={all_left:.1}"), format!("said={all_said:.1}"), format!("bleed={:.1}", got.bleed)];
+    // The same share from the other guess, which counts how far from 1 a level is that isn't used.
+    let away = versions::exp::separated(full, off).map_or(f64::NAN, |other| {
+        sum(&|t| f64::from(got.it.k[t]) * f64::from(other.track.left[t])).max(sum(&|t| f64::from(got.it.k[t]) * least(got.bleed))) - sum(&|t| f64::from(got.it.k[t]))
+    });
+    let mut out = vec![format!("away={away:.1}"), format!("sung={all_left:.1}"), format!("said={all_said:.1}"), format!("bleed={:.1}", got.bleed)];
     for b in 0..NB {
         let (own, music) = (sum(&|t| f64::from(v.bands[t][b])), sum(&|t| f64::from(got.it.bands[t][b])));
         let real = sum(&|t| f64::from(truth.bands[t][b]));
         let quiet = own - music - got.bands[b];
         let said = own - sum(&|t| f64::from(got.it.bands[t][b]) * left(t).max(least(got.bands[b])));
         let really = own - sum(&|t| f64::from(rest.bands[t][b]));
-        out.push(format!("{:.0}:{:.2}:{quiet:.1}:{said:.1}:{really:.1}:{:.1}", T.centers[b], (own - k[0]) - (real - k[1]), own - k[0]));
+        out.push(format!("{:.0}:{:.2}:{quiet:.1}:{said:.1}:{really:.1}:{:.1}:{:.1}", T.centers[b], (own - k[0]) - (real - k[1]), own - k[0], own - music));
     }
     out.join(" ")
 }
@@ -54,7 +58,7 @@ fn main() {
         let music = real::load(&folder.join("parade.mp3"));
         let place = std::env::temp_dir().join(format!("gate-{}", std::process::id()));
         std::fs::create_dir_all(&place).unwrap();
-        for song in &real::SONGS {
+        for song in real::SONGS.iter().filter(|s| args.get(4).is_none_or(|a| s.0.contains(a.as_str()))) {
             let releases = real::releases(song, &music, &folder.join("vocadito.zip"));
             let rows: Vec<String> = real::KINDS
                 .par_iter()
@@ -77,7 +81,7 @@ fn main() {
     let (from, to): (u64, u64) = (args[3].parse().unwrap(), args[4].parse().unwrap());
     for seed in mine((from..=to).collect::<Vec<u64>>()) {
         let (inst, dry) = band_song(seed, 60.0);
-        let kinds = ["lossless", "longer", "other eq", "loud", "louder", "glued", "pressed", "one mp3", "two 320k", "two 128k"];
+        let kinds = ["lossless", "longer", "other eq", "loud", "louder", "glued", "pressed", "one mp3", "two 320k", "two 128k", "twins 320k", "twins 128k"];
         let work: Vec<(&str, usize)> = kinds.iter().flat_map(|k| (0..MIXES.len()).map(move |m| (*k, m))).collect();
         let rows: Vec<String> = work
             .par_iter()

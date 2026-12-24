@@ -363,6 +363,11 @@ pub fn files(kind: &str, inst: &Audio, voice: &Audio, name: &str) -> (Audio, Aud
         let (full, off, copy) = pressed(inst, voice, ratio, under);
         return (full, later(&off), later(&copy));
     }
+    if let Some(rate) = kind.strip_prefix("twins ") {
+        // Both encoded from the same start, so that they make the same mistakes where nobody sings.
+        let [hot, off] = [&full, inst].map(|x| limit(&scale(x, 5.0), 50.0));
+        return (codec(&hot, rate, &format!("{name}-full")), codec(&off, rate, &format!("{name}-off")), scale(voice, 5.0));
+    }
     let (by, release) = if kind == "louder" { (9.0, 200.0) } else { (5.0, 50.0) };
     let hot = limit(&scale(&full, by), release);
     let off = later(&limit(&scale(inst, by), release));

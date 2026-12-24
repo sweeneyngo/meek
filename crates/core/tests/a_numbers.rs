@@ -102,6 +102,18 @@ fn one(name: &str, full: &Audio, inst: &Audio, truth: &Audio) {
             music += block(inst);
         }
     }
+    let rests = if music > 0.0 {
+        format!("{:.1}", db(left) - db(music))
+    } else {
+        "-".to_string()
+    };
+    say(format!(
+        "{name} | error {:.1} | level {:.2} | rests {rests} | bleed {:.1} | lag {}",
+        db(error) - db(own),
+        20.0 * (dot / own).log10(),
+        got.bleed_db,
+        got.lag,
+    ));
     let want = profile(&track(truth, true), &it, -120.0, None, None).expect("truth");
     let read = profile(
         &got.track,
@@ -109,19 +121,14 @@ fn one(name: &str, full: &Audio, inst: &Audio, truth: &Audio) {
         got.bleed_db,
         Some(got.bleed_bands.clone()),
         Some(want.spans.clone()),
-    )
-    .expect("recovered");
-    let off = |f: fn(&Profile) -> f64| format!("{:.2}", f(&read) - f(&want));
-    let rests = if music > 0.0 {
-        format!("{:.1}", db(left) - db(music))
-    } else {
-        "-".to_string()
+    );
+    let read = match read {
+        Ok(read) => read,
+        Err(e) => return say(format!("{name} | read: {e}")),
     };
+    let off = |f: fn(&Profile) -> f64| format!("{:.2}", f(&read) - f(&want));
     say(format!(
-        "{name} | error {:.1} | level {:.2} | rests {rests} | bleed {:.1} | lines {}/{} | off: level {} swing {} evenness {} presence {} esses {} width {} reverb {}",
-        db(error) - db(own),
-        20.0 * (dot / own).log10(),
-        got.bleed_db,
+        "{name} | read: lines {}/{} level {} swing {} evenness {} presence {} esses {} width {} reverb {} ({:.1} to {:.1})",
         read.sung.iter().filter(|&&s| s).count(),
         want.spans.len(),
         off(|p| p.level),
@@ -131,10 +138,12 @@ fn one(name: &str, full: &Audio, inst: &Audio, truth: &Audio) {
         off(|p| p.sib_peak),
         off(|p| p.width),
         off(|p| p.space.tail_early),
+        want.space.tail_early,
+        read.space.tail_early,
     ));
 }
 
-fn cases(song: &str, inst: &Audio, voice: &Audio, no_rests: &Audio) {
+fn cases(song: &str, inst: &Audio, voice: &Audio, no_rests: &Audio, moves: bool) {
     let full = mix(inst, voice);
     let level = db(power(&full));
     one(&format!("{song}: lossless"), &full, inst, voice);
@@ -156,8 +165,11 @@ fn cases(song: &str, inst: &Audio, voice: &Audio, no_rests: &Audio) {
         ],
     );
     one(&format!("{song}: other EQ"), &mix(&eqd, voice), inst, voice);
-    let late = shift(&full, 1234, full.len() + 1234).expect("shift");
-    one(&format!("{song}: shifted"), &late, inst, voice);
+    // A loop lines up with itself at every round, so only a song that goes somewhere can be shifted.
+    if moves {
+        let late = shift(&full, 1234, full.len() + 1234).expect("shift");
+        one(&format!("{song}: shifted"), &late, inst, voice);
+    }
     let limited = compress(&full, level + 2.0, 4.0);
     let g = gains(&full, &limited);
     one(&format!("{song}: gain ride"), &limited, inst, &times(voice, &g));
@@ -198,14 +210,6 @@ fn memory_kb(key: &str) -> u64 {
 
 #[test]
 fn numbers() {
-    let (inst, voice) = looped(32);
-    let round = |x: &Audio| Audio(x.0.clone().map(|ch| (0..ch.len()).map(|s| ch[s % (2 * SR)]).collect()));
-    cases("loop", &inst, &voice, &round(&voice));
-    let s = &*SONG;
-    let (a, b) = s.phrases[2];
-    let (a, b) = ((a * SR as f64) as usize + 4800, (b * SR as f64) as usize - 4800);
-    let held = Audio(s.vocal.0.clone().map(|ch| (0..ch.len()).map(|i| ch[a + i % (b - a)]).collect()));
-    cases("song", &s.inst, &s.vocal, &held);
     let (inst, voice) = looped(240);
     let full = mix(&inst, &voice);
     for run in 0..3 {
@@ -221,4 +225,12 @@ fn numbers() {
             vocal.len()
         ));
     }
+    let (inst, voice) = looped(32);
+    let round = |x: &Audio| Audio(x.0.clone().map(|ch| (0..ch.len()).map(|s| ch[s % (2 * SR)]).collect()));
+    cases("loop", &inst, &voice, &round(&voice), false);
+    let s = &*SONG;
+    let (a, b) = s.phrases[2];
+    let (a, b) = ((a * SR as f64) as usize + 4800, (b * SR as f64) as usize - 4800);
+    let held = Audio(s.vocal.0.clone().map(|ch| (0..ch.len()).map(|i| ch[a + i % (b - a)]).collect()));
+    cases("song", &s.inst, &s.vocal, &held, true);
 }

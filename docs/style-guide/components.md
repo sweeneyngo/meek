@@ -475,7 +475,7 @@ The knob a thumb has hold of, in a row above all of them, so its number can be r
 - `text` is 1.5 times `text-size`. Pressing it opens the last line with the command filled in.
 - `-` and `+` go one step: a hundredth of the range, or one note.
 - Pressing the target takes it. With nothing to take, leave `targetText` empty. Its place stays, or `+` would slide under the thumb.
-- A `note` goes when the row is narrow. The knob below still shows it.
+- When the row is narrow, its `note` goes first, then the number gets as small as the rest. The knob below still shows both.
 
 ### Path
 

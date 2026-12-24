@@ -52,12 +52,14 @@ function fit({ wide, high }, { digits }, { bands, styles }, knobs, flows) {
 /** The knob a thumb has hold of. Its number stands here, above the thumb, with everything else that can be done to it. With
  * an empty `targetText` the place stays, or `+` would slide under the thumb that just took the target. */
 function InHand({ label, text, targetText, note, onHold, onStep, onType, onTake, onNote }) {
-  const [box, { wide, digits }] = useRoom()
+  const [box, { wide, digits }] = useRoom(),
+    /* what two buttons and an arrow leave, in digits: 9 for the target, 12 for a large value, 16 for a value and a note */
+    left = digits * (1 - (2 * THUMB + 36) / wide)
   return h(
     'div',
     {
       ref: box,
-      className: cx('mk-hand', digits <= 36 && 'mk-hand--tight'),
+      className: cx('mk-hand', !(left >= 9 + 12) && 'mk-hand--tight'),
       role: 'group',
       'aria-label': label + ', in hand',
       onClickCapture: onHold,
@@ -70,7 +72,7 @@ function InHand({ label, text, targetText, note, onHold, onStep, onType, onTake,
     ),
     btn({ 'aria-label': label + ', a little more', onClick: () => onStep?.(1) }, '+'),
     /* the knob still shows its note, and typing one follows the tempo */
-    note && wide > 320 && digits > 40 && btn({ className: 'mk-hand__note', onClick: onNote }, note),
+    note && left >= 9 + 16 && btn({ className: 'mk-hand__note', onClick: onNote }, note),
     targetText === ''
       ? h('span', { className: 'mk-hand__target' })
       : targetText &&
@@ -279,18 +281,12 @@ function Tracks({ v }) {
 /** The song before anyone sang to it. */
 const unsung = (s) => paintSong(s, { st: null, ear: 'original' })
 /** The step all of this is for: your vocal goes in. `voice` is none, busy, wrong or there. */
-function YourVocal({ v, app, voice, setVoice, go, waits }) {
+function YourVocal({ v, voice, listen, waits }) {
   const [whole, setWhole] = useState(false),
-    wait = useRef(0),
-    pick = () => {
-      setVoice('busy')
-      wait.current = setTimeout(() => (setVoice('there'), app.say('vocal take-02.wav'), go('chain')), 1400)
-    },
     said = {
       busy: [{ text: 'reading it, 38 MB' }, { text: 'listening to it' }],
       wrong: [{ text: 'no sung phrases found in the vocal. Pick the file with your voice on it.', kind: 'wrong' }],
     }[voice]
-  useEffect(() => () => clearTimeout(wait.current), [])
   return h(
     'div',
     { className: 'mk-form' },
@@ -314,7 +310,7 @@ function YourVocal({ v, app, voice, setVoice, go, waits }) {
     voice !== 'busy' &&
       h(
         Button,
-        { kind: voice === 'there' ? 'plain' : 'main', onClick: pick },
+        { kind: voice === 'there' ? 'plain' : 'main', onClick: listen },
         voice === 'there' ? 'pick another file' : 'pick a file',
       ),
     voice === 'there' &&
@@ -607,6 +603,8 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
     [at, setAt] = useState(place),
     [was, setWas] = useState('chain'),
     [voice, setVoice] = useState(vocal),
+    now = useRef(at),
+    wait = useRef(0),
     go = (to) => {
       const { sel } = app.state,
         here = history.state
@@ -617,7 +615,18 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
     add = (slot) => {
       app.setState({ menu: { slot } })
       go('add')
+    },
+    /* listening goes on while you look at something else, and leaves you there */
+    listen = () => {
+      setVoice('busy')
+      wait.current = setTimeout(() => {
+        setVoice('there')
+        app.say('vocal take-02.wav')
+        if (now.current === 'vocal') go('chain')
+      }, 1400)
     }
+  now.current = at
+  useEffect(() => () => clearTimeout(wait.current), [])
   useEffect(() => {
     if (type != null) app.prefill(type)
     if (!keeps) return
@@ -639,6 +648,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
     back: () => (keeps && history.state.n ? history.back() : go(was)),
     voice,
     setVoice,
+    listen,
     waits: voice !== 'there',
     open,
   }

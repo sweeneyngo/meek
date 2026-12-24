@@ -127,6 +127,7 @@ html:has(.mk-phone--whole) {
 .mk-top__name .mk-label {
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: var(--thumb);
 }
 .mk-top__word {
   margin-left: auto;
@@ -217,14 +218,17 @@ html:has(.mk-phone--whole) {
 .mk-deck__song .mk-picture {
   height: 100%;
 }
-.mk-deck__song.is-chosen {
-  outline: var(--edge) solid var(--ink);
-  outline-offset: -2px;
+/* over the clock, which covers the corner of an outline */
+.mk-deck__song.is-chosen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--edge) solid var(--ink);
 }
 .mk-deck__clock {
   position: absolute;
-  left: var(--edge);
-  bottom: var(--edge);
+  left: 0;
+  bottom: 0;
   padding: 0 var(--space-4);
   background: var(--bg);
   line-height: 17px;
@@ -281,7 +285,7 @@ html:has(.mk-phone--whole) {
 .mk-phone__page:is(.is-typing, :has(input:focus)) > :is(.mk-path, .mk-deck, .mk-last:not(.is-open)) {
   display: none;
 }
-.is-typing > .mk-middle {
+.is-typing > .mk-middle:not(.mk-middle--long) {
   overflow: hidden;
 }
 .is-typing :is(.mk-open__row, .mk-open__knobs) {

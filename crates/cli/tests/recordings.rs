@@ -195,6 +195,8 @@ fn judge(rep: &Report) -> Vec<(f64, Status)> {
         said.max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, Status::Unknown))
     };
     let fix = |wrong: bool| if wrong { Status::Fix } else { Status::Ok };
+    // Swing goes by the line that is furthest off, because that is the one that meek would move.
+    let line = rep.phrases.iter().map(|line| (line.orig - line.yours).abs()).fold(0.0, f64::max);
     let jumps = !rep.rides.is_empty() || rep.sections.iter().any(|part| part.status == Status::Fix);
     // A delay that is missed or made up is off by all of its time.
     let (time, repeats) = match (&rep.delay.orig, &rep.delay.yours) {
@@ -204,7 +206,7 @@ fn judge(rep: &Report) -> Vec<(f64, Status)> {
     };
     vec![
         worst(&["level"]),
-        (worst(&["spread"]).0, fix(jumps)),
+        (line, fix(jumps)),
         worst(&["micro"]),
         rep.tone
             .fit
@@ -220,6 +222,13 @@ fn judge(rep: &Report) -> Vec<(f64, Status)> {
         (time, rep.delay.status),
         (repeats, rep.delay.status),
     ]
+}
+
+/// How many lines only one of the two has, by where they start.
+fn astray(a: &[[usize; 3]], b: &[[usize; 3]]) -> usize {
+    let near = |x: usize, y: usize| x.abs_diff(y) < 30;
+    let alone = |one: &[[usize; 3]], other: &[[usize; 3]]| one.iter().filter(|line| !other.iter().any(|o| near(line[0], o[0]))).count();
+    alone(a, b) + alone(b, a)
 }
 
 /// What is really left of the music in the rests after the lines, against the music there.
@@ -240,7 +249,7 @@ struct Answer<'a> {
     release: &'a Release,
     voice: Track,
     music: Track,
-    lines: usize,
+    lines: Vec<[usize; 3]>,
 }
 
 /// One column of one song, and a line about what meek left out of it.
@@ -272,7 +281,7 @@ fn read(song: &'static str, &(kind, _, full, off): &Kind, answer: &Answer, work:
         .iter()
         .filter(|(_, status)| *status == Status::Unknown)
         .count();
-    let mut cells = vec![is(left, false), is(orig.spans.len().abs_diff(answer.lines) as f64, false)];
+    let mut cells = vec![is(left, false), is(astray(&orig.spans, &answer.lines) as f64, false)];
     cells.extend(
         judged
             .iter()
@@ -315,7 +324,7 @@ fn read_all(song: &Song, music: &Audio, voices: &Path, work: &Path) -> Vec<(Vec<
             release,
             voice,
             music,
-            lines: alone.spans.len(),
+            lines: alone.spans,
         }
     });
     KINDS
@@ -372,7 +381,7 @@ fn with(page: &str, now: &[Vec<Option<Off>>]) -> String {
 
 /// Whether a number is worse than the most it may be. Where meek used to say nothing, what it says now has to be right.
 fn is_worse(now: Option<Off>, most: Option<f64>) -> bool {
-    now.is_some_and(|off| off.by.is_nan() || most.map_or(off.wrong, |most| off.by > most))
+    now.is_some_and(|off| off.by.is_nan() || most.map_or(off.wrong, |most| off.by > most + 1e-6))
 }
 
 /// Prints the new numbers beside the most that each may be, and gives back in words what is worse.
@@ -441,9 +450,12 @@ fn real_recordings_read_no_worse_than_trust_md_says() {
     println!("\nThe music left over, and the readings meek leaves out: what it would have said, for the right answer.\n");
     read.iter().flatten().for_each(|(_, note)| println!("{note}"));
     let cell = |row: usize, kind: usize| {
+        let (_, digits, add) = ROWS[row];
         let songs = || read.iter().filter_map(|song| song[kind].0[row]);
         let worst = songs().max_by(|a, b| a.by.total_cmp(&b.by))?;
-        let by = if ROWS[row].2 { songs().map(|off| off.by).sum() } else { worst.by };
+        let by = if add { songs().map(|off| off.by).sum() } else { worst.by };
+        // As the table has it, so that a number is never worse than itself.
+        let by = (by * 10f64.powi(digits as i32)).round() / 10f64.powi(digits as i32);
         let wrong = songs().any(|off| off.wrong);
         Some(Off { by, wrong, ..worst })
     };

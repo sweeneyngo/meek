@@ -67,26 +67,26 @@ Before and after say how far the two mixes are apart once both are equally loud:
 
 ## Real recordings, every week
 
-Both tests above are on a made-up song. This one is on real recordings: 27 singers, some of them on a phone in a noisy room, laid over one real song and mixed in four known ways. Each mix goes to meek as five kinds of files. This is how far off it reads them at worst, against the same voice alone:
+Both tests above are on a made-up song. This one is on real recordings: 27 singers, trained and untrained, recorded on different devices, laid over one real song and mixed in four known ways. Each mix goes to meek as five kinds of files. This is how far off it reads them at worst, against the same voice alone:
 
 | At worst | 24-bit | 24-bit, loud | 16-bit, loud | mp3 and 24-bit | two mp3s | room |
 |---|---|---|---|---|---|---|
-| music left over, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| lines missed or made up | 0 | 0 | 0 | 0 | 0 | 0 |
-| level, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| swing, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| evenness, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| tone, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| presence, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| esses, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| width, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| reverb, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| decay, s | 0 | 0 | 0 | 0 | 0 | 0 |
-| reverb tone, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| reverb width, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| delay, ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| its repeats, dB | 0 | 0 | 0 | 0 | 0 | 0 |
-| readings left out | 0 | 0 | 0 | 0 | 0 | 0 |
+| music left over, dB | -36.5 | -35.4 | -20.6 | -26.1 | -21.6 | 0 |
+| lines missed or made up | 0 | 0 | 6 | 3 | 7 | 0 |
+| level, dB | 0.0 | 0.1 | 0.3 | 0.2 | 0.4 | 0 |
+| swing, dB | 0.3 | **0.7** | **0.1** | **0.9** | **0.6** | 0 |
+| evenness, dB | 0.1 | 0.3 | **1.0** | 0.7 | **1.2** | 0 |
+| tone, dB | 0.0 | **0.7** | **0.7** | **0.6** | **0.4** | 0 |
+| presence, dB | 0.1 | 0.3 | 0.8 | 0.5 | 1.4 | 0 |
+| esses, dB | 0.0 | 0.0 | 0.7 | 0.4 | 0.8 | 0 |
+| width, dB | 0.1 | 1.8 | 1.8 | 1.4 | 1.4 | 0 |
+| reverb, dB | 0.1 | 0.6 | **6.2** | **4.3** | **9.1** | 0 |
+| decay, s | 0.14 | 0.19 | **2.96** | - | - | 0 |
+| reverb tone, dB | 0.4 | 1.2 | **3.9** | - | - | 0 |
+| reverb width, dB | 1.1 | 1.4 | **6.0** | - | - | 0 |
+| delay, ms | 0 | 10 | **270** | 0 | - | 0 |
+| its repeats, dB | 0.1 | 0.3 | **2.1** | 1.1 | - | 0 |
+| readings left out | 2 | 6 | 4 | 15 | 16 | 0 |
 
 **Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing.
 

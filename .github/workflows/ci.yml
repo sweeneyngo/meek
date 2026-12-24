@@ -1,7 +1,15 @@
 name: ci
+# Tests each push to a pull request once, and master again after each merge. A pull request with a merge conflict has to
+# be sorted out first: GitHub starts nothing for it. For any other branch, open a draft or start this by hand.
 on:
-  push:
   pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+# The next push to a pull request stops the run before it. Merges don't stop each other: each has a group of its own.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest

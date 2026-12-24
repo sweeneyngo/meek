@@ -21,27 +21,54 @@ BREAKS = {
     'lines-3s': (F, '(b - a) as f64 >= 0.3 * FPS)', '(b - a) as f64 >= 3.0 * FPS)', 'only lines of 3 s or more count'),
     'lines-bleed': (F, '.filter(|(_, off)| **off >= typical - 12.0)', '.filter(|_| true)', 'music left in a rest counts as a line'),
     'micro': (F, 'percentile(&kept, 90.0) - percentile(&kept, 10.0)', 'percentile(&kept, 90.0) - percentile(&kept, 50.0)', 'evenness goes by half of the range'),
+    'delay-silent': (X, '(None, _) if rs.tail_early < rs.tail_floor + TAIL_ROOM => (', '(_, _) if rs.tail_early < rs.tail_floor + TAIL_ROOM => (', 'no delay is read when the music left over is near'),
+    'bands-louder': (F, '''                    .collect::<Vec<_>>(),
+                10.0,
+            )
+        })
+        .collect();
+    (percentile(&overall, 10.0), bands)''', '''                    .collect::<Vec<_>>(),
+                90.0,
+            )
+        })
+        .collect();
+    (percentile(&overall, 10.0), bands)''', 'the music left over in each band is thought to be louder than it is'),
+    'ends-early': (F, '[a, b, a + held + 1]', '[a, b, if floor_db > -100.0 { a + (held * 7) / 10 + 1 } else { a + held + 1 }]', 'lines end too early in a mix'),
     'width': (F, 'db(sum_of(&v.side)) - db(sum_of(&v.mid))', 'db(sum_of(&v.mid)) - db(sum_of(&v.side))', 'width is upside down'),
 }
 
 
+def change(file, *pairs):
+    whole = open(file).read()
+    for old, new in pairs:
+        assert whole.count(old) == 1, (file, old)
+        whole = whole.replace(old, new)
+    open(file, 'w').write(whole)
+
+
 for name in sys.argv[1:]:
     if name == 'show':
-        test = 'crates/cli/tests/recordings.rs'
-        whole = open(test).read()
-        mark = '    let cell = |row: usize, kind: usize| {'
-        assert whole.count(mark) == 1
-        whole = whole.replace(mark, '''    for (song, kinds) in SONGS.iter().zip(&read) {
+        change('crates/cli/tests/recordings.rs', ('    let hidden = rep.space.iter()', '''    let sp = |p: &Profile| {
+        let s = &p.space;
+        format!("early {:.2} floor {:.2} rt60 {:.3} highs {:.2} lows {:.2} twidth {:.2} delay {:.3} lvl {:.2} fb {:.2}", s.tail_early, s.tail_floor, s.tail_rt60, s.tail_highs, s.tail_lows, s.tail_width, s.delay, s.delay_level, s.delay_feedback)
+    };
+    println!("#sp|{song}|{kind}|orig|{}", sp(&orig));
+    println!("#sp|{song}|{kind}|truth|{}", sp(&truth));
+    let hidden = rep.space.iter()'''), ('    let cell = |row: usize, kind: usize| {', '''    for (song, kinds) in SONGS.iter().zip(&read) {
         for (kind, (row, _)) in KINDS.iter().zip(kinds) {
             let all: Vec<String> = row.iter().map(|o| o.map_or("-".into(), |o| format!("{}{}", o.by, if o.wrong { "!" } else { "" }))).collect();
             println!("#all|{}|{}|{}", song.0, kind.0, all.join("|"));
         }
-        }
-    ''' + mark)
-        open(test, 'w').write(whole)
+    }
+    let cell = |row: usize, kind: usize| {'''))
+        change('crates/cli/tests/mixing/mod.rs', ('    String::from_utf8_lossy(&out.stdout).into_owned()\n', '''    for l in String::from_utf8_lossy(&out.stderr).lines().filter(|l| l.starts_with("#echo")) {
+        println!("{l}|{}", home.file_name().unwrap().to_string_lossy());
+    }
+    String::from_utf8_lossy(&out.stdout).into_owned()
+'''))
+        change(S, ('    if total[best] < 2.0 * median(&total) ||', '''    eprintln!("#echo|{:.0} ms|match {:.3} of 0.35|{:.2} of 2 over the median|{} rests", 1000.0 * lags[best] as f64 / FPS, total[best] / scores.len() as f64, total[best] / median(&total), scores.len());
+    if total[best] < 2.0 * median(&total) ||'''))
     else:
         file, old, new, says = BREAKS[name]
-        whole = open(file).read()
-        assert whole.count(old) == 1, name
-        open(file, 'w').write(whole.replace(old, new))
+        change(file, (old, new))
         print(f'BROKEN: {says}')

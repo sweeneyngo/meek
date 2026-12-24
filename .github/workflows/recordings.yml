@@ -10,8 +10,11 @@ on:
   workflow_dispatch:
   push:
     branches: [try-real-recording]
+  # Also before a pull request is merged that changes how meek listens. That takes about three minutes, and nothing waits for
+  # it. Without the first line, only changes to this test itself run it.
   pull_request:
     paths:
+      - crates/core/src/**
       - .github/workflows/recordings.yml
       - scripts/recordings.*
       - crates/cli/tests/recordings.rs
@@ -36,7 +39,7 @@ jobs:
         id: kept
         with:
           path: target/recordings
-          key: recordings-b-${{ hashFiles('scripts/recordings.tsv') }}
+          key: recordings-c-${{ hashFiles('scripts/recordings.tsv') }}
       - name: Fetch the recordings
         run: ./scripts/recordings.sh fetch
       # Before meek reads them, so that they are kept even if it reads them badly.

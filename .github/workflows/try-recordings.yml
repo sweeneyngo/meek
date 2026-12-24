@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm, macos-14, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -51,7 +51,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        name: [gain-fixed, gain-mean, gain-1db, gain-treble, one-sample, coarse-only, bleed-median, bleed-none, room-6, room-30, tail-window, echo-any, echo-late, decay-stop, tone-of-reverb, lines-whole, lines-3s, lines-bleed, micro, width]
+        name: [gain-fixed, gain-mean, gain-1db, gain-treble, one-sample, coarse-only, bleed-median, bleed-none, room-6, room-30, tail-window, echo-any, echo-late, decay-stop, tone-of-reverb, lines-whole, lines-3s, lines-bleed, micro, width, delay-silent, ends-early, bands-louder]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,11 +75,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [address, checksum]
+        what: [address, checksum, list, silent]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: |
-          if [ ${{ matrix.what }} = address ]; then sed -i 's/_Instrumental.mp3/_gone.mp3/' scripts/recordings.tsv; else sed -i 's/4d9b01f5/00000000/' scripts/recordings.tsv; fi
+          case ${{ matrix.what }} in
+            address) sed -i 's/_Instrumental.mp3/_gone.mp3/' scripts/recordings.tsv ;;
+            checksum) sed -i 's/4d9b01f5/00000000/' scripts/recordings.tsv ;;
+            list) sed -i 's/^song/sing/' scripts/recordings.tsv ;;
+            silent)
+              python3 -c "import socket, time; s = socket.create_server(('127.0.0.1', 8099)); time.sleep(900)" &
+              sed -i 's#https://raw[^ ]*#http://127.0.0.1:8099/#' scripts/recordings.tsv
+              ;;
+          esac
+          cat scripts/recordings.tsv
           VOICES=README.md ./scripts/recordings.sh fetch

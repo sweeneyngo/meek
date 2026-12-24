@@ -71,30 +71,31 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 
 | At worst | lossless | lossless, loud | mp3 and lossless | two mp3s | room |
 |---|---|---|---|---|---|
-| music left over, dB | -36.5 | -35.4 | -26.1 | -21.6 | 1.4 |
-| lines missed or made up | 0 | 2 | 7 | 23 | 6 |
-| level, dB | 0.0 | 0.1 | 0.2 | 0.4 | 0.2 |
-| swing, dB | 0.3 | **3.3** | **2.5** | **1.9** | 0.2 |
-| evenness, dB | 0.1 | 0.3 | 0.7 | **1.2** | 0.5 |
-| tone, dB | 0.0 | **0.7** | **0.6** | **0.4** | 0.4 |
-| presence, dB | 0.1 | 0.3 | 0.5 | 1.4 | 0.3 |
-| esses, dB | 0.0 | 0.0 | 0.4 | 0.8 | 0.2 |
-| width, dB | 0.1 | 1.8 | 1.4 | 1.4 | 0.2 |
-| reverb, dB | 0.1 | 0.6 | **4.3** | **9.1** | 1.4 |
-| decay, s | 0.14 | 0.19 | - | - | 0.01 |
-| reverb tone, dB | 0.4 | 1.2 | - | - | 0.7 |
-| reverb width, dB | 1.1 | 1.4 | - | - | 0.1 |
-| delay, ms | 0 | 10 | 0 | - | 10 |
-| its repeats, dB | 0.1 | 0.3 | 1.1 | - | 0.5 |
-| readings left out, of 48 | 2 | 6 | 15 | 16 | 1 |
+| music left over, dB | -36.5 | -34.8 | -29.6 | -21.8 | 1.4 |
+| lines missed or made up | 0 | 0 | 2 | 18 | 6 |
+| lines that end elsewhere | 0 | 0 | 5 | 22 | 6 |
+| level, dB | 0.0 | 0.0 | 0.1 | 0.3 | 0.2 |
+| swing, dB | 0.3 | 0.2 | 1.1 | **2.1** | 0.2 |
+| evenness, dB | 0.1 | 0.0 | 0.3 | **1.6** | 0.5 |
+| tone, dB | 0.0 | 0.2 | **0.5** | 0.4 | 0.4 |
+| presence, dB | 0.1 | 0.1 | 0.4 | 1.5 | 0.3 |
+| esses, dB | 0.0 | 0.0 | 0.2 | 0.8 | 0.2 |
+| width, dB | 0.1 | 0.2 | 0.6 | 1.4 | 0.2 |
+| reverb, dB | 0.1 | 0.5 | **3.5** | **8.3** | 1.4 |
+| decay, s | 0.14 | 0.23 | - | - | 0.01 |
+| reverb tone, dB | 0.4 | 0.3 | - | - | 0.7 |
+| reverb width, dB | 1.1 | 1.6 | - | - | 0.1 |
+| delay, ms | 0 | 10 | 0 | 10 | 10 |
+| its repeats, dB | 0.1 | 0.3 | 0.9 | **3.7** | 0.5 |
+| readings left out, of 48 | 2 | 6 | 14 | 15 | 1 |
 
-**Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing.
+**Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes.
 
 - **The mixes:** low voices, middle ones, high ones, and noisy recordings, with about 140 lines in all. Each voice goes through an EQ, a 4:1 compressor and a reverb of 1 to 2.4 s, two of them also through a delay, and ends up about 4 dB under the music.
 - **The files:** WAVs with 24 bits, and mp3s with 320k. The loud ones were mastered 6 dB hotter.
 - **16 bits, as on a CD, are not in the table.** On 24 December 2026 meek read the loud mixes from such files up to 6 dB off in the reverb and 3 s in the decay. This song used to be an mp3, so its quiet parts have nothing at all in the treble, and there the rounding to 16 bits drowns out the rest. With a faint hiss in the music, as most masters have, 16 bits were as good as 24.
 
-GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that a mix came out differently on another computer: Linux and Macs, with Intel, AMD and ARM processors and five versions of ffmpeg. To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
+GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that a number came out differently on another computer, rounded up: Linux and Macs, with Intel, AMD and ARM processors and five versions of ffmpeg. To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
 
 ```sh
 ./scripts/recordings.sh        # the new numbers beside these
@@ -110,7 +111,7 @@ After 60 days without a change to the repo, GitHub stops running it. [Its page](
 
 ## A real song
 
-This test needs files of your own. It was run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it reads reverbs and delays has changed a little since.
+Another test, run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it reads reverbs and delays has changed a little since.
 
 | The original as | Music left over | Level | Evenness | Reverb | Width | Tone (rms, from 300 Hz) |
 |---|---|---|---|---|---|---|

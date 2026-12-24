@@ -1,351 +1,236 @@
-//! Temporary: what the recipe tests' songs read, before and after. Goes before this is merged.
-#![allow(dead_code, unused_imports, clippy::needless_range_loop, clippy::type_complexity)]
-
+//! Temporary: prints what every kind of file leaves behind. Goes before this is merged.
 mod common;
+
+use std::io::Write;
+use std::process::Command;
 
 use common::*;
 use meek_core::align::separate;
-use meek_core::compare::{Band, Kind, Report, Status, analyse};
-use meek_core::dsp::{Audio, SR};
-use meek_core::features::{Profile, Track, profile, track};
-use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
-use meek_core::sections::parse;
-use meek_core::stats::{db, percentile};
-use realfft::RealFftPlanner;
-
-fn convolve(x: &[f64], ir: &[f32]) -> Vec<f64> {
-    let size = (x.len() + ir.len()).next_power_of_two();
-    let mut planner = RealFftPlanner::<f64>::new();
-    let (fwd, inv) = (planner.plan_fft_forward(size), planner.plan_fft_inverse(size));
-    let spectrum = |v: &mut dyn Iterator<Item = f64>| {
-        let mut buf: Vec<f64> = v.collect();
-        buf.resize(size, 0.0);
-        let mut out = fwd.make_output_vec();
-        fwd.process(&mut buf, &mut out).expect("fft");
-        out
-    };
-    let (a, b) = (spectrum(&mut x.iter().copied()), spectrum(&mut ir.iter().map(|&v| f64::from(v))));
-    let mut prod: Vec<_> = a.iter().zip(&b).map(|(a, b)| a * b).collect();
-    prod[0].im = 0.0;
-    prod[size / 2].im = 0.0;
-    let mut out = vec![0.0; size];
-    inv.process(&mut prod, &mut out).expect("ifft");
-    out[..x.len()].iter().map(|v| v / size as f64).collect()
-}
-
-fn ride(x: &Audio, moves: &[[f64; 3]]) -> Audio {
-    let gain = |i: usize| {
-        let t = i as f64 / SR as f64;
-        let db = moves.iter().rev().find(|m| m[0] <= t && t < m[1]).map_or(0.0, |m| m[2]);
-        10f64.powf(db / 20.0) as f32
-    };
-    Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
-}
-
-/// A delay that feeds itself, as they all do: it goes on until nothing is left.
-fn feed(x: &Audio, d: &Repeats) -> Audio {
-    let step = (d.ms / 1000.0 * SR as f64) as usize;
-    let [level, again] = [d.level, d.feedback].map(|v| 10f64.powf(v / 20.0));
-    Audio(x.0.clone().map(|ch| {
-        let mut wet = vec![0.0; ch.len()];
-        for s in step..ch.len() {
-            wet[s] = level * f64::from(ch[s - step]) + again * wet[s - step];
-        }
-        ch.iter().zip(&wet).map(|(&d, w)| (f64::from(d) + w) as f32).collect()
-    }))
-}
-
-/// Puts the vocal through real effects, the way the page plays them.
-fn render(x: &Audio, s: &Settings) -> Audio {
-    let mut dry = eq(x, &s.eq);
-    if let Some(c) = &s.comp {
-        dry = compress(&dry, c.threshold, c.ratio);
-    }
-    dry = scale(&ride(&dry, &s.moves), s.level);
-    let mut out = s.delay.as_ref().map_or_else(|| dry.clone(), |d| feed(&dry, d));
-    if let Some(room) = &s.room {
-        let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
-        let g = 10f64.powf(room.send / 20.0);
-        for (ch, ir) in out.0.iter_mut().zip(impulse(room)) {
-            ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
-        }
-    }
-    out
-}
-
-struct Case {
-    it: Track,
-    reference: Profile,
-    vocal: Audio,
-    rig: Rig,
-}
-
-/// A song whose released vocal is `original` of a take, and your vocal, which is `yours` of the same take.
-fn case(seed: u64, original: impl Fn(&Audio) -> Audio, yours: impl Fn(&Audio) -> Audio) -> Case {
-    let (inst, tone, _) = synth_song(60.0, seed);
-    let it = track(&inst, false);
-    let dry = mix(&tone, &breath(&tone));
-    let s = separate(&mix(&inst, &original(&dry)), &inst, &it).expect("separate");
-    let reference = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("reference");
-    against(it, reference, s.track.k, yours(&dry))
-}
-
-/// The same, with the original's voice alone to measure, so no backing hides what comes after its words.
-fn case_with_stem(seed: u64, original: impl Fn(&Audio) -> Audio) -> Case {
-    let (inst, tone, _) = synth_song(60.0, seed);
-    let it = track(&inst, false);
-    let dry = mix(&tone, &breath(&tone));
-    let stem = track(&original(&dry), true);
-    let reference = profile(&stem, &it, -120.0, None, None).expect("reference");
-    against(it, reference, stem.k, dry)
-}
-
-fn against(it: Track, reference: Profile, original: Vec<f32>, vocal: Audio) -> Case {
-    let checked = Checked {
-        bleed: -120.0,
-        bleed_bands: vec![-120.0; 24],
-        lag_ms: 0.0,
-        corr: 1.0,
-    };
-    let rig = Rig::new(&vocal, track(&vocal, true), it.clone(), original, reference.clone(), checked);
-    Case { it, reference, vocal, rig }
-}
-
-impl Case {
-    /// What meek says about the vocal once it has really been through the settings.
-    fn check(&self, s: &Settings) -> Report {
-        let heard = track(&render(&self.vocal, s), true);
-        let yours = profile(&heard, &self.it, -120.0, None, Some(self.reference.spans.clone())).expect("yours");
-        analyse(&self.reference, &yours, None, 0, 0.0, 1.0)
-    }
-}
-
-fn loud(x: &Audio) -> f64 {
-    db(percentile(
-        &x.0[0].iter().map(|&v| f64::from(v) * f64::from(v)).collect::<Vec<_>>(),
-        99.5,
-    ))
-}
-
-fn band(kind: Kind, freq: f64, gain: f64) -> Band {
-    Band { kind, freq, gain, bw: 1.0 }
-}
-
-fn squash(x: &Audio, by: f64, ratio: f64) -> Audio {
-    compress(x, loud(x) - by, ratio)
-}
-
-fn release(x: &Audio) -> Audio {
-    let toned = eq(x, &[band(Kind::Bell, 400.0, -3.0), band(Kind::HighShelf, 8000.0, 3.0)]);
-    reverb(&squash(&toned, 12.0, 4.0), 1.4, -12.0, 1, -4.0)
-}
-
-fn bright(x: &Audio) -> Audio {
-    let toned = eq(x, &[band(Kind::HighShelf, 5000.0, 5.0), band(Kind::Bell, 2500.0, -4.0)]);
-    reverb(&squash(&toned, 15.0, 6.0), 2.4, -9.0, 4, -2.0)
-}
-
-/// An echo and a reverb on sends of their own, so the reverb doesn't hear the echo.
-fn both_sends(x: &Audio, decay: f64) -> Audio {
-    let sung = squash(x, 10.0, 3.0);
-    let echoed = delay(&sung, 0.25, -8.0, -9.0);
-    let echoes = Audio(std::array::from_fn(|c| {
-        echoed.0[c].iter().zip(&sung.0[c]).map(|(a, b)| a - b).collect()
-    }));
-    mix(&reverb(&sung, decay, -11.0, 1, -4.0), &echoes)
-}
-
-fn echoing(x: &Audio) -> Audio {
-    delay(&reverb(&squash(x, 10.0, 3.0), 1.8, -14.0, 3, -3.0), 0.25, -8.0, -9.0)
-}
-
-/// Everything a report still asks for.
-fn left(r: &Report) -> Vec<String> {
-    let rows = r.dynamics.iter().chain(&r.space).filter(|x| x.status == Status::Fix);
-    let mut out: Vec<String> = rows.map(|x| format!("{} {:+.1}", x.key, x.diff)).collect();
-    if r.delay.status == Status::Fix {
-        out.push(format!("delay: {}", r.delay.advice));
-    }
-    out.extend(
-        r.sections
-            .iter()
-            .filter(|x| x.status == Status::Fix)
-            .map(|x| format!("section {} {:+.1}", x.name, x.diff)),
-    );
-    out.extend(r.rides.iter().map(|x| format!("ride at {:.0} s {:+.1}", x.start, x.db)));
-    let bands = r.tone.fit.iter().flat_map(|f| &f.bands);
-    out.extend(bands.map(|b| format!("{} {:.0} Hz {:+.1}", b.kind.name(), b.freq, b.gain)));
-    out
-}
-
-fn widest_gap(a: &Report, b: &Report) -> (&'static str, f64) {
-    let rows = |r: &Report| r.dynamics.iter().chain(&r.space).cloned().collect::<Vec<_>>();
-    rows(a)
-        .iter()
-        .zip(&rows(b))
-        .filter(|(x, y)| x.status != Status::Unknown && y.status != Status::Unknown)
-        .map(|(x, y)| (x.key, (x.yours - y.yours).abs()))
-        .fold(("", 0.0), |m, g| if g.1 > m.1 { g } else { m })
-}
-
-fn at_once(cases: &[(&str, &(dyn Fn() -> Case + Sync))], look: impl Fn(&str, &Case) + Sync) {
-    std::thread::scope(|scope| {
-        for (name, make) in cases {
-            scope.spawn(|| look(name, &make()));
-        }
-    });
-}
-
-/// A voice with the noise of a room and a microphone, 45 dB under it.
-fn hissing(x: &Audio) -> Audio {
-    let seconds = x.len() as f64 / SR as f64;
-    mix(x, &scale(&shaped_noise(&mut Rng::new(5), seconds, 0.5, 0.1), -50.0))
-}
-
-/// A voice with every other syllable this much quieter.
-fn jumpy(x: &Audio, by: f64) -> Audio {
-    let quiet = 10f64.powf(-by / 20.0) as f32;
-    let gain = |i: usize| if (i / (SR / 3)).is_multiple_of(2) { 1.0 } else { quiet };
-    Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
-}
-
-/// A voice whose lines end without an ess, so what a reverb holds on to is darker than the line was.
-fn darkening(x: &Audio, phrases: &[(f64, f64)]) -> Audio {
-    let dark = eq(x, &[band(Kind::HighShelf, 4000.0, -12.0)]);
-    let mut out = x.clone();
-    for &(_, end) in phrases {
-        let [from, to] = [end - 1.0, end + 1.0].map(|t| ((t * SR as f64) as usize).min(x.len()));
-        for (o, d) in out.0.iter_mut().zip(&dark.0) {
-            o[from..to].copy_from_slice(&d[from..to]);
-        }
-    }
-    out
-}
-
-/// A voice in one ear only: a reverb, which hears both together, gets half of it.
-fn one_ear(x: &Audio) -> Audio {
-    Audio([x.0[0].clone(), vec![0.0; x.len()]])
-}
+use meek_core::compare::{Band, Kind};
+use meek_core::dsp::{Audio, SR, shift, subtract};
+use meek_core::features::{Profile, profile, track};
+use meek_core::stats::db;
 
 fn say(line: String) {
-    use std::io::Write;
     writeln!(std::io::stderr(), "NUMBERS {line}").expect("stderr");
 }
 
-/// `subtract` as it was: one gain per frequency from all of the song.
-fn before(full: &Audio, inst: &Audio) -> Audio {
-    use meek_core::dsp::{BINS, C64, Framer, HOP, N, T, n_frames};
-    let count = n_frames(full.len());
-    let wide = |c: meek_core::dsp::C32| C64::new(f64::from(c.re), f64::from(c.im));
-    let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
-    let mut cross = vec![[C64::default(); BINS]; 2];
-    let mut auto = vec![[0f64; BINS]; 2];
-    for t in 0..count {
-        let (f, i) = (ff.at(t), fi.at(t));
-        for c in 0..2 {
-            for k in 0..BINS {
-                cross[c][k] += wide(f[c][k]) * wide(i[c][k]).conj();
-                auto[c][k] += wide(i[c][k]).norm_sqr();
+fn power(a: &Audio) -> f64 {
+    a.0.iter().flatten().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>() / (2 * a.len()) as f64
+}
+
+fn codec(x: &Audio, rate: &str, name: &str) -> Audio {
+    let dir = std::env::temp_dir().join(format!("meek-numbers-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let (raw, mp3, back) = (
+        dir.join(format!("{name}.raw")),
+        dir.join(format!("{name}.mp3")),
+        dir.join(format!("{name}.out")),
+    );
+    let bytes: Vec<u8> = (0..x.len())
+        .flat_map(|s| [x.0[0][s], x.0[1][s]])
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    std::fs::write(&raw, bytes).expect("raw");
+    let run = |args: &mut Command| assert!(args.status().expect("ffmpeg").success());
+    run(Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i"])
+        .arg(&raw)
+        .args(["-c:a", "libmp3lame", "-b:a", rate])
+        .arg(&mp3));
+    run(Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&mp3)
+        .args(["-f", "f32le", "-ar", "48000", "-ac", "2"])
+        .arg(&back));
+    let got: Vec<f32> = std::fs::read(&back)
+        .expect("decoded")
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    Audio(std::array::from_fn(|c| got.iter().skip(c).step_by(2).copied().collect()))
+}
+
+/// The gain `after` has over `before`, in blocks of a millisecond.
+fn gains(before: &Audio, after: &Audio) -> Vec<f32> {
+    (0..before.len())
+        .step_by(SR / 1000)
+        .map(|a| {
+            let at = (a..(a + SR / 1000).min(before.len()))
+                .max_by(|&i, &j| before.0[0][i].abs().total_cmp(&before.0[0][j].abs()))
+                .unwrap_or(a);
+            if before.0[0][at] == 0.0 {
+                1.0
+            } else {
+                after.0[0][at] / before.0[0][at]
             }
+        })
+        .collect()
+}
+
+fn times(x: &Audio, gain: &[f32]) -> Audio {
+    Audio(
+        x.0.clone()
+            .map(|ch| ch.iter().enumerate().map(|(s, v)| v * gain[s / (SR / 1000)]).collect()),
+    )
+}
+
+fn one(name: &str, full: &Audio, inst: &Audio, truth: &Audio) {
+    let it = track(inst, false);
+    let got = separate(full, inst, &it).expect("separate");
+    let n = truth.len();
+    let (mut error, mut own, mut dot) = (0.0, 0.0, 0.0);
+    for c in 0..2 {
+        for s in 0..n {
+            let (v, t) = (f64::from(got.vocal.0[c][s]), f64::from(truth.0[c][s]));
+            error += (v - t) * (v - t);
+            own += t * t;
+            dot += v * t;
         }
     }
-    let c2r = RealFftPlanner::<f64>::new().plan_fft_inverse(N);
-    let total = full.len() + N + HOP;
-    let mut out = [vec![0f64; total], vec![0f64; total]];
-    let mut norm = vec![0f64; total];
-    for t in 0..count {
-        let (f, i) = (ff.at(t), fi.at(t));
-        let music: Vec<Vec<C64>> = (0..2)
-            .map(|c| (0..BINS).map(|k| cross[c][k] / auto[c][k].max(1e-9) * wide(i[c][k])).collect())
-            .collect();
-        let mut ratio: Vec<f64> = (0..2)
-            .flat_map(|c| {
-                let music = &music;
-                (0..BINS).map(move |k| {
-                    let g = music[c][k];
-                    if g == C64::default() {
-                        f64::from(f[c][k].re)
-                    } else {
-                        (wide(f[c][k]) / g).re
-                    }
-                })
-            })
-            .collect();
-        ratio.sort_by(f64::total_cmp);
-        let ride = (ratio[BINS - 1] + ratio[BINS]) / 2.0;
-        for c in 0..2 {
-            let mut res: Vec<C64> = (0..BINS).map(|k| wide(f[c][k]) - music[c][k] * ride).collect();
-            res[0].im = 0.0;
-            res[BINS - 1].im = 0.0;
-            let mut frame = vec![0.0; N];
-            c2r.process(&mut res, &mut frame).expect("ifft");
-            for j in 0..N {
-                out[c][t * HOP + j] += frame[j] / N as f64 * f64::from(T.win[j]);
-            }
-        }
-        for j in 0..N {
-            norm[t * HOP + j] += f64::from(T.win[j] * T.win[j]);
+    let (mut left, mut music) = (0.0, 0.0);
+    for a in (0..n - 4800).step_by(4800) {
+        let block = |x: &Audio| -> f64 {
+            (0..2)
+                .flat_map(|c| x.0[c][a..a + 4800].iter())
+                .map(|&v| f64::from(v) * f64::from(v))
+                .sum()
+        };
+        let near = (a.saturating_sub(2400)..(a + 7200).min(n)).all(|s| f64::from(truth.0[0][s]).abs() < 1e-5);
+        if near {
+            left += block(&got.vocal);
+            music += block(inst);
         }
     }
-    Audio(std::array::from_fn(|c| {
-        (0..full.len())
-            .map(|s| (out[c][s + N / 2] / norm[s + N / 2].max(1e-3)) as f32)
-            .collect()
-    }))
+    let rests = if music > 0.0 {
+        format!("{:.1}", db(left) - db(music))
+    } else {
+        "-".to_string()
+    };
+    say(format!(
+        "{name} | error {:.1} | level {:.2} | rests {rests} | bleed {:.1} | lag {}",
+        db(error) - db(own),
+        20.0 * (dot / own).log10(),
+        got.bleed_db,
+        got.lag,
+    ));
+    let want = profile(&track(truth, true), &it, -120.0, None, None).expect("truth");
+    let read = profile(
+        &got.track,
+        &it,
+        got.bleed_db,
+        Some(got.bleed_bands.clone()),
+        Some(want.spans.clone()),
+    );
+    let read = match read {
+        Ok(read) => read,
+        Err(e) => return say(format!("{name} | read: {e}")),
+    };
+    let off = |f: fn(&Profile) -> f64| format!("{:.2}", f(&read) - f(&want));
+    say(format!(
+        "{name} | read: lines {}/{} level {} swing {} evenness {} presence {} esses {} width {} reverb {} ({:.1} to {:.1})",
+        read.sung.iter().filter(|&&s| s).count(),
+        want.spans.len(),
+        off(|p| p.level),
+        off(|p| p.spread),
+        off(|p| p.micro),
+        off(|p| p.presence_p10),
+        off(|p| p.sib_peak),
+        off(|p| p.width),
+        off(|p| p.space.tail_early),
+        want.space.tail_early,
+        read.space.tail_early,
+    ));
+}
+
+fn cases(song: &str, inst: &Audio, voice: &Audio, no_rests: &Audio, moves: bool) {
+    let full = mix(inst, voice);
+    let level = db(power(&full));
+    one(&format!("{song}: lossless"), &full, inst, voice);
+    let eqd = eq(
+        inst,
+        &[
+            Band {
+                kind: Kind::Bell,
+                freq: 1000.0,
+                gain: 1.5,
+                bw: 2.0,
+            },
+            Band {
+                kind: Kind::HighShelf,
+                freq: 5000.0,
+                gain: 3.0,
+                bw: 1.0,
+            },
+        ],
+    );
+    one(&format!("{song}: other EQ"), &mix(&eqd, voice), inst, voice);
+    // A loop lines up with itself at every round, so only a song that goes somewhere can be shifted.
+    if moves {
+        let late = shift(&full, 1234, full.len() + 1234).expect("shift");
+        one(&format!("{song}: shifted"), &late, inst, voice);
+    }
+    let limited = compress(&full, level + 2.0, 4.0);
+    let g = gains(&full, &limited);
+    one(&format!("{song}: gain ride"), &limited, inst, &times(voice, &g));
+    let hot = scale(&full, 8.0);
+    let loud = compress(&hot, level + 8.0, 20.0);
+    let g = gains(&hot, &loud);
+    one(&format!("{song}: mastered loud"), &loud, inst, &times(&scale(voice, 8.0), &g));
+    one(&format!("{song}: mp3 320k"), &codec(&full, "320k", "full"), inst, voice);
+    one(
+        &format!("{song}: two mp3 128k"),
+        &codec(&full, "128k", "full"),
+        &codec(inst, "128k", "inst"),
+        voice,
+    );
+    let mut extra = Audio::zeros(inst.len());
+    for c in 0..2 {
+        for s in 21 * SR..23 * SR {
+            extra.0[c][s] = inst.0[c][s - 3 * SR] * 0.2;
+        }
+    }
+    one(&format!("{song}: injected bleed"), &mix(&full, &extra), inst, &mix(voice, &extra));
+    one(&format!("{song}: hardly any rests"), &mix(inst, no_rests), inst, no_rests);
+    let quiet = scale(voice, -24.0);
+    one(&format!("{song}: very quiet voice"), &mix(inst, &quiet), inst, &quiet);
+    let wet = reverb(voice, 4.0, -6.0, 1, 0.0);
+    one(&format!("{song}: long reverb"), &mix(inst, &wet), inst, &wet);
+}
+
+fn memory_kb(key: &str) -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .unwrap_or_default()
+        .lines()
+        .find(|l| l.starts_with(key))
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
 }
 
 #[test]
 fn numbers() {
-    let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
-    let songs: [(&str, u64, fn(&Audio) -> Audio); 2] = [("reverb hidden", 11, bright), ("dull", 13, release)];
-    for (name, seed, original) in songs {
-        let (inst, tone, _) = synth_song(60.0, seed);
-        let it = track(&inst, false);
-        let dry = mix(&tone, &breath(&tone));
-        let truth = original(&dry);
-        let full = mix(&inst, &truth);
-        let old = before(&full, &inst);
-        let new = separate(&full, &inst, &it).expect("separate").vocal;
-        for (which, vocal) in [("truth", &truth), ("before", &old), ("after", &new)] {
-            let heard = track(vocal, true);
-            let (bleed_db, bands) = if which == "truth" {
-                (-120.0, vec![-120.0; 24])
-            } else {
-                meek_core::features::bleed(&heard, &it)
-            };
-            let mut error = 0.0;
-            let mut own = 0.0;
-            for c in 0..2 {
-                for (v, t) in vocal.0[c].iter().zip(&truth.0[c]) {
-                    error += f64::from(v - t) * f64::from(v - t);
-                    own += f64::from(*t) * f64::from(*t);
-                }
-            }
-            let r = profile(&heard, &it, bleed_db, Some(bands), None).expect("reference");
-            say(format!(
-                "{name} {which}: error {:.1} bleed {bleed_db:.1} level {:.2} spread {:.2} micro {:.2} presence {:.2} sib {:.2} reverb {:.2} decay {:.2} highs {:.2} lows {:.2} delay {:.2} lines {}",
-                db(error) - db(own),
-                r.level,
-                r.spread,
-                r.micro,
-                r.presence_p10,
-                r.sib_peak,
-                r.space.tail_early,
-                r.space.tail_rt60,
-                r.space.tail_highs,
-                r.space.tail_lows,
-                r.space.delay,
-                r.spans.len()
-            ));
-            let yours = if name == "dull" { dull(&dry) } else { dry.clone() };
-            let c = against(it.clone(), r, heard.k.clone(), yours);
-            let recipe = c.rig.targets().expect("targets");
-            let predicted = c.rig.report(&recipe).expect("report");
-            say(format!(
-                "{name} {which}: recipe leaves {:?} predicted, {:?} really; {recipe:?}",
-                left(&predicted),
-                left(&c.check(&recipe))
-            ));
-        }
+    let (inst, voice) = looped(240);
+    let full = mix(&inst, &voice);
+    for run in 0..3 {
+        std::fs::write("/proc/self/clear_refs", "5").ok();
+        let before = memory_kb("VmRSS:");
+        let start = std::time::Instant::now();
+        let vocal = subtract(&full, &inst);
+        let took = start.elapsed().as_secs_f64();
+        say(format!(
+            "4 min, run {run}: subtract {took:.2} s, {} MB above what was held, {} threads, {}",
+            (memory_kb("VmHWM:").saturating_sub(before)) / 1024,
+            std::thread::available_parallelism().map_or(0, usize::from),
+            vocal.len()
+        ));
     }
+    let (inst, voice) = looped(32);
+    let round = |x: &Audio| Audio(x.0.clone().map(|ch| (0..ch.len()).map(|s| ch[s % (2 * SR)]).collect()));
+    cases("loop", &inst, &voice, &round(&voice), false);
+    let s = &*SONG;
+    let (a, b) = s.phrases[2];
+    let (a, b) = ((a * SR as f64) as usize + 4800, (b * SR as f64) as usize - 4800);
+    let held = Audio(s.vocal.0.clone().map(|ch| (0..ch.len()).map(|i| ch[a + i % (b - a)]).collect()));
+    cases("song", &s.inst, &s.vocal, &held, true);
 }

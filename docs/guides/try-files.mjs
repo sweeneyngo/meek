@@ -93,6 +93,11 @@ async function tryFile({ full, off, loud, own }, i, clip) {
   await meek(home, 'check', 'demo', '--vocal', voice)
   const { profile } = fromJson(madeBy(home, 'reference.json'))
   const { report } = (await openRig(madeBy(home, 'rig.bin'))).play(OFF)
+  const [want, have] = [readWav(voice), readWav(left)]
+  const n = Math.min(want[0].length, have[0].length)
+  const short = (sound) => sound.map((side) => side.subarray(0, n))
+  const off2 = short(have).map((side, c) => side.map((value, at) => value - want[c][at]))
+  console.log('ERROR', full, (10 * Math.log10(energy(off2) / energy(short(want)))).toFixed(1))
   console.log('NUMBERS', full, profile.bleed.toFixed(1), JSON.stringify(profile.bleed_bands.map(Math.round)), JSON.stringify(report.space), profile.tail_early, profile.tail_floor, profile.tail_highs, profile.tail_lows)
   // As loud as the others, to hear and to look at.
   const got = louder(readWav(left), loud ? 0 : 4)

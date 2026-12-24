@@ -9,7 +9,7 @@ Run everything from the top of the repo. Do the first part for every change, the
 
 ## Every change
 
-About two minutes once meek has been built.
+About three minutes once meek has been built, most of it `cargo test`.
 
 ```sh
 node docs/guides/map.mjs && node docs/guides/ears.mjs && node docs/guides/trust.mjs

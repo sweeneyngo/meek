@@ -53,7 +53,7 @@ const PHONES = {
     ['412 by 915', { place: 'block', size: [412, 915], ...bare_ }],
     ['375 by 635: with the bars of the browser', { place: 'block', size: [375, 635], ...bare_ }],
     ['320 by 568', { place: 'block', size: [320, 568], ...bare_ }],
-    ['320 by 454: the least', { place: 'block', size: [320, 454], ...bare_ }],
+    ['320 by 430: the least', { place: 'block', size: [320, 430], ...bare_ }],
   ],
   lying: [['812 by 375', { place: 'block', size: [812, 375], safe: [0, 44, 21] }]],
   typing: [

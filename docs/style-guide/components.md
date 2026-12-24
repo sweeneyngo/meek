@@ -331,7 +331,7 @@ For a thumb, pass `onHold`:
 
 - All of it turns, from its name down to its target. Nothing in it is pressed on its own, because [`InHand`](#inhand) has room for that.
 - A thumb that moves less than 8px only takes it in hand. From there, 300px are the whole range, up or to the right. The way it sets off counts, so a thumb that drifts in an arc turns no less.
-- A second finger turns nothing. If the phone takes the finger away, for a call or to scroll, the old value comes back.
+- A second finger turns nothing and takes nothing in hand. If the phone takes the finger away, for a call or to scroll, the old value comes back. Both hold for everything that is dragged.
 - Give it `touch-action: none`, so that turning never scrolls. On a page that has to scroll under it, use `pan-y`: then only sideways turns it.
 
 ### Band
@@ -440,21 +440,53 @@ A running record of commands and what came of each, with a line to type the next
 The first line of a phone: what is open, how it compares, and how close you are.
 
 - `title` is what is open. Pressing it opens `list`, a `Menu` of everything that can be done with it, the main thing first.
+- Whether the list is `open` is kept outside, so that [the way back](layouts.md#the-way-back) can close it. `onOpen` asks for either.
 - `word` is how the block compares, as in [`Steps`](#steps). It steps aside when the title needs the room.
 - `power` is the switch of the block.
 - With `onClose` it has a cross and no list. Use that for what lies over the rest, such as the song.
 
 ### Steps
 
-<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch.">
+<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. One reverb is too dry, the other says by ear.">
 
 The chain from top to bottom, in the order the sound takes.
 
 - `steps` are `{ id, name, value, word, paint, on, inLane }`. Blocks in a lane come after their split and are moved in.
-- `word` says how the block compares, such as `dull`, `uneven` or `too dry`. [What meek hears](../guides/ears.md) has all of them, as the words on a lamp. It is in `you` until it says `match`.
-- A locked block has `錠` after its name, and one that is off says `off`.
+- `word` says how the block compares. The two tables below have all of them.
+- A locked block has `錠` after its name.
 - Pressing a row opens its block, and pressing the square switches it off.
 - Rows are 56 to 96px high. They share the room there is, then they scroll.
+
+Each kind of block has its own words for what is off. [What meek hears](../guides/ears.md) says how each reading is taken. When several are off, the first one from the top counts. For an EQ it is the range that is furthest off.
+
+| Block | Under the original | Over it | From the reading |
+|---|---|---|---|
+| `eq` | `dull` | `harsh` | tone, from 4 kHz |
+| | `hollow` | `honky` | tone, from 900 Hz to 4 kHz |
+| | `thin` | `muddy` | tone, under 900 Hz |
+| `comp` | `squashed` | `uneven` | evenness |
+| `verb` | `too dry`, or `dry` without any reverb | `too wet` | reverb |
+| | `too short` | `too long` | decay |
+| | `too dark` | `too bright` | reverb tone, its highs |
+| | `too thin` | `too muddy` | reverb tone, its lows |
+| | `too narrow` | `too wide` | reverb width, then width |
+| `echo` | `missing` | `not in the original` | delay. If both have one, `different` |
+| `fader` | `too quiet` | `too loud` | level |
+| | `jumps around` | `jumps around` | swing |
+| `deess` | `too soft` | `too sharp` | esses. Today they only give a tip, so **the words are new** |
+| `double` | `too narrow` | `too wide` | width. Today only `verb` has these words |
+| `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says nothing |
+| `gate`, `split` | | | none. Their place stays empty |
+
+And any block can say one of these instead:
+
+| Word | When | Color |
+|---|---|---|
+| any of the above | something is off | `you` |
+| `match` | nothing is off | `ink` |
+| `close` | it is off by little, and a match brings it no closer | `dim` |
+| `by ear` | meek can't tell, because music or noise hides what it would go by. Its knobs have no targets then | `dim` |
+| `off` | it is switched off | `ink` |
 
 ### OpenBlock
 
@@ -464,7 +496,7 @@ One block with everything it has: its picture, the knob in hand, and all its kno
 
 - It takes what `Editor` takes. The chosen band of an EQ comes as knobs, in `dials`.
 - Nothing in it scrolls. It measures its room and puts the knobs that don't fit behind `more`. The picture takes the rest, and never less than 64px.
-- Where it is much wider than high, the knobs stand beside the picture.
+- When the phone [lies down](layouts.md#what-goes-away-first), the knobs stand beside the picture.
 
 ### InHand
 
@@ -472,8 +504,8 @@ One block with everything it has: its picture, the knob in hand, and all its kno
 
 The knob a thumb has hold of, in a row above all of them, so its number can be read while the thumb covers it.
 
-- `text` is 1.5 times `text-size`. Pressing it opens the last line with the command filled in.
-- `-` and `+` go one step: a hundredth of the range, or one note.
+- `text` is 1.5 times `text-size`. Pressing it opens the last line with the command filled in and this number selected. A band of an EQ has three in one command: `eq 2 3.2k +2 q1.1`.
+- `-` and `+` go one step: a hundredth of the range, one note, or one whole number.
 - Pressing the target takes it. With nothing to take, leave `targetText` empty. Its place stays, or `+` would slide under the thumb.
 - When the row is narrow, its `note` goes first, then the number gets as small as the rest. The knob below still shows both.
 
@@ -484,7 +516,7 @@ The knob a thumb has hold of, in a row above all of them, so its number can be r
 Every place there is, on one line along the bottom. For meek that is the chain, from `vocal` to `mix`.
 
 - `words` are `{ mark, name, here, on, waits }`. The mark is what stands before a block when you type the chain: `|`, `>` or `=`, and brackets around lanes.
-- The word you are at has an `ink` ground. When the line is wider than the phone, it is pushed so that word stays in view.
+- The word you are at has an `ink` ground. When the line is wider than the phone, it is pushed so that word stays in view, also after the phone is turned.
 - A block that is off is struck through. `waits` is for places that need a vocal first.
 
 ### Deck

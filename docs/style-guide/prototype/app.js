@@ -192,7 +192,8 @@ function makeApp(Base, START, KNOWN) {
     punch: 'comp',
     tone: 'eq',
   }
-  /* What a block is there for, and the word for too little and for too much of it. As the lamps of today's page say it. */
+  /* What a block is there for, and the word for too little and for too much of it. `Steps` in ../components.md has all the
+   * words and the reading behind each. The made-up song has fewer readings, and nothing in it hides one. */
   const LAMPS = {
     comp: [['even', 'squashed', 'uneven']],
     deess: [['esses', 'too soft', 'too sharp']],
@@ -203,7 +204,7 @@ function makeApp(Base, START, KNOWN) {
       ['length', 'too short', 'too long'],
     ],
     echo: [
-      ['echo', 'too quiet', 'too loud'],
+      ['echo', 'different', 'different'],
       ['every', 'different', 'different'],
     ],
     out: [['level', 'too quiet', 'too loud']],

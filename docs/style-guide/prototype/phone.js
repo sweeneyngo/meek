@@ -195,6 +195,8 @@ function OpenBlock({ flows, ...e }) {
 }
 
 /* ---------- the whole mix ---------- */
+/** How each word looks that a block can say about itself. Any other one says what is off. */
+const SAYS = { match: '', off: '', close: 'is-dim', 'by ear': 'is-dim' }
 /** A block as a row: its name, what it does, how it compares, what it is set to, and its switch. */
 function Step({ name, value, word, on, chosen, locked, paint, label, onPick, onPower }) {
   return h(
@@ -211,7 +213,7 @@ function Step({ name, value, word, on, chosen, locked, paint, label, onPick, onP
       h(
         'span',
         { className: 'mk-step__says' },
-        h('span', { className: word === 'match' || !on ? '' : 'is-you' }, word),
+        h('span', { className: SAYS[word] ?? 'is-you' }, word),
         h('span', { className: 'is-dim' }, value),
       ),
     ),
@@ -678,6 +680,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
     isThere = ({ at, id }) => at !== 'block' || ids.includes(id),
     at = isThere(trail.here) ? trail.here.at : 'chain',
     now = useRef(at),
+    had = useRef(0), // bands
     wait = useRef(0),
     go = (to) => {
       setListed(false)
@@ -711,9 +714,10 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
   /* what `remove`, `undo` or another take took away can be neither open nor chosen */
   useLayoutEffect(() => {
     const { sel, band } = app.state,
-      { bands } = v.ed
+      n = v.ed.bands.length
     if (!ids.includes(sel)) app.setState({ sel: ids[0], band: 0 })
-    else if (bands.length && !bands[band]) app.setState({ band: bands.length - 1 })
+    else if (n && n < had.current && n <= band) app.setState({ band: n - 1 })
+    had.current = n
     trail.keep(isThere)
     if (at === 'block' && trail.here.id !== sel) go('block')
   })

@@ -103,7 +103,7 @@ From top to bottom:
 | Pane | One pane, with all the room that is left. |
 | Chain | `vocal \| eq \| comp > verb > echo \| fader = mix`, as you would type it. Every word is a place to go. |
 | Song | `play`, the whole song, and whose voice you hear. Press the song to open it. |
-| Last line | What just happened, and `undo`. |
+| Last line | What just happened, and `undo`. An answer longer than the line gets more lines, over what is above, until the next press. |
 
 What a thumb needs least is lowest, because a browser keeps presses at the very edge for its own bars.
 
@@ -136,24 +136,30 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 - The page itself never scrolls either. So the bars of the browser stay as they are, and nothing moves under a thumb.
 - A thumb covers what it turns. Show the number above it, in [`InHand`](components.md#inhand) or along the top of the picture.
 - There is nothing to rest a pointer on, so never put a word only there. The line inside an edge shows while it is pressed.
-- What lies over the rest has a cross. The phone's own way back closes it too, because every place is one step in the browser's history.
 - Keep text and buttons out of the notch and the bar at the bottom, with `env(safe-area-inset-*)`.
+
+### The way back
+
+- Every place you go to is one step in the browser's history. So the phone's own way back goes to the place before, and from the first one it leaves meek.
+- It closes an open list or the typing line first.
+- What lies over the rest, such as the song or `add a block`, has a cross. It closes when you go on from it, so the way back never opens it again.
+- When the open block goes away, by `remove`, `undo`, `redo` or another take, show `mix`. The way back skips places that are gone.
 
 ### What goes away first
 
 | Where | What happens |
 |---|---|
-| Lower than 600px | the last line goes. `undo`, `redo` and `type a command` are in the list under the title too |
-| A title without room | the word for how the block compares goes |
-| An open block without room | its picture shrinks to 64px, then the last knobs go behind `more` |
+| An open block without room | its picture shrinks, to 64px at the least. Then its last knobs go behind `more` |
 | An EQ that still doesn't fit | its two rows become one, which can be pushed sideways |
-| Lying down: 480px or wider, and lower than 480px | the chain moves up beside the title, and the knobs beside the picture |
+| Lower than 600px | the last line goes. What you type still gets its answer, over the lower edge of the pane until the next press. `undo`, `redo` and `type a command` are in the list under the title too |
+| Lying down: 560px or wider, and lower than 600px | the chain moves up beside the title, and the knobs beside the picture |
+| A title without room | the word for how the block compares goes |
 | A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay |
-| Smaller than 320 by 280 | it scrolls |
+| Smaller than 320 by 430, or than 560 by 270 lying down | it scrolls |
 
 A number never goes. One that has no room is one press away.
 
-<img src="pictures/phone-small.png" alt="The same compressor on four phones. At 412 by 915 the picture is large. At 375 by 635 it is lower. At 320 by 568 the last line is gone and two knobs are behind more. At 320 by 454 five of them are.">
+<img src="pictures/phone-small.png" alt="The same compressor on four phones. At 412 by 915 the picture is large. At 375 by 635 it is lower. At 320 by 568 the last line is gone and two knobs are behind more. At 320 by 430, the least there is room for, five of them are.">
 
 <img src="pictures/phone-lying.png" alt="The same compressor on a phone lying down. The chain stands beside the title, the picture on the left and the eight knobs on the right.">
 

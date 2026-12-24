@@ -821,11 +821,12 @@ const EXAMPLES = {
       about: 'The chain from top to bottom, with a word for how each block compares.',
       draw() {
         const { Steps, stepsOf, useMeek } = Meek
-        function One({ route }) {
-          const [v] = useMeek({ panes: ['chain'], route })
-          return inMiddle(h(Steps, { steps: stepsOf(v, (b) => b.pick()) }))
+        function One({ route, hidden }) {
+          const [v] = useMeek({ panes: ['chain'], route }),
+            steps = stepsOf(v, (b) => b.pick()).map((s) => (s.name === hidden ? { ...s, word: 'by ear' } : s))
+          return inMiddle(h(Steps, { steps }))
         }
-        return onPhones(420, h(One, { route: 'simple' }), h(One, { route: 'parallel' }))
+        return onPhones(420, h(One, { route: 'simple' }), h(One, { route: 'parallel', hidden: 'verb' }))
       },
     },
     OpenBlock: {

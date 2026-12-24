@@ -359,6 +359,8 @@ export interface TopProps {
   /** How the open block compares, such as "uneven". */ word?: string
   locked?: boolean
   /** What can be done with it, behind the title. */ list?: MenuProps['items']
+  /** Whether the list shows. */ open?: boolean
+  onOpen?: (open: boolean) => void
   /** The switch of the open block. */ power?: React.ReactNode
   /** For what lies over the rest: a cross instead of the list. */ onClose?: Go
   /** The score and `match`. */ children?: React.ReactNode
@@ -366,7 +368,7 @@ export interface TopProps {
 export interface StepProps {
   name: string
   /** The main setting, short. */ value: string
-  /** How it compares with the original. */ word?: string
+  /** How it compares with the original, or `match`, `close`, `by ear` or `off`. */ word?: string
   paint?: Paint
   on?: boolean
   chosen?: boolean

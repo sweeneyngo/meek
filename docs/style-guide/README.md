@@ -98,7 +98,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 - Everything works with the keyboard: arrow keys turn a knob, `[` and `]` change block, `/` opens the last line.
 - Never let color carry something alone. Yours is always on the left or below, the original's on the right or above, and both have a heading.
 - Give every picture a sentence that says what it shows.
-- Under 1080 pixels wide, there is one pane at a time, as [on a phone](layouts.md#on-a-phone). The smallest screen is 320 by 280 pixels.
+- Under 1080 pixels wide, there is one pane at a time, as [on a phone](layouts.md#on-a-phone). The smallest screen is 320 by 430 pixels, or 560 by 270 lying down.
 
 ## Changing this guide
 

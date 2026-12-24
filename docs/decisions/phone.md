@@ -44,7 +44,7 @@ All three have the same panes and the same knobs. They differ in how you get fro
 
 ## Where the last line goes
 
-To the very bottom, with `undo` beside it, because it is needed least by a thumb. On a screen lower than 600 pixels it goes away. `undo`, `redo` and `type a command` are then in the list under the title, where they always are.
+To the very bottom, with `undo` beside it, because it is needed least by a thumb. On a screen lower than 600 pixels it goes away. `undo`, `redo` and `type a command` are then in the list under the title, where they always are. What you type still gets its answer there, over the lower edge of the pane until the next press.
 
 Pressing the number of a knob opens it too, with the command filled in. It then stands right above the phone's own keyboard, and of the block only the picture and that knob stay.
 

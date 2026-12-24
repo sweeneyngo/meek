@@ -77,3 +77,4 @@ pub fn bands_db(got: &Audio, want: &Audio, inst: &Audio) -> (f64, f64) {
     let all: Vec<f64> = (0..NB).filter(|&b| (100.0..=13000.0).contains(&T.centers[b])).map(|b| db(e[b]) - db(m[b])).collect();
     (all.iter().sum::<f64>() / all.len() as f64, all.iter().copied().fold(f64::NEG_INFINITY, f64::max))
 }
+pub mod real;

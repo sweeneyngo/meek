@@ -13,24 +13,24 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 | meek gets | Music left over | Wrong | Says nothing about | Lamps for the perfect copy |
 |---|---|---|---|---|
 | the singer’s own track | none | nothing | decay | all Match |
-| two lossless files | -76 dB | nothing | decay | all Match |
-| two lossless files, mastered loud | -79 dB | nothing | decay | all Match |
-| a 320k mp3 and a lossless off-vocal | -30 dB | nothing | decay, reverb tone, reverb width | all Match |
+| two lossless files | -121 dB | nothing | decay | all Match |
+| two lossless files, mastered loud | -122 dB | nothing | decay | all Match |
+| a 320k mp3 and a lossless off-vocal | -31 dB | nothing | decay, reverb tone, reverb width | all Match |
 | two 320k mp3s | -28 dB | delay | decay, reverb tone, reverb width | delay Different |
 | a video’s sound and a lossless off-vocal | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
-| two 128k mp3s | -11 dB | width, delay | reverb, decay, reverb tone, reverb width | reverb Too narrow, delay Not in the original |
+| two 128k mp3s | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
 
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. One 320k mp3 in place of a lossless file still reads right here.
 - **A loud master is fine.** Its limiter is still at work as a line ends, so more of the music stays there, and a loud bass can hide the lows of the reverb. meek then says nothing about them.
-- **With two mp3s the delay is wrong**, and of the reverb only its amount can be read, if that.
-- **With 128k mp3s** even the voice itself reads wrong: how wide it is.
+- **With two mp3s or a video's sound the delay is wrong**, and of the reverb only its amount can be read, if that.
+- **With 128k mp3s** even the voice itself can read wrong. Here it doesn't, but in 100 other made-up mixes meek was wrong about how wide the voice is in 69, and about its tone near 5 kHz in 42.
 
 `meek reference` prints the music left over as `bleed`.
 
 ### When it says nothing
 
-Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, as with two 128k mp3s, meek still says that there is none. A band of the tone takes 6 dB, and the lows or highs of a reverb need that in all of their bands.
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, meek still says that there is none. A band of the tone takes 6 dB, and the lows or highs of a reverb need that in all of their bands.
 
 With the singer's own track, and with two lossless files, only the decay is missing. This original has a delay, and its repeats hide how the reverb falls.
 

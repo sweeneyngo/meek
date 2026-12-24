@@ -1,5 +1,7 @@
 mod common;
 
+use std::ops::Range;
+
 use common::*;
 use meek_core::compare::{Band, Kind, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
@@ -116,14 +118,30 @@ fn a_gain_fitted_again_follows_a_gain_ride() {
     assert!(left < -30.0, "{left} dB left between the lines");
 }
 
-/// Noise for a voice, that rests for 0.2 s in every 4. In the seconds without a rest the gain has to fit by itself, at 1.
+/// What is left of the music in a voice that rests for 0.2 s in every 4, away from where the song starts and ends. The
+/// off-vocal is 20 s long.
+fn left_under_noise(song: Range<usize>) -> f64 {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.06);
+    let voice = ridden(&voice, |s| if s % (4 * SR) < 19 * SR / 5 { 1.0 } else { 0.0 });
+    let full = ridden(&mix(&inst, &voice), |s| if song.contains(&s) { 1.0 } else { 0.0 });
+    let inside = |x: &Audio| Audio(x.0.clone().map(|ch| ch[song.start + SR..song.end - SR].to_vec()));
+    error_db(&inside(&subtract(&full, &inst).0), &inside(&voice), &inside(&inst))
+}
+
+/// In the seconds without a rest the gain has to fit by itself, at 1.
 #[test]
 fn a_gain_fitted_again_is_right_without_a_level_of_its_own() {
-    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
-    let sings = |s: usize| if s % (4 * SR) < 19 * SR / 5 { 1.0 } else { 0.0 };
-    let voice = ridden(&shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.06), sings);
-    let left = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &inst);
-    assert!(left < -48.0, "{left} dB of the music left");
+    let left = left_under_noise(0..20 * SR);
+    assert!(left < -80.0, "{left} dB of the music left");
+}
+
+/// Two files are rarely as long as each other. Where only the off-vocal plays nothing is left over, and yet that says
+/// nothing about the gain.
+#[test]
+fn an_off_vocal_that_is_longer_than_the_song_does_not_change_the_gain() {
+    let left = left_under_noise(SR / 2..18 * SR);
+    assert!(left < -80.0, "{left} dB of the music left");
 }
 
 /// Noise for a voice, and no rests. No moment says more about the gain than another, and a level for each frame would only

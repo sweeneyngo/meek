@@ -916,5 +916,23 @@
     "file": "ui/src/commands.ts",
     "old": "view.value.kind === 'failed' && selected.value === null ? 'reload this page' : ",
     "new": ""
+  },
+  {
+    "name": "a goes back and forth",
+    "file": "ui/src/commands.ts",
+    "old": "value: () => (sound.ear.value === 'you' ? 'original' : 'you')",
+    "new": "value: () => 'original'"
+  },
+  {
+    "name": "v goes back and forth",
+    "file": "ui/src/commands.ts",
+    "old": "value: () => (sound.alone.value ? 'on' : 'off')",
+    "new": "value: () => 'off'"
+  },
+  {
+    "name": "a list that gets shorter keeps a lit row",
+    "file": "ui/src/line.ts",
+    "old": "Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1)",
+    "new": "moved.value ?? bestOf(hints.value, typed.value ?? '')"
   }
 ]

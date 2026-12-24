@@ -5,8 +5,8 @@ import { type Command, createLine, listed } from './line'
 const choices = (names: readonly string[]) => names.map((name) => ({ name, about: `about ${name}` }))
 
 /** A page with a song to play, a theme to wear and songs to open. `did` is what really happened on it. */
-function page({ songs = ['Night train'], needs }: { songs?: string[]; needs?: string } = {}) {
-  const [theme, tried, did] = [ref('signal'), ref<string | null>(null), ref<string[]>([])]
+function page({ songs: there = ['Night train'], needs }: { songs?: string[]; needs?: string } = {}) {
+  const [theme, tried, did, songs] = [ref('signal'), ref<string | null>(null), ref<string[]>([]), ref(there)]
   const isPlaying = ref(false)
   /** Says what works, or does it. */
   const from = (names: readonly string[], set: (name: string) => void) => (name: string) => {
@@ -38,7 +38,7 @@ function page({ songs = ['Night train'], needs }: { songs?: string[]; needs?: st
       run: from(THEMES, (name) => (theme.value = name)),
       keys: [{ key: 't', name: 't', text: 'theme' }],
     },
-    { verb: 'song', takes: '<name>', about: 'open another song', choices: () => choices(songs), run: from(songs, () => undefined) },
+    { verb: 'song', takes: '<name>', about: 'open another song', choices: () => choices(songs.value), run: (name) => from(songs.value, () => undefined)(name) },
   ]
   const line = createLine(commands)
   const press = (key: string, change = {}) => line.press({ key, shiftKey: false, repeat: false, isComposing: false, keyCode: 0, ...change })
@@ -50,7 +50,7 @@ function page({ songs = ['Night train'], needs }: { songs?: string[]; needs?: st
   }
   const rows = () => line.hints.value.map(({ text }) => text)
   const lit = () => line.hints.value[line.lit.value]?.text
-  return { line, press, type, rows, lit, theme, tried, did, isPlaying }
+  return { line, press, type, rows, lit, theme, tried, did, isPlaying, songs }
 }
 const done = (text: string) => ({ text, isWrong: false })
 const refused = (text: string) => ({ text, isWrong: true })
@@ -131,6 +131,17 @@ describe('what fits', () => {
     expect(walk('ArrowDown'), 'from an empty line it starts at the top').toBe('play')
     line.open('go 1')
     expect(walk('ArrowDown'), 'a row that only helps stays dark').toBeUndefined()
+  })
+
+  it('still has a lit row when it gets shorter under you', () => {
+    const { line, press, lit, songs, did } = page({ songs: ['Night train', 'スノハレ', 'ガラス'] })
+    line.open('song ')
+    line.light(2)
+    expect(lit()).toBe('song ガラス')
+    songs.value = ['Night train', 'スノハレ']
+    expect(lit()).toBe('song スノハレ')
+    press('Enter')
+    expect(did.value).toEqual(['スノハレ'])
   })
 
   it('goes into the line with Tab, which moves on once there is nothing to fill in', () => {

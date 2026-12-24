@@ -86,6 +86,18 @@ describe('the commands of the page', () => {
       }
     }
   })
+
+  it('go back and forth by key, where a key is for both ways', () => {
+    const { line, type } = page()
+    const twice = (key: string) => [1, 2].map(() => {
+      line.keys.value.find((one) => one.key === key)?.press()
+      return line.said.value.text
+    })
+    expect([twice('a'), twice('v')]).toEqual([['hear original', 'hear you'], ['music off', 'music on']])
+    type('hear original')
+    type('music off')
+    expect([twice('a'), twice('v')]).toEqual([['hear you', 'hear original'], ['music on', 'music off']])
+  })
 })
 
 describe('go', () => {

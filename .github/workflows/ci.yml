@@ -37,8 +37,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-  # Builds the whole site, opens it in Chrome and presses everything. pages.yml puts exactly these files online:
-  # master's as the site itself, and a pull request's as a copy to try.
+  # Builds the whole site, opens it in Chrome and presses everything. For a pull request, pages.yml puts these files
+  # online as a copy to try.
   site:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         id: built
         with:
-          name: site-${{ github.event.pull_request.number || github.ref_name }}
+          name: ${{ github.event_name == 'pull_request' && format('copy-{0}', github.event.pull_request.number) || 'site' }}
           path: ui/dist
       - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
       - run: node docs/guides/check.mjs ui/dist target/pictures/guides
@@ -83,3 +83,18 @@ jobs:
         with:
           name: pictures
           path: target/pictures
+  # Keeps those files once more when nothing was red. On master, they are what pages.yml puts online as the site itself.
+  passed:
+    if: github.event_name != 'pull_request'
+    needs: [test, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed
+          path: site

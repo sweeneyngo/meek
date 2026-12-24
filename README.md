@@ -2,7 +2,7 @@
 
 Get your vocal to sit on the off-vocal the way the original singer's does, without having to know what every knob does first.
 
-![A rack with EQ, compressor, reverb, delay and level, next to the same settings laid out for REAPER](docs/page.jpg)
+![A rack with EQ, compressor, reverb, delay and level, next to the same settings laid out for REAPER](https://ifuxyl.dev/meek/pictures/page.png)
 
 Give meek the original song, its off-vocal and your vocal. It hears how the original's voice sits on the music, says where yours is off ("Dull", "Dry", "Too quiet"), and sets a rack of EQ, compressor, reverb, delay and level that gets it there. Turn any knob and you hear it at once, against the original, at the same spot in the song. The panel beside the rack shows the same settings the way REAPER, FabFilter and Valhalla plug-ins, or Ableton Live ask for them.
 
@@ -10,7 +10,7 @@ Give meek the original song, its off-vocal and your vocal. It hears how the orig
 
 ## How it works
 
-<a href="https://ifuxyl.dev/meek/guides/#how"><img src="docs/guides/apart.png" width="740" alt="Pictures of sound: the original song, minus its off-vocal, is the singer."></a>
+<a href="https://ifuxyl.dev/meek/guides/#how"><img src="https://ifuxyl.dev/meek/pictures/apart.png" width="740" alt="Pictures of sound: the original song, minus its off-vocal, is the singer."></a>
 
 [See and hear it step by step](https://ifuxyl.dev/meek/guides/#how): meek takes the music away, finds every sung line, and sets one unit at a time to bring your vocal to the original's.
 
@@ -36,7 +36,7 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `
 5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal. [In your DAW](https://ifuxyl.dev/meek/guides/#daw) shows which track each one goes on.
 6. **Render again and press New render,** to check the real thing.
 
-<a href="https://ifuxyl.dev/meek/guides/#daw"><img src="docs/guides/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
+<a href="https://ifuxyl.dev/meek/guides/#daw"><img src="https://ifuxyl.dev/meek/pictures/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
 
 Space plays and pauses, 1 and 2 switch between the original and you, V plays the voice only, and the arrow keys skip 5 seconds.
 

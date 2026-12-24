@@ -100,4 +100,4 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 - Change the part in `prototype/`, then the words about it here.
 - `node docs/style-guide/prototype/check.mjs` tells you if a text can't be read in some theme, or if `tokens.json` or `themes.md` no longer match `prototype/look.js`.
-- `node docs/style-guide/prototype/take-pictures.mjs` takes the pictures again. It needs `pnpm -C ui install`, Chrome and ffmpeg.
+- `node docs/style-guide/prototype/take-pictures.mjs` takes the pictures in `pictures/` again. It needs `pnpm -C ui install`, Chrome and ffmpeg. The pictures of parts that are built can be [a few lines](../drawings/README.md) instead, and GitHub draws those.

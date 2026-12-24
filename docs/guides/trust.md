@@ -2,7 +2,7 @@
 
 meek sets your vocal against the original's. If it hears the original wrongly, its advice is wrong too. Here it is tried where the right answer is known.
 
-<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The three on the left are wrong nowhere. The worse the files, the more is wrong or missing."></a>
+<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="https://ifuxyl.dev/meek/pictures/trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The three on the left are wrong nowhere. The worse the files, the more is wrong or missing."></a>
 
 **[Press it instead](https://ifuxyl.dev/meek/guides/#trust):** both tests below, with sound.
 

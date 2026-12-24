@@ -24,7 +24,7 @@ Use it to try an idea in the real screen before drawing it anywhere else, and to
 
 ### Look
 
-<img src="pictures/Look.png" width="740" alt="Colors, faces and picture texture for everything inside.">
+<img src="https://ifuxyl.dev/meek/pictures/Look.png" width="740" alt="The same pane in six themes and six pairs of faces.">
 
 Sets the colors, the faces and the texture of pictures for everything inside it.
 
@@ -37,7 +37,7 @@ Wrap every screen in one. All other components read their colors and faces from 
 
 ### ThemeTile
 
-<img src="pictures/ThemeTile.png" width="740" alt="A theme, painted in its own colors. Press one to see it here.">
+<img src="https://ifuxyl.dev/meek/pictures/ThemeTile.png" width="740" alt="A theme, painted in its own colors. Press one to see it here.">
 
 A theme shown in its own screen, text, frame, you and original colors, so nobody has to guess from a name.
 
@@ -47,7 +47,7 @@ A theme shown in its own screen, text, frame, you and original colors, so nobody
 
 ### TypeTile
 
-<img src="pictures/TypeTile.png" width="740" alt="A pair of faces, shown on a title bar and a reading.">
+<img src="https://ifuxyl.dev/meek/pictures/TypeTile.png" width="740" alt="A pair of faces, shown on a title bar and a reading.">
 
 A title face and a text face shown the way they will be used: on a title bar, and on a reading with a minus, a point and a colon.
 
@@ -194,7 +194,7 @@ A number that people nudge by one, such as the tempo.
 
 ### Select
 
-<img src="pictures/Select.png" width="740" alt="A list that opens, for more than six choices.">
+<img src="https://ifuxyl.dev/meek/pictures/Select.png" width="740" alt="A list that opens, for more than six choices.">
 
 The browser's own list with meek's border and arrow, for more than six choices.
 

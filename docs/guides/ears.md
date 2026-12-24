@@ -2,7 +2,7 @@
 
 Every word on a lamp, and nearly every number in a report, comes from one of twelve readings. This page says what each one listens to.
 
-<a href="https://ifuxyl.dev/meek/guides/#ears"><img src="ears.png" width="740" alt="One line of the original and of yours. A narrow strip just after it is lit: the original still rings there, and yours is silent."></a>
+<a href="https://ifuxyl.dev/meek/guides/#ears"><img src="https://ifuxyl.dev/meek/pictures/ears.png" width="740" alt="One line of the original and of yours. A narrow strip just after it is lit: the original still rings there, and yours is silent."></a>
 
 **[Press it instead](https://ifuxyl.dev/meek/guides/#ears):** each reading drawn on the demo song like this one, the reverb, and played for both voices.
 

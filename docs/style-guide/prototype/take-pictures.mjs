@@ -1,8 +1,9 @@
 // Takes every picture in ../pictures again, from this prototype. Needs `pnpm -C ui install`, Chrome and ffmpeg.
+// Parts with a drawing in docs/drawings are left out: GitHub draws those with the real parts.
 //   node docs/style-guide/prototype/take-pictures.mjs                   all of them
 //   node docs/style-guide/prototype/take-pictures.mjs Knob layout-look  only these
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
@@ -46,7 +47,8 @@ async function keep(name, target) {
 }
 
 const guide = await open(page_, { viewport: { width: 764, height: 900 }, deviceScaleFactor: 2 })
-const parts = await guide.$$eval('.guide-parts > article', (all) => all.map((a) => a.id))
+const isDrawn = (name) => existsSync(new URL(`../../drawings/${name}.txt`, import.meta.url))
+const parts = (await guide.$$eval('.guide-parts > article', (all) => all.map((a) => a.id))).filter((name) => !isDrawn(name))
 for (const name of parts) await keep(name, guide.locator(`#${name} .guide-stage`))
 for (const name of ['Themes', 'Faces']) await keep(name.toLowerCase(), guide.locator(`#group-${name} .guide-grid`))
 const layouts = ['bench', 'focus', 'review', 'console', 'library', 'look'].map(async (layout) => {

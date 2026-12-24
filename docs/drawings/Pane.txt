@@ -1,6 +1,0 @@
-row
-  pane against the original
-    picture words
-    note Yours is filled, the original is a line.
-  pane song
-    note A pane holds whatever belongs together.

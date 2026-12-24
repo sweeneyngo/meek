@@ -1,7 +1,0 @@
-row
-  pane tone
-    picture tone
-  pane words
-    picture words
-  pane time
-    picture time

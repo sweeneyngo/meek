@@ -329,7 +329,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 | [demo.sh](../../scripts/demo.sh) | mixes that song, and has meek measure it |
 | [wasm.sh](../../scripts/wasm.sh) | builds core for the browser |
 | [copies.mjs](../../scripts/copies.mjs) | gives every open pull request a copy of the site to try |
-| [pictures.mjs](../../scripts/pictures.mjs) | takes the pictures of the site, and of the [drawings](../drawings/README.md) |
+| [pictures.mjs](../../scripts/pictures.mjs) | takes the pictures that go online with the site, some of them from [drawings](../drawings/README.md) |
 | [chrome.mjs](../../scripts/chrome.mjs) | opens a built site in Chrome, for those pictures and for the checks |
 | [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |

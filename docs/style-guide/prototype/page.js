@@ -46,7 +46,7 @@ const PHONES = {
   add: [
     ['a file without a voice', { place: 'vocal', vocal: 'wrong' }],
     ['a new song', { place: 'new' }],
-    ['your songs', { place: 'songs' }],
+    ['songs to open', { place: 'songs' }],
     ['a new block', { place: 'add' }],
   ],
   small: [

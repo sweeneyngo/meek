@@ -31,7 +31,7 @@ All three have the same panes and the same knobs. They differ in how you get fro
 - **It is one press from any block to any other.** That is what you do most on the way to a match.
 - **It is always clear what a block is part of.** The order of the chain stays in view while you turn a knob, and a block that is off is struck through.
 - **You know it already.** It is the chain as you type it, and as the [`focus` layout](../style-guide/layouts.md#focus) shows it.
-- **Nothing scrolls under a thumb.** All eight knobs of a compressor fit under its picture, so a thumb on a knob can turn it either way. On the smallest phones two of them are behind `more`.
+- **Nothing scrolls under a thumb.** All eight knobs of a compressor fit under its picture, so a thumb on a knob can turn it either way. On the smallest phones two of them are behind `more`, or five while the browser shows its bars.
 
 ## What it costs
 

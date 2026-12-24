@@ -121,7 +121,7 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | `color`, `type` | `look`, in the list under the title of `mix` |
 | the song's name, in the header | the title of `mix`. The others are behind `songs`, in the list under it |
 | `console` | the last line |
-| `routes`, `suggestions`, `patch file`, `block file`, `your songs`, `close up` | nowhere yet |
+| `routes`, `suggestions`, `patch file`, `block file`, `close up`, and `your songs`, which shows what you end up changing | nowhere yet |
 
 <img src="pictures/phone-mix.png" alt="Three phones. A chain of nine blocks as rows, two of them moved in because they are in a lane. The twelve readings after a match, with bars that ended up white. What to set in REAPER, plug-in by plug-in.">
 

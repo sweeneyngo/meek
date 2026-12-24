@@ -247,14 +247,15 @@ fn fit(full: &Audio, inst: &Audio, count: usize, last: Option<&[[C64; BINS]]>) -
                     auto[c][k] += ic.norm_sqr() * weight;
                 }
             }
+            // Counted by its level too, as in `auto`: where only the off-vocal plays, it is 0 and says nothing.
             let power = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum::<f64>() * weight * ride;
             ridden += power * ride;
             own += power;
         }
         (cross, auto, ridden, own)
     });
-    // Twice the gain at half the level takes out the same music. The levels' average goes to the gain, so that it also fits
-    // where the song has no level of its own and 1 stands in.
+    // Twice the gain at half the level takes out the same music. The usual level goes to the gain, so that it also fits where
+    // the song has no level of its own and 1 stands in.
     let usual = sums.iter().map(|s| s.2).sum::<f64>() / sums.iter().map(|s| s.3).sum::<f64>().max(1e-20);
     (0..2)
         .map(|c| {

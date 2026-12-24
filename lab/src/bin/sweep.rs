@@ -36,6 +36,12 @@ fn made(set: &str, name: &str) -> (Audio, Audio) {
         }
         // The off-vocal is longer than the song at both ends, with music there or with next to nothing: ends_SEED_RESTS
         "ends" => make(&wild(num(1) as u64, Some(num(2) / 100.0)), 36.0),
+        // Only a piece of a song: clip_SEED_SECONDS
+        "clip" => {
+            let (inst, voice) = make(&wild(num(1) as u64, None), 30.0);
+            let cut = |x: &Audio| Audio(x.0.clone().map(|ch| ch[8 * SR..(8 + num(2) as usize) * SR].to_vec()));
+            (cut(&inst), cut(&voice))
+        }
         // Silence in front and behind, as on a disc: hush_SEED_RESTS
         "hush" | "dust" => {
             let (inst, voice) = make(&wild(num(1) as u64, Some(num(2) / 100.0)), 30.0);
@@ -72,6 +78,7 @@ fn names(set: &str) -> Vec<String> {
         "long" => (1..=24).map(|s| format!("wild_{s}")).collect(),
         "few" => (1..=40).map(|s| format!("wild_{s}")).collect(),
         "short" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("wild_{s}_{r}"))).collect(),
+        "clips" => [2, 4, 7, 12].iter().flat_map(|r| (601..=630).map(move |s| format!("clip_{s}_{r}"))).collect(),
         "ends" | "dust" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("{}_{s}_{r}", set.split_once('-').unwrap().1))).collect(),
         "hush" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("hush_{s}_{r}"))).collect(),
         "steps" => {

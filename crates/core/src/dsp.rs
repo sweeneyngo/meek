@@ -260,6 +260,19 @@ const STRETCH: usize = SR / HOP;
 /// How far the power of a frame's window spreads around its middle, in frames, squared.
 const SPREAD: f64 = 0.02 * (N * N) as f64 / (HOP * HOP) as f64;
 
+/// What one frame says about the level of its music.
+struct Moment {
+    /// The level that fits it best.
+    ride: f64,
+    /// Whether that leaves less behind than no level at all does: more than 0 if so, and 1 at most.
+    pays: f64,
+    /// How far off the level may be, squared.
+    noise: f64,
+    /// The power of the music as the song has it, and as the off-vocal has it.
+    own: f64,
+    off_vocal: f64,
+}
+
 /// The level of the music in every frame under `gain`: the one that fits the frame best, or 1 all through a stretch where
 /// that leaves less behind. Without a ride in the song, a level only follows the voice and lets the music through.
 /// And how much of the off-vocal that may leave in each frame, as a share of its power.
@@ -292,20 +305,29 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
             let off_vocal: f64 = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum();
             // In parts of what the frame leaves, so that the quiet after a line, where much is read, counts in full.
             let pays = (without - with + noise * own) / (without + with).max(1e-20);
-            (ride, pays, noise, own / off_vocal.max(1e-20))
+            Moment {
+                ride,
+                pays,
+                noise,
+                own,
+                off_vocal,
+            }
         };
         r.map(measure).collect::<Vec<_>>()
-    })
-    .concat();
-    let stretch = |s: &[(f64, f64, f64, f64)]| {
-        let pays = s.iter().map(|f| f.1).sum::<f64>() > 0.0;
-        s.iter().map(|f| if pays { f.0 } else { 1.0 }).collect::<Vec<_>>()
+    });
+    let frames: Vec<Moment> = frames.into_iter().flatten().collect();
+    let stretch = |s: &[Moment]| {
+        let pays = s.iter().map(|f| f.pays).sum::<f64>() > 0.0;
+        s.iter().map(|f| if pays { f.ride } else { 1.0 }).collect::<Vec<_>>()
     };
     let rides: Vec<f64> = frames.chunks(STRETCH).flat_map(stretch).collect();
     // A level is as far off as two halves of the frequencies differ on it, and one level can't follow a change in a frame.
     let left = |t: usize| {
-        let bend = (rides[(t + 1).min(count - 1)] - rides[t.saturating_sub(1)]) / 2.0;
-        ((frames[t].2 + SPREAD * bend * bend) * frames[t].3) as f32
+        let now = &frames[t];
+        // Where the music next to a frame is all but silent, its level there is only noise, and not a change.
+        let step = |next: usize| (rides[next] - rides[t]) * (frames[next].own / now.own.max(1e-20)).min(1.0);
+        let bend = (step((t + 1).min(count - 1)) - step(t.saturating_sub(1))) / 2.0;
+        ((now.noise + SPREAD * bend * bend) * now.own / now.off_vocal.max(1e-20)) as f32
     };
     let left = (0..count).map(left).collect();
     (rides, left)

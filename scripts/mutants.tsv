@@ -71,12 +71,13 @@ crates/core/src/dsp.rs	quiet.len() < MIN_QUIET	quiet.is_empty()	too few quiet mo
 crates/core/src/dsp.rs	if tried < 	if true || tried < 	a second gain that does not hold up is dropped
 crates/core/src/dsp.rs	half(1 - h)	half(h)	a second gain is tried on moments it was not fitted on
 crates/core/src/dsp.rs	wide(i[c][k]) * rides[t];	wide(i[c][k]);	the second gain counts the gain ride
-crates/core/src/dsp.rs	if pays { f.0 } else { 1.0 }	f.0	a level that only follows the voice is left out
+crates/core/src/dsp.rs	if pays { f.ride } else { 1.0 }	f.ride	a level that only follows the voice is left out
 crates/core/src/dsp.rs	half[1 - k / RUN % 2]	half[k / RUN % 2]	the level is tried on frequencies it was not found from
 crates/core/src/dsp.rs	 / (without + with).max(1e-20);	;	quiet moments count in the ride decision as much as loud ones
-crates/core/src/dsp.rs	frames[t].2 + SPREAD * bend * bend	SPREAD * bend * bend	the guess of what is left counts how unsure the level is
-crates/core/src/dsp.rs	frames[t].2 + SPREAD * bend * bend	frames[t].2	the guess of what is left counts a level that moves in a frame
-crates/core/src/dsp.rs	 * frames[t].3) as f32	) as f32	the guess of what is left is a share of the off-vocal
+crates/core/src/dsp.rs	now.noise + SPREAD * bend * bend	SPREAD * bend * bend	the guess of what is left counts how unsure the level is
+crates/core/src/dsp.rs	now.noise + SPREAD * bend * bend	now.noise	the guess of what is left counts a level that moves in a frame
+crates/core/src/dsp.rs	 * now.own / now.off_vocal.max(1e-20)) as f32	) as f32	the guess of what is left is a share of the off-vocal
+crates/core/src/dsp.rs	(frames[next].own / now.own.max(1e-20)).min(1.0)	1.0	the guess of what is left is not fooled by music that stops
 crates/core/src/space.rs	v.left.get(t).map_or(0.0, |&x| f64::from(x))	0f64	what a limiter leaves counts in the rests
 crates/core/src/space.rs	if bands(lo, hi).any(drowned) {	if false {	a tone with a band that the music may hide is not read
 crates/core/src/space.rs	 && bleed_bands[b] > NO_BLEED	 && true	a voice by itself has no music that could hide anything

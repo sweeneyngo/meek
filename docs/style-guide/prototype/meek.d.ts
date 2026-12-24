@@ -39,7 +39,7 @@ export interface WorkbenchProps {
 export interface PhoneProps {
   /** How you get from one pane to the next. */ way?: 'path' | 'words' | 'page'
   /** The pane it opens with. */
-  place?: 'vocal' | 'chain' | 'block' | 'readings' | 'daw' | 'song' | 'add' | 'new' | 'look'
+  place?: 'vocal' | 'chain' | 'block' | 'readings' | 'daw' | 'song' | 'songs' | 'add' | 'new' | 'look'
   /** Whether your vocal is in yet. */ vocal?: 'none' | 'busy' | 'wrong' | 'there'
   route?: WorkbenchProps['route']
   sel?: number
@@ -354,6 +354,7 @@ export interface LogProps {
 export interface TopProps {
   title: string
   /** How the open block compares, such as "uneven". */ word?: string
+  locked?: boolean
   /** What can be done with it, behind the title. */ list?: MenuProps['items']
   /** The switch of the open block. */ power?: React.ReactNode
   /** For what lies over the rest: a cross instead of the list. */ onClose?: Go
@@ -366,6 +367,7 @@ export interface StepProps {
   paint?: Paint
   on?: boolean
   chosen?: boolean
+  locked?: boolean
   label: string
   onPick?: Go
   onPower?: Go

@@ -56,6 +56,9 @@ html:has(.mk-phone--whole) {
   border-width: var(--drawn) 0;
   background-clip: padding-box;
 }
+.mk-phone .mk-reading__fix {
+  align-self: center;
+}
 .mk-phone :is(.mk-button--plain, .mk-select select) {
   box-shadow: inset 0 0 0 var(--edge) var(--line);
 }
@@ -76,6 +79,13 @@ html:has(.mk-phone--whole) {
   height: var(--thumb);
   max-height: none;
   padding: 0;
+}
+.mk-phone .mk-songs button {
+  height: auto;
+  min-height: var(--thumb);
+}
+.mk-songs .mk-rows__about {
+  white-space: normal;
 }
 .mk-phone .mk-theme {
   height: var(--thumb);
@@ -384,6 +394,10 @@ html:has(.mk-phone--whole) {
   .mk-hand__value .mk-hand__number {
     font-size: 1em;
   }
+  .mk-hand .mk-hand__target {
+    min-width: calc(9ch + 28px);
+    padding: 0 var(--space-4);
+  }
 }
 .mk-open__knobs {
   flex: none;
@@ -540,6 +554,19 @@ html:has(.mk-phone--whole) {
 .mk-against .mk-reading:has(.mk-reading__fix) {
   flex-basis: var(--thumb);
 }
+/* as narrow as their numbers, so the bars keep their length */
+.mk-against .mk-c-label {
+  flex-basis: 9ch;
+}
+.mk-against :is(.mk-c-you, .mk-c-original) {
+  flex-basis: 6ch;
+}
+.mk-against .mk-c-unit {
+  flex-basis: 2ch;
+}
+.mk-against .mk-reading__fix {
+  margin: 0 var(--space-6);
+}
 .mk-tracks {
   padding: var(--space-8) var(--space-12);
 }
@@ -648,6 +675,12 @@ html:has(.mk-phone--whole) {
   }
   .mk-path__word {
     padding: 0 2px;
+  }
+  .mk-against .mk-readings {
+    padding-inline: var(--space-8);
+  }
+  .mk-against .mk-reading__fix {
+    margin: 0 2px;
   }
 }
 @container phone (max-height: 599px) {

@@ -10,7 +10,7 @@ function useRoom() {
   useLayoutEffect(() => {
     const look = () => {
       const el = ref.current
-      if (!el) return
+      if (!el?.clientWidth) return // not there, or hidden while someone types
       const ruler = el.appendChild(document.createElement('i'))
       ruler.style.cssText = 'position: absolute; visibility: hidden; width: 100ch'
       setRoom({ wide: el.clientWidth, high: el.clientHeight, digits: (100 * el.clientWidth) / ruler.offsetWidth })
@@ -151,13 +151,17 @@ function OpenBlock({ flows, ...e }) {
 
 /* ---------- the whole mix ---------- */
 /** A block as a row: its name, what it does, how it compares, what it is set to, and its switch. */
-function Step({ name, value, word, on, chosen, paint, label, onPick, onPower }) {
+function Step({ name, value, word, on, chosen, locked, paint, label, onPick, onPower }) {
   return h(
     'div',
     { className: cx('mk-step', !on && 'is-off', chosen && 'is-chosen') },
     btn(
-      { className: 'mk-step__open', 'aria-label': `Open ${label}${word ? ', ' + word : ''}`, onClick: onPick },
-      h('span', { className: 'mk-step__name' }, name),
+      {
+        className: 'mk-step__open',
+        'aria-label': ['Open ' + label, word, locked && 'locked'].filter(Boolean).join(', '),
+        onClick: onPick,
+      },
+      h('span', { className: 'mk-step__name' }, name, locked && h(Lock)),
       h(Picture, { paint, small: true }),
       h(
         'span',
@@ -242,12 +246,12 @@ function Tracks({ v }) {
 /** The song before anyone sang to it. */
 const unsung = (s) => paintSong(s, { st: null, ear: 'original' })
 /** The step all of this is for: your vocal goes in. `voice` is none, busy, wrong or there. */
-function YourVocal({ v, voice, setVoice, go, waits }) {
+function YourVocal({ v, app, voice, setVoice, go, waits }) {
   const [whole, setWhole] = useState(false),
     wait = useRef(0),
     pick = () => {
       setVoice('busy')
-      wait.current = setTimeout(() => (setVoice('there'), go('chain')), 1400)
+      wait.current = setTimeout(() => (setVoice('there'), app.say('vocal take-02.wav'), go('chain')), 1400)
     },
     said = {
       busy: [{ text: 'reading it, 38 MB' }, { text: 'listening to it' }],
@@ -318,6 +322,28 @@ function NewSong({ onDone }) {
     h(Button, { kind: 'main', type: 'submit' }, 'listen to it'),
   )
 }
+/** What else is there, made up. One that can't be opened says why, and what to do about it. */
+const SONGS = [
+  { name: 'harbour', about: '2 takes', value: '91 %' },
+  { name: 'paper-moon', about: 'no vocal yet' },
+  {
+    name: 'kite',
+    about: h('span', { className: 'is-you' }, '! its last check is damaged. Add your vocal again.'),
+  },
+]
+const Songs = ({ v, go, back }) =>
+  h(
+    'div',
+    { className: 'mk-form mk-songs' },
+    h(Rows, {
+      first: '11ch',
+      rows: [{ name: v.song, about: `${v.takes.length} takes`, value: v.pct + ' %' }, ...SONGS].map((r) => ({
+        ...r,
+        onPick: back,
+      })),
+    }),
+    h(Button, { kind: 'plain', onClick: () => go('new') }, 'new song'),
+  )
 /** Every kind of block that can go where you want one. */
 const Kinds = ({ v, go }) =>
   h(Menu, {
@@ -372,7 +398,7 @@ function WholeSong({ v }) {
 /* ---------- what stays on the screen ---------- */
 /** What is in the middle and what can be done with it, then how close you are. What lies over the rest has a cross instead
  * of the list. */
-function Top({ title, word, list, power, onClose, open: begins, children }) {
+function Top({ title, word, locked, list, power, onClose, open: begins, children }) {
   const [open, setOpen] = useState(begins)
   return h(
     Fragment,
@@ -388,6 +414,7 @@ function Top({ title, word, list, power, onClose, open: begins, children }) {
           : btn(
               { className: 'mk-top__name', 'aria-expanded': !!open, onClick: () => setOpen(!open) },
               h('span', { className: 'mk-label' }, title),
+              locked && h(Lock),
               h('span', { 'aria-hidden': true }, '▼'),
             ),
         word && h('span', { className: 'mk-top__word' }, word),
@@ -533,21 +560,26 @@ const PANE = {
   new: {
     title: 'new song',
     over: 1,
-    draw: ({ go, setVoice }) => h(NewSong, { onDone: () => (setVoice('none'), go('vocal')) }),
+    draw: ({ app, go, setVoice }) =>
+      h(NewSong, { onDone: () => (setVoice('none'), app.say('new song night-train'), go('vocal')) }),
   },
+  songs: { title: 'songs', over: 1, draw: (p) => h(Songs, p) },
   look: { title: 'look', over: 1, draw: ({ v }) => h(Looks, { v }) },
 }
 /** Where you are, and what a press does there. The three ways only put it in different places. With `keeps`, every place is
  * an entry in the browser's history, so the phone's own way back goes to the pane before instead of leaving the page. */
 function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...start }) {
-  const [v, app] = useMeek({ route: 'simple', panes: ['chain', 'editor', 'song', 'type'], ...start }),
+  const last = vocal !== 'there' && 'new song night-train',
+    [v, app] = useMeek({ route: 'simple', panes: ['chain', 'editor', 'song', 'type'], last, ...start }),
     [at, setAt] = useState(place),
     [was, setWas] = useState('chain'),
     [voice, setVoice] = useState(vocal),
     go = (to) => {
+      const { sel } = app.state,
+        here = history.state
       if (!PANE[at].over) setWas(at)
       setAt(to)
-      if (keeps) history.pushState({ at: to, sel: app.state.sel }, '')
+      if (keeps && (here.at !== to || here.sel !== sel)) history.pushState({ at: to, sel, n: here.n + 1 }, '')
     },
     add = (slot) => {
       app.setState({ menu: { slot } })
@@ -556,7 +588,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
   useEffect(() => {
     if (type != null) app.prefill(type)
     if (!keeps) return
-    history.replaceState({ at: place, sel: app.state.sel }, '')
+    history.replaceState({ at: place, sel: app.state.sel, n: 0 }, '')
     const back = ({ state }) => {
       if (!state) return
       app.setState({ sel: state.sel, band: 0 })
@@ -571,7 +603,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
     at,
     go,
     add,
-    back: () => (keeps ? history.back() : go(was)),
+    back: () => (keeps && history.state.n ? history.back() : go(was)),
     voice,
     setVoice,
     waits: voice !== 'there',
@@ -615,7 +647,7 @@ function listOf({ v, app, at, go, add }) {
             ...(e.canSplit ? [does('parallel', e.beside)] : []),
           ]
         : [
-            does('new song', () => go('new')),
+            does('songs', () => go('songs')),
             does('look', () => go('look')),
             does('save as a take', () => app.run('save')),
           ]
@@ -632,13 +664,14 @@ const topOf = (p) => {
       key: at + v.ed.name,
       title: title || (isBlock ? v.ed.name : v.song),
       word: isBlock && b.word,
+      locked: isBlock && b.locked,
       list: listOf(p),
       power: isBlock && h(Power, { on: b.on, name: b.name, onClick: b.flip }),
       onClose: over && p.back,
       open: p.open,
     },
     !p.waits &&
-      at !== 'new' &&
+      !['new', 'songs'].includes(at) &&
       h(
         Fragment,
         null,
@@ -748,7 +781,10 @@ function Phone({ way = PICK, size, safe, ...start }) {
         ...(safe && { '--safe-top': safe[0] + 'px', '--safe-side': safe[1] + 'px', '--safe-bottom': safe[2] + 'px' }),
       },
       tabIndex: 0,
-      onKeyDown: v.keys,
+      onKeyDown: (e) => {
+        v.keys(e)
+        if (/^[[\]]$/.test(e.key) && !v.cmdOpen) p.go('block')
+      },
       innerRef: v.root,
     },
     h('div', { className: cx('mk-phone__page', v.cmdOpen && 'is-typing') }, WAYS[way](p)),

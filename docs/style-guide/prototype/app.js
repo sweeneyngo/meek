@@ -540,7 +540,7 @@ function makeApp(Base, START, KNOWN) {
         hex: null,
         layout: START.layout || 'bench',
         rows: LAYOUTS[START.layout || 'bench'](),
-        log: [['meek match night-train --route ' + (START.route || 'serial'), 0]],
+        log: [[START.last || 'meek match night-train --route ' + (START.route || 'serial'), 0]],
         cmd: null,
         hint: null,
         menu: null,
@@ -802,7 +802,7 @@ function makeApp(Base, START, KNOWN) {
 
     /* hands: follow the pointer until it lets go. A second finger has to wait, and a thumb wobbles before it means to move */
     hold = (e, move, done) => {
-      if (this.holding) return
+      if (this.holding && !e.isPrimary) return
       this.holding = true
       e.preventDefault()
       e.stopPropagation?.()

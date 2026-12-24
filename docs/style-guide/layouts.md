@@ -99,7 +99,7 @@ From top to bottom:
 
 | Line | What is in it |
 |---|---|
-| Title | What is open. Press it for everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `match`. |
+| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `match`. |
 | Pane | One pane, with all the room that is left. |
 | Chain | `vocal \| eq \| comp > verb > echo \| fader = mix`, as you would type it. Every word is a place to go. |
 | Song | `play`, the whole song, and whose voice you hear. Press the song to open it. |
@@ -117,16 +117,17 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | `in your DAW` | `mix`, then `in your DAW`: every plug-in, track by track |
 | `song` | the strip under the chain, or larger when pressed |
 | `takes` | `vocal`, where a new one is added |
-| `blocks` | `+ add a block` under the rows, or `+ before` and `+ after` in a block's title |
-| `color`, `type` | `look`, in the title of `mix` |
+| `blocks` | `+ add a block` under the rows, or `+ before` and `+ after` in the list under a block's title |
+| `color`, `type` | `look`, in the list under the title of `mix` |
+| the song's name, in the header | the title of `mix`. The others are behind `songs`, in the list under it |
 | `console` | the last line |
 | `routes`, `suggestions`, `patch file`, `block file`, `your songs`, `close up` | nowhere yet |
 
-<img src="pictures/phone-mix.png" alt="Three phones. A chain of ten blocks as rows, two of them moved in because they are in a lane. The twelve readings after a match, with bars that ended up white. What to set in REAPER, plug-in by plug-in.">
+<img src="pictures/phone-mix.png" alt="Three phones. A chain of nine blocks as rows, two of them moved in because they are in a lane. The twelve readings after a match, with bars that ended up white. What to set in REAPER, plug-in by plug-in.">
 
 <img src="pictures/phone-block.png" alt="Three phones. An EQ with five bands on its picture and the second one as three knobs. A reverb with eight knobs. A compressor with the list of what can be done with it open under its title.">
 
-<img src="pictures/phone-add.png" alt="Three phones. A vocal that could not be used, with what is wrong and a button to pick another file. A new song with its three files. The kinds of blocks to add.">
+<img src="pictures/phone-add.png" alt="Four phones. A vocal that could not be used, with what is wrong and a button to pick another file. A new song with its three files. Four songs to open, one of them damaged and saying what to do about it. The kinds of blocks to add.">
 
 ### For a thumb
 
@@ -142,10 +143,10 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 
 | Where | What happens |
 |---|---|
-| Lower than 600px | the last line goes. `undo`, `redo` and `type a command` are in the title too |
+| Lower than 600px | the last line goes. `undo`, `redo` and `type a command` are in the list under the title too |
 | A title without room | the word for how the block compares goes |
 | An open block without room | its picture shrinks to 64px, then the last knobs go behind `more` |
-| An EQ that is still too high | its two rows become one that is pushed sideways |
+| An EQ that still doesn't fit | its two rows become one, which can be pushed sideways |
 | Lying down: 480px or wider, and lower than 480px | the chain moves up beside the title, and the knobs beside the picture |
 | A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay |
 | Smaller than 320 by 280 | it scrolls |

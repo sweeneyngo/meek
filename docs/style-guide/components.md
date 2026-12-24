@@ -440,7 +440,7 @@ A running record of commands and what came of each, with a line to type the next
 The first line of a phone: what is open, how it compares, and how close you are.
 
 - `title` is what is open. Pressing it opens `list`, a `Menu` of everything that can be done with it, the main thing first.
-- `word` is how the block compares, as its lamp says it: `dull`, `uneven`, `too dry`, `match`. It steps aside when the title needs the room.
+- `word` is how the block compares, as in [`Steps`](#steps). It steps aside when the title needs the room.
 - `power` is the switch of the block.
 - With `onClose` it has a cross and no list. Use that for what lies over the rest, such as the song.
 
@@ -451,7 +451,8 @@ The first line of a phone: what is open, how it compares, and how close you are.
 The chain from top to bottom, in the order the sound takes.
 
 - `steps` are `{ id, name, value, word, paint, on, inLane }`. Blocks in a lane come after their split and are moved in.
-- `word` is in `you` until it says `match`.
+- `word` says how the block compares, as its lamp does on today's page: an EQ is `dull` or `harsh`, a compressor `uneven` or `squashed`, a reverb `too dry` or `too wet`, a level `too quiet` or `too loud`. It is in `you` until it says `match`.
+- A locked block has `錠` after its name, and one that is off says `off`.
 - Pressing a row opens its block, and pressing the square switches it off.
 - Rows are 56 to 96px high. They share the room there is, then they scroll.
 

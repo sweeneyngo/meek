@@ -6,7 +6,7 @@ Decided on 24 December 2026.
 
 <img src="../style-guide/pictures/phone-path.png" alt="The picked way, on five phones: adding a vocal, the chain, one open compressor with its knobs, the readings, and the song. The chain runs along the bottom of each as one line of text, with the place you are at in white.">
 
-This is a drawing with a made-up song, and none of it is built yet. To try it, open `docs/style-guide/prototype/index.html?screen=phone` from a clone of this repo.
+This is a drawing with a made-up song, and none of it is built yet. To try it, open `docs/style-guide/prototype/index.html?screen=phone` from a clone of this repo. Until meek [works without an install](order.md), a real phone can only open the demo song.
 
 ## Options
 
@@ -16,7 +16,7 @@ All three have the same panes and the same knobs. They differ in how you get fro
 |---|---|---|
 | **Along the chain** | one line with your vocal, every block and the mix | Picked. |
 | A word for every pane | `vocal chain block readings song DAW` along the bottom, as in most apps | You mostly go from block to block. Here that takes two presses, by way of the chain, and one word is only for getting there. |
-| One long page | every pane below the one before, and a block opens in its place in the chain | With a block open it is PAGE screens long. It has to scroll under your thumb, so a knob can only turn sideways. |
+| One long page | every pane below the one before, and a block opens in its place in the chain | With a block open it is more than four screens long. It has to scroll under your thumb, so a knob can only turn sideways. |
 
 **A word for every pane**
 
@@ -35,16 +35,16 @@ All three have the same panes and the same knobs. They differ in how you get fro
 
 ## What it costs
 
-- A long chain is wider than a phone. With ten blocks, you push the line sideways to get to the far end.
+- A long chain is wider than a phone. From about six blocks on, you push the line sideways to get to the far end.
 - `readings` and `in your DAW` have no word of their own. They are behind `mix`.
 - You see one pane at a time. Turning a knob moves the score and the word beside its block, but the reading it moves is two presses away.
-- The page never scrolls, so a browser never makes its bars smaller. On a phone 812 pixels high they take about 180, and the picture of a compressor shrinks from P1 to P2.
+- The page never scrolls, so a browser never makes its bars smaller. On a phone 812 pixels high they take about 180, and that leaves 115 of 292 for the picture of a compressor.
 - Routes, suggestions, the patch file, a block's own file and your songs have no place on a phone yet.
 - There is a second way to lay out every pane. Each screen that is built from here on has to be built for both.
 
 ## Where the last line goes
 
-To the very bottom, with `undo` beside it, because it is needed least by a thumb. On a screen lower than 600 pixels it goes away. `undo`, `redo` and `type a command` are then in the title, where they always are.
+To the very bottom, with `undo` beside it, because it is needed least by a thumb. On a screen lower than 600 pixels it goes away. `undo`, `redo` and `type a command` are then in the list under the title, where they always are.
 
 Pressing the number of a knob opens it too, with the command filled in. It then stands right above the phone's own keyboard, and of the block only the picture and that knob stay.
 

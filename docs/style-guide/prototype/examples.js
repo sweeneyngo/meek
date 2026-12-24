@@ -855,7 +855,7 @@ const EXAMPLES = {
       draw() {
         const { Path, pathOf, usePhone } = Meek
         const One = (start) => h(Path, { label: 'The chain', words: pathOf(usePhone({ place: 'block', ...start })) })
-        return onPhones(46, h(One), h(One, { route: 'parallel', sel: 4 }))
+        return onPhones(46, h(One), h(One, { route: 'parallel', sel: 2 }))
       },
     },
     Deck: {

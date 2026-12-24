@@ -501,6 +501,7 @@ const Power = ({ on, name, onClick }) =>
     { className: cx('mk-power', on && 'is-on'), 'aria-label': `Turn ${name} ${on ? 'off' : 'on'}`, onClick },
     h('span'),
   )
+const Lock = () => h('span', { className: 'mk-block__lock', title: 'Locked: meek leaves it alone' }, '錠')
 const blockLabel = (p) => p.label || `${p.name}, ${p.value}${p.on === false ? ', off' : ''}`,
   blockState = (p) => cx(p.on === false && 'is-off', p.chosen && 'is-chosen', p.dragging && 'is-dragging')
 function Block(p) {
@@ -518,7 +519,7 @@ function Block(p) {
           { className: 'mk-block__name', 'aria-label': blockLabel(p), 'aria-pressed': !!chosen, onClick: onPick },
           name,
         ),
-        locked && h('span', { className: 'mk-block__lock', title: 'Locked: meek leaves it alone' }, '錠'),
+        locked && h(Lock),
         h(Power, { on, name, onClick: onPower }),
       ),
       h(

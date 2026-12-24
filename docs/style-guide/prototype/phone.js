@@ -482,13 +482,13 @@ function Path({ label, words }) {
   const line = useRef(null)
   useLayoutEffect(() => {
     const el = line.current,
-      look = () => {
-        const now = el.querySelector('[aria-current]')
-        if (now) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2
-      },
+      now = el.querySelector('[aria-current]'),
+      middle = (x) => x.getBoundingClientRect().left + x.offsetWidth / 2,
+      look = () => now && (el.scrollLeft += middle(now) - middle(el)),
       watch = new ResizeObserver(look)
     look()
     watch.observe(el)
+    if (now) watch.observe(now) // wider or narrower, once a typeface is there
     return () => watch.disconnect()
   }, [words.map((w) => [w.mark, w.name, w.here]).join()])
   return h(

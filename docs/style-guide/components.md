@@ -505,7 +505,7 @@ One block with everything it has: its picture, the knob in hand, and all its kno
 The knob a thumb has hold of, in a row above all of them, so its number can be read while the thumb covers it.
 
 - `text` is 1.5 times `text-size`. Pressing it opens the last line with the command filled in and this number selected. A band of an EQ has three in one command: `eq 2 3.2k +2 q1.1`.
-- `-` and `+` go one step: a hundredth of the range, one note, or one whole number.
+- `-` and `+` go one step: a hundredth of the range, or one note. Where that would not change the number, as with the `voices` of a doubler, they go as far as it takes.
 - Pressing the target takes it. With nothing to take, leave `targetText` empty. Its place stays, or `+` would slide under the thumb.
 - When the row is narrow, its `note` goes first, then the number gets as small as the rest. The knob below still shows both.
 

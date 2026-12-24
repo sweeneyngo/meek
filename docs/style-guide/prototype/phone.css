@@ -279,6 +279,9 @@ html:has(.mk-phone--whole) {
   min-height: var(--thumb);
   white-space: normal;
 }
+.is-answer:not(.is-open) .mk-command__last {
+  padding: var(--space-4) 0;
+}
 .mk-last .mk-command__list {
   bottom: calc(var(--safe-bottom) + var(--thumb) + var(--edge));
   width: auto;

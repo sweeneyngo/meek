@@ -35,6 +35,15 @@ function makeApp(Base, START, KNOWN) {
   /** A band the way it is typed: `eq 2 3.20k +2.0 q1.10`. */
   const bandLine = (name, i, q) =>
     `${name} ${i + 1} ${fmtHz(q.f).replace(/ |Hz/g, '')} ${flat(q) ? '' : sign(q.g) + ' '}q${q.q.toFixed(2)}`
+  /** A block after one press on `+` or `-`: `n` hundredths of a range on, or as many as it takes until `read` says something
+   * else. Nothing at the end of the range. */
+  function stepped(b, n, turn, read) {
+    for (let k = 1; k <= 100; k++) {
+      const q = copy(b)
+      turn(q, (n * k) / 100)
+      if (read(q) !== read(b)) return q
+    }
+  }
   /** What `3.2k +2 q1.1` sets on a band, or nothing if it can't be read. Gain and width can be left out. */
   function readBand(text, was) {
     const [, f, k, g, q] = /^([\d.]+)(k?)(?:hz)?(?: ([-+]?[\d.]+)(?:db)?)?(?: q([\d.]+))?$/.exec(text) || [],
@@ -1501,11 +1510,9 @@ function makeApp(Base, START, KNOWN) {
         },
         wheel: (e) => nudge(e.deltaY < 0 ? 0.015 : -0.015),
         step: (n) => {
-          const q = copy(b)
-          if (p.whole) q.v[p.k] = clamp(b.v[p.k] + n, p.a, p.b)
-          else this.nudge(q, p, n / 100)
-          if (q.v[p.k] === b.v[p.k]) return // at the end of its range
-          this.edit(line(q), (d, ix) => Object.assign(ix.find((y) => y.b.id === b.id).b, { v: q.v, sync: q.sync }))
+          const q = stepped(b, n, (q, by) => this.nudge(q, p, by), line)
+          if (q)
+            this.edit(line(q), (d, ix) => Object.assign(ix.find((y) => y.b.id === b.id).b, { v: q.v, sync: q.sync }))
         },
         type: () => this.prefill(line(b)),
         swap: () => {
@@ -1527,10 +1534,8 @@ function makeApp(Base, START, KNOWN) {
         u = toU(p, b.bands[i][k]),
         put = (q, by) => (q.bands[i][k] = fromU(p, u + by)),
         step = (n) => {
-          const q = copy(b)
-          put(q, n / 100)
-          if (q.bands[i][k] === b.bands[i][k]) return
-          this.edit(line(q.bands[i], i), (d, ix) => (ix.find((y) => y.b.id === b.id).b.bands = q.bands))
+          const q = stepped(b, n, put, (q) => line(q.bands[i], i))
+          if (q) this.edit(line(q.bands[i], i), (d, ix) => (ix.find((y) => y.b.id === b.id).b.bands = q.bands))
         },
         type = () => this.prefill(line(b.bands[i], i), false, { f: 2, g: 3 }[k])
       return {

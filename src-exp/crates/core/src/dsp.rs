@@ -456,33 +456,54 @@ fn leftovers_bands(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], frames: &[u
 fn refit_bands(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>, how: &str, say: bool) -> Vec<[C64; BINS]> {
     let frames = leftovers_bands(full, inst, &first, all);
     let rides: Vec<f64> = frames.iter().map(|f| f.0).collect();
-    let mut takes = vec![[false; NB]; all.len()];
+    let mut weigh = vec![[0f64; NB]; all.len()];
     let mut counts = [0; NB];
     let by_power = how.contains("power");
     let least = if how.contains("free") { 1 } else { MIN_QUIET };
-    for b in 0..NB {
-        let level = |t: usize| if by_power { frames[t].1[b] } else { frames[t].1[b] / frames[t].2[b].max(1e-20) };
-        let mut order: Vec<usize> = all.iter().copied().filter(|&t| frames[t].2[b] > 0.0).collect();
-        order.sort_unstable_by(|&x, &y| level(x).total_cmp(&level(y)));
-        let (mut noise, mut sum) = (0.0, 0.0);
-        let mut best = (f64::INFINITY, 0);
-        for (n, &t) in order.iter().enumerate() {
-            noise += frames[t].1[b] * frames[t].2[b];
-            sum += frames[t].2[b];
-            let cost = noise / (sum * sum);
-            if n + 1 >= least && cost < best.0 {
-                best = (cost, n + 1);
+    if how.contains("weigh") {
+        // Every frame counts by how little it leaves.
+        let wide = how.contains("wide");
+        let near = if how.contains("smooth") { 4 } else { 0 };
+        let level = |t: usize, b: usize| {
+            let row = &frames[t].1;
+            if wide { row[b.saturating_sub(1)..(b + 2).min(NB)].iter().sum::<f64>() / 3.0 } else { row[b] }
+        };
+        for b in 0..NB {
+            let mean = frames.iter().map(|f| f.1[b]).sum::<f64>() / all.len() as f64;
+            for t in 0..all.len() {
+                let (lo, hi) = (t.saturating_sub(near), (t + near + 1).min(all.len()));
+                let v = (lo..hi).map(|u| level(u, b)).sum::<f64>() / (hi - lo) as f64;
+                weigh[t][b] = 1.0 / (v + 1e-9 * mean + 1e-30);
             }
+            counts[b] = all.len();
         }
-        for &t in &order[..best.1] {
-            takes[t][b] = true;
+    } else {
+        for b in 0..NB {
+            let level = |t: usize| if by_power { frames[t].1[b] } else { frames[t].1[b] / frames[t].2[b].max(1e-20) };
+            let mut order: Vec<usize> = all.iter().copied().filter(|&t| frames[t].2[b] > 0.0).collect();
+            order.sort_unstable_by(|&x, &y| level(x).total_cmp(&level(y)));
+            let (mut noise, mut sum) = (0.0, 0.0);
+            let mut best = (f64::INFINITY, 0);
+            for (n, &t) in order.iter().enumerate() {
+                noise += frames[t].1[b] * frames[t].2[b];
+                sum += frames[t].2[b];
+                let cost = noise / (sum * sum);
+                if n + 1 >= least && cost < best.0 {
+                    best = (cost, n + 1);
+                }
+            }
+            for &t in &order[..best.1] {
+                weigh[t][b] = 1.0;
+            }
+            counts[b] = best.1;
         }
-        counts[b] = best.1;
     }
     let of: Vec<usize> = (0..BINS).map(band_of).collect();
-    let fit = |on: &dyn Fn(usize) -> bool| {
-        let used: Vec<usize> = all.iter().copied().filter(|&t| on(t)).collect();
-        let sums = par_chunks(used.len(), |r| {
+    let step = SR / HOP / 2;
+    // Half seconds in turns.
+    let sums = |h: usize| {
+        let used: Vec<usize> = all.iter().copied().filter(|t| t / step % 2 == h).collect();
+        let parts = par_chunks(used.len(), |r| {
             let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
             let mut cross = vec![[C64::default(); BINS]; 2];
             let mut auto = vec![[0f64; BINS]; 2];
@@ -490,50 +511,59 @@ fn refit_bands(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]
                 let (f, i) = (ff.at(t), fi.at(t));
                 for c in 0..2 {
                     for k in 0..BINS {
-                        if !takes[t][of[k]] {
+                        let w = weigh[t][of[k]];
+                        if w == 0.0 {
                             continue;
                         }
                         let ic = wide(i[c][k]) * rides[t];
-                        cross[c][k] += wide(f[c][k]) * ic.conj();
-                        auto[c][k] += ic.norm_sqr();
+                        cross[c][k] += wide(f[c][k]) * ic.conj() * w;
+                        auto[c][k] += ic.norm_sqr() * w;
                     }
                 }
             }
             (cross, auto)
         });
-        (0..2)
-            .map(|c| {
-                std::array::from_fn(|k| {
-                    let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
-                    let auto: f64 = sums.iter().map(|s| s.1[c][k]).sum();
-                    cross / auto.max(1e-9)
-                })
-            })
-            .collect::<Vec<[C64; BINS]>>()
-    };
-    let step = SR / HOP / 2;
-    let half = |h: usize| all.iter().copied().filter(|t| t / step % 2 == h).collect::<Vec<_>>();
-    let mut tried = [0.0; NB];
-    for h in 0..2 {
-        let gain = fit(&|t| t / step % 2 != h);
-        let on = half(h);
-        for (f, &t) in leftovers_bands(full, inst, &gain, &on).iter().zip(&on) {
-            for b in 0..NB {
-                if takes[t][b] {
-                    tried[b] += f.1[b];
+        let mut out = (vec![[C64::default(); BINS]; 2], vec![[0f64; BINS]; 2]);
+        for (cross, auto) in parts {
+            for c in 0..2 {
+                for k in 0..BINS {
+                    out.0[c][k] += cross[c][k];
+                    out.1[c][k] += auto[c][k];
                 }
             }
         }
+        out
+    };
+    let halves = [sums(0), sums(1)];
+    let gain = |on: &[usize]| -> Vec<[C64; BINS]> {
+        (0..2)
+            .map(|c| {
+                std::array::from_fn(|k| {
+                    let cross: C64 = on.iter().map(|&h| halves[h].0[c][k]).sum();
+                    let auto: f64 = on.iter().map(|&h| halves[h].1[c][k]).sum();
+                    if auto > 0.0 { cross / auto } else { C64::default() }
+                })
+            })
+            .collect()
+    };
+    let second = gain(&[0, 1]);
+    if how.contains("nocheck") {
+        return second;
     }
-    let mut before = [0.0; NB];
-    for (f, &t) in frames.iter().zip(all) {
-        for b in 0..NB {
-            if takes[t][b] {
-                before[b] += f.1[b];
+    let (mut tried, mut before) = ([0.0; NB], [0.0; NB]);
+    for h in 0..2 {
+        let on: Vec<usize> = all.iter().copied().filter(|t| t / step % 2 == h).collect();
+        for (f, &t) in leftovers_bands(full, inst, &gain(&[1 - h]), &on).iter().zip(&on) {
+            for b in 0..NB {
+                tried[b] += f.1[b] * weigh[t][b];
             }
         }
     }
-    let second = fit(&|_| true);
+    for (f, &t) in frames.iter().zip(all) {
+        for b in 0..NB {
+            before[b] += f.1[b] * weigh[t][b];
+        }
+    }
     if say {
         for b in 0..NB {
             eprintln!("{:6.0} Hz: {} frames, {:.1} dB against {:.1}", T.centers[b], counts[b], db(tried[b]), db(before[b]));

@@ -336,7 +336,9 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
     let frames: Vec<Moment> = frames.into_iter().flatten().collect();
     let stretch = |s: &[Moment]| {
         let pays = s.iter().map(|f| f.pays).sum::<f64>() > 0.0;
-        s.iter().map(|f| if pays { (f.ride, f.noise) } else { (1.0, f.away) }).collect::<Vec<_>>()
+        s.iter()
+            .map(|f| if pays { (f.ride, f.noise) } else { (1.0, f.away) })
+            .collect::<Vec<_>>()
     };
     let (rides, off): (Vec<f64>, Vec<f64>) = frames.chunks(STRETCH).flat_map(stretch).unzip();
     // A level is as far off as two halves of the frequencies differ on it, and one level can't follow a change in a frame.

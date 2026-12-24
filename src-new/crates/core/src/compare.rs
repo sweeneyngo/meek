@@ -179,7 +179,13 @@ const TREBLE: f64 = 9000.0;
 /// someone sings: an encoder leaves up to 5 dB more then.
 fn has_signal(p: &Profile) -> [bool; NB] {
     let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let left = |b: usize| if T.centers[b] > TREBLE { pymax(p.bleed_bands[b], p.left) } else { p.bleed_bands[b] };
+    let left = |b: usize| {
+        if T.centers[b] > TREBLE {
+            pymax(p.bleed_bands[b], p.left)
+        } else {
+            p.bleed_bands[b]
+        }
+    };
     std::array::from_fn(|b| p.band_snr[b] - left(b) >= 8.0 && p.band_power[b] >= loudest - SIGNAL_RANGE)
 }
 

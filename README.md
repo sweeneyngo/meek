@@ -93,6 +93,8 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 
 How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part. The real parts are being built in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows each one so far, live.
 
+Why it should look like that, and why things are built in the order they are, is in the [decisions](docs/decisions/README.md).
+
 ## What it measures
 
 Twelve things, read in both voices along the original's lines: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after them (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.

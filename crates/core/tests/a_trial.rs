@@ -494,7 +494,7 @@ const MIXES: [(&str, fn(&Audio) -> Audio); 5] = [
 ];
 
 fn head(what: &str, seed: u64, name: &str) -> String {
-    format!("{what} | {} | {} | {seed} | {name}", env("CODE"), env("TRIES"))
+    format!("{what} | {} | {} | {seed} | {name}", env("CODE"), env("LABEL"))
 }
 
 /// What a recipe leaves to fix, as meek predicts it and once it is really applied.

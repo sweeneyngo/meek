@@ -132,7 +132,8 @@ impl Rig {
             ..s.clone()
         };
         let yours = self.measure(&self.play(&bare))?;
-        let worth = if tries(2) { [0.7, 0.15] } else { [1.0, 0.25] };
+        let aim: f64 = std::env::var("AIM").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
+        let worth = [aim, 0.25 * aim];
         let report = crate::compare::analyse_with(&self.reference, &yours, None, 0, 0.0, 1.0, worth);
         let bands = report.tone.fit.map_or_else(Vec::new, |f| f.bands);
         Ok(Settings {

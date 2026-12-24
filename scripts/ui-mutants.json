@@ -572,7 +572,7 @@
   {
     "name": "a line that starts a little early makes no part a sung one",
     "file": "ui/src/timeline.ts",
-    "old": ">= LEAST)",
+    "old": ">= Math.min(LEAST, (end - start) / 2))",
     "new": "> 0)"
   },
   {
@@ -662,7 +662,7 @@
   {
     "name": "a list you left and came back to gets its keys",
     "file": "ui/src/keys.ts",
-    "old": "if (target === clicked) clicked = null",
+    "old": "if (target === clicked && document.activeElement !== target) clicked = null",
     "new": "return"
   },
   {
@@ -670,5 +670,17 @@
     "file": "ui/src/sound.ts",
     "old": "(name !== 'vocal' || song.check !== null)",
     "new": "name !== 'vocal'"
+  },
+  {
+    "name": "another tab takes no list back",
+    "file": "ui/src/keys.ts",
+    "old": " && document.activeElement !== target",
+    "new": ""
+  },
+  {
+    "name": "a shout is singing too",
+    "file": "ui/src/timeline.ts",
+    "old": "Math.min(LEAST, (end - start) / 2)",
+    "new": "LEAST"
   }
 ]

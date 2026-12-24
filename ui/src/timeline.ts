@@ -20,7 +20,7 @@ type Piece = SongPart & { isSung: boolean }
 const WHOLE: Piece = { name: 'song', from: 0, to: 1, isSung: true }
 /** In a longer piece, words get too narrow to tell apart. In seconds. */
 const LONGEST = 40
-/** A line that only starts a little early, or rings on, doesn't make a part one that is sung. In seconds. */
+/** How much of a line makes a part one that is sung, in seconds. Of a short one, half is enough. */
 const LEAST = 0.5
 
 /** What the close-up goes through: every part, and a long one in even pieces. Where nobody sings at all, each counts as sung. */
@@ -31,7 +31,7 @@ export function piecesOf({ sections, duration, phrases }: Pick<Song, 'sections' 
     const edge = (i: number) => from + ((to - from) * i) / count
     return Array.from({ length: count }, (_, i) => ({ name, from: edge(i), to: edge(i + 1) }))
   })
-  const isSung = ({ from, to }: SongPart) => phrases.some(([start, end]) => Math.min(end, to * duration) - Math.max(start, from * duration) >= LEAST)
+  const isSung = ({ from, to }: SongPart) => phrases.some(([start, end]) => Math.min(end, to * duration) - Math.max(start, from * duration) >= Math.min(LEAST, (end - start) / 2))
   const nobody = !pieces.some(isSung)
   return pieces.map((piece) => ({ ...piece, isSung: nobody || isSung(piece) }))
 }

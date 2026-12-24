@@ -5,8 +5,9 @@ let clicked: Element | null = null
 export function pointed({ target }: Pick<Event, 'target'>) {
   clicked = target instanceof Element ? target.closest('select') : null
 }
+/** Another tab or window takes the focus only for a while: then the list is still the active element. */
 export function left({ target }: Pick<Event, 'target'>) {
-  if (target === clicked) clicked = null
+  if (target === clicked && document.activeElement !== target) clicked = null
 }
 
 /** Whether the control that has the focus needs a key for itself: a knob its arrows, a button the space bar. */

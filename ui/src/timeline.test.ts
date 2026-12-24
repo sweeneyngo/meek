@@ -40,6 +40,13 @@ describe('the close-up', () => {
     expect([0.45, 0.51, 0.59, 0.6].map((at) => pieceAt(at, late).name)).toEqual(['chorus.1', 'break', 'break', 'chorus.2'])
   })
 
+  it('counts a shout of less than half a second, also one that lies across two parts', () => {
+    const sung = (start: number, end: number) => names(piecesOf({ ...song, phrases: [[start, end, 0]] }).filter(({ isSung }) => isSung))
+    expect(sung(52, 52.4)).toEqual(['break'])
+    expect(sung(49.7, 50.1)).toEqual(['chorus.1'])
+    expect(sung(49, 50.4), 'a longer line that rings on a little').toEqual(['chorus.1'])
+  })
+
   it('shows the part you repeat, sung or not', () => {
     expect([pieceAt(0.55, pieces, true).name, pieceAt(0.05, pieces, true).name, pieceAt(0.95, pieces, true).name]).toEqual(['break', 'intro', 'outro'])
   })

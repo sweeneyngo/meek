@@ -120,6 +120,11 @@ async function repeatPart({ page, expect }) {
   await page.keyboard.press(' ')
   await parts.nth(at).click()
   expect(!(await isOn(parts.nth(at))), 'a part can’t be let go')
+  const quiet = song.sections.findIndex(([start, end]) => !song.phrases.some(([first, last]) => Math.min(last, end) - Math.max(first, start) > 0.5))
+  await parts.nth(quiet).click()
+  const [shown, name] = [await page.locator('.pane .bar').first().textContent(), await parts.nth(quiet).textContent()]
+  expect(shown.trim() === `close up: ${name.trim()}`, `while the ${name.trim()} repeats, it shows "${shown.trim()}"`)
+  await parts.nth(quiet).click()
 }
 
 async function wearEverything({ page, expect, look, wears }) {
@@ -157,11 +162,16 @@ async function comeBack(here) {
   await page.reload({ waitUntil: 'networkidle' })
   expect((await state()) === before, `after a reload it is ${await state()}, and it was ${before}`)
   const theme = page.getByLabel('Theme', { exact: true })
-  const themes = await theme.locator('option').allTextContents()
   const button = (name) => page.getByRole('button', { name, exact: true })
-  await page.keyboard.press('t')
-  const next = themes[themes.indexOf('amber') + 1]
-  expect((await theme.inputValue()) === next, `t goes from amber to ${await theme.inputValue()}`)
+  for (const [key, list] of [['t', theme], ['f', page.getByLabel('Typefaces', { exact: true })]]) {
+    const all = await list.locator('option').allTextContents()
+    await list.selectOption(all.at(-2))
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    for (const next of [all.at(-1), all[0]]) {
+      await page.keyboard.press(key)
+      expect((await list.inputValue()) === next, `${key} goes to ${await list.inputValue()} and not to ${next}`)
+    }
+  }
   // After a pick with the mouse, the keys are for the song again.
   const { x, y } = await theme.boundingBox()
   await page.mouse.click(x + 5, y + 5)

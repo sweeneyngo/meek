@@ -27,7 +27,7 @@ macro_rules! say {
             for t in end + SR / 4800..(end + 7 * SR / 4800).min(wrong.k.len()) {
                 truth += f64::from(wrong.k[t]);
                 music += f64::from(got.it.k[t]);
-                guess += f64::from(got.it.k[t]) * f64::from(got.track.left.get(t).copied().unwrap_or(0.0)).max(least);
+                guess += f64::from(got.it.k[t]) * f64::from(got.track.left[0].get(t).copied().unwrap_or(0.0)).max(least);
             }
         }
         format!("{:7.1} {:7.1} {:+7.1}", got.bleed, db(truth) - db(music), db(guess) - db(truth))

@@ -244,7 +244,7 @@ impl Rig {
         for part in [&v.k, &v.bands.concat(), &v.mid, &v.side, &v.f0, &self.power] {
             put(&mut out, part);
         }
-        for part in [&self.inst.k, &self.inst.bands.concat(), &self.original, &v.left] {
+        for part in [&self.inst.k, &self.inst.bands.concat(), &self.original, &v.left[0], &v.left[1]] {
             put(&mut out, part);
         }
         Ok(out)
@@ -273,7 +273,7 @@ impl Rig {
         };
         let original = next()?;
         if !older {
-            voice.left = next()?;
+            voice.left = [next()?, next()?];
         }
         Ok(Rig {
             sung: sung(&voice, &inst, &reference.spans, checked.bleed),
@@ -437,7 +437,6 @@ impl Rig {
                 side: across(&self.voice.side, side),
                 f0: self.voice.f0.clone(),
                 left: self.voice.left.clone(),
-                away: self.voice.away.clone(),
             },
             gain,
         }

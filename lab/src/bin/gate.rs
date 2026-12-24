@@ -32,12 +32,10 @@ fn bands(full: &Audio, off: &Audio, voice: &Audio) -> String {
     let k = [sum(&|t| f64::from(v.k[t])), sum(&|t| f64::from(truth.k[t]))];
     let all_left = sum(&|t| f64::from(rest.k[t])) - sum(&|t| f64::from(got.it.k[t]));
     let least = |x: f64| 10f64.powf(x / 10.0);
-    let left = |t: usize| f64::from(v.left[t]);
+    let left = |t: usize| f64::from(v.left[0][t]);
     let all_said = sum(&|t| f64::from(got.it.k[t]) * left(t).max(least(got.bleed))) - sum(&|t| f64::from(got.it.k[t]));
     // The same share from the other guess, which counts how far from 1 a level is that isn't used.
-    let away = versions::exp::separated(full, off).map_or(f64::NAN, |other| {
-        sum(&|t| f64::from(got.it.k[t]) * f64::from(other.track.away[t])).max(sum(&|t| f64::from(got.it.k[t]) * least(got.bleed))) - sum(&|t| f64::from(got.it.k[t]))
-    });
+    let away = sum(&|t| f64::from(got.it.k[t]) * f64::from(v.left[1][t])) - sum(&|t| f64::from(got.it.k[t]));
     let mut out = vec![format!("away={away:.1}"), format!("sung={all_left:.1}"), format!("said={all_said:.1}"), format!("bleed={:.1}", got.bleed)];
     for b in 0..NB {
         let (own, music) = (sum(&|t| f64::from(v.bands[t][b])), sum(&|t| f64::from(got.it.bands[t][b])));

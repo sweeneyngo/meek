@@ -283,6 +283,8 @@ struct Moment {
     pays: f64,
     /// How far off the level may be, squared.
     noise: f64,
+    /// How far from 1 it is, squared. The mistakes of the two halves cancel out over many frames, so in one it may be under 0.
+    away: f64,
     /// The power of the music as the song has it, and as the off-vocal has it.
     own: f64,
     off_vocal: f64,
@@ -290,8 +292,8 @@ struct Moment {
 
 /// The level of the music in every frame under `gain`: the one that fits the frame best, or 1 all through a stretch where
 /// that leaves less behind. Without a ride in the song, a level only follows the voice and lets the music through.
-/// And how much of the off-vocal that may leave in each frame, as a share of its power.
-fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec<f64>, Vec<f32>) {
+/// And how much of the off-vocal that may leave in each frame, for `Track::left`.
+fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec<f64>, [Vec<f32>; 2]) {
     let frames = par_chunks(count, |r| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
         let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
@@ -324,6 +326,7 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
                 ride,
                 pays,
                 noise,
+                away: (half[0] - 1.0) * (half[1] - 1.0),
                 own,
                 off_vocal,
             }
@@ -333,19 +336,20 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
     let frames: Vec<Moment> = frames.into_iter().flatten().collect();
     let stretch = |s: &[Moment]| {
         let pays = s.iter().map(|f| f.pays).sum::<f64>() > 0.0;
-        s.iter().map(|f| if pays { f.ride } else { 1.0 }).collect::<Vec<_>>()
+        s.iter().map(|f| if pays { (f.ride, f.noise) } else { (1.0, f.away) }).collect::<Vec<_>>()
     };
-    let rides: Vec<f64> = frames.chunks(STRETCH).flat_map(stretch).collect();
+    let (rides, off): (Vec<f64>, Vec<f64>) = frames.chunks(STRETCH).flat_map(stretch).unzip();
     // A level is as far off as two halves of the frequencies differ on it, and one level can't follow a change in a frame.
-    let left = |t: usize| {
+    let left = |t: usize, off: f64| {
         let now = &frames[t];
         // Where the music next to a frame is all but silent, its level there is only noise, and not a change.
         let step = |next: usize| (rides[next] - rides[t]) * (frames[next].own / now.own.max(1e-20)).min(1.0);
         let bend = (step((t + 1).min(count - 1)) - step(t.saturating_sub(1))) / 2.0;
-        ((now.noise + SPREAD * bend * bend) * now.own / now.off_vocal.max(1e-20)) as f32
+        ((off + SPREAD * bend * bend) * now.own / now.off_vocal.max(1e-20)) as f32
     };
-    let left = (0..count).map(left).collect();
-    (rides, left)
+    let unsure = (0..count).map(|t| left(t, frames[t].noise)).collect();
+    let away = (0..count).map(|t| left(t, off[t])).collect();
+    (rides, [unsure, away])
 }
 
 /// The first gain is fitted over all of the song, voice and all. Where the voice is in step with the music it bends the
@@ -353,8 +357,8 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
 /// which leave the least, count the most. Once more gets much nearer where the first was far off.
 const AGAIN: usize = 2;
 
-/// The voice in `full`, and how much of `inst` may still be in each frame of it, as a share of its power there.
-pub fn subtract(full: &Audio, inst: &Audio) -> (Audio, Vec<f32>) {
+/// The voice in `full`, and how much of `inst` may still be in each frame of it, as `Track::left` has it.
+pub fn subtract(full: &Audio, inst: &Audio) -> (Audio, [Vec<f32>; 2]) {
     let count = n_frames(full.len().min(inst.len()));
     let first = fit(full, inst, count, None);
     let gain = (0..AGAIN).fold(first, |last, _| fit(full, inst, count, Some(&last)));

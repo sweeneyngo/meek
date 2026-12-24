@@ -170,11 +170,19 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> 
     (bands, start, after)
 }
 
-/// Per band, whether the voice has something there an EQ could work on: clear of the bleed, and not so far
-/// under its own loudest band that there is nothing to boost.
+/// More than half of all frequencies are over this one. So the level of a frame is mostly theirs, and so is what
+/// `Profile::left` says about it.
+const TREBLE: f64 = 9000.0;
+
+/// Per band, whether the voice has something there an EQ could work on: clear of the music left over, and not so far
+/// under its own loudest band that there is nothing to boost. The quietest seconds don't show all of what is left while
+/// someone sings: an encoder leaves up to 5 dB more then.
 fn has_signal(p: &Profile) -> [bool; NB] {
     let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    std::array::from_fn(|b| p.band_snr[b] - p.bleed_bands[b] >= 6.0 && p.band_power[b] >= loudest - SIGNAL_RANGE)
+    let share = !std::env::var("SHARE").is_ok_and(|s| s == "off");
+    let room: f64 = std::env::var("ROOM").ok().and_then(|r| r.parse().ok()).unwrap_or(8.0);
+    let left = |b: usize| if share && T.centers[b] > TREBLE { pymax(p.bleed_bands[b], p.left) } else { p.bleed_bands[b] };
+    std::array::from_fn(|b| p.band_snr[b] - left(b) >= room && p.band_power[b] >= loudest - SIGNAL_RANGE)
 }
 
 pub fn eq_level_change(bands: &[Band], band_power: &[f64]) -> f64 {

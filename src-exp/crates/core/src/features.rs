@@ -12,9 +12,9 @@ pub struct Track {
     pub mid: Vec<f32>,
     pub side: Vec<f32>,
     pub f0: Vec<f32>,
-    /// How much of the music may still be in each frame, as a share of its power. Nothing for a voice by itself.
-    pub left: Vec<f32>,
-    pub away: Vec<f32>,
+    /// How much of the music may still be in each frame, as a share of its power: by how unsure its level is, and by how
+    /// far off the level that was used is, which is only true over many frames. Nothing for a voice by itself.
+    pub left: [Vec<f32>; 2],
 }
 
 pub fn track(x: &Audio, with_pitch: bool) -> Track {
@@ -156,6 +156,10 @@ fn nan_arr<'d, D: Deserializer<'d>>(d: D) -> Result<[f64; 3], D::Error> {
     Ok(<[Option<f64>; 3]>::deserialize(d)?.map(|x| x.unwrap_or(f64::NAN)))
 }
 
+fn no_bleed() -> f64 {
+    NO_BLEED
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Profile {
     pub spans: Vec<[usize; 3]>,
@@ -184,6 +188,9 @@ pub struct Profile {
     pub sub_bass: f64,
     pub bleed: f64,
     pub bleed_bands: Vec<f64>,
+    /// What may be left of the music while the voice sings, in dB, where `bleed` has only the quietest seconds.
+    #[serde(default = "no_bleed")]
+    pub left: f64,
     #[serde(deserialize_with = "nan_f64")]
     pub tempo: f64,
     pub sections: Vec<Section>,
@@ -318,6 +325,8 @@ pub fn measure(
     let sub: Vec<usize> = (0..NB).filter(|&b| T.centers[b] * 2f64.powf(1.0 / 6.0) < 0.8 * f0_pct[0]).collect();
     let total: f64 = vb.iter().sum();
     let sum_of = |tr: &[f32]| frames.iter().map(|&t| f64::from(tr[t])).sum::<f64>();
+    let away = |t: usize| v.left[1].get(t).map_or(0.0, |&x| f64::from(x));
+    let left: f64 = frames.iter().map(|&t| f64::from(i.k[t]) * away(t)).sum();
     Ok(Profile {
         phrases: spans.iter().map(|s| [s[0] as f64 / FPS, s[1] as f64 / FPS, offset(s)]).collect(),
         level: median(&offsets),
@@ -339,13 +348,8 @@ pub fn measure(
         tempo: f64::NAN,
         sections: Vec::new(),
         space: Space::measure(reverb(v, i, &voiced, bleed_db, &bleed_bands), echo(v, &voiced)),
-        bleed_bands: if std::env::var("GATE").is_ok_and(|g| g == "quiet") {
-            bleed_bands
-        } else {
-            let of = |f: &dyn Fn(usize) -> f64| frames.iter().map(|&t| f64::from(i.k[t]) * f(t)).sum::<f64>();
-            let share = db((of(&|t| v.away.get(t).map_or(0.0, |&x| f64::from(x))) / of(&|_| 1.0)).max(0.0));
-            bleed_bands.into_iter().map(|x| x.max(share)).collect()
-        },
+        bleed_bands,
+        left: db((left / sum_of(&i.k)).max(0.0)),
         spans,
         sung,
     })

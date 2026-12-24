@@ -30,6 +30,17 @@ function makeApp(Base, START, KNOWN) {
     const m = /^([+-]?[\d.]+)\s*(k?)(hz|ms|s|db|%|ct|:1)?$/i.exec(t || '')
     return m ? parseFloat(m[1]) * (m[2] ? 1000 : 1) : NaN
   }
+  /* a cut and a notch have no gain */
+  const flat = (q) => /cut|notch/.test(q.t)
+  /** A band the way it is typed: `eq 2 3.20k +2.0 q1.10`. */
+  const bandLine = (name, i, q) =>
+    `${name} ${i + 1} ${fmtHz(q.f).replace(/ |Hz/g, '')} ${flat(q) ? '' : sign(q.g) + ' '}q${q.q.toFixed(2)}`
+  /** What `3.2k +2 q1.1` sets on a band, or nothing if it can't be read. Gain and width can be left out. */
+  function readBand(text, was) {
+    const [, f, k, g, q] = /^([\d.]+)(k?)(?:hz)?(?: ([-+]?[\d.]+)(?:db)?)?(?: q([\d.]+))?$/.exec(text) || [],
+      out = { f: f * (k ? 1000 : 1), g: +(g ?? was.g), q: +(q ?? was.q) }
+    return Object.values(out).some(Number.isNaN) || (g && flat(was)) ? null : out
+  }
   const NAME = {
     eq: 'eq',
     comp: 'comp',
@@ -985,16 +996,14 @@ function makeApp(Base, START, KNOWN) {
               )
             : bad('eq + bell 3.2k +2 q1.1')
         }
-        if (x.b.type === 'eq' && x.b.bands[r[0] - 1] && r[1]) {
-          const wide = r.find((t) => t[0] === 'q'),
-            f = number(r[1]),
-            g = number(r.slice(2).find((t) => t !== wide)),
-            q = number(wide?.slice(1))
+        const i = r[0] - 1,
+          was = x.b.type === 'eq' && x.b.bands[i]
+        if (was && r[1]) {
+          const now = readBand(r.slice(1).join(' '), was)
+          if (!now) return bad(bandLine(x.name, i, was))
           return this.edit(line, (n) => {
-            const z = index(n).find((y) => y.b.id === x.b.id).b.bands[r[0] - 1]
-            if (f) z.f = clamp(f, 20, 20000)
-            if (!Number.isNaN(g)) z.g = clamp(g, -18, 18)
-            if (q) z.q = clamp(q, 0.1, 12)
+            const z = index(n).find((y) => y.b.id === x.b.id).b.bands[i]
+            for (const k in now) z[k] = clamp(now[k], BAND[k].a, BAND[k].b)
           })
         }
         const p = BLOCKS[x.b.type].params.find(
@@ -1088,18 +1097,22 @@ function makeApp(Base, START, KNOWN) {
       document.fonts?.ready.then(again)
       setTimeout(again, 700)
     }
-    prefill = (t, end) => {
-      this.fresh = [t, end]
+    /** Opens the last line with `t` in it, and the last word ready to be typed over. Or the `nth` one, or none at the `end`. */
+    prefill = (t, end, nth = t.split(' ').length - 1) => {
+      this.fresh = [t, end, nth]
       this.setState({ cmd: t, hint: null })
       setTimeout(this.aim, 20)
     }
     aim = () => {
       const el = this.prompt
       if (!el || !this.fresh || el.value !== this.fresh[0]) return
-      const [t, end] = this.fresh
+      const [t, end, nth] = this.fresh,
+        words = t.split(' '),
+        to = words.slice(0, nth + 1).join(' ').length,
+        over = end ? '' : words[nth].replace(/^q(?=\d)/, '')
       this.fresh = null
       el.focus()
-      el.setSelectionRange?.(end ? t.length : t.lastIndexOf(' ') + 1, t.length)
+      el.setSelectionRange?.(to - over.length, to)
     }
 
     /* the look: a change to it is seen by every open copy of meek */
@@ -1488,7 +1501,9 @@ function makeApp(Base, START, KNOWN) {
         wheel: (e) => nudge(e.deltaY < 0 ? 0.015 : -0.015),
         step: (n) => {
           const q = copy(b)
-          this.nudge(q, p, n / 100)
+          if (p.whole) q.v[p.k] = clamp(b.v[p.k] + n, p.a, p.b)
+          else this.nudge(q, p, n / 100)
+          if (q.v[p.k] === b.v[p.k]) return // at the end of its range
           this.edit(line(q), (d, ix) => Object.assign(ix.find((y) => y.b.id === b.id).b, { v: q.v, sync: q.sync }))
         },
         type: () => this.prefill(line(b)),
@@ -1513,8 +1528,10 @@ function makeApp(Base, START, KNOWN) {
         step = (n) => {
           const q = copy(b)
           put(q, n / 100)
+          if (q.bands[i][k] === b.bands[i][k]) return
           this.edit(line(q.bands[i], i), (d, ix) => (ix.find((y) => y.b.id === b.id).b.bands = q.bands))
-        }
+        },
+        type = () => this.prefill(line(b.bands[i], i), false, { f: 2, g: 3 }[k])
       return {
         u,
         want01: null,
@@ -1534,9 +1551,9 @@ function makeApp(Base, START, KNOWN) {
           if (n) {
             e.preventDefault()
             step(n)
-          } else if (e.key === 'Enter') this.prefill(line(b.bands[i], i))
+          } else if (e.key === 'Enter') type()
         },
-        type: () => this.prefill(line(b.bands[i], i)),
+        type,
       }
     }
     editor(st, seen, ix, rec, cmp) {
@@ -1638,9 +1655,7 @@ function makeApp(Base, START, KNOWN) {
             )
             this.setState({ band: b.bands.length })
           }
-          const flat = (q) => /cut|notch/.test(q.t),
-            line = (q, i) =>
-              `${name} ${i + 1} ${fmtHz(q.f).replace(/ |Hz/g, '')} ${flat(q) ? '' : sign(q.g) + ' '}q${q.q.toFixed(2)}`
+          const line = (q, i) => bandLine(name, i, q)
           out.nodes = b.bands.map((q, i) => ({
             here: i === at,
             on: !!q.on,
@@ -2440,13 +2455,12 @@ function makeApp(Base, START, KNOWN) {
                     n.auto = { ...n.auto, [key]: { ...lift, [p.name]: clamp(v0 - (dy / h) * 40, -40, 0) } }
                     this.setState({ d: n })
                   },
-                  (moved) =>
-                    moved &&
-                    this.commit(
-                      this.state.d,
-                      `verb send ${this.state.d.auto[key][p.name].toFixed(0)}db in the ${p.name}`,
-                      before,
-                    ),
+                  (moved, ev) => {
+                    const now = this.state.d
+                    if (ev.type === 'pointercancel') this.setState({ d: before })
+                    else if (moved)
+                      this.commit(now, `verb send ${now.auto[key][p.name].toFixed(0)}db in the ${p.name}`, before)
+                  },
                 )
               },
             })),

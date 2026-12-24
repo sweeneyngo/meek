@@ -780,8 +780,8 @@ function Knob({
     onDoubleClick: undefined,
     onFocus: onHold,
     onPointerDown: (e) => {
-      onHold()
       grab(e)
+      if (e.defaultPrevented) onHold() // or a second finger, which has to wait
     },
     onContextMenu: (e) => e.preventDefault(),
   }

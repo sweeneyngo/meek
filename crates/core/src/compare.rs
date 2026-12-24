@@ -102,7 +102,7 @@ fn rms(r: &[f64]) -> f64 {
     }
 }
 
-pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, f64) {
+pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: f64) -> (Vec<Band>, f64, f64) {
     let mut candidates: Vec<Band> = (0..NB)
         .filter(|&b| mask[b])
         .flat_map(|b| {
@@ -153,7 +153,7 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, 
         }) else {
             break;
         };
-        if gain.abs() < 1.0 || rms(&residual) - err < 0.25 {
+        if gain.abs() < 1.0 || rms(&residual) - err < worth {
             break;
         }
         let band = Band {
@@ -551,6 +551,10 @@ fn swing(offs: &[f64]) -> f64 {
 }
 
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
+    analyse_with(r, u, house, house_n, lag_ms, corr, 0.25)
+}
+
+pub fn analyse_with(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64, worth: f64) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
     let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
     let there = |p: usize| u.sung.get(p).is_none_or(|&sung| sung);
@@ -570,7 +574,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let target: Vec<f64> = r.tone.iter().zip(&u.tone).map(|(a, b)| a - b).collect();
     let (orig_has, yours_has) = (has_signal(r), has_signal(u));
     let mask: Vec<bool> = (0..NB).map(|b| T.centers[b] >= floor_hz && orig_has[b] && yours_has[b]).collect();
-    let (bands, before, after) = fit_eq(&target, &mask, floor_hz);
+    let (bands, before, after) = fit_eq(&target, &mask, floor_hz, worth);
     let level_after_eq = level_d + eq_level_change(&bands, &u.band_power);
     let fit = mask.contains(&true).then(|| {
         let kept: Vec<usize> = (0..NB).filter(|&b| mask[b]).collect();

@@ -96,6 +96,11 @@ fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
     room
 }
 
+fn tries(which: u8) -> bool {
+    static TRIES: std::sync::LazyLock<u8> = std::sync::LazyLock::new(|| std::env::var("TRIES").ok().and_then(|x| x.parse().ok()).unwrap_or(0));
+    *TRIES & which > 0
+}
+
 impl Rig {
     /// The settings that match the original. Space comes first: its tails fill the gaps between words,
     /// which a compressor would otherwise be asked to do.
@@ -125,7 +130,10 @@ impl Rig {
             eq: Vec::new(),
             ..s.clone()
         };
-        let bands = self.report(&bare)?.tone.fit.map_or_else(Vec::new, |f| f.bands);
+        let yours = self.measure(&self.play(&bare))?;
+        let worth = if tries(2) { 0.15 } else { 0.25 };
+        let report = crate::compare::analyse_with(&self.reference, &yours, None, 0, 0.0, 1.0, worth);
+        let bands = report.tone.fit.map_or_else(Vec::new, |f| f.bands);
         Ok(Settings {
             eq: bands.into_iter().map(|b| Band { freq: tidy(b.freq), ..b }).collect(),
             ..bare
@@ -199,6 +207,12 @@ impl Rig {
                 }
                 let now = self.tails(&track);
                 room = nearer(room, orig, now);
+                if tries(1) && !orig.tail_rt60.is_finite() {
+                    let wider = self.measure(&self.play(&with))?.width - self.reference.width;
+                    if wider.is_finite() {
+                        room.decay = (room.decay * (wider / 20.0).exp().clamp(0.6, 1.6)).clamp(USUAL.decay, 8.0);
+                    }
+                }
                 orig.tail_early - now[0]
             };
             room.send = (room.send + if more.is_finite() { more.clamp(-12.0, 12.0) } else { 0.0 }).clamp(-40.0, most);

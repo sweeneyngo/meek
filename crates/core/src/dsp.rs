@@ -257,16 +257,19 @@ fn best_ride(f: &[Vec<C32>; 2], i: &[Vec<C32>; 2], gain: &[[C64; BINS]], music: 
 const RUN: usize = 16;
 /// A second of frames: the stretch over which it is decided whether the song has a ride.
 const STRETCH: usize = SR / HOP;
+/// How far the power of a frame's window spreads around its middle, in frames, squared.
+const SPREAD: f64 = 0.02 * (N * N) as f64 / (HOP * HOP) as f64;
 
 /// The level of the music in every frame under `gain`: the one that fits the frame best, or 1 all through a stretch where
 /// that leaves less behind. Without a ride in the song, a level only follows the voice and lets the music through.
-fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> Vec<f64> {
+/// And how much of the off-vocal that may leave in each frame, as a share of its power.
+fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec<f64>, Vec<f32>) {
     let frames = par_chunks(count, |r| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
         let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
         let measure = |t: usize| {
-            let f = ff.at(t);
-            let ride = best_ride(f, fi.at(t), gain, &mut music, &mut ratio);
+            let (f, i) = (ff.at(t), fi.at(t));
+            let ride = best_ride(f, i, gain, &mut music, &mut ratio);
             // A level found from half of the frequencies and tried on the other half can't pass by following the voice.
             let mut halves = [Vec::with_capacity(BINS), Vec::with_capacity(BINS)];
             for c in 0..2 {
@@ -286,17 +289,26 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> Vec<
                     own += g.norm_sqr();
                 }
             }
+            let off_vocal: f64 = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum();
             // In parts of what the frame leaves, so that the quiet after a line, where much is read, counts in full.
-            (ride, (without - with + noise * own) / (without + with).max(1e-20))
+            let pays = (without - with + noise * own) / (without + with).max(1e-20);
+            (ride, pays, noise, own / off_vocal.max(1e-20))
         };
         r.map(measure).collect::<Vec<_>>()
     })
     .concat();
-    let stretch = |s: &[(f64, f64)]| {
+    let stretch = |s: &[(f64, f64, f64, f64)]| {
         let pays = s.iter().map(|f| f.1).sum::<f64>() > 0.0;
         s.iter().map(|f| if pays { f.0 } else { 1.0 }).collect::<Vec<_>>()
     };
-    frames.chunks(STRETCH).flat_map(stretch).collect()
+    let rides: Vec<f64> = frames.chunks(STRETCH).flat_map(stretch).collect();
+    // A level is as far off as two halves of the frequencies differ on it, and one level can't follow a change in a frame.
+    let left = |t: usize| {
+        let bend = (rides[(t + 1).min(count - 1)] - rides[t.saturating_sub(1)]) / 2.0;
+        ((frames[t].2 + SPREAD * bend * bend) * frames[t].3) as f32
+    };
+    let left = (0..count).map(left).collect();
+    (rides, left)
 }
 
 /// Each of `frames` under `gain`: the level of its music, the power left over once that is out, and the off-vocal's own.
@@ -344,11 +356,12 @@ fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> 
     }
 }
 
-pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
+/// The voice in `full`, and how much of `inst` may still be in each frame of it, as a share of its power there.
+pub fn subtract(full: &Audio, inst: &Audio) -> (Audio, Vec<f32>) {
     let count = n_frames(full.len().min(inst.len()));
     let all: Vec<usize> = (0..count).collect();
     let gain = refit(full, inst, &all, fit(full, inst, &all, &vec![1.0; count]));
-    let rides = rides(full, inst, &gain, count);
+    let (rides, left) = rides(full, inst, &gain, count);
     let t = &*T;
     let segment = |r: Range<usize>| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
@@ -399,7 +412,7 @@ pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
             .map(|s| (out[c][s + N / 2] / norm[s + N / 2].max(1e-3)) as f32)
             .collect()
     };
-    Audio([pick(0), pick(1)])
+    (Audio([pick(0), pick(1)]), left)
 }
 
 fn median_in_place(v: &mut [f64]) -> f64 {

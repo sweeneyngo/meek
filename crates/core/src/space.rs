@@ -121,10 +121,22 @@ fn noise(v: &Track, from: usize, to: usize) -> (f64, [f64; NB]) {
 /// A tail this far under its phrase is as good as none.
 const NO_TAIL: f64 = -30.0;
 
+/// What may be left of the music from frame `a` to `b`: as much as in the quietest seconds of the song, or as much as the
+/// voice's own frames say, which is more where a limiter works. In all, and per band as a sum.
+fn left_over(v: &Track, i: &Track, a: usize, b: usize, bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
+    let share = |t: usize, bleed: f64| v.left.get(t).map_or(0.0, |&x| f64::from(x)).max(10f64.powf(bleed / 10.0));
+    let frames = a.min(i.k.len())..b.min(i.k.len());
+    let all: Vec<f64> = frames.clone().map(|t| f64::from(i.k[t]) * share(t, bleed.0)).collect();
+    let band = |b: usize| frames.clone().map(|t| f64::from(i.bands[t][b]) * share(t, bleed.1[b])).sum();
+    (mean(&all), std::array::from_fn(band))
+}
+
 pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
     let lv: Vec<f64> = smooth(&v.k, 5).into_iter().map(db).collect();
     let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
     let (mut tail_b, mut body_b, mut noise_b) = ([0.0; NB], [0.0; NB], [0.0; NB]);
+    let (mut music_b, mut hiss_b) = ([0.0; NB], [0.0; NB]);
+    let left = |a: usize, b: usize| left_over(v, i, a, b, (bleed_db, bleed_bands));
     let (mut mid, mut side) = (0.0, 0.0);
     for (a, end, nxt) in gaps(spans, v.k.len()) {
         let level = db(mean_at(&v.k, a as isize, end as isize));
@@ -140,16 +152,19 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
         } else {
             f64::NAN
         });
-        floor.push(db(mean_at(&i.k, w0 as isize, w1 as isize)) + bleed_db - level);
+        let (music, music_of) = left(w0, w1);
+        floor.push(db(music) - level);
         let stop = nxt.min(end + frames(2.5));
-        let stop_db = pymax(db(mean_at(&i.k, end as isize, stop as isize)) + bleed_db + 6.0, level - 50.0);
+        let stop_db = pymax(db(left(end, stop).0) + 6.0, level - 50.0);
         decays.push(rt60(clip(&lv, w0 as isize, stop as isize), pymax(stop_db, db(hiss) + 6.0)));
-        let (tail, body, left) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end), band_sum(&i.bands, w0, w1));
+        let (tail, body) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end));
         let under = hiss_of.map(|x| x * clip(&v.k, w0 as isize, w1 as isize).len() as f64);
         for b in 0..NB {
             tail_b[b] += (tail[b] - under[b]).max(0.0);
             body_b[b] += body[b];
-            noise_b[b] += (left[b] * 10f64.powf(bleed_bands[b] / 10.0)).max(under[b]);
+            noise_b[b] += music_of[b].max(under[b]);
+            music_b[b] += music_of[b];
+            hiss_b[b] += under[b];
         }
         mid += sum32(&v.mid, w0, w1);
         side += sum32(&v.side, w0, w1);
@@ -173,12 +188,19 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
             .map(|b| shape[b])
             .collect()
     };
+    // Where the music may hide a band, the bands beside it can't speak for it: a tail is rarely the same in all of them.
+    let hidden = |lo: f64, hi: f64| {
+        (0..NB)
+            .filter(|&b| T.centers[b] >= lo && T.centers[b] <= hi)
+            .any(|b| shape[b].is_nan() && music_b[b] > hiss_b[b])
+    };
     let mids = in_band(800.0, 2600.0);
-    let rel = |band: Vec<f64>| {
-        if band.iter().any(|x| x.is_finite()) && mids.iter().any(|x| x.is_finite()) {
-            nanmean(&band) - nanmean(&mids)
-        } else {
+    let rel = |lo: f64, hi: f64| {
+        let band = in_band(lo, hi);
+        if hidden(lo, hi) || hidden(800.0, 2600.0) || [&band, &mids].iter().any(|x| x.iter().all(|x| x.is_nan())) {
             f64::NAN
+        } else {
+            nanmean(&band) - nanmean(&mids)
         }
     };
     let finite: Vec<f64> = decays.into_iter().filter(|d| d.is_finite()).collect();
@@ -187,8 +209,8 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
         pymax(typical_early, FLOOR),
         median(&floor),
         if finite.is_empty() { f64::NAN } else { median(&finite) },
-        rel(in_band(4000.0, 13000.0)),
-        rel(in_band(100.0, 400.0)),
+        rel(4000.0, 13000.0),
+        rel(100.0, 400.0),
         if typical_early > FLOOR {
             pymax(db(side) - db(mid), FLOOR)
         } else {
@@ -329,6 +351,7 @@ mod tests {
             mid: vec![0.0; 1000],
             side: vec![0.0; 1000],
             f0: vec![f32::NAN; 1000],
+            left: Vec::new(),
         };
         let i = Track {
             k: vec![1.0; 1000],

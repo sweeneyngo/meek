@@ -390,9 +390,14 @@ mod tests {
             (floor + 40.0).abs() < 1e-4 && highs.abs() < 1e-6 && lows.is_nan(),
             "{floor} {highs} {lows}"
         );
-        // A voice by itself has no music that could drown anything.
-        let (_, highs, lows) = read(0.0, NO_BLEED);
-        assert!(highs.abs() < 1e-6 && lows.abs() < 1e-6, "{highs} {lows}");
+        // A voice by itself has no music that could drown anything, not even above 8 kHz where this one has nothing.
+        let dull = |t: usize| std::array::from_fn(|b| if T.centers[b] > 8100.0 { 0.0 } else { level(t) });
+        let v = Track {
+            bands: (0..700).map(dull).collect(),
+            ..v.clone()
+        };
+        let [.., highs, _, _] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], NO_BLEED, &[NO_BLEED; NB]);
+        assert!(highs.abs() < 1e-6, "{highs}");
     }
 
     #[test]

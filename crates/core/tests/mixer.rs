@@ -440,6 +440,17 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
     });
 }
 
+/// The fall of this original's reverb can't be read, and its voice is wide by itself. That says nothing about the reverb.
+#[test]
+fn a_doubled_voice_does_not_make_the_reverb_short() {
+    let doubled = |x: &Audio| Audio([x.0[0].clone(), [vec![0.0; SR / 80], x.0[1][..x.len() - SR / 80].to_vec()].concat()]);
+    let c = case(11, |x| doubled(&bright(x)), Audio::clone);
+    let space = &c.reference.space;
+    assert!(space.tail_rt60.is_nan() && space.tail_early > space.tail_floor + 6.0, "{space:?}");
+    let room = c.rig.targets().expect("targets").room.expect("a reverb");
+    assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
+}
+
 #[test]
 fn a_recipe_moves_a_section_once_instead_of_every_phrase_in_it() {
     let mut c = case(9, release, |x| ride(x, &[[20.0, 40.0, -5.0]]));

@@ -183,9 +183,12 @@ pub fn shaped_noise(rng: &mut Rng, seconds: f64, tilt: f64, rms: f64) -> Audio {
     Audio(ch.map(|c| c.iter().map(|v| (v / sd * rms) as f32).collect()))
 }
 
+/// No song may have this seed: its backing would be the same noise as the breath, and only a bad subtraction reads that.
+const BREATH: u64 = 12;
+
 /// Breath that follows a voice, so it has sound above its harmonics like a real one.
 pub fn breath(voice: &Audio) -> Audio {
-    let noise = shaped_noise(&mut Rng::new(11), voice.len() as f64 / SR as f64, 0.3, 0.2);
+    let noise = shaped_noise(&mut Rng::new(BREATH), voice.len() as f64 / SR as f64, 0.3, 0.2);
     let mut level = 0.0f32;
     let envelope: Vec<f32> = voice.0[0]
         .iter()
@@ -200,6 +203,7 @@ pub fn breath(voice: &Audio) -> Audio {
 }
 
 pub fn synth_song(seconds: f64, seed: u64) -> (Audio, Audio, Vec<(f64, f64)>) {
+    assert_ne!(seed, BREATH);
     let mut rng = Rng::new(seed);
     let n = (seconds * SR as f64) as usize;
     let t = |s: usize| s as f64 / SR as f64;

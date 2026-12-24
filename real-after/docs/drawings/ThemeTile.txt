@@ -1,0 +1,24 @@
+row
+  themetile [signal]
+  themetile darkroom
+  themetile sodium
+row
+  themetile rust
+  themetile amber
+  themetile phosphor
+row
+  themetile ice
+  themetile cobalt
+  themetile blue
+row
+  themetile violet
+  themetile dusk
+  themetile acid
+row
+  themetile cga
+  themetile bone
+  themetile moss
+row
+  themetile day
+  themetile paper
+  themetile lcd

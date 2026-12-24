@@ -1,0 +1,35 @@
+name: real
+# Scratch, on this branch only: the test for real recordings from the branch real-recording, on core as it is there and as
+# it is on cleaner-original.
+on:
+  push:
+    branches: [try-cleaner]
+    paths: ['real-*/**', '.github/workflows/real.yml']
+permissions:
+  contents: read
+concurrency:
+  group: real
+  cancel-in-progress: true
+jobs:
+  recordings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [before, after]
+    defaults:
+      run:
+        working-directory: real-${{ matrix.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: for n in 1 2 3 4 5 6 7 8; do sudo timeout 120 apt-get update || true; sudo timeout 180 apt-get install -y ffmpeg || true; command -v ffmpeg && break; sleep 20; done; command -v ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: real-${{ matrix.code }}/target/recordings
+          key: recordings-${{ matrix.code }}-${{ hashFiles('real-after/scripts/recordings.tsv') }}
+      - run: ./scripts/recordings.sh fetch
+      - run: ./scripts/recordings.sh

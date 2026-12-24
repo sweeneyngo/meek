@@ -1,0 +1,71 @@
+import type { Band, Comp, Move, Repeats, Room, Settings, Unit } from './types'
+
+export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
+
+/** Every knob's position, whether it does anything or not. `Settings` only has what is switched on. */
+export type Desk = { eq: Band[]; comp: Comp; room: Room; delay: Repeats; level: number; riding: boolean }
+
+/** At or under this, a send is off. */
+export const SILENT = -40
+const FLAT: Band = { kind: 'bell', freq: 3000, gain: 0, bw: 1 }
+const COMP: Comp = { threshold: 0, ratio: 3 }
+const ROOM: Room = { decay: 1.5, send: SILENT, high_cut: 7000, low_cut: 200, width: 1 }
+const DELAY: Repeats = { ms: 350, level: SILENT, feedback: -8 }
+
+/** The knobs at `s`. What `s` leaves out sits at a usual value and does nothing. */
+export function deskFor(s: Settings): Desk {
+  return {
+    eq: s.eq.length > 0 ? s.eq : [FLAT],
+    comp: s.comp ?? COMP,
+    room: s.room ?? ROOM,
+    delay: s.delay ?? DELAY,
+    level: s.level,
+    riding: s.moves.length > 0,
+  }
+}
+
+/** The same knobs turned down until they change nothing: only the amounts are left to find. */
+export function untouched(d: Desk): Desk {
+  return {
+    eq: d.eq.map((b) => ({ ...b, gain: 0 })),
+    comp: { ...d.comp, threshold: 0 },
+    room: { ...d.room, send: SILENT },
+    delay: { ...d.delay, level: SILENT },
+    level: 0,
+    riding: false,
+  }
+}
+
+/** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */
+const PART: Record<Unit, (d: Desk, moves: Move[]) => Partial<Settings>> = {
+  eq: (d) => ({ eq: d.eq.filter((b) => Math.abs(b.gain) >= 0.05) }),
+  comp: (d) => ({ comp: d.comp.threshold < -0.1 && d.comp.ratio > 1.02 ? d.comp : null }),
+  room: (d) => ({ room: d.room.send > SILENT + 0.2 ? d.room : null }),
+  delay: (d) => ({ delay: d.delay.level > SILENT + 0.2 ? d.delay : null }),
+  level: (d, moves) => ({ level: d.level, moves: d.riding ? moves : [] }),
+}
+
+export const BYPASS: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
+
+/** Settings made of one desk per unit, or none where the unit is out. */
+export function settingsFrom(deskOf: (unit: Unit) => Desk | null, moves: Move[]): Settings {
+  return UNITS.reduce<Settings>((s, unit) => {
+    const desk = deskOf(unit)
+    return desk ? { ...s, ...PART[unit](desk, moves) } : s
+  }, BYPASS)
+}
+
+/** `d` with one unit's knobs where `to` has them. */
+export function withUnit(d: Desk, unit: Unit, to: Desk): Desk {
+  if (unit === 'level') return { ...d, level: to.level, riding: to.riding }
+  return { ...d, [unit]: to[unit] }
+}
+
+/** Whether `s` asks for anything from a unit. */
+export const uses = (s: Settings, unit: Unit) =>
+  ({ eq: s.eq.length > 0, comp: s.comp !== null, room: s.room !== null, delay: s.delay !== null, level: s.level !== 0 || s.moves.length > 0 })[unit]
+
+export const without = (s: Settings, unit: Unit): Settings => ({
+  ...s,
+  ...{ eq: { eq: [] }, comp: { comp: null }, room: { room: null }, delay: { delay: null }, level: { level: 0, moves: [] } }[unit],
+})

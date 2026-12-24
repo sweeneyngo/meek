@@ -1,0 +1,43 @@
+{
+  "name": "meek-ui",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "build:parts": "vue-tsc --noEmit && vite build -c vite.parts.ts",
+    "test": "vitest run",
+    "lint": "oxlint -c .oxlintrc.json --deny-warnings src"
+  },
+  "dependencies": {
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@fontsource-variable/martian-mono": "^5.3.1",
+    "@fontsource/b612": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/big-shoulders": "^5.3.1",
+    "@fontsource/dotgothic16": "^5.3.2",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-pixel": "^5.3.1",
+    "@fontsource/jersey-15": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/kode-mono": "^5.3.2",
+    "@fontsource/m-plus-1-code": "^5.3.2",
+    "@fontsource/press-start-2p": "^5.3.1",
+    "@fontsource/saira-extra-condensed": "^5.3.1",
+    "@fontsource/silkscreen": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
+    "@fontsource/workbench": "^5.3.1",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "oxlint": "^1.97.0",
+    "playwright": "^1.65.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  }
+}

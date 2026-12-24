@@ -1,0 +1,16 @@
+row
+  typetile [pixel]
+  typetile terminal
+  typetile cockpit
+row
+  typetile scanline
+  typetile arcade
+  typetile poster
+row
+  typetile narrow
+  typetile score
+  typetile modern
+row
+  typetile square
+  typetile sharp
+  typetile code

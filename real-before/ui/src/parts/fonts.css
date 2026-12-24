@@ -1,0 +1,147 @@
+/* The typefaces, from their packages, so that the page asks no other site for them. The build puts their licenses beside them. */
+@font-face {
+  font-family: 'Silkscreen';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/silkscreen/files/silkscreen-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Press Start 2P';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/press-start-2p/files/press-start-2p-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Workbench';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/workbench/files/workbench-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Big Shoulders';
+  font-weight: 800;
+  font-display: swap;
+  src: url('@fontsource/big-shoulders/files/big-shoulders-latin-800-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Saira Extra Condensed';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/saira-extra-condensed/files/saira-extra-condensed-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'DotGothic16';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/dotgothic16/files/dotgothic16-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'VT323';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/vt323/files/vt323-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'B612';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/b612/files/b612-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'B612';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/b612/files/b612-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Jersey 15';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/jersey-15/files/jersey-15-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Geist Pixel';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/geist-pixel/files/geist-pixel-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/geist-mono/files/geist-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/geist-mono/files/geist-mono-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Kode Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/kode-mono/files/kode-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Kode Mono';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/kode-mono/files/kode-mono-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Martian Mono';
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+  src: url('@fontsource-variable/martian-mono/files/martian-mono-latin-standard-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'M PLUS 1 Code';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/m-plus-1-code/files/m-plus-1-code-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'M PLUS 1 Code';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/m-plus-1-code/files/m-plus-1-code-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2');
+}
+/*
+ * Signs and Japanese words. These two faces come in pieces, and `unicode.json` in their package says which piece has a
+ * character. Only the ones meek writes are here. The tests say so when one is missing.
+ */
+@font-face {
+  font-family: 'DotGothic16';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/dotgothic16/files/dotgothic16-101-400-normal.woff2') format('woff2');
+  unicode-range: U+25BC; /* ▼ */
+}
+@font-face {
+  font-family: 'DotGothic16';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/dotgothic16/files/dotgothic16-116-400-normal.woff2') format('woff2');
+  unicode-range: U+54C1, U+90E8; /* 品部 */
+}
+@font-face {
+  font-family: 'M PLUS 1 Code';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/m-plus-1-code/files/m-plus-1-code-116-400-normal.woff2') format('woff2');
+  unicode-range: U+54C1, U+90E8; /* 品部 */
+}

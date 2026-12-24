@@ -1,0 +1,11 @@
+# Decisions
+
+One short page for each big choice: the options, the pick and why. If a choice changes later, its page stays and says what replaced it.
+
+| Decided | Question | Pick |
+|---|---|---|
+| 23 December 2026 | [How should meek look?](look.md) | a dark screen of pixels and text, with everything in view |
+| 23 December 2026 | [What comes first?](order.md) | the new look, then your own chain, then no install |
+| 24 December 2026 | [What is meek's logo?](logo.md) | a star in two halves, yours and the original's |
+
+To add one, copy a page and keep its headings.

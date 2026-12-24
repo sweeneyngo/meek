@@ -1,0 +1,104 @@
+name: ci
+# Tests each push to a pull request once, and master again after each merge. A pull request with a merge conflict has to
+# be sorted out first: GitHub starts nothing for it. For any other branch, open a draft or start this by hand.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+# The next push to a pull request stops the run before it. Merges don't stop each other: each has a group of its own.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: node docs/guides/map.mjs
+      - run: node docs/guides/ears.mjs
+      - run: node docs/guides/trust.mjs
+      - run: node docs/logo/make.mjs --check
+      - run: node --test scripts/copies.test.mjs
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/wasm.sh
+      - run: pnpm -C ui lint
+      - run: pnpm -C ui test
+      - run: pnpm -C ui build
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+  # Builds the whole site, opens it in Chrome and presses everything. For a pull request, pages.yml puts these files
+  # online as a copy to try.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/demo.sh
+      - run: ./scripts/wasm.sh
+      - run: VITE_DEMO=1 pnpm -C ui build
+      - run: pnpm -C ui build:parts
+      - run: cp -r ui/dist-parts ui/dist/parts
+      - run: node docs/guides/make.mjs ui/dist
+      - run: node scripts/pictures.mjs ui/dist
+      - run: node scripts/copies.mjs label ui/dist "$NUMBER" "$COMMIT"
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+      # Before the checks, so that you can also look at what they find.
+      - uses: actions/upload-artifact@v4
+        id: built
+        with:
+          name: ${{ github.event_name == 'pull_request' && format('copy-{0}', github.event.pull_request.number) || 'site' }}
+          path: ui/dist
+      - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
+      - run: node scripts/page-check.mjs ui/dist target/pictures/page
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node docs/guides/check.mjs ui/dist target/pictures/guides
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node docs/guides/trust.mjs ui/dist
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+        with:
+          name: pictures
+          path: target/pictures
+  # Keeps those files once more when nothing was red. On master, they are what pages.yml puts online as the site itself.
+  passed:
+    if: github.event_name != 'pull_request'
+    needs: [test, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed
+          path: site

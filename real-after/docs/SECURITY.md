@@ -1,0 +1,55 @@
+# What meek trusts
+
+meek is a program one person runs on their own computer. It has no accounts, and what you give it stays on your machine. This page says who can reach what, and which few lines hold that up, so that no change undoes one of them by accident.
+
+## What is worth protecting
+
+- **Your recordings,** often songs nobody else has heard, and everything measured from them. They are in `~/.local/share/meek`.
+- **The rest of your files.** What the page asks for is only ever written inside that folder.
+- **The hosted site,** because people open it without a second thought.
+
+## Who can reach what
+
+| Who | Trusted | Why |
+|---|---|---|
+| You, on the command line | yes | Every path you give is used as it is. |
+| The page that `meek serve` opens | yes | It is built into the program. |
+| Other programs you run on that computer | yes | They could read the same files without meek. |
+| Another website, open in the same browser | **no** | It can send requests to your own computer. |
+| Other computers on your network | **no** | They get no answer at all. |
+| A sound file from someone else | **no** | ffmpeg has to read it. |
+| A pull request | **no** | It runs its own code in GitHub's checks. |
+
+## What holds that up
+
+| Rule | Where | What tests it |
+|---|---|---|
+| The server only listens on `127.0.0.1`. | `run` in [serve.rs](../crates/cli/src/serve.rs) | nothing |
+| It only answers to the names `127.0.0.1` and `localhost`. A website that points its own name at your computer is refused. | `route` in serve.rs | `the_server_refuses_other_sites_and_odd_names` |
+| It refuses to change anything for another website. | `route` in serve.rs | the same |
+| It never tells a browser that other websites may read its answers: there is no `Access-Control-Allow-Origin`. | `respond` in serve.rs | nothing |
+| A song's name is the name of one folder inside `songs/`. | `song_dir` in [store.rs](../crates/cli/src/store.rs) | `every_listed_song_opens_and_no_name_leaves_the_songs_folder` |
+| An upload goes into one of four places. meek names the file, and the sender only picks its ending: up to five letters or digits. | `upload` in serve.rs | `the_server_refuses_other_sites_and_odd_names` |
+| ffmpeg gets its words as a list, never as a line for a shell. | `load` and `save` in [main.rs](../crates/cli/src/main.rs) | nothing |
+| Something half-written never replaces a good file. | `replace` in store.rs | `an_upload_that_breaks_off_is_not_kept`, `saves_replace_files_instead_of_writing_into_them` |
+| The weekly test opens a recording it has fetched only if the checksum is the one in the repo. | [recordings.sh](../scripts/recordings.sh) | nothing |
+| Only `pages.yml` may change the site. It runs from `master`'s own files, and never takes what a fork has built. | [pages.yml](../.github/workflows/pages.yml), [copies.mjs](../scripts/copies.mjs) | [copies.test.mjs](../scripts/copies.test.mjs) |
+
+## Known, and fine
+
+- **There is no password.** Someone else who is logged in to your computer while meek is open can use it too.
+- **An upload can be as large as your disk.** Only your own page can send one.
+- **A request that doesn't say where it comes from is let in,** so that `curl` and the tests work. Browsers always say it when they change something.
+- **Files meek was told to measure are played from where they are,** also outside its folder. Those paths only come from you.
+- **The guides load their typefaces from Google,** and the style guide's prototype also loads React from jsDelivr, held to its hash. The program and its page load nothing from anywhere else.
+
+## When you change something
+
+- A route that changes something is never a `GET`. The server doesn't ask a `GET` where it comes from.
+- A route that takes a song's name gets it through `song_name`.
+- Listening on another address, letting another website in, or sending anything to a server is a big choice. It needs a page in [decisions](decisions/README.md) first.
+- A workflow that runs a pull request's code gets no right to write. That is why `closed.yml` does nothing itself.
+
+## Found a hole?
+
+Open [an issue](https://github.com/sweeneyngo/meek/issues) that says you found one, without how it works, and ask where to send the rest.

@@ -1,0 +1,10 @@
+target/
+*.wav
+*.mp3
+*.flac
+*.orig
+ui/node_modules/
+ui/dist/
+ui/dist-parts/
+ui/public/demo/
+ui/src/meek.wasm

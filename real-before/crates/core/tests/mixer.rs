@@ -1,0 +1,556 @@
+mod common;
+
+use common::*;
+use meek_core::align::separate;
+use meek_core::compare::{Band, Kind, Report, Status, analyse};
+use meek_core::dsp::{Audio, SR};
+use meek_core::features::{Profile, Track, profile, track};
+use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
+use meek_core::sections::parse;
+use meek_core::stats::{db, percentile};
+use realfft::RealFftPlanner;
+
+fn convolve(x: &[f64], ir: &[f32]) -> Vec<f64> {
+    let size = (x.len() + ir.len()).next_power_of_two();
+    let mut planner = RealFftPlanner::<f64>::new();
+    let (fwd, inv) = (planner.plan_fft_forward(size), planner.plan_fft_inverse(size));
+    let spectrum = |v: &mut dyn Iterator<Item = f64>| {
+        let mut buf: Vec<f64> = v.collect();
+        buf.resize(size, 0.0);
+        let mut out = fwd.make_output_vec();
+        fwd.process(&mut buf, &mut out).expect("fft");
+        out
+    };
+    let (a, b) = (spectrum(&mut x.iter().copied()), spectrum(&mut ir.iter().map(|&v| f64::from(v))));
+    let mut prod: Vec<_> = a.iter().zip(&b).map(|(a, b)| a * b).collect();
+    prod[0].im = 0.0;
+    prod[size / 2].im = 0.0;
+    let mut out = vec![0.0; size];
+    inv.process(&mut prod, &mut out).expect("ifft");
+    out[..x.len()].iter().map(|v| v / size as f64).collect()
+}
+
+fn ride(x: &Audio, moves: &[[f64; 3]]) -> Audio {
+    let gain = |i: usize| {
+        let t = i as f64 / SR as f64;
+        let db = moves.iter().rev().find(|m| m[0] <= t && t < m[1]).map_or(0.0, |m| m[2]);
+        10f64.powf(db / 20.0) as f32
+    };
+    Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
+}
+
+/// A delay that feeds itself, as they all do: it goes on until nothing is left.
+fn feed(x: &Audio, d: &Repeats) -> Audio {
+    let step = (d.ms / 1000.0 * SR as f64) as usize;
+    let [level, again] = [d.level, d.feedback].map(|v| 10f64.powf(v / 20.0));
+    Audio(x.0.clone().map(|ch| {
+        let mut wet = vec![0.0; ch.len()];
+        for s in step..ch.len() {
+            wet[s] = level * f64::from(ch[s - step]) + again * wet[s - step];
+        }
+        ch.iter().zip(&wet).map(|(&d, w)| (f64::from(d) + w) as f32).collect()
+    }))
+}
+
+/// Puts the vocal through real effects, the way the page plays them.
+fn render(x: &Audio, s: &Settings) -> Audio {
+    let mut dry = eq(x, &s.eq);
+    if let Some(c) = &s.comp {
+        dry = compress(&dry, c.threshold, c.ratio);
+    }
+    dry = scale(&ride(&dry, &s.moves), s.level);
+    let mut out = s.delay.as_ref().map_or_else(|| dry.clone(), |d| feed(&dry, d));
+    if let Some(room) = &s.room {
+        let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
+        let g = 10f64.powf(room.send / 20.0);
+        for (ch, ir) in out.0.iter_mut().zip(impulse(room)) {
+            ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
+        }
+    }
+    out
+}
+
+struct Case {
+    it: Track,
+    reference: Profile,
+    vocal: Audio,
+    rig: Rig,
+}
+
+/// A song whose released vocal is `original` of a take, and your vocal, which is `yours` of the same take.
+fn case(seed: u64, original: impl Fn(&Audio) -> Audio, yours: impl Fn(&Audio) -> Audio) -> Case {
+    let (inst, tone, _) = synth_song(60.0, seed);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath(&tone));
+    let s = separate(&mix(&inst, &original(&dry)), &inst, &it).expect("separate");
+    let reference = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("reference");
+    against(it, reference, s.track.k, yours(&dry))
+}
+
+/// The same, with the original's voice alone to measure, so no backing hides what comes after its words.
+fn case_with_stem(seed: u64, original: impl Fn(&Audio) -> Audio) -> Case {
+    let (inst, tone, _) = synth_song(60.0, seed);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath(&tone));
+    let stem = track(&original(&dry), true);
+    let reference = profile(&stem, &it, -120.0, None, None).expect("reference");
+    against(it, reference, stem.k, dry)
+}
+
+fn against(it: Track, reference: Profile, original: Vec<f32>, vocal: Audio) -> Case {
+    let checked = Checked {
+        bleed: -120.0,
+        bleed_bands: vec![-120.0; 24],
+        lag_ms: 0.0,
+        corr: 1.0,
+    };
+    let rig = Rig::new(&vocal, track(&vocal, true), it.clone(), original, reference.clone(), checked);
+    Case { it, reference, vocal, rig }
+}
+
+impl Case {
+    /// What meek says about the vocal once it has really been through the settings.
+    fn check(&self, s: &Settings) -> Report {
+        let heard = track(&render(&self.vocal, s), true);
+        let yours = profile(&heard, &self.it, -120.0, None, Some(self.reference.spans.clone())).expect("yours");
+        analyse(&self.reference, &yours, None, 0, 0.0, 1.0)
+    }
+}
+
+fn loud(x: &Audio) -> f64 {
+    db(percentile(
+        &x.0[0].iter().map(|&v| f64::from(v) * f64::from(v)).collect::<Vec<_>>(),
+        99.5,
+    ))
+}
+
+fn band(kind: Kind, freq: f64, gain: f64) -> Band {
+    Band { kind, freq, gain, bw: 1.0 }
+}
+
+fn squash(x: &Audio, by: f64, ratio: f64) -> Audio {
+    compress(x, loud(x) - by, ratio)
+}
+
+fn release(x: &Audio) -> Audio {
+    let toned = eq(x, &[band(Kind::Bell, 400.0, -3.0), band(Kind::HighShelf, 8000.0, 3.0)]);
+    reverb(&squash(&toned, 12.0, 4.0), 1.4, -12.0, 1, -4.0)
+}
+
+fn bright(x: &Audio) -> Audio {
+    let toned = eq(x, &[band(Kind::HighShelf, 5000.0, 5.0), band(Kind::Bell, 2500.0, -4.0)]);
+    reverb(&squash(&toned, 15.0, 6.0), 2.4, -9.0, 4, -2.0)
+}
+
+/// An echo and a reverb on sends of their own, so the reverb doesn't hear the echo.
+fn both_sends(x: &Audio, decay: f64) -> Audio {
+    let sung = squash(x, 10.0, 3.0);
+    let echoed = delay(&sung, 0.25, -8.0, -9.0);
+    let echoes = Audio(std::array::from_fn(|c| {
+        echoed.0[c].iter().zip(&sung.0[c]).map(|(a, b)| a - b).collect()
+    }));
+    mix(&reverb(&sung, decay, -11.0, 1, -4.0), &echoes)
+}
+
+fn echoing(x: &Audio) -> Audio {
+    delay(&reverb(&squash(x, 10.0, 3.0), 1.8, -14.0, 3, -3.0), 0.25, -8.0, -9.0)
+}
+
+/// Everything a report still asks for.
+fn left(r: &Report) -> Vec<String> {
+    let rows = r.dynamics.iter().chain(&r.space).filter(|x| x.status == Status::Fix);
+    let mut out: Vec<String> = rows.map(|x| format!("{} {:+.1}", x.key, x.diff)).collect();
+    if r.delay.status == Status::Fix {
+        out.push(format!("delay: {}", r.delay.advice));
+    }
+    out.extend(
+        r.sections
+            .iter()
+            .filter(|x| x.status == Status::Fix)
+            .map(|x| format!("section {} {:+.1}", x.name, x.diff)),
+    );
+    out.extend(r.rides.iter().map(|x| format!("ride at {:.0} s {:+.1}", x.start, x.db)));
+    let bands = r.tone.fit.iter().flat_map(|f| &f.bands);
+    out.extend(bands.map(|b| format!("{} {:.0} Hz {:+.1}", b.kind.name(), b.freq, b.gain)));
+    out
+}
+
+fn widest_gap(a: &Report, b: &Report) -> (&'static str, f64) {
+    let rows = |r: &Report| r.dynamics.iter().chain(&r.space).cloned().collect::<Vec<_>>();
+    rows(a)
+        .iter()
+        .zip(&rows(b))
+        .filter(|(x, y)| x.status != Status::Unknown && y.status != Status::Unknown)
+        .map(|(x, y)| (x.key, (x.yours - y.yours).abs()))
+        .fold(("", 0.0), |m, g| if g.1 > m.1 { g } else { m })
+}
+
+fn at_once(cases: &[(&str, &(dyn Fn() -> Case + Sync))], look: impl Fn(&str, &Case) + Sync) {
+    std::thread::scope(|scope| {
+        for (name, make) in cases {
+            scope.spawn(|| look(name, &make()));
+        }
+    });
+}
+
+/// A voice with the noise of a room and a microphone, 45 dB under it.
+fn hissing(x: &Audio) -> Audio {
+    let seconds = x.len() as f64 / SR as f64;
+    mix(x, &scale(&shaped_noise(&mut Rng::new(5), seconds, 0.5, 0.1), -50.0))
+}
+
+/// A voice with every other syllable this much quieter.
+fn jumpy(x: &Audio, by: f64) -> Audio {
+    let quiet = 10f64.powf(-by / 20.0) as f32;
+    let gain = |i: usize| if (i / (SR / 3)).is_multiple_of(2) { 1.0 } else { quiet };
+    Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
+}
+
+/// A voice whose lines end without an ess, so what a reverb holds on to is darker than the line was.
+fn darkening(x: &Audio, phrases: &[(f64, f64)]) -> Audio {
+    let dark = eq(x, &[band(Kind::HighShelf, 4000.0, -12.0)]);
+    let mut out = x.clone();
+    for &(_, end) in phrases {
+        let [from, to] = [end - 1.0, end + 1.0].map(|t| ((t * SR as f64) as usize).min(x.len()));
+        for (o, d) in out.0.iter_mut().zip(&dark.0) {
+            o[from..to].copy_from_slice(&d[from..to]);
+        }
+    }
+    out
+}
+
+/// A voice in one ear only: a reverb, which hears both together, gets half of it.
+fn one_ear(x: &Audio) -> Audio {
+    Audio([x.0[0].clone(), vec![0.0; x.len()]])
+}
+
+#[test]
+fn a_prediction_is_what_a_real_render_measures() {
+    let c = case(7, release, |x| scale(x, 2.5));
+    let peak = loud(&c.vocal);
+    let tries = [
+        Settings {
+            eq: vec![band(Kind::HighShelf, 5000.0, 6.0), band(Kind::Bell, 700.0, -5.0)],
+            level: -4.0,
+            moves: vec![[10.0, 25.0, 3.0]],
+            ..Settings::default()
+        },
+        Settings {
+            comp: Some(Comp {
+                threshold: peak - 10.0,
+                ratio: 4.0,
+            }),
+            ..Settings::default()
+        },
+        Settings {
+            room: Some(Room {
+                decay: 1.4,
+                send: -12.0,
+                high_cut: 6500.0,
+                low_cut: 200.0,
+                width: 0.6,
+            }),
+            ..Settings::default()
+        },
+        Settings {
+            delay: Some(Repeats {
+                ms: 380.0,
+                level: -10.0,
+                feedback: -6.0,
+            }),
+            ..Settings::default()
+        },
+    ];
+    let compare = |c: &Case, s: &Settings| {
+        let (predicted, real) = (c.rig.report(s).expect("report"), c.check(s));
+        let gap = widest_gap(&predicted, &real);
+        assert!(gap.1 < 0.6, "{gap:?} with {s:?}");
+        assert!((predicted.level - real.level).abs() < 0.1, "{} {}", predicted.level, real.level);
+    };
+    std::thread::scope(|scope| {
+        for s in &tries {
+            scope.spawn(|| compare(&c, s));
+        }
+        scope.spawn(|| compare(&case(7, release, one_ear), &tries[2]));
+    });
+}
+
+#[test]
+fn a_really_applied_recipe_leaves_nothing_to_fix() {
+    let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
+    let uneven = |x: &Audio| ride(x, &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
+    let quiet_and_unfinished = |x: &Audio| scale(&ride(x, &[[10.0, 20.0, -100.0]]), -34.0);
+    let (_, _, phrases) = synth_song(60.0, 7);
+    let ends_dark = |x: &Audio| darkening(x, &phrases);
+    let cases: [(&str, &(dyn Fn() -> Case + Sync)); 6] = [
+        ("dull", &|| case(13, release, dull)),
+        ("ending on darker words", &|| case(7, |x| release(&ends_dark(x)), ends_dark)),
+        ("uneven", &|| case(9, release, uneven)),
+        ("quiet and unfinished", &|| case(7, release, quiet_and_unfinished)),
+        ("against a reverb the backing hides", &|| case(11, bright, Audio::clone)),
+        ("against a delay", &|| case(21, echoing, Audio::clone)),
+    ];
+    at_once(&cases, |name, c| {
+        assert!(
+            !left(&c.check(&Settings::default())).is_empty(),
+            "{name}: nothing to fix in the first place"
+        );
+        let recipe = c.rig.targets().expect("targets");
+        let (predicted, real) = (c.rig.report(&recipe).expect("report"), c.check(&recipe));
+        assert_eq!(left(&predicted), Vec::<String>::new(), "{name}: {recipe:?}");
+        assert_eq!(left(&real), Vec::<String>::new(), "{name}: {recipe:?}");
+        let gap = widest_gap(&predicted, &real);
+        assert!(gap.1 < 0.8, "{name}: {gap:?}");
+    });
+}
+
+#[test]
+fn an_echo_goes_on_until_it_has_faded() {
+    let c = case(7, release, Audio::clone);
+    let s = Settings {
+        delay: Some(Repeats {
+            ms: 380.0,
+            level: -10.0,
+            feedback: -2.0,
+        }),
+        ..Settings::default()
+    };
+    let last = c.reference.spans.last().expect("phrases")[1];
+    let late = |k: &[f32]| db(k[last + 400..last + 500].iter().map(|&x| f64::from(x)).sum::<f64>() / 100.0);
+    let (said, real) = (late(&c.rig.play(&s).track.k), late(&track(&render(&c.vocal, &s), false).k));
+    assert!((said - real).abs() < 1.5, "{said} {real}");
+}
+
+#[test]
+fn the_noise_of_a_recording_is_not_a_reverb() {
+    let (clean, noisy) = std::thread::scope(|scope| {
+        let noisy = scope.spawn(|| case(7, release, hissing));
+        (case(7, release, Audio::clone), noisy.join().expect("noisy"))
+    });
+    let bare = noisy.rig.report(&Settings::default()).expect("report");
+    let said = |key: &str| bare.space.iter().find(|r| r.key == key).expect("row").advice.clone();
+    assert!(said("tail_early").starts_with("yours is dry"), "{}", said("tail_early"));
+    assert_eq!(said("tail_lows"), "n/a until there's a tail");
+    let room = |c: &Case| c.rig.targets().expect("targets").room.expect("a reverb");
+    let (want, got) = (room(&clean), room(&noisy));
+    let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.1;
+    assert!((got.send - want.send).abs() < 1.1, "{got:?} {want:?}");
+    assert!(near(got.decay, want.decay) && near(got.high_cut, want.high_cut), "{got:?} {want:?}");
+    assert!(near(got.low_cut, want.low_cut), "{got:?} {want:?}");
+}
+
+#[test]
+fn a_short_reverb_that_dies_before_the_next_line_is_not_noise() {
+    let heard = |x: &Audio| measure(x, &SONG.it).space.tail_early;
+    let short = heard(&reverb(&SONG.vocal, 0.4, -12.0, 1, 0.0));
+    assert!((-45.0..-30.0).contains(&short), "{short}");
+}
+
+#[test]
+fn a_reverb_is_as_long_over_the_noise_of_a_recording() {
+    let long = |x: &Audio| measure(x, &SONG.it).space.tail_rt60;
+    for decay in [0.8, 1.4, 2.0] {
+        let sung = reverb(&SONG.vocal, decay, -12.0, 1, 0.0);
+        let (clean, noisy) = (long(&sung), long(&hissing(&sung)));
+        assert!((noisy / clean - 1.0).abs() < 0.1, "{decay} s: {clean} alone, {noisy} over noise");
+    }
+}
+
+#[test]
+fn a_reverb_that_leftover_music_may_hide_is_not_called_dry() {
+    let heard = |send: f64, left: f64| {
+        let sung = reverb(&SONG.vocal, 1.4, send, 1, 0.0);
+        measure(&mix(&sung, &scale(&SONG.inst, left)), &SONG.it).space.tail_early
+    };
+    for send in [-60.0, -20.0, -12.0] {
+        assert!(heard(send, -20.0).is_nan(), "{send}: {}", heard(send, -20.0));
+    }
+    let (clean, faint) = (heard(-12.0, -120.0), heard(-12.0, -34.0));
+    assert!((clean - faint).abs() < 2.0, "{clean} {faint}");
+}
+
+#[test]
+fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
+    let until = |end: f64| case(7, release, |x| hissing(&ride(&jumpy(x, 10.5), &[[end, 60.0, -200.0]])));
+    let (finished, unfinished, one_line) = std::thread::scope(|scope| {
+        let [a, b, c] = [60.0, 22.6, 5.8].map(|end| scope.spawn(move || until(end)));
+        (a.join().expect("a"), b.join().expect("b"), c.join().expect("c"))
+    });
+    let all = finished.rig.targets().expect("targets");
+    let bare = |c: &Case| c.rig.report(&Settings::default()).expect("report");
+    let send = |s: &Settings| s.room.as_ref().expect("a reverb").send;
+    for (name, c, sung) in [("two fifths", &unfinished, 5), ("one line", &one_line, 1)] {
+        let (report, some) = (bare(c), c.rig.targets().expect("targets"));
+        assert_eq!(report.total - report.missing.len(), sung, "{name}: {:?}", report.missing);
+        assert!((report.level - bare(&finished).level).abs() < 1.0, "{name}: {}", report.level);
+        assert!(all.comp.is_some() && some.comp.is_some(), "{name}: {some:?} {all:?}");
+        assert!((send(&some) - send(&all)).abs() < 1.6, "{name}: {some:?} {all:?}");
+        assert_eq!(some.moves, all.moves, "{name}");
+    }
+}
+
+#[test]
+fn music_left_where_you_have_not_sung_is_not_a_quiet_line() {
+    let c = case(7, release, release);
+    let (inst, _, _) = synth_song(60.0, 7);
+    let left = ride(&scale(&inst, -14.0), &[[0.0, 22.5, -200.0]]);
+    let vocal = mix(&ride(&c.vocal, &[[22.5, 60.0, -200.0]]), &left);
+    let checked = Checked {
+        bleed: -12.0,
+        bleed_bands: vec![-12.0; 24],
+        lag_ms: 0.0,
+        corr: 1.0,
+    };
+    let original = c.rig.original.clone();
+    let rig = Rig::new(&vocal, track(&vocal, true), c.it.clone(), original, c.reference.clone(), checked);
+    let report = rig.report(&Settings::default()).expect("report");
+    assert_eq!(report.phrases.len(), 5, "{:?}", report.missing);
+    assert!(report.level.abs() < 1.0, "{}", report.level);
+    assert!(report.rides.is_empty(), "{:?}", report.rides);
+}
+
+#[test]
+fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
+    let look = |decay: f64| {
+        let c = case_with_stem(21, |x| both_sends(x, decay));
+        let recipe = c.rig.targets().expect("targets");
+        let (room, echo) = (recipe.room.clone().expect("a reverb"), recipe.delay.clone().expect("a delay"));
+        assert!(
+            (room.decay / decay - 1.0).abs() < 0.15 && (room.send + 11.0).abs() < 1.6,
+            "{decay} s: {room:?}"
+        );
+        assert!(
+            (echo.ms - 250.0).abs() < 1.0 && (echo.level + 8.0).abs() < 1.6 && (echo.feedback + 9.0).abs() < 1.6,
+            "{decay} s: {echo:?}"
+        );
+        let report = c.rig.report(&recipe).expect("report");
+        let fade = report.space.iter().find(|r| r.key == "tail_rt60").expect("decay row");
+        assert_eq!(fade.status, Status::Unknown, "{fade:?}");
+    };
+    // Backing left in the original's voice drowns the tails, so their width says nothing.
+    let drowned = || {
+        let c = case(21, |x| both_sends(x, 0.8), Audio::clone);
+        let room = c.rig.targets().expect("targets").room.expect("a reverb");
+        assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| look(0.8));
+        scope.spawn(drowned);
+        look(2.4);
+    });
+}
+
+#[test]
+fn a_recipe_moves_a_section_once_instead_of_every_phrase_in_it() {
+    let mut c = case(9, release, |x| ride(x, &[[20.0, 40.0, -5.0]]));
+    c.rig.reference.sections = parse("0:00 Verse, 0:20 Chorus, 0:40 Outro", &c.it).expect("sections");
+    let moves = c.rig.targets().expect("targets").moves;
+    assert!(
+        matches!(moves.as_slice(), [[start, end, db]] if (*start, *end) == (20.0, 40.0) && *db > 1.5),
+        "{moves:?}"
+    );
+}
+
+#[test]
+fn a_recipe_never_squashes_the_loud_words_to_reach_the_quiet_ones() {
+    let c = case(7, |x| squash(x, 20.0, 8.0), |x| jumpy(x, 18.0));
+    let s = Settings {
+        comp: c.rig.targets().expect("targets").comp,
+        ..Settings::default()
+    };
+    let mut turned = c.rig.play(&s).reduction;
+    turned.sort_unstable_by(f32::total_cmp);
+    let loud = turned[turned.len() / 50];
+    assert!((-9.7..-8.0).contains(&loud), "{loud} dB with {:?}", s.comp);
+}
+
+#[test]
+fn a_recipe_adds_nothing_you_already_have_too_much_of() {
+    let too_wet = |x: &Audio| delay(&reverb(x, 2.5, -4.0, 9, 0.0), 0.3, -8.0, -6.0);
+    let cases: [(&str, &(dyn Fn() -> Case + Sync)); 4] = [
+        ("too wet", &|| case(7, release, too_wet)),
+        ("squashed", &|| {
+            case(7, |x| reverb(x, 1.4, -12.0, 1, -4.0), |x| squash(x, 20.0, 8.0))
+        }),
+        ("dry original", &|| case(15, |x| squash(x, 12.0, 4.0), Audio::clone)),
+        ("another delay", &|| case(21, echoing, |x| delay(x, 0.4, -8.0, -9.0))),
+    ];
+    at_once(&cases, |name, c| {
+        let recipe = c.rig.targets().expect("targets");
+        assert_eq!(recipe.delay, None, "{name}");
+        if name != "another delay" {
+            assert_eq!(recipe.room.is_some(), name == "squashed", "{name}: {recipe:?}");
+            assert_eq!(recipe.comp.is_some(), name == "dry original", "{name}: {recipe:?}");
+        }
+    });
+}
+
+#[test]
+fn a_rig_survives_the_trip_to_the_page() {
+    let c = case(3, release, |x| eq(x, &[band(Kind::Bell, 1000.0, 4.0)]));
+    let sent = c.rig.to_bytes().expect("bytes");
+    let there = Rig::from_bytes(&sent).expect("rig");
+    let s = c.rig.targets().expect("targets");
+    assert_eq!(there.targets().expect("targets"), s);
+    let gap = widest_gap(&there.report(&s).expect("report"), &c.rig.report(&s).expect("report"));
+    assert!(gap.1 < 1e-9, "{gap:?}");
+    assert_eq!(there.original, c.rig.original);
+    assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
+    assert!(Rig::from_bytes(b"MEEKRIG1").is_err());
+    assert!(Rig::from_bytes(b"something else").is_err());
+}
+
+#[test]
+fn the_gain_curve_is_the_compressor() {
+    let (_, tone, _) = synth_song(20.0, 3);
+    let dry = mix(&tone, &breath(&tone));
+    let c = case(3, release, |_| dry.clone());
+    let s = Settings {
+        comp: Some(Comp {
+            threshold: loud(&dry) - 12.0,
+            ratio: 4.0,
+        }),
+        moves: vec![[5.0, 9.0, 3.0]],
+        ..Settings::default()
+    };
+    let take = c.rig.play(&s);
+    let gain = &take.gain;
+    let real = ride(&compress(&dry, loud(&dry) - 12.0, 4.0), &s.moves);
+    let (mut error, mut power) = (0.0, 0.0);
+    for (i, (&x, &want)) in dry.0[0].iter().zip(&real.0[0]).enumerate() {
+        let got = f64::from(x * gain[(i / (SR / 1000)).min(gain.len() - 1)]);
+        error += (got - f64::from(want)).powi(2);
+        power += f64::from(want).powi(2);
+    }
+    assert!(db(error) - db(power) < -28.0, "{}", db(error) - db(power));
+
+    // The meters: how loud the compressor hears a frame, and how far it turns it down, where nothing else moves.
+    let ms = SR / 1000;
+    let both = |j: usize| {
+        dry.0
+            .iter()
+            .flat_map(move |ch| &ch[j * ms..(j + 1) * ms])
+            .map(|v| f64::from(v * v))
+            .sum::<f64>()
+    };
+    let moved = |t: usize| (490..910).contains(&t);
+    let mut worked = 0;
+    for t in (100..1900).step_by(7).filter(|&t| !moved(t)) {
+        let near = 10 * t - 5..10 * t + 5;
+        let loudest = near.clone().map(both).fold(0.0, f64::max) / (2 * ms) as f64;
+        let deepest = near.map(|j| gain[j]).fold(1.0, f32::min);
+        assert!(
+            (f64::from(take.heard[t]) - db(loudest)).abs() < 0.01,
+            "heard at {t}: {}",
+            take.heard[t]
+        );
+        let turned = 2.0 * db(f64::from(deepest));
+        assert!(
+            (f64::from(take.reduction[t]) - turned).abs() < 0.01,
+            "turned down at {t}: {}",
+            take.reduction[t]
+        );
+        worked += usize::from(turned < -3.0);
+    }
+    assert!(worked > 20, "the compressor hardly worked: {worked}");
+}

@@ -1,0 +1,216 @@
+import { computed, ref } from 'vue'
+import { api, ask } from './api'
+import type { Impulse } from './brain'
+import { BYPASS } from './desk'
+import { type Graph, type Loop, RATE, type Tracks, curveBuffer, lineUp, position, roomBuffer, wire } from './graph'
+import type { AudioName, Settings, Song } from './types'
+
+export type Ear = 'original' | 'you'
+
+const FIRST: AudioName[] = ['original', 'inst', 'vocal']
+
+const AGAIN: Record<AudioName, string> = {
+  original: 'The original song',
+  inst: 'The off-vocal',
+  vocal: 'Your vocal',
+  voice: "The original's voice",
+}
+
+/** What to do about sound that isn't there or can't be played. */
+export const lost = (name: AudioName) => `${AGAIN[name]} can't be played. ${name === 'vocal' ? 'Drop a new render.' : 'Add the song once more.'}`
+
+/** A song measured from files that have since moved can't be heard. One without a vocal yet can. */
+export function moved(song: Song): string | null {
+  const gone = FIRST.find((name) => !song.audio[name].available && (name !== 'vocal' || song.check !== null))
+  return gone ? lost(gone) : null
+}
+
+async function fetchTrack(song: Song, name: AudioName): Promise<AudioBuffer> {
+  const res = await ask(api.audio(song, name))
+  const read = async () => new OfflineAudioContext(2, 1, RATE).decodeAudioData(await res.arrayBuffer())
+  const file = res.ok ? await read().catch(() => null) : null
+  if (!file) throw new Error(lost(name))
+  return lineUp(file, song.audio[name].offset, song.duration)
+}
+
+/** Plays the original and your vocal through its settings side by side, so switching never loses the place. */
+export function createSound() {
+  const ear = ref<Ear>('you')
+  const alone = ref(false)
+  const time = ref(0)
+  const loop = ref<Loop | null>(null)
+  const state = ref<'empty' | 'loading' | 'ready'>('empty')
+  const playing = ref(false)
+  const error = ref<string | null>(null)
+  let context: AudioContext | null = null
+  let song: Song | null = null
+  let tracks: Tracks = {}
+  let loading: Promise<void> = Promise.resolve()
+  let graph: Graph | null = null
+  let started = 0
+  let from = 0
+  let turn = 0
+  let settings: Settings = BYPASS
+  let curve: AudioBuffer | null = null
+  let room: AudioBuffer | null = null
+  let frame = 0
+
+  const now = () => (context ? position(from + Math.max(0, context.currentTime - started), loop.value) : time.value)
+
+  function silence() {
+    if (!graph) return
+    cancelAnimationFrame(frame)
+    graph.stop()
+    graph = null
+  }
+
+  function tick() {
+    if (!graph) return
+    time.value = now()
+    if (song && time.value >= song.duration) {
+      pause()
+      time.value = 0
+      return
+    }
+    frame = requestAnimationFrame(tick)
+  }
+
+  function start() {
+    if (!context) return
+    silence()
+    from = time.value
+    graph = wire(context, tracks, { from, loop: loop.value })
+    started = graph.when
+    if (curve) graph.curve(curve)
+    if (room) graph.room(room)
+    graph.set(settings)
+    graph.mix(ear.value, alone.value)
+    tick()
+  }
+
+  async function play() {
+    if (!song) return
+    const mine = ++turn
+    playing.value = true
+    context ??= new AudioContext({ sampleRate: RATE })
+    const awake = context.resume()
+    await loading
+    await awake
+    if (mine !== turn) return
+    if (state.value === 'ready') start()
+    else playing.value = false
+  }
+
+  function pause() {
+    turn += 1
+    playing.value = false
+    if (graph) time.value = now()
+    silence()
+  }
+
+  function seek(t: number) {
+    time.value = Math.min(Math.max(0, t), song?.duration ?? 0)
+    if (loop.value && (time.value < loop.value[0] || time.value >= loop.value[1])) loop.value = null
+    if (graph) start()
+  }
+
+  function repeat(part: Loop | null) {
+    if (graph) time.value = now()
+    loop.value = part
+    if (part && (time.value < part[0] || time.value >= part[1])) time.value = part[0]
+    if (graph) start()
+  }
+
+  /** Reads some of the song's sound. A song picked meanwhile makes this one's answer worthless. */
+  async function fetchAll(of: Song, names: AudioName[]) {
+    const wanted = names.filter((name) => of.audio[name].available && !tracks[name])
+    const into = tracks
+    await Promise.all(wanted.map(async (name) => (into[name] = await fetchTrack(of, name))))
+  }
+
+  function load(next: Song | null) {
+    pause()
+    song = next
+    tracks = {}
+    settings = BYPASS
+    curve = null
+    room = null
+    loop.value = null
+    error.value = null
+    time.value = 0
+    state.value = next ? 'loading' : 'empty'
+    if (!next) return
+    loading = fetchAll(next, FIRST)
+      .then(() => {
+        if (song === next) state.value = 'ready'
+      })
+      .catch((e: unknown) => {
+        if (song !== next) return
+        state.value = 'empty'
+        fail(e)
+      })
+  }
+
+  function fail(e: unknown) {
+    pause()
+    error.value = e instanceof Error ? e.message : String(e)
+  }
+
+  function mix() {
+    graph?.mix(ear.value, alone.value)
+  }
+
+  /** The original's voice alone is only fetched once someone asks for it. */
+  async function fetchVoice(of: Song) {
+    if (tracks.voice) return
+    try {
+      await fetchAll(of, ['voice'])
+      if (song !== of || !graph) return
+      time.value = now()
+      start()
+    } catch (e) {
+      if (song === of) fail(e)
+    }
+  }
+
+  function solo(on: boolean) {
+    alone.value = on
+    mix()
+    if (on && song) void fetchVoice(song)
+  }
+
+  return {
+    ear,
+    alone,
+    time,
+    loop,
+    playing,
+    error,
+    loading: computed(() => state.value === 'loading'),
+    load,
+    play,
+    pause,
+    toggle: () => (playing.value ? pause() : void play()),
+    seek,
+    repeat,
+    solo,
+    hear: (which: Ear) => {
+      ear.value = which
+      mix()
+    },
+    set: (s: Settings) => {
+      settings = s
+      graph?.set(s)
+    },
+    curve: (gain: Float32Array) => {
+      curve = curveBuffer(gain)
+      graph?.curve(curve)
+    },
+    room: (sides: Impulse) => {
+      room = roomBuffer(sides)
+      graph?.room(room)
+    },
+  }
+}
+
+export type Sound = ReturnType<typeof createSound>

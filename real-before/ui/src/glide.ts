@@ -1,0 +1,44 @@
+import { type Desk, withUnit } from './desk'
+import { KNOBS, KNOBS_OF, type KnobId, place, scaleOf, valueAt } from './knobs'
+import type { Unit } from './types'
+
+/** Calls `step` from 0 to 1 and returns a way to stop it. */
+export type Glide = (step: (at: number) => void) => () => void
+
+const SLOW = 900
+export const still = () => undefined
+
+/** Turns the knobs by themselves, slowly enough to follow with eyes and ears. */
+export const animate: Glide = (step) => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    step(1)
+    return still
+  }
+  const begun = performance.now()
+  let frame = 0
+  const next = (t: number) => {
+    const x = Math.min(1, Math.max(0, t - begun) / SLOW)
+    step(x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2)
+    if (x < 1) frame = requestAnimationFrame(next)
+  }
+  frame = requestAnimationFrame(next)
+  return () => cancelAnimationFrame(frame)
+}
+
+/** One unit's knobs part of the way from `a` to `b`. */
+export function between(a: Desk, b: Desk, unit: Unit, at: number): Desk {
+  if (at >= 1) return withUnit(a, unit, b)
+  const eq = b.eq.map((band, i) => {
+    const was = a.eq[i]
+    return was?.kind === band.kind ? { ...band, freq: was.freq, gain: was.gain } : { ...band, gain: 0 }
+  })
+  const start = unit === 'eq' ? { ...a, eq } : a
+  const move = (d: Desk, id: KnobId, i: number) => {
+    const { get, set } = KNOBS[id]
+    const scale = scaleOf(id, get(b, i))
+    const [x, y] = [place(scale, get(start, i)), place(scale, get(b, i))]
+    return set(d, valueAt(scale, x + (y - x) * at), i)
+  }
+  const bands = unit === 'eq' ? eq.map((_, i) => i) : [0]
+  return bands.reduce((d, i) => KNOBS_OF[unit].reduce((e, id) => move(e, id, i), d), start)
+}

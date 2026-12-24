@@ -72,15 +72,15 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 | At worst | lossless | lossless, loud | mp3 and lossless | two mp3s | room |
 |---|---|---|---|---|---|
 | music left over, dB | -36.5 | -35.4 | -26.1 | -21.6 | 1.4 |
-| lines missed or made up | 0 | 2 | 7 | 23 | 4 |
+| lines missed or made up | 0 | 2 | 7 | 23 | 6 |
 | level, dB | 0.0 | 0.1 | 0.2 | 0.4 | 0.2 |
-| swing, dB | 0.3 | **3.3** | **2.5** | **1.9** | 0.1 |
+| swing, dB | 0.3 | **3.3** | **2.5** | **1.9** | 0.2 |
 | evenness, dB | 0.1 | 0.3 | 0.7 | **1.2** | 0.5 |
 | tone, dB | 0.0 | **0.7** | **0.6** | **0.4** | 0.4 |
 | presence, dB | 0.1 | 0.3 | 0.5 | 1.4 | 0.3 |
 | esses, dB | 0.0 | 0.0 | 0.4 | 0.8 | 0.2 |
-| width, dB | 0.1 | 1.8 | 1.4 | 1.4 | 0.1 |
-| reverb, dB | 0.1 | 0.6 | **4.3** | **9.1** | 1.1 |
+| width, dB | 0.1 | 1.8 | 1.4 | 1.4 | 0.2 |
+| reverb, dB | 0.1 | 0.6 | **4.3** | **9.1** | 1.4 |
 | decay, s | 0.14 | 0.19 | - | - | 0.01 |
 | reverb tone, dB | 0.4 | 1.2 | - | - | 0.7 |
 | reverb width, dB | 1.1 | 1.4 | - | - | 0.1 |
@@ -94,7 +94,7 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 - **The files:** WAVs with 24 bits, and mp3s with 320k. The loud ones were mastered 6 dB hotter.
 - **16 bits, as on a CD, are not in the table.** On 24 December 2026 meek read the loud mixes from such files up to 6 dB off in the reverb and 3 s in the decay. This song used to be an mp3, so its quiet parts have nothing at all in the treble, and there the rounding to 16 bits drowns out the rest. With a faint hiss in the music, as most masters have, 16 bits were as good as 24.
 
-GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that one mix came out differently on another computer: with Intel, AMD and ARM processors, and four versions of ffmpeg. To run it yourself you need ffmpeg, unzip and two minutes. It fetches 67 MB the first time:
+GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that a mix came out differently on another computer: Linux and Macs, with Intel, AMD and ARM processors and five versions of ffmpeg. To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
 
 ```sh
 ./scripts/recordings.sh        # the new numbers beside these

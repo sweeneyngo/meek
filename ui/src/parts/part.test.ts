@@ -36,6 +36,24 @@ describe('choices in a line', () => {
     }
   })
 
+  it('are only read when every pick can be written down again', () => {
+    const lost: [string, boolean][] = [
+      // The name of a block ends at its first space, so this one is lost as soon as another is picked.
+      ['add a block: [pre delay] moves the tail, gate closes', true],
+      ['mode [a, b] c', false],
+      ['mode: [off, on], auto', false],
+      ['time: 1,5 [2,0]', false],
+      ['x a [b c', false],
+      ['x [] a', false],
+      ['x [b:] c', false],
+      // Two of the same name would both be chosen.
+      ['gain: 1 s [2] s', false],
+      ['x a [b] [c]', false],
+    ]
+    expect(lost.filter(([rest, about]) => readChoices(rest, about) !== null)).toEqual([])
+    expect(lost.map(([rest, about]) => writeChoices(rest, 'gate', about))).toEqual(lost.map(([rest]) => rest))
+  })
+
   it('need a label and something to choose', () => {
     expect(['', 'hear', 'hear:', ': a b', 'hear ,'].map((rest) => readChoices(rest))).toEqual([null, null, null, null, null])
     expect(writeChoices('hear', 'x')).toBe('hear')

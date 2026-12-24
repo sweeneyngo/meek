@@ -522,6 +522,24 @@
     "new": "/\\S+/g"
   },
   {
+    "name": "a line that a pick would garble is refused",
+    "file": "ui/src/parts/part.ts",
+    "old": "&& isLasting(rest, read, about)",
+    "new": ""
+  },
+  {
+    "name": "a bracket on its own is no choice",
+    "file": "ui/src/parts/part.ts",
+    "old": " && read.items.every(isName)",
+    "new": ""
+  },
+  {
+    "name": "a line has one choice in brackets at most",
+    "file": "ui/src/parts/part.ts",
+    "old": "filter(({ isOn }) => isOn).length <= 1",
+    "new": "filter(({ isOn }) => isOn).length <= 9"
+  },
+  {
     "name": "a list without a choice shows its first",
     "file": "ui/src/parts/Select.vue",
     "old": "?? read.items[0]",

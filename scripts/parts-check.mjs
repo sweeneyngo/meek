@@ -117,6 +117,8 @@ async function visit(width) {
   }
 }
 const isOn = async (button) => (await button.getAttribute('aria-pressed')) === 'true'
+/** A picture is drawn once the browser has found its size, which takes a frame. */
+const nextFrame = (page) => page.evaluate(() => new Promise((ready) => requestAnimationFrame(() => requestAnimationFrame(ready))))
 
 /* ---------- the visits ---------- */
 async function wearEverything({ page, look, expect }) {
@@ -171,43 +173,64 @@ async function pickEverything({ page, expect }) {
   }
 }
 
-/** Goes through the page by keyboard. Wherever that gets you, you can see where you are. */
-async function goByKeyboard({ page, expect }) {
+/** Goes through the page by keyboard, there and back. Wherever that gets you, you can see where you are. */
+async function goByKeyboard(here) {
+  const { page, expect } = here
   await page.evaluate(() => scrollTo(0, 0))
   await page.locator('header a').first().focus()
+  const there = await tabThrough(here, 'Tab')
+  const all = await page.locator('main button, main textarea, main select, main a').count()
+  expect(there >= all, `the keyboard gets to ${there} places, and there are ${all}`)
+  await page.locator('main button, main textarea').last().focus()
+  const back = await tabThrough(here, 'Shift+Tab')
+  expect(back >= all - 1, `backwards, the keyboard gets to ${back} places, and there are ${all}`)
+}
+async function tabThrough({ page, expect }, key) {
   const reached = new Set()
   for (let i = 0; i < 400; i++) {
-    await page.keyboard.press('Tab')
-    const [place, name, isSeen] = await page.evaluate(() => {
+    await page.keyboard.press(key)
+    const [place, name, isSeen, isCovered] = await page.evaluate(() => {
       const one = document.activeElement
       const css = getComputedStyle(one)
       if (one === document.body) return [-1, null, false]
       const isClear = /^rgba\(.*, 0\)$/.test(css.outlineColor)
-      const ring = css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) >= 2 && !isClear
+      // The ring of a chosen tile ends 4px out, and this one has to stand clear of it.
+      const isApart = !css.boxShadow.includes('0px 4px') || parseFloat(css.outlineOffset) >= 4
+      const ring = css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) >= 2 && !isClear && isApart
       // A field shows it with its own edge.
       const rest = one.cloneNode()
       one.after(rest)
       const edge = one.matches('textarea') && getComputedStyle(rest).borderColor !== css.borderColor
       rest.remove()
-      return [[...document.querySelectorAll('*')].indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge]
+      const { top, bottom } = one.getBoundingClientRect()
+      const header = document.querySelector('header')
+      const free = header.contains(one) ? 0 : header.getBoundingClientRect().bottom
+      // In a field, the browser only sees to it that the line you are on is in view.
+      const isCovered = Math.min(bottom, innerHeight) - Math.max(top, free) < Math.min(bottom - top, one.matches('textarea') ? 40 : Infinity)
+      return [[...document.querySelectorAll('*')].indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge, isCovered]
     })
     if (reached.has(place) || name === null) break
     reached.add(place)
     expect(isSeen, `"${name}" doesn't show that the keyboard is on it`)
+    expect(!isCovered, `"${name}" is out of sight when the keyboard gets to it with ${key}`)
   }
-  const all = await page.locator('main button, main textarea, main select, main a').count()
-  expect(reached.size >= all, `the keyboard gets to ${reached.size} places, and there are ${all}`)
+  return reached.size
 }
 
 /** Typing draws at once, a line that is wrong says so, and all of it is still there after a reload. */
 async function typeAndComeBack({ page, expect, look }) {
   const [lines, board] = [page.locator('#draw textarea'), page.locator('#draw')]
-  await lines.fill('theme paper\nfont code\nlook amber terminal\n  pane mine\n    words hear original [you] dry\nbuton match')
-  expect((await board.locator('.wrong').innerText()).startsWith('! line 6: no part called "buton"'), 'a wrong line is not named')
+  await lines.fill('theme paper\nfont code\npicture words\nlook amber terminal\n  picture words\n  words hear original [you] dry\nbuton match')
+  await nextFrame(page)
+  expect((await board.locator('.wrong').innerText()).startsWith('! line 7: no part called "buton"'), 'a wrong line is not named')
   await look('a wrong line')
   const [around, inside] = await board.locator('.look').evaluateAll((all) => all.map((one) => [getComputedStyle(one).backgroundColor, getComputedStyle(one).fontFamily.split(',')[0]].join(' ')))
   expect(around === 'rgb(231, 225, 208) "JetBrains Mono"', `a drawing in paper and code wears ${around}`)
   expect(inside === 'rgb(11, 7, 3) VT323', `a look in amber and terminal inside it wears ${inside}`)
+  const [outer, inner] = await board.locator('canvas').evaluateAll((all) =>
+    all.map((one) => [...new Set(new Uint32Array(one.getContext('2d').getImageData(0, 0, one.width, one.height).data.buffer))]),
+  )
+  expect(!outer.some((dot) => dot !== 0 && inner.includes(dot)), 'a picture in a look has the colors around it')
   await board.getByRole('button', { name: 'dry', exact: true }).click()
   expect((await lines.inputValue()).includes('you [dry]'), 'a pick in your drawing does not reach its lines')
   await lines.fill(`button ${'long'.repeat(60)}`)

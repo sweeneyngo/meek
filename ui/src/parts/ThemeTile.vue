@@ -36,8 +36,18 @@ const look = computed(() => themeOf(props.theme))
 button {
   min-width: 0;
 }
+button:hover {
+  box-shadow: none;
+}
+button:hover .tile {
+  border-color: var(--ink);
+}
 button[aria-pressed='true'] {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
+}
+/* Around the ring that says chosen, not on it. */
+button[aria-pressed='true']:focus-visible {
+  outline-offset: 5px;
 }
 .tile {
   height: var(--control);

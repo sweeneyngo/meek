@@ -63,6 +63,10 @@ watchEffect(() => {
 </template>
 
 <style scoped>
+/* Whatever the page scrolls to, by a link or by keyboard, stops below the header. */
+:global(html) {
+  scroll-padding-top: 60px;
+}
 header {
   position: sticky;
   top: 0;
@@ -105,7 +109,6 @@ section {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-10);
   padding-bottom: 40px;
-  scroll-margin-top: 60px;
 }
 h1 {
   font: var(--title-weight) 32px/36px var(--title-font);
@@ -127,7 +130,6 @@ article {
   gap: var(--space-6);
   padding: var(--space-12) 0;
   border-top: var(--edge) solid var(--line);
-  scroll-margin-top: 60px;
 }
 .tiles {
   display: grid;

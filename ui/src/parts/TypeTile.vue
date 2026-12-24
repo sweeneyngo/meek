@@ -37,8 +37,18 @@ button {
   min-width: 0;
   text-align: left;
 }
+button:hover {
+  box-shadow: none;
+}
+button:hover .body {
+  box-shadow: inset 0 0 0 var(--edge) var(--ink);
+}
 button[aria-pressed='true'] {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
+}
+/* Around the ring that says chosen, not on it. */
+button[aria-pressed='true']:focus-visible {
+  outline-offset: 5px;
 }
 .frame {
   display: block;

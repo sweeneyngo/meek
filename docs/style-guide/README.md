@@ -81,7 +81,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 | State | Look |
 |---|---|
 | Pointer over it | 2px line inside its edge, in its own text color |
-| Keyboard focus | 2px `ink` outline, 1px away |
+| Keyboard focus | 2px `ink` outline, 1px away. Around the outline, if it is chosen too |
 | Chosen | `ink` ground with `bg` text, or a 2px `ink` outline |
 | Off | Frame and picture in `line`, name in `ink`, empty square |
 | Locked | `錠` beside the name, no target marks |

@@ -35,8 +35,8 @@ const headOf = (rest: string) => /^[^\s].*?:(?=\s|$)/.exec(rest)?.[0] ?? rest.sp
 /** Words, or brackets with everything in them. */
 const inWords = (body: string) => body.match(/\[.+?\](?=\s|$)|\S+/g) ?? []
 
-/** `hear original [you] dry`, or `how close: loose, [close enough], exact` when a label or a choice has several words. */
-export function readChoices(rest: string, about = false): Choices | null {
+/** What a line says there is to choose from. */
+function split(rest: string, about: boolean): Choices | null {
   const head = headOf(rest)
   const body = rest.slice(head.length)
   const items = about || body.includes(',') ? body.split(',').map((text) => text.trim()) : inWords(body)
@@ -46,9 +46,32 @@ export function readChoices(rest: string, about = false): Choices | null {
 }
 
 /** The same line with another choice in brackets. */
-export function writeChoices(rest: string, picked: unknown, about = false): string {
-  const items = readChoices(rest, about)?.items.map((one) => ({ ...one, isOn: one.name === picked }))
-  if (!items) return rest
+function join(rest: string, items: readonly Choice[], picked: unknown, about: boolean): string {
   const needsCommas = about || rest.includes(',') || items.some(({ name }) => name.includes(' '))
-  return `${headOf(rest)} ${items.map(writeChoice).join(needsCommas ? ', ' : ' ')}`
+  const written = items.map((one) => writeChoice({ ...one, isOn: one.name === picked }))
+  return `${headOf(rest)} ${written.join(needsCommas ? ', ' : ' ')}`
+}
+
+/** A bracket on its own belongs to no name: `[off, on]` is not a choice between `[off` and `on]`. */
+const isName = ({ name }: Choice) => !/[[\]]/.test(name.replace(/\[[^[\]]+\]/g, ''))
+
+/** Whichever is picked, the new line has to say the same as before, with only that one chosen. */
+function isLasting(rest: string, { label, items }: Choices, about: boolean): boolean {
+  const only = (at: number) => ({ label, items: items.map((one, i) => ({ ...one, isOn: i === at })) })
+  return items.every(({ name }, at) => JSON.stringify(split(join(rest, items, name, about), about)) === JSON.stringify(only(at)))
+}
+
+/**
+ * `hear original [you] dry`, or `how close: loose, [close enough], exact` when a label or a choice has several words.
+ * Nothing at all when a pick would turn the line into something else.
+ */
+export function readChoices(rest: string, about = false): Choices | null {
+  const read = split(rest, about)
+  const isFine = read && read.items.filter(({ isOn }) => isOn).length <= 1 && read.items.every(isName) && isLasting(rest, read, about)
+  return isFine ? read : null
+}
+
+export function writeChoices(rest: string, picked: unknown, about = false): string {
+  const read = readChoices(rest, about)
+  return read ? join(rest, read.items, picked, about) : rest
 }

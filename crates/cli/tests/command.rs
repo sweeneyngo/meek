@@ -15,7 +15,7 @@ const LOGO: &str = include_str!("logo.txt");
 
 #[test]
 fn meek_shows_its_star_and_name() {
-    // So that what a failure prints can go into logo.txt as it is.
+    // So that the star and the name can be copied into logo.txt from what a failure prints.
     let shown = help(false).replace(env!("CARGO_PKG_VERSION"), "VERSION");
     assert!(shown.starts_with(LOGO), "{shown}");
     assert!(LOGO.is_ascii() && LOGO.lines().all(|line| line.len() < 80));

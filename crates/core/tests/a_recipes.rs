@@ -294,70 +294,83 @@ fn before(full: &Audio, inst: &Audio) -> Audio {
     }))
 }
 
+/// The tests' breath, with the noise it is made of picked. Theirs is the same as the backing's in the song of seed 11.
+fn breath_of(voice: &Audio, seed: u64) -> Audio {
+    let noise = shaped_noise(&mut Rng::new(seed), voice.len() as f64 / SR as f64, 0.3, 0.2);
+    let mut level = 0.0f32;
+    let envelope: Vec<f32> = voice.0[0]
+        .iter()
+        .map(|v| {
+            level += (v.abs() - level) / (SR / 100) as f32;
+            level
+        })
+        .collect();
+    Audio(std::array::from_fn(|_| {
+        noise.0[0].iter().zip(&envelope).map(|(n, e)| n * e).collect()
+    }))
+}
+
 #[test]
 fn numbers() {
     let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
-    let songs: [(&str, u64, fn(&Audio) -> Audio); 2] = [("reverb hidden", 11, bright), ("dull", 13, release)];
-    for (name, seed, original) in songs {
+    let songs: [(&str, u64, fn(&Audio) -> Audio, u64); 3] = [
+        ("reverb hidden", 11, bright, 11),
+        ("reverb hidden own breath", 11, bright, 12),
+        ("dull", 13, release, 11),
+    ];
+    for (name, seed, original, noise) in songs {
         let (inst, tone, _) = synth_song(60.0, seed);
         let it = track(&inst, false);
-        let dry = mix(&tone, &breath(&tone));
+        let dry = mix(&tone, &breath_of(&tone, noise));
         let truth = original(&dry);
         let full = mix(&inst, &truth);
         let old = before(&full, &inst);
         let new = separate(&full, &inst, &it).expect("separate").vocal;
-        for (which, vocal) in [("truth", &truth), ("before", &old), ("after", &new)] {
+        for (which, vocal, decay) in [
+            ("truth", &truth, None),
+            ("truth, decay 1.34", &truth, Some(1.34)),
+            ("before", &old, None),
+            ("before, decay 1.34", &old, Some(1.34)),
+            ("after", &new, None),
+        ] {
             let heard = track(vocal, true);
-            let (bleed_db, bands) = if which == "truth" {
+            let (bleed_db, bands) = if which.starts_with("truth") {
                 (-120.0, vec![-120.0; 24])
             } else {
                 meek_core::features::bleed(&heard, &it)
             };
-            let mut error = 0.0;
-            let mut own = 0.0;
-            for c in 0..2 {
-                for (v, t) in vocal.0[c].iter().zip(&truth.0[c]) {
-                    error += f64::from(v - t) * f64::from(v - t);
-                    own += f64::from(*t) * f64::from(*t);
+            let mut r = profile(&heard, &it, bleed_db, Some(bands), None).expect("reference");
+            if let Some(decay) = decay {
+                if name != "dull" {
+                    continue;
                 }
+                r.space.tail_rt60 = decay;
             }
-            let r = profile(&heard, &it, bleed_db, Some(bands), None).expect("reference");
             say(format!(
-                "{name} {which}: error {:.1} bleed {bleed_db:.1} level {:.2} spread {:.2} micro {:.2} presence {:.2} sib {:.2} reverb {:.2} decay {:.2} highs {:.2} lows {:.2} delay {:.2} lines {}",
-                db(error) - db(own),
-                r.level,
-                r.spread,
-                r.micro,
-                r.presence_p10,
-                r.sib_peak,
-                r.space.tail_early,
-                r.space.tail_rt60,
-                r.space.tail_highs,
-                r.space.tail_lows,
-                r.space.delay,
-                r.spans.len()
+                "{name} | {which}: presence {:.2} reverb {:.2} decay {:.2}",
+                r.presence_p10, r.space.tail_early, r.space.tail_rt60
             ));
             let yours = if name == "dull" { dull(&dry) } else { dry.clone() };
             let c = against(it.clone(), r, heard.k.clone(), yours);
             let recipe = c.rig.targets().expect("targets");
             let predicted = c.rig.report(&recipe).expect("report");
+            let real = c.check(&recipe);
             say(format!(
-                "{name} {which}: recipe leaves {:?} predicted, {:?} really; {recipe:?}",
+                "{name} | {which}: recipe leaves {:?} predicted, {:?} really",
                 left(&predicted),
-                left(&c.check(&recipe))
+                left(&real)
             ));
-            use meek_core::recipe::Unit::{Comp as C, Delay, Eq, Level, Room as R};
-            let mut again = recipe.clone();
-            for pass in 3..=4 {
-                for unit in [Delay, R, Eq, C, Level] {
-                    again = c.rig.solve(&again, unit).expect("solve");
+            if name == "dull" {
+                for (kind, report) in [("predicted", &predicted), ("really", &real)] {
+                    let fit = report.tone.fit.as_ref().expect("fit");
+                    let by_band: Vec<String> = fit.by_band.iter().map(|b| format!("{:.1}/{:.1}", b[0], b[1])).collect();
+                    say(format!(
+                        "{name} | {which}: tone {kind} {:.3} to {:.3}, {}",
+                        fit.before,
+                        fit.after,
+                        by_band.join(" ")
+                    ));
                 }
-                let predicted = c.rig.report(&again).expect("report");
-                say(format!(
-                    "{name} {which}: after {pass} passes leaves {:?} predicted, {:?} really",
-                    left(&predicted),
-                    left(&c.check(&again))
-                ));
             }
         }
     }

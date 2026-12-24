@@ -1,5 +1,6 @@
 name: breaks
 # Breaks the code on purpose, one way at a time. The tests must notice every time.
+# It rests when a pull request changes nothing that the breaks are tried on: they would come out the same.
 on:
   pull_request:
   workflow_dispatch:
@@ -7,7 +8,28 @@ concurrency:
   group: breaks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.look.outputs.rust }}
+      page: ${{ steps.look.outputs.page }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # GitHub checks out the pull request merged into master, so the first parent is master. By hand, all of it runs.
+      - id: look
+        run: |
+          rust='^(crates/|Cargo\.|rust-toolchain|scripts/mutants\.|\.github/workflows/breaks\.yml)'
+          page="$rust|^(ui/|scripts/wasm\.sh|scripts/ui-mutants\.|docs/style-guide/)"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then files=$(git diff --name-only HEAD^1 HEAD); else files=crates/; fi
+          for what in rust page; do
+            grep -qE "${!what}" <<<"$files" && echo "$what=true" || echo "$what=false"
+          done | tee -a "$GITHUB_OUTPUT"
   rust:
+    needs: changed
+    if: needs.changed.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -23,6 +45,8 @@ jobs:
           JOBS: 1
           PART: ${{ strategy.job-index }}/${{ strategy.job-total }}
   page:
+    needs: changed
+    if: needs.changed.outputs.page == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,3 +63,13 @@ jobs:
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh
       - run: node scripts/ui-mutants.mjs
+  # One name for all of the above, for the rule on master that lets only green pull requests in.
+  breaks:
+    if: always()
+    needs: [changed, rust, page]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$RESULTS" && [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

@@ -65,6 +65,7 @@ async function takePage() {
     await button(next).click()
   }
   await button('Set it for me').waitFor()
+  wrong.push(...(await page.getByRole('alert').allInnerTexts()).map((said) => `the page says "${said}"`))
   await page.mouse.move(0, 0)
   await keep(page, 'page')
   await page.close()

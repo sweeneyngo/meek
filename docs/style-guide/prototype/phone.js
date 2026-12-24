@@ -695,7 +695,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
       app.setState({ menu: { slot } })
       go('add')
     },
-    /* listening goes on while you look at something else, and leaves you there */
+    /* listening goes on while you look at something else or have a list open, and leaves you there */
     listen = () => {
       setVoice('busy')
       wait.current = setTimeout(() => {
@@ -704,7 +704,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
         if (now.current === 'vocal') go('chain')
       }, 1400)
     }
-  now.current = at
+  now.current = isListed || v.cmdOpen ? null : at
   app.shown = () => voice === 'there' && go('block')
   useEffect(() => {
     if (type != null) app.prefill(type)

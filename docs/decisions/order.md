@@ -27,7 +27,7 @@ Your own chain was picked.
 
 ## Why
 
-**The new look comes first,** because everything after it is drawn in it. Built into the old page, it would have to be built twice.
+**The new look comes first,** because everything after it is drawn in it. Your own chain, built into the old page, would have to be built twice.
 
 **Your own chain comes next,** because that is where meek falls short. [How far to trust it](../guides/trust.md) mixes one singer in ten ways and has meek match each one. All ten start about 14 dB off, and at 0 dB nothing would be left to tell them apart. On the day of this decision:
 

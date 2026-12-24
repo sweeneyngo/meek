@@ -79,7 +79,7 @@ crates/core/src/dsp.rs	frames[t].2 + SPREAD * bend * bend	frames[t].2	the guess 
 crates/core/src/dsp.rs	 * frames[t].3) as f32	) as f32	the guess of what is left is a share of the off-vocal
 crates/core/src/space.rs	v.left.get(t).map_or(0.0, |&x| f64::from(x))	0f64	what a limiter leaves counts in the rests
 crates/core/src/space.rs	if bands(lo, hi).any(drowned) {	if false {	a tone with a band that the music may hide is not read
-crates/core/src/space.rs	 && bleed_bands[b] > NO_BLEED		a voice by itself has no music that could hide anything
+crates/core/src/space.rs	 && bleed_bands[b] > NO_BLEED	 && true	a voice by itself has no music that could hide anything
 crates/core/src/compare.rs	key != "tail_rt60" && r.get(key).is_nan() && r.bleed > NO_BLEED	false	a tone that the music may hide says so
 crates/core/src/recipe.rs	WORTH.map(|x| x * AIM)	WORTH	an EQ aims inside what the check lets pass
 crates/core/src/recipe.rs	if orig.tail_rt60.is_nan() {	if false {	the width says how long a reverb is whose fall is hidden

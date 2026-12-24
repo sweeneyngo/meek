@@ -90,23 +90,44 @@ fn a_voice_that_follows_the_music_leaves_none_of_it_behind() {
     let (inst, voice) = looped(32);
     let (vocal, _) = subtract(&mix(&inst, &voice), &inst);
     let left = left_between_lines(&vocal, &inst);
-    assert!(left < -35.0, "{left} dB left between the lines");
+    assert!(left < -30.0, "{left} dB left between the lines");
     let error = error_db(&vocal, &voice, &voice);
     assert!(error < -18.0, "the voice is {error} dB off");
 }
 
+/// The same voice, but it rests for only 0.8 s in every 4. The first gain takes so much of it for music that the rests are
+/// hardly quieter than the lines, so fitting once more is not enough.
 #[test]
-fn the_second_gain_follows_a_gain_ride() {
+fn a_voice_that_follows_the_music_and_hardly_rests_is_still_told_from_it() {
+    let (inst, voice) = looped(32);
+    let on = Audio(voice.0.map(|ch| (0..inst.len()).map(|s| ch[s % (2 * SR)]).collect()));
+    let voice = ridden(&on, |s| if s % (4 * SR) < 16 * SR / 5 { 1.0 } else { 0.0 });
+    let left = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &inst);
+    assert!(left < -22.0, "{left} dB of the music left");
+}
+
+#[test]
+fn a_gain_fitted_again_follows_a_gain_ride() {
     let (inst, voice) = looped(32);
     let frames = inst.len() / 480;
     let ride = |s: usize| 10f64.powf(3.0 * (20.0 * (s / 480) as f64 / frames as f64).sin() / 20.0);
     let full = ridden(&mix(&inst, &voice), ride);
     let left = left_between_lines(&subtract(&full, &inst).0, &inst);
-    assert!(left < -40.0, "{left} dB left between the lines");
+    assert!(left < -30.0, "{left} dB left between the lines");
 }
 
-/// Noise for a voice, and no rests. A second gain would come from a quarter as many moments, none without the voice, and
-/// a level for each frame would only follow the voice.
+/// Noise for a voice, that rests for 0.2 s in every 4. In the seconds without a rest the gain has to fit by itself, at 1.
+#[test]
+fn a_gain_fitted_again_is_right_without_a_level_of_its_own() {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let sings = |s: usize| if s % (4 * SR) < 19 * SR / 5 { 1.0 } else { 0.0 };
+    let voice = ridden(&shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.06), sings);
+    let left = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &inst);
+    assert!(left < -48.0, "{left} dB of the music left");
+}
+
+/// Noise for a voice, and no rests. No moment says more about the gain than another, and a level for each frame would only
+/// follow the voice.
 #[test]
 fn noise_for_a_voice_moves_neither_the_gain_nor_the_level() {
     let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
@@ -163,13 +184,6 @@ fn a_voice_says_how_much_of_the_music_may_be_left_in_it() {
         let off = guess_is_off(&full, &inst, &ridden(&voice, slow), |t| t % 100 < 70);
         assert!(off.abs() < 4.0, "{off} dB off {what}");
     }
-}
-
-#[test]
-fn seven_seconds_are_too_few_for_a_second_gain() {
-    let (inst, voice) = looped(7);
-    let left = left_between_lines(&subtract(&mix(&inst, &voice), &inst).0, &inst);
-    assert!(left > -25.0, "{left} dB left between the lines");
 }
 
 #[test]

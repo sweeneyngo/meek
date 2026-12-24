@@ -151,11 +151,17 @@ watch(song, (s) => {
   align-items: center;
   gap: 10px 20px;
 }
+/* The star always shows, and the name wherever there is room for both. Without room it goes to a second line, out of sight. */
 h1 {
+  /* It takes the room that is left before the song does. */
+  flex: 999 0 48px;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font: 700 40px/1 var(--title);
+  flex-wrap: wrap;
+  column-gap: 10px;
+  max-width: max-content;
+  height: 48px;
+  overflow: hidden;
+  font: 700 40px/48px var(--title);
 }
 /* 16 dots, three pixels each. */
 h1 img {
@@ -212,11 +218,8 @@ select {
     width: 100%;
   }
 }
-/* On a phone: the star, the song, then what you hear, then the rest. */
+/* On a phone: the song, then what you hear, then the rest. */
 @media (max-width: 620px) {
-  h1 span {
-    display: none;
-  }
   .song,
   .end {
     display: contents;

@@ -27,7 +27,11 @@ async function open(path, width, height = 900, deviceScaleFactor = 2) {
   await page.goto(address + path, { waitUntil: 'networkidle' })
   await page.evaluate(() => document.fonts.ready)
   const broken = await page.evaluate(async () => {
-    const tried = [...document.images].map((image) => image.decode().then(() => null, () => image.currentSrc))
+    const tried = [...document.images].map((image) => {
+      // One that waits until it is in view would never answer.
+      image.loading = 'eager'
+      return image.decode().then(() => null, () => image.currentSrc)
+    })
     return (await Promise.all(tried)).filter(Boolean)
   })
   broken.forEach((image) => say(`${image} can't be shown`))

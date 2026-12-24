@@ -1,5 +1,7 @@
 //! Real singers over a real song, mixed in a known way: how far off does meek read the mix?
 //! `./scripts/recordings.sh` fetches the recordings and runs this. Its limits are the table in docs/guides/trust.md.
+//! The right answer is what meek reads in the voice alone, so this shows what the music and the files do to a reading.
+//! A reading that is wrong for any voice is for core's own tests.
 
 mod mixing;
 
@@ -222,7 +224,7 @@ fn judge(rep: &Report) -> Vec<(f64, Status)> {
     ]
 }
 
-/// How many lines only one of the two has, by where they start.
+/// How many lines only one of the two has. The same line starts within 0.3 s in both.
 fn astray(a: &[[usize; 3]], b: &[[usize; 3]]) -> usize {
     let near = |x: usize, y: usize| x.abs_diff(y) < 30;
     let alone = |one: &[[usize; 3]], other: &[[usize; 3]]| one.iter().filter(|line| !other.iter().any(|o| near(line[0], o[0]))).count();
@@ -272,20 +274,18 @@ fn read(song: &'static str, &(kind, _, full, off): &Kind, answer: &Answer, work:
     let truth = profile(&answer.voice, &answer.music, -120.0, None, Some(orig.spans.clone())).expect("the voice alone");
     let rep = analyse(&orig, &truth, None, 0, 0.0, 1.0);
     let judged = judge(&rep);
-    let is = |by: f64, wrong: bool| Some(Off { by, wrong, song });
+    let is = |by: f64, wrong: bool| Off { by, wrong, song };
     let left = left(&got, &answer.release.voice, &answer.music, &orig.spans);
     // The delay has two rows, and is one reading.
     let silent = judged[..judged.len() - 1]
         .iter()
         .filter(|(_, status)| *status == Status::Unknown)
         .count();
-    let mut cells = vec![is(left, false), is(astray(&orig.spans, &answer.lines) as f64, false)];
-    cells.extend(
-        judged
-            .iter()
-            .map(|&(by, status)| (status != Status::Unknown).then(|| is(by, status == Status::Fix)).flatten()),
-    );
-    cells.push(is(silent as f64, false));
+    let astray = astray(&orig.spans, &answer.lines) as f64;
+    let mut cells = vec![Some(is(left, false)), Some(is(astray, false))];
+    let said = |&(by, status): &(f64, Status)| (status != Status::Unknown).then(|| is(by, status == Status::Fix));
+    cells.extend(judged.iter().map(said));
+    cells.push(Some(is(silent as f64, false)));
 
     let hidden = rep.space.iter().filter(|row| row.status == Status::Unknown && row.diff.is_finite());
     let hidden: Vec<String> = hidden
@@ -470,7 +470,8 @@ fn real_recordings_read_no_worse_than_trust_md_says() {
     }
     assert!(
         worse.is_empty(),
-        "meek reads real recordings worse than docs/guides/trust.md allows:\n{}",
+        "meek reads real recordings worse than docs/guides/trust.md allows:\n{}\n\
+         If that is meant, `./scripts/recordings.sh set` makes the new numbers the limits.",
         worse.join("\n")
     );
 }

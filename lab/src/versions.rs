@@ -35,6 +35,14 @@ macro_rules! version {
                 Ok(Got { vocal: super::Audio(s.vocal.0), track: s.track, it, bleed: s.bleed_db, bands: s.bleed_bands, reference })
             }
 
+            /// The same for a voice that is given to meek by itself, as the singer's own track.
+            pub fn given(vocal: &super::Audio, off: &super::Audio) -> Result<Got, String> {
+                let (vocal, off) = (here(vocal), here(off));
+                let (it, own) = (track(&off, false), track(&vocal, true));
+                let reference = profile(&own, &it, -120.0, None, None);
+                Ok(Got { vocal: super::Audio(vocal.0), track: own, it, bleed: -120.0, bands: Vec::new(), reference })
+            }
+
             impl Got {
                 /// What meek says about a perfect copy of the vocal.
                 pub fn report_on(&self, copy: &super::Audio) -> Result<(Report, Profile), String> {

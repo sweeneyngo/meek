@@ -231,6 +231,7 @@ fn fit(full: &Audio, inst: &Audio, count: usize, last: Option<&[[C64; BINS]]>) -
         let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
         let mut cross = vec![[C64::default(); BINS]; 2];
         let mut auto = vec![[0f64; BINS]; 2];
+        let (mut ridden, mut own) = (0.0, 0.0);
         for t in r {
             let (f, i) = (ff.at(t), fi.at(t));
             let (ride, weight) = last.map_or((1.0, 1.0), |gain| {
@@ -246,15 +247,20 @@ fn fit(full: &Audio, inst: &Audio, count: usize, last: Option<&[[C64; BINS]]>) -
                     auto[c][k] += ic.norm_sqr() * weight;
                 }
             }
+            let power = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum::<f64>() * weight;
+            ridden += power * ride;
+            own += power;
         }
-        (cross, auto)
+        (cross, auto, ridden, own)
     });
+    // Twice the gain at half the level is the same music. So the gain takes the levels' average on, and 1 is the usual level.
+    let usual = sums.iter().map(|s| s.2).sum::<f64>() / sums.iter().map(|s| s.3).sum::<f64>().max(1e-20);
     (0..2)
         .map(|c| {
             std::array::from_fn(|k| {
                 let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
                 let auto: f64 = sums.iter().map(|s| s.1[c][k]).sum();
-                cross / auto.max(1e-9)
+                cross * usual / auto.max(1e-9)
             })
         })
         .collect()

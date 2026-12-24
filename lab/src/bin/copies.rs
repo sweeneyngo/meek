@@ -1,15 +1,30 @@
 //! copies VERSION LABEL FROM TO: what meek says about a perfect copy of the original's voice, for seven kinds of files and
 //! five mixes of every song from FROM to TO. Every mistake is meek's own: nothing is wrong with a perfect copy.
-use lab::songs::{MIXES, band_song, files, later};
+use lab::common::{mix, scale};
+use lab::songs::{MIXES, band_song, files, later, limit};
 use lab::store::{keep, mine, song};
 use lab::{kitchen, versions};
+use meek_core::dsp::{Audio, SR};
 use rayon::prelude::*;
 
 pub const KINDS: [&str; 9] = ["lossless", "other eq", "loud", "louder", "glued", "pressed", "one mp3", "two 320k", "two 128k"];
 
+/// The voice that is left when exactly the music in the file is taken out: only what a limiter and a codec did stays.
+fn ideal(kind: &str, full: &Audio, inst: &Audio, voice: &Audio) -> Audio {
+    let (by, release) = if kind == "louder" { (9.0, 200.0) } else { (5.0, 50.0) };
+    let plain = scale(&mix(inst, voice), by);
+    let hot = limit(&plain, release);
+    let step = SR / 1000;
+    let most = |j: usize, x: &Audio| (j * step..((j + 1) * step).min(x.len())).max_by(|&a, &b| x.0[0][a].abs().total_cmp(&x.0[0][b].abs())).unwrap();
+    let gains: Vec<f32> = (0..plain.len().div_ceil(step)).map(|j| most(j, &plain)).map(|s| if plain.0[0][s] == 0.0 { 1.0 } else { hot.0[0][s] / plain.0[0][s] }).collect();
+    let music = scale(inst, by);
+    later(&Audio(std::array::from_fn(|c| (0..music.len().min(full.len())).map(|s| full.0[c][s] - music.0[c][s] * gains[s / step]).collect())))
+}
+
 macro_rules! row {
-    ($v:ident, $full:expr, $off:expr, $copy:expr) => {{
-        let said = versions::$v::separated(&$full, &$off).and_then(|got| {
+    ($v:ident, $full:expr, $off:expr, $copy:expr) => { row!($v, versions::$v::separated(&$full, &$off), $copy) };
+    ($v:ident, $got:expr, $copy:expr) => {{
+        let said = $got.and_then(|got| {
             let (report, _) = got.report_on(&$copy)?;
             Ok((versions::$v::asks(&report), versions::$v::unknown(&report), got.bleed, versions::$v::values(&report)))
         });
@@ -57,6 +72,8 @@ fn main() {
                         "draft" => row!(draft, full, off, copy),
                         "exp" => row!(exp, full, off, copy),
                         "new" => row!(new, full, off, copy),
+                        "ideal" if ["lossless", "other eq", "glued", "pressed"].contains(&kind) => "failed: nothing to try".into(),
+                        "ideal" => row!(new, versions::new::given(&ideal(kind, &full, &inst, &original(&dry)), &off), copy),
                         other => panic!("{other}"),
                     }
                 };

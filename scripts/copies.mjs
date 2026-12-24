@@ -39,15 +39,20 @@ function label(folder, number, commit) {
 }
 
 /* ---------- putting the site together ---------- */
-/** What this repository has built and GitHub still keeps, newest first. A fork can give its files any name it likes. */
+/** What this repository has built itself and GitHub still keeps. A fork can give its files any name it likes. */
 export const ownBuilds = (artifacts) =>
-  artifacts
-    .filter(({ expired, workflow_run: run }) => !expired && run.head_repository_id === run.repository_id)
-    .sort((a, b) => b.id - a.id)
+  artifacts.filter(({ expired, workflow_run: run }) => !expired && run.head_repository_id === run.repository_id)
 
-/** The site that goes to the top: of this very branch, and with nothing red. */
-export const topOf = (builds, branch, isGreen) =>
-  builds.find(({ workflow_run: run }) => run.head_branch === branch && isGreen(run.id))
+/**
+ * The build of the newest commit that has a good one. `commits` starts with the newest, and that order counts: an old
+ * commit that is built again later has a newer build.
+ */
+export function newestOf(commits, builds, isGood = () => true) {
+  for (const commit of commits) {
+    const build = builds.find(({ workflow_run: run }) => run.head_sha === commit && isGood(run))
+    if (build) return build
+  }
+}
 
 const builtAs = (name) => ownBuilds(ask(`actions/artifacts?name=${name}&per_page=100`).artifacts)
 /** Fetches a build into a folder, and says which pull request it is a copy of. */
@@ -57,8 +62,9 @@ function fetchInto(folder, { name, workflow_run: run }) {
 }
 
 /** A copy that can't be had is left out, so that it never keeps the real site from going up. */
-function copyOf(number, folder) {
-  const [build] = builtAs(`site-${number}`)
+function copyOf({ number, head }, folder) {
+  const commits = ask(`pulls/${number}/commits?per_page=100`).map(({ sha }) => sha)
+  const build = newestOf([head.sha, ...commits.reverse()], builtAs(`site-${number}`))
   if (!build) return []
   const to = join(folder, 'try', String(number))
   try {
@@ -73,11 +79,12 @@ function copyOf(number, folder) {
 }
 
 function gather(folder, branch) {
-  const isGreen = (run) => ask(`actions/runs/${run}`).conclusion === 'success'
-  const top = topOf(builtAs(`site-${branch}`), branch, isGreen)
+  const commits = ask(`commits?sha=${branch}&per_page=100`).map(({ sha }) => sha)
+  const isGreen = (run) => run.head_branch === branch && ask(`actions/runs/${run.id}`).conclusion === 'success'
+  const top = newestOf(commits, builtAs(`site-${branch}`), isGreen)
   if (!top) throw new Error(`ci has no green site of ${branch}. Run ci on it, and this starts again by itself.`)
   if (fetchInto(folder, top)) throw new Error('what should go to the top is a copy')
-  const copies = ask('pulls?state=open&per_page=100').flatMap(({ number }) => copyOf(number, folder))
+  const copies = ask('pulls?state=open&per_page=100').flatMap((pull) => copyOf(pull, folder))
   console.log(`top: ${branch} at ${top.workflow_run.head_sha}`)
   for (const { number, commit } of copies) console.log(`try/${number}: ${commit}`)
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `copies=${JSON.stringify(copies)}\n`)
@@ -96,7 +103,8 @@ This is a copy of meek with this pull request in it, built from ${commit}. A new
 
 /** Says it in one comment, which is changed later. Nothing is said about a copy that was never there. */
 function say(number, text) {
-  const said = ask(`issues/${number}/comments?per_page=100`).find(({ body }) => body.startsWith(MARK))
+  const isOurs = ({ body, user }) => body.startsWith(MARK) && user?.login === 'github-actions[bot]'
+  const said = ask(`issues/${number}/comments?per_page=100`).find(isOurs)
   if (said?.body === text || (!said && text === GONE)) return
   const [how, path] = said ? ['PATCH', `issues/comments/${said.id}`] : ['POST', `issues/${number}/comments`]
   gh('api', '-X', how, `repos/${REPO}/${path}`, '-f', `body=${text}`)

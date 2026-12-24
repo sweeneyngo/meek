@@ -58,6 +58,18 @@ macro_rules! version {
                 out
             }
 
+            /// How far off every reading is that meek gives, and the tone in all the bands it compares.
+            pub fn values(r: &Report) -> Vec<String> {
+                let rows = r.dynamics.iter().chain(&r.space).filter(|x| x.status != Status::Unknown && x.diff.is_finite());
+                let mut out: Vec<String> = rows.map(|x| format!("{}={:.3}", x.key, x.diff)).collect();
+                if let Some(f) = &r.tone.fit {
+                    let off = f.by_band.iter().map(|b| b[1] * b[1]).sum::<f64>() / f.by_band.len() as f64;
+                    out.push(format!("tone={:.3}", off.sqrt()));
+                    out.push(format!("bands={}", f.by_band.len()));
+                }
+                out
+            }
+
             pub fn unknown(r: &Report) -> Vec<String> {
                 let rows = r.dynamics.iter().chain(&r.space).filter(|x| x.status == Status::Unknown);
                 let mut out: Vec<String> = rows.map(|x| x.key.to_string()).collect();

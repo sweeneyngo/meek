@@ -11,10 +11,10 @@ macro_rules! row {
     ($v:ident, $full:expr, $off:expr, $copy:expr) => {{
         let said = versions::$v::separated(&$full, &$off).and_then(|got| {
             let (report, _) = got.report_on(&$copy)?;
-            Ok((versions::$v::asks(&report), versions::$v::unknown(&report), got.bleed))
+            Ok((versions::$v::asks(&report), versions::$v::unknown(&report), got.bleed, versions::$v::values(&report)))
         });
         match said {
-            Ok((asks, unknown, bleed)) => format!("{}\t{}\t{bleed:.1}\t{}\t{}", asks.len(), unknown.len(), asks.join(", "), unknown.join(", ")),
+            Ok((asks, unknown, bleed, values)) => format!("{}\t{}\t{bleed:.1}\t{}\t{}\t{}", asks.len(), unknown.len(), asks.join(", "), unknown.join(", "), values.join(" ")),
             Err(e) => format!("failed: {e}"),
         }
     }};

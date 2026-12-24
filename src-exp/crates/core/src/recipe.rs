@@ -226,6 +226,9 @@ impl Rig {
                         _ => self.measure(&take)?.width - self.reference.width,
                     };
                     room.decay = longer(room.decay, wider).max(USUAL.decay);
+                    if std::env::var("WIDE").unwrap_or_default() == "cap" {
+                        room.decay = room.decay.min(2.0 * USUAL.decay);
+                    }
                 }
                 let mut track = take.track;
                 if dry {

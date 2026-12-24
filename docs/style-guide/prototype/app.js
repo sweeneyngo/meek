@@ -519,7 +519,7 @@ function makeApp(Base, START, KNOWN) {
         d,
         rec: null,
         sel: d.chain[START.sel ?? 1].id,
-        band: 0,
+        band: START.band ?? 0,
         ear: 'you',
         part: 'song',
         care: { tone: 1, dynamics: 1, space: 1, level: 1 },
@@ -918,12 +918,7 @@ function makeApp(Base, START, KNOWN) {
                 .join(', '),
           )
         const near = r[2] && it(r[2])
-        return this.add(
-          t,
-          near && near.lane
-            ? near.lane + ':' + (near.i + (r[1] === 'before' ? 0 : 1))
-            : undefined,
-        )
+        return this.add(t, near && near.lane ? near.lane + ':' + (near.i + (r[1] === 'before' ? 0 : 1)) : undefined)
       }
       if (a === 'rm') return need(r[0], (x) => this.remove(x.b.id))
       if (a === 'bypass') return need(r[0], (x) => this.flip(x.b.id, 'on'))
@@ -2012,7 +2007,10 @@ function makeApp(Base, START, KNOWN) {
         c = colorsOf(look),
         tf = faceOf(look.titles, 'title'),
         bf = faceOf(look.text, 'text')
-      const has = (t) => START.panes?.includes(t) || START.all || rows.some((r) => r.cols.some((q) => q.panes.some((p) => p.type === t))),
+      const has = (t) =>
+          START.panes?.includes(t) ||
+          START.all ||
+          rows.some((r) => r.cols.some((q) => q.panes.some((p) => p.type === t))),
         stamp = (b, key = 'st' + b.id) => this.cv(key, (z) => paintStamp(z, b, seen[b.id], bpm))
       const card = (q) => {
         const b = q.b,

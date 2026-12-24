@@ -1,7 +1,4 @@
 /* meek on a phone. What a thumb presses is 44 px high and wide, and what is drawn of it stays as high as anywhere else. */
-:root {
-  --thumb: 44px;
-}
 .mk-phone {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
@@ -154,6 +151,7 @@ html:has(.mk-phone--whole) {
   min-width: 0;
   display: flex;
   justify-content: space-between;
+  padding: 0 var(--space-4);
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
@@ -261,10 +259,12 @@ html:has(.mk-phone--whole) {
 }
 .mk-last .mk-menu__rich {
   min-height: var(--thumb) !important;
-  display: block;
   white-space: normal;
 }
-/* half of the screen is a keyboard now */
+.mk-last .mk-menu :is(.mk-menu__rich, .mk-menu__rich span) {
+  display: block;
+}
+/* half of the screen is a keyboard now. Of an open block, the picture and the knob in hand stay */
 .mk-phone__page:is(.is-typing, :has(input:focus)) {
   min-height: 0;
 }
@@ -272,7 +272,15 @@ html:has(.mk-phone--whole) {
   display: none;
 }
 .is-typing > .mk-middle {
-  visibility: hidden;
+  overflow: hidden;
+}
+.is-typing :is(.mk-open__row, .mk-open__knobs) {
+  display: none;
+}
+@container phone (max-height: 239px) {
+  .is-typing .mk-hand {
+    display: none;
+  }
 }
 .mk-phone .mk-flash span {
   font-size: 4em;
@@ -340,17 +348,22 @@ html:has(.mk-phone--whole) {
   padding: 0 var(--space-8);
 }
 .mk-hand .mk-hand__note {
-  min-width: 10ch;
+  min-width: 9ch;
+  padding: 0 var(--space-4);
   color: var(--dim);
 }
 .mk-hand .mk-hand__target {
-  min-width: 12ch;
+  /* `→ -26.6 dB`, with an arrow that some faces draw twice as wide */
+  min-width: calc(9ch + 36px);
   color: var(--original);
+}
+.mk-hand .mk-hand__note + .mk-hand__target {
+  min-width: calc(7ch + 36px);
 }
 .mk-hand .mk-hand__value {
   flex: 1;
   min-width: 0;
-  padding: 0 var(--space-4);
+  padding: 0;
   overflow: hidden;
 }
 .mk-hand__value span {
@@ -361,7 +374,13 @@ html:has(.mk-phone--whole) {
   font-size: 1.5em;
   line-height: 23px;
 }
-@container hand (max-width: 295px) {
+/* the knob still shows its note, and typing one follows the tempo */
+@container hand ((max-width: 40ch) or (max-width: 320px)) {
+  .mk-hand .mk-hand__note {
+    display: none;
+  }
+}
+@container hand (max-width: 36ch) {
   .mk-hand__value .mk-hand__number {
     font-size: 1em;
   }
@@ -624,6 +643,9 @@ html:has(.mk-phone--whole) {
 
 /* what goes away: the last line on a low screen, then the chain moves up beside the title when the phone lies down */
 @container phone (max-width: 359px) {
+  .mk-path {
+    padding: 0;
+  }
   .mk-path__word {
     padding: 0 2px;
   }

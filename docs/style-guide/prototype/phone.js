@@ -49,9 +49,8 @@ function fit({ wide, high }, { digits }, { bands, styles }, knobs, flows) {
 }
 /** One block: its picture, the knob in hand, and all its knobs. Nothing here scrolls, so a thumb on a knob can only turn it.
  * Knobs without room are behind `more`. With `flows` it is as long as it gets, for a page that scrolls. */
-function OpenBlock({ v, flows }) {
-  const e = CONTENT.editor.props(v),
-    [box, room] = useRoom(),
+function OpenBlock({ flows, ...e }) {
+  const [box, room] = useRoom(),
     [dials, own] = useRoom(),
     [held, setHeld] = useState(null),
     [page, setPage] = useState(0),
@@ -103,7 +102,7 @@ function OpenBlock({ v, flows }) {
         tip: covered && says.filter(Boolean).join('  '),
         points: e.plot.points.map((p) => ({ ...p, onGrab: over('frequency', p.onGrab) })),
         levels: e.plot.levels.map((p) => ({ ...p, onGrab: over('threshold', p.onGrab) })),
-        times: e.plot.times.map((p, i) => ({ ...p, onGrab: over(v.ed.sides[i].k, p.onGrab) })),
+        times: e.plot.times.map((p) => ({ ...p, onGrab: over(p.knob, p.onGrab) })),
       }),
       (e.styles || e.bands || knobs.length > each) &&
         row(
@@ -170,25 +169,30 @@ function Step({ name, value, word, on, chosen, paint, label, onPick, onPower }) 
     h(Power, { on, name, onClick: onPower }),
   )
 }
-/** The chain as rows, in the order of the sound. What is in a lane stands under its split. `open` goes under the open block. */
-function Steps({ v, onOpen, onAdd, open }) {
-  const row = (b, inLane) =>
-    h(
-      'div',
-      { key: b.id, className: cx(inLane && 'mk-steps__lane') },
-      h(Step, { ...blockOf(b), word: b.word, chosen: open && b.here, onPick: () => onOpen(b) }),
-      b.here && open,
-    )
-  return h(
+/** The chain as rows, in the order of the sound. What is in a lane stands under its split, and `open` under the block it
+ * belongs to. */
+const Steps = ({ steps, open, onAdd }) =>
+  h(
     'div',
     { className: 'mk-steps' },
-    [...v.chain, ...v.sends, v.fader].flatMap((b) => [
-      row(b),
-      ...(b.lanes || []).flatMap((l) => l.items.map((x) => row(x, true))),
-    ]),
+    steps.map(({ inLane, ...b }) =>
+      h('div', { key: b.id, className: cx(inLane && 'mk-steps__lane') }, h(Step, b), b.chosen && open),
+    ),
     h(Button, { onClick: onAdd }, '+ add a block'),
   )
-}
+const blocksOf = (v) =>
+  [...v.chain, ...v.sends, v.fader].flatMap((b) => [
+    b,
+    ...(b.lanes || []).flatMap((l) => l.items.map((x) => ({ ...x, inLane: true }))),
+  ])
+const stepsOf = (v, onOpen, open) =>
+  blocksOf(v).map((b) => ({
+    ...blockOf(b),
+    word: b.word,
+    inLane: b.inLane,
+    chosen: !!open && b.here,
+    onPick: () => onOpen(b),
+  }))
 /** The readings, and what counts towards the score. */
 const Against = ({ v }) =>
   h(
@@ -404,74 +408,96 @@ function Top({ title, word, list, power, onClose, open: begins, children }) {
       }),
   )
 }
+/** Places to go, on one line. The one you are at stays in view when they are wider than the phone. */
+function Path({ label, words }) {
+  const line = useRef(null),
+    here = words.find((w) => w.here)?.name
+  useLayoutEffect(() => {
+    const el = line.current,
+      now = el.querySelector('[aria-current]')
+    if (now) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2
+  }, [here])
+  return h(
+    'nav',
+    { ref: line, className: 'mk-path', 'aria-label': label },
+    words.map((w) =>
+      btn(
+        {
+          key: w.name,
+          className: cx(w.on === false && 'is-off'),
+          'aria-current': w.here ? 'page' : undefined,
+          disabled: w.waits,
+          onClick: w.onPick,
+        },
+        w.mark && h('span', { className: 'mk-path__mark' }, w.mark),
+        h('span', { className: 'mk-path__word' }, w.name),
+      ),
+    ),
+  )
+}
 /** What stands before a block when you type the chain. A lane is in brackets. */
 const markOf = (lane, was) => {
   const [inside, before] = [lane, was].map((x) => !!x?.includes('.'))
   if (inside) return !before ? '(' : lane === was ? '|' : '+'
   return (before ? ') ' : '') + (lane === 's' ? '>' : '|')
 }
-/** The chain on one line, from your vocal to the mix. Every word is a place to go, and the one you are at stays in view. */
-function Path({ v, at, go, waits }) {
-  const line = useRef(null),
-    whole = ['chain', 'readings', 'daw'].includes(at)
-  useLayoutEffect(() => {
-    const el = line.current,
-      now = el.querySelector('[aria-current]')
-    if (now) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2
-  }, [at, v.ed.name])
-  const stop = (name, mark, here, onClick, on = true) =>
-    btn(
-      {
-        key: name,
-        className: cx(!on && 'is-off'),
-        'aria-current': here ? 'page' : undefined,
-        disabled: waits && name !== 'vocal',
-        onClick,
-      },
-      mark && h('span', { className: 'mk-path__mark' }, mark),
-      h('span', { className: 'mk-path__word' }, name),
-    )
-  return h(
-    'nav',
-    { ref: line, className: 'mk-path', 'aria-label': 'The chain' },
-    stop('vocal', '', at === 'vocal', () => go('vocal')),
-    v.pips.map((b, i) =>
-      stop(b.name, markOf(b.lane, v.pips[i - 1]?.lane), at === 'block' && b.here, () => (b.pick(), go('block')), b.on),
-    ),
-    stop('mix', '=', whole, () => go('chain')),
-  )
-}
+/** The chain as places to go, from your vocal to the mix. */
+const pathOf = ({ v, at, go, waits }) => [
+  { name: 'vocal', here: at === 'vocal', onPick: () => go('vocal') },
+  ...v.pips.map((b, i) => ({
+    mark: markOf(b.lane, v.pips[i - 1]?.lane),
+    name: b.name,
+    on: b.on,
+    here: at === 'block' && b.here,
+    waits,
+    onPick: () => (b.pick(), go('block')),
+  })),
+  { mark: '=', name: 'mix', here: !!WHOLE[at], waits, onPick: () => go('chain') },
+]
 /** Play, where you are in the song, and whose voice you hear. The song opens from here. */
-function Deck({ v, at, go, back, waits }) {
-  const isOriginal = waits || v.ears[0].on,
-    isOpen = at === 'song'
-  return h(
+const Deck = ({ play, paint, head, clock, original, open, waits, onPlay, onOpen, onFlip }) =>
+  h(
     'div',
     { className: 'mk-deck' },
-    h(Button, { kind: 'chosen', onClick: v.play }, v.playLabel),
+    h(Button, { kind: 'chosen', onClick: onPlay }, play),
     btn(
       {
-        className: cx('mk-deck__song', isOpen && 'is-chosen'),
-        'aria-label': `The song, at ${v.clock}`,
-        'aria-expanded': isOpen,
+        className: cx('mk-deck__song', open && 'is-chosen'),
+        'aria-label': `The song, at ${clock}`,
+        'aria-expanded': !!open,
         disabled: waits,
-        onClick: () => (isOpen ? back() : go('song')),
+        onClick: onOpen,
       },
-      h(Picture, { paint: waits ? unsung : v.songRef.paint, small: true }),
-      h('span', { className: 'mk-song__head', style: { left: v.head } }),
-      h('span', { className: 'mk-deck__clock' }, v.clock),
+      h(Picture, { paint, small: true }),
+      h('span', { className: 'mk-song__head', style: { left: head } }),
+      h('span', { className: 'mk-deck__clock' }, clock),
     ),
     btn(
       {
         className: 'mk-deck__hear',
-        'aria-label': `You hear ${isOriginal ? 'the original' : 'yourself'}. Press for the other`,
+        'aria-label': `You hear ${original ? 'the original' : 'yourself'}. Press for the other`,
         disabled: waits,
-        onClick: v.ears[isOriginal ? 1 : 0].go,
+        onClick: onFlip,
       },
-      h('span', { className: cx(isOriginal && 'is-on') }, 'original'),
-      h('span', { className: cx(!isOriginal && 'is-on') }, 'you'),
+      h('span', { className: cx(original && 'is-on') }, 'original'),
+      h('span', { className: cx(!original && 'is-on') }, 'you'),
     ),
   )
+const deckOf = ({ v, at, go, back, waits }) => {
+  const original = waits || v.ears[0].on,
+    open = at === 'song'
+  return {
+    play: v.playLabel,
+    paint: waits ? unsung : v.songRef.paint,
+    head: v.head,
+    clock: v.clock,
+    original,
+    open,
+    waits,
+    onPlay: v.play,
+    onOpen: () => (open ? back() : go('song')),
+    onFlip: v.ears[original ? 1 : 0].go,
+  }
 }
 /** The last line, with `undo` beside it for a knob that was brushed. */
 const Last = ({ v }) =>
@@ -496,8 +522,10 @@ const Last = ({ v }) =>
 /** What can stand in the middle. The ones with a title of their own lie over the rest and have a cross. */
 const PANE = {
   vocal: { title: 'vocal', draw: (p) => h(YourVocal, p) },
-  block: { draw: (p) => h(OpenBlock, { key: p.v.ed.name, v: p.v }) },
-  chain: { draw: ({ v, go, add }) => h(Steps, { v, onOpen: (b) => (b.pick(), go('block')), onAdd: () => add() }) },
+  block: { draw: ({ v }) => h(OpenBlock, { key: v.ed.name, ...CONTENT.editor.props(v) }) },
+  chain: {
+    draw: ({ v, go, add }) => h(Steps, { steps: stepsOf(v, (b) => (b.pick(), go('block'))), onAdd: () => add() }),
+  },
   readings: { draw: ({ v }) => h(Against, { v }) },
   daw: { draw: ({ v }) => h(Tracks, { v }) },
   song: { title: 'song', over: 1, draw: ({ v }) => h(WholeSong, { v }) },
@@ -597,9 +625,7 @@ const topOf = (p) => {
   const { v, at } = p,
     { title, over } = PANE[at],
     isBlock = at === 'block',
-    b = [...v.chain.flatMap((x) => [x, ...(x.lanes || []).flatMap((l) => l.items)]), ...v.sends, v.fader].find(
-      (x) => x.here,
-    )
+    b = blocksOf(v).find((x) => x.here)
   return h(
     Top,
     {
@@ -640,8 +666,8 @@ const WAYS = {
           }),
         PANE[p.at].draw(p),
       ),
-      h(Path, p),
-      h(Deck, p),
+      h(Path, { label: 'The chain', words: pathOf(p) }),
+      h(Deck, deckOf(p)),
       h(Last, p),
     ),
   /** A word for every pane. */
@@ -651,22 +677,16 @@ const WAYS = {
       null,
       topOf(p),
       h(Middle, null, PANE[p.at].draw(p)),
-      h(Deck, p),
-      h(
-        'nav',
-        { className: 'mk-path mk-path--words', 'aria-label': 'Panes' },
-        ['vocal', 'chain', 'block', 'readings', 'song', 'daw'].map((k) =>
-          btn(
-            {
-              key: k,
-              'aria-current': p.at === k ? 'page' : undefined,
-              disabled: p.waits && k !== 'vocal',
-              onClick: () => p.go(k),
-            },
-            h('span', { className: 'mk-path__word' }, k === 'daw' ? 'DAW' : k),
-          ),
-        ),
-      ),
+      h(Deck, deckOf(p)),
+      h(Path, {
+        label: 'Panes',
+        words: ['vocal', 'chain', 'block', 'readings', 'song', 'daw'].map((k) => ({
+          name: k === 'daw' ? 'DAW' : k,
+          here: p.at === k,
+          waits: p.waits && k !== 'vocal',
+          onPick: () => p.go(k),
+        })),
+      }),
       h(Last, p),
     ),
   /** One long page, where a block opens in its place in the chain. */
@@ -677,7 +697,7 @@ const WAYS = {
       null,
       topOf(isOver ? p : { ...p, at: 'chain' }),
       isOver ? h(Middle, null, PANE[p.at].draw(p)) : h(Long, p),
-      h(Deck, p),
+      h(Deck, deckOf(p)),
       h(Last, p),
     )
   },
@@ -686,7 +706,7 @@ const WAYS = {
 function Long(p) {
   const { v, at, go, add, waits } = p,
     box = useRef(null),
-    open = at === 'block' && h(OpenBlock, { key: v.ed.name, v, flows: true }),
+    open = at === 'block' && h(OpenBlock, { key: v.ed.name, flows: true, ...CONTENT.editor.props(v) }),
     toggle = (b) => {
       b.pick()
       go(open && b.here ? 'chain' : 'block')
@@ -701,7 +721,7 @@ function Long(p) {
     'main',
     { ref: box, className: 'mk-middle mk-middle--long' },
     part('vocal', PANE.vocal.draw(p)),
-    !waits && part('chain', h(Steps, { v, open, onOpen: toggle, onAdd: () => add() })),
+    !waits && part('chain', h(Steps, { steps: stepsOf(v, toggle, open), open, onAdd: () => add() })),
     !waits && part('readings', PANE.readings.draw(p)),
     !waits && part('daw', PANE.daw.draw(p)),
   )
@@ -735,4 +755,18 @@ function Phone({ way = PICK, size, safe, ...start }) {
     v.flash && h(Flash, { jp: v.vjp, text: v.flashText }),
   )
 }
-Object.assign(window.Meek, { Phone, OpenBlock, InHand, Step, Steps, Path, Deck })
+Object.assign(window.Meek, {
+  Phone,
+  Top,
+  Step,
+  Steps,
+  OpenBlock,
+  InHand,
+  Path,
+  Deck,
+  usePhone,
+  topOf,
+  stepsOf,
+  pathOf,
+  deckOf,
+})

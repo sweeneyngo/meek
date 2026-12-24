@@ -39,8 +39,8 @@ const PHONES = {
     ['the same chain in your DAW', { place: 'daw', run: ['match'] }],
   ],
   block: [
-    ['an EQ, with band 2 in hand', { place: 'block', sel: 0, run: ['match', 'eq'] }],
-    ['a reverb, beside the voice', { place: 'block', sel: 2 }],
+    ['an EQ, with band 2 in hand', { place: 'block', sel: 0, band: 1, run: ['match'] }],
+    ['a reverb, beside the voice', { place: 'block', run: ['verb'] }],
     ['what can be done with a block', { place: 'block', open: true }],
   ],
   add: [
@@ -57,7 +57,7 @@ const PHONES = {
   lying: [['812 by 375', { place: 'block', size: [812, 375], safe: [0, 44, 21] }]],
   typing: [
     ['a value', { place: 'block', type: 'comp threshold -14.0db', keys: 335 }],
-    ['a command', { place: 'block', type: 'add', keys: 335 }],
+    ['a command', { place: 'block', type: 'comp ', keys: 335 }],
   ],
 }
 /** A phone with what it keeps for itself: the notch, the bar along the bottom, and its keyboard, `keys` high. */
@@ -156,7 +156,8 @@ function Example({ name, about, bare, draw }) {
 function Guide() {
   const [theme, setTheme] = useState('signal'),
     [pair, setPair] = useState('pixel'),
-    [screen, setScreen] = useState('bench')
+    [screen, setScreen] = useState('bench'),
+    [way, setWay] = useState(PICK)
   useLayoutEffect(() => dress(theme, pair), [theme, pair])
   const goTo = (name) => document.getElementById('group-' + name).scrollIntoView()
   return h(
@@ -171,7 +172,7 @@ function Guide() {
       h(Select, { label: 'Theme', options: Object.keys(SCHEMES), value: theme, onPick: setTheme }),
       h(Select, { label: 'Faces', options: Object.keys(PAIRS), value: pair, onPick: setPair }),
     ),
-    h(Words, { name: 'Go to', items: ['Screens', 'Themes', 'Faces', ...Object.keys(EXAMPLES)], onPick: goTo }),
+    h(Words, { name: 'Go to', items: ['Screens', 'Phone', 'Themes', 'Faces', ...Object.keys(EXAMPLES)], onPick: goTo }),
     h(
       Section,
       {
@@ -190,6 +191,20 @@ function Guide() {
         { className: 'guide-screen' },
         h(Workbench, { key: screen, layout: screen, height: 773, ...SCREENS[screen] }),
       ),
+    ),
+    h(
+      Section,
+      {
+        name: 'Phone',
+        about: `One pane at a time, and three ways to get from one to the next. The pick is "${PICK}".`,
+      },
+      h(
+        'div',
+        { className: 'guide-row' },
+        h(Words, { name: 'Way', items: Object.keys(WAYS), value: way, onPick: setWay }),
+        h('a', { href: '?screen=phone&way=' + way }, 'full window'),
+      ),
+      h('div', { className: 'guide-screen' }, h(Phone, { key: way, way, size: [375, 667] })),
     ),
     h(
       Section,

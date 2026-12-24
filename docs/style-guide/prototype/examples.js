@@ -1,5 +1,15 @@
 /* One live example per component. draw() returns an element, or a component when it keeps something in mind.
  * bare: it brings a Look of its own. */
+/** Two of a part side by side, each on a phone of its own. */
+const onPhones = (height, ...parts) =>
+  h(
+    'div',
+    { className: 'guide-two' },
+    parts.map((part, i) =>
+      h('div', { key: i, className: 'mk-phone', style: { height } }, h('div', { className: 'mk-phone__page' }, part)),
+    ),
+  )
+const inMiddle = (part) => h('div', { className: 'mk-middle' }, part)
 const EXAMPLES = {
   Look: {
     Look: {
@@ -795,6 +805,65 @@ const EXAMPLES = {
           return h(Pane, { title: 'console', height: 235 }, content.log(v))
         }
         return Demo
+      },
+    },
+  },
+  'On a phone': {
+    Top: {
+      about: 'What is open, how it compares, and how close you are.',
+      draw() {
+        const { usePhone, topOf } = Meek
+        const One = (start) => topOf(usePhone(start))
+        return onPhones(44, h(One, { place: 'block' }), h(One, { place: 'song' }))
+      },
+    },
+    Steps: {
+      about: 'The chain from top to bottom, with a word for how each block compares.',
+      draw() {
+        const { Steps, stepsOf, useMeek } = Meek
+        function One({ route }) {
+          const [v] = useMeek({ panes: ['chain'], route })
+          return inMiddle(h(Steps, { steps: stepsOf(v, (b) => b.pick()) }))
+        }
+        return onPhones(420, h(One, { route: 'simple' }), h(One, { route: 'parallel' }))
+      },
+    },
+    OpenBlock: {
+      about: 'One block with everything it has. Nothing in it scrolls, so a thumb on a knob turns it.',
+      draw() {
+        const { OpenBlock, content, useMeek } = Meek
+        function One(start) {
+          const [v] = useMeek({ panes: ['editor'], route: 'simple', ...start })
+          return inMiddle(h(OpenBlock, content.editor.props(v)))
+        }
+        return onPhones(560, h(One), h(One, { sel: 0, band: 1, run: ['match'] }))
+      },
+    },
+    InHand: {
+      about: 'The knob a thumb has hold of. Its number stands above the thumb.',
+      draw() {
+        const { InHand } = Meek
+        return onPhones(
+          44,
+          inMiddle(h(InHand, { label: 'threshold', text: '-14.0 dB', targetText: '-26.6 dB' })),
+          inMiddle(h(InHand, { label: 'pre-delay', text: '1/64', note: '= 29 ms', targetText: '1/32' })),
+        )
+      },
+    },
+    Path: {
+      about: 'The chain as places to go, from your vocal to the mix.',
+      draw() {
+        const { Path, pathOf, usePhone } = Meek
+        const One = (start) => h(Path, { label: 'The chain', words: pathOf(usePhone({ place: 'block', ...start })) })
+        return onPhones(46, h(One), h(One, { route: 'parallel', sel: 4 }))
+      },
+    },
+    Deck: {
+      about: 'Play, where you are in the song, and whose voice you hear.',
+      draw() {
+        const { Deck, deckOf, usePhone } = Meek
+        const One = (start) => h(Deck, deckOf(usePhone(start)))
+        return onPhones(46, h(One), h(One, { place: 'song', run: ['hear original'] }))
       },
     },
   },

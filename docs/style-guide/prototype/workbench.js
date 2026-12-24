@@ -411,7 +411,7 @@ CONTENT.editor.props = (v) => {
         onKey: n.key,
       })),
       levels: e.marks.map((m) => ({ y: part(m.top), label: m.label, onGrab: m.grab })),
-      times: e.sides.map((m) => ({ x: part(m.left), label: m.label, onGrab: m.grab })),
+      times: e.sides.map((m) => ({ x: part(m.left), label: m.label, knob: m.k, onGrab: m.grab })),
       onAdd: e.dbl,
     },
     info: v.framed && {

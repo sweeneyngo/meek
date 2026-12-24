@@ -30,4 +30,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --release -p meek-core --test a_trial --no-run
       - if: matrix.code == 'new'
-        run: for a in 10 8 7; do AIM=$(echo "$a / 10" | bc -l) LABEL=$a TRIES=1 cargo test --release -p meek-core --test a_trial -- --nocapture --test-threads 1; done
+        run: for a in 10:1.0 8:0.8 7:0.7; do AIM=${a#*:} LABEL=${a%:*} TRIES=1 cargo test --release -p meek-core --test a_trial -- --nocapture --test-threads 1; done

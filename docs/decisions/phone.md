@@ -16,7 +16,7 @@ All three have the same panes and the same knobs. They differ in how you get fro
 |---|---|---|
 | **Along the chain** | one line with your vocal, every block and the mix | Picked. |
 | A word for every pane | `vocal chain block readings song DAW` along the bottom, as in most apps | You mostly go from block to block. Here that takes two presses, by way of the chain, and one word is only for getting there. |
-| One long page | every pane below the one before, and a block opens in its place in the chain | With a block open it is more than four screens long. It has to scroll under your thumb, so a knob can only turn sideways. |
+| One long page | every pane below the one before, and a block opens in its place in the chain | With a block open it is four to six screens long. It has to scroll under your thumb, so a knob can only turn sideways. |
 
 **A word for every pane**
 
@@ -31,7 +31,7 @@ All three have the same panes and the same knobs. They differ in how you get fro
 - **It is one press from any block to any other.** That is what you do most on the way to a match.
 - **It is always clear what a block is part of.** The order of the chain stays in view while you turn a knob, and a block that is off is struck through.
 - **You know it already.** It is the chain as you type it, and as the [`focus` layout](../style-guide/layouts.md#focus) shows it.
-- **Nothing scrolls under a thumb.** All eight knobs of a compressor fit under its picture, so a thumb on a knob can turn it either way.
+- **Nothing scrolls under a thumb.** All eight knobs of a compressor fit under its picture, so a thumb on a knob can turn it either way. On the smallest phones two of them are behind `more`.
 
 ## What it costs
 
@@ -39,7 +39,7 @@ All three have the same panes and the same knobs. They differ in how you get fro
 - `readings` and `in your DAW` have no word of their own. They are behind `mix`.
 - You see one pane at a time. Turning a knob moves the score and the word beside its block, but the reading it moves is two presses away.
 - The page never scrolls, so a browser never makes its bars smaller. On a phone 812 pixels high they take about 180, and that leaves 115 of 292 for the picture of a compressor.
-- Routes, suggestions, the patch file, a block's own file and your songs have no place on a phone yet.
+- Routes, suggestions, the patch file, a block's own file and the table of what you end up changing have no place on a phone yet.
 - There is a second way to lay out every pane. Each screen that is built from here on has to be built for both.
 
 ## Where the last line goes

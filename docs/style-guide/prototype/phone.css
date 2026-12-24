@@ -223,8 +223,8 @@ html:has(.mk-phone--whole) {
 }
 .mk-deck__clock {
   position: absolute;
-  left: 0;
-  bottom: 0;
+  left: var(--edge);
+  bottom: var(--edge);
   padding: 0 var(--space-4);
   background: var(--bg);
   line-height: 17px;
@@ -345,7 +345,6 @@ html:has(.mk-phone--whole) {
   flex-wrap: nowrap;
 }
 .mk-hand {
-  container: hand / inline-size;
   flex: none;
   height: var(--thumb);
   display: flex;
@@ -384,20 +383,12 @@ html:has(.mk-phone--whole) {
   font-size: 1.5em;
   line-height: 23px;
 }
-/* the knob still shows its note, and typing one follows the tempo */
-@container hand ((max-width: 40ch) or (max-width: 320px)) {
-  .mk-hand .mk-hand__note {
-    display: none;
-  }
+.mk-hand--tight .mk-hand__number {
+  font-size: 1em;
 }
-@container hand (max-width: 36ch) {
-  .mk-hand__value .mk-hand__number {
-    font-size: 1em;
-  }
-  .mk-hand .mk-hand__target {
-    min-width: calc(9ch + 28px);
-    padding: 0 var(--space-4);
-  }
+.mk-hand--tight .mk-hand__target {
+  min-width: calc(9ch + 28px);
+  padding: 0 var(--space-4);
 }
 .mk-open__knobs {
   flex: none;

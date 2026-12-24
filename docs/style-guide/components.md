@@ -28,7 +28,7 @@ Meek on a phone, on the same made-up song. It shows one pane at a time.
 
 Use it as you use `Workbench`, for ideas that have to work with a thumb. [On a phone](layouts.md#on-a-phone) says what goes where.
 
-- `place` is what it opens with: `vocal`, `chain`, `block`, `readings`, `daw`, `song`, `add`, `new` or `look`. `vocal` is `none`, `busy`, `wrong` or `there`.
+- `place` is what it opens with: `vocal`, `chain`, `block`, `readings`, `daw`, `song`, `songs`, `add`, `new` or `look`. `vocal` is `none`, `busy`, `wrong` or `there`.
 - `route`, `sel`, `run` and `look` are the same as in `Workbench`.
 - `way` is how you get from one pane to the next: `path`, `words` or `page`. meek goes by [`path`](../decisions/phone.md).
 - It fills the window. `size` makes a small one, such as `[375, 812]`, and `safe` is what the phone keeps for itself at its top, sides and bottom.
@@ -451,7 +451,7 @@ The first line of a phone: what is open, how it compares, and how close you are.
 The chain from top to bottom, in the order the sound takes.
 
 - `steps` are `{ id, name, value, word, paint, on, inLane }`. Blocks in a lane come after their split and are moved in.
-- `word` says how the block compares, as its lamp does on today's page: an EQ is `dull` or `harsh`, a compressor `uneven` or `squashed`, a reverb `too dry` or `too wet`, a level `too quiet` or `too loud`. It is in `you` until it says `match`.
+- `word` says how the block compares, such as `dull`, `uneven` or `too dry`. [What meek hears](../guides/ears.md) has all of them, as the words on a lamp. It is in `you` until it says `match`.
 - A locked block has `錠` after its name, and one that is off says `off`.
 - Pressing a row opens its block, and pressing the square switches it off.
 - Rows are 56 to 96px high. They share the room there is, then they scroll.

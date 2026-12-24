@@ -8,19 +8,21 @@ function useRoom() {
   const ref = useRef(null),
     [room, setRoom] = useState({ wide: 0, high: 0, digits: 0 })
   useLayoutEffect(() => {
-    const look = () => {
-      const el = ref.current
-      if (!el?.clientWidth) return // not there, or hidden while someone types
-      const ruler = el.appendChild(document.createElement('i'))
-      ruler.style.cssText = 'position: absolute; visibility: hidden; width: 100ch'
-      setRoom({ wide: el.clientWidth, high: el.clientHeight, digits: (100 * el.clientWidth) / ruler.offsetWidth })
+    const el = ref.current,
+      ruler = el.appendChild(document.createElement('i')), // as long as 100 digits, so it changes once a typeface is there
+      look = () => {
+        if (!el.clientWidth) return // hidden while someone types
+        setRoom({ wide: el.clientWidth, high: el.clientHeight, digits: (100 * el.clientWidth) / ruler.offsetWidth })
+      },
+      watch = new ResizeObserver(look)
+    ruler.style.cssText = 'position: absolute; right: 100%; visibility: hidden; width: 100ch'
+    look()
+    watch.observe(el)
+    watch.observe(ruler)
+    return () => {
+      watch.disconnect()
       ruler.remove()
     }
-    const watch = new ResizeObserver(look)
-    look()
-    watch.observe(ref.current)
-    document.fonts?.ready.then(look)
-    return () => watch.disconnect()
   }, [])
   return [ref, room]
 }
@@ -46,6 +48,37 @@ function fit({ wide, high }, { digits }, { bands, styles }, knobs, flows) {
     rows = bands ? (tight ? 2 : 3) : styles ? 2 : 1,
     left = high + GAP - (lies ? (bands ? THUMB + GAP : 0) : under(rows))
   return { cell, across, lies, tight, each: across * (flows ? 9 : clamp(Math.floor(left / (cell + GAP)), 1, 9)) }
+}
+/** The knob a thumb has hold of. Its number stands here, above the thumb, with everything else that can be done to it. With
+ * an empty `targetText` the place stays, or `+` would slide under the thumb that just took the target. */
+function InHand({ label, text, targetText, note, onHold, onStep, onType, onTake, onNote }) {
+  const [box, { wide, digits }] = useRoom()
+  return h(
+    'div',
+    {
+      ref: box,
+      className: cx('mk-hand', digits <= 36 && 'mk-hand--tight'),
+      role: 'group',
+      'aria-label': label + ', in hand',
+      onClickCapture: onHold,
+    },
+    btn({ 'aria-label': label + ', a little less', onClick: () => onStep?.(-1) }, '-'),
+    btn(
+      { className: 'mk-hand__value', 'aria-label': `Type a value for ${label}, now ${text}`, onClick: onType },
+      h('span', { className: 'is-dim' }, label),
+      h('span', { className: 'mk-hand__number' }, text),
+    ),
+    btn({ 'aria-label': label + ', a little more', onClick: () => onStep?.(1) }, '+'),
+    /* the knob still shows its note, and typing one follows the tempo */
+    note && wide > 320 && digits > 40 && btn({ className: 'mk-hand__note', onClick: onNote }, note),
+    targetText === ''
+      ? h('span', { className: 'mk-hand__target' })
+      : targetText &&
+          btn(
+            { className: 'mk-hand__target', 'aria-label': 'Take ' + targetText + ', as meek would', onClick: onTake },
+            '→ ' + targetText,
+          ),
+  )
 }
 /** One block: its picture, the knob in hand, and all its knobs. Nothing here scrolls, so a thumb on a knob can only turn it.
  * Knobs without room are behind `more`. With `flows` it is as long as it gets, for a page that scrolls. */

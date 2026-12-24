@@ -808,29 +808,6 @@ function Knob({
     note && below('is-dim', { onClick: onNote }, note),
   )
 }
-/** The knob a thumb has hold of. Its number stands here, above the thumb, with everything else that can be done to it. With
- * an empty `targetText` the place stays, or `+` would slide under the thumb that just took the target. */
-function InHand({ label, text, targetText, note, onHold, onStep, onType, onTake, onNote }) {
-  return h(
-    'div',
-    { className: 'mk-hand', role: 'group', 'aria-label': label + ', in hand', onClickCapture: onHold },
-    btn({ 'aria-label': label + ', a little less', onClick: () => onStep?.(-1) }, '-'),
-    btn(
-      { className: 'mk-hand__value', 'aria-label': `Type a value for ${label}, now ${text}`, onClick: onType },
-      h('span', { className: 'is-dim' }, label),
-      h('span', { className: 'mk-hand__number' }, text),
-    ),
-    btn({ 'aria-label': label + ', a little more', onClick: () => onStep?.(1) }, '+'),
-    note && btn({ className: 'mk-hand__note', onClick: onNote }, note),
-    targetText === ''
-      ? h('span', { className: 'mk-hand__target' })
-      : targetText &&
-          btn(
-            { className: 'mk-hand__target', 'aria-label': 'Take ' + targetText + ', as meek would', onClick: onTake },
-            '→ ' + targetText,
-          ),
-  )
-}
 const Drag = ({ text, tone, onGrab }) => btn({ className: cx('mk-drag', tone), onPointerDown: onGrab }, text)
 /** One band of an EQ: its kind, and three numbers to drag sideways. */
 function Band({

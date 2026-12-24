@@ -1,10 +1,22 @@
+/** A list that was opened with the mouse keeps the focus afterwards, but the keys aren't meant for it. */
+let clicked: Element | null = null
+
+/** Remembers which list the mouse went to, until it goes elsewhere or the list loses the focus. */
+export function pointed({ target }: Pick<Event, 'target'>) {
+  clicked = target instanceof Element ? target.closest('select') : null
+}
+export function left({ target }: Pick<Event, 'target'>) {
+  if (target === clicked) clicked = null
+}
+
 /** Whether the control that has the focus needs a key for itself: a knob its arrows, a button the space bar. */
 export function taken({ key, target, metaKey, ctrlKey, altKey }: Pick<KeyboardEvent, 'key' | 'target' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
   if (metaKey || ctrlKey || altKey) return true
   if (!(target instanceof Element)) return false
   if (target.closest('input[type=range]')) return key.startsWith('Arrow')
   if (target.closest('button')) return key === ' '
-  return target.closest('input, select') !== null
+  const field = target.closest('input, select')
+  return field !== null && field !== clicked
 }
 
 /** A button clicked with the mouse gives the keys back: the next press of the space bar is for the song. */

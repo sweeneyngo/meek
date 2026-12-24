@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { addressOf, followAddress } from './address'
 import { api } from './api'
 import { clock, running } from './format'
-import { letGo, taken } from './keys'
+import { left, letGo, pointed, taken } from './keys'
 import Button from './parts/Button.vue'
 import KeyHint from './parts/KeyHint.vue'
 import { DOTS, keptLook } from './parts/kept'
@@ -15,7 +15,7 @@ import Select from './parts/Select.vue'
 import SongStrip from './parts/Song.vue'
 import { THEMES } from './parts/themes'
 import { PAIRS } from './parts/typefaces'
-import { LEVELS, voicesOf, wordsOf } from './parts/voices'
+import { LEVELS, momentsOf, voicesOf } from './parts/voices'
 import Words from './parts/Words.vue'
 import { createSession } from './session'
 import { createSound, moved } from './sound'
@@ -48,13 +48,13 @@ const length = computed(() => song.value?.duration ?? 1)
 const head = computed(() => time.value / length.value)
 const parts = computed(() => (song.value ? partsOf(song.value) : []))
 const pieces = computed(() => (song.value ? piecesOf(song.value) : []))
-const piece = computed(() => pieceAt(head.value, pieces.value))
+const piece = computed(() => pieceAt(head.value, pieces.value, loop.value !== null))
 const wide = computed(() => piece.value.to - piece.value.from)
 const times = computed(() => timesOf(piece.value, length.value))
 
 const voices = computed(() => voicesOf(song.value?.envelope ?? { orig: [], yours: null }))
-const closeUp = computed(() => wordsOf(voices.value, piece.value, ear.value))
-const about = computed(() => `How loud each word is from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}, yours and the original’s`)
+const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
+const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
 const hears = computed({ get: () => ear.value, set: (which) => sound.hear(which) })
 const music = computed({ get: () => (alone.value ? 'off' : 'on'), set: (now) => sound.solo(now === 'off') })
@@ -68,13 +68,14 @@ const repeats = computed({
 const goTo = (at: number) => sound.seek(at * length.value)
 const skip = (seconds: number) => sound.seek(time.value + seconds)
 
-const root = ref<HTMLElement | null>(null)
-/** Opens a list as if it was pressed. Where the browser can't, the arrow keys go through it. */
-function openList(name: string) {
-  const list = root.value?.querySelector<HTMLSelectElement>(`[aria-label="${name}"]`)
-  list?.focus()
-  if (list && 'showPicker' in list) list.showPicker()
+/** A drag in the close-up stays in the piece it started in, and just short of its end, where the next one begins. */
+let held = piece.value
+function goInPiece(at: number, isNew: boolean) {
+  if (isNew) held = piece.value
+  goTo(held.from + Math.min(at, 0.999) * (held.to - held.from))
 }
+
+const next = (all: readonly string[], now: string) => all[(all.indexOf(now) + 1) % all.length] ?? now
 
 const KEYS = [
   { key: ' ', name: 'space', text: 'play', run: sound.toggle },
@@ -82,14 +83,14 @@ const KEYS = [
   { key: 'v', name: 'v', text: 'voice only', run: () => sound.solo(!alone.value) },
   { key: 'ArrowLeft', name: '←', text: '5 s back', run: () => skip(-5) },
   { key: 'ArrowRight', name: '→', text: '5 s on', run: () => skip(5) },
-  { key: 't', name: 't', text: 'theme', run: () => openList('Theme') },
-  { key: 'f', name: 'f', text: 'faces', run: () => openList('Typefaces') },
+  { key: 't', name: 't', text: 'next theme', run: () => (theme.value = next(CHOICES.themes, theme.value)) },
+  { key: 'f', name: 'f', text: 'next faces', run: () => (faces.value = next(CHOICES.faces, faces.value)) },
 ]
 function onKey(e: KeyboardEvent) {
-  const pressed = KEYS.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
-  if (!pressed || taken(e)) return
+  const found = KEYS.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
+  if (!found || taken(e)) return
   e.preventDefault()
-  pressed.run()
+  found.run()
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => {
@@ -100,7 +101,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 </script>
 
 <template>
-  <div ref="root" class="workbench" @click="letGo">
+  <div class="workbench" @click="letGo" @pointerdown="pointed" @focusout="left">
     <header>
       <h1><Logo is-named /></h1>
       <Select v-if="songs.length > 0" v-model="picked" label="Song" :items="names" />
@@ -126,7 +127,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <main v-if="song">
       <Pane class="big" :title="`close up: ${piece.name}`" is-full>
-        <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="(at) => goTo(piece.from + at * wide)" />
+        <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
       </Pane>
       <Pane title="song" is-full>
         <SongStrip v-model="repeats" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />

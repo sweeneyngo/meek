@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { letGo, taken } from './keys'
+import { left, letGo, pointed, taken } from './keys'
 
 /** A control on the page, as far as the keys care. */
 class Control {
@@ -31,6 +31,23 @@ describe('keys', () => {
   it('stay with whoever is typing, choosing or using a shortcut', () => {
     expect(['1', ' ', 'v'].map((key) => press(key, name))).toEqual([true, true, true])
     expect(press('1', page, true)).toBe(true)
+  })
+
+  it('are for a list you got to by keyboard, and for the song again after you clicked one', () => {
+    const [list, other] = [new Control(['select']), new Control(['select'])]
+    const both = () => [press('a', list), press(' ', list)]
+    expect(both()).toEqual([true, true])
+    // @ts-expect-error A fake control.
+    const [mouse, leave] = [(target: Control) => pointed({ target }), (target: Control) => left({ target })]
+    mouse(list)
+    expect(both(), 'after a click').toEqual([false, false])
+    leave(other)
+    expect(both(), 'something else lost the focus').toEqual([false, false])
+    leave(list)
+    expect(both(), 'and back by keyboard').toEqual([true, true])
+    mouse(list)
+    mouse(other)
+    expect([press('a', list), press('a', other)]).toEqual([true, false])
   })
 
   it('leave the space bar to a button you got to by keyboard, and take it back from one you clicked', () => {

@@ -19,9 +19,9 @@ const AGAIN: Record<AudioName, string> = {
 /** What to do about sound that isn't there or can't be played. */
 export const lost = (name: AudioName) => `${AGAIN[name]} can't be played. ${name === 'vocal' ? 'Drop a new render.' : 'Add the song once more.'}`
 
-/** A song measured from files that have since moved can't be heard. */
+/** A song measured from files that have since moved can't be heard. One without a vocal yet can. */
 export function moved(song: Song): string | null {
-  const gone = (['original', 'inst'] as const).find((name) => !song.audio[name].available)
+  const gone = FIRST.find((name) => !song.audio[name].available && (name !== 'vocal' || song.check !== null))
   return gone ? lost(gone) : null
 }
 

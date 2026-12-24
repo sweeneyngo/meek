@@ -32,8 +32,9 @@ defineProps<{
   /** Where the song is. Between 0 and 1 it is in the picture. */
   head: number
 }>()
-const emit = defineEmits<{ seek: [at: number] }>()
-const time = seeking((at) => emit('seek', at))
+/** Where to go, and whether that is a new press or a drag that goes on. */
+const emit = defineEmits<{ seek: [at: number, isNew: boolean] }>()
+const time = seeking((at, isNew) => emit('seek', at, isNew))
 </script>
 
 <template>

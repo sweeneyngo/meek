@@ -75,7 +75,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
 | [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
-| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or word by word |
+| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
 | [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look |
 | [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |

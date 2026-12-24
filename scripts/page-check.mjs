@@ -21,6 +21,24 @@ const clockOf = async (page) => {
   const [, minutes, seconds] = /(\d+):(\d+\.\d)/.exec(await page.locator('.transport').innerText()) ?? []
   return Number(minutes) * 60 + Number(seconds)
 }
+/** Presses the space bar and waits until the clock runs, which it only does with sound. */
+async function start({ page, expect }, what) {
+  const from = (await clockOf(page)).toFixed(1).padStart(4, '0')
+  await page.keyboard.press(' ')
+  const runs = page.waitForFunction((was) => /\d\.\d/.test(document.querySelector('.transport').innerText) && !document.querySelector('.transport').innerText.includes(`:${was}`), from, { timeout: 10000 })
+  await runs.catch(() => expect(false, `${what} doesn't play`))
+}
+/** Presses in the middle of a picture, and drags out over its right edge a little at a time. */
+async function dragOut(page, picture, pause = 0) {
+  const { x, y, width, height } = await page.locator(picture).boundingBox()
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(x + width * (0.5 + i / 10), y + height / 2)
+    await page.waitForTimeout(pause)
+  }
+  await page.mouse.up()
+}
 /** Presses in a picture, this far along it. */
 async function pressAt(page, picture, along) {
   const { x, y, width, height } = await page.locator(picture).boundingBox()
@@ -34,16 +52,15 @@ async function headIn(page, picture) {
 }
 
 /* ---------- the visits ---------- */
-async function play({ page, expect }) {
+async function play(here) {
+  const { page, expect } = here
   const button = (name) => page.getByRole('button', { name, exact: true })
-  const start = await clockOf(page)
-  expect(near(start, song.phrases[0][0] - 0.5), `it opens at ${start} s, and the first line is at ${song.phrases[0][0]} s`)
-  await page.keyboard.press(' ')
-  await button('stop').waitFor()
-  await page.waitForFunction((from) => !document.querySelector('.transport').innerText.includes(from) && /\d\.\d/.test(document.querySelector('.transport').innerText), start.toFixed(1))
+  const opened = await clockOf(page)
+  expect(near(opened, song.phrases[0][0] - 0.5), `it opens at ${opened} s, and the first line is at ${song.phrases[0][0]} s`)
+  await start(here, 'the song')
+  expect((await button('stop').count()) === 1, 'the button does not say stop while the song plays')
   await page.waitForTimeout(500)
   const before = await clockOf(page)
-  expect(before > start, 'the clock stands still while the song plays')
   await page.keyboard.press('a')
   expect(await isOn(button('original')), 'a does not switch to the original')
   await page.waitForTimeout(300)
@@ -61,7 +78,8 @@ async function play({ page, expect }) {
   expect((await clockOf(page)) === stopped, 'the clock goes on after a stop')
 }
 
-async function goAnywhere({ page, expect }) {
+async function goAnywhere(here) {
+  const { page, expect } = here
   await pressAt(page, '.wave', 0.5)
   expect(near(await clockOf(page), song.duration / 2), `a press in the middle of the song goes to ${await clockOf(page)} s`)
   expect(near(await headIn(page, '.wave'), 0.5, 0.01), 'the playhead is not where the song is')
@@ -75,6 +93,11 @@ async function goAnywhere({ page, expect }) {
   await pressAt(page, '.plot', 0.25)
   expect(near(await clockOf(page), from + (to - from) / 4), `a press in the close-up of ${from} to ${to} s goes to ${await clockOf(page)} s`)
   expect(near(await headIn(page, '.plot'), 0.25, 0.01), 'the playhead in the close-up is not where the song is')
+  // While it plays, the song goes on by itself between two moves of the mouse. The sound takes 60 ms to start.
+  await start(here, 'after a press, the song')
+  await dragOut(page, '.plot', 150)
+  await page.keyboard.press(' ')
+  expect((await clockOf(page)) < to + 1, `a drag over the edge of ${from} to ${to} s runs on to ${await clockOf(page)} s while the song plays`)
   const old = await page.getByRole('link', { name: 'today’s page' }).evaluate((link) => link.href)
   expect(old === `${site.address}#/song/${encodeURIComponent(song.name)}`, `the way to today's page leads to ${old}`)
 }
@@ -87,6 +110,9 @@ async function repeatPart({ page, expect }) {
   await parts.nth(at).click()
   expect(await isOn(parts.nth(at)), 'a part that was pressed is not marked')
   expect(near(await clockOf(page), from), `the part at ${from} s starts at ${await clockOf(page)} s`)
+  await dragOut(page, '.plot')
+  const dragged = await clockOf(page)
+  expect(dragged > to - 1 && dragged < to && (await isOn(parts.nth(at))), `a drag over the edge of the part from ${from} to ${to} s ends at ${dragged} s`)
   await pressAt(page, '.wave', (to - 0.4) / song.duration)
   await page.keyboard.press(' ')
   await page.waitForFunction((end) => Number(/:(\d+\.\d)/.exec(document.querySelector('.transport').innerText)?.[1]) < end - 1, to % 60, { timeout: 5000 }).catch(() => expect(false, 'the part does not start again at its end'))
@@ -121,17 +147,30 @@ async function wearEverything({ page, expect, look, wears }) {
   }
 }
 
-/** All of it is still there after a reload, and the keys reach the lists. */
-async function comeBack({ page, expect }) {
+/** All of it is still there after a reload, and the keys work on after a list was used. */
+async function comeBack(here) {
+  const { page, expect } = here
   const state = () => page.evaluate(() => [...document.querySelectorAll('header select')].map((one) => one.value).concat([...document.querySelectorAll('.toolbar [aria-pressed="true"]')].map((one) => one.textContent)).join())
   await page.getByLabel('Theme', { exact: true }).selectOption('amber')
   await page.getByRole('button', { name: 'lines', exact: true }).click()
   const before = await state()
   await page.reload({ waitUntil: 'networkidle' })
   expect((await state()) === before, `after a reload it is ${await state()}, and it was ${before}`)
+  const theme = page.getByLabel('Theme', { exact: true })
+  const themes = await theme.locator('option').allTextContents()
+  const button = (name) => page.getByRole('button', { name, exact: true })
   await page.keyboard.press('t')
-  expect((await page.evaluate(() => document.activeElement.ariaLabel)) === 'Theme', 't does not get to the themes')
+  const next = themes[themes.indexOf('amber') + 1]
+  expect((await theme.inputValue()) === next, `t goes from amber to ${await theme.inputValue()}`)
+  // After a pick with the mouse, the keys are for the song again.
+  const { x, y } = await theme.boundingBox()
+  await page.mouse.click(x + 5, y + 5)
   await page.keyboard.press('Escape')
+  await theme.selectOption('ice')
+  await page.keyboard.press('a')
+  expect((await theme.inputValue()) === 'ice' && (await isOn(button('original'))), `after a pick from a list, a sets the theme ${await theme.inputValue()} and doesn't switch voices`)
+  await start(here, 'after a pick from a list, the song')
+  await page.keyboard.press(' ')
 }
 
 async function goByKeyboard(here) {
@@ -166,8 +205,7 @@ async function openOthers(width) {
       const here = await withSong(width, { json })
       await here.look(name)
       here.expect((await here.page.getByText('Your vocal isn’t in this song yet').count()) === (name === 'unsung' ? 1 : 0), `${name}: the word about a missing vocal is wrong`)
-      await here.page.keyboard.press(' ')
-      await here.page.getByRole('button', { name: 'stop', exact: true }).waitFor({ timeout: 5000 }).catch(() => here.expect(false, `${name}: it doesn't play`))
+      await start(here, name)
       return here.leave()
     }),
   )

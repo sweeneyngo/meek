@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Screen } from './screen'
 import { type Color, THEMES } from './themes'
-import { LEVELS, songOf, voicesOf, wordsOf } from './voices'
+import { LEVELS, momentsOf, songOf, voicesOf } from './voices'
 
 const { colors } = THEMES[0]
 /** The original at 20 dB all the way. Yours is as loud in the first half, and 12 dB quieter in the second. */
@@ -61,9 +61,9 @@ describe('the song', () => {
   })
 })
 
-describe('the words', () => {
+describe('the close-up', () => {
   it('are bars as high as you are loud, with the original as a line over them', () => {
-    const count = drawn(wordsOf(voices, { from: 0, to: 1 }, 'you'))
+    const count = drawn(momentsOf(voices, { from: 0, to: 1 }, 'you'))
     const middle = Math.round(34 * (1 - quiet))
     expect(count('you', second, 0, middle)).toBe(0)
     expect(count('you', second, middle)).toBeGreaterThan(0)
@@ -73,7 +73,7 @@ describe('the words', () => {
   })
 
   it('show only their stretch of the song', () => {
-    const [little, much] = [second, first].map((stretch) => drawn(wordsOf(voices, stretch, 'you'))('you', { from: 0, to: 1 }))
+    const [little, much] = [second, first].map((stretch) => drawn(momentsOf(voices, stretch, 'you'))('you', { from: 0, to: 1 }))
     expect(little).toBeLessThan(much ?? 0)
   })
 })

@@ -15,25 +15,31 @@ export function partsOf({ sections, duration }: Pick<Song, 'sections' | 'duratio
   })
 }
 
-const WHOLE: SongPart = { name: 'song', from: 0, to: 1 }
+type Piece = SongPart & { isSung: boolean }
+
+const WHOLE: Piece = { name: 'song', from: 0, to: 1, isSung: true }
 /** In a longer piece, words get too narrow to tell apart. In seconds. */
 const LONGEST = 40
+/** A line that only starts a little early, or rings on, doesn't make a part one that is sung. In seconds. */
+const LEAST = 0.5
 
-/** What the close-up goes through: every part with singing in it, and a long one in even pieces. */
-export function piecesOf({ sections, duration, phrases }: Pick<Song, 'sections' | 'duration' | 'phrases'>): SongPart[] {
+/** What the close-up goes through: every part, and a long one in even pieces. Where nobody sings at all, each counts as sung. */
+export function piecesOf({ sections, duration, phrases }: Pick<Song, 'sections' | 'duration' | 'phrases'>): Piece[] {
   const parts = sections.length > 0 ? partsOf({ sections, duration }) : [WHOLE]
   const pieces = parts.flatMap(({ name, from, to }) => {
     const count = Math.max(1, Math.ceil(((to - from) * duration) / LONGEST))
     const edge = (i: number) => from + ((to - from) * i) / count
     return Array.from({ length: count }, (_, i) => ({ name, from: edge(i), to: edge(i + 1) }))
   })
-  const middles = phrases.map(([start, end]) => (start + end) / 2 / duration)
-  const sung = pieces.filter(({ from, to }) => middles.some((at) => at >= from && at < to))
-  return sung.length > 0 ? sung : pieces
+  const isSung = ({ from, to }: SongPart) => phrases.some(([start, end]) => Math.min(end, to * duration) - Math.max(start, from * duration) >= LEAST)
+  const nobody = !pieces.some(isSung)
+  return pieces.map((piece) => ({ ...piece, isSung: nobody || isSung(piece) }))
 }
 
-/** The piece you are in, or the next one while nobody sings. After the last one it stays. */
-export const pieceAt = (at: number, pieces: readonly SongPart[]): SongPart => pieces.find(({ to }) => to > at) ?? pieces.at(-1) ?? WHOLE
+/** The piece you are in. While nobody sings it is the next one with singing, unless you repeat the part you are in. After the last one it stays. */
+export function pieceAt(at: number, pieces: readonly Piece[], isRepeating = false): SongPart {
+  return pieces.find(({ to, isSung }) => to > at && (isSung || isRepeating)) ?? pieces.findLast(({ isSung }) => isSung) ?? WHOLE
+}
 
 /** Times to write along a piece of the song, eight at most. */
 export function timesOf({ from, to }: Omit<SongPart, 'name'>, duration: number): { at: number; label: string }[] {

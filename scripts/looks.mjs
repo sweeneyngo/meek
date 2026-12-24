@@ -24,7 +24,7 @@ const looksWrong = () => {
   const isClear = (color) => /^rgba\(.*, 0\)$/.test(color)
   const groundOf = (one) => above(one).map((box) => getComputedStyle(box).backgroundColor).find((color) => !isClear(color)) ?? '#fff'
   const strengthOf = (one) => above(one).reduce((all, box) => all * Number(getComputedStyle(box).opacity), 1)
-  for (const one of document.querySelectorAll('header *, main *, footer *')) {
+  for (const one of document.querySelectorAll('#app *')) {
     const isField = one.matches('textarea, input, select')
     const hasText = [...one.childNodes].some((node) => node.nodeType === 3 && node.data.trim())
     if (!(hasText || isField) || !one.checkVisibility() || one.matches('option')) continue

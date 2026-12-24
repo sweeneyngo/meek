@@ -564,22 +564,22 @@
     "new": ".length === 0"
   },
   {
-    "name": "the close-up leaves out parts without singing",
+    "name": "the close-up skips parts without singing",
     "file": "ui/src/timeline.ts",
-    "old": "return sung.length > 0 ? sung : pieces",
-    "new": "return pieces"
+    "old": "to > at && (isSung || isRepeating)",
+    "new": "to > at"
   },
   {
-    "name": "a line belongs where most of it is",
+    "name": "a line that starts a little early makes no part a sung one",
     "file": "ui/src/timeline.ts",
-    "old": "(start + end) / 2 / duration",
-    "new": "start / duration"
+    "old": ">= LEAST)",
+    "new": "> 0)"
   },
   {
     "name": "the close-up shows what comes next",
     "file": "ui/src/timeline.ts",
-    "old": "pieces.find(({ to }) => to > at)",
-    "new": "pieces.findLast(({ from }) => from <= at)"
+    "old": "pieces.find(({ to, isSung }) => to > at",
+    "new": "pieces.find(({ from, isSung }) => from <= at"
   },
   {
     "name": "a long part is cut into pieces",
@@ -638,7 +638,37 @@
   {
     "name": "a song without your vocal still plays",
     "file": "ui/src/sound.ts",
-    "old": "(['original', 'inst'] as const).find",
-    "new": "(['original', 'inst', 'vocal'] as const).find"
+    "old": " && (name !== 'vocal' || song.check !== null)",
+    "new": ""
+  },
+  {
+    "name": "the part you repeat is shown, sung or not",
+    "file": "ui/src/timeline.ts",
+    "old": "(isSung || isRepeating)",
+    "new": "isSung"
+  },
+  {
+    "name": "a song without singing shows all of its parts",
+    "file": "ui/src/timeline.ts",
+    "old": "isSung: nobody || isSung(piece)",
+    "new": "isSung: isSung(piece)"
+  },
+  {
+    "name": "a list you clicked gives the keys back",
+    "file": "ui/src/keys.ts",
+    "old": " && field !== clicked",
+    "new": ""
+  },
+  {
+    "name": "a list you left and came back to gets its keys",
+    "file": "ui/src/keys.ts",
+    "old": "if (target === clicked) clicked = null",
+    "new": "return"
+  },
+  {
+    "name": "a vocal that is gone is said to be",
+    "file": "ui/src/sound.ts",
+    "old": "(name !== 'vocal' || song.check !== null)",
+    "new": "name !== 'vocal'"
   }
 ]

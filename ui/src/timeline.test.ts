@@ -25,8 +25,8 @@ describe('the parts of a song', () => {
 describe('the close-up', () => {
   const pieces = piecesOf(song)
 
-  it('goes through the parts with singing in them, and a line belongs where most of it is', () => {
-    expect(names(pieces)).toEqual(['verse', 'chorus.1', 'chorus.2'])
+  it('knows the parts with singing in them, and that a line starting a little early is not one', () => {
+    expect(names(pieces.filter(({ isSung }) => isSung))).toEqual(['verse', 'chorus.1', 'chorus.2'])
   })
 
   it('shows what comes next while nobody sings, and the last part after the last line', () => {
@@ -35,15 +35,25 @@ describe('the close-up', () => {
     ])
   })
 
+  it('stays with a line that goes on into a part without another', () => {
+    const late = piecesOf({ ...song, phrases: [[45, 51.5, 0], [61, 70, 0]] })
+    expect([0.45, 0.51, 0.59, 0.6].map((at) => pieceAt(at, late).name)).toEqual(['chorus.1', 'break', 'break', 'chorus.2'])
+  })
+
+  it('shows the part you repeat, sung or not', () => {
+    expect([pieceAt(0.55, pieces, true).name, pieceAt(0.05, pieces, true).name, pieceAt(0.95, pieces, true).name]).toEqual(['break', 'intro', 'outro'])
+  })
+
   it('cuts a long part into even pieces of 40 seconds at most', () => {
     const long = piecesOf({ sections: [[0, 100, 'Verse', null]], phrases: [[0, 100, 0], [2, 4, 0], [90, 92, 0]], duration: 100 })
     expect(long.map(({ from, to }) => [from, to].map((at) => Math.round(at * 100)))).toEqual([[0, 33], [33, 67], [67, 100]])
   })
 
   it('shows all of a song that has no parts, or no singing', () => {
-    expect(piecesOf({ sections: [], phrases: [], duration: 30 })).toEqual([{ name: 'song', from: 0, to: 1 }])
-    expect(names(piecesOf({ ...song, phrases: [] }))).toHaveLength(6)
-    expect(pieceAt(0.5, [])).toEqual({ name: 'song', from: 0, to: 1 })
+    const whole = { name: 'song', from: 0, to: 1, isSung: true }
+    expect(piecesOf({ sections: [], phrases: [], duration: 30 })).toEqual([whole])
+    expect(piecesOf({ ...song, phrases: [] }).filter(({ isSung }) => isSung)).toHaveLength(6)
+    expect(pieceAt(0.5, [])).toEqual(whole)
   })
 
   it('has round times written along it, eight at most', () => {

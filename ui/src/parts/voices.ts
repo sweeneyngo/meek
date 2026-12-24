@@ -58,8 +58,8 @@ export function songOf({ original, you }: Voices, { ear, cuts, repeats = { from:
 /** The width of a bar with the gap after it, in dots. */
 const BAR = 5
 
-/** A stretch of the song word by word, as bars: you are filled, and the original is the line over them. */
-export function wordsOf({ original, you }: Voices, stretch: Stretch, ear: keyof Voices): Paint {
+/** A stretch of the song moment by moment, as bars: you are filled, and the original is the line over them. */
+export function momentsOf({ original, you }: Voices, stretch: Stretch, ear: keyof Voices): Paint {
   return (screen) => {
     const { w, h } = screen
     for (const { at } of LEVELS) screen.row(h * (1 - at), 'line')

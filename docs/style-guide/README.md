@@ -20,7 +20,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 **Try it.** Open `docs/style-guide/prototype/index.html` in a browser, from a clone of this repo. There is nothing to build. It shows every part working, and `index.html?screen=bench` is the whole program. It loads React from jsDelivr and the typefaces from Google Fonts.
 
-<a href="https://ifuxyl.dev/meek/new.html"><img src="https://ifuxyl.dev/meek/pictures/new.png" width="740" alt="The new page so far. A verse word by word, your voice as orange bars and the original's as blue marks over them, above the whole song on one strip."></a>
+<a href="https://ifuxyl.dev/meek/new.html"><img src="https://ifuxyl.dev/meek/pictures/new.png" width="740" alt="The new page so far. A verse up close, your voice as orange bars and the original's as blue marks over them, above the whole song on one strip."></a>
 
 **See the real parts.** They are built in `ui/src/parts` one by one, and [the parts page](https://ifuxyl.dev/meek/parts/) shows those that are done, in every theme and typeface. You can also type a drawing there.
 

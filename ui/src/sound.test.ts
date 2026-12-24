@@ -23,7 +23,8 @@ describe('sound', () => {
     const { audio } = song('A')
     const gone = { available: false, offset: 0 }
     expect(moved(song('A'))).toBeNull()
-    expect(moved(song('A', { audio: { ...audio, vocal: gone } })), 'a song without your vocal still plays').toBeNull()
+    expect(moved(song('A', { audio: { ...audio, vocal: gone }, check: null })), 'a song without your vocal still plays').toBeNull()
+    expect(moved(song('A', { audio: { ...audio, vocal: gone } }))).toMatch(/^Your vocal can't be played/)
     expect(moved(song('A', { audio: { ...audio, inst: gone } }))).toMatch(/^The off-vocal can't be played/)
   })
 

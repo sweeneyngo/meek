@@ -26,6 +26,11 @@ async function open(path, width, height = 900, deviceScaleFactor = 2) {
   page.on('response', (response) => response.status() >= 400 && say(`${response.url()} did not come: ${response.status()}`))
   await page.goto(address + path, { waitUntil: 'networkidle' })
   await page.evaluate(() => document.fonts.ready)
+  const broken = await page.evaluate(async () => {
+    const tried = [...document.images].map((image) => image.decode().then(() => null, () => image.currentSrc))
+    return (await Promise.all(tried)).filter(Boolean)
+  })
+  broken.forEach((image) => say(`${image} can't be shown`))
   // A header that sticks to the top would cover what is photographed, and a small drawing needs no room below it.
   await page.addStyleTag({ content: 'header { position: static !important } .drawn { min-height: 0 !important }' })
   return page

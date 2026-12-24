@@ -519,7 +519,7 @@ function makeApp(Base, START, KNOWN) {
         d,
         rec: null,
         sel: d.chain[START.sel ?? 1].id,
-        band: START.band ?? 0,
+        band: Number(START.band ?? 0), // text, when it comes from the address
         ear: 'you',
         part: 'song',
         care: { tone: 1, dynamics: 1, space: 1, level: 1 },

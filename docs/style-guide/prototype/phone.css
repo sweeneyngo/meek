@@ -229,7 +229,7 @@ html:has(.mk-phone--whole) {
   position: absolute;
   left: 0;
   bottom: 0;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-4) var(--edge);
   background: var(--bg);
   line-height: 17px;
 }

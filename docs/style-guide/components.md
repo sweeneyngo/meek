@@ -29,7 +29,7 @@ Meek on a phone, on the same made-up song. It shows one pane at a time.
 Use it as you use `Workbench`, for ideas that have to work with a thumb. [On a phone](layouts.md#on-a-phone) says what goes where.
 
 - `place` is what it opens with: `vocal`, `chain`, `block`, `readings`, `daw`, `song`, `songs`, `add`, `new` or `look`. `vocal` is `none`, `busy`, `wrong` or `there`.
-- `route`, `sel`, `run` and `look` are the same as in `Workbench`.
+- `route`, `sel`, `run` and `look` are the same as in `Workbench`. `open` begins with the list under the title, and `type` with a command in the last line.
 - `way` is how you get from one pane to the next: `path`, `words` or `page`. meek goes by [`path`](../decisions/phone.md).
 - It fills the window. `size` makes a small one, such as `[375, 812]`, and `safe` is what the phone keeps for itself at its top, sides and bottom.
 

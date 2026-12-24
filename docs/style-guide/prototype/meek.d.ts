@@ -43,8 +43,11 @@ export interface PhoneProps {
   /** Whether your vocal is in yet. */ vocal?: 'none' | 'busy' | 'wrong' | 'there'
   route?: WorkbenchProps['route']
   sel?: number
+  /** The chosen band of an EQ, from 0. */ band?: number
   run?: string[]
   look?: WorkbenchProps['look']
+  /** The list under the title is open. */ open?: boolean
+  /** Stands in the last line, to be typed on. */ type?: string
   /** Width and height of a small one. Without it, the whole window. */ size?: [number, number]
   /** What the phone keeps for itself: top, sides, bottom. */ safe?: [number, number, number]
 }

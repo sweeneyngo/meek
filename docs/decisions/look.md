@@ -26,7 +26,7 @@ This is a drawing with a made-up song, and much of it isn't built yet.
 ## What it costs
 
 - The page is built again, [one part at a time](https://github.com/sweeneyngo/meek/milestone/8). Until that is done, it keeps the old look.
-- With this much in view, little of it fits on a phone. That still has to be drawn.
+- With this much in view, little of it fits on a phone. [There](phone.md) you see one pane at a time.
 - Pixel typefaces blur at most sizes, so each is only used at a few.
 
 The rules that follow from it are in the [style guide](../style-guide/README.md), and the finished parts are on the [parts page](https://ifuxyl.dev/meek/parts/).

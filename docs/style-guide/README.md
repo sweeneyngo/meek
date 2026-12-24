@@ -9,8 +9,8 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 | Page | What is in it |
 |---|---|
-| [Components](components.md) | 37 parts, each with a picture and how to use it |
-| [Layouts](layouts.md) | six screens to start from, and what gives way when room runs out |
+| [Components](components.md) | 44 parts, each with a picture and how to use it |
+| [Layouts](layouts.md) | six screens to start from, the phone, and what gives way when room runs out |
 | [Themes](themes.md) | 18 sets of five colors, and what a new one has to pass |
 | [Faces](faces.md) | 12 pairs of typefaces, and what a new one has to pass |
 | [Commands and keys](commands.md) | everything that can be typed |
@@ -18,7 +18,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 | [Logo](../logo/README.md) | the star, its files, and where it goes |
 | [Adding to meek](adding.md) | how blocks, readings, themes and the rest are meant to be added |
 
-**Try it.** Open `docs/style-guide/prototype/index.html` in a browser, from a clone of this repo. There is nothing to build. It shows every part working, and `index.html?screen=bench` is the whole program. It loads React from jsDelivr and the typefaces from Google Fonts.
+**Try it.** Open `docs/style-guide/prototype/index.html` in a browser, from a clone of this repo. There is nothing to build. It shows every part working, `index.html?screen=bench` is the whole program, and `index.html?screen=phone` is the same on a phone. It loads React from jsDelivr and the typefaces from Google Fonts.
 
 <a href="https://ifuxyl.dev/meek/new.html"><img src="https://ifuxyl.dev/meek/pictures/new.png" width="740" alt="The new page so far. A verse up close, your voice as orange bars and the original's as blue marks over them, above the whole song on one strip."></a>
 
@@ -62,7 +62,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 - Draw every border, outline and rule `edge` wide. Keep corners square. Blocks, bands and tiles have one cut corner, bottom right: `cut` outside, `cut-inside` inside.
 - Give a list you pick from a heavy top edge, `menu-top`.
-- Leave `space-8` between panes and `space-10` inside them. Make anything you press `control` high, or `title-bar` high in a title bar.
+- Leave `space-8` between panes and `space-10` inside them. Make anything you press `control` high, or `title-bar` high in a title bar. On a phone, let a press count over `thumb` both ways, and draw it no larger.
 - Use no shadow, glow, blur or gradient. Frames show what is in front.
 - Fill the screen. When a pane has room left, make its picture larger instead of adding padding. When it has too little, drop the Japanese words first, then the explanations, and never a number.
 
@@ -84,7 +84,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 | State | Look |
 |---|---|
-| Pointer over it | 2px line inside its edge, in its own text color |
+| Pointer over it, or a thumb on it | 2px line inside its edge, in its own text color |
 | Keyboard focus | 2px `ink` outline, 1px away. Around the outline, if it is chosen too |
 | Chosen | `ink` ground with `bg` text, or a 2px `ink` outline |
 | Off | Frame and picture in `line`, name in `ink`, empty square |
@@ -98,7 +98,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 - Everything works with the keyboard: arrow keys turn a knob, `[` and `]` change block, `/` opens the last line.
 - Never let color carry something alone. Yours is always on the left or below, the original's on the right or above, and both have a heading.
 - Give every picture a sentence that says what it shows.
-- The smallest screen is 1080 by 640 pixels.
+- Under 1080 pixels wide, there is one pane at a time, as [on a phone](layouts.md#on-a-phone). The smallest screen is 320 by 280 pixels.
 
 ## Changing this guide
 

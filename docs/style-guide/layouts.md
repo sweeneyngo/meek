@@ -1,6 +1,6 @@
 # Layouts
 
-A layout is rows of columns of panes. The person can drag the edges, turn a pane into any other kind, open one beside or below it, and close it. The six layouts are starting points for one kind of work each.
+A layout is rows of columns of panes. The person can drag the edges, turn a pane into any other kind, open one beside or below it, and close it. The six layouts are starting points for one kind of work each. [On a phone](#on-a-phone) there is one pane at a time.
 
 | Layout | For | Panes, row by row |
 |---|---|---|
@@ -86,4 +86,74 @@ Changing colors and faces on the screen you work with.
 | The open block lower than 400px | the picture may shrink to 92px |
 | The readings wide and low | the rows run in two columns |
 | The window narrower than 1260px | the bar beside the score goes, the number stays |
-| The window smaller than 1080 by 640 | it scrolls |
+| The window lower than 640px | it scrolls |
+| The window narrower than 1080px | one pane at a time, as [on a phone](#on-a-phone) |
+
+## On a phone
+
+One pane at a time, and the chain is the way from one to the next. [How does meek work on a phone?](../decisions/phone.md) shows the two other ways that were drawn. `index.html?screen=phone` opens this one, on a phone or in a small window.
+
+<img src="pictures/phone-path.png" alt="Five phones side by side: adding a vocal, the chain as rows, one open compressor with its knobs, the readings, and the song. Along the bottom of each runs the chain as one line of text, then the song, then the last line.">
+
+From top to bottom:
+
+| Line | What is in it |
+|---|---|
+| Title | What is open. Press it for everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `match`. |
+| Pane | One pane, with all the room that is left. |
+| Chain | `vocal \| eq \| comp > verb > echo \| fader = mix`, as you would type it. Every word is a place to go. |
+| Song | `play`, the whole song, and whose voice you hear. Press the song to open it. |
+| Last line | What just happened, and `undo`. |
+
+What a thumb needs least is lowest, because a browser keeps presses at the very edge for its own bars.
+
+### Where each pane is
+
+| On a wide screen | On a phone |
+|---|---|
+| `block` | its word in the line of the chain |
+| `chain` | `mix`: a row for every block, with a word for how it compares |
+| `against the original` | `mix`, then `readings` |
+| `in your DAW` | `mix`, then `in your DAW`: every plug-in, track by track |
+| `song` | the strip under the chain, or larger when pressed |
+| `takes` | `vocal`, where a new one is added |
+| `blocks` | `+ add a block` under the rows, or `+ before` and `+ after` in a block's title |
+| `color`, `type` | `look`, in the title of `mix` |
+| `console` | the last line |
+| `routes`, `suggestions`, `patch file`, `block file`, `your songs`, `close up` | nowhere yet |
+
+<img src="pictures/phone-mix.png" alt="Three phones. A chain of ten blocks as rows, two of them moved in because they are in a lane. The twelve readings after a match, with bars that ended up white. What to set in REAPER, plug-in by plug-in.">
+
+<img src="pictures/phone-block.png" alt="Three phones. An EQ with five bands on its picture and the second one as three knobs. A reverb with eight knobs. A compressor with the list of what can be done with it open under its title.">
+
+<img src="pictures/phone-add.png" alt="Three phones. A vocal that could not be used, with what is wrong and a button to pick another file. A new song with its three files. The kinds of blocks to add.">
+
+### For a thumb
+
+- Make everything you press at least `thumb` high and wide. What is drawn of it stays `control` high, in the middle.
+- Nothing in an open block scrolls, so a thumb on a knob can only turn it. Knobs without room are behind `more`.
+- The page itself never scrolls either. So the bars of the browser stay as they are, and nothing moves under a thumb.
+- A thumb covers what it turns. Show the number above it, in [`InHand`](components.md#inhand) or along the top of the picture.
+- There is nothing to rest a pointer on, so never put a word only there. The line inside an edge shows while it is pressed.
+- What lies over the rest has a cross. The phone's own way back closes it too, because every place is one step in the browser's history.
+- Keep text and buttons out of the notch and the bar at the bottom, with `env(safe-area-inset-*)`.
+
+### What goes away first
+
+| Where | What happens |
+|---|---|
+| Lower than 600px | the last line goes. `undo`, `redo` and `type a command` are in the title too |
+| A title without room | the word for how the block compares goes |
+| An open block without room | its picture shrinks to 64px, then the last knobs go behind `more` |
+| An EQ that is still too high | its two rows become one that is pushed sideways |
+| Lying down: 480px or wider, and lower than 480px | the chain moves up beside the title, and the knobs beside the picture |
+| A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay |
+| Smaller than 320 by 280 | it scrolls |
+
+A number never goes. One that has no room is one press away.
+
+<img src="pictures/phone-small.png" alt="The same compressor on four phones. At 412 by 915 the picture is large. At 375 by 635 it is lower. At 320 by 568 the last line is gone and two knobs are behind more. At 320 by 454 five of them are.">
+
+<img src="pictures/phone-lying.png" alt="The same compressor on a phone lying down. The chain stands beside the title, the picture on the left and the eight knobs on the right.">
+
+<img src="pictures/phone-typing.png" alt="Two phones with a keyboard over the lower half. The last line stands right above it, once with a new threshold to type and once with what fits.">

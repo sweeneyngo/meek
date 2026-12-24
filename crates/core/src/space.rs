@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{FPS, NB, T};
-use crate::features::Track;
+use crate::features::{NO_BLEED, Track};
 use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, pymax, smooth};
 
 pub const FLOOR: f64 = -60.0;
@@ -121,10 +121,22 @@ fn noise(v: &Track, from: usize, to: usize) -> (f64, [f64; NB]) {
 /// A tail this far under its phrase is as good as none.
 const NO_TAIL: f64 = -30.0;
 
+/// What may be left of the music from frame `a` to `b`: as much as in the quietest seconds of the song, or as much as the
+/// voice's own frames say, which is more where a limiter works. In all, and per band as a sum.
+fn left_over(v: &Track, i: &Track, a: usize, b: usize, bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
+    let share = |t: usize, bleed: f64| v.left.get(t).map_or(0.0, |&x| f64::from(x)).max(10f64.powf(bleed / 10.0));
+    let frames = a.min(i.k.len())..b.min(i.k.len());
+    let all: Vec<f64> = frames.clone().map(|t| f64::from(i.k[t]) * share(t, bleed.0)).collect();
+    let band = |b: usize| frames.clone().map(|t| f64::from(i.bands[t][b]) * share(t, bleed.1[b])).sum();
+    (mean(&all), std::array::from_fn(band))
+}
+
 pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
     let lv: Vec<f64> = smooth(&v.k, 5).into_iter().map(db).collect();
     let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
     let (mut tail_b, mut body_b, mut noise_b) = ([0.0; NB], [0.0; NB], [0.0; NB]);
+    let (mut music_b, mut hiss_b) = ([0.0; NB], [0.0; NB]);
+    let left = |a: usize, b: usize| left_over(v, i, a, b, (bleed_db, bleed_bands));
     let (mut mid, mut side) = (0.0, 0.0);
     for (a, end, nxt) in gaps(spans, v.k.len()) {
         let level = db(mean_at(&v.k, a as isize, end as isize));
@@ -140,16 +152,19 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
         } else {
             f64::NAN
         });
-        floor.push(db(mean_at(&i.k, w0 as isize, w1 as isize)) + bleed_db - level);
+        let (music, music_of) = left(w0, w1);
+        floor.push(db(music) - level);
         let stop = nxt.min(end + frames(2.5));
-        let stop_db = pymax(db(mean_at(&i.k, end as isize, stop as isize)) + bleed_db + 6.0, level - 50.0);
+        let stop_db = pymax(db(left(w0, stop).0) + 6.0, level - 50.0);
         decays.push(rt60(clip(&lv, w0 as isize, stop as isize), pymax(stop_db, db(hiss) + 6.0)));
-        let (tail, body, left) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end), band_sum(&i.bands, w0, w1));
+        let (tail, body) = (band_sum(&v.bands, w0, w1), band_sum(&v.bands, a, end));
         let under = hiss_of.map(|x| x * clip(&v.k, w0 as isize, w1 as isize).len() as f64);
         for b in 0..NB {
             tail_b[b] += (tail[b] - under[b]).max(0.0);
             body_b[b] += body[b];
-            noise_b[b] += (left[b] * 10f64.powf(bleed_bands[b] / 10.0)).max(under[b]);
+            noise_b[b] += music_of[b].max(under[b]);
+            music_b[b] += music_of[b];
+            hiss_b[b] += under[b];
         }
         mid += sum32(&v.mid, w0, w1);
         side += sum32(&v.side, w0, w1);
@@ -167,28 +182,24 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
             }
         })
         .collect();
-    let in_band = |lo: f64, hi: f64| -> Vec<f64> {
-        (0..NB)
-            .filter(|&b| T.centers[b] >= lo && T.centers[b] <= hi)
-            .map(|b| shape[b])
-            .collect()
-    };
-    let mids = in_band(800.0, 2600.0);
-    let rel = |band: Vec<f64>| {
-        if band.iter().any(|x| x.is_finite()) && mids.iter().any(|x| x.is_finite()) {
-            nanmean(&band) - nanmean(&mids)
-        } else {
-            f64::NAN
+    let bands = |lo: f64, hi: f64| (0..NB).filter(move |&b| T.centers[b] >= lo && T.centers[b] <= hi);
+    let drowned = |b: usize| shape[b].is_nan() && music_b[b] > hiss_b[b] && bleed_bands[b] > NO_BLEED;
+    // A band that the music may drown makes a part unreadable. The others can't stand in: no tail is even over a part.
+    let part = |lo: f64, hi: f64| {
+        if bands(lo, hi).any(drowned) {
+            return f64::NAN;
         }
+        nanmean(&bands(lo, hi).map(|b| shape[b]).collect::<Vec<_>>())
     };
+    let mids = part(800.0, 2600.0);
     let finite: Vec<f64> = decays.into_iter().filter(|d| d.is_finite()).collect();
     let typical_early = median(&early);
     [
         pymax(typical_early, FLOOR),
         median(&floor),
         if finite.is_empty() { f64::NAN } else { median(&finite) },
-        rel(in_band(4000.0, 13000.0)),
-        rel(in_band(100.0, 400.0)),
+        part(4000.0, 13000.0) - mids,
+        part(100.0, 400.0) - mids,
         if typical_early > FLOOR {
             pymax(db(side) - db(mid), FLOOR)
         } else {
@@ -329,6 +340,7 @@ mod tests {
             mid: vec![0.0; 1000],
             side: vec![0.0; 1000],
             f0: vec![f32::NAN; 1000],
+            ..Track::default()
         };
         let i = Track {
             k: vec![1.0; 1000],
@@ -336,6 +348,56 @@ mod tests {
         };
         let [early, ..] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], -120.0, &[-120.0; NB]);
         assert!((early - db(0.05)).abs() < 1e-5, "{early}");
+    }
+
+    #[test]
+    fn a_reverbs_tone_is_not_read_where_the_music_may_drown_one_band_of_it() {
+        // Two lines, each with 0.8 s of an even reverb 20 dB under it. The music has a bass 30 dB louder than the rest of it.
+        let level = |t: usize| match t % 300 {
+            100..200 => 1.0,
+            200..280 => 0.01,
+            _ => 1e-5,
+        };
+        let v = Track {
+            k: (0..700).map(level).collect(),
+            bands: (0..700).map(|t| [level(t); NB]).collect(),
+            mid: vec![1.0; 700],
+            side: vec![1.0; 700],
+            ..Track::default()
+        };
+        let bass = argmax(&T.centers.map(|c| -(c - 125.0).abs()));
+        let i = Track {
+            k: vec![1.0; 700],
+            bands: vec![std::array::from_fn(|b| if b == bass { 1000.0 } else { 1.0 }); 700],
+            ..Track::default()
+        };
+        let read = |left: f32, bleed: f64| {
+            let v = Track {
+                left: vec![left; 700],
+                ..v.clone()
+            };
+            let [_, floor, _, highs, lows, _] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], bleed, &[bleed; NB]);
+            (floor, highs, lows)
+        };
+        let (floor, highs, lows) = read(0.0, -80.0);
+        assert!(
+            (floor + 80.0).abs() < 1e-6 && highs.abs() < 1e-6 && lows.abs() < 1e-6,
+            "{floor} {highs} {lows}"
+        );
+        // As much music in the rests as a limiter leaves, though the quietest seconds have next to none.
+        let (floor, highs, lows) = read(1e-4, -80.0);
+        assert!(
+            (floor + 40.0).abs() < 1e-4 && highs.abs() < 1e-6 && lows.is_nan(),
+            "{floor} {highs} {lows}"
+        );
+        // A voice by itself has no music that could drown anything, not even above 8 kHz where this one has nothing.
+        let dull = |t: usize| std::array::from_fn(|b| if T.centers[b] > 8100.0 { 0.0 } else { level(t) });
+        let v = Track {
+            bands: (0..700).map(dull).collect(),
+            ..v.clone()
+        };
+        let [.., highs, _, _] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], NO_BLEED, &[NO_BLEED; NB]);
+        assert!(highs.abs() < 1e-6, "{highs}");
     }
 
     #[test]

@@ -103,7 +103,7 @@ The page doesn't guess what a knob will do. For each turn it works out what `che
 
 ## How far to trust it
 
-meek is as good as the files it gets. On the demo song with strings added, a perfect copy of the original's vocal is a match on every lamp if meek gets the singer's own track or two lossless files. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
+meek is as good as the files it gets. On the demo song with strings added, a perfect copy of the original's vocal is a match on every lamp if meek gets the singer's own track, two lossless files, or one lossless file and a 320k mp3. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
 
 [How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, ten ways of mixing and a real song, and says what is left to your ears. You can also [hear the files and the mixes](https://ifuxyl.dev/meek/guides/#trust).
 
@@ -148,6 +148,10 @@ The speed comes from running the spectrum analysis on all cores; the arithmetic 
 - **Wet references merged phrases**: a long reverb or delay filled the gaps, so a 20-phrase song read as 14 and decay/delay were unmeasurable. Phrases now split where the level stays ≥ 12 dB under the phrase median for ≥ 0.4 s.
 
 - **Refitting the subtraction gain every 2 s** fits the vocal itself and cancels it: the recovered level came out at −26.7 dB instead of about −8.5 dB. Removed.
+- **One gain per frequency, fitted over the whole song,** is bent by the voice where the two line up, so music stays behind even where nobody sings. meek now fits it a second time from the quietest quarter of the first result, and keeps the second one only if, fitted on half of those moments, it leaves less in the other half. Checked on the moments it was fitted on, it always passed. Choosing per frequency left 2 to 3 dB more music on the demo song than choosing once for the song.
+- **One level for each frame, all through the song,** follows the voice where there is no limiter to follow. Once the gain was close, that was most of what stayed: about 20 dB of the demo song's recovered voice. meek now keeps the level only in the seconds where one found from half of the frequencies leaves less in the other half. Each moment counts by the share of its own leftover: counted by energy, the sung moments had the level left out just where a limiter was still letting go.
+- **The quietest seconds don't say how much music is left in the rests.** On the demo song mastered loud they had −79 dB of it, and the rests had −51 dB, because the limiter is still letting go as a line ends. That was enough to make the reverb's lows read 3 dB too loud. meek now guesses the leftover of every frame from how far two halves of the frequencies disagree on its level, and from how much that level moves inside the frame. On six masters of the song, up to 8 dB too hot, the guess was within 3 dB of the truth.
+- **Reading a reverb's lows from only the bands the music doesn't hide** was up to 5 dB off, because no reverb is even over its lows. If one of its bands is hidden, meek now says nothing about them.
 - **Per-frame gain as plain least squares** works on real audio (−40 dB lossless) but is dominated by vocal-heavy frames on dense synthetic mixes (−27 dB). **Whitened least squares** fixes the synthetic case but breaks lossless real audio (−30 dB, wrong pitch). The median over bins is robust on all three.
 - **Restricting that median to the inst's stronger bins** gained 1.7 dB on mp3 and nothing on lossless. Removed.
 - **Using the mp3 vs a lossless full version** matters only after the limiter is tracked: before that, the limiter dominated both at about −25 dB.

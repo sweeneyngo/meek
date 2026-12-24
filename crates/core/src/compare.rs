@@ -3,7 +3,7 @@ use std::f64::consts::{LN_2, PI};
 use serde::{Deserialize, Serialize};
 
 use crate::dsp::{NB, SR, T, biquad_power};
-use crate::features::{Profile, SCALARS};
+use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
 use crate::sections::Section;
 use crate::space::{FLOOR, Space, note_name};
@@ -102,7 +102,10 @@ fn rms(r: &[f64]) -> f64 {
     }
 }
 
-pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, f64) {
+/// The least a band has to do for the check to ask for it, in dB: its gain, and how much closer it brings the tone.
+pub const WORTH: [f64; 2] = [1.0, 0.25];
+
+pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> (Vec<Band>, f64, f64) {
     let mut candidates: Vec<Band> = (0..NB)
         .filter(|&b| mask[b])
         .flat_map(|b| {
@@ -153,7 +156,7 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64) -> (Vec<Band>, f64, 
         }) else {
             break;
         };
-        if gain.abs() < 1.0 || rms(&residual) - err < 0.25 {
+        if gain.abs() < worth[0] || rms(&residual) - err < worth[1] {
             break;
         }
         let band = Band {
@@ -248,6 +251,8 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
     }
     if r.get(key).is_finite() && u.get(key).is_finite() {
         Why::Fine
+    } else if key != "tail_rt60" && r.get(key).is_nan() && r.bleed > NO_BLEED {
+        Why::Bleedy
     } else {
         Why::Unmeasured
     }
@@ -546,6 +551,29 @@ pub struct Report {
 
 pub type House = [f64; SCALARS.len()];
 
+/// The tone of two voices side by side, and the EQ that brings `u` to `r`, down to bands of `worth`.
+pub(crate) fn tone(r: &Profile, u: &Profile, worth: [f64; 2]) -> Tone {
+    let (rf0, uf0) = (r.f0[1], u.f0[1]);
+    let pitched = rf0.is_finite() && uf0.is_finite();
+    let floor_hz = if pitched { 1.5 * pymax(rf0, uf0) } else { 500.0 };
+    let target: Vec<f64> = r.tone.iter().zip(&u.tone).map(|(a, b)| a - b).collect();
+    let (orig_has, yours_has) = (has_signal(r), has_signal(u));
+    let mask: Vec<bool> = (0..NB).map(|b| T.centers[b] >= floor_hz && orig_has[b] && yours_has[b]).collect();
+    let (bands, before, after) = fit_eq(&target, &mask, floor_hz, worth);
+    let fit = mask.contains(&true).then(|| {
+        let kept: Vec<usize> = (0..NB).filter(|&b| mask[b]).collect();
+        let m = mean(&kept.iter().map(|&b| target[b]).collect::<Vec<_>>());
+        Fit {
+            top_hz: kept.iter().map(|&b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max),
+            before,
+            after,
+            bands,
+            by_band: kept.iter().map(|&b| [T.centers[b], -(target[b] - m)]).collect(),
+        }
+    });
+    Tone { pitched, floor_hz, fit }
+}
+
 fn swing(offs: &[f64]) -> f64 {
     percentile(offs, 90.0) - percentile(offs, 10.0)
 }
@@ -564,25 +592,9 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let ref_offsets: Vec<f64> = pairs.iter().map(|p| p.1[2]).collect();
     let (ref_level, ref_swing) = (median(&ref_offsets), swing(&ref_offsets));
 
-    let (rf0, uf0) = (r.f0, u.f0);
-    let pitched = rf0[1].is_finite() && uf0[1].is_finite();
-    let floor_hz = if pitched { 1.5 * pymax(rf0[1], uf0[1]) } else { 500.0 };
-    let target: Vec<f64> = r.tone.iter().zip(&u.tone).map(|(a, b)| a - b).collect();
-    let (orig_has, yours_has) = (has_signal(r), has_signal(u));
-    let mask: Vec<bool> = (0..NB).map(|b| T.centers[b] >= floor_hz && orig_has[b] && yours_has[b]).collect();
-    let (bands, before, after) = fit_eq(&target, &mask, floor_hz);
-    let level_after_eq = level_d + eq_level_change(&bands, &u.band_power);
-    let fit = mask.contains(&true).then(|| {
-        let kept: Vec<usize> = (0..NB).filter(|&b| mask[b]).collect();
-        let m = mean(&kept.iter().map(|&b| target[b]).collect::<Vec<_>>());
-        Fit {
-            top_hz: kept.iter().map(|&b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max),
-            before,
-            after,
-            bands,
-            by_band: kept.iter().map(|&b| [T.centers[b], -(target[b] - m)]).collect(),
-        }
-    });
+    let tone = tone(r, u, WORTH);
+    let asked = tone.fit.as_ref().map_or(&[][..], |f| f.bands.as_slice());
+    let level_after_eq = level_d + eq_level_change(asked, &u.band_power);
 
     let ratio = u.micro / pymax(r.micro, 0.1);
     let hv = |key: &str| house.map_or(f64::NAN, |h| SCALARS.iter().position(|k| *k == key).map_or(f64::NAN, |i| h[i]));
@@ -651,14 +663,18 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
         delay: delay(r, u),
         house_n: house.map(|_| house_n),
         sections: section_rows(&r.sections, &pairs, level_d),
-        tone: Tone { pitched, floor_hz, fit },
         voice: Voice {
-            orig: rf0,
-            yours: uf0,
-            semis: if pitched { 12.0 * (uf0[1] / rf0[1]).log2() } else { f64::NAN },
-            highpass: uf0[0].is_finite().then(|| 0.8 * uf0[0]),
+            orig: r.f0,
+            yours: u.f0,
+            semis: if tone.pitched {
+                12.0 * (u.f0[1] / r.f0[1]).log2()
+            } else {
+                f64::NAN
+            },
+            highpass: u.f0[0].is_finite().then(|| 0.8 * u.f0[0]),
             sub_bass: u.sub_bass,
         },
+        tone,
         rides: pairs
             .iter()
             .zip(&diffs)

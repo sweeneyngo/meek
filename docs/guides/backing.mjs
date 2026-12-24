@@ -79,8 +79,8 @@ export const energy = (sound) => sound.reduce((sum, side) => side.reduce((all, v
 export const louder = (sound, db) => sound.map((side) => side.map((value) => value * amp(db)))
 
 /**
- * The music with strings and air. Two lossless files then leave -34 dB of it in the voice, and with an mp3 it is -29.
- * With the real song in trust.md it was -40 and -31. Without this it would be -20 in both.
+ * The music with strings and air, so that there is sound between all the notes. With it two lossless files leave -76 dB
+ * of the music in the voice, and with an mp3 it is -30.
  */
 export function thicken(music) {
   const beside = (sound, db) => louder(sound, 10 * Math.log10(energy(music) / energy(sound)) + db)

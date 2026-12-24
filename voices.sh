@@ -1,5 +1,5 @@
 #!/bin/bash
-# voices.sh SONG FOLDER: what one song of the real recordings makes of the new rules: both, only 8 dB of room, only one
+# voices.sh SONG FOLDER: what one song (again) of the real recordings makes of the new rules: both, only 8 dB of room, only one
 # share for the treble, and with the limiter of the older trials.
 B=./lab/target/release/real
 $B new both-new "$2" "$1"

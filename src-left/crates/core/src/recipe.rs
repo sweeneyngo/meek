@@ -25,8 +25,9 @@ const USUAL: Room = Room {
     low_cut: 200.0,
     width: 1.0,
 };
-/// As loud as a reverb gets when only the voice's width asks for it.
+/// As loud and as long as a reverb gets when only the voice's width asks for it.
 const LOUDEST_GUESS: f64 = -8.0;
+const LONGEST_GUESS: f64 = 3.0;
 const LOUDEST: f64 = 0.0;
 /// A reverb quieter than this is not worth adding.
 const FAINTEST: f64 = -26.0;
@@ -175,7 +176,7 @@ impl Rig {
     /// A reverb that brings the tails to the original's. Where they can't be read, because a delay or the
     /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
     /// tails sets how long, and the rest stays as usual. Where only their fall can't be read, a voice that gets
-    /// too wide needs less of a longer reverb. One that stays too narrow may just be doubled, so that says nothing.
+    /// too wide needs less of a longer reverb. That has an end, because either voice may just be doubled.
     fn solve_room(&self, s: &Settings) -> Result<Settings, String> {
         let bare = Settings { room: None, ..s.clone() };
         let report = self.report(&bare)?;
@@ -209,7 +210,7 @@ impl Rig {
                 let take = self.play(&with);
                 if orig.tail_rt60.is_nan() {
                     let wider = self.measure(&take)?.width - self.reference.width;
-                    room.decay = longer(room.decay, wider).max(USUAL.decay);
+                    room.decay = longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS);
                 }
                 let mut track = take.track;
                 if dry {

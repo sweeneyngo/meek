@@ -28,17 +28,15 @@ const TEMPO: f64 = 108.95;
 
 /// How ffmpeg writes a file: its ending, and what it needs to know.
 type Format = (&'static str, &'static [&'static str]);
-const BITS_24: Format = ("wav", &["-ar", "44100", "-c:a", "pcm_s24le"]);
-const BITS_16: Format = ("wav", &["-ar", "44100", "-c:a", "pcm_s16le"]);
+const WAV: Format = ("wav", &["-ar", "44100", "-c:a", "pcm_s24le"]);
 const MP3: Format = ("mp3", &["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "320k"]);
 
 /// The columns of the table: whether the song was mastered loud, how its file is written, and how the off-vocal's is.
 type Kind = (&'static str, bool, Format, Format);
-const KINDS: [Kind; 5] = [
-    ("24-bit", false, BITS_24, BITS_24),
-    ("24-bit, loud", true, BITS_24, BITS_24),
-    ("16-bit, loud", true, BITS_16, BITS_16),
-    ("mp3 and 24-bit", true, MP3, BITS_24),
+const KINDS: [Kind; 4] = [
+    ("lossless", false, WAV, WAV),
+    ("lossless, loud", true, WAV, WAV),
+    ("mp3 and lossless", true, MP3, WAV),
     ("two mp3s", true, MP3, MP3),
 ];
 
@@ -174,7 +172,7 @@ const ROWS: [(&str, usize, bool); 16] = [
     ("reverb width, dB", 1, false),
     ("delay, ms", 0, false),
     ("its repeats, dB", 1, false),
-    ("readings left out", 0, true),
+    ("readings left out, of 48", 0, true),
 ];
 
 /// One number of the table, and whether meek's advice would be wrong because of it.

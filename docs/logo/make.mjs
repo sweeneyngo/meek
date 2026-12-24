@@ -96,11 +96,28 @@ const FILES = {
   'banner.svg': poster(740, 240, starOn(32, 24, 6) + wordOn(300, 65, 11)),
   'link.svg': poster(1200, 630, starOn(52, 48, 16) + wordOn(704, 462, 12)),
 }
+/** The star as `meek` types it, two dots in a character: nothing, the upper one, the lower one, both. Yours is light. */
+function typed(rows) {
+  const n = rows.length
+  const isYours = (x, y) => rows[y][x] === '#'
+  const isOriginals = (x, y) => isYours(n - 1 - x, n - 1 - y)
+  const markOf = (isOn, marks, x, y) => marks[Number(isOn(x, y)) + 2 * Number(isOn(x, y + 1))]
+  const lines = Array.from({ length: n / 2 }, (_, line) =>
+    Array.from({ length: n }, (_, x) => {
+      const yours = markOf(isYours, ` '.:`, x, 2 * line)
+      return yours === ' ' ? markOf(isOriginals, ` ",#`, x, 2 * line) : yours
+    }),
+  )
+  // The first column is empty, and `meek` leaves it out.
+  return lines.map((line) => line.slice(1).join('').trimEnd()).join('\n').replace(/^\n+|\n+$/g, '')
+}
+
 /** Where the star is written down once more. The prototype opens without a server, so it can't read a file. */
-const typed = read('../../crates/cli/tests/logo.txt').split('\n\n')[0].split('\n')
+const starIn = (path) => read(path).split('\n\n')[0].split('\n').map((line) => line.slice(0, 40).trimEnd()).join('\n')
 const COPIES = [
-  ['../style-guide/prototype/parts.js', SMALL],
-  ['README.md', typed.map((line) => line.slice(0, 40).trimEnd()).join('\n')],
+  ['../style-guide/prototype/parts.js', SMALL, read('../style-guide/prototype/parts.js')],
+  ['README.md', typed(large), read('README.md')],
+  ['../../crates/cli/tests/logo.txt', typed(large), starIn('../../crates/cli/tests/logo.txt')],
 ]
 
 const isCheck = process.argv.includes('--check')
@@ -108,7 +125,8 @@ const stale = Object.entries(FILES).filter(([name, made]) => !existsSync(at(name
 if (!isCheck) for (const [name, made] of stale) writeFileSync(at(name), made)
 const wrong = [
   ...(isCheck ? stale.map(([name]) => `docs/logo/${name} is out of date: run node docs/logo/make.mjs`) : []),
-  ...COPIES.filter(([path, star]) => !read(path).includes(star)).map(([path, star]) => `${path} has another star. It should be:\n${star}`),
+  ...COPIES.filter(([, star, text]) => !text.includes(star)).map(([path, star]) => `${path} has another star. It should be:\n${star}`),
+  ...(large.some((row) => /^#|#$/.test(row)) ? ['star.txt: keep the first and the last column of the large half empty'] : []),
 ]
 console.log(wrong.length ? wrong.join('\n') : `the logo's ${Object.keys(FILES).length} files are ${isCheck || stale.length === 0 ? 'up to date' : 'written'}`)
 process.exit(wrong.length ? 1 : 0)

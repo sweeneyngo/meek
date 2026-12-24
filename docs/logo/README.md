@@ -48,6 +48,7 @@ GitHub turns the last two into [banner.png](https://ifuxyl.dev/meek/pictures/ban
 ## Changing it
 
 1. Change your half in `star.txt`. The other half follows.
-2. Run `node docs/logo/make.mjs`. It writes the other files, and says where a copy is out of date.
+2. Run `node docs/logo/make.mjs`. It writes the SVG files.
+3. The star is also written out on this page, in the command's test and in the style guide's prototype. Where one of them is out of date, it prints what should be there.
 
 The parts page and the command read `star.txt` by themselves. GitHub checks that nothing was forgotten.

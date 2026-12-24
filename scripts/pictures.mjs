@@ -84,16 +84,14 @@ async function takeLogo(name, width, height, deviceScaleFactor) {
 /** A picture that isn't there is only an empty frame, wherever it is shown. */
 function findMissing(taken) {
   const docs = readdirSync(join(ROOT, 'docs'), { recursive: true }).filter((name) => name.endsWith('.md'))
-  const pages = ['index.html', 'guides/index.html', 'parts/index.html'].map((name) => [name, readFileSync(join(built, name), 'utf8')])
-  const texts = ['README.md', ...docs.map((name) => join('docs', name))].map((name) => [
-    name,
-    readFileSync(join(ROOT, name), 'utf8').replace(/```[\s\S]*?```|`[^`]*`/g, ''),
-  ])
-  for (const [page, words] of [...pages, ...texts]) {
+  const texts = ['README.md', ...docs.map((name) => join('docs', name))].map((name) => [ROOT, name])
+  const pages = ['index.html', 'guides/index.html', 'parts/index.html'].map((name) => [built, name])
+  for (const [folder, page] of [...texts, ...pages]) {
+    const words = readFileSync(join(folder, page), 'utf8').replace(/```[\s\S]*?```|`[^`]*`/g, '')
     for (const [, path] of words.matchAll(/(?:src="|content="|\]\()([^")\s]+\.(?:png|jpe?g|gif|svg|webp))/g)) {
       const isThere = path.startsWith(ONLINE)
         ? taken.includes(decodeURIComponent(path.slice(ONLINE.length)))
-        : /^https?:/.test(path) || existsSync(join(ROOT, dirname(page), path))
+        : /^https?:/.test(path) || existsSync(join(folder, dirname(page), path))
       if (!isThere) wrong.push(`${page} shows ${path}, and that isn't there`)
     }
   }

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { type Line, createLine } from '../line'
+import { type Line, createLine, plain } from '../line'
 import { type Choice, type Part, readChoices } from './part'
 
 const WORKS = 'commandline theme: signal warm black, [amber] one amber tube, ice cold glass'
@@ -12,12 +12,14 @@ function lineOf(verb: string, choices: readonly Choice[] = []): Line {
   return createLine([{ verb, takes: '<name>', about: 'only drawn here', ...list, now: () => now.value, run: (name) => void (now.value = name) }])
 }
 
-/** `theme: signal warm black, [amber] one amber tube` is open, to pick from. */
+/** `theme: signal warm black, [amber] one amber tube` is open, to pick from. Nothing of the line is read here, or using it would draw it anew. */
 function drawnOpen(rest: string): Line | null {
   const read = readChoices(rest, true)
-  const line = read && lineOf(read.label, read.items)
-  line?.open(`${read?.label} `)
-  return line?.hints.value.length ? line : null
+  const verb = plain(read?.label ?? '')
+  if (!read || verb.includes(' ')) return null
+  const line = lineOf(verb, read.items)
+  line.typed.value = `${verb} `
+  return line
 }
 
 /** `hear original` was done last. After a `!` it is what works instead. */
@@ -109,7 +111,7 @@ onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type,
         @mousemove="(e) => isMoved(e) && line.light(at)"
         @click="line.take(hint)"
       >
-        <span class="name">{{ hint.text }}</span> <span class="about">{{ hint.about }}</span>
+        <span class="name">{{ hint.text }}</span> <span v-if="hint.about !== ''" class="about">{{ hint.about }}</span>
       </div>
     </div>
     <div class="strip">
@@ -186,6 +188,9 @@ onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type,
 }
 .name {
   flex: 0 1 34ch;
+}
+.name:last-child {
+  flex: auto;
 }
 .about {
   flex: 1 1 24ch;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Component, h } from 'vue'
+import { type Component, computed, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { type Line, createLine } from '../line'
 import CommandLine, { drawnLine } from './CommandLine.vue'
@@ -81,6 +81,15 @@ describe('drawn from a line of text', () => {
     const closed = line('hear original')
     closed?.act('hear', 'you')
     expect(closed?.said.value).toEqual({ text: 'hear you', isWrong: false })
+  })
+
+  it('stays the same line while someone uses it, although the page would draw it again', () => {
+    const drawing = computed(() => line('Theme: signal, [amber] one amber tube'))
+    const drawn = drawing.value
+    drawn?.light(0)
+    expect(drawing.value).toBe(drawn)
+    drawn?.press({ key: 'Enter', shiftKey: false, repeat: false, isComposing: false, keyCode: 13 })
+    expect([drawing.value === drawn, drawn?.said.value.text]).toEqual([true, 'theme signal'])
   })
 
   it('says how to write one that can’t be drawn', () => {

@@ -39,7 +39,7 @@ export type Hint = { command: Command; text: string; about: string; fills: strin
 
 /** The wide letters of a Japanese keyboard are the same letters, and two spaces are as good as one. */
 const tidy = (text: string) => text.normalize('NFKC').replace(/\s+/g, ' ').trim()
-const plain = (text: string) => tidy(text).toLowerCase()
+export const plain = (text: string) => tidy(text).toLowerCase()
 
 /** The verb and what comes after it, which is nothing at all until there is a space. */
 function split(text: string): { verb: string; value: string | null } {

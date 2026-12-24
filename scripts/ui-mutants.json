@@ -494,7 +494,7 @@
   {
     "name": "the chosen word is said to be chosen",
     "file": "ui/src/parts/Words.vue",
-    "old": ":aria-pressed=\"picked === item\"",
+    "old": ":aria-pressed=\"modelValue === item\"",
     "new": ":aria-pressed=\"false\""
   },
   {
@@ -862,5 +862,11 @@
     "file": "ui/src/parts/CommandLine.vue",
     "old": ":aria-activedescendant=\"line.lit.value < 0 ? undefined : `${id}-${line.lit.value}`\"",
     "new": ":aria-activedescendant=\"undefined\""
+  },
+  {
+    "name": "a line that is drawn open stays the same while it is used",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": "line.typed.value = `${verb} `",
+    "new": "line.open(`${verb} `)"
   }
 ]

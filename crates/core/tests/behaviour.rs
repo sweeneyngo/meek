@@ -257,7 +257,7 @@ fn eq_is_fitted_back() {
     let (prof, text) = check(&boosted);
     let target: Vec<f64> = SONG.reference.tone.iter().zip(&prof.tone).map(|(a, b)| a - b).collect();
     let mask: Vec<bool> = T.centers.iter().map(|&c| c >= 400.0).collect();
-    let (bands, before, after) = fit_eq(&target, &mask, 400.0, 0.25);
+    let (bands, before, after) = fit_eq(&target, &mask, 400.0, [1.0, 0.25]);
     assert!(before > 1.5 && after < 0.5, "{before} -> {after}");
     let main = bands.iter().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs())).unwrap();
     assert_eq!(main.kind, Kind::Bell);
@@ -399,7 +399,7 @@ fn eq_leaves_out_bands_either_voice_lacks() {
 fn eq_never_stacks_one_band_on_another() {
     let target: Vec<f64> = T.centers.iter().map(|&c| if c > 15000.0 { 60.0 } else { 0.0 }).collect();
     let mask: Vec<bool> = T.centers.iter().map(|&c| c >= 400.0).collect();
-    let (bands, ..) = fit_eq(&target, &mask, 400.0, 0.25);
+    let (bands, ..) = fit_eq(&target, &mask, 400.0, [1.0, 0.25]);
     assert!(!bands.is_empty());
     assert_usable(&bands, f64::INFINITY);
 }
@@ -408,7 +408,7 @@ fn eq_never_stacks_one_band_on_another() {
 fn eq_puts_no_shelf_past_the_last_band_it_compares() {
     let target = band_response(Kind::HighShelf, 10000.0, 6.0, 1.0);
     let mask: Vec<bool> = T.centers.iter().map(|&c| (400.0..8500.0).contains(&c)).collect();
-    let (bands, ..) = fit_eq(&target, &mask, 400.0, 0.25);
+    let (bands, ..) = fit_eq(&target, &mask, 400.0, [1.0, 0.25]);
     assert!(!bands.is_empty());
     assert!(bands.iter().all(|b| b.freq <= 8000.0), "{bands:?}");
 }

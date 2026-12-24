@@ -97,7 +97,8 @@ fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
 }
 
 fn tries(which: u8) -> bool {
-    static TRIES: std::sync::LazyLock<u8> = std::sync::LazyLock::new(|| std::env::var("TRIES").ok().and_then(|x| x.parse().ok()).unwrap_or(0));
+    static TRIES: std::sync::LazyLock<u8> =
+        std::sync::LazyLock::new(|| std::env::var("TRIES").ok().and_then(|x| x.parse().ok()).unwrap_or(0));
     *TRIES & which > 0
 }
 
@@ -131,7 +132,7 @@ impl Rig {
             ..s.clone()
         };
         let yours = self.measure(&self.play(&bare))?;
-        let worth = if tries(2) { 0.15 } else { 0.25 };
+        let worth = if tries(2) { [0.7, 0.15] } else { [1.0, 0.25] };
         let report = crate::compare::analyse_with(&self.reference, &yours, None, 0, 0.0, 1.0, worth);
         let bands = report.tone.fit.map_or_else(Vec::new, |f| f.bands);
         Ok(Settings {
@@ -145,7 +146,8 @@ impl Rig {
         let bare = Settings { comp: None, ..s.clone() };
         let uneven = |s: &Settings| self.evenness(s) - self.reference.micro;
         let start = uneven(&bare);
-        if start.is_nan() || start < UNEVEN {
+        let uneven_from = if tries(8) { 0.7 } else { UNEVEN };
+        if start.is_nan() || start < uneven_from {
             return bare;
         }
         let peak = self.peak(&s.eq);
@@ -284,7 +286,7 @@ fn moves(r: &Report) -> Vec<[f64; 3]> {
     let mut out: Vec<[f64; 3]> = r
         .sections
         .iter()
-        .filter(|x| x.status == Status::Fix)
+        .filter(|x| x.diff.abs() >= if tries(4) { 0.8 } else { 1.0 })
         .map(|x| [x.start, x.end, step(-x.diff, 0.5)])
         .collect();
     let sections = out.clone();
@@ -292,7 +294,8 @@ fn moves(r: &Report) -> Vec<[f64; 3]> {
         let middle = (p.start + p.end) / 2.0;
         let lifted = sections.iter().find(|m| m[0] <= middle && middle < m[1]).map_or(0.0, |m| m[2]);
         let need = p.orig - p.yours;
-        if (need - lifted).abs() >= RIDE_MIN {
+        let least = if tries(4) { 1.2 } else { RIDE_MIN };
+        if (need - lifted).abs() >= least {
             let before = i.checked_sub(1).map_or(0.0, |j| r.phrases[j].end);
             let after = r.phrases.get(i + 1).map_or(f64::INFINITY, |n| n.start);
             let (start, end) = (

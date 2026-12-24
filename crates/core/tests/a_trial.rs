@@ -505,14 +505,52 @@ fn try_recipe(what: &str, seed: u64, name: &str, c: &Case) {
     let (predicted, real) = (c.rig.report(&recipe).expect("report"), c.check(&recipe));
     let s = &c.reference.space;
     say(format!(
-        "{} | {:?} | {:?} | reverb {:.1} decay {:.2} room {:?} | {took:.1} s",
+        "{} | {:?} | {:?} | reverb {:.1} decay {:.2} room {:?} bands {} moves {} comp {:?} | {took:.1} s",
         head(what, seed, name),
         left(&predicted),
         left(&real),
         s.tail_early,
         s.tail_rt60,
         recipe.room.as_ref().map(|r| (r.decay, r.send, r.width)),
+        recipe.eq.len(),
+        recipe.moves.len(),
+        recipe.comp.as_ref().map(|c| (c.threshold, c.ratio)),
     ));
+}
+
+fn case_as(seed: u64, noise: u64, original: impl Fn(&Audio) -> Audio, yours: impl Fn(&Audio) -> Audio) -> Case {
+    let (inst, tone, _) = synth_song(60.0, seed);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath_of(&tone, noise));
+    let s = separate(&mix(&inst, &original(&dry)), &inst, &it).expect("separate");
+    let reference = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("reference");
+    against(it, reference, s.track.k, yours(&dry))
+}
+
+/// The recipe test in mixer.rs as it is, and with other noise for the breath.
+#[test]
+fn exact() {
+    if env("PART") != "0" {
+        return;
+    }
+    let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
+    let uneven = |x: &Audio| ride(x, &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
+    let quiet = |x: &Audio| scale(&ride(x, &[[10.0, 20.0, -100.0]]), -34.0);
+    let (_, _, phrases) = synth_song(60.0, 7);
+    let ends_dark = |x: &Audio| darkening(x, &phrases);
+    for noise in [11, 12, 1000] {
+        let cases: [(&str, &(dyn Fn() -> Case + Sync)); 6] = [
+            ("dull", &|| case_as(13, noise, release, dull)),
+            ("ending on darker words", &|| {
+                case_as(7, noise, |x| release(&ends_dark(x)), ends_dark)
+            }),
+            ("uneven", &|| case_as(9, noise, release, uneven)),
+            ("quiet and unfinished", &|| case_as(7, noise, release, quiet)),
+            ("against a reverb the backing hides", &|| case_as(11, noise, bright, Audio::clone)),
+            ("against a delay", &|| case_as(21, noise, echoing, Audio::clone)),
+        ];
+        at_once(&cases, |name, c| try_recipe("EXACT", noise, name, c));
+    }
 }
 
 /// The songs of the recipe tests in mixer.rs, with other seeds.

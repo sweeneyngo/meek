@@ -6,11 +6,13 @@ Decided on 23 December 2026.
 
 <img src="../style-guide/pictures/layout-bench.png" alt="The picked look. The chain of blocks runs along the top. Below it one compressor is open with its knobs, beside the readings against the original. The song runs along the bottom.">
 
+This is a drawing with a made-up song, and much of it isn't built yet.
+
 ## Options
 
 | Look | What it was | Why not |
 |---|---|---|
-| The rack | [today's page](https://ifuxyl.dev/meek/): five colored units, one of them open, and one big button | It fits meek's own five units and has no place for a sixth. |
+| The rack | the page as it was then: five colored units, one of them open, and one big button | It fits meek's own five units and has no place for a sixth. |
 | Seven others of that screen | a desk with needles, a two-ink print, stage lights, clear plastic, a manga page and more | Too friendly and too large, with only a few knobs to turn. |
 | Five old instruments | a radio stack, six dials, a one-bit screen, a flight computer, a radar | The right mood, but still large, and with little to turn. |
 | **The workbench** | a terminal with dithered pictures, a chain of blocks and a command line | Picked. |
@@ -25,6 +27,6 @@ Decided on 23 December 2026.
 
 - The page is built again, [one part at a time](https://github.com/sweeneyngo/meek/milestone/8). Until that is done, it keeps the old look.
 - With this much in view, little of it fits on a phone. That still has to be drawn.
-- Pixel typefaces blur at most sizes, so there are only a few to set text in.
+- Pixel typefaces blur at most sizes, so each is only used at a few.
 
 The rules that follow from it are in the [style guide](../style-guide/README.md), and the finished parts are on the [parts page](https://ifuxyl.dev/meek/parts/).

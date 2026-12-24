@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
+use crate::logo::{ORIGINAL, YOU};
 use crate::store::{self, ENVELOPE_FPS, Source};
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
@@ -501,7 +502,7 @@ fn respond(mut req: Request, port: u16) {
 
 pub fn run(port: u16) -> Result<String, String> {
     let server = Server::http(("127.0.0.1", port)).map_err(|e| format!("can't listen on 127.0.0.1:{port}: {e}"))?;
-    println!("meek is open at http://127.0.0.1:{port}  (Ctrl-C to stop)");
+    anstream::println!("{YOU}:{YOU:#}{ORIGINAL}#{ORIGINAL:#} meek is open at http://127.0.0.1:{port}  (Ctrl-C to stop)");
     for req in server.incoming_requests() {
         std::thread::spawn(move || respond(req, port));
     }

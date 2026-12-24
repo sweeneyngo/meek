@@ -456,7 +456,7 @@ function Header({ song, children }) {
   return h(
     'header',
     { className: 'mk-header' },
-    h('strong', { className: 'mk-logo' }, 'meek'),
+    h(Logo),
     h('span', null, song),
     children,
   )

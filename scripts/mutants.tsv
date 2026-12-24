@@ -30,6 +30,8 @@ crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http:
 crates/cli/src/store.rs	parts.iter().all(|p| matches!(p, Component::Normal(_)))	parts.iter().all(|_| true)	a song name stays inside songs/
 crates/cli/src/serve.rs	len: (end - start + 1) as usize,	len: (end - start) as usize,	range length
 crates/cli/src/serve.rs	.filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))	.filter(|e| !e.is_empty())	upload extension is checked
+crates/cli/src/logo.rs	zip(typed(&turned(&yours), HEAVY))	zip(typed(&yours, HEAVY))	the original's half of the star is turned
+crates/cli/src/logo.rs	2 * usize::from(lower)	usize::from(lower)	the lower dot has its own character
 crates/core/src/mixer.rs	pub const ATTACK_MS: f64 = 5.0;	pub const ATTACK_MS: f64 = 50.0;	the compressor is as quick as the page's
 crates/core/src/mixer.rs	T.centers.map(|f| one_pole(corner, f)[0])	T.centers.map(|f| one_pole(corner, f)[1])	a reverb's high cut
 crates/core/src/mixer.rs	f64::from(k + 1) * d.ms / 1000.0 * FPS	f64::from(k) * d.ms / 1000.0 * FPS	when an echo comes

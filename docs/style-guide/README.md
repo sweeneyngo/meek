@@ -15,6 +15,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 | [Faces](faces.md) | 12 pairs of typefaces, and what a new one has to pass |
 | [Commands and keys](commands.md) | everything that can be typed |
 | [Values](values.md) | every color, space, size and line by name |
+| [Logo](../logo/README.md) | the star, its files, and where it goes |
 | [Adding to meek](adding.md) | how blocks, readings, themes and the rest are meant to be added |
 
 **Try it.** Open `docs/style-guide/prototype/index.html` in a browser, from a clone of this repo. There is nothing to build. It shows every part working, and `index.html?screen=bench` is the whole program. It loads React from jsDelivr and the typefaces from Google Fonts.
@@ -50,7 +51,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 ## Type
 
-- Use two faces. The title face is for pane titles, block names and the logo, always in capitals. The text face is for everything else.
+- Use two faces. The title face is for pane titles, block names and meek's own name, always in capitals. The text face is for everything else.
 - Use the title face at 1, 1.5 and 2 times `title-size`, and the text face at 1 and 1.5 times `text-size`. Pixel faces blur at sizes in between. Only the match flash is larger, at 6 times.
 - Keep numbers the same width (`tabular-nums`) and ligatures off, so columns line up and `->` stays two characters.
 - Never add letter spacing, italics or underlines, and never use bold inside text. Use `ink` against `dim` for weight.
@@ -67,6 +68,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 - Draw everything with `Picture`: square dots, hard edges, shades woven from dots.
 - In every picture, `you` is a filled shape, `original` is a line over it, `ink` is what the block does, and `line` is the grid.
+- The star is [the logo](../logo/README.md). In a screen it stands once, beside meek's name, and never for anything else.
 - There are three icons, on a 10-dot grid: open to the right, open below, close. For anything else, write the word. No emoji.
 - Four signs come from the text face: `▼` opens a list, `→` goes from now to the target, `錠` is locked, `+` adds a block.
 

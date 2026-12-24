@@ -8,6 +8,9 @@ const RIGHT: f64 = 96.0;
 const TOP: f64 = 36.0;
 const BOTTOM: f64 = 40.0;
 
+/// The star, for the tab.
+const ICON: &str = include_str!("../../../docs/logo/icon.svg");
+
 const STYLE: &str = r#"
 .viz-root { color-scheme: light; --surface-1:#ffffff; --surface-2:#f5f5f5; --text-primary:#191919; --text-secondary:#666666;
   --grid:#e6e6e6; --series-1:#257de0; --series-2:#f47230; font: 13px/1.4 system-ui, sans-serif; background: var(--surface-1);
@@ -171,8 +174,9 @@ pub fn timeline(name: &str, data: &Report) -> String {
     let name = escape(name);
     let change = signed(-data.level, 1);
     let svg = svg.concat();
+    let icon = ICON.trim_end().replace('#', "%23").replace('"', "'");
     format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><title>meek: {name}</title><style>{STYLE}</style></head>
+        r#"<!doctype html><html><head><meta charset="utf-8"><title>meek: {name}</title><link rel="icon" href="data:image/svg+xml,{icon}"><style>{STYLE}</style></head>
 <body><div class="viz-root">
 <h1>Vocal level against the instrumental, phrase by phrase: {name}</h1>
 <p>dB of vocal above (+) or below (−) the inst. Yours is shown after the {change} dB static level change, so any gap left is a ride.</p>

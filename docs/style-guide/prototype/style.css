@@ -433,10 +433,23 @@
   white-space: nowrap;
 }
 .mk-logo {
-  padding-bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
   color: var(--you);
   font: var(--title-weight) var(--title-width) calc(var(--title-size) * 2)/28px var(--title-font);
   text-transform: uppercase;
+}
+/* 16 dots, two pixels each. */
+.mk-logo svg {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  fill: var(--you);
+  shape-rendering: crispEdges;
+}
+.mk-logo svg > :last-child {
+  fill: var(--original);
 }
 .mk-transport {
   display: flex;

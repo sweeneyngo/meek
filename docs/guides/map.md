@@ -64,6 +64,7 @@ The new look is being built beside the page, one part at a time. So far only [th
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
 | [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
 | [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
 | [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
@@ -112,6 +113,7 @@ The new look is being built beside the page, one part at a time. So far only [th
 | [main](../../crates/cli/src/main.rs) | the command line: `reference`, `check`, `baseline`, `serve` |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
+| [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
 
 ### Core, in the browser
 

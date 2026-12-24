@@ -1,4 +1,4 @@
-# meek
+<h1><a href="https://ifuxyl.dev/meek/"><img src="https://ifuxyl.dev/meek/pictures/banner.png" width="740" alt="meek"></a></h1>
 
 Get your vocal to sit on the off-vocal the way the original singer's does, without having to know what every knob does first.
 
@@ -93,7 +93,7 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 
 How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part. The real parts are being built in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows each one so far, live.
 
-Why it should look like that, and why things are built in the order they are, is in the [decisions](docs/decisions/README.md).
+Why it should look like that, and why things are built in the order they are, is in the [decisions](docs/decisions/README.md). The star and its files are in [docs/logo](docs/logo/README.md).
 
 ## What it measures
 

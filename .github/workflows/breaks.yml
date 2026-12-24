@@ -22,7 +22,7 @@ jobs:
       # in both places. By hand, all of it runs.
       - id: look
         run: |
-          rust='^(crates/|Cargo\.|\.cargo/|rust-toolchain|scripts/mutants\.|\.github/workflows/breaks\.yml)'
+          rust='^(crates/|docs/logo/|Cargo\.|\.cargo/|rust-toolchain|scripts/mutants\.|\.github/workflows/breaks\.yml)'
           page="$rust|^(ui/|scripts/wasm\.sh|scripts/ui-mutants\.|docs/style-guide/)"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then files=$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD); else files=crates/; fi
           for what in rust page; do

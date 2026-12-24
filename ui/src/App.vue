@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import star from '../../docs/logo/icon.svg'
 import { api, readOnly } from './api'
 import AddSong from './components/AddSong.vue'
 import DarkRack from './components/DarkRack.vue'
@@ -92,7 +93,7 @@ watch(song, (s) => {
 <template>
   <div class="page" @click="letGo">
     <header class="top">
-      <h1>meek</h1>
+      <h1><img :src="star" alt="meek" /><span aria-hidden="true">meek</span></h1>
       <div class="song">
         <select v-if="songs.length > 0" v-model="picked" aria-label="Song">
           <option v-for="s in songs" :key="s.name" :value="s.name">{{ s.name }}</option>
@@ -151,7 +152,15 @@ watch(song, (s) => {
   gap: 10px 20px;
 }
 h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font: 700 40px/1 var(--title);
+}
+/* 16 dots, three pixels each. */
+h1 img {
+  width: 48px;
+  height: 48px;
 }
 .song,
 .end {
@@ -203,8 +212,11 @@ select {
     width: 100%;
   }
 }
-/* On a phone: the song, then what you hear, then the rest. */
+/* On a phone: the star, the song, then what you hear, then the rest. */
 @media (max-width: 620px) {
+  h1 span {
+    display: none;
+  }
   .song,
   .end {
     display: contents;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watchEffect } from 'vue'
 import { FIRST, cssOf, wear } from '../wear'
+import Logo from '../Logo.vue'
 import { PARTS } from '../library'
 import { THEMES, themeOf } from '../themes'
 import ThemeTile from '../ThemeTile.vue'
@@ -26,7 +27,7 @@ watchEffect(() => {
 
 <template>
   <header>
-    <a class="logo" href="../">meek</a>
+    <a class="home" href="../"><Logo is-named /></a>
     <nav aria-label="On this page">
       <a href="#draw">draw</a><a href="#themes">themes</a><a href="#typefaces">typefaces</a><a href="#parts">parts</a>
     </nav>
@@ -95,9 +96,11 @@ nav a:hover,
 header > a:hover {
   box-shadow: inset 0 calc(-1 * var(--edge)) 0 var(--line);
 }
-.logo {
-  font: var(--title-weight) 24px/28px var(--title-font);
-  text-transform: uppercase;
+/* On a phone the star is enough. */
+@media (max-width: 480px) {
+  .home :deep(span[aria-hidden]) {
+    display: none;
+  }
 }
 main {
   max-width: 1240px;

@@ -1,0 +1,21 @@
+                     .'
+                     :
+                    ::
+                   .:'     ,,"            ##,    ,## ,####### ,####### ##   ,#"
+                   ::    ,#"              ##"#,,#"## ##       ##       ## ,#"
+           :.     :: ,,##"                ##  ""  ## ######   ######   ####
+            :::...:' ##,,,,,              ##      ## ##       ##       ## "#,
+             :::::: ##############,,,,    "#      #" "####### "####### ##   "#,
+'''':::::::::::::: ######
+          ''''':: ,#"""###                meek VERSION
+            .::'' ##     "#               Measure how a vocal sits on an
+          .:'    ##                       instrumental, against the original
+        .''     ,#"                       release.
+                ##
+                #
+               ,"
+
+Usage: meek <COMMAND>
+
+Commands:
+  reference  measure the original: full version minus off-vocal

@@ -1,7 +1,8 @@
-// Takes the pictures that go online with the site: what docs/drawings draws, and what the README and the guides show of it.
+// Takes the pictures that go online with the site: what docs/drawings draws, what the README and the guides show of it, and
+// the logo on red.
 //   node scripts/pictures.mjs <folder with the built site>
 // They go into its folder `pictures`. Needs Chrome. It fails if a drawing can't be drawn, if a page doesn't get all of its
-// files, or if the README or the docs show a picture that isn't there.
+// files, or if the README, the docs or a link to a page show a picture that isn't there.
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -71,12 +72,25 @@ async function takePage() {
   await page.close()
 }
 
+/** For the top of the README, and for wherever someone puts a link to meek. */
+async function takeLogo(name, width, height, deviceScaleFactor) {
+  const page = await chrome.newPage({ viewport: { width, height }, deviceScaleFactor })
+  const drawing = readFileSync(join(ROOT, `docs/logo/${name}.svg`), 'utf8')
+  await page.setContent(`<style>body { margin: 0 } svg { display: block }</style>${drawing}`)
+  await keep(page, name)
+  await page.close()
+}
+
 /** A picture that isn't there is only an empty frame, wherever it is shown. */
 function findMissing(taken) {
   const docs = readdirSync(join(ROOT, 'docs'), { recursive: true }).filter((name) => name.endsWith('.md'))
-  for (const page of ['README.md', ...docs.map((name) => join('docs', name))]) {
-    const words = readFileSync(join(ROOT, page), 'utf8').replace(/```[\s\S]*?```|`[^`]*`/g, '')
-    for (const [, path] of words.matchAll(/(?:src="|\]\()([^")\s]+\.(?:png|jpe?g|gif|svg|webp))/g)) {
+  const pages = ['index.html', 'guides/index.html', 'parts/index.html'].map((name) => [name, readFileSync(join(built, name), 'utf8')])
+  const texts = ['README.md', ...docs.map((name) => join('docs', name))].map((name) => [
+    name,
+    readFileSync(join(ROOT, name), 'utf8').replace(/```[\s\S]*?```|`[^`]*`/g, ''),
+  ])
+  for (const [page, words] of [...pages, ...texts]) {
+    for (const [, path] of words.matchAll(/(?:src="|content="|\]\()([^")\s]+\.(?:png|jpe?g|gif|svg|webp))/g)) {
       const isThere = path.startsWith(ONLINE)
         ? taken.includes(decodeURIComponent(path.slice(ONLINE.length)))
         : /^https?:/.test(path) || existsSync(join(ROOT, dirname(page), path))
@@ -88,7 +102,7 @@ function findMissing(taken) {
 const drawings = readdirSync(join(ROOT, 'docs/drawings')).filter((name) => name.endsWith('.txt'))
 const names = drawings.map((name) => name.slice(0, -'.txt'.length))
 wrong.push(...names.filter((name) => !/^[\w-]+$/.test(name)).map((name) => `docs/drawings/${name}.txt needs a name without spaces`))
-await Promise.all([...names.map(draw), takeGuides(), takePage()])
+await Promise.all([...names.map(draw), takeGuides(), takePage(), takeLogo('banner', 740, 240, 2), takeLogo('link', 1200, 630, 1)])
 await close()
 const taken = readdirSync(out)
 findMissing(taken)

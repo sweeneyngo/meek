@@ -1064,6 +1064,10 @@ main {
   .top__row {
     column-gap: var(--space-10);
   }
+  /* The star is enough. */
+  .top .mk-logo span {
+    display: none;
+  }
   .sum {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);

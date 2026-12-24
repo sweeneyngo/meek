@@ -14,7 +14,7 @@ grep -F -- "$only" scripts/mutants.tsv |
 
 suite() {
   case "$1" in
-    crates/cli/*) echo "-p meek --test serve" ;;
+    crates/cli/*) echo "-p meek --test serve --test command" ;;
     crates/web/*) echo "-p meek-web" ;;
     *) echo "-p meek-core" ;;
   esac
@@ -26,8 +26,8 @@ try() { (cd "$1" && nice cargo test -q $(suite "$2") ${3:-}) >/dev/null 2>&1; }
 worker() {
   local slot=$1 copy="$work/$1" n=0 file old new name crate
   mkdir -p "$copy"
-  # One of the tests reads README.md and check.sh.
-  rsync -rc --delete Cargo.toml Cargo.lock rust-toolchain.toml README.md check.sh crates "$copy/"
+  # One of the tests reads README.md and check.sh, and the logo is built into meek.
+  rsync -rcR --delete Cargo.toml Cargo.lock rust-toolchain.toml README.md check.sh crates docs/logo "$copy/"
   for crate in crates/core crates/cli crates/web; do
     grep -q "^$crate/" "$work/list" || continue
     try "$copy" "$crate/" || { echo "BROKEN $crate: its tests fail before anything is changed"; return; }

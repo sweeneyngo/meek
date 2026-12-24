@@ -187,6 +187,22 @@ const Icon = ({ name }) =>
     { viewBox: '0 0 10 10', width: 10, height: 10, shapeRendering: 'crispEdges', 'aria-hidden': true },
     h('path', { d: ICONS[name], fill: 'currentColor' }),
   )
+/** Your half of the star. docs/logo/make.mjs says so when it is no longer the one in docs/logo/star.txt. */
+const HALF =
+  'M9 1h1v1h-1zM9 2h1v1h-1zM8 3h2v1h-2zM8 4h1v1h-1zM3 5h2v1h-2zM8 5h1v1h-1zM4 6h5v1h-5zM4 7h4v1h-4zM0 8h7v1h-7zM2 9h4v1h-4zM4 10h2v1h-2zM3 11h2v1h-2zM3 12h1v1h-1z'
+/** The star and the name. The original's half is yours, turned around. */
+const Logo = () =>
+  h(
+    'strong',
+    { className: 'mk-logo' },
+    h(
+      'svg',
+      { viewBox: '0 0 16 16', 'aria-hidden': true },
+      h('path', { d: HALF }),
+      h('path', { d: HALF, transform: 'rotate(180 8 8)' }),
+    ),
+    'meek',
+  )
 const Jp = ({ children }) => h('span', { className: 'mk-jp', lang: 'ja' }, children)
 const Arrow = () => h('span', { className: 'mk-arrow', 'aria-hidden': true }, '▼')
 function Button({ kind = 'plain', label, wide, pressed, className, style, children, ...rest }) {

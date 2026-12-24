@@ -56,7 +56,7 @@ fn main() {
             .map(|&(kind, m)| {
                 let (mixed, original) = MIXES[m];
                 let name = format!("{seed}-{}-{}", kind.replace(' ', "-"), mixed.replace(' ', "-"));
-                let (full, off, copy) = song(&format!("copies/{name}"), || files(kind, &inst, &original(&dry), &name));
+                let (full, off, copy) = song(&format!("copies{}/{name}", if lab::real::steps() { "" } else { "-smooth" }), || files(kind, &inst, &original(&dry), &name));
                 let said = if cooks {
                     let take = if kind == "lossless" { dry.clone() } else { later(&dry) };
                     match version {

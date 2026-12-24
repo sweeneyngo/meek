@@ -7,6 +7,7 @@ use lab::common::scale;
 use lab::songs::{MIXES, band_song, files};
 use lab::store::mine;
 use lab::{real, versions};
+use meek_core::align::align_to;
 use meek_core::dsp::{Audio, NB, T};
 use meek_core::features::{Track, smooth_db, track};
 use meek_core::stats::{db, percentile};
@@ -38,6 +39,11 @@ fn bands(full: &Audio, off: &Audio, voice: &Audio) -> String {
     let away = versions::exp::separated(full, off).map_or(f64::NAN, |other| {
         sum(&|t| f64::from(got.it.k[t]) * f64::from(other.track.away[t])).max(sum(&|t| f64::from(got.it.k[t]) * least(got.bleed))) - sum(&|t| f64::from(got.it.k[t]))
     });
+    let shrink = {
+        let aligned = align_to(off, &got.it.k, full, true).unwrap().audio;
+        let here = |x: &Audio| meek_exp::dsp::Audio(x.0.clone());
+        meek_exp::dsp::shrink(&here(&aligned), &here(off))
+    };
     let mut out = vec![format!("away={away:.1}"), format!("sung={all_left:.1}"), format!("said={all_said:.1}"), format!("bleed={:.1}", got.bleed)];
     for b in 0..NB {
         let (own, music) = (sum(&|t| f64::from(v.bands[t][b])), sum(&|t| f64::from(got.it.bands[t][b])));
@@ -45,7 +51,7 @@ fn bands(full: &Audio, off: &Audio, voice: &Audio) -> String {
         let quiet = own - music - got.bands[b];
         let said = own - sum(&|t| f64::from(got.it.bands[t][b]) * left(t).max(least(got.bands[b])));
         let really = own - sum(&|t| f64::from(rest.bands[t][b]));
-        out.push(format!("{:.0}:{:.2}:{quiet:.1}:{said:.1}:{really:.1}:{:.1}:{:.1}", T.centers[b], (own - k[0]) - (real - k[1]), own - k[0], own - music));
+        out.push(format!("{:.0}:{:.2}:{quiet:.1}:{said:.1}:{really:.1}:{:.1}:{:.1}", T.centers[b], (own - k[0]) - (real - k[1]), own - k[0], own - music) + &format!(":{:.4}", shrink[b]));
     }
     out.join(" ")
 }

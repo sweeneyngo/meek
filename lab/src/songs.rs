@@ -216,6 +216,9 @@ pub fn band_song_with(seed: u64, seconds: f64, line: (f64, f64), gap: (f64, f64)
 
 /// Nothing gets over -1 dB, and it lets go within `release` ms: what makes a master loud.
 pub fn limit(x: &Audio, release: f64) -> Audio {
+    if !crate::real::steps() {
+        return crate::real::smooth(&[x], release).remove(0);
+    }
     let step = SR / 1000;
     let peaks: Vec<f64> = (0..x.len().div_ceil(step))
         .map(|j| {

@@ -495,3 +495,34 @@ pub fn fine_lag(target: &Audio, x: &Audio, coarse: isize, x_env: &[f64]) -> Resu
     let (fine, _) = xcorr_lag(&window(target), &window(&shift(x, coarse, target.len())?), 2 * HOP);
     Ok(coarse + fine)
 }
+
+/// How much smaller the gain of each band is over the whole song than the last one.
+pub fn shrink(full: &Audio, inst: &Audio) -> [f64; NB] {
+    let count = n_frames(full.len().min(inst.len()));
+    let first = fit(full, inst, count, None);
+    let gain = (0..AGAIN).fold(first.clone(), |last, _| fit(full, inst, count, Some(&last)));
+    let power = par_chunks(count, |r| {
+        let mut fi = Framer::new(inst);
+        let mut p = vec![[0f64; BINS]; 2];
+        for t in r {
+            let i = fi.at(t);
+            for c in 0..2 {
+                for k in 0..BINS {
+                    p[c][k] += f64::from(i[c][k].norm_sqr());
+                }
+            }
+        }
+        p
+    });
+    let mut out = [[0f64; 2]; NB];
+    for c in 0..2 {
+        for k in 0..BINS {
+            if let Some(b) = T.band_of_bin[k] {
+                let p: f64 = power.iter().map(|x| x[c][k]).sum();
+                out[b][0] += (first[c][k] * gain[c][k].conj()).re * p;
+                out[b][1] += gain[c][k].norm_sqr() * p;
+            }
+        }
+    }
+    out.map(|[a, b]| a / b.max(1e-30))
+}

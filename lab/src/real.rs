@@ -254,6 +254,26 @@ fn release(full: Audio, off: &Audio, voice: &Audio) -> Release {
     }
 }
 
+/// ffmpeg's own limiter at -1 dB. What comes in together gets the same gain, so the voice can go in beside the mix.
+pub fn smooth(parts: &[&Audio], release: f64) -> Vec<Audio> {
+    let c = 2 * parts.len();
+    let bytes: Vec<u8> = (0..parts[0].len())
+        .flat_map(|s| parts.iter().flat_map(move |p| [p.0[0][s], p.0[1][s]]))
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    let ac = c.to_string();
+    let how = format!("alimiter=limit=0.891251:attack=5:release={release}:level=0:latency=1");
+    let raw = ffmpeg(&["-f", "f32le", "-ar", "48000", "-ac", &ac, "-i", "-", "-af", &how, "-f", "f32le", "-"], Some(bytes));
+    let all: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    assert_eq!(all.len(), c * parts[0].len(), "the limiter gives back another length");
+    (0..parts.len()).map(|p| Audio(std::array::from_fn(|k| all.iter().skip(2 * p + k).step_by(c).copied().collect()))).collect()
+}
+
+/// Whether the limiter's gain goes in steps of a millisecond, as in the older trials.
+pub fn steps() -> bool {
+    std::env::var("LIMITER").is_ok_and(|l| l == "steps")
+}
+
 /// As it was mixed, and mastered loud: 6 dB more into a limiter, which turns the voice down together with the music.
 pub fn releases(&(_, clips, decay, echo): &Song, music: &Audio, voices: &Path) -> [Release; 2] {
     let voice = sends(&sing(clips, music, voices), decay, echo);
@@ -262,6 +282,11 @@ pub fn releases(&(_, clips, decay, echo): &Song, music: &Audio, voices: &Path) -
     let (music, voice) = (scale(music, room), scale(&voice, room));
     let (hot_music, hot_voice) = (scale(&music, 6.0), scale(&voice, 6.0));
     let hot = mix(&hot_music, &hot_voice);
+    if !steps() {
+        // The voice counts in the limiter too if it is louder than the mix, which it hardly ever is.
+        let (both, off) = (smooth(&[&hot, &hot_voice], 50.0), smooth(&[&hot_music], 50.0));
+        return [release(mix(&music, &voice), &music, &voice), release(both[0].clone(), &off[0], &both[1])];
+    }
     let (gain, off_gain) = (limiter(&hot, -1.0), limiter(&hot_music, -1.0));
     [
         release(mix(&music, &voice), &music, &voice),

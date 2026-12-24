@@ -1,0 +1,266 @@
+<script lang="ts">
+import { type Line, createLine } from '../line'
+import { type Choice, type Part, readChoices } from './part'
+
+const WORKS = 'commandline theme: signal warm black, [amber] one amber tube, ice cold glass'
+
+/** A line that can be used and changes nothing. It knows one command, and what there is to pick from if that is written there. */
+function lineOf(verb: string, choices: readonly Choice[] = []): Line {
+  let now = choices.find(({ isOn }) => isOn)?.name
+  const list = choices.length > 0 ? { choices: () => choices } : {}
+  return createLine([{ verb, takes: '<name>', about: 'only drawn here', ...list, now: () => now, run: (name) => void (now = name) }])
+}
+
+/** `theme: signal warm black, [amber] one amber tube` is open, to pick from. */
+function drawnOpen(rest: string): Line | null {
+  const read = readChoices(rest, true)
+  const line = read && lineOf(read.label, read.items)
+  line?.open(`${read?.label} `)
+  return line?.hints.value.length ? line : null
+}
+
+/** `hear original` was done last. After a `!` it is what works instead. */
+function drawnClosed(rest: string): Line {
+  const [isWrong, text] = [rest.startsWith('!'), rest.replace(/^!\s*/, '')]
+  const line = lineOf(text.split(/[\s:]/, 1).join(''))
+  line.said.value = { text, isWrong }
+  return line
+}
+
+export const part: Part = {
+  about: 'The strip along the bottom. It shows what was done last as a command, takes the next one, and lists what fits.',
+  start: 'commandline theme: signal warm black, [darkroom] everything under a red lamp, ice cold glass\ncommandline hear original\n  keyhint space play\n  keyhint / command\ncommandline ! hear: original, you',
+  read(rest) {
+    if (rest === '') return WORKS
+    const line = /^[^!\s].*?:\s/.test(rest) ? drawnOpen(rest) : drawnClosed(rest)
+    return line ? { line } : WORKS
+  },
+  holds: true,
+}
+</script>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { lendFocus } from '../keys'
+
+const props = defineProps<{
+  line: Line
+  /** It stays at the bottom of the screen, and its list opens over the page. */
+  isDocked?: boolean
+}>()
+const id = useId()
+const field = ref<HTMLInputElement | null>(null)
+const isOpen = computed(() => props.line.typed.value !== null)
+const isListed = computed(() => props.line.hints.value.length > 0)
+
+/** The focus goes back to where it was, unless it has gone somewhere else by itself. A line that is only drawn anew leaves it alone. */
+let giveBack: (() => void) | undefined
+/** Whether anyone has been in the line since it opened. One that is drawn open stays open until then. */
+let isUsed = false
+const use = () => (isUsed = true)
+watch([isOpen, () => props.line], async ([now, line], [, before]) => {
+  isUsed = false
+  if (line !== before) return
+  const isHere = document.activeElement === field.value
+  if (now) giveBack = lendFocus()
+  await nextTick()
+  if (now) field.value?.focus()
+  else if (isHere) giveBack?.()
+})
+watch(() => [props.line.lit.value, props.line.hints.value], ([lit]) => document.getElementById(`${id}-${lit}`)?.scrollIntoView({ block: 'nearest' }), { flush: 'post' })
+
+/** Whether a press goes on beside the line. A list takes the pointer over and never says when it is done. */
+let isPressed = false
+function follow({ type, button, target }: PointerEvent) {
+  isPressed = type === 'pointerdown' && button === 0 && !(target instanceof HTMLSelectElement)
+  leave()
+}
+/** It closes once a press beside it is over, so that nothing moves under the pointer until then. Another window takes the focus only for a while. */
+function leave() {
+  setTimeout(() => {
+    if (isUsed && !isPressed && document.activeElement !== field.value) props.line.close()
+  })
+}
+const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
+onMounted(() => PRESSES.forEach((type) => window.addEventListener(type, follow, true)))
+onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type, follow, true)))
+</script>
+
+<template>
+  <footer class="line" :class="{ docked: isDocked }">
+    <div v-if="isListed" :id="`${id}-list`" class="list" role="listbox" aria-label="Commands" tabindex="-1" @mousedown.prevent>
+      <div
+        v-for="(hint, at) in line.hints.value"
+        :id="`${id}-${at}`"
+        :key="at"
+        class="hint"
+        role="option"
+        :aria-selected="at === line.lit.value"
+        :aria-disabled="hint.fills === null"
+        @mousemove="line.light(at)"
+        @click="line.take(hint)"
+      >
+        <span class="name">{{ hint.text }}</span> <span class="about">{{ hint.about }}</span>
+      </div>
+    </div>
+    <div class="strip">
+      <span class="mark" aria-hidden="true">{{ line.said.value.isWrong && !isOpen ? '!' : '>' }}</span>
+      <input
+        v-if="isOpen"
+        ref="field"
+        :value="line.typed.value"
+        role="combobox"
+        aria-label="Command"
+        aria-autocomplete="list"
+        :aria-expanded="isListed"
+        :aria-controls="isListed ? `${id}-list` : undefined"
+        :aria-activedescendant="line.lit.value < 0 ? undefined : `${id}-${line.lit.value}`"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        @input="line.open(field?.value)"
+        @keydown="(e) => line.press(e) && e.preventDefault()"
+        @focusin="use"
+        @focusout="leave"
+      />
+      <!-- Only out of sight while you type: the focus may go back to something in here, and nothing around it moves. -->
+      <div class="rest" :class="{ away: isOpen }">
+        <button type="button" class="last" :class="{ wrong: line.said.value.isWrong, first: line.said.value.text === '' }" aria-label="Type a command" :aria-describedby="`${id}-said`" @click="line.open()">
+          {{ line.said.value.text || 'type a command' }}<span class="cursor" aria-hidden="true">_</span>
+        </button>
+        <slot />
+      </div>
+    </div>
+    <p :id="`${id}-said`" class="aloud" role="status">{{ line.said.value.isWrong ? 'refused, ' : '' }}{{ line.said.value.text }}</p>
+  </footer>
+</template>
+
+<style scoped>
+.line {
+  position: relative;
+  min-width: 0;
+  background: var(--bg);
+}
+.docked {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+.list {
+  container-type: inline-size;
+  width: 96ch;
+  max-width: 100%;
+  max-height: calc(8 * 27px + var(--menu-top) + var(--edge));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--edge) solid var(--bar);
+  border-top-width: var(--menu-top);
+  background: var(--bg);
+}
+.docked .list {
+  position: absolute;
+  bottom: calc(100% + var(--space-4));
+}
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-16);
+  padding: 4px var(--space-10);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.hint:hover {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
+.name {
+  flex: 0 1 34ch;
+}
+.about {
+  flex: 1 1 24ch;
+  color: var(--dim);
+}
+/* Where the two don't fit side by side, what it does goes under its name. */
+@container (max-width: 500px) {
+  .name,
+  .about {
+    flex-basis: auto;
+  }
+}
+.hint[aria-selected='true'],
+.hint[aria-selected='true'] .about {
+  background: var(--ink);
+  color: var(--bg);
+}
+.strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+input,
+.rest {
+  grid-area: 1 / 2;
+}
+.mark {
+  line-height: var(--control);
+}
+.mark,
+.last.wrong {
+  color: var(--you);
+}
+.rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--space-8);
+}
+.away {
+  visibility: hidden;
+}
+input,
+.last {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 4px var(--space-6);
+}
+input {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.last {
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+.first {
+  color: var(--dim);
+}
+.cursor {
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
+}
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+</style>

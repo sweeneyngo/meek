@@ -65,9 +65,52 @@ Before and after say how far the two mixes are apart once both are equally loud:
 - **Very wet voices.** Lines less than about a second apart can run together under a long reverb, and then there is no rest to read it in.
 - **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours.
 
+## Real recordings, every week
+
+Both tests above are on a made-up song. This one is on real recordings: 27 singers, some of them on a phone in a noisy room, laid over one real song and mixed in four known ways. Each mix goes to meek as five kinds of files. This is how far off it reads them at worst, against the same voice alone:
+
+| At worst | 24-bit | 24-bit, loud | 16-bit, loud | mp3 and 24-bit | two mp3s | room |
+|---|---|---|---|---|---|---|
+| music left over, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| lines missed or made up | 0 | 0 | 0 | 0 | 0 | 0 |
+| level, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| swing, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| evenness, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| tone, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| presence, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| esses, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| width, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| reverb, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| decay, s | 0 | 0 | 0 | 0 | 0 | 0 |
+| reverb tone, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| reverb width, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| delay, ms | 0 | 0 | 0 | 0 | 0 | 0 |
+| its repeats, dB | 0 | 0 | 0 | 0 | 0 | 0 |
+| readings left out | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing.
+
+- **The mixes:** low voices, middle ones, high ones, and noisy recordings. Each voice goes through an EQ, a 4:1 compressor and a reverb of 1 to 2.4 s, two of them also through a delay, and ends up about 4 dB under the music.
+- **The files:** the loud ones were mastered 6 dB hotter, and the mp3s have 320k.
+- **16 bits are worse than 24 here** because this song has nothing in its treble while it is quiet. All that a file has there is its own rounding, and that isn't the same in the song and in its off-vocal.
+
+GitHub runs this every week, and it fails when a number is worse than here by more than the room at the end of its row. That is how much two computers or two versions of ffmpeg can differ. To run it yourself you need ffmpeg, unzip and two minutes. It fetches 67 MB the first time:
+
+```sh
+./scripts/recordings.sh        # the new numbers beside these
+./scripts/recordings.sh set    # puts the new ones in here, when meek is meant to read differently
+```
+
+After 60 days without a change to the repo, GitHub stops running it. [Its page](https://github.com/sweeneyngo/meek/actions/workflows/recordings.yml) then has a button to start it again.
+
+**Whose recordings these are.** Both are free to share and to change with credit, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For this test they are cut, mixed with each other and sent through effects. None of them is in the code or on the site.
+
+- Music - "The Parade (Instrumental)" by Josh Woodward. Free download: <https://www.joshwoodward.com/>. The mp3 that the test uses is on the branch [`recordings`](https://github.com/sweeneyngo/meek/tree/recordings).
+- The voices are from [vocadito](https://doi.org/10.5281/zenodo.5578807), 40 short recordings by Rachel Bittner, Katherine Pasalo, Juan José Bosch, Gabriel Meseguer-Brocal and David Rubinstein. The test gets them from Zenodo.
+
 ## A real song
 
-Another test, run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it reads reverbs and delays has changed a little since.
+This test needs files of your own. It was run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it reads reverbs and delays has changed a little since.
 
 | The original as | Music left over | Level | Evenness | Reverb | Width | Tone (rms, from 300 Hz) |
 |---|---|---|---|---|---|---|

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { addressOf, followAddress } from './address'
+import { addressOf, followAddress, goToSong } from './address'
 import { api } from './api'
 import { commandsOf } from './commands'
 import { clock, running, stamp } from './format'
@@ -52,7 +52,7 @@ const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
 const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
 /** Whatever can be pressed here is a command, and so is every key. */
-const line = createLine(commandsOf({ songs, selected, view, sound, look, parts, goTo: (name) => (location.hash = addressOf(name)), leave: () => location.assign(today.value) }))
+const line = createLine(commandsOf({ songs, selected, view, sound, look, parts, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }))
 const { act, control, keys } = line
 const opened = control('song')
 const theme = control('theme')

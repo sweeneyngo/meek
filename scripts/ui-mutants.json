@@ -874,5 +874,23 @@
     "file": "ui/src/parts/CommandLine.vue",
     "old": "line.typed.value = `${verb} `",
     "new": "line.open(`${verb} `)"
+  },
+  {
+    "name": "the song that is open is left alone",
+    "file": "ui/src/address.ts",
+    "old": "  if (name === selected.value && view.value.kind !== 'failed') return\n",
+    "new": ""
+  },
+  {
+    "name": "a song that failed can be opened again",
+    "file": "ui/src/address.ts",
+    "old": " && view.value.kind !== 'failed'",
+    "new": ""
+  },
+  {
+    "name": "a song that failed is asked for again though its address is there",
+    "file": "ui/src/address.ts",
+    "old": "  if (location.hash === addressOf(name)) void open(name)\n  else location.hash = addressOf(name)",
+    "new": "  location.hash = addressOf(name)"
   }
 ]

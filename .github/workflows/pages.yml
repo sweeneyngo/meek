@@ -1,46 +1,54 @@
 name: pages
+# Puts online what ci has built: master's site at the top, and under try/ a copy for every open pull request.
+# It always runs from master's own files, so no pull request can change what it does.
 on:
-  push:
-    branches: [master]
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  pull_request_target:
+    types: [closed]
   workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+# One at a time, and none is stopped halfway. Only the newest waits, and it takes whatever is there by then.
 concurrency:
   group: pages
-  cancel-in-progress: true
 jobs:
+  gather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      copies: ${{ steps.site.outputs.copies }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: site
+        run: node scripts/copies.mjs gather target/site "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/site
   deploy:
+    needs: gather
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+      pull-requests: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: ui/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-      - run: pnpm -C ui install --frozen-lockfile
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: ./scripts/demo.sh
-      - run: ./scripts/wasm.sh
-      - run: VITE_DEMO=1 pnpm -C ui build
-      - run: pnpm -C ui build:parts
-      - run: node scripts/parts-check.mjs ui/dist-parts target/parts-pictures
-      - run: cp -r ui/dist-parts ui/dist/parts
-      - run: node docs/guides/make.mjs ui/dist
-      - run: node docs/guides/check.mjs ui/dist target/guide-pictures
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: ui/dist
       - id: deployment
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+      - run: node scripts/copies.mjs tell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COPIES: ${{ needs.gather.outputs.copies }}
+          CLOSED: ${{ github.event.pull_request.number }}

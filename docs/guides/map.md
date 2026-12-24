@@ -328,6 +328,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 | [demo-song.mjs](../../scripts/demo-song.mjs) | writes the hosted page's song from scratch |
 | [demo.sh](../../scripts/demo.sh) | mixes that song, and has meek measure it |
 | [wasm.sh](../../scripts/wasm.sh) | builds core for the browser |
+| [copies.mjs](../../scripts/copies.mjs) | gives every open pull request a copy of the site to try |
 | [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |

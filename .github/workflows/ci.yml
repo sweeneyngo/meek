@@ -27,6 +27,7 @@ jobs:
       - run: node docs/guides/map.mjs
       - run: node docs/guides/ears.mjs
       - run: node docs/guides/trust.mjs
+      - run: node --test scripts/copies.test.mjs
       - run: rustup show active-toolchain || rustup toolchain install
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh
@@ -36,8 +37,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-  # Builds the guides the way the hosted page does, then opens them in Chrome and presses everything.
-  guides:
+  # Builds the whole site, opens it in Chrome and presses everything. pages.yml puts exactly these files online:
+  # master's as the site itself, and a pull request's as a copy to try.
+  site:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -56,38 +58,28 @@ jobs:
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/demo.sh
       - run: ./scripts/wasm.sh
-      - run: node docs/guides/make.mjs target/site
-      - run: node docs/guides/check.mjs target/site target/guide-pictures
-      - run: node docs/guides/trust.mjs target/site
-        if: always()
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: guides
-          path: |
-            target/site
-            target/guide-pictures
-  # Builds the parts page on its own, then opens it in Chrome and tries every theme, typeface and part.
-  parts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: ui/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-      - run: pnpm -C ui install --frozen-lockfile
+      - run: VITE_DEMO=1 pnpm -C ui build
       - run: pnpm -C ui build:parts
-      - run: node scripts/parts-check.mjs ui/dist-parts target/parts-pictures
+      - run: cp -r ui/dist-parts ui/dist/parts
+      - run: node docs/guides/make.mjs ui/dist
+      - run: node scripts/copies.mjs label ui/dist "$NUMBER" "$COMMIT"
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+      # Before the checks, so that you can also look at what they find.
       - uses: actions/upload-artifact@v4
-        if: always()
+        id: built
         with:
-          name: parts
-          path: |
-            ui/dist-parts
-            target/parts-pictures
+          name: site-${{ github.event.pull_request.number || github.ref_name }}
+          path: ui/dist
+      - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
+      - run: node docs/guides/check.mjs ui/dist target/pictures/guides
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node docs/guides/trust.mjs ui/dist
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+        with:
+          name: pictures
+          path: target/pictures

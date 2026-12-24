@@ -48,7 +48,7 @@ GitHub turns the last two into [banner.png](https://ifuxyl.dev/meek/pictures/ban
 ## Changing it
 
 1. Change your half in `star.txt`. The other half follows.
-2. If you changed the 40 dots, run `cargo test`. The command's test prints the new typed star: put it into [logo.txt](../../crates/cli/tests/logo.txt).
+2. If you changed the 40 dots, run `cargo test`. The command's test prints the new typed star, ready to go over the old one in [logo.txt](../../crates/cli/tests/logo.txt).
 3. Run `node docs/logo/make.mjs`. It writes the SVG files. If this page or the style guide's prototype still has the old star, it prints what should be there.
 
 The parts page and the command read `star.txt` by themselves. GitHub checks that nothing was forgotten.

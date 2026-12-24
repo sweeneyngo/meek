@@ -158,9 +158,11 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   column-gap: 10px;
+  min-width: 0;
   max-width: max-content;
   height: 48px;
-  overflow: hidden;
+  /* Not hidden: finding "meek" in the page would scroll the name in and the star out. */
+  overflow: clip;
   font: 700 40px/48px var(--title);
 }
 /* 16 dots, three pixels each. */

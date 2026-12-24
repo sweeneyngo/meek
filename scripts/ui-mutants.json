@@ -412,5 +412,101 @@
     "file": "ui/src/rack.ts",
     "old": "    aiming = null\n    if (!aimed) return\n",
     "new": "    if (!aimed) return\n"
+  },
+  {
+    "name": "second-rank text is lightened until it can be read",
+    "file": "ui/src/parts/themes.ts",
+    "old": "contrast(between(bg, ink, dim), low) < 4.8",
+    "new": "contrast(between(bg, ink, dim), low) < 1"
+  },
+  {
+    "name": "how well a color reads doesn't depend on which one is the text",
+    "file": "ui/src/parts/themes.ts",
+    "old": "Math.max(x, y) / Math.min(x, y)",
+    "new": "x / y"
+  },
+  {
+    "name": "Japanese words come from a face that has them",
+    "file": "ui/src/parts/typefaces.ts",
+    "old": "own ? face : FACES.dotgothic",
+    "new": "face"
+  },
+  {
+    "name": "the arrow of a list comes with the page",
+    "file": "ui/src/parts/fonts.css",
+    "old": "unicode-range: U+25BC;",
+    "new": "unicode-range: U+25B2;"
+  },
+  {
+    "name": "a dot over the edge is left out",
+    "file": "ui/src/parts/screen.ts",
+    "old": "    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return\n",
+    "new": ""
+  },
+  {
+    "name": "a picture has its red and blue the right way round",
+    "file": "ui/src/parts/screen.ts",
+    "old": "((n & 255) << 16) | (n & 0xff00) | (n >> 16)",
+    "new": "n"
+  },
+  {
+    "name": "a steep line has no gaps",
+    "file": "ui/src/parts/screen.ts",
+    "old": "before < now ? before + 1 : now",
+    "new": "now"
+  },
+  {
+    "name": "a look inside another keeps what it doesn't choose",
+    "file": "ui/src/parts/look.ts",
+    "old": "themeOf(theme)?.colors ?? around.value.colors",
+    "new": "themeOf(theme)?.colors ?? PLAIN.value.colors"
+  },
+  {
+    "name": "choices with several words keep their commas",
+    "file": "ui/src/parts/part.ts",
+    "old": "rest.includes(',') ? ', ' : ' '",
+    "new": "' '"
+  },
+  {
+    "name": "a new part shows up on its own",
+    "file": "ui/src/parts/parts.ts",
+    "old": "'./*.vue'",
+    "new": "'./[A-M]*.vue'"
+  },
+  {
+    "name": "lines that are further in go inside",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "line.indent > last.indent",
+    "new": "false"
+  },
+  {
+    "name": "a part that can't hold lines says so",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "holds(word) ? undefined : under[0]",
+    "new": "undefined"
+  },
+  {
+    "name": "a theme that doesn't exist is named as wrong",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "names.includes(rest) ? {} : ",
+    "new": "rest !== '' ? {} : "
+  },
+  {
+    "name": "a pick writes exactly what was there, dollar signs too",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "line.slice(0, line.length - rest.length) + write(rest, picked)",
+    "new": "line.replace(rest, write(rest, picked))"
+  },
+  {
+    "name": "the chosen word is said to be chosen",
+    "file": "ui/src/parts/Words.vue",
+    "old": ":aria-pressed=\"picked === item\"",
+    "new": ":aria-pressed=\"false\""
+  },
+  {
+    "name": "a kept choice that no longer exists is dropped",
+    "file": "ui/src/parts/page/kept.ts",
+    "old": "was !== null && fits(was)",
+    "new": "was !== null"
   }
 ]

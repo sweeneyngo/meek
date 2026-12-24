@@ -25,23 +25,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15]
-        core: [mine]
+        on:
+          - { os: ubuntu-latest, name: linux-amd }
+          - { os: ubuntu-latest, name: linux-amd-ffmpeg4, ffmpeg: imageio-ffmpeg==0.4.9 }
+          - { os: ubuntu-latest, name: linux-amd-ffmpeg7, ffmpeg: imageio-ffmpeg==0.6.0 }
+          - { os: ubuntu-24.04-arm, name: linux-arm }
+          - { os: macos-15, name: mac-m1, ffmpeg: imageio-ffmpeg==0.6.0 }
         levels:
-          - low=-1,-12/middle=-5/high=0.5,-11.5/noisy=-3
-          - low=-1,-12/middle=-4.5/high=-7,-9/noisy=-1.5
-          - low=-0.5,-12/middle=-5/high=1,-12/noisy=-3.5
-        include:
-          - { os: ubuntu-latest, core: cleaner-original, levels: 'low=-1,-12/middle=-5/high=0.5,-11.5/noisy=-3' }
-          - { os: ubuntu-latest, core: cleaner-original, levels: 'low=-1,-12/middle=-4.5/high=-7,-9/noisy=-1.5' }
-          - { os: ubuntu-latest, core: cleaner-original, levels: 'low=-0.5,-12/middle=-5/high=1,-12/noisy=-3.5' }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+          - low=-1,-12/middle=-4.5/high=0,-12/noisy=-3
+          - low=-1,-13/middle=-5/high=0,-11/noisy=-1.5
+          - low=-0.5,-13/middle=-5.5/high=-7,-9/noisy=-3.5
+          - low=-1.5,-12/middle=-4/high=-0.5,-12/noisy=-1
+          - low=0,-12/middle=-6/high=-8,-9/noisy=-2.75
+    name: levels ${{ matrix.on.name }} ${{ matrix.levels }}
+    runs-on: ${{ matrix.on.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: |
-          if [ "$(uname)" = Linux ]; then sudo apt-get update && sudo apt-get install -y ffmpeg; exit; fi
-          python3 -m venv tools && tools/bin/pip install imageio-ffmpeg==0.6.0
+          if [ -z "${{ matrix.on.ffmpeg }}" ]; then sudo apt-get update && sudo apt-get install -y ffmpeg; exit; fi
+          python3 -m venv tools && tools/bin/pip install setuptools "${{ matrix.on.ffmpeg }}"
           mkdir -p bin && ln -s "$(tools/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg
           echo "$PWD/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
@@ -51,6 +54,5 @@ jobs:
           key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
       - run: |
           uname -a; ffmpeg -version | head -1; (lscpu || sysctl -n machdep.cpu.brand_string) | grep -E 'Model name|Apple' || true
-          if [ ${{ matrix.core }} != mine ]; then git fetch -q origin ${{ matrix.core }} && git checkout FETCH_HEAD -- crates/core/src crates/cli/src; fi
           python3 scripts/try-breaks.py show ${{ matrix.levels }}
           ./scripts/recordings.sh || true

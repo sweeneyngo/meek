@@ -55,6 +55,8 @@ const id = useId()
 const field = ref<HTMLInputElement | null>(null)
 const isOpen = computed(() => props.line.typed.value !== null)
 const isListed = computed(() => props.line.hints.value.length > 0)
+/** The mark and the color of a refused command, in words. */
+const aloud = computed(() => `${props.line.said.value.isWrong ? 'refused, ' : ''}${props.line.said.value.text}`)
 
 /** The focus goes back to where it was, unless it has gone somewhere else by itself. A line that is only drawn anew leaves it alone. */
 let giveBack: (() => void) | undefined
@@ -71,6 +73,9 @@ watch([isOpen, () => props.line], async ([now, line], [, before]) => {
   else if (isHere) giveBack?.()
 })
 watch(() => [props.line.lit.value, props.line.hints.value], ([lit]) => document.getElementById(`${id}-${lit}`)?.scrollIntoView({ block: 'nearest' }), { flush: 'post' })
+
+/** Safari says that the mouse moved also when only the list did. */
+const isMoved = ({ movementX, movementY }: MouseEvent) => movementX !== 0 || movementY !== 0
 
 /** Whether a press goes on beside the line. A list takes the pointer over and never says when it is done. */
 let isPressed = false
@@ -100,7 +105,7 @@ onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type,
         role="option"
         :aria-selected="at === line.lit.value"
         :aria-disabled="hint.fills === null"
-        @mousemove="line.light(at)"
+        @mousemove="(e) => isMoved(e) && line.light(at)"
         @click="line.take(hint)"
       >
         <span class="name">{{ hint.text }}</span> <span class="about">{{ hint.about }}</span>
@@ -130,13 +135,13 @@ onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type,
       />
       <!-- Only out of sight while you type: the focus may go back to something in here, and nothing around it moves. -->
       <div class="rest" :class="{ away: isOpen }">
-        <button type="button" class="last" :class="{ wrong: line.said.value.isWrong, first: line.said.value.text === '' }" aria-label="Type a command" :aria-describedby="`${id}-said`" @click="line.open()">
+        <button type="button" class="last" :class="{ wrong: line.said.value.isWrong, first: line.said.value.text === '' }" :aria-label="['Type a command', aloud].filter(Boolean).join(', ')" @click="line.open()">
           {{ line.said.value.text || 'type a command' }}<span class="cursor" aria-hidden="true">_</span>
         </button>
         <slot />
       </div>
     </div>
-    <p :id="`${id}-said`" class="aloud" role="status">{{ line.said.value.isWrong ? 'refused, ' : '' }}{{ line.said.value.text }}</p>
+    <p class="aloud" role="status">{{ aloud }}</p>
   </footer>
 </template>
 

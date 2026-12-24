@@ -253,14 +253,14 @@ export async function typeOn(site, { width, height, song }) {
   const before = async (page) => {
     await page.route('**/demo/songs.json', (route) => route.fulfill({ json: { songs: NAMES.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })), house: 0 } }))
     await page.route('**/demo/song.json', async (route) => {
-      const name = await page.evaluate(() => decodeURIComponent(/^#\/song\/(.+)$/.exec(location.hash)?.[1] ?? 'Demo song'))
+      const name = decodeURIComponent(/#\/song\/(.+)$/.exec(page.url())?.[1] ?? 'Demo song')
       await held
       await route.fulfill({ json: { ...song, name } })
     })
   }
   const here = await visit(site, { path: 'new.html', width, height, before })
-  for (const what of [typeEverything, refuse, useTheList, goInAndOut, typeJapanese]) await what(here)
-  await typeTooEarly(here, hold)
-  await goToToday(here)
+  for (const step of [typeEverything, refuse, useTheList, goInAndOut, typeJapanese, typeTooEarly, goToToday]) {
+    await step(here, hold).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
+  }
   return here
 }

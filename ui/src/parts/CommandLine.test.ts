@@ -23,7 +23,7 @@ describe('the last line of the screen', () => {
     const drawn = await html(line)
     expect(words(drawn)).toBe('> theme ice _ / command theme ice')
     expect(tag(drawn, 'role="status"'), 'and says it aloud').not.toBe('')
-    expect(value(tag(drawn, 'aria-label="Type a command"'), 'aria-describedby')).toBe(value(tag(drawn, 'role="status"'), 'id'))
+    expect(value(tag(drawn, 'class="last'), 'aria-label'), 'for who presses it by voice').toBe('Type a command, theme ice')
   })
 
   it('marks a command that was refused, also for who can’t see the color', async () => {

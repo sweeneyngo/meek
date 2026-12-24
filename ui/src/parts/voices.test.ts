@@ -6,6 +6,8 @@ import { LEVELS, songOf, voicesOf, wordsOf } from './voices'
 const { colors } = THEMES[0]
 /** The original at 20 dB all the way. Yours is as loud in the first half, and 12 dB quieter in the second. */
 const voices = voicesOf({ orig: Array.from({ length: 100 }, () => 20), yours: Array.from({ length: 100 }, (_, i) => (i < 50 ? 20 : 8)) })
+/** How high 0 dB and -12 dB are in a picture. */
+const [zero = 0, quiet = 0] = LEVELS.map(({ at }) => at)
 const first = { from: 0, to: 0.5 }
 const second = { from: 0.5, to: 1 }
 
@@ -23,11 +25,11 @@ function drawn(paint: (screen: Screen) => void, w = 40, h = 34) {
 
 describe('two voices', () => {
   it('are measured from the loud words of the original, which are at 0 dB', () => {
-    expect(voices.original(first)).toBeCloseTo(LEVELS[0]?.at ?? 0)
-    expect(voices.you(first)).toBeCloseTo(LEVELS[0]?.at ?? 0)
-    expect(voices.you(second)).toBeCloseTo(LEVELS[1]?.at ?? 0)
+    expect(voices.original(first)).toBeCloseTo(zero)
+    expect(voices.you(first)).toBeCloseTo(zero)
+    expect(voices.you(second)).toBeCloseTo(quiet)
     const shy = voicesOf({ orig: [20, 20, 20, 20], yours: [8, 8, 8, 8] })
-    expect(shy.you(first), 'a voice that is quieter all the way').toBeCloseTo(LEVELS[1]?.at ?? 0)
+    expect(shy.you(first), 'a voice that is quieter all the way').toBeCloseTo(quiet)
   })
 
   it('stay in the picture, however loud or quiet they are', () => {
@@ -62,7 +64,7 @@ describe('the song', () => {
 describe('the words', () => {
   it('are bars as high as you are loud, with the original as a line over them', () => {
     const count = drawn(wordsOf(voices, { from: 0, to: 1 }, 'you'))
-    const middle = Math.round(34 * (1 - (LEVELS[1]?.at ?? 0)))
+    const middle = Math.round(34 * (1 - quiet))
     expect(count('you', second, 0, middle)).toBe(0)
     expect(count('you', second, middle)).toBeGreaterThan(0)
     expect(count('you', first, 0, middle)).toBeGreaterThan(0)
@@ -71,7 +73,7 @@ describe('the words', () => {
   })
 
   it('show only their stretch of the song', () => {
-    const [quiet, loudest] = [second, first].map((stretch) => drawn(wordsOf(voices, stretch, 'you'))('you', { from: 0, to: 1 }))
-    expect(quiet).toBeLessThan(loudest ?? 0)
+    const [little, much] = [second, first].map((stretch) => drawn(wordsOf(voices, stretch, 'you'))('you', { from: 0, to: 1 }))
+    expect(little).toBeLessThan(much ?? 0)
   })
 })

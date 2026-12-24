@@ -1,0 +1,22 @@
+# Drawings
+
+Pictures of meek's new look, each written as a few lines. GitHub draws them with the real parts, for every pull request and after every merge, so they can't go out of date.
+
+```
+row
+  pane against the original
+    picture words
+    words hear original [you] dry
+  pane add a block
+    menu blocks: comp evens out words, [deess] softens s and t
+```
+
+**To make one**
+
+1. Draw it on [the parts page](https://ifuxyl.dev/meek/parts/). Type the lines, or change the drawing by hand and the lines follow.
+2. Press **copy lines**. On GitHub, open this folder, choose **Add file**, then **Create new file**, and paste them. Call it `<name>.txt`, without spaces.
+3. Show it anywhere with `![what it shows](https://ifuxyl.dev/meek/pictures/<name>.png)`.
+
+The picture is there a few minutes after the pull request is merged. Until then it is in the pull request's own copy, at `https://ifuxyl.dev/meek/try/<number>/pictures/<name>.png`. If a line can't be drawn, the check called `site` fails and says which one.
+
+[pictures.mjs](../../scripts/pictures.mjs) also takes the pictures of the site itself: `page`, `new`, `apart`, `ears`, `daw` and `trust`. And it takes `banner` and `link`, which are [the logo](../logo/README.md) on red.

@@ -1,0 +1,53 @@
+name: pages
+# Puts online what ci has built: the newest master that passed at the top, and under try/ a copy for every open pull request.
+# It always runs from master's own files, so no pull request can change what it does.
+on:
+  workflow_run:
+    workflows: [ci, closed]
+    types: [completed]
+  workflow_dispatch:
+# One at a time, and none is stopped halfway. Of those that wait only the newest is kept, and it takes whatever is there
+# by then. So no step may count on what started the run.
+concurrency:
+  group: pages
+jobs:
+  gather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      copies: ${{ steps.site.outputs.copies }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: site
+        run: node scripts/copies.mjs gather target/site "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.site.outputs.copies
+        with:
+          path: target/site
+  deploy:
+    needs: gather
+    if: github.ref == 'refs/heads/master' && needs.gather.outputs.copies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+      pull-requests: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+      - run: node scripts/copies.mjs tell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COPIES: ${{ needs.gather.outputs.copies }}

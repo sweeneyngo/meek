@@ -1,0 +1,46 @@
+import type { Num } from './types'
+
+export const DASH = '–'
+
+const minus = (s: string) => s.replace('-', '−')
+
+export function num(x: Num, digits = 1): string {
+  return x === null || !Number.isFinite(x) ? DASH : minus(x.toFixed(digits))
+}
+
+export function signed(x: Num, digits = 1): string {
+  if (x === null || !Number.isFinite(x)) return DASH
+  const s = x.toFixed(digits)
+  if (Number(s) === 0) return (0).toFixed(digits)
+  return s.startsWith('-') ? minus(s) : `+${s}`
+}
+
+export function clock(t: number): string {
+  const s = Math.round(Math.max(0, t))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** A clock that runs: `0:25.2`. */
+export function running(t: number): string {
+  const tenths = Math.floor(Math.max(0, t) * 10)
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`
+}
+
+export function hz(f: number): string {
+  if (f < 1000) return `${Math.round(f)} Hz`
+  return `${f >= 10000 ? Math.round(f / 1000) : Math.round(f / 100) / 10} kHz`
+}
+
+export function fileExt(name: string): string {
+  const dot = name.lastIndexOf('.')
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+  return /^[a-z0-9]{1,5}$/.test(ext) ? ext : 'wav'
+}
+
+export const SONG_NAME = /^(?!\.)[\p{L}\p{N} \-_.()'!&]{1,64}$/u
+
+/** What to call a song, going by its file. */
+export function songName(file: string): string {
+  const bare = file.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N} \-_.()'!&]+/gu, ' ')
+  return Array.from(bare.replace(/^[. ]+/, '').replace(/ +/g, ' ')).slice(0, 64).join('').trim()
+}

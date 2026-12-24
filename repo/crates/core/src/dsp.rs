@@ -222,8 +222,9 @@ fn best_ride(f: &[Vec<C32>; 2], i: &[Vec<C32>; 2], gain: &[[C64; BINS]], music: 
     median_in_place(ratio)
 }
 
-/// The gain of each frequency and channel that takes the most of `inst` out of `full`, by least squares. Every frame counts
-/// by how little of it `last`, the gain before this one, leaves over. Without such a gain all frames count the same.
+/// The gain of each frequency and channel that takes the most of `inst` out of `full`, by least squares. A frame counts by
+/// how little `last`, the gain before this one, leaves over in all of it: one frequency by itself can't tell a voice in
+/// step with the music from music that was taken out well. Without `last` every frame counts the same.
 fn fit(full: &Audio, inst: &Audio, count: usize, last: Option<&[[C64; BINS]]>) -> Vec<[C64; BINS]> {
     let sums = par_chunks(count, |r| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
@@ -340,8 +341,8 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
 }
 
 /// The first gain is fitted over all of the song, voice and all. Where the voice is in step with the music it bends the
-/// gain, and music stays behind even between the lines. So it is fitted again, and then the moments without the voice,
-/// which leave the least, count the most. A third gain gets nearer still where the first was far off.
+/// gain, and music stays behind even between the lines. So it is fitted again, and now the moments without the voice,
+/// which leave the least, count the most. Once more gets much nearer where the first was far off.
 const AGAIN: usize = 2;
 
 /// The voice in `full`, and how much of `inst` may still be in each frame of it, as a share of its power there.

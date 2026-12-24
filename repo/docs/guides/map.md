@@ -1,0 +1,352 @@
+# Map of the code
+
+Where everything is, what happens when you use meek, and where to change it.
+
+**[Press it instead](https://ifuxyl.dev/meek/guides/#map):** the same map drawn, with every path lit up.
+
+```mermaid
+flowchart LR
+  see["<b>The page: what you see</b><br>ui/src/components"]
+  parts["<b>The new look</b><br>ui/src/parts"]
+  knows["<b>The page: what it knows</b><br>ui/src"]
+  cli["<b>Your computer</b><br>crates/cli"]
+  web["<b>Core, in the browser</b><br>crates/web"]
+  core["<b>Core: listens and solves</b><br>crates/core"]
+  see --> knows
+  see --> parts
+  parts --> knows
+  knows -- "files, checks" --> cli
+  knows -- "every turn of a knob" --> web
+  cli --> core
+  web --> core
+```
+
+All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
+
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song.
+
+## What each file does
+
+### The page: what you see
+
+| File | What it does |
+|---|---|
+| [App](../../ui/src/App.vue) | the page itself, and the keys you can press |
+| [Workbench](../../ui/src/Workbench.vue) | the page in the new look, and its keys |
+| [RackView](../../ui/src/components/RackView.vue) | the rack, its big button, and the DAW panel beside it |
+| [RackUnit](../../ui/src/components/RackUnit.vue) | one unit: its name, its lamp, its word |
+| [UnitControls](../../ui/src/components/UnitControls.vue) | the knobs of the open unit |
+| [KnobDial](../../ui/src/components/KnobDial.vue) | one knob, and where meek would put it |
+| [EqScreen](../../ui/src/components/EqScreen.vue) | the EQ curve you can drag |
+| [CompScreen](../../ui/src/components/CompScreen.vue) | your voice and the threshold line |
+| [RoomScreen](../../ui/src/components/RoomScreen.vue) | the reverb after a word |
+| [DelayScreen](../../ui/src/components/DelayScreen.vue) | the repeats after a word |
+| [ScreenView](../../ui/src/components/ScreenView.vue) | what every small screen shares |
+| [PhraseBars](../../ui/src/components/PhraseBars.vue) | each line against the original, once your overall level is right |
+| [VuMeter](../../ui/src/components/VuMeter.vue) | a needle |
+| [DawPanel](../../ui/src/components/DawPanel.vue) | the same settings in your DAW |
+| [TransportBar](../../ui/src/components/TransportBar.vue) | play, and which voice you hear |
+| [TimeStrip](../../ui/src/components/TimeStrip.vue) | the song, and where you are in it |
+| [AddSong](../../ui/src/components/AddSong.vue) | where you drop the original and its off-vocal |
+| [DropVocal](../../ui/src/components/DropVocal.vue) | where you drop your vocal |
+| [DropZone](../../ui/src/components/DropZone.vue) | a place to drop one file |
+| [SheetDialog](../../ui/src/components/SheetDialog.vue) | a sheet over the page |
+| [DarkRack](../../ui/src/components/DarkRack.vue) | the rack before there is a vocal |
+
+### The new look
+
+| File | What it does |
+|---|---|
+| [Look](../../ui/src/parts/Look.vue) | colors, typefaces and the weave of pictures for what is inside |
+| [Picture](../../ui/src/parts/Picture.vue) | a drawing made of square dots |
+| [ThemeTile](../../ui/src/parts/ThemeTile.vue) | a theme in its own colors |
+| [TypeTile](../../ui/src/parts/TypeTile.vue) | a pair of typefaces at work |
+| [Pane](../../ui/src/parts/Pane.vue) | a frame with a title bar |
+| [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
+| [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
+| [Button](../../ui/src/parts/Button.vue) | a word you press |
+| [Words](../../ui/src/parts/Words.vue) | words you pick between |
+| [Select](../../ui/src/parts/Select.vue) | the same for a long list |
+| [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
+| [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
+| [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
+| [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
+| [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
+| [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
+| [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
+| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
+| [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
+| [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look |
+| [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |
+| [library](../../ui/src/parts/library.ts) | finds every part |
+| [drawing](../../ui/src/parts/drawing.ts) | typed lines to parts, and a pick by hand back to lines |
+| [PartsPage](../../ui/src/parts/page/PartsPage.vue) | the parts page |
+| [DrawingBoard](../../ui/src/parts/page/DrawingBoard.vue) | lines on one side, the drawing on the other |
+| [DrawnLines](../../ui/src/parts/page/DrawnLines.vue) | what the lines draw |
+| [main](../../ui/src/parts/page/main.ts) | starts the parts page |
+
+### The page: what it knows
+
+| File | What it does |
+|---|---|
+| [main](../../ui/src/main.ts) | starts the page |
+| [new](../../ui/src/new.ts) | starts the page in the new look |
+| [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
+| [session](../../ui/src/session.ts) | which song is open, and which check is running |
+| [studio](../../ui/src/studio.ts) | one song at a time: its sound and its rack |
+| [rack](../../ui/src/rack.ts) | where every knob is, and what the big button does next |
+| [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
+| [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
+| [glide](../../ui/src/glide.ts) | turns knobs by itself |
+| [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match |
+| [sound](../../ui/src/sound.ts) | plays the original and you side by side |
+| [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
+| [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
+| [fade](../../ui/src/fade.ts) | swaps a sound without a click |
+| [brain](../../ui/src/brain.ts) | questions for core, asked without holding up the page |
+| [rig.worker](../../ui/src/rig.worker.ts) | the thread those questions run on |
+| [rig](../../ui/src/rig.ts) | the door to core in the browser |
+| [api](../../ui/src/api.ts) | questions for the server, or for the hosted demo's files |
+| [daw](../../ui/src/daw.ts) | the settings in each DAW's words |
+| [faces](../../ui/src/faces.ts) | each unit's name and colors |
+| [pictures](../../ui/src/pictures.ts) | curves for the small screens |
+| [size](../../ui/src/size.ts) | how big a screen is |
+| [keys](../../ui/src/keys.ts) | whether a key is for the song or for the control you are on |
+| [format](../../ui/src/format.ts) | numbers as text |
+| [types](../../ui/src/types.ts) | the shapes of the data that core and the server send |
+
+### Your computer
+
+| File | What it does |
+|---|---|
+| [main](../../crates/cli/src/main.rs) | the command line: `reference`, `check`, `baseline`, `serve` |
+| [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
+| [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
+| [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
+
+### Core, in the browser
+
+| File | What it does |
+|---|---|
+| [lib](../../crates/web/src/lib.rs) | the page's questions: a recipe, one unit's settings, what a setting would do |
+
+### Core: listens and solves
+
+| File | What it does |
+|---|---|
+| [align](../../crates/core/src/align.rs) | lays two recordings on top of each other |
+| [dsp](../../crates/core/src/dsp.rs) | spectra, taking one recording out of another, finding a shift |
+| [features](../../crates/core/src/features.rs) | finds the sung lines, and measures a voice in them |
+| [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
+| [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
+| [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
+| [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
+| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
+| [plot](../../crates/core/src/plot.rs) | the timeline page |
+| [stats](../../crates/core/src/stats.rs) | medians and decibels |
+| [fmt](../../crates/core/src/fmt.rs) | numbers as text |
+
+## What happens when you
+
+### add a song
+
+1. [AddSong](../../ui/src/components/AddSong.vue) `run` you drop the original and its off-vocal
+2. [api](../../ui/src/api.ts) `upload` `reference` sends the files, then asks for a measurement
+3. [serve](../../crates/cli/src/serve.rs) `run_reference` one at a time, and only for this computer
+4. [main](../../crates/cli/src/main.rs) `reference` reads the files with ffmpeg
+5. [align](../../crates/core/src/align.rs) `separate` lays them on top of each other
+6. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
+7. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
+8. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
+9. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
+10. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
+
+If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
+
+### drop your vocal
+
+1. [DropVocal](../../ui/src/components/DropVocal.vue) `pick` only your vocal, or your whole mix
+2. [session](../../ui/src/session.ts) `runCheck` one check per song at a time
+3. [api](../../ui/src/api.ts) `upload` `check` sends it
+4. [serve](../../crates/cli/src/serve.rs) `run_check` hands it over
+5. [main](../../crates/cli/src/main.rs) `check` lines it up with the original
+6. [features](../../crates/core/src/features.rs) `profile` measures it at the same moments as the original
+7. [compare](../../crates/core/src/compare.rs) `analyse` eleven readings, each with its own room for error
+8. [mixer](../../crates/core/src/mixer.rs) `Rig` packs what the page needs to try settings on it
+9. [store](../../crates/cli/src/store.rs) `save_check` keeps the check
+10. [studio](../../ui/src/studio.ts) `load` fetches the pack and opens the rack
+11. [rack](../../ui/src/rack.ts) `openRack` asks for a recipe and sets the marks
+
+From your whole mix, the off-vocal is taken out first, the way it is when you add a song.
+
+### turn a knob
+
+1. [KnobDial](../../ui/src/components/KnobDial.vue) `drag` you turn it
+2. [UnitControls](../../ui/src/components/UnitControls.vue) `turn` one knob of one unit
+3. [rack](../../ui/src/rack.ts) `change` tells your ears first, then your eyes
+4. [sound](../../ui/src/sound.ts) `set` hands the new settings to the player
+5. [graph](../../ui/src/graph.ts) `set` EQ, level, send amounts and delay glide there: you hear it at once
+6. [brain](../../ui/src/brain.ts) `play` asks core, without holding up the page
+7. [rig.worker](../../ui/src/rig.worker.ts) `message` on a thread of its own
+8. [rig](../../ui/src/rig.ts) `ask` through the door to core
+9. [lib](../../crates/web/src/lib.rs) `play` the question is in Rust now
+10. [mixer](../../crates/core/src/mixer.rs) `play` your voice through the settings, as numbers
+11. [features](../../crates/core/src/features.rs) `measure` what a check would read
+12. [compare](../../crates/core/src/compare.rs) `analyse` against the original
+13. [rack](../../ui/src/rack.ts) `measure` hands the player what core worked out: the compressor's gain, and a new room
+14. [verdict](../../ui/src/verdict.ts) `judge` one word for the lamp: you see it
+
+### press the big button
+
+1. [RackView](../../ui/src/components/RackView.vue) `act` Set it for me
+2. [rack](../../ui/src/rack.ts) `fix` takes over the knobs of the open unit
+3. [brain](../../ui/src/brain.ts) `solve` asks core to set that unit
+4. [rig.worker](../../ui/src/rig.worker.ts) `message` on a thread of its own
+5. [rig](../../ui/src/rig.ts) `ask` through the door to core
+6. [lib](../../crates/web/src/lib.rs) `Solve` the question is in Rust now
+7. [recipe](../../crates/core/src/recipe.rs) `solve` looks for the settings that close the gap
+8. [compare](../../crates/core/src/compare.rs) `analyse` how far off your vocal is without this unit
+9. [mixer](../../crates/core/src/mixer.rs) `play` what each setting it tries would do, as numbers
+10. [glide](../../ui/src/glide.ts) `animate` the knobs turn by themselves
+11. [sound](../../ui/src/sound.ts) `set` and you hear them turn
+
+## Where to change
+
+### a part of the new look
+
+1. [part](../../ui/src/parts/part.ts) `Part` what every part says about itself
+2. [Words](../../ui/src/parts/Words.vue) `about` `read` `write` one to copy: its words, the line that draws it, and the part
+3. [library](../../ui/src/parts/library.ts) `PARTS` finds the new file by itself, and so do the parts page and the tests
+
+Then give it a row under "The new look" above. This map's check asks for one.
+
+### a theme or a pair of typefaces
+
+1. [themes](../../ui/src/parts/themes.ts) `THEMES` a name, a mood and five colors
+2. [typefaces](../../ui/src/parts/typefaces.ts) `FACES` `PAIRS` a typeface with its sizes, and which two go together
+
+Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` has to say the same. The file of a new typeface goes into [fonts.css](../../ui/src/parts/fonts.css). The tests say what is missing, and whether a new theme can be read.
+
+### how close is close enough
+
+1. [compare](../../crates/core/src/compare.rs) `tol` each reading's room for error
+2. [compare](../../crates/core/src/compare.rs) `SECTION_MIN` `RIDE_MIN` the same for a part and for a line
+3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
+4. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
+5. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` what still counts as Close
+
+### the word on a lamp
+
+1. [verdict](../../ui/src/verdict.ts) `REGIONS` `TAILS` `comp` `delay` `level` Dull, Too dry, Uneven and the rest
+2. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
+3. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
+
+### a knob
+
+1. [knobs](../../ui/src/knobs.ts) `KNOBS` its name, its range and how it reads
+2. [desk](../../ui/src/desk.ts) `FLAT` `COMP` `ROOM` `DELAY` where it rests when meek has no use for its unit
+3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
+4. [compare](../../crates/core/src/compare.rs) `fit_eq` the same for the EQ's knobs
+
+### what the big button does next
+
+1. [rack](../../ui/src/rack.ts) `action` which of the five things it offers
+2. [rack](../../ui/src/rack.ts) `helps` `stuck` `TRIES` when a unit can still get closer, and when to give up
+3. [RackView](../../ui/src/components/RackView.vue) `LABELS` `act` what it says, and what it does
+
+### the words for a DAW
+
+1. [daw](../../ui/src/daw.ts) `Daw` `DAWS` its name, for a new one too
+2. [daw](../../ui/src/daw.ts) `PANELS` its plug-in for each unit, and what each control is called
+3. [daw](../../ui/src/daw.ts) `eqPanel` `SHAPE` `q` its names for EQ shapes, and how it counts a width
+4. [daw](../../ui/src/daw.ts) `TRACKS` which track each unit sits on
+
+### when a line counts as sung
+
+1. [features](../../crates/core/src/features.rs) `phrases` `split_tails` how loud, how long, and where one line ends
+2. [features](../../crates/core/src/features.rs) `sung` whether you sing it too
+3. [compare](../../crates/core/src/compare.rs) `MISSING` how quiet a line is before it is left out
+
+### how meek compresses
+
+1. [recipe](../../crates/core/src/recipe.rs) `RATIOS` `DEEPEST_DIP` which ratios it tries, and how hard it may push
+2. [mixer](../../crates/core/src/mixer.rs) `ATTACK_MS` `RELEASE_MS` how fast the compressor is, for the readings and for your ears
+3. [daw](../../ui/src/daw.ts) `compPanel` the same two times, written out for your DAW
+
+### how the reverb sounds
+
+1. [mixer](../../crates/core/src/mixer.rs) `impulse` the room you hear
+2. [mixer](../../crates/core/src/mixer.rs) `wash` `high_cut` `low_cut` the same room for the readings. Change both together.
+3. [mixer](../../crates/core/src/mixer.rs) `PREDELAY` the gap before it, for both
+4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
+5. [daw](../../ui/src/daw.ts) `PANELS` the pre-delay, written out for your DAW
+
+### what a song keeps
+
+1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` what meek measured, and the sound it made
+2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
+3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
+4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.
+5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
+
+Songs measured by an older meek have to keep opening, or say what to do instead.
+
+### a key
+
+1. [App](../../ui/src/App.vue) `KEYS` what each key does
+2. [Workbench](../../ui/src/Workbench.vue) `KEYS` the same in the new look, where the last line shows them too
+3. [keys](../../ui/src/keys.ts) `taken` when the control you are on needs that key itself
+
+### the look
+
+1. [faces](../../ui/src/faces.ts) `FACES` each unit's name and colors
+2. [pictures](../../ui/src/pictures.ts) `line` `area` how curves are drawn
+
+The colors the whole page shares are in `ui/src/style.css`. Each component keeps its own styles at its end. The look it is being rebuilt to is in the [style guide](../style-guide/README.md).
+
+### add a reading
+
+1. [features](../../crates/core/src/features.rs) `Profile` `SCALARS` `measure` measure it
+2. [compare](../../crates/core/src/compare.rs) `tol` `advise` `analyse` give it room for error, words and a row
+3. [mixer](../../crates/core/src/mixer.rs) `play` what each setting does to it
+4. [recipe](../../crates/core/src/recipe.rs) `solve` which unit should bring it closer
+5. [verdict](../../ui/src/verdict.ts) `comp` `TAILS` `level` the unit whose lamp should say so
+
+### add a unit
+
+1. [mixer](../../crates/core/src/mixer.rs) `Settings` `play` what it does to the readings
+2. [recipe](../../crates/core/src/recipe.rs) `Unit` `UNITS` `targets` `solve` how meek sets it, and when
+3. [types](../../ui/src/types.ts) `Unit` `Settings` the same names for the page
+4. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `untouched` `PART` `uses` `without` its knobs, and what they add
+5. [rack](../../ui/src/rack.ts) `each` `firstWords` its place among the others
+6. [knobs](../../ui/src/knobs.ts) `KNOBS` `KNOBS_OF` each knob
+7. [graph](../../ui/src/graph.ts) `chain` how it sounds
+8. [verdict](../../ui/src/verdict.ts) `JUDGES` its words
+9. [faces](../../ui/src/faces.ts) `FACES` its name and colors
+10. [RackView](../../ui/src/components/RackView.vue) `units` its screen
+11. [daw](../../ui/src/daw.ts) `PANELS` `TRACKS` its plug-in in each DAW
+
+## After a change
+
+- Changed `crates/core` or `crates/web`? Run `./scripts/wasm.sh`, because the page has its own copy.
+- A changed rule needs a test that fails without it. For readings and advice that is [behaviour.rs](../../crates/core/tests/behaviour.rs), for settings [mixer.rs](../../crates/core/tests/mixer.rs), for the server [serve.rs](../../crates/cli/tests/serve.rs), and for the page the `.test.ts` beside the file.
+- `./check.sh` runs every check. GitHub runs the same ones.
+- A new, moved or renamed source file belongs in this map. `node docs/guides/map.mjs` says what is missing, and GitHub's check fails until it is there.
+
+## Everything else
+
+| File | What it does |
+|---|---|
+| [demo-song.mjs](../../scripts/demo-song.mjs) | writes the hosted page's song from scratch |
+| [demo.sh](../../scripts/demo.sh) | mixes that song, and has meek measure it |
+| [wasm.sh](../../scripts/wasm.sh) | builds core for the browser |
+| [copies.mjs](../../scripts/copies.mjs) | gives every open pull request a copy of the site to try |
+| [pictures.mjs](../../scripts/pictures.mjs) | takes the pictures that go online with the site, some of them from [drawings](../drawings/README.md) |
+| [chrome.mjs](../../scripts/chrome.mjs) | opens a built site in Chrome, for those pictures and for the checks |
+| [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
+| [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
+| [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
+| [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
+| [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
+| [build.rs](../../crates/cli/build.rs) | puts the built page inside the `meek` program |

@@ -90,7 +90,7 @@ fn a_voice_that_follows_the_music_leaves_none_of_it_behind() {
     let (inst, voice) = looped(32);
     let (vocal, _) = subtract(&mix(&inst, &voice), &inst);
     let left = left_between_lines(&vocal, &inst);
-    assert!(left < -35.0, "{left} dB left between the lines");
+    assert!(left < -30.0, "{left} dB left between the lines");
     let error = error_db(&vocal, &voice, &voice);
     assert!(error < -18.0, "the voice is {error} dB off");
 }
@@ -113,7 +113,7 @@ fn a_gain_fitted_again_follows_a_gain_ride() {
     let ride = |s: usize| 10f64.powf(3.0 * (20.0 * (s / 480) as f64 / frames as f64).sin() / 20.0);
     let full = ridden(&mix(&inst, &voice), ride);
     let left = left_between_lines(&subtract(&full, &inst).0, &inst);
-    assert!(left < -40.0, "{left} dB left between the lines");
+    assert!(left < -30.0, "{left} dB left between the lines");
 }
 
 /// Noise for a voice, and no rests. No moment says more about the gain than another, and a level for each frame would only

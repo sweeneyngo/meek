@@ -1,0 +1,1156 @@
+/* What the guides add to meek's look. Every value comes from the style guide. */
+:root {
+  /* How tall the top strip is. */
+  --top: 44px;
+}
+html {
+  scroll-padding-top: calc(var(--top) + var(--space-16));
+}
+body {
+  margin: 0;
+}
+canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+ol,
+ul {
+  list-style: none;
+}
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mk a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk a:hover {
+  box-shadow: inset 0 calc(-1 * var(--edge)) 0 currentColor;
+}
+.mk a:focus-visible {
+  outline: var(--edge) solid var(--ink);
+  outline-offset: 1px;
+}
+.is-ink {
+  color: var(--ink);
+}
+/* A mistake is filled, so that it takes no eye for colors to see it. */
+.trust .is-wrong {
+  background: var(--you);
+  color: var(--bg);
+}
+.trust span.is-wrong {
+  display: inline-block;
+  padding: 0 var(--space-4);
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* Pressed, and its sound is still loading. */
+.is-waiting [aria-label='hear'] [aria-pressed='true'] {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
+
+/* the top strip */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--bg);
+  border-bottom: var(--edge) solid var(--line);
+}
+.top__row,
+main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 var(--space-16);
+}
+.top__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: var(--top);
+  color: var(--dim);
+}
+.top .mk-logo,
+.top .mk-select {
+  color: var(--ink);
+}
+.top__nav {
+  flex: 1;
+  display: flex;
+}
+.top__nav a {
+  padding: var(--space-4) 7px;
+}
+.top__nav a[aria-current] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* the last line, only there when there is something to say */
+.foot {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 8;
+  padding: var(--space-6) var(--space-16);
+  border-top: var(--edge) solid var(--line);
+  background: var(--bg);
+}
+.foot:empty {
+  display: none;
+}
+
+/* a guide */
+main {
+  padding-bottom: 96px;
+}
+.guide {
+  padding-top: 40px;
+  display: grid;
+  gap: 32px;
+}
+.guide > * {
+  min-width: 0;
+}
+.guide > h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-16);
+  font: 400 32px/36px var(--title-font);
+  text-transform: uppercase;
+}
+.guide > h2 .mk-jp {
+  font-size: 16px;
+  color: var(--dim);
+}
+.guide > h2 + p {
+  margin-top: -26px;
+}
+.step {
+  display: grid;
+  gap: var(--space-12);
+}
+.step > * {
+  min-width: 0;
+}
+.step > h3 {
+  display: flex;
+  gap: var(--space-10);
+  align-items: baseline;
+}
+.step > h3:empty {
+  display: none;
+}
+.step > h3 b {
+  flex: none;
+  padding: 0 6px 1px;
+  background: var(--bar);
+  color: var(--on-bar);
+  font: 400 16px/20px var(--title-font);
+}
+.note {
+  max-width: 100ch;
+  color: var(--dim);
+}
+.note a {
+  color: var(--ink);
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 100ch);
+  gap: var(--space-4) var(--space-16);
+}
+.facts dt {
+  color: var(--dim);
+}
+
+/* one sound less another is the third */
+.sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  align-items: center;
+}
+.sum > span {
+  text-align: center;
+  font: 400 24px/24px var(--title-font);
+}
+.card {
+  border: var(--edge) solid var(--line);
+}
+.card canvas {
+  height: 128px;
+}
+.card button {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  border-top: var(--edge) solid var(--line);
+}
+.card [aria-pressed='true'],
+.card [aria-pressed='true'] span {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* the whole song */
+.lines canvas {
+  height: 116px;
+}
+.lines__parts {
+  display: flex;
+  color: var(--dim);
+}
+.lines__parts span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* what `match` does, and the readings beside it */
+.matching {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: var(--space-8);
+}
+.matching__bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+.matching__bar .mk-meter {
+  margin-left: auto;
+}
+.matching__bar .mk-button {
+  min-width: 72px;
+}
+.matching__side {
+  display: grid;
+  gap: var(--space-8);
+  align-content: start;
+}
+.matching__side .facts {
+  padding: var(--space-8) var(--space-10);
+}
+.log {
+  padding: var(--space-6) 0;
+}
+.mk .line {
+  width: 100%;
+  min-height: var(--control);
+  padding: 2px var(--space-10);
+  display: grid;
+  grid-template-columns: 2ch 56px 10ch minmax(0, 1fr) max-content;
+  gap: 0 var(--space-10);
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+}
+.line canvas {
+  height: 20px;
+}
+.line--again {
+  margin-top: var(--space-8);
+}
+.line:last-child {
+  margin-top: var(--space-8);
+}
+.line__number,
+.line__text,
+.line__did {
+  color: var(--dim);
+}
+.line__number {
+  text-align: right;
+}
+.line[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.line[aria-pressed='true'] span {
+  color: inherit;
+}
+.line[aria-pressed='true'] canvas {
+  background: var(--bg);
+}
+.against {
+  padding: var(--space-8) var(--space-10);
+}
+.against .mk-reading {
+  height: 24px;
+}
+/* One notch either way is close enough. */
+.against .mk-lean {
+  background:
+    linear-gradient(var(--line), var(--line)) center / 20% 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--line) 0 2px, transparent 2px 10%);
+}
+.against .mk-lean span {
+  transition:
+    left 0.3s,
+    width 0.3s;
+}
+
+/* the readings */
+.ears {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.ears__menu {
+  display: grid;
+  gap: var(--space-12);
+  align-content: start;
+}
+.ears__group > p {
+  padding-bottom: var(--space-4);
+}
+.ears__menu button {
+  min-height: 26px;
+}
+.ears__menu [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.ears__body {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-12);
+  align-content: start;
+}
+.hearing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+/* Both voices in one picture. */
+.cards .card:nth-child(3) {
+  grid-column: 1 / -1;
+}
+.cards .card canvas {
+  height: 190px;
+}
+.card[hidden] {
+  display: none;
+}
+.card__top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-4) var(--space-8);
+  border-bottom: var(--edge) solid var(--line);
+}
+.card__amount {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-12);
+}
+.ruler {
+  position: relative;
+  height: 24px;
+  border-top: var(--edge) solid var(--line);
+  color: var(--dim);
+}
+.ruler span {
+  position: absolute;
+  top: 1px;
+  padding-left: var(--space-4);
+  white-space: nowrap;
+}
+
+/* the mixer: tracks from top to bottom, and one unit open beside them */
+.mixer {
+  display: grid;
+  grid-template-columns: 476px minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+  /* As tall as its tallest unit, so that nothing moves when you open another. */
+  min-height: 464px;
+}
+.strips {
+  display: grid;
+  grid-template: auto auto 1fr auto / 188px 1fr 1fr;
+  gap: 0 var(--space-8);
+  align-self: stretch;
+}
+.strip {
+  grid-row: 1 / -1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: subgrid;
+  border: var(--edge) solid var(--line);
+}
+.strip > h4 {
+  padding: 0 6px 2px;
+  background: var(--bar);
+  color: var(--on-bar);
+}
+.strip__slots,
+.strip__sends {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-6);
+}
+.strip__slots > *,
+.strip__send {
+  min-height: var(--control);
+  padding: 3px var(--space-6);
+  border: var(--edge) solid var(--line);
+  text-align: left;
+}
+.strip__own {
+  border-style: dotted;
+  color: var(--dim);
+}
+.strip__send {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.strip__level {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-6);
+  padding: var(--space-10) 0 var(--space-6);
+  border-top: var(--edge) solid var(--line);
+}
+.strip__fader {
+  position: relative;
+  width: 40px;
+  height: 104px;
+  background:
+    linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat,
+    repeating-linear-gradient(0deg, var(--line) 0 2px, transparent 2px 13px) left / 8px 100% no-repeat,
+    repeating-linear-gradient(0deg, var(--line) 0 2px, transparent 2px 13px) right / 8px 100% no-repeat;
+}
+.strip__fader i {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 10px;
+  margin-bottom: -5px;
+  background: var(--dim);
+}
+.strip--vocal .strip__fader i {
+  background: var(--you);
+}
+.strip [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.strip__level[aria-pressed='true'] .strip__fader {
+  background-color: var(--bg);
+}
+.open {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.open__meek {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  padding: var(--space-10);
+}
+.open__picture {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+.open__meek .mk-knobs {
+  flex: 0 1 auto;
+}
+.open__meek .mk-knob {
+  flex: none;
+  max-width: none;
+}
+/* The way back is only there now and then, so it takes no width of its own. */
+.open__meek .mk-knob button {
+  width: 0;
+  min-width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.open__picture canvas {
+  height: 150px;
+  border: var(--edge) solid var(--line);
+}
+.open .mk-pane__bar {
+  justify-content: space-between;
+}
+.open__maker {
+  padding-right: var(--space-6);
+}
+.mk-knob__value {
+  min-height: 20px;
+}
+.is-near .mk-knob__label,
+.is-near .mk-knob__value,
+.control.is-near > span:not(.control__dial) {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-knob__label,
+.mk-knob__value {
+  padding: 0 var(--space-4);
+}
+.open__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--space-10) var(--space-8);
+  padding: var(--space-10);
+}
+.control {
+  display: grid;
+  grid-template: auto auto / 34px minmax(0, max-content);
+  column-gap: var(--space-4);
+}
+.control__dial {
+  grid-row: 1 / 3;
+  width: 34px;
+  height: 38px;
+}
+.control__dial svg {
+  display: block;
+  width: 34px;
+  height: 34px;
+}
+.control > span:not(.control__dial) {
+  padding: 0 var(--space-4);
+}
+.control__name {
+  color: var(--dim);
+}
+.open .mk-pane > .note {
+  padding: 0 var(--space-10) var(--space-10);
+}
+
+/* one sound, and what three programs call it */
+.same li,
+.same__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 156px 180px repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
+  align-items: center;
+}
+.same__head {
+  padding-bottom: var(--space-6);
+}
+.same__head > :first-child {
+  grid-column: 4;
+}
+.same li {
+  padding: var(--space-8) 0;
+  border-top: var(--edge) solid var(--line);
+}
+.same li > div > span {
+  display: block;
+}
+.same__maker {
+  display: none;
+}
+.same__picture canvas {
+  height: 60px;
+}
+/* The words go beside the dial here, to keep the rows low. */
+.same .mk-knob {
+  max-width: none;
+  display: grid;
+  grid-template-columns: var(--knob) minmax(0, max-content);
+  justify-items: start;
+}
+.same .mk-knob__dial {
+  grid-row: 1 / 4;
+}
+
+/* the files meek may get, and what it reads in each */
+.trust {
+  display: grid;
+  gap: var(--space-12);
+}
+.trust > * {
+  min-width: 0;
+}
+.files {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.files th {
+  font-weight: inherit;
+  text-align: left;
+}
+.files :is(th, td):first-child {
+  width: 148px;
+  color: var(--dim);
+}
+.files thead button {
+  width: 100%;
+  min-height: var(--control);
+  text-align: left;
+  padding: 0 var(--space-8);
+}
+.files thead [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.files__narrow {
+  display: none;
+}
+.files tr {
+  border-bottom: var(--edge) solid var(--line);
+}
+.files td {
+  height: 25px;
+  padding: 0 var(--space-8);
+  cursor: pointer;
+}
+.files td.is-picked:not(.is-wrong) {
+  background: var(--low);
+}
+.files td > i {
+  display: none;
+}
+.files .is-quiet::after {
+  content: '·';
+  color: var(--dim);
+}
+.files__picked {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+.files__picked > * {
+  min-width: 0;
+}
+.files__picked .card canvas {
+  height: 150px;
+}
+.lamps {
+  display: inline-flex;
+  gap: 2px;
+}
+.lamps i {
+  width: 12px;
+  font-style: normal;
+  line-height: 18px;
+  text-align: center;
+}
+.lamps .is-unsure {
+  box-shadow: inset 0 0 0 var(--edge) var(--dim);
+}
+
+/* the mixes */
+.mk .chain {
+  width: 100%;
+  min-height: var(--control);
+  padding: 2px var(--space-10);
+  display: grid;
+  grid-template-columns: 24ch minmax(0, 1fr) 180px 8ch max-content;
+  gap: 0 var(--space-12);
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+}
+.chain canvas {
+  height: 20px;
+}
+.chain__is {
+  color: var(--dim);
+}
+.chain__after {
+  text-align: right;
+}
+.chain__after .is-wrong {
+  margin-right: calc(-1 * var(--space-4));
+}
+.chain__head {
+  color: var(--dim);
+}
+.mk .chain__head {
+  min-height: 0;
+}
+.chain__scale {
+  display: flex;
+  justify-content: space-between;
+}
+/* as wide as the lamps under it */
+.chain__lamps {
+  width: 68px;
+}
+.chain[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.chain[aria-pressed='true'] .chain__is {
+  color: inherit;
+}
+.chain[aria-pressed='true'] canvas {
+  background: var(--bg);
+}
+.chain[aria-pressed='true'] .is-unsure {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
+
+/* the map */
+.map {
+  display: grid;
+  grid-template-columns: 210fr 286fr 158fr 276fr;
+  gap: var(--space-12);
+  align-items: start;
+}
+.map__two {
+  display: grid;
+  gap: var(--space-16);
+}
+.map__wide {
+  grid-column: 1 / -1;
+}
+.map__wide .stacks {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+}
+.place,
+.map__two,
+.stack {
+  min-width: 0;
+}
+.place > h4 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-8);
+  margin-bottom: var(--space-6);
+  padding-bottom: 3px;
+  border-bottom: var(--edge) solid var(--line);
+}
+.stacks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+.mk .file {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--low);
+  border: var(--edge) solid var(--line);
+  color: var(--dim);
+}
+.file span {
+  position: absolute;
+  left: 5px;
+  top: 0;
+}
+.file i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 18px;
+  text-align: center;
+  padding: 0 var(--space-4);
+  background: var(--ink);
+  color: var(--bg);
+  font-style: normal;
+}
+.mk .file.is-on {
+  background: var(--bar);
+  border-color: var(--bar);
+  color: var(--on-bar);
+}
+.mk .file.is-near {
+  border-color: var(--dim);
+  color: var(--ink);
+}
+.mk .file.is-picked {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+/* what the map says below itself */
+.told {
+  outline: none;
+  display: grid;
+  gap: var(--space-12);
+  align-content: start;
+}
+.mk .other {
+  color: inherit;
+}
+.mk .other:hover {
+  box-shadow: inset 0 calc(-1 * var(--edge)) 0 currentColor;
+}
+.lanes {
+  padding-left: calc(2ch + var(--space-10));
+  margin-bottom: calc(-1 * var(--space-12));
+}
+.lane {
+  position: relative;
+  height: 24px;
+}
+.lane span {
+  position: absolute;
+  top: 2px;
+}
+.lanes path {
+  stroke: var(--line);
+}
+.lanes rect {
+  fill: var(--dim);
+}
+.way,
+.way li {
+  display: grid;
+  grid-template-columns: 2ch 96px max-content max-content minmax(0, 1fr);
+  column-gap: var(--space-10);
+}
+.way li {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.way li > :nth-child(4) {
+  padding-right: var(--space-16);
+}
+.way li > :first-child {
+  text-align: right;
+}
+.rail {
+  --lane: linear-gradient(var(--line), var(--line)) no-repeat;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  background:
+    var(--lane) 11px 0 / 2px 100%,
+    var(--lane) 35px 0 / 2px 100%,
+    var(--lane) 59px 0 / 2px 100%,
+    var(--lane) 83px 0 / 2px 100%;
+}
+.rail svg {
+  flex: none;
+  display: block;
+}
+.rail path {
+  stroke: var(--ink);
+}
+.rail rect {
+  fill: var(--ink);
+}
+.rail i {
+  flex: 1;
+  width: 2px;
+  background: var(--ink);
+}
+
+@media (max-width: 1180px) {
+  .mixer {
+    min-height: 0;
+  }
+  .strips {
+    align-self: start;
+  }
+  .matching {
+    display: flex;
+    flex-direction: column;
+  }
+  .matching__side {
+    display: contents;
+  }
+  .matching__bar {
+    order: -2;
+  }
+  /* The readings stay in view while you go through the lines below them. */
+  .matching__side > :first-child {
+    order: -1;
+    position: sticky;
+    top: var(--top);
+    z-index: 2;
+    background: var(--bg);
+  }
+  .against .mk-reading {
+    height: 19px;
+  }
+  /* So that no line hides under them when you come to it by keyboard. */
+  .line {
+    scroll-margin-top: 230px;
+  }
+  .map {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* What the map says goes above it, next to the words you press. */
+  #map .mk-words {
+    order: -2;
+  }
+  .told {
+    order: -1;
+  }
+}
+@media (max-width: 900px) {
+  .mk .chain {
+    grid-template-columns: 24ch minmax(0, 1fr) 8ch max-content;
+  }
+  .chain__is {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .chain__head .chain__is {
+    display: none;
+  }
+  .mixer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The knob beside its picture, and under them a row for each program. */
+  .same__head,
+  .same__knob:empty {
+    display: none;
+  }
+  .same li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-8);
+  }
+  .same__name,
+  .same__knob:empty + .same__picture,
+  .same__said {
+    grid-column: 1 / -1;
+  }
+  .same .same__said {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-12);
+  }
+  .same__said > :last-child {
+    flex: none;
+  }
+  .same__maker {
+    display: inline;
+  }
+  .mk .line {
+    grid-template-columns: 2ch 56px 10ch minmax(0, 1fr);
+  }
+  .line__did {
+    grid-column: 4;
+  }
+  /* A step takes two rows: what it is, and under it what it does. */
+  .way {
+    grid-template-columns: 2ch 96px minmax(0, max-content) minmax(0, 1fr);
+  }
+  .way li {
+    align-items: start;
+    line-height: 24px;
+  }
+  .rail {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .way li > :first-child {
+    grid-row: 1;
+  }
+  .way__what {
+    grid-column: 3 / -1;
+    padding-bottom: var(--space-6);
+    line-height: var(--text-line);
+  }
+}
+@media (max-width: 760px) {
+  /* Only marks fit here. What is wrong, and by how much, is under the table. */
+  .files__wide {
+    display: none;
+  }
+  .files__narrow {
+    display: inline;
+  }
+  .files :is(th, td):first-child {
+    width: 104px;
+  }
+  .files thead button {
+    height: 84px;
+    padding: var(--space-6) 0;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+  .files td:not(:first-child) {
+    padding: 0;
+    text-align: center;
+  }
+  .files .is-right > i {
+    display: block;
+    width: 6px;
+    height: 6px;
+    margin: 0 auto;
+    background: var(--ink);
+  }
+  .files .lamps {
+    display: grid;
+    justify-content: center;
+    gap: 1px;
+    padding: 3px 0;
+  }
+  .files__picked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A mix takes three rows: its name, its chain, and how close meek gets. */
+  .mk .chain {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 2px var(--space-12);
+    padding: var(--space-6) var(--space-8);
+  }
+  .chain__is {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .chain__after {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .chain__head :is(.chain__name, .chain__after) {
+    display: none;
+  }
+  .ears,
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ears__menu .mk-menu {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .ears__menu .mk-menu button {
+    width: auto;
+  }
+  .cards .card canvas {
+    height: 140px;
+  }
+  .top__row,
+  main {
+    padding-inline: var(--space-10);
+  }
+  .top__row {
+    column-gap: var(--space-10);
+  }
+  /* The star is enough. */
+  .top .mk-logo span {
+    display: none;
+  }
+  .sum {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .card canvas {
+    height: 96px;
+  }
+  .lines__parts {
+    font-size: 14px;
+  }
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Three files side by side take less room than one above the other. */
+  .stack:only-child {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+}
+@media (max-width: 520px) {
+  /* The links and the theme go under each other. */
+  :root {
+    --top: 76px;
+  }
+  .top__row {
+    flex-wrap: wrap;
+    align-content: center;
+  }
+  /* Your track on a row of its own with the fader at its side, and the other two under it. */
+  .strips {
+    grid-template: none / repeat(2, minmax(0, 1fr));
+    gap: var(--space-8);
+  }
+  .strip {
+    grid-row: auto;
+    grid-template-rows: none;
+  }
+  .strip--vocal {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) 104px;
+  }
+  .strip--vocal > h4 {
+    grid-column: 1 / -1;
+  }
+  .strip--vocal > .strip__level {
+    grid-row: 2 / 4;
+    grid-column: 2;
+    border-top: 0;
+    border-left: var(--edge) solid var(--line);
+  }
+  .strip:not(.strip--vocal) :is(.strip__sends, .strip__fader) {
+    display: none;
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .facts dd {
+    padding-bottom: var(--space-6);
+  }
+  .mk .line {
+    grid-template-columns: 2ch 44px minmax(0, 1fr);
+    padding: var(--space-4) var(--space-8);
+  }
+  .line__text,
+  .line__did {
+    grid-column: 3;
+  }
+}
+@media (max-width: 370px) {
+  .lines__parts {
+    font-size: 13px;
+  }
+  .way li > :nth-child(4) {
+    grid-column: 3 / -1;
+  }
+  .rail {
+    grid-row: 1 / span 3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .against .mk-lean span {
+    transition: none;
+  }
+}

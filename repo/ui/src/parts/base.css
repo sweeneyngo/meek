@@ -1,0 +1,59 @@
+/* The values every part takes its sizes from, as in docs/style-guide/values.md. Colors and typefaces come from the look. */
+:root {
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --control: 28px;
+  --title-bar: 24px;
+  --edge: 2px;
+  --menu-top: 8px;
+  --text-line: 19px;
+}
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+html {
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--text-weight) var(--text-size) / var(--text-line) var(--text-font);
+  font-stretch: var(--text-width);
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+  font: inherit;
+}
+button,
+select,
+textarea {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button,
+select {
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover,
+select:hover {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}
+:focus-visible {
+  outline: var(--edge) solid var(--ink);
+  outline-offset: 1px;
+}

@@ -1,0 +1,64 @@
+# Commands and keys
+
+Everything on the screen can be typed. Press `/`, or click the last line. The list above the line shows what fits, and Tab fills it in.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| `m` | match, or stop a match |
+| `a` | switch between the original and you |
+| `[` and `]` | the block before, the block after |
+| `b` | turn the open block off or on |
+| `l` | lock it, so meek leaves it alone |
+| `u` and `r` | undo, redo |
+| `p` | write the chain as one line |
+| `space` | play, stop |
+| `←` and `→` | 5 seconds back, 5 seconds on |
+| `v` | hear a voice alone, or with the music |
+| `t` | themes |
+| `f` | pairs of faces |
+| `1` to `6` | the six layouts |
+| `/` | type a command |
+| `Esc` | close what is open. Backspace on an empty line does the same |
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
+| `match` | fit every unlocked block to the original |
+| `match <block>` | fit just that block |
+| `add <block>` | put a block at the end, or: add comp after eq |
+| `rm <block>` | take a block out |
+| `mv <block> <place>` | move a block |
+| `bypass <block>` | switch it off or on |
+| `lock <block>` | meek leaves it alone |
+| `split <block>` | run it beside the dry voice |
+| `route <name>` | start from another kind of chain |
+| `part <name>` | match the song, the verses or the choruses |
+| `close <how>` | loose, close or exact |
+| `bpm 128` | set the tempo |
+| `hear <what>` | original, you or dry |
+| `music <on>` | the music on or off, to hear a voice alone |
+| `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
+| `font <name>` | a pair of faces, for titles and for text |
+| `titles <face>` | only the titles |
+| `text <face>` | only the text |
+| `dither <name>` | what the pictures are woven from |
+| `dots <2-5>` | how big the dots are |
+| `scan <on>` | screen lines on or off |
+| `layout <name>` | bench, focus, review, console, library, look |
+| `save <name>` | keep this chain as a take |
+| `take 2` | go back to a take |
+| `undo` | one step back |
+
+A setting is the block, the control and the value: `comp.1 ratio 3`, `verb pre-delay 1/64`, `eq.1 + bell 3.2k +2 q1.1`.
+
+## Adding one
+
+- Start with a verb a mixer would say. Two words at most before the value.
+- When it picks from a list, show the list while typing, and try each one on the screen as it is passed.
+- Give it a result line that says what changed: `comp.1  ratio 4.0:1 → 3.0:1`.
+- When it is refused, answer with what works.
+- Give it a single key only when it is used many times in a song.

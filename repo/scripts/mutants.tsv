@@ -65,12 +65,9 @@ crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ri
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
-crates/core/src/dsp.rs	        fit(full, inst, &quiet, &rides)	        first	a second gain from the quiet moments
-crates/core/src/dsp.rs	level[t] <= cut	level[t] >= cut	the second gain is from the quietest moments
-crates/core/src/dsp.rs	quiet.len() < MIN_QUIET	quiet.is_empty()	too few quiet moments keep the first gain
-crates/core/src/dsp.rs	if tried < 	if true || tried < 	a second gain that does not hold up is dropped
-crates/core/src/dsp.rs	half(1 - h)	half(h)	a second gain is tried on moments it was not fitted on
-crates/core/src/dsp.rs	wide(i[c][k]) * rides[t];	wide(i[c][k]);	the second gain counts the gain ride
+crates/core/src/dsp.rs	(ride, 1.0 / left.max(1e-20))	(ride, 1.0)	a moment counts for the gain by how little is left over in it
+crates/core/src/dsp.rs	const AGAIN: usize = 2;	const AGAIN: usize = 1;	the gain is fitted again twice
+crates/core/src/dsp.rs	let ic = wide(i[c][k]) * ride;	let ic = wide(i[c][k]);	a gain fitted again follows the gain ride
 crates/core/src/dsp.rs	if pays { f.ride } else { 1.0 }	f.ride	a level that only follows the voice is left out
 crates/core/src/dsp.rs	half[1 - k / RUN % 2]	half[k / RUN % 2]	the level is tried on frequencies it was not found from
 crates/core/src/dsp.rs	 / (without + with).max(1e-20);	;	quiet moments count in the ride decision as much as loud ones

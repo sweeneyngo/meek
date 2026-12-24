@@ -84,3 +84,5 @@ crates/core/src/compare.rs	key != "tail_rt60" && r.get(key).is_nan() && r.bleed 
 crates/core/src/recipe.rs	WORTH.map(|x| x * AIM)	WORTH	an EQ aims inside what the check lets pass
 crates/core/src/recipe.rs	if orig.tail_rt60.is_nan() {	if false {	the width says how long a reverb is whose fall is hidden
 crates/core/src/recipe.rs	longer(room.decay, wider).max(USUAL.decay)	longer(room.decay, wider)	a doubled voice does not make the reverb short
+crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Vec::new(),	the page knows how much music is left in your voice
+crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens

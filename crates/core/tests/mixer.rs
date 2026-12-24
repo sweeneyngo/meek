@@ -506,9 +506,41 @@ fn a_rig_survives_the_trip_to_the_page() {
     let gap = widest_gap(&there.report(&s).expect("report"), &c.rig.report(&s).expect("report"));
     assert!(gap.1 < 1e-9, "{gap:?}");
     assert_eq!(there.original, c.rig.original);
+    // An older meek's rig ends before the music that may be left, which is only a length here.
+    let older = [b"MEEKRIG1", &sent[8..sent.len() - 4]].concat();
+    assert_eq!(Rig::from_bytes(&older).expect("older rig").targets().expect("targets"), s);
     assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
-    assert!(Rig::from_bytes(b"MEEKRIG1").is_err());
+    assert!(Rig::from_bytes(b"MEEKRIG2").is_err());
     assert!(Rig::from_bytes(b"something else").is_err());
+}
+
+/// Your whole mix, 6 dB louder and with a level that jumps by 1 dB, as under a limiter. That leaves music in your voice,
+/// and the page has to know as well as the check how much of your reverb it hides.
+#[test]
+fn the_page_hears_the_reverb_in_a_whole_mix_as_the_check_does() {
+    let c = case(7, release, Audio::clone);
+    let (inst, ..) = synth_song(60.0, 7);
+    let jumps = |i: usize| if (i / (SR * 3 / 20)).is_multiple_of(2) { 2.0 } else { 1.78 };
+    let whole = mix(&inst, &bright(&c.vocal));
+    let whole = Audio(whole.0.map(|ch| ch.iter().enumerate().map(|(i, v)| v * jumps(i)).collect()));
+    let yours = separate(&whole, &inst, &c.it).expect("separate");
+    let (bleed, bands) = (yours.bleed_db, yours.bleed_bands);
+    let spans = Some(c.reference.spans.clone());
+    let read = profile(&yours.track, &c.it, bleed, Some(bands.clone()), spans).expect("yours");
+    let check = analyse(&c.reference, &read, None, 0, 0.0, 1.0);
+    let checked = Checked {
+        bleed,
+        bleed_bands: bands,
+        lag_ms: 0.0,
+        corr: 1.0,
+    };
+    let rig = Rig::new(&yours.vocal, yours.track, c.it, c.rig.original.clone(), c.reference, checked);
+    let there = Rig::from_bytes(&rig.to_bytes().expect("bytes")).expect("rig");
+    let page = there.report(&Settings::default()).expect("report");
+    let said = |r: &Report| r.space.iter().map(|x| (x.key, x.status)).collect::<Vec<_>>();
+    assert_eq!(said(&page), said(&check));
+    let gap = widest_gap(&page, &check);
+    assert!(gap.1 < 0.05, "{gap:?}");
 }
 
 #[test]

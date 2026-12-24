@@ -68,6 +68,7 @@ crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music l
 crates/core/src/dsp.rs	(ride, 1.0 / left.max(1e-20))	(ride, 1.0)	a moment counts for the gain by how little is left over in it
 crates/core/src/dsp.rs	const AGAIN: usize = 2;	const AGAIN: usize = 1;	the gain is fitted again twice
 crates/core/src/dsp.rs	let ic = wide(i[c][k]) * ride;	let ic = wide(i[c][k]);	a gain fitted again follows the gain ride
+crates/core/src/dsp.rs	cross * usual / auto.max(1e-9)	cross / auto.max(1e-9)	the gain takes the usual level of the music on
 crates/core/src/dsp.rs	if pays { f.ride } else { 1.0 }	f.ride	a level that only follows the voice is left out
 crates/core/src/dsp.rs	half[1 - k / RUN % 2]	half[k / RUN % 2]	the level is tried on frequencies it was not found from
 crates/core/src/dsp.rs	 / (without + with).max(1e-20);	;	quiet moments count in the ride decision as much as loud ones

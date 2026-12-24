@@ -116,6 +116,16 @@ fn a_gain_fitted_again_follows_a_gain_ride() {
     assert!(left < -30.0, "{left} dB left between the lines");
 }
 
+/// Noise for a voice, that rests for 0.2 s in every 4. In the seconds without a rest the gain has to fit by itself, at 1.
+#[test]
+fn a_gain_fitted_again_is_right_without_a_level_of_its_own() {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let sings = |s: usize| if s % (4 * SR) < 19 * SR / 5 { 1.0 } else { 0.0 };
+    let voice = ridden(&shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.06), sings);
+    let left = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &inst);
+    assert!(left < -48.0, "{left} dB of the music left");
+}
+
 /// Noise for a voice, and no rests. No moment says more about the gain than another, and a level for each frame would only
 /// follow the voice.
 #[test]

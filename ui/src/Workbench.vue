@@ -2,32 +2,29 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { addressOf, followAddress } from './address'
 import { api } from './api'
-import { clock, running } from './format'
+import { commandsOf } from './commands'
+import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
+import { createLine } from './line'
 import Button from './parts/Button.vue'
+import CommandLine from './parts/CommandLine.vue'
 import KeyHint from './parts/KeyHint.vue'
-import { DOTS, keptLook } from './parts/kept'
+import { keptLook } from './parts/kept'
 import Logo from './parts/Logo.vue'
 import Pane from './parts/Pane.vue'
 import Plot from './parts/Plot.vue'
-import { DITHERS } from './parts/screen'
 import Select from './parts/Select.vue'
 import SongStrip from './parts/Song.vue'
-import { THEMES } from './parts/themes'
-import { PAIRS } from './parts/typefaces'
 import { LEVELS, momentsOf, voicesOf } from './parts/voices'
 import Words from './parts/Words.vue'
 import { createSession } from './session'
 import { createSound, moved } from './sound'
-import { partsOf, pieceAt, piecesOf, timesOf } from './timeline'
+import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
 import type { Song } from './types'
 
-/** The clock redraws the page many times a second. What a list holds stays the same all the while. */
-const CHOICES = { themes: THEMES.map(({ name }) => name), faces: PAIRS.map(({ name }) => name), dithers: Object.keys(DITHERS), ears: ['original', 'you'], music: ['on', 'off'] }
-
-const { theme, faces, dither, dots } = keptLook()
+const look = keptLook()
 const sound = createSound()
-const { ear, alone, time, loop, playing, loading } = sound
+const { ear, time, loop, playing, loading } = sound
 
 /** A song starts just before its first line. */
 function load(song: Song | null) {
@@ -37,10 +34,8 @@ function load(song: Song | null) {
 const session = createSession(api, { load })
 followAddress(session)
 const { songs, selected, view } = session
-const names = computed(() => songs.value.map(({ name }) => name))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? (song.value && moved(song.value)))))
-const picked = computed({ get: () => selected.value ?? undefined, set: (name = '') => (location.hash = addressOf(name)) })
 /** Adding a song, the knobs and everything else that isn't here yet. */
 const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
 
@@ -56,41 +51,32 @@ const voices = computed(() => voicesOf(song.value?.envelope ?? { orig: [], yours
 const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
 const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
-const hears = computed({ get: () => ear.value, set: (which) => sound.hear(which) })
-const music = computed({ get: () => (alone.value ? 'off' : 'on'), set: (now) => sound.solo(now === 'off') })
-const repeats = computed({
-  get: () => parts.value.find(({ from }) => from * length.value === loop.value?.[0])?.name,
-  set(name) {
-    const part = parts.value.find((one) => one.name === name)
-    sound.repeat(part ? [part.from * length.value, part.to * length.value] : null)
-  },
-})
-const goTo = (at: number) => sound.seek(at * length.value)
-const skip = (seconds: number) => sound.seek(time.value + seconds)
+/** Whatever can be pressed here is a command, and so is every key. */
+const line = createLine(commandsOf({ songs, selected, view, sound, look, parts, goTo: (name) => (location.hash = addressOf(name)), leave: () => location.assign(today.value) }))
+const { act, control, keys } = line
+const opened = control('song')
+const theme = control('theme')
+const font = control('font')
+const hear = control('hear')
+const music = control('music')
+const dither = control('dither')
+const dots = control('dots')
+const repeat = control('repeat')
 
-/** A drag in the close-up stays in the piece it started in, and just short of its end, where the next one begins. */
+const goTo = (at: number) => act('go', stamp(within(at * length.value, [0, length.value])))
+/** A drag in the close-up stays in the piece it started in. */
 let held = piece.value
 function goInPiece(at: number, isNew: boolean) {
   if (isNew) held = piece.value
-  goTo(held.from + Math.min(at, 0.999) * (held.to - held.from))
+  const [from, to] = [held.from * length.value, held.to * length.value]
+  act('go', stamp(within(from + at * (to - from), [from, to])))
 }
 
-const next = (all: readonly string[], now: string) => all[(all.indexOf(now) + 1) % all.length] ?? now
-
-const KEYS = [
-  { key: ' ', name: 'space', text: 'play', run: sound.toggle },
-  { key: 'a', name: 'a', text: 'original / you', run: () => sound.hear(ear.value === 'you' ? 'original' : 'you') },
-  { key: 'v', name: 'v', text: 'voice only', run: () => sound.solo(!alone.value) },
-  { key: 'ArrowLeft', name: '←', text: '5 s back', run: () => skip(-5) },
-  { key: 'ArrowRight', name: '→', text: '5 s on', run: () => skip(5) },
-  { key: 't', name: 't', text: 'next theme', run: () => (theme.value = next(CHOICES.themes, theme.value)) },
-  { key: 'f', name: 'f', text: 'next faces', run: () => (faces.value = next(CHOICES.faces, faces.value)) },
-]
 function onKey(e: KeyboardEvent) {
-  const found = KEYS.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
+  const found = keys.value.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
   if (!found || taken(e)) return
   e.preventDefault()
-  found.run()
+  found.press()
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => {
@@ -101,28 +87,28 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 </script>
 
 <template>
-  <div class="workbench" @click="letGo" @pointerdown="pointed" @focusout="left">
+  <div class="workbench" @click.capture="letGo" @pointerdown="pointed" @focusout="left">
     <header>
       <h1><Logo is-named /></h1>
-      <Select v-if="songs.length > 0" v-model="picked" label="Song" :items="names" />
+      <Select v-if="songs.length > 0" v-bind="opened" label="Song" />
       <template v-if="song">
         <span v-if="song.tempo !== null">{{ Math.round(song.tempo) }} bpm</span>
         <span class="transport">
-          <Button :text="playing ? 'stop' : 'play'" kind="chosen" @click="sound.toggle()" />
+          <Button :text="playing ? 'stop' : 'play'" kind="chosen" @click="act(playing ? 'stop' : 'play')" />
           <span>{{ playing && loading ? 'loading' : running(time) }}</span>
         </span>
       </template>
       <span class="look">
-        <Select v-model="theme" label="Theme" :items="CHOICES.themes" />
-        <Select v-model="faces" label="Typefaces" :items="CHOICES.faces" />
+        <Select v-bind="theme" label="Theme" />
+        <Select v-bind="font" label="Typefaces" />
       </span>
     </header>
     <div class="toolbar">
-      <Words v-model="hears" label="hear" :items="CHOICES.ears" />
-      <Words v-model="music" label="music" :items="CHOICES.music" />
-      <Words v-model="dither" label="dither" :items="CHOICES.dithers" />
-      <Words v-model="dots" label="dot size" :items="DOTS" />
-      <a :href="today">today’s page</a>
+      <Words v-bind="hear" label="hear" />
+      <Words v-bind="music" label="music" />
+      <Words v-bind="dither" label="dither" />
+      <Words v-bind="dots" label="dot size" />
+      <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <main v-if="song">
@@ -130,15 +116,15 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
       </Pane>
       <Pane title="song" is-full>
-        <SongStrip v-model="repeats" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
+        <SongStrip v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
       </Pane>
     </main>
     <p v-else-if="view.kind === 'loading'" role="status">loading</p>
-    <p v-else-if="view.kind === 'empty'">No song yet. Add one on <a :href="today">today’s page</a>.</p>
-    <p v-if="song && song.envelope.yours === null">Your vocal isn’t in this song yet. Drop it on <a :href="today">today’s page</a>.</p>
-    <footer>
-      <KeyHint v-for="{ key, name, text, run } in KEYS" :key="key" :name="name" :text="text" @click="run()" />
-    </footer>
+    <p v-else-if="view.kind === 'empty'">No song yet. Add one on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
+    <p v-if="song && song.envelope.yours === null">Your vocal isn’t in this song yet. Drop it on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
+    <CommandLine class="bottom" :line="line" is-docked>
+      <KeyHint v-for="{ key, name, text, press } in keys" :key="key" class="key" :name="name" :text="text" @click="press()" />
+    </CommandLine>
   </div>
 </template>
 
@@ -148,13 +134,12 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-10) var(--space-12) var(--space-6);
+  padding: var(--space-10) var(--space-12) 0;
 }
 header,
 .toolbar,
 .transport,
-.look,
-footer {
+.look {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -190,14 +175,17 @@ main {
 .big {
   flex: 1;
 }
-footer {
-  justify-content: flex-end;
-  gap: 0 var(--space-8);
+.bottom {
+  padding-bottom: var(--space-6);
 }
-/* Without a keyboard they are of no use. */
-@media (hover: none) {
-  footer {
+/* Without a keyboard they are of no use, and on a narrow screen the line needs the room. */
+@media (hover: none), (max-width: 560px) {
+  .key {
     display: none;
   }
+}
+/* Whatever the keyboard gets to stops above the line. */
+:global(html) {
+  scroll-padding-bottom: 72px;
 }
 </style>

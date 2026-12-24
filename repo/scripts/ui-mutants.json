@@ -1,0 +1,686 @@
+[
+  {
+    "name": "picking a song stops the old one",
+    "file": "ui/src/session.ts",
+    "old": "    player.load(null)\n    if (name === null) {",
+    "new": "    if (name === null) {"
+  },
+  {
+    "name": "a check only shows on its own song",
+    "file": "ui/src/session.ts",
+    "old": "    if (selected.value !== song.name) return\n    token += 1",
+    "new": "    token += 1"
+  },
+  {
+    "name": "a check result outranks older loads",
+    "file": "ui/src/session.ts",
+    "old": "    if (selected.value !== song.name) return\n    token += 1",
+    "new": "    if (selected.value !== song.name) return"
+  },
+  {
+    "name": "one check per song",
+    "file": "ui/src/session.ts",
+    "old": "    if (busy(checks.value[name])) return\n",
+    "new": ""
+  },
+  {
+    "name": "the time rounds before it is split",
+    "file": "ui/src/format.ts",
+    "old": "const s = Math.round(Math.max(0, t))",
+    "new": "const s = Math.max(0, t)"
+  },
+  {
+    "name": "a pause outranks a start still loading",
+    "file": "ui/src/sound.ts",
+    "old": "    if (mine !== turn) return\n",
+    "new": ""
+  },
+  {
+    "name": "a song that can't be read isn't playing",
+    "file": "ui/src/sound.ts",
+    "old": "    else playing.value = false\n",
+    "new": ""
+  },
+  {
+    "name": "another song's files never play",
+    "file": "ui/src/sound.ts",
+    "old": "if (song === next) state.value = 'ready'",
+    "new": "state.value = 'ready'"
+  },
+  {
+    "name": "picking a song stops the sound",
+    "file": "ui/src/sound.ts",
+    "old": "  function load(next: Song | null) {\n    pause()\n",
+    "new": "  function load(next: Song | null) {\n"
+  },
+  {
+    "name": "leaving a loop ends it",
+    "file": "ui/src/sound.ts",
+    "old": "if (loop.value && (time.value < loop.value[0] || time.value >= loop.value[1])) loop.value = null",
+    "new": ""
+  },
+  {
+    "name": "the original's voice joins in where the song is",
+    "file": "ui/src/sound.ts",
+    "old": "      if (song !== of || !graph) return\n      time.value = now()\n",
+    "new": "      if (song !== of || !graph) return\n"
+  },
+  {
+    "name": "file offset sign",
+    "file": "ui/src/graph.ts",
+    "old": "subarray(Math.max(0, skip)), c, Math.max(0, -skip))",
+    "new": "subarray(Math.max(0, -skip)), c, Math.max(0, skip))"
+  },
+  {
+    "name": "a loop comes round",
+    "file": "ui/src/graph.ts",
+    "old": "return loop[0] + ((t - loop[0]) % (loop[1] - loop[0]))",
+    "new": "return loop[0] + (t % (loop[1] - loop[0]))"
+  },
+  {
+    "name": "only one of the two is heard",
+    "file": "ui/src/graph.ts",
+    "old": "glide(inst.gain, mine && !alone ? 1 : 0)",
+    "new": "glide(inst.gain, alone ? 0 : 1)"
+  },
+  {
+    "name": "echoes repeat by the feedback",
+    "file": "ui/src/graph.ts",
+    "old": "glide(again.gain, s.delay ? amp(s.delay.feedback) : 0)",
+    "new": "glide(again.gain, s.delay ? amp(s.delay.level) : 0)"
+  },
+  {
+    "name": "bell width for the browser",
+    "file": "ui/src/graph.ts",
+    "old": "  return 1 / (2 * Math.sinh(",
+    "new": "  return Math.SQRT2 / (2 * Math.sinh("
+  },
+  {
+    "name": "only the latest turn is measured",
+    "file": "ui/src/rack.ts",
+    "old": "    if (busy) return\n    busy = true",
+    "new": "    busy = true"
+  },
+  {
+    "name": "a late answer doesn't move the marks",
+    "file": "ui/src/rack.ts",
+    "old": "    if (!to || mine !== aims) return false\n",
+    "new": "    if (!to) return false\n"
+  },
+  {
+    "name": "a unit is judged with the others set right",
+    "file": "ui/src/rack.ts",
+    "old": "say((await brain.play(rest)).report, unit, rest)",
+    "new": "say((await brain.play(BYPASS)).report, unit, rest)"
+  },
+  {
+    "name": "the level goes by what you hear",
+    "file": "ui/src/rack.ts",
+    "old": "verdicts.value = { ...each(word), level: judge(mine.report, 'level') }",
+    "new": "verdicts.value = each(word)"
+  },
+  {
+    "name": "set as well as it can be is close",
+    "file": "ui/src/rack.ts",
+    "old": "!tired(u) && !settled.value.has(state(u)) &&",
+    "new": "!tired(u) &&"
+  },
+  {
+    "name": "too much already is not a match",
+    "file": "ui/src/rack.ts",
+    "old": "return { kind: units.some(stuck) ? 'render' : 'done', unit }",
+    "new": "return { kind: 'done', unit }"
+  },
+  {
+    "name": "a new room only for a new sound",
+    "file": "ui/src/rack.ts",
+    "old": "if (now.room && shape(now.room) !== sounding) {",
+    "new": "if (now.room) {"
+  },
+  {
+    "name": "your hand stops a knob that turns itself",
+    "file": "ui/src/rack.ts",
+    "old": "    turn: (next: Desk, unit: Unit) => {\n      take()\n",
+    "new": "    turn: (next: Desk, unit: Unit) => {\n"
+  },
+  {
+    "name": "reset puts bypassed units back",
+    "file": "ui/src/rack.ts",
+    "old": "    live.value = new Set(fine)\n    out.value = new Set()\n",
+    "new": "    live.value = new Set(fine)\n"
+  },
+  {
+    "name": "dials that double turn that way",
+    "file": "ui/src/glide.ts",
+    "old": "return set(d, valueAt(scale, x + (y - x) * at), i)",
+    "new": "return set(d, get(start, i) + (get(b, i) - get(start, i)) * at, i)"
+  },
+  {
+    "name": "the next song gets no knobs from the last",
+    "file": "ui/src/studio.ts",
+    "old": "    if (rack.value.kind === 'ready') rack.value.rack.close()\n",
+    "new": ""
+  },
+  {
+    "name": "an old song's failure stays quiet",
+    "file": "ui/src/studio.ts",
+    "old": "if (mine === taken.value) rack.value = { kind: 'failed'",
+    "new": "rack.value = { kind: 'failed'"
+  },
+  {
+    "name": "which way a reading is off",
+    "file": "ui/src/verdict.ts",
+    "old": "return x.diff < 0 ? under : over",
+    "new": "return x.diff > 0 ? under : over"
+  },
+  {
+    "name": "which way your tone is off",
+    "file": "ui/src/verdict.ts",
+    "old": "word: mean < 0 ? words[0] : words[1]",
+    "new": "word: mean > 0 ? words[0] : words[1]"
+  },
+  {
+    "name": "the furthest part of your tone",
+    "file": "ui/src/verdict.ts",
+    "old": "(Math.abs(b.mean) > Math.abs(a.mean) ? b : a)",
+    "new": "(b.mean > a.mean ? b : a)"
+  },
+  {
+    "name": "no reverb is dry, not dark",
+    "file": "ui/src/verdict.ts",
+    "old": "  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }\n",
+    "new": ""
+  },
+  {
+    "name": "lines that stick out are not a match",
+    "file": "ui/src/verdict.ts",
+    "old": "[...r.rides.map((x) => x.db), ...r.sections",
+    "new": "[...r.sections"
+  },
+  {
+    "name": "nothing touched, nothing changed",
+    "file": "ui/src/desk.ts",
+    "old": "    level: 0,\n    riding: false,\n",
+    "new": "    level: d.level,\n    riding: false,\n"
+  },
+  {
+    "name": "one unit at a time",
+    "file": "ui/src/desk.ts",
+    "old": "return { ...d, [unit]: to[unit] }",
+    "new": "return { ...to, [unit]: to[unit] }"
+  },
+  {
+    "name": "FabFilter's Q",
+    "file": "ui/src/daw.ts",
+    "old": "num(q(b, Math.SQRT2))",
+    "new": "num(q(b, 1))"
+  },
+  {
+    "name": "a silent send",
+    "file": "ui/src/daw.ts",
+    "old": "(v <= SILENT + 0.2 ? '−inf dB' : db(v))",
+    "new": "db(v)"
+  },
+  {
+    "name": "shelves the right way round",
+    "file": "ui/src/pictures.ts",
+    "old": "const s = kind === 'low shelf' ? -1 : 1",
+    "new": "const s = kind === 'low shelf' ? 1 : -1"
+  },
+  {
+    "name": "a refusal is not an answer",
+    "file": "ui/src/rig.ts",
+    "old": "    if (!fine) throw new Error(text)\n",
+    "new": "    if (!fine) return { value: text, floats: new Float32Array() }\n"
+  },
+  {
+    "name": "a delay off the beat isn't called synced",
+    "file": "ui/src/verdict.ts",
+    "old": "said(!beat.startsWith('free time'), ",
+    "new": "said(true, "
+  },
+  {
+    "name": "only an ess that is too hot needs taming",
+    "file": "ui/src/verdict.ts",
+    "old": "said(esses > 0, ",
+    "new": "said(esses !== 0, "
+  },
+  {
+    "name": "a song's name fits the server",
+    "file": "ui/src/format.ts",
+    "old": ".slice(0, 64)",
+    "new": ""
+  },
+  {
+    "name": "reverb in mono is still reverb",
+    "file": "ui/src/verdict.ts",
+    "old": "yours(r, 'tail_early') < FLOOR\n",
+    "new": "(yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR)\n"
+  },
+  {
+    "name": "only what your render had too much of is held against it",
+    "file": "ui/src/verdict.ts",
+    "old": "=> over(own) && over(now)",
+    "new": "=> over(now)"
+  },
+  {
+    "name": "far off is not close",
+    "file": "ui/src/rack.ts",
+    "old": "verdicts.value[u].near === true && !helps(u)",
+    "new": "!helps(u)"
+  },
+  {
+    "name": "a knob you took is left alone",
+    "file": "ui/src/rack.ts",
+    "old": "    if (mine !== hand) return\n    aiming = null\n",
+    "new": "    aiming = null\n"
+  },
+  {
+    "name": "the next unit finishes the last",
+    "file": "ui/src/rack.ts",
+    "old": "    if (left) arrive(left)\n",
+    "new": ""
+  },
+  {
+    "name": "opening the level changes nothing you hear",
+    "file": "ui/src/rack.ts",
+    "old": "    if (!desk.value.riding) moves.value = fitting\n",
+    "new": "    moves.value = fitting\n"
+  },
+  {
+    "name": "no band past the last",
+    "file": "ui/src/rack.ts",
+    "old": "    band.value = Math.min(band.value, next.eq.length - 1)\n",
+    "new": ""
+  },
+  {
+    "name": "the level makes up for a unit left out",
+    "file": "ui/src/rack.ts",
+    "old": "spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest",
+    "new": "rest"
+  },
+  {
+    "name": "one clock follows the song",
+    "file": "ui/src/sound.ts",
+    "old": "    cancelAnimationFrame(frame)\n",
+    "new": ""
+  },
+  {
+    "name": "the fader turns the voice up",
+    "file": "ui/src/graph.ts",
+    "old": "glide(fader.gain, amp(s.level))",
+    "new": "glide(fader.gain, 1)"
+  },
+  {
+    "name": "the reverb gets what its send says",
+    "file": "ui/src/graph.ts",
+    "old": "s.room ? amp(s.room.send) : 0",
+    "new": "s.room ? 1 : 0"
+  },
+  {
+    "name": "the reverb is plugged in",
+    "file": "ui/src/graph.ts",
+    "old": "      send.connect(node)\n",
+    "new": ""
+  },
+  {
+    "name": "the compressor is plugged in",
+    "file": "ui/src/graph.ts",
+    "old": "      out.connect(squeeze.gain)\n",
+    "new": ""
+  },
+  {
+    "name": "old gain curves go",
+    "file": "ui/src/graph.ts",
+    "old": "      source.addEventListener('ended', () => out.disconnect())\n",
+    "new": ""
+  },
+  {
+    "name": "what has ended isn't kept",
+    "file": "ui/src/graph.ts",
+    "old": "    source.addEventListener('ended', () => running.delete(source))\n",
+    "new": ""
+  },
+  {
+    "name": "a shelf's width in REAPER",
+    "file": "ui/src/daw.ts",
+    "old": "b.kind === 'bell' ? b.bw : SHELF",
+    "new": "b.bw"
+  },
+  {
+    "name": "a knob only keeps its arrows",
+    "file": "ui/src/keys.ts",
+    "old": "return key.startsWith('Arrow')",
+    "new": "return true"
+  },
+  {
+    "name": "a clicked button gives the keys back",
+    "file": "ui/src/keys.ts",
+    "old": "if (detail > 0 && ",
+    "new": "if (detail < 0 && "
+  },
+  {
+    "name": "two units that upset each other come to an end",
+    "file": "ui/src/rack.ts",
+    "old": "!tired(u) && !settled",
+    "new": "!settled"
+  },
+  {
+    "name": "echoes don't make a dry voice wet",
+    "file": "ui/src/rack.ts",
+    "old": "now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now",
+    "new": "now"
+  },
+  {
+    "name": "a dry original has no reverb to miss",
+    "file": "ui/src/verdict.ts",
+    "old": "row(r, 'tail_early')?.status !== 'ok' && ",
+    "new": ""
+  },
+  {
+    "name": "a unit that is close keeps its marks",
+    "file": "ui/src/rack.ts",
+    "old": "const known = (u: Unit) => verdicts.value[u].status !== 'unknown'",
+    "new": "const known = (u: Unit) => words.value[u].status === 'fix'"
+  },
+  {
+    "name": "a part that comes during a fade waits for its end",
+    "file": "ui/src/fade.ts",
+    "old": "Math.max(soon, at + FADE)",
+    "new": "soon"
+  },
+  {
+    "name": "a part that never started gives its place away",
+    "file": "ui/src/fade.ts",
+    "old": "      old.out.gain.cancelScheduledValues(0)\n      old.end(at)\n",
+    "new": ""
+  },
+  {
+    "name": "a second press doesn't start over",
+    "file": "ui/src/rack.ts",
+    "old": "    if (turning?.unit === unit) {\n      finish()\n      return\n    }\n",
+    "new": ""
+  },
+  {
+    "name": "a press asks once",
+    "file": "ui/src/rack.ts",
+    "old": "    if (aiming === unit) return\n",
+    "new": ""
+  },
+  {
+    "name": "a press that fails doesn't leave the button dead",
+    "file": "ui/src/rack.ts",
+    "old": "    aiming = null\n    if (!aimed) return\n",
+    "new": "    if (!aimed) return\n"
+  },
+  {
+    "name": "second-rank text is lightened until it can be read",
+    "file": "ui/src/parts/themes.ts",
+    "old": "contrast(between(bg, ink, dim), low) < 4.8",
+    "new": "contrast(between(bg, ink, dim), low) < 1"
+  },
+  {
+    "name": "how well a color reads doesn't depend on which one is the text",
+    "file": "ui/src/parts/themes.ts",
+    "old": "Math.max(x, y) / Math.min(x, y)",
+    "new": "x / y"
+  },
+  {
+    "name": "Japanese words come from a face that has them",
+    "file": "ui/src/parts/typefaces.ts",
+    "old": "own ? face : FACES.dotgothic",
+    "new": "face"
+  },
+  {
+    "name": "the arrow of a list comes with the page",
+    "file": "ui/src/parts/fonts.css",
+    "old": "unicode-range: U+25BC;",
+    "new": "unicode-range: U+25B2;"
+  },
+  {
+    "name": "a dot over the edge is left out",
+    "file": "ui/src/parts/screen.ts",
+    "old": "    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return\n",
+    "new": ""
+  },
+  {
+    "name": "a picture has its red and blue the right way round",
+    "file": "ui/src/parts/screen.ts",
+    "old": "((n & 255) << 16) | (n & 0xff00) | (n >> 16)",
+    "new": "n"
+  },
+  {
+    "name": "a steep line has no gaps",
+    "file": "ui/src/parts/screen.ts",
+    "old": "before < now ? before + 1 : now",
+    "new": "now"
+  },
+  {
+    "name": "a look inside another keeps what it doesn't choose",
+    "file": "ui/src/parts/wear.ts",
+    "old": "themeOf(theme)?.colors ?? around.value.colors",
+    "new": "themeOf(theme)?.colors ?? PLAIN.value.colors"
+  },
+  {
+    "name": "a new part shows up on its own",
+    "file": "ui/src/parts/library.ts",
+    "old": "'./*.vue'",
+    "new": "'./[A-M]*.vue'"
+  },
+  {
+    "name": "lines that are further in go inside",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "line.indent > last.indent",
+    "new": "false"
+  },
+  {
+    "name": "a part that can't hold lines says so",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "holds(word) ? undefined : under[0]",
+    "new": "undefined"
+  },
+  {
+    "name": "a theme that doesn't exist is named as wrong",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "names.includes(rest) ? {} : ",
+    "new": "rest !== '' ? {} : "
+  },
+  {
+    "name": "a pick writes exactly what was there, dollar signs too",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "line.slice(0, line.length - rest.length) + write(rest, picked)",
+    "new": "line.replace(rest, write(rest, picked))"
+  },
+  {
+    "name": "the chosen word is said to be chosen",
+    "file": "ui/src/parts/Words.vue",
+    "old": ":aria-pressed=\"picked === item\"",
+    "new": ":aria-pressed=\"false\""
+  },
+  {
+    "name": "a kept choice that no longer exists is dropped",
+    "file": "ui/src/parts/kept.ts",
+    "old": "was !== null && fits(was)",
+    "new": "was !== null"
+  },
+  {
+    "name": "choices with several words keep their commas",
+    "file": "ui/src/parts/part.ts",
+    "old": "needsCommas ? ', ' : ' '",
+    "new": "' '"
+  },
+  {
+    "name": "a ratio is a choice, not a label",
+    "file": "ui/src/parts/part.ts",
+    "old": ".*?:(?=\\s|$)/.exec(rest)",
+    "new": ".*?:/.exec(rest)"
+  },
+  {
+    "name": "one choice can have several words",
+    "file": "ui/src/parts/part.ts",
+    "old": "/\\[.+?\\](?=\\s|$)|\\S+/g",
+    "new": "/\\S+/g"
+  },
+  {
+    "name": "a line that a pick would garble is refused",
+    "file": "ui/src/parts/part.ts",
+    "old": "&& isLasting(rest, read, about)",
+    "new": ""
+  },
+  {
+    "name": "a bracket on its own is no choice",
+    "file": "ui/src/parts/part.ts",
+    "old": " && read.items.every(isName)",
+    "new": ""
+  },
+  {
+    "name": "a line has one choice in brackets at most",
+    "file": "ui/src/parts/part.ts",
+    "old": "filter(({ isOn }) => isOn).length <= 1",
+    "new": "filter(({ isOn }) => isOn).length <= 9"
+  },
+  {
+    "name": "a list without a choice shows its first",
+    "file": "ui/src/parts/Select.vue",
+    "old": "?? read.items[0]",
+    "new": "?? undefined"
+  },
+  {
+    "name": "no part takes a word that lines already use",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "[...PLAIN, ...WHOLE.keys()]",
+    "new": "[...PLAIN, ...WHOLE.keys(), 'pane']"
+  },
+  {
+    "name": "parts of a kind are numbered in order",
+    "file": "ui/src/timeline.ts",
+    "old": "names.slice(0, i + 1).filter",
+    "new": "names.slice(0, i).filter"
+  },
+  {
+    "name": "a part that is alone keeps its plain name",
+    "file": "ui/src/timeline.ts",
+    "old": ".length === 1",
+    "new": ".length === 0"
+  },
+  {
+    "name": "the close-up skips parts without singing",
+    "file": "ui/src/timeline.ts",
+    "old": "to > at && (isSung || isRepeating)",
+    "new": "to > at"
+  },
+  {
+    "name": "a line that starts a little early makes no part a sung one",
+    "file": "ui/src/timeline.ts",
+    "old": ">= Math.min(LEAST, (end - start) / 2))",
+    "new": "> 0)"
+  },
+  {
+    "name": "the close-up shows what comes next",
+    "file": "ui/src/timeline.ts",
+    "old": "pieces.find(({ to, isSung }) => to > at",
+    "new": "pieces.find(({ from, isSung }) => from <= at"
+  },
+  {
+    "name": "a long part is cut into pieces",
+    "file": "ui/src/timeline.ts",
+    "old": "const LONGEST = 40",
+    "new": "const LONGEST = 4000"
+  },
+  {
+    "name": "times stand on round seconds",
+    "file": "ui/src/timeline.ts",
+    "old": "Math.ceil(start / step)",
+    "new": "start / step"
+  },
+  {
+    "name": "both voices are measured from the original",
+    "file": "ui/src/parts/voices.ts",
+    "old": "heightOf(loudest - zero)",
+    "new": "heightOf(loudest - loud(Float32Array.from(curve)))"
+  },
+  {
+    "name": "a voice stays in its picture",
+    "file": "ui/src/parts/voices.ts",
+    "old": "clamp(1 - (ROOM - db) / RANGE, 0, 1)",
+    "new": "1 - (ROOM - db) / RANGE"
+  },
+  {
+    "name": "the original is above the middle",
+    "file": "ui/src/parts/voices.ts",
+    "old": "y: middle - 1, way: -1",
+    "new": "y: middle + 1, way: 1"
+  },
+  {
+    "name": "the voice you hear stands out",
+    "file": "ui/src/parts/voices.ts",
+    "old": "(ear === voice ? 1 : QUIET[voice])",
+    "new": "QUIET[voice]"
+  },
+  {
+    "name": "only the part that repeats is lit",
+    "file": "ui/src/parts/voices.ts",
+    "old": "here.from >= repeats.from && here.from < repeats.to ? 1 : OUTSIDE",
+    "new": "1"
+  },
+  {
+    "name": "the words are those of the stretch",
+    "file": "ui/src/parts/voices.ts",
+    "old": "from: stretch.from + i * size",
+    "new": "from: i * size"
+  },
+  {
+    "name": "a running clock keeps its width",
+    "file": "ui/src/format.ts",
+    "old": "toFixed(1).padStart(4, '0')",
+    "new": "toFixed(1)"
+  },
+  {
+    "name": "a song without your vocal still plays",
+    "file": "ui/src/sound.ts",
+    "old": " && (name !== 'vocal' || song.check !== null)",
+    "new": ""
+  },
+  {
+    "name": "the part you repeat is shown, sung or not",
+    "file": "ui/src/timeline.ts",
+    "old": "(isSung || isRepeating)",
+    "new": "isSung"
+  },
+  {
+    "name": "a song without singing shows all of its parts",
+    "file": "ui/src/timeline.ts",
+    "old": "isSung: nobody || isSung(piece)",
+    "new": "isSung: isSung(piece)"
+  },
+  {
+    "name": "a list you clicked gives the keys back",
+    "file": "ui/src/keys.ts",
+    "old": " && field !== clicked",
+    "new": ""
+  },
+  {
+    "name": "a list you left and came back to gets its keys",
+    "file": "ui/src/keys.ts",
+    "old": "if (target === clicked && document.activeElement !== target) clicked = null",
+    "new": "return"
+  },
+  {
+    "name": "a vocal that is gone is said to be",
+    "file": "ui/src/sound.ts",
+    "old": "(name !== 'vocal' || song.check !== null)",
+    "new": "name !== 'vocal'"
+  },
+  {
+    "name": "another tab takes no list back",
+    "file": "ui/src/keys.ts",
+    "old": " && document.activeElement !== target",
+    "new": ""
+  },
+  {
+    "name": "a shout is singing too",
+    "file": "ui/src/timeline.ts",
+    "old": "Math.min(LEAST, (end - start) / 2)",
+    "new": "LEAST"
+  }
+]

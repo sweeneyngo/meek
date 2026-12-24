@@ -1,0 +1,157 @@
+<h1><a href="https://ifuxyl.dev/meek/"><img src="https://ifuxyl.dev/meek/pictures/banner.png" width="740" alt="meek"></a></h1>
+
+Get your vocal to sit on the off-vocal the way the original singer's does, without having to know what every knob does first.
+
+![A rack with EQ, compressor, reverb, delay and level, next to the same settings laid out for REAPER](https://ifuxyl.dev/meek/pictures/page.png)
+
+Give meek the original song, its off-vocal and your vocal. It hears how the original's voice sits on the music, says where yours is off ("Dull", "Dry", "Too quiet"), and sets a rack of EQ, compressor, reverb, delay and level that gets it there. Turn any knob and you hear it at once, against the original, at the same spot in the song. The panel beside the rack shows the same settings the way REAPER, FabFilter and Valhalla plug-ins, or Ableton Live ask for them.
+
+**Try it:** <https://ifuxyl.dev/meek/> opens on a demo song with every knob live. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song from scratch; no recordings are hosted). <https://ifuxyl.dev/meek/new.html> plays the same song in [the look](docs/style-guide/README.md) the page is being rebuilt to. The knobs come there next.
+
+## How it works
+
+<a href="https://ifuxyl.dev/meek/guides/#how"><img src="https://ifuxyl.dev/meek/pictures/apart.png" width="740" alt="Pictures of sound: the original song, minus its off-vocal, is the singer."></a>
+
+[See and hear it step by step](https://ifuxyl.dev/meek/guides/#how): meek takes the music away, finds every sung line, and sets one unit at a time to bring your vocal to the original's.
+
+## Get it
+
+meek runs on your own machine, and nothing leaves it. To build it you need Rust and pnpm, and ffmpeg on your `PATH` to read audio files.
+
+```sh
+./scripts/wasm.sh                        # what the page uses to follow your knobs
+(cd ui && pnpm install && pnpm build)    # the page, built into the binary below
+cargo install --path crates/cli          # installs the `meek` command
+meek serve                               # then open http://127.0.0.1:7878
+```
+
+The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `ui/package.json`.
+
+## Match a song
+
+1. **Add a song.** Drop the original song and its off-vocal, both from the same release and lossless if you can. If you have the original's voice alone, drop that too: reverb and delay are much easier to hear in it.
+2. **Drop your vocal,** rendered from the start of the song: only your vocal, or your whole mix.
+3. **Press the big button.** It sets what is off, one unit at a time, and takes you to the next. Each unit's light turns green when that part matches. If your render already has too much of something, such as compression, it says what to change in your project. To do it yourself, turn the knobs: the small arrow at each one is where meek would put it.
+4. **Switch between Original and You** while it plays, or listen to either voice on its own.
+5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal. [In your DAW](https://ifuxyl.dev/meek/guides/#daw) shows which track each one goes on.
+6. **Render again and press New render,** to check the real thing.
+
+<a href="https://ifuxyl.dev/meek/guides/#daw"><img src="https://ifuxyl.dev/meek/pictures/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
+
+Space plays and pauses, 1 and 2 switch between the original and you, V plays the voice only, and the arrow keys skip 5 seconds.
+
+Every song you add is kept with its files on your machine. Songs measured from the command line show up on the page too.
+
+## On the command line
+
+You can't read plugin settings out of a finished record: many EQ, compression and reverb settings produce the same sound. What you *can* measure is the relationship between the vocal and the instrumental: how loud, how steady, how bright, how wet and how wide the vocal sits against the inst. meek measures that relationship in the original release and in your mix, and tells you what to change. That gives every cover the same baseline: "sits on its inst the way the original did". The page works from these same measurements.
+
+1. **Measure the original once per song.** Give it the full version and the off-vocal from the same release (the same off-vocal you mix on):
+
+   ```sh
+   meek reference snow-halation --full "Snow halation.flac" --inst "Snow halation (Off Vocal).wav" --save-vocal orig-vocal.wav
+   ```
+
+   This subtracts the off-vocal from the full version to recover the original vocal, including its reverb. Listen to `orig-vocal.wav`: if it's clean, the numbers are good. If you have the official vocal stem, pass `--stem` and the subtraction is skipped.
+
+2. **Mix in REAPER as usual,** with the off-vocal starting at 0:00.
+
+3. **Render your vocal bus with its FX returns** (solo the vocal and its reverb/delay returns, bypass master FX, render from project start), then check it:
+
+   ```sh
+   meek check snow-halation --vocal my-vocal-bus.wav
+   ```
+
+   Or render the whole pre-master mix and pass `--mix my-mix.wav`; the off-vocal is subtracted for you.
+
+   You can run it on the dry UTAU render too: the report is then a full recipe from scratch.
+
+4. **Apply the report top to bottom and re-check** until the rows say `ok`:
+   - **Tone:** EQ bands to type into ReaEQ.
+   - **Level:** the static level change, already corrected for the EQ.
+   - **Sections:** per-section level against the original (verse vs chorus), then **phrase rides** for what is left, with timestamps. `timeline.html` shows both.
+   - **Compression and de-essing:** set these against the original's numbers.
+   - **Space:** reverb send, decay (RT60), tone (high cut) and width, then the delay: time, send level and feedback.
+
+5. **See your baseline across songs:**
+
+   ```sh
+   meek baseline
+   ```
+
+   This prints every song's original and your latest check side by side, plus a "house" median of the originals. `check` also shows the house column, so you can see when a song's original is unusual for your catalogue.
+
+Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `voice.wav` (the original's voice on its own), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
+
+On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
+
+## Code layout
+
+`crates/core` does all the listening and solving. `crates/cli` is the command line and the local server, `crates/web` is core built for the browser, and `ui` is the page.
+
+[Map of the code](docs/guides/map.md) says what every file does, what happens when you turn a knob, and where to change what. There is also [a version you can press](https://ifuxyl.dev/meek/guides/#map).
+
+How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part. The real parts are being built in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows each one so far, live.
+
+Why it should look like that, and why things are built in the order they are, is in the [decisions](docs/decisions/README.md). The star and its files are in [docs/logo](docs/logo/README.md).
+
+## What it measures
+
+Twelve things, read in both voices along the original's lines: seven while someone sings (level, swing, evenness, tone, presence, esses, width) and five in the rests after them (reverb, its decay, tone and width, and the delay). [What meek hears](docs/guides/ears.md) says what each one listens to, how close is close enough, which knob turns it, and when meek says nothing. You can also [see and hear each one](https://ifuxyl.dev/meek/guides/#ears) on the demo song.
+
+The page doesn't guess what a knob will do. For each turn it works out what `check` would read from a render with those settings: the EQ's effect on every band, the compressor's gain (5 ms attack, 80 ms release, hard knee), the reverb's and delay's energy after each word, and the volume moves. The recipe starts from the report and adjusts each unit until that prediction matches the original, twice through the rack, because each unit changes what the others need. Under a delay, the reverb's length comes from how wide the tails are, because the repeats stay where the voice is.
+
+## How far to trust it
+
+meek is as good as the files it gets. On the demo song with strings added, a perfect copy of the original's vocal is a match on every lamp if meek gets the singer's own track, two lossless files, or one lossless file and a 320k mp3. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
+
+[How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, ten ways of mixing and a real song, and says what is left to your ears. You can also [hear the files and the mixes](https://ifuxyl.dev/meek/guides/#trust).
+
+## Validation
+
+`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. GitHub runs all of it on each push to a pull request, and after a merge once more on `master`, without the mutation runs. Those also rest when a pull request changes neither the code, nor its tests, nor what builds them. A pull request can only be merged into `master` once its checks `test`, `site` and `breaks` have all passed. GitHub also builds the whole site, and presses everything in [the guides](docs/guides/README.md) and [the parts page](https://ifuxyl.dev/meek/parts/). An open pull request, unless it comes from a fork, has a link to its own copy of that site, to look at and listen to before it is merged.
+
+- **Analysis tests** (about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
+- **Recipe tests** (about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures. A noisy recording and an unfinished take must get the advice their clean and finished versions get.
+- **Server tests** (about 3 s). They start `meek serve` on the synthetic song and go through the page's calls: upload the original and the off-vocal, measure them with named sections, upload a vocal 3 dB too loud and check it ("lower the vocal 3.0 dB"), then fetch what the page plays and changes. They also confirm the server refuses other hosts, cross-site writes, path tricks in song names and file extensions, unknown upload slots and a render with no voice in it, and that a file it can't read is named the way the page names it.
+- **Page tests** (about 1 s). The knobs, the words, each DAW's settings, and the page's timing rules, replayed with a fake API, fake audio and the real rules from `crates/web`:
+  - Picking another song stops the old one at once, before the new one loads.
+  - A check that finishes after you've moved to another song doesn't replace what you're looking at. Its result is there when you come back, even if an older load of that song lands later.
+  - One check runs per song at a time.
+  - Switching between the original and you keeps playing, even in the moment before the sound starts, and lands on the same point of the song.
+  - Only the latest of several quick turns is measured, and a knob that is moving by itself stops as soon as you take it.
+  - However fast a knob turns, your voice never dips between one setting and the next.
+  - The big button always comes to an end, even for a vocal it can't bring all the way, and pressing it again never starts a move over.
+
+  The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all five rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
+- **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests, and a Rust break that doesn't build counts as missed. The Rust run builds meek once for each break, so it takes a while: GitHub splits it into 12 parts that run side by side. Give it a word to run only the breaks with that word in their line.
+- **A real song** (opt-in, needs your files). `crates/cli/tests/oracle.rs` builds an "original" from a real off-vocal and a vocal of yours, through a known chain, and says how far off meek's readings of it are. [Its results on Snow Halation](docs/guides/trust.md#a-real-song), and how to run it.
+
+### The port from Python
+
+meek was first prototyped in Python/numpy, then ported to Rust. The port was checked against the prototype on 17 reports, covering synthetic and real audio, with and without a stem, `--mix`, user section markers and an mp3 reference. 548 of 550 report lines were byte-identical, and the other 2 differ by one in the last printed digit. Phrase spans and sections were identical, except two phrase ends 10–20 ms apart on the bleedy mp3 reference. The remaining gaps come from single-precision rounding, and the largest are in bands about 120 dB below the loudest band.
+
+| 4-minute song | Python | Rust |
+|---|---|---|
+| `reference` | 20.2 s, 1.09 GB peak | 2.8 s, 0.73 GB peak |
+| `check` | 7.5 s, 0.51 GB peak | 1.1 s, 0.30 GB peak |
+
+The speed comes from running the spectrum analysis on all cores; the arithmetic is the same. The report's "95% interval" for the level difference became an exact order-statistic interval of the median (deterministic) instead of a random bootstrap, so both versions could be compared line for line.
+
+## Negative results
+
+- **Delay gate by cross-phrase agreement** (share of gaps whose own best lag is within ±20 ms of the pooled best): reverb-only vocals scored 0.00, but the real wet oracle scored only 0.29–0.36 against a 0.3 threshold, too fragile. **Share of gaps where the pooled lag is in their top 10%** let reverb-only through (0.71–0.79) and missed a 300 ms delay under a 2 s reverb (0.43). **Mean correlation at the pooled lag** separates them: reverb-only 0.09–0.24, delays 0.50–0.91. The gate is 0.35.
+- **Delay level** reads about 3 dB hot on synthetic delays at every delay time (cause not pinned down); advice only fires on a ≥ 4 dB difference.
+- **Delays of 0.75 s or longer** go undetected when the phrase gaps are shorter than two repeats.
+- **Section labels** (SAME = 0.3 RMS between z-scored section means) were tuned on one real off-vocal plus synthetic songs; expect to name sections yourself with `--sections` on some songs.
+- **Very wet vocals still merge phrases about 1 s apart.** With a 3 s reverb at −2 dB plus a delay, a 1.0 s gap never drops 12 dB below the phrase for 0.4 s, so those two phrases read as one; gaps of 1.2 s and longer split. Both the Python and Rust versions behave identically on this audio. The test pins the boundary rather than hiding it.
+- **Wet references merged phrases**: a long reverb or delay filled the gaps, so a 20-phrase song read as 14 and decay/delay were unmeasurable. Phrases now split where the level stays ≥ 12 dB under the phrase median for ≥ 0.4 s.
+
+- **Refitting the subtraction gain every 2 s** fits the vocal itself and cancels it: the recovered level came out at −26.7 dB instead of about −8.5 dB. Removed.
+- **One gain per frequency, fitted over the whole song,** is bent by the voice where the two line up, so music stays behind even where nobody sings. meek now fits it a second time from the quietest quarter of the first result, and keeps the second one only if, fitted on half of those moments, it leaves less in the other half. Checked on the moments it was fitted on, it always passed. Choosing per frequency left 2 to 3 dB more music on the demo song than choosing once for the song.
+- **One level for each frame, all through the song,** follows the voice where there is no limiter to follow. Once the gain was close, that was most of what stayed: about 20 dB of the demo song's recovered voice. meek now keeps the level only in the seconds where one found from half of the frequencies leaves less in the other half. Each moment counts by the share of its own leftover: counted by energy, the sung moments had the level left out just where a limiter was still letting go.
+- **The quietest seconds don't say how much music is left in the rests.** On the demo song mastered loud they had −79 dB of it, and the rests had −51 dB, because the limiter is still letting go as a line ends. That was enough to make the reverb's lows read 3 dB too loud. meek now guesses the leftover of every frame from how far two halves of the frequencies disagree on its level, and from how much that level moves inside the frame. On six masters of the song, up to 8 dB too hot, the guess was within 3 dB of the truth.
+- **Reading a reverb's lows from only the bands the music doesn't hide** was up to 5 dB off, because no reverb is even over its lows. If one of its bands is hidden, meek now says nothing about them.
+- **Per-frame gain as plain least squares** works on real audio (−40 dB lossless) but is dominated by vocal-heavy frames on dense synthetic mixes (−27 dB). **Whitened least squares** fixes the synthetic case but breaks lossless real audio (−30 dB, wrong pitch). The median over bins is robust on all three.
+- **Restricting that median to the inst's stronger bins** gained 1.7 dB on mp3 and nothing on lossless. Removed.
+- **Using the mp3 vs a lossless full version** matters only after the limiter is tracked: before that, the limiter dominated both at about −25 dB.

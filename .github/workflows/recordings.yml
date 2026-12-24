@@ -36,7 +36,7 @@ jobs:
         id: kept
         with:
           path: target/recordings
-          key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
+          key: recordings-b-${{ hashFiles('scripts/recordings.tsv') }}
       - name: Fetch the recordings
         run: ./scripts/recordings.sh fetch
       # Before meek reads them, so that they are kept even if it reads them badly.

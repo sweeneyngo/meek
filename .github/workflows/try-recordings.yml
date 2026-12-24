@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        name: [gain-fixed, gain-mean, gain-1db, one-sample, coarse-only, bleed-median, bleed-none, room-6, room-30, tail-window, echo-any, echo-late, decay-stop, tone-of-reverb, lines-whole, lines-3s, lines-bleed, micro, width]
+        name: [gain-fixed, gain-mean, gain-1db, gain-treble, one-sample, coarse-only, bleed-median, bleed-none, room-6, room-30, tail-window, echo-any, echo-late, decay-stop, tone-of-reverb, lines-whole, lines-3s, lines-bleed, micro, width]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,3 +78,26 @@ jobs:
       - run: |
           if [ ${{ matrix.what }} = address ]; then sed -i 's/_Instrumental.mp3/_gone.mp3/' scripts/recordings.tsv; else sed -i 's/4d9b01f5/00000000/' scripts/recordings.tsv; fi
           VOICES=README.md ./scripts/recordings.sh fetch
+  # The job started twice at once, and one stopped in the middle with Ctrl-C.
+  twice:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - name: Twice at once, from no recordings
+        run: |
+          free -g | head -2
+          (./scripts/recordings.sh > one.txt 2>&1; echo "one: exit $?") & (./scripts/recordings.sh > two.txt 2>&1; echo "two: exit $?") &
+          wait
+          grep -hE '^(fetching|test result)' one.txt two.txt
+          diff <(grep -E '\(.*\)$' one.txt) <(grep -E '\(.*\)$' two.txt) && echo "the same numbers"
+          ls -la target/recordings
+      - name: Stopped in the middle
+        run: |
+          setsid ./scripts/recordings.sh > three.txt 2>&1 &
+          sleep 45; ls target/recordings; du -sh target/recordings
+          kill -INT -- -$(pgrep -f scripts/recordings.sh -o); sleep 3
+          echo "after it:"; ls target/recordings; pgrep -fa 'recordings|ffmpeg|meek' || echo "nothing runs on"

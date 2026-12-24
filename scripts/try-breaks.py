@@ -5,6 +5,7 @@ BREAKS = {
     'gain-fixed': (D, '- g * ride;', '- g;', "the music's gain isn't followed from moment to moment"),
     'gain-mean': (D, 'let ride = median_in_place(&mut ratio);', 'let ride = ratio.iter().sum::<f64>() / ratio.len() as f64;', 'that gain is a mean, not a median'),
     'gain-1db': (D, 'cross / auto.max(1e-9)', 'cross / auto.max(1e-9) * 1.12', 'the music is taken out 1 dB too loud'),
+    'gain-treble': (D, 'cross / auto.max(1e-9)', 'cross / auto.max(1e-9) * if k > 340 { 1.12 } else { 1.0 }', 'the music is taken out 1 dB too loud above 8 kHz'),
     'one-sample': (D, 'Ok(coarse + fine)', 'Ok(coarse + fine + 1)', 'the off-vocal is laid one sample beside the song'),
     'coarse-only': (D, 'Ok(coarse + fine)', 'Ok(coarse + 0 * fine)', 'it is only laid to the nearest 10 ms'),
     'bleed-median': (F, '(percentile(&overall, 10.0), bands)', '(percentile(&overall, 50.0), bands)', 'the music left over is thought to be louder than it is'),

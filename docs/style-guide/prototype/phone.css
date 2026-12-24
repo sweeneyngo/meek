@@ -670,9 +670,6 @@ html:has(.mk-phone--whole) {
   .mk-against .mk-readings {
     padding-inline: var(--space-8);
   }
-  .mk-against .mk-reading__fix {
-    margin: 0 2px;
-  }
 }
 @container phone (max-height: 599px) {
   .mk-last:not(.is-open) {

@@ -302,7 +302,7 @@ The big picture of a block, with everything on it that can be dragged.
 - `legend` names the original, you, and what the white line is. `axis` puts a few numbers along the bottom.
 - `scale` puts numbers up the right side, each on a line of the picture.
 - When it shows time, the playhead runs through it, and pressing or dragging goes there.
-- For a finger, a point or a flag is `thumb` large and drawn as before. It keeps its distance to the finger instead of jumping under it. While the finger covers the numbers, `tip` shows them in place of the legend.
+- For a finger, a point or a flag is `thumb` large and drawn as before. At the edge it stays [inside the picture](layouts.md#for-a-thumb). It keeps its distance to the finger instead of jumping under it. While the finger covers the numbers, `tip` shows them in place of the legend.
 - `label` says in one sentence what the picture shows, for people who can't see it.
 
 ### BlockInfo

@@ -636,6 +636,12 @@ function BlockTile({ name, title, jp, about, count, paint, onAdd }) {
 
 /* ---------- one block, open ---------- */
 /** The big picture of a block, with what you can drag on it: numbered points, a level flag, a time flag. */
+/** Where something is that you drag on a picture. With `--x` and `--y` a phone can keep all of it inside. */
+const onPicture = (y, x) => ({
+  top: pct(y),
+  '--y': `${100 * y}cqh`,
+  ...(x != null && { left: pct(x), '--x': `${100 * x}cqw` }),
+})
 /** The legend steps aside when a flag is dragged up to it. */
 const beside = (y) => (y == null ? '8px' : `clamp(8px, (38px - ${100 * y}cqh) * 99, 8ch + 26px)`)
 function Plot({
@@ -673,7 +679,7 @@ function Plot({
         {
           key: m.label,
           className: 'mk-plot__level',
-          style: { top: pct(m.y) },
+          style: onPicture(m.y),
           'aria-label': 'Threshold, drag up or down',
           onPointerDown: m.onGrab,
         },
@@ -701,7 +707,7 @@ function Point({ n, x, y, on = true, chosen, label, onGrab, onWheel, onKey }) {
     {
       ref,
       className: cx('mk-point', chosen && 'is-chosen', !on && 'is-off'),
-      style: { left: pct(x), top: pct(y) },
+      style: onPicture(y, x),
       'aria-label': label || `Band ${n}`,
       onPointerDown: onGrab,
       onKeyDown: onKey,
@@ -1090,7 +1096,7 @@ function Song({ paint, parts, head, lifts = [], onSeek }) {
             key: i,
             className: 'mk-lift',
             'aria-label': z.name,
-            style: { left: pct(z.from), width: pct(z.to - z.from), top: pct(z.y) },
+            style: { left: pct(z.from), width: pct(z.to - z.from), ...onPicture(z.y) },
             onPointerDown: z.onGrab,
           },
           h('i'),

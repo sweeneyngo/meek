@@ -132,6 +132,7 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 ### For a thumb
 
 - Make everything you press at least `thumb` high and wide. What is drawn of it stays `control` high, in the middle.
+- What you drag on a picture stays inside it with its whole `thumb`, also at the end of its range. Otherwise it would lie over the buttons beside the picture.
 - Nothing in an open block scrolls, so a thumb on a knob can only turn it. Knobs without room are behind `more`.
 - The page itself never scrolls either. So the bars of the browser stay as they are, and nothing moves under a thumb.
 - A thumb covers what it turns. Show the number above it, in [`InHand`](components.md#inhand) or along the top of the picture.

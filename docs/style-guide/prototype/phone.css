@@ -439,10 +439,21 @@ html:has(.mk-phone--whole) {
   flex: none;
   height: 200px;
 }
-.mk-phone .mk-point {
-  width: var(--thumb);
+/* What you drag on a picture stays inside it, or a thumb would get hold of it in the row beside the picture. `--off-x` and
+ * `--off-y` are how far its value is from the middle of it then. What is drawn goes along as far as it can */
+.mk-phone :is(.mk-point, .mk-plot__level, .mk-lift) {
+  --half: calc(var(--thumb) / 2);
+  --off-y: (var(--y) - clamp(var(--half), var(--y), 100cqh - var(--half)));
   height: var(--thumb);
-  margin: calc(var(--thumb) / -2) 0 0 calc(var(--thumb) / -2);
+  margin-top: calc(-1 * var(--half) - var(--off-y));
+}
+.mk-phone .mk-point {
+  --off-x: (var(--x) - clamp(var(--half), var(--x), 100cqw - var(--half)));
+  width: var(--thumb);
+  margin-left: calc(-1 * var(--half) - var(--off-x));
+}
+.mk-phone .mk-point span {
+  translate: clamp(-11px, var(--off-x), 11px) clamp(-11px, var(--off-y), 11px);
 }
 .mk-phone .mk-point.is-chosen {
   z-index: 1;
@@ -451,10 +462,9 @@ html:has(.mk-phone--whole) {
   top: min(34px, calc(100% - var(--thumb)));
 }
 .mk-phone .mk-plot__level {
-  height: var(--thumb);
-  margin-top: calc(var(--thumb) / -2);
+  --drawn-off: clamp(-1 * var(--drawn), var(--off-y), var(--drawn));
   border: solid transparent;
-  border-width: var(--drawn) 0;
+  border-width: calc(var(--drawn) + var(--drawn-off)) 0 calc(var(--drawn) - var(--drawn-off));
   background-clip: padding-box;
 }
 
@@ -643,11 +653,14 @@ html:has(.mk-phone--whole) {
   background: var(--ink);
   color: var(--bg);
 }
-.mk-phone .mk-lift {
-  height: var(--thumb);
-  margin-top: calc(var(--thumb) / -2);
+.mk-phone .mk-song__wave {
+  container: wave / size;
+}
+.mk-phone .mk-lift i {
+  translate: 0 calc(var(--off-y));
 }
 .mk-phone .mk-lift span {
+  translate: 0 clamp(-5px, var(--off-y), 5px);
   width: min-content;
   line-height: 17px;
   white-space: normal;

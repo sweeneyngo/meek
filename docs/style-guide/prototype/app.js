@@ -1681,11 +1681,11 @@ function makeApp(Base, START, KNOWN) {
             grab: (e) => {
               this.setState({ band: i })
               const box = e.currentTarget.parentElement,
-                own = e.currentTarget.getBoundingClientRect(),
+                { left, top, width, height } = box.getBoundingClientRect(),
                 /* a finger is rarely on the middle of a point, which would jump there */
                 under = (dx, dy, ev) =>
                   e.pointerType === 'touch'
-                    ? { clientX: own.left + own.width / 2 + dx, clientY: own.top + own.height / 2 + dy }
+                    ? { clientX: left + xOf(q.f) * width + dx, clientY: top + gainY(q.g) * height + dy }
                     : ev
               const [go, end] = this.turn(
                 b.id,

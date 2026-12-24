@@ -94,7 +94,7 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 - **The files:** WAVs with 24 bits, and mp3s with 320k. The loud ones were mastered 6 dB hotter.
 - **16 bits, as on a CD, are not in the table.** On 24 December 2026 meek read the loud mixes from such files up to 6 dB off in the reverb and 3 s in the decay. This song used to be an mp3, so its quiet parts have nothing at all in the treble, and there the rounding to 16 bits drowns out the rest. With a faint hiss in the music, as most masters have, 16 bits were as good as 24.
 
-GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that a mix came out differently on another computer, rounded up: Linux and Macs, with Intel, AMD and ARM processors and five versions of ffmpeg. Only the delay was the same on all of them, so its room is the 10 ms that meek counts it in. To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
+GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that a number came out differently on another computer, rounded up: Linux and Macs, with Intel, AMD and ARM processors and five versions of ffmpeg. To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
 
 ```sh
 ./scripts/recordings.sh        # the new numbers beside these

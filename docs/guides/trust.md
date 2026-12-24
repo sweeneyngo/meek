@@ -73,6 +73,7 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 |---|---|---|---|---|---|
 | music left over, dB | -36.5 | -34.8 | -29.6 | -21.8 | 1.4 |
 | lines missed or made up | 0 | 0 | 2 | 18 | 6 |
+| lines that end elsewhere | 0 | 0 | 5 | 22 | 6 |
 | level, dB | 0.0 | 0.0 | 0.1 | 0.3 | 0.2 |
 | swing, dB | 0.3 | 0.2 | 1.1 | **2.1** | 0.2 |
 | evenness, dB | 0.1 | 0.0 | 0.3 | **1.6** | 0.5 |

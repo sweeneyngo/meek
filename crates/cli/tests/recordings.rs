@@ -158,9 +158,10 @@ fn releases(&(_, clips, decay, echo): &Song, music: &Audio, voices: &Path) -> [R
 /* ---------- what meek makes of it ---------- */
 /// The rows of the table: a reading's name in docs/guides/ears.md, how many digits it gets, and whether the four songs are
 /// added up. If not, the worst of them counts.
-const ROWS: [(&str, usize, bool); 16] = [
+const ROWS: [(&str, usize, bool); 17] = [
     ("music left over, dB", 1, false),
     ("lines missed or made up", 0, true),
+    ("lines that end elsewhere", 0, true),
     ("level, dB", 1, false),
     ("swing, dB", 1, false),
     ("evenness, dB", 1, false),
@@ -199,10 +200,19 @@ fn judge(rep: &Report) -> Vec<(f64, Status)> {
     let line = rep.phrases.iter().map(|line| (line.orig - line.yours).abs()).fold(0.0, f64::max);
     let jumps = !rep.rides.is_empty() || rep.sections.iter().any(|part| part.status == Status::Fix);
     // A delay that is missed or made up is off by all of its time.
-    let (time, repeats) = match (&rep.delay.orig, &rep.delay.yours) {
-        (Some(a), Some(b)) => ((a.ms - b.ms).abs(), (a.level - b.level).abs().max((a.feedback - b.feedback).abs())),
-        (Some(one), None) | (None, Some(one)) => (one.ms, 0.0),
-        (None, None) => (0.0, 0.0),
+    let (time, repeats, close) = match (&rep.delay.orig, &rep.delay.yours) {
+        (Some(a), Some(b)) => (
+            (a.ms - b.ms).abs(),
+            (a.level - b.level).abs().max((a.feedback - b.feedback).abs()),
+            0.05 * a.ms,
+        ),
+        (Some(one), None) | (None, Some(one)) => (one.ms, 0.0, 0.0),
+        (None, None) => (0.0, 0.0, 0.0),
+    };
+    // Its time and its repeats share a lamp, so one of them can be close enough while it is on.
+    let delay = |by: f64, close: f64| match rep.delay.status {
+        Status::Fix if by <= close => (by, Status::Ok),
+        status => (by, status),
     };
     vec![
         worst(&["level"]),
@@ -219,16 +229,19 @@ fn judge(rep: &Report) -> Vec<(f64, Status)> {
         worst(&["tail_rt60"]),
         worst(&["tail_highs", "tail_lows"]),
         worst(&["tail_width"]),
-        (time, rep.delay.status),
-        (repeats, rep.delay.status),
+        delay(time, close),
+        delay(repeats, 3.0),
     ]
 }
 
-/// How many lines only one of the two has. The same line starts within 0.3 s in both.
-fn astray(a: &[[usize; 3]], b: &[[usize; 3]]) -> usize {
+/// How many lines only one of the two has, and how many of the others end elsewhere. The same line starts within 0.3 s in both.
+/// Its end is where the rest begins, and from there on meek reads the reverb.
+fn astray(a: &[[usize; 3]], b: &[[usize; 3]]) -> [usize; 2] {
     let near = |x: usize, y: usize| x.abs_diff(y) < 30;
-    let alone = |one: &[[usize; 3]], other: &[[usize; 3]]| one.iter().filter(|line| !other.iter().any(|o| near(line[0], o[0]))).count();
-    alone(a, b) + alone(b, a)
+    let same = |line: &[usize; 3], other: &[[usize; 3]]| other.iter().copied().find(|o| near(line[0], o[0]));
+    let alone = |one: &[[usize; 3]], other: &[[usize; 3]]| one.iter().filter(|line| same(line, other).is_none()).count();
+    let ends = a.iter().filter(|line| same(line, b).is_some_and(|o| !near(line[2], o[2])));
+    [alone(a, b) + alone(b, a), ends.count()]
 }
 
 /// What is really left of the music in the rests after the lines, against the music there.
@@ -281,8 +294,8 @@ fn read(song: &'static str, &(kind, _, full, off): &Kind, answer: &Answer, work:
         .iter()
         .filter(|(_, status)| *status == Status::Unknown)
         .count();
-    let astray = astray(&orig.spans, &answer.lines) as f64;
-    let mut cells = vec![Some(is(left, false)), Some(is(astray, false))];
+    let mut cells = vec![Some(is(left, false))];
+    cells.extend(astray(&orig.spans, &answer.lines).map(|lines| Some(is(lines as f64, false))));
     let said = |&(by, status): &(f64, Status)| (status != Status::Unknown).then(|| is(by, status == Status::Fix));
     cells.extend(judged.iter().map(said));
     cells.push(Some(is(silent as f64, false)));
@@ -352,8 +365,8 @@ fn cells<'a>(page: &'a str, name: &str) -> Vec<&'a str> {
 fn numbers(page: &str, name: &str) -> (Vec<Option<f64>>, f64) {
     let number = |cell: &str| {
         let cell = cell.trim_matches('*');
-        let read = || cell.parse().unwrap_or_else(|_| panic!("trust.md, \"{name}\": {cell} is no number"));
-        (cell != "-").then(read)
+        let read = cell.parse().ok().filter(|by: &f64| by.is_finite());
+        (cell != "-").then(|| read.unwrap_or_else(|| panic!("trust.md, \"{name}\": {cell} is no number")))
     };
     let mut row: Vec<Option<f64>> = cells(page, name).into_iter().map(number).collect();
     let room = row.pop().flatten().expect("the room at the end of a row");
@@ -377,46 +390,54 @@ fn with(page: &str, now: &[Vec<Option<Off>>]) -> String {
     page
 }
 
-/// Whether a number is worse than the most it may be. Where meek used to say nothing, what it says now has to be right.
-fn is_worse(now: Option<Off>, most: Option<f64>) -> bool {
-    now.is_some_and(|off| off.by.is_nan() || most.map_or(off.wrong, |most| off.by > most + 1e-6))
+/// Whether a number breaks the table: it is worse than the most it may be, or only one of the two is a dash.
+fn breaks(now: Option<f64>, most: Option<f64>) -> bool {
+    match (now, most) {
+        (Some(now), Some(most)) => now.is_nan() || now > most + 1e-6,
+        _ => now.is_some() != most.is_some(),
+    }
 }
 
-/// Prints the new numbers beside the most that each may be, and gives back in words what is worse.
+/// Prints the new numbers beside the most that each may be, and in words what changed. Gives back what breaks the table.
 fn show(page: &str, now: &[Vec<Option<Off>>]) -> Vec<String> {
-    let (mut worse, mut better) = (Vec::new(), Vec::new());
+    let (mut worse, mut new, mut better) = (Vec::new(), Vec::new(), Vec::new());
     println!("\nHow far off at worst, and in brackets the most that docs/guides/trust.md allows:\n");
     println!("{:26}{}", "", KINDS.map(|kind| format!("{:>18}", kind.0)).concat());
     for ((name, digits, _), now) in ROWS.iter().zip(now) {
         let said = |x: Option<f64>| x.map_or("-".into(), |x| format!("{x:.digits$}"));
         let (was, room) = numbers(page, name);
         let mut line = format!("{name:26}");
-        for ((&off, was), kind) in now.iter().zip(was).zip(&KINDS) {
-            let most = was.map(|was| was + room);
-            let bad = is_worse(off, most);
-            let (by, most) = (said(off.map(|off| off.by)), said(most));
-            line += &format!("{:>18}", format!("{}{by} ({most})", if bad { "! " } else { "" }));
-            let Some(off) = off else { continue };
-            if bad {
-                let held = if was.is_some() {
-                    format!("and {most} is the most")
-                } else {
-                    "where it used to say nothing".into()
-                };
-                worse.push(format!("{name} from {}: {by}, {held}. The worst are the {}.", kind.0, off.song));
-            } else if was.is_some_and(|was| off.by < was - room) {
-                better.push(format!("{name} from {}: {by}, and it was {}.", kind.0, said(was)));
+        for ((off, was), kind) in now.iter().zip(was).zip(&KINDS) {
+            let (by, most) = (off.map(|off| off.by), was.map(|was| was + room));
+            let bad = breaks(by, most);
+            line += &format!("{:>18}", format!("{}{} ({})", if bad { "! " } else { "" }, said(by), said(most)));
+            let here = format!("{name} from {}: {}", kind.0, said(by));
+            match (off, was) {
+                (None, Some(_)) => worse.push(format!("{here}. meek says nothing now, and it was {}.", said(was))),
+                (Some(off), None) => new.push(format!("{here}. The worst are the {}.", off.song)),
+                (Some(off), _) if bad => worse.push(format!("{here}, and {} is the most. The worst are the {}.", said(most), off.song)),
+                (Some(off), Some(was)) if off.by < was - room => better.push(format!("{here}, and it was {}.", said(Some(was)))),
+                _ => {}
             }
         }
         println!("{line}");
     }
-    if !better.is_empty() {
-        println!(
-            "\nBetter than the table says. `./scripts/recordings.sh set` holds meek to it:\n{}",
-            better.join("\n")
-        );
-    }
-    worse
+    let print = |title: &str, list: &[String]| {
+        if !list.is_empty() {
+            println!("\n{title}\n{}", list.join("\n"));
+        }
+    };
+    print("Worse than docs/guides/trust.md allows:", &worse);
+    print(
+        "meek reads this now, and the table has a dash. `./scripts/recordings.sh set` gives it a limit, but the room of its row was \
+         only measured on other files:",
+        &new,
+    );
+    print(
+        "Better than the table says. `./scripts/recordings.sh set` holds meek to it:",
+        &better,
+    );
+    [worse, new].concat()
 }
 
 #[test]
@@ -462,17 +483,16 @@ fn real_recordings_read_no_worse_than_trust_md_says() {
         .collect();
 
     let page = std::fs::read_to_string(PAGE).expect("trust.md");
-    let worse = show(&page, &now);
+    let broken = show(&page, &now);
     if var("MEEK_SET").is_ok() {
         std::fs::write(PAGE, with(&page, &now)).expect("trust.md");
         println!("\nThe new numbers are in docs/guides/trust.md now. `git diff` shows what changed.");
         return;
     }
     assert!(
-        worse.is_empty(),
-        "meek reads real recordings worse than docs/guides/trust.md allows:\n{}\n\
-         If that is meant, `./scripts/recordings.sh set` makes the new numbers the limits.",
-        worse.join("\n")
+        broken.is_empty(),
+        "meek no longer reads real recordings as docs/guides/trust.md says, see above.\n\
+         If that is meant, `./scripts/recordings.sh set` makes the new numbers the limits."
     );
 }
 
@@ -481,18 +501,32 @@ fn the_table_in_trust_md_is_whole_and_holds_meek_to_its_numbers() {
     let page = std::fs::read_to_string(PAGE).expect("trust.md");
     let columns = KINDS.map(|kind| kind.0).join(" | ");
     assert!(page.contains(&format!(" | {columns} | ")), "the kinds of files are {columns}");
-    let off = |by: f64, wrong: bool| Some(Off { by, wrong, song: "" });
-    for (name, ..) in ROWS {
-        let (most, _) = numbers(&page, name);
-        for most in most.into_iter().flatten() {
-            assert!(is_worse(off(most + 0.01, false), Some(most)), "{name}");
-            assert!(!is_worse(off(most - 0.01, true), Some(most)), "{name}");
+    let off = |by: f64| Off { by, wrong: true, song: "" };
+    let today: Vec<Vec<_>> = ROWS
+        .map(|(name, ..)| numbers(&page, name).0.into_iter().map(|by| by.map(off)).collect())
+        .into();
+    assert!(show(&page, &today).is_empty());
+    for (row, (name, ..)) in ROWS.iter().enumerate() {
+        let room = numbers(&page, name).1;
+        for kind in 0..KINDS.len() {
+            // A little too much, no number at all, and one that went silent. Or one where the table has a dash.
+            let bad = match today[row][kind] {
+                Some(Off { by, .. }) => vec![Some(off(by + room + 0.01)), Some(off(f64::NAN)), None],
+                None => vec![Some(off(0.0))],
+            };
+            for bad in bad {
+                let mut now = today.clone();
+                now[row][kind] = bad;
+                let said = show(&page, &now);
+                assert!(
+                    said.len() == 1 && said[0].starts_with(&format!("{name} from {}", KINDS[kind].0)),
+                    "{said:?}"
+                );
+            }
         }
     }
-    assert!(is_worse(off(0.1, true), None) && !is_worse(off(0.1, false), None));
-    assert!(is_worse(off(f64::NAN, false), Some(0.0)) && !is_worse(None, Some(0.0)));
 
-    let mut now = [off(1.26, true); KINDS.len()];
+    let mut now = [Some(off(1.26)); KINDS.len()];
     now[0] = None;
     let new = with(&page, &vec![now.to_vec(); ROWS.len()]);
     assert!(new.contains("| level, dB | - | **1.3** | "), "{new}");

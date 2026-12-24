@@ -36,11 +36,16 @@ const MUSIC = choices({ on: 'a voice in the music', off: 'a voice alone' })
 const WEAVES = choices({ bayer: 'an even weave', dots: 'round dots, like print', lines: 'stripes', noise: 'grain' } satisfies Record<keyof typeof DITHERS, string>)
 const SIZES = ['fine', 'as drawn', 'coarse', 'very coarse']
 
-/** What to do first while no song is open. */
-const FIRST = { loading: 'wait for the song to load', empty: 'add a song on today’s page', failed: 'open another song, or see today’s page' }
+/** What to do first while no song is open. When the list of songs never came, none was asked for either. */
+function first({ songs, selected, view }: Pick<Page, 'songs' | 'selected' | 'view'>): string {
+  if (view.value.kind === 'loading') return 'wait for the song to load'
+  if (songs.value.length > 0) return 'open another song, or see today’s page'
+  return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song on today’s page'
+}
 
-function playing({ view, sound, parts }: Page): Command[] {
-  const needs = () => (view.value.kind === 'song' ? undefined : FIRST[view.value.kind])
+function playing(page: Page): Command[] {
+  const { view, sound, parts } = page
+  const needs = () => (view.value.kind === 'song' ? undefined : first(page))
   const length = () => (view.value.kind === 'song' ? view.value.song.duration : 0)
 
   /** `0:25` is a place in the song. `+5` and `-5` go from where it is now. */
@@ -127,7 +132,7 @@ const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
       verb: 'song',
       takes: '<name>',
       about: 'open another song',
-      needs: () => (songs.value.length > 0 ? undefined : FIRST[view.value.kind === 'loading' ? 'loading' : 'empty']),
+      needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
       choices: () => songs.value.map(({ name }) => ({ name, about: '' })),
       now: () => selected.value ?? undefined,
     },

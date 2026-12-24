@@ -910,5 +910,11 @@
     "file": "ui/src/parts/CommandLine.vue",
     "old": "?.about ?? ''",
     "new": "?.value ?? ''"
+  },
+  {
+    "name": "a list of songs that never came is not an empty one",
+    "file": "ui/src/commands.ts",
+    "old": "view.value.kind === 'failed' && selected.value === null ? 'reload this page' : ",
+    "new": ""
   }
 ]

@@ -115,7 +115,7 @@ const REPEATED = [
   ['at # times the higher of the two middle pitches', COMPARE, re`if pitched \{ # \* pymax`],
   ['no band of # dB or more', COMPARE, re`const WORTH: \[f64; 2\] = \[#, `],
   ['at least # dB closer', COMPARE, re`const WORTH: \[f64; 2\] = \[[\d.]+, #\]`],
-  ['a band where the music left over is within # dB', COMPARE, re`p\.band_snr\[b\] - p\.bleed_bands\[b\] >= #`],
+  ['a band where the music left over is within # dB', COMPARE, re`p\.band_snr\[b\] - left\(b\) >= #`],
   ['voice minus music from #k to', FEATURES, re`let presence = per_frame\(&band_range\(#,`],
   ['at the #th percentile of sung moments', FEATURES, re`percentile\(&presence, #\)`],
   ['voice minus music from #k to', FEATURES, re`let sib = per_frame\(&band_range\(#,`],

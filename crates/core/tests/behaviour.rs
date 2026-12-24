@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use common::*;
 use meek_core::align::separate;
-use meek_core::compare::{Band, Kind, Report, Status, WORTH, analyse, fit_eq};
+use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
 use meek_core::plot::timeline;
@@ -224,6 +224,45 @@ fn a_level_that_is_not_used_hides_no_reverb() {
     let space = copied(&mix(&inst, &voice), &inst, &voice).space;
     let lows = space.iter().find(|row| row.key == "tail_lows").expect("the lows of the reverb");
     assert!(lows.status == Status::Ok, "{:?} {}", lows.status, lows.diff);
+}
+
+/// The tone of a dull voice and of its perfect copy, in a song whose treble changes while someone sings: it is `duck` times
+/// as loud, and has noise of its own that is 5 dB quieter in the rests.
+fn under_other_treble(duck: f64, noise: f64) -> Fit {
+    let top = |x: &Audio| mix(x, &ridden(&lowpass(x, 9000.0), |_| -1.0));
+    let hiss = |seed: u64| top(&shaped_noise(&mut Rng::new(seed), 40.0, 0.0, 1.0));
+    let (inst, tone, phrases) = synth_song(40.0, 3);
+    let sung = |s: usize| phrases.iter().any(|&(a, b)| (a..b).contains(&(s as f64 / SR as f64)));
+    let while_sung = |x: &Audio, on: f64, off: f64| ridden(x, |s| if sung(s) { on } else { off });
+    let voice = lowpass(&mix(&tone, &breath(&tone)), 9000.0);
+    let voice = mix(&voice, &while_sung(&hiss(9), 3e-4, 0.0));
+    let music = mix(&lowpass(&inst, 9000.0), &while_sung(&top(&inst), duck, 1.0));
+    let full = mix(&mix(&music, &voice), &while_sung(&hiss(12), noise, noise * 0.56));
+    copied(&full, &inst, &voice).tone.fit.expect("a tone")
+}
+
+/// A master that is pressed in bands turns the treble of the music down with the voice. The quietest seconds are rests,
+/// and have none of what that leaves. The bands under it are as good as ever.
+#[test]
+fn treble_that_moves_with_the_voice_is_not_taken_for_the_voice() {
+    let fit = under_other_treble(0.85, 0.0);
+    assert!(
+        fit.bands.is_empty() && fit.top_hz > 7900.0,
+        "up to {} Hz: {:?}",
+        fit.top_hz,
+        fit.bands
+    );
+}
+
+#[test]
+fn what_an_encoder_leaves_while_someone_sings_is_not_taken_for_the_voice() {
+    let fit = under_other_treble(1.0, 3.9e-4);
+    assert!(
+        fit.bands.is_empty() && fit.top_hz > 7900.0,
+        "up to {} Hz: {:?}",
+        fit.top_hz,
+        fit.bands
+    );
 }
 
 #[test]

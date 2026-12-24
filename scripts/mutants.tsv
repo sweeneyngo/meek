@@ -91,3 +91,6 @@ crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_G
 crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).max(USUAL.decay)	a doubled voice of yours does not make the reverb endless
 crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Vec::new(),	the page knows how much music is left in your voice
 crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens
+crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has room for what an encoder leaves
+crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice
+crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if true {	the level of the treble says nothing about the rest

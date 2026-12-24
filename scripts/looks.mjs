@@ -47,7 +47,7 @@ const looksWrong = () => {
     if (reads < 4.5) wrong.push(`${name} can't be read: ${reads.toFixed(1)}:1`)
   }
   // White means chosen: as the ground, or as a ring around it.
-  for (const one of document.querySelectorAll('[aria-pressed="true"]')) {
+  for (const one of document.querySelectorAll('[aria-pressed="true"], [aria-selected="true"]')) {
     const css = getComputedStyle(one)
     const [r, g, b] = seen(css.getPropertyValue('--ink'), '#000')
     const white = `rgb(${r}, ${g}, ${b})`
@@ -105,9 +105,10 @@ export const nextFrame = (page) => page.evaluate(() => new Promise((ready) => re
 /** Presses Tab until it comes round, and counts the places it gets to. Wherever that is, you can see that you are there. */
 export async function tabThrough({ page, expect }, key) {
   const reached = new Set()
+  let last = {}
   for (let i = 0; i < 400; i++) {
     await page.keyboard.press(key)
-    const [place, name, isSeen, isCovered] = await page.evaluate(() => {
+    const [place, name, isSeen, isCovered, text] = await page.evaluate(() => {
       const one = document.activeElement
       const css = getComputedStyle(one)
       if (one === document.body) return [-1, null, false]
@@ -121,13 +122,17 @@ export async function tabThrough({ page, expect }, key) {
       const edge = one.matches('textarea') && getComputedStyle(rest).borderColor !== css.borderColor
       rest.remove()
       const { top, bottom } = one.getBoundingClientRect()
-      const header = document.querySelector('header')
+      const [header, line] = [document.querySelector('header'), document.querySelector('.docked')]
       const free = header.contains(one) ? 0 : header.getBoundingClientRect().bottom
+      const end = !line || line.contains(one) ? innerHeight : line.getBoundingClientRect().top
       // In a field, the browser only sees to it that the line you are on is in view: 19px, and what is over it.
-      const isCovered = Math.min(bottom, innerHeight) - Math.max(top, free) < Math.min(bottom - top, one.matches('textarea') ? 28 : Infinity)
-      return [[...document.querySelectorAll('*')].indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge, isCovered]
+      const isCovered = Math.min(bottom, end) - Math.max(top, free) < Math.min(bottom - top, one.matches('textarea') ? 28 : Infinity)
+      return [[...document.querySelectorAll('*')].indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge, isCovered, one.value]
     })
-    if (reached.has(place) || name === null) break
+    // On a command line, Tab first fills in what fits.
+    const isFilledIn = place === last.place && text !== last.text
+    if ((reached.has(place) && !isFilledIn) || name === null) break
+    last = { place, text }
     reached.add(place)
     expect(isSeen, `"${name}" doesn't show that the keyboard is on it`)
     expect(!isCovered, `"${name}" is out of sight when the keyboard gets to it with ${key}`)

@@ -39,10 +39,10 @@ BREAKS = {
 
 
 SOUND = {
-    'low': ('-1.5, 1.6, Some([0.413, -14.0, -6.0])', '{}, 1.6, Some([0.413, {}, -6.0])'),
-    'middle': ('-4.5, 2.4, None', '{}, 2.4, None'),
-    'high': ('-6.5, 1.0, Some([0.275, -11.0, -6.0])', '{}, 1.0, Some([0.275, {}, -6.0])'),
-    'noisy': ('-2.5, 1.6, None', '{}, 1.6, None'),
+    'low': ('-1.5, 1.6, Some([0.413, -14.0, -6.0])', '{0}, {2}, Some([0.413, {1}, -6.0])', 1.6),
+    'middle': ('-4.5, 2.4, None', '{0}, {1}, None', 2.4),
+    'high': ('-6.5, 1.0, Some([0.275, -11.0, -6.0])', '{0}, {2}, Some([0.275, {1}, -6.0])', 1.0),
+    'noisy': ('-2.5, 1.6, None', '{0}, {1}, None', 1.6),
 }
 
 
@@ -80,8 +80,8 @@ for name in sys.argv[1:]:
     elif '=' in name:
         for one in name.split('/'):
             who, _, levels = one.partition('=')
-            old, new = SOUND[who]
-            change('crates/cli/tests/recordings.rs', (old, new.format(*(f'{float(x):.1f}' for x in levels.split(',')))))
+            old, new, decay = SOUND[who]  # how loud, its delay if it has one, and maybe another decay
+            change('crates/cli/tests/recordings.rs', (old, new.format(*(f'{float(x):.1f}' for x in [*levels.split(','), decay]))))
     else:
         file, old, new, says = BREAKS[name]
         change(file, (old, new))

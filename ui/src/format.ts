@@ -20,6 +20,12 @@ export function clock(t: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** A clock that runs: `0:25.2`. */
+export function running(t: number): string {
+  const tenths = Math.floor(Math.max(0, t) * 10)
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`
+}
+
 export function hz(f: number): string {
   if (f < 1000) return `${Math.round(f)} Hz`
   return `${f >= 10000 ? Math.round(f / 1000) : Math.round(f / 100) / 10} kHz`

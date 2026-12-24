@@ -81,6 +81,16 @@ async function takePage() {
   await page.close()
 }
 
+/** The page in its new look, with the song stopped in its first line. */
+async function takeNew() {
+  const page = await open('new.html', 1440, 800, 1)
+  const { x, y, width, height } = await page.locator('.plot').boundingBox()
+  await page.mouse.click(x + width * 0.3, y + height / 2)
+  await page.mouse.move(0, 0)
+  await keep(page, 'new')
+  await page.close()
+}
+
 /** For the top of the README, and for wherever someone puts a link to meek. */
 async function takeLogo(name, width, height, deviceScaleFactor) {
   const page = await chrome.newPage({ viewport: { width, height }, deviceScaleFactor })
@@ -94,7 +104,7 @@ async function takeLogo(name, width, height, deviceScaleFactor) {
 function findMissing(taken) {
   const docs = readdirSync(join(ROOT, 'docs'), { recursive: true }).filter((name) => name.endsWith('.md'))
   const texts = ['README.md', ...docs.map((name) => join('docs', name))].map((name) => [ROOT, name])
-  const pages = ['index.html', 'guides/index.html', 'parts/index.html'].map((name) => [built, name])
+  const pages = ['index.html', 'new.html', 'guides/index.html', 'parts/index.html'].map((name) => [built, name])
   for (const [folder, page] of [...texts, ...pages]) {
     const words = readFileSync(join(folder, page), 'utf8').replace(/```[\s\S]*?```|`[^`]*`/g, '')
     for (const [, path] of words.matchAll(/(?:src="|content="|\]\()([^")\s]+\.(?:png|jpe?g|gif|svg|webp))/g)) {
@@ -109,7 +119,7 @@ function findMissing(taken) {
 const drawings = readdirSync(join(ROOT, 'docs/drawings')).filter((name) => name.endsWith('.txt'))
 const names = drawings.map((name) => name.slice(0, -'.txt'.length))
 wrong.push(...names.filter((name) => !/^[\w-]+$/.test(name)).map((name) => `docs/drawings/${name}.txt needs a name without spaces`))
-await Promise.all([...names.map(draw), takeGuides(), takePage(), takeLogo('banner', 740, 240, 2), takeLogo('link', 1200, 630, 1)])
+await Promise.all([...names.map(draw), takeGuides(), takePage(), takeNew(), takeLogo('banner', 740, 240, 2), takeLogo('link', 1200, 630, 1)])
 await close()
 const taken = readdirSync(out)
 findMissing(taken)

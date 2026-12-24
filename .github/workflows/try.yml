@@ -1,33 +1,19 @@
 name: try
-# Scratch, on this branch only: many songs through the old code and the new.
+# Scratch, on this branch only.
 on:
   push:
     branches: [try-recipes]
-concurrency:
-  group: try-${{ github.sha }}
-  cancel-in-progress: true
 jobs:
   try:
     strategy:
-      fail-fast: false
       matrix:
-        code: [new]
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        how: ["0 1.0", "1 0.8"]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
-      CODE: ${{ matrix.code }}
-      PART: ${{ matrix.part }}
-      EACH: 4
+      CODE: new
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: for n in 1 2 3; do sudo timeout 90 apt-get update && sudo timeout 90 apt-get install -y ffmpeg && break; done; ffmpeg -version | head -1
       - run: rustup show active-toolchain || rustup toolchain install
-      - if: matrix.code == 'old'
-        run: git checkout origin/master -- crates/core/src crates/cli/src
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --release -p meek-core --test a_trial --no-run
-      - if: matrix.code == 'new'
-        run: for a in 10:1.0 8:0.8 7:0.7; do AIM=${a#*:} LABEL=${a%:*} TRIES=1 cargo test --release -p meek-core --test a_trial -- --nocapture --test-threads 1; done
+      - run: set -- ${{ matrix.how }}; TRIES=$1 AIM=$2 LABEL=$1 cargo test --release -p meek-core --test a_trial hidden -- --nocapture

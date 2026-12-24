@@ -527,6 +527,19 @@ fn case_as(seed: u64, noise: u64, original: impl Fn(&Audio) -> Audio, yours: imp
     against(it, reference, s.track.k, yours(&dry))
 }
 
+/// Which songs hide only the fall of the reverb, with the tests' own breath.
+#[test]
+fn hidden() {
+    let doubled = |x: &Audio| Audio([x.0[0].clone(), [vec![0.0; SR / 80], x.0[1][..x.len() - SR / 80].to_vec()].concat()]);
+    for seed in (1..=40).filter(|&s| s != 11) {
+        let cases: [(&str, &(dyn Fn() -> Case + Sync)); 2] = [
+            ("hidden", &|| case_as(seed, 11, bright, Audio::clone)),
+            ("doubled", &|| case_as(seed, 11, |x| doubled(&bright(x)), Audio::clone)),
+        ];
+        at_once(&cases, |name, c| try_recipe("HIDDEN", seed, name, c));
+    }
+}
+
 /// The recipe test in mixer.rs as it is, and with other noise for the breath.
 #[test]
 fn exact() {

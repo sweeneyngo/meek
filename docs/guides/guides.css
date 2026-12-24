@@ -1142,6 +1142,10 @@ main {
   .lines__parts {
     font-size: 13px;
   }
+  /* "-121" is a little wider than its column. */
+  .files td {
+    letter-spacing: -1px;
+  }
   .way li > :nth-child(4) {
     grid-column: 3 / -1;
   }

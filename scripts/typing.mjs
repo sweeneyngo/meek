@@ -182,8 +182,10 @@ async function goInAndOut({ page, expect }) {
   await page.keyboard.press('Tab')
   await fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => expect(false, 'the line stays open when the keyboard leaves it'))
 
+  // This one is so wide that the 5 slides away from under the mouse when it comes off too early.
   await page.keyboard.press('f')
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('sharp')
+  await page.evaluate(() => document.fonts.ready)
   await nextFrame(page)
   expect((await font()) !== own, 'a typeface is lit, and the page doesn’t show it')
   const five = page.getByRole('button', { name: '5', exact: true })

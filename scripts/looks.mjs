@@ -127,7 +127,10 @@ export async function tabThrough({ page, expect }, key) {
       const end = !line || line.contains(one) ? innerHeight : line.getBoundingClientRect().top
       // In a field, the browser only sees to it that the line you are on is in view: 19px, and what is over it.
       const isCovered = Math.min(bottom, end) - Math.max(top, free) < Math.min(bottom - top, one.matches('textarea') ? 28 : Infinity)
-      return [[...document.querySelectorAll('*')].indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge, isCovered, one.value]
+      // A number that stays with it, also when a list before it closes.
+      const places = (window.places ??= [])
+      if (!places.includes(one)) places.push(one)
+      return [places.indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge, isCovered, one.value]
     })
     // On a command line, Tab first fills in what fits.
     const isFilledIn = place === last.place && text !== last.text

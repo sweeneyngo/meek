@@ -11,7 +11,7 @@ crates/core/src/features.rs	db(sum_of(&v.side)) - db(sum_of(&v.mid))	db(sum_of(&
 crates/core/src/dsp.rs	let norm = |i: usize| ac[i] / t.win_ac[i];	let norm = |i: usize| ac[i] / t.win_ac[0];	pitch window correction
 crates/core/src/features.rs	(b - a) as f64 >= 0.3 * FPS)	(b - a) as f64 >= 3.0 * FPS)	phrase min length
 crates/core/src/dsp.rs	- g * ride;	- g;	per-frame ride
-crates/core/src/dsp.rs	let ride = median_in_place(&mut ratio);	let ride = ratio.iter().sum::<f64>() / ratio.len() as f64;	ride is a median
+crates/core/src/dsp.rs	median_in_place(ratio)	ratio.iter().sum::<f64>() / ratio.len() as f64	ride is a median
 crates/core/src/features.rs	.filter(|(_, off)| **off >= typical - 12.0)	.filter(|_| true)	drop bleed phrases
 crates/core/src/features.rs	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS {	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS && false {	split phrases on tails
 crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 / slope }	rt60 sign
@@ -65,3 +65,9 @@ crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ri
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
+crates/core/src/dsp.rs	        fit(full, inst, &quiet, &rides)	        first	a second gain from the quiet moments
+crates/core/src/dsp.rs	level[t] <= cut	level[t] >= cut	the second gain is from the quietest moments
+crates/core/src/dsp.rs	quiet.len() < MIN_QUIET	quiet.is_empty()	too few quiet moments keep the first gain
+crates/core/src/dsp.rs	if tried < 	if true || tried < 	a second gain that does not hold up is dropped
+crates/core/src/dsp.rs	half(1 - h)	half(h)	a second gain is tried on moments it was not fitted on
+crates/core/src/dsp.rs	wide(i[c][k]) * rides[t];	wide(i[c][k]);	the second gain counts the gain ride

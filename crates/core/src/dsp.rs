@@ -200,26 +200,31 @@ impl Pitcher {
     }
 }
 
-pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
-    let count = n_frames(full.len().min(inst.len()));
-    let sums = par_chunks(count, |r| {
+fn wide(c: C32) -> C64 {
+    C64::new(f64::from(c.re), f64::from(c.im))
+}
+
+/// The gain of each frequency and channel that takes the most of `inst` out of `full` over `frames`, by least squares.
+/// `rides` has the level of the music in every frame of the song.
+fn fit(full: &Audio, inst: &Audio, frames: &[usize], rides: &[f64]) -> Vec<[C64; BINS]> {
+    let sums = par_chunks(frames.len(), |r| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
         let mut cross = vec![[C64::default(); BINS]; 2];
         let mut auto = vec![[0f64; BINS]; 2];
-        for t in r {
+        for &t in &frames[r] {
             let f = ff.at(t);
             let i = fi.at(t);
             for c in 0..2 {
                 for k in 0..BINS {
-                    let (fc, ic) = (f[c][k], i[c][k]);
-                    cross[c][k] += C64::new(f64::from(fc.re), f64::from(fc.im)) * C64::new(f64::from(ic.re), -f64::from(ic.im));
-                    auto[c][k] += f64::from(ic.norm_sqr());
+                    let ic = wide(i[c][k]) * rides[t];
+                    cross[c][k] += wide(f[c][k]) * ic.conj();
+                    auto[c][k] += ic.norm_sqr();
                 }
             }
         }
         (cross, auto)
     });
-    let gain: Vec<[C64; BINS]> = (0..2)
+    (0..2)
         .map(|c| {
             std::array::from_fn(|k| {
                 let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
@@ -227,7 +232,71 @@ pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
                 cross / auto.max(1e-9)
             })
         })
-        .collect();
+        .collect()
+}
+
+/// Puts the music of one frame as `gain` has it in `music`, and gives the one level for the whole frame that fits it best.
+fn best_ride(f: &[Vec<C32>; 2], i: &[Vec<C32>; 2], gain: &[[C64; BINS]], music: &mut [[C64; BINS]], ratio: &mut [f64]) -> f64 {
+    for c in 0..2 {
+        for k in 0..BINS {
+            let g = gain[c][k] * wide(i[c][k]);
+            music[c][k] = g;
+            let fc = wide(f[c][k]);
+            ratio[k * 2 + c] = if g == C64::default() { fc.re } else { (fc / g).re };
+        }
+    }
+    median_in_place(ratio)
+}
+
+/// Each of `frames` under `gain`: the level of its music, the power left over once that is out, and the off-vocal's own.
+fn leftovers(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], frames: &[usize]) -> Vec<(f64, f64, f64)> {
+    par_chunks(frames.len(), |r| {
+        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
+        let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
+        let measure = |&t: &usize| {
+            let (f, i) = (ff.at(t), fi.at(t));
+            let ride = best_ride(f, i, gain, &mut music, &mut ratio);
+            let left = (0..2).flat_map(|c| f[c].iter().zip(&music[c]));
+            let left: f64 = left.map(|(f, g)| (wide(*f) - g * ride).norm_sqr()).sum();
+            let own: f64 = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum();
+            (ride, left, own)
+        };
+        frames[r].iter().map(measure).collect::<Vec<_>>()
+    })
+    .concat()
+}
+
+/// Two seconds of frames: with less quiet than that, a second gain has too little to go by.
+const MIN_QUIET: usize = 2 * SR / HOP;
+
+/// The first gain is fitted over all of the song, voice and all. Where the voice is in step with the music it bends the
+/// gain, and music stays behind even between the lines. So fit it again where the voice is quietest, if that holds up.
+fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> Vec<[C64; BINS]> {
+    let frames = leftovers(full, inst, &first, all);
+    let level: Vec<f64> = frames.iter().map(|&(_, left, own)| db(left) - db(own)).collect();
+    let cut = percentile(&level, 25.0);
+    let quiet: Vec<usize> = all.iter().copied().filter(|&t| level[t] <= cut).collect();
+    if quiet.len() < MIN_QUIET {
+        return first;
+    }
+    let rides: Vec<f64> = frames.iter().map(|f| f.0).collect();
+    // Half seconds in turns: a gain fitted on one half has to leave less in the other than the first gain did.
+    let half = |h: usize| quiet.iter().copied().filter(|t| t / (SR / HOP / 2) % 2 == h).collect::<Vec<_>>();
+    let tried: f64 = (0..2)
+        .flat_map(|h| leftovers(full, inst, &fit(full, inst, &half(1 - h), &rides), &half(h)))
+        .map(|f| f.1)
+        .sum();
+    if tried < quiet.iter().map(|&t| frames[t].1).sum::<f64>() {
+        fit(full, inst, &quiet, &rides)
+    } else {
+        first
+    }
+}
+
+pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
+    let count = n_frames(full.len().min(inst.len()));
+    let all: Vec<usize> = (0..count).collect();
+    let gain = refit(full, inst, &all, fit(full, inst, &all, &vec![1.0; count]));
     let t = &*T;
     let segment = |r: Range<usize>| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
@@ -238,18 +307,10 @@ pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
         for (n, frame_idx) in r.clone().enumerate() {
             let f = ff.at(frame_idx);
             let i = fi.at(frame_idx);
-            for c in 0..2 {
-                for k in 0..BINS {
-                    let g = gain[c][k] * C64::new(f64::from(i[c][k].re), f64::from(i[c][k].im));
-                    gi[c][k] = g;
-                    let fc = C64::new(f64::from(f[c][k].re), f64::from(f[c][k].im));
-                    ratio[k * 2 + c] = if g == C64::default() { fc.re } else { (fc / g).re };
-                }
-            }
-            let ride = median_in_place(&mut ratio);
+            let ride = best_ride(f, i, &gain, &mut gi, &mut ratio);
             for c in 0..2 {
                 for ((r, fk), g) in res.iter_mut().zip(&f[c]).zip(&gi[c]) {
-                    *r = C64::new(f64::from(fk.re), f64::from(fk.im)) - g * ride;
+                    *r = wide(*fk) - g * ride;
                 }
                 res[0].im = 0.0;
                 res[BINS - 1].im = 0.0;

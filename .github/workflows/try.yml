@@ -7,7 +7,7 @@ jobs:
   try:
     strategy:
       matrix:
-        how: ["0 1.0", "1 0.8"]
+        how: ["1 0.8"]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -16,4 +16,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: set -- ${{ matrix.how }}; TRIES=$1 AIM=$2 LABEL=$1 cargo test --release -p meek-core --test a_trial hidden -- --nocapture
+      - run: set -- ${{ matrix.how }}; TRIES=$1 AIM=$2 LABEL=$1 cargo test --release -p meek-core --test a_trial echoes -- --nocapture

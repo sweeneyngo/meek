@@ -527,6 +527,59 @@ fn case_as(seed: u64, noise: u64, original: impl Fn(&Audio) -> Audio, yours: imp
     against(it, reference, s.track.k, yours(&dry))
 }
 
+/// The match of a phrase's onsets with the rest after it, summed over the gaps, at some times apart.
+fn matches(v: &Track, spans: &[[usize; 3]], lags: &[usize]) -> Vec<f64> {
+    use meek_core::space::{gaps, onset_match};
+    let smoothed = meek_core::stats::smooth(&v.k, 3);
+    let flux: Vec<f64> = (0..smoothed.len())
+        .map(|j| (smoothed[j] - if j > 0 { smoothed[j - 1] } else { 0.0 }).max(0.0))
+        .collect();
+    let rests = gaps(spans, v.k.len());
+    lags.iter()
+        .map(|&lag| {
+            let one = |&(a, end, nxt): &(usize, usize, usize)| {
+                onset_match(&flux[a.max(end.saturating_sub(100))..end], &flux[end..nxt.min(flux.len())], lag)
+            };
+            rests.iter().map(one).sum::<f64>() / rests.len() as f64
+        })
+        .collect()
+}
+
+/// What meek hears of an echo of 250 ms: in the original, as it works out its own recipe, and in the finished render.
+#[test]
+fn echoes() {
+    for seed in (1..=30).filter(|&s| s != 11) {
+        let c = case_as(seed, 11, echoing, Audio::clone);
+        let recipe = c.rig.targets().expect("targets");
+        let heard = track(&render(&c.vocal, &recipe), true);
+        let worked_out = c.rig.play(&recipe).track;
+        let spans = &c.reference.spans;
+        let near = [12, 13, 25, 37, 38, 50, 75, 100 - 1];
+        let ms = |s: Option<meek_core::compare::Echo>| {
+            s.map_or("none".to_string(), |e| {
+                format!("{:.0} ms {:.1} dB {:.1} dB", e.ms, e.level, e.feedback)
+            })
+        };
+        let (said, real) = (c.rig.report(&recipe).expect("report").delay, c.check(&recipe).delay);
+        let show = |v: &Track| {
+            matches(v, spans, &near)
+                .iter()
+                .map(|x| format!("{x:.2}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        say(format!(
+            "ECHO | {seed} | original {} | worked out {} | render {} | set {:?} | at 120 130 250 370 380 500 750 990: worked out {} | render {}",
+            ms(said.orig),
+            ms(said.yours),
+            ms(real.yours),
+            recipe.delay.map(|d| (d.ms, d.level, d.feedback)),
+            show(&worked_out),
+            show(&heard)
+        ));
+    }
+}
+
 /// Which songs hide only the fall of the reverb, with the tests' own breath.
 #[test]
 fn hidden() {

@@ -1,0 +1,19 @@
+[package]
+name = "lab"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+meek_old = { package = "meek-core", path = "../src-master/crates/core" }
+meek_draft = { package = "meek-core", path = "../src-draft/crates/core" }
+meek_exp = { package = "meek-core", path = "../src-exp/crates/core" }
+meek_left = { package = "meek-core", path = "../src-left/crates/core" }
+meek_core = { package = "meek-core", path = "../src-new/crates/core" }
+realfft = "3.5"
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+debug = false

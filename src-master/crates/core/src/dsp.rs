@@ -1,0 +1,373 @@
+use std::f64::consts::PI;
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
+
+use rayon::prelude::*;
+use realfft::num_complex::Complex;
+use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
+
+use crate::stats::{argmax, db, percentile};
+
+pub const SR: usize = 48_000;
+pub const N: usize = 2048;
+pub const HOP: usize = 480;
+pub const FPS: f64 = SR as f64 / HOP as f64;
+pub const BINS: usize = N / 2 + 1;
+pub const NB: usize = 24;
+const CHUNK: usize = 128;
+
+pub type C32 = Complex<f32>;
+pub type C64 = Complex<f64>;
+
+#[derive(Clone, Debug)]
+pub struct Audio(pub [Vec<f32>; 2]);
+
+impl Audio {
+    pub fn len(&self) -> usize {
+        self.0[0].len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn zeros(len: usize) -> Self {
+        Audio([vec![0.0; len], vec![0.0; len]])
+    }
+}
+
+pub struct Tables {
+    pub win: Vec<f32>,
+    pub win_ac: Vec<f32>,
+    pub centers: [f64; NB],
+    pub band_of_bin: Vec<Option<usize>>,
+    pub k_weight: Vec<f32>,
+    pub k_band: [f64; NB],
+    r2c: Arc<dyn RealToComplex<f32>>,
+    c2r: Arc<dyn ComplexToReal<f32>>,
+    c2r64: Arc<dyn ComplexToReal<f64>>,
+}
+
+pub fn biquad_power(b: &[f64; 3], a: &[f64; 3], f: f64) -> f64 {
+    let z = C64::from_polar(1.0, -2.0 * PI * f / SR as f64);
+    let poly = |c: &[f64; 3]| C64::new(c[0], 0.0) + z * c[1] + z * z * c[2];
+    (poly(b) / poly(a)).norm_sqr()
+}
+
+pub static T: LazyLock<Tables> = LazyLock::new(|| {
+    let mut planner = RealFftPlanner::<f32>::new();
+    let (r2c, c2r) = (planner.plan_fft_forward(N), planner.plan_fft_inverse(N));
+    let c2r64 = RealFftPlanner::<f64>::new().plan_fft_inverse(N);
+    let win: Vec<f32> = (0..N)
+        .map(|n| (0.5 - 0.5 * (2.0 * PI * n as f64 / N as f64).cos()) as f32)
+        .collect();
+    let mut spec = r2c.make_output_vec();
+    r2c.process(&mut win.clone(), &mut spec).expect("window fft");
+    let mut power: Vec<C32> = spec.iter().map(|c| C32::new(c.norm().powi(2), 0.0)).collect();
+    let mut win_ac = vec![0.0; N];
+    c2r.process(&mut power, &mut win_ac).expect("window autocorrelation");
+    let centers: [f64; NB] = std::array::from_fn(|i| 1000.0 * 2f64.powf((i as f64 - 11.0) / 3.0));
+    let freq = |k: usize| k as f64 * (SR as f64 / N as f64);
+    let lowest = centers[0] * 2f64.powf(-1.0 / 6.0);
+    let band_of_bin: Vec<Option<usize>> = (0..BINS)
+        .map(|k| {
+            centers
+                .iter()
+                .position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))
+                .filter(|_| freq(k) >= lowest)
+        })
+        .collect();
+    let k_weight: Vec<f32> = (0..BINS)
+        .map(|k| {
+            let shelf = biquad_power(
+                &[1.53512485958697, -2.69169618940638, 1.19839281085285],
+                &[1.0, -1.69065929318241, 0.73248077421585],
+                freq(k),
+            );
+            let hp = biquad_power(&[1.0, -2.0, 1.0], &[1.0, -1.99004745483398, 0.99007225036621], freq(k));
+            (shelf * hp) as f32
+        })
+        .collect();
+    let k_band: [f64; NB] = std::array::from_fn(|b| {
+        let ks: Vec<f64> = (0..BINS)
+            .filter(|&k| band_of_bin[k] == Some(b))
+            .map(|k| f64::from(k_weight[k]))
+            .collect();
+        ks.iter().sum::<f64>() / ks.len() as f64
+    });
+    Tables {
+        win,
+        win_ac,
+        centers,
+        band_of_bin,
+        k_weight,
+        k_band,
+        r2c,
+        c2r,
+        c2r64,
+    }
+});
+
+pub fn n_frames(len: usize) -> usize {
+    len / HOP + 1
+}
+
+pub struct Framer<'a> {
+    x: &'a Audio,
+    buf: Vec<f32>,
+    scratch: Vec<C32>,
+    pub spec: [Vec<C32>; 2],
+}
+
+impl<'a> Framer<'a> {
+    pub fn new(x: &'a Audio) -> Self {
+        let t = &*T;
+        Framer {
+            x,
+            buf: vec![0.0; N],
+            scratch: t.r2c.make_scratch_vec(),
+            spec: [t.r2c.make_output_vec(), t.r2c.make_output_vec()],
+        }
+    }
+
+    pub fn at(&mut self, frame: usize) -> &[Vec<C32>; 2] {
+        let t = &*T;
+        let len = self.x.len() as isize;
+        for c in 0..2 {
+            let ch = &self.x.0[c];
+            for (j, b) in self.buf.iter_mut().enumerate() {
+                let s = (frame * HOP + j) as isize - (N / 2) as isize;
+                *b = if (0..len).contains(&s) { ch[s as usize] * t.win[j] } else { 0.0 };
+            }
+            t.r2c
+                .process_with_scratch(&mut self.buf, &mut self.spec[c], &mut self.scratch)
+                .expect("frame fft");
+        }
+        &self.spec
+    }
+}
+
+pub fn par_chunks<R: Send>(count: usize, f: impl Fn(Range<usize>) -> R + Sync + Send) -> Vec<R> {
+    par_ranges(0..count, f)
+}
+
+fn par_ranges<R: Send>(frames: Range<usize>, f: impl Fn(Range<usize>) -> R + Sync + Send) -> Vec<R> {
+    let (start, end) = (frames.start, frames.end);
+    (0..(end - start).div_ceil(CHUNK))
+        .into_par_iter()
+        .map(|c| f(start + c * CHUNK..(start + (c + 1) * CHUNK).min(end)))
+        .collect()
+}
+
+pub struct Pitcher {
+    spec: Vec<C32>,
+    ac: Vec<f32>,
+    scratch: Vec<C32>,
+}
+
+impl Default for Pitcher {
+    fn default() -> Self {
+        let c2r = &T.c2r;
+        Pitcher {
+            spec: c2r.make_input_vec(),
+            ac: c2r.make_output_vec(),
+            scratch: c2r.make_scratch_vec(),
+        }
+    }
+}
+
+impl Pitcher {
+    pub fn f0(&mut self, mid_power: &[f32]) -> f32 {
+        const LO: usize = SR / 1100;
+        const HI: usize = SR / 60;
+        let t = &*T;
+        for (s, &p) in self.spec.iter_mut().zip(mid_power) {
+            *s = C32::new(p, 0.0);
+        }
+        t.c2r
+            .process_with_scratch(&mut self.spec, &mut self.ac, &mut self.scratch)
+            .expect("pitch ifft");
+        let ac = &self.ac;
+        let norm = |i: usize| ac[i] / t.win_ac[i];
+        let zero = norm(0).max(1e-12);
+        let seg: Vec<f32> = (LO..HI).map(|i| norm(i) / zero).collect();
+        let top = seg.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let first = (0..seg.len() - 2).find(|&j| seg[j + 1] > seg[j] && seg[j + 1] >= seg[j + 2] && seg[j + 1] >= 0.85 * top);
+        match first {
+            Some(j) if seg[j + 1] > 0.5 => SR as f32 / (LO + 1 + j) as f32,
+            _ => f32::NAN,
+        }
+    }
+}
+
+pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
+    let count = n_frames(full.len().min(inst.len()));
+    let sums = par_chunks(count, |r| {
+        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
+        let mut cross = vec![[C64::default(); BINS]; 2];
+        let mut auto = vec![[0f64; BINS]; 2];
+        for t in r {
+            let f = ff.at(t);
+            let i = fi.at(t);
+            for c in 0..2 {
+                for k in 0..BINS {
+                    let (fc, ic) = (f[c][k], i[c][k]);
+                    cross[c][k] += C64::new(f64::from(fc.re), f64::from(fc.im)) * C64::new(f64::from(ic.re), -f64::from(ic.im));
+                    auto[c][k] += f64::from(ic.norm_sqr());
+                }
+            }
+        }
+        (cross, auto)
+    });
+    let gain: Vec<[C64; BINS]> = (0..2)
+        .map(|c| {
+            std::array::from_fn(|k| {
+                let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
+                let auto: f64 = sums.iter().map(|s| s.1[c][k]).sum();
+                cross / auto.max(1e-9)
+            })
+        })
+        .collect();
+    let t = &*T;
+    let segment = |r: Range<usize>| {
+        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
+        let mut out = [vec![0f64; r.len() * HOP + N], vec![0f64; r.len() * HOP + N]];
+        let (mut res, mut frame, mut scratch) = (t.c2r64.make_input_vec(), t.c2r64.make_output_vec(), t.c2r64.make_scratch_vec());
+        let mut ratio = vec![0f64; 2 * BINS];
+        let mut gi = vec![[C64::default(); BINS]; 2];
+        for (n, frame_idx) in r.clone().enumerate() {
+            let f = ff.at(frame_idx);
+            let i = fi.at(frame_idx);
+            for c in 0..2 {
+                for k in 0..BINS {
+                    let g = gain[c][k] * C64::new(f64::from(i[c][k].re), f64::from(i[c][k].im));
+                    gi[c][k] = g;
+                    let fc = C64::new(f64::from(f[c][k].re), f64::from(f[c][k].im));
+                    ratio[k * 2 + c] = if g == C64::default() { fc.re } else { (fc / g).re };
+                }
+            }
+            let ride = median_in_place(&mut ratio);
+            for c in 0..2 {
+                for ((r, fk), g) in res.iter_mut().zip(&f[c]).zip(&gi[c]) {
+                    *r = C64::new(f64::from(fk.re), f64::from(fk.im)) - g * ride;
+                }
+                res[0].im = 0.0;
+                res[BINS - 1].im = 0.0;
+                t.c2r64
+                    .process_with_scratch(&mut res, &mut frame, &mut scratch)
+                    .expect("residual ifft");
+                for ((o, v), w) in out[c][n * HOP..].iter_mut().zip(&frame).zip(&t.win) {
+                    *o += v / N as f64 * f64::from(*w);
+                }
+            }
+        }
+        (r.start, out)
+    };
+    let total = full.len() + N + HOP;
+    let mut out = [vec![0f64; total], vec![0f64; total]];
+    let mut norm = vec![0f64; total];
+    for frame_idx in 0..count {
+        for j in 0..N {
+            norm[frame_idx * HOP + j] += f64::from(t.win[j] * t.win[j]);
+        }
+    }
+    let batch = CHUNK * rayon::current_num_threads() * 2;
+    for first in (0..count).step_by(batch) {
+        for (start, seg) in par_ranges(first..(first + batch).min(count), segment) {
+            for c in 0..2 {
+                for (j, v) in seg[c].iter().enumerate() {
+                    if let Some(o) = out[c].get_mut(start * HOP + j) {
+                        *o += v;
+                    }
+                }
+            }
+        }
+    }
+    let pick = |c: usize| {
+        (0..full.len())
+            .map(|s| (out[c][s + N / 2] / norm[s + N / 2].max(1e-3)) as f32)
+            .collect()
+    };
+    Audio([pick(0), pick(1)])
+}
+
+fn median_in_place(v: &mut [f64]) -> f64 {
+    let n = v.len();
+    let (_, &mut hi, _) = v.select_nth_unstable_by(n / 2, f64::total_cmp);
+    if n % 2 == 1 {
+        return hi;
+    }
+    let lo = v[..n / 2].iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    (lo + hi) / 2.0
+}
+
+pub fn shift(x: &Audio, lag: isize, length: usize) -> Result<Audio, String> {
+    let skip = (-lag).max(0) as usize;
+    let at = lag.max(0) as usize;
+    let take = x.len().saturating_sub(skip).min(length.saturating_sub(at));
+    if take == 0 {
+        return Err(format!("shifting by {:+.1} s leaves no overlap", lag as f64 / SR as f64));
+    }
+    let mut out = Audio::zeros(length);
+    for c in 0..2 {
+        out.0[c][at..at + take].copy_from_slice(&x.0[c][skip..skip + take]);
+    }
+    Ok(out)
+}
+
+pub fn xcorr_lag(a: &[f64], b: &[f64], max_lag: usize) -> (isize, f64) {
+    let size = (a.len() + b.len()).next_power_of_two();
+    let mut planner = RealFftPlanner::<f64>::new();
+    let (fwd, inv) = (planner.plan_fft_forward(size), planner.plan_fft_inverse(size));
+    let spectrum = |x: &[f64]| {
+        let mut buf = vec![0.0; size];
+        buf[..x.len()].copy_from_slice(x);
+        let mut out = fwd.make_output_vec();
+        fwd.process(&mut buf, &mut out).expect("xcorr fft");
+        out
+    };
+    let (sa, sb) = (spectrum(a), spectrum(b));
+    let mut prod: Vec<C64> = sa.iter().zip(&sb).map(|(x, y)| x * y.conj()).collect();
+    prod[0].im = 0.0;
+    prod[size / 2].im = 0.0;
+    let mut c = vec![0.0; size];
+    inv.process(&mut prod, &mut c).expect("xcorr ifft");
+    let lags: Vec<isize> = (0..=max_lag as isize).chain(-(max_lag as isize)..0).collect();
+    let at = |lag: isize| c[lag.rem_euclid(size as isize) as usize] / size as f64;
+    let best = lags[argmax(&lags.iter().map(|&l| at(l)).collect::<Vec<_>>())];
+    let energy = a.iter().map(|x| x * x).sum::<f64>() * b.iter().map(|x| x * x).sum::<f64>();
+    (best, at(best) / (energy + 1e-12).sqrt())
+}
+
+pub fn envelope(k: &[f32]) -> Vec<f64> {
+    let level: Vec<f64> = k.iter().map(|&x| db(f64::from(x))).collect();
+    let floor = percentile(&level, 95.0) - 40.0;
+    level.iter().map(|&l| l.max(floor)).collect()
+}
+
+fn onset(e: &[f64]) -> Vec<f64> {
+    e.iter().enumerate().map(|(i, &x)| (x - e[i.saturating_sub(1)]).max(0.0)).collect()
+}
+
+pub fn coarse_lag(target_env: &[f64], x_env: &[f64]) -> (isize, f64) {
+    let (lag, corr) = xcorr_lag(&onset(target_env), &onset(x_env), (20.0 * FPS) as usize);
+    (lag * HOP as isize, corr)
+}
+
+pub fn fine_lag(target: &Audio, x: &Audio, coarse: isize, x_env: &[f64]) -> Result<isize, String> {
+    let seg = (15.0 * FPS) as usize;
+    let mut power = Vec::with_capacity(x_env.len());
+    let mut acc = 0.0;
+    for &e in x_env {
+        acc += 10f64.powf(e / 10.0);
+        power.push(acc);
+    }
+    let gains: Vec<f64> = (0..power.len().saturating_sub(seg)).map(|j| power[j + seg] - power[j]).collect();
+    let at = ((argmax(&gains) * HOP) as isize + coarse).max(0) as usize;
+    let window = |a: &Audio| -> Vec<f64> {
+        let (lo, hi) = (at.min(a.len()), (at + seg * HOP).min(a.len()));
+        (lo..hi).map(|s| (f64::from(a.0[0][s]) + f64::from(a.0[1][s])) / 2.0).collect()
+    };
+    let (fine, _) = xcorr_lag(&window(target), &window(&shift(x, coarse, target.len())?), 2 * HOP);
+    Ok(coarse + fine)
+}

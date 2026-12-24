@@ -10,7 +10,7 @@ crates/core/src/features.rs	percentile(&kept, 90.0) - percentile(&kept, 10.0)	pe
 crates/core/src/features.rs	db(sum_of(&v.side)) - db(sum_of(&v.mid))	db(sum_of(&v.mid)) - db(sum_of(&v.side))	width
 crates/core/src/dsp.rs	let norm = |i: usize| ac[i] / t.win_ac[i];	let norm = |i: usize| ac[i] / t.win_ac[0];	pitch window correction
 crates/core/src/features.rs	(b - a) as f64 >= 0.3 * FPS)	(b - a) as f64 >= 3.0 * FPS)	phrase min length
-crates/core/src/dsp.rs	- g * ride;	- g;	per-frame ride
+crates/core/src/dsp.rs	- g * wide(*ik) * ride;	- g * wide(*ik);	per-frame ride
 crates/core/src/dsp.rs	median_in_place(ratio)	ratio.iter().sum::<f64>() / ratio.len() as f64	ride is a median
 crates/core/src/features.rs	.filter(|(_, off)| **off >= typical - 12.0)	.filter(|_| true)	drop bleed phrases
 crates/core/src/features.rs	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS {	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS && false {	split phrases on tails
@@ -71,3 +71,5 @@ crates/core/src/dsp.rs	quiet.len() < MIN_QUIET	quiet.is_empty()	too few quiet mo
 crates/core/src/dsp.rs	if tried < 	if true || tried < 	a second gain that does not hold up is dropped
 crates/core/src/dsp.rs	half(1 - h)	half(h)	a second gain is tried on moments it was not fitted on
 crates/core/src/dsp.rs	wide(i[c][k]) * rides[t];	wide(i[c][k]);	the second gain counts the gain ride
+crates/core/src/dsp.rs	if pays { f.0 } else { 1.0 }	f.0	a level that only follows the voice is left out
+crates/core/src/dsp.rs	half[1 - k / RUN % 2]	half[k / RUN % 2]	the level is tried on frequencies it was not found from

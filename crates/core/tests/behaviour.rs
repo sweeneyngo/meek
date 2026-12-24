@@ -97,13 +97,14 @@ fn the_second_gain_follows_a_gain_ride() {
     assert!(left < -40.0, "{left} dB left between the lines");
 }
 
-/// Noise for a voice, and no rests. A second gain would come from a quarter as many moments, none without the voice.
+/// Noise for a voice, and no rests. A second gain would come from a quarter as many moments, none without the voice, and
+/// a level for each frame would only follow the voice.
 #[test]
-fn the_first_gain_stays_where_a_second_does_not_hold_up() {
+fn noise_for_a_voice_moves_neither_the_gain_nor_the_level() {
     let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
     let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.03);
     let error = error_db(&subtract(&mix(&inst, &voice), &inst), &voice, &voice);
-    assert!(error < -28.0, "the voice is {error} dB off");
+    assert!(error < -30.5, "the voice is {error} dB off");
 }
 
 #[test]

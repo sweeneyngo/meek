@@ -235,17 +235,65 @@ fn fit(full: &Audio, inst: &Audio, frames: &[usize], rides: &[f64]) -> Vec<[C64;
         .collect()
 }
 
+/// How much of the music at one frequency the full song has.
+fn share(full: C32, music: C64) -> f64 {
+    let full = wide(full);
+    if music == C64::default() { full.re } else { (full / music).re }
+}
+
 /// Puts the music of one frame as `gain` has it in `music`, and gives the one level for the whole frame that fits it best.
 fn best_ride(f: &[Vec<C32>; 2], i: &[Vec<C32>; 2], gain: &[[C64; BINS]], music: &mut [[C64; BINS]], ratio: &mut [f64]) -> f64 {
     for c in 0..2 {
         for k in 0..BINS {
             let g = gain[c][k] * wide(i[c][k]);
             music[c][k] = g;
-            let fc = wide(f[c][k]);
-            ratio[k * 2 + c] = if g == C64::default() { fc.re } else { (fc / g).re };
+            ratio[k * 2 + c] = share(f[c][k], g);
         }
     }
     median_in_place(ratio)
+}
+
+/// Runs of this many frequencies in turns, so that neighbours, which share their sound, mostly stay together.
+const RUN: usize = 16;
+/// A second of frames: the stretch over which it is decided whether the song has a ride.
+const STRETCH: usize = SR / HOP;
+
+/// The level of the music in every frame under `gain`: the one that fits the frame best, or 1 all through a stretch where
+/// that leaves less behind. Without a ride in the song, a level only follows the voice and lets the music through.
+fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> Vec<f64> {
+    let frames = par_chunks(count, |r| {
+        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
+        let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
+        let measure = |t: usize| {
+            let f = ff.at(t);
+            let ride = best_ride(f, fi.at(t), gain, &mut music, &mut ratio);
+            // A level found from half of the frequencies and tried on the other half can't pass by following the voice.
+            let mut halves = [Vec::with_capacity(BINS), Vec::with_capacity(BINS)];
+            for c in 0..2 {
+                for k in 0..BINS {
+                    halves[k / RUN % 2].push(share(f[c][k], music[c][k]));
+                }
+            }
+            let half = halves.map(|mut h| median_in_place(&mut h));
+            // It is noisier than one found from all of them, so make that up to it.
+            let noise = (half[0] - half[1]).powi(2) / 4.0;
+            let mut spared = 0.0;
+            for c in 0..2 {
+                for k in 0..BINS {
+                    let (fc, g) = (wide(f[c][k]), music[c][k]);
+                    spared += (fc - g).norm_sqr() - (fc - g * half[1 - k / RUN % 2]).norm_sqr() + noise * g.norm_sqr();
+                }
+            }
+            (ride, spared)
+        };
+        r.map(measure).collect::<Vec<_>>()
+    })
+    .concat();
+    let stretch = |s: &[(f64, f64)]| {
+        let pays = s.iter().map(|f| f.1).sum::<f64>() > 0.0;
+        s.iter().map(|f| if pays { f.0 } else { 1.0 }).collect::<Vec<_>>()
+    };
+    frames.chunks(STRETCH).flat_map(stretch).collect()
 }
 
 /// Each of `frames` under `gain`: the level of its music, the power left over once that is out, and the off-vocal's own.
@@ -297,20 +345,19 @@ pub fn subtract(full: &Audio, inst: &Audio) -> Audio {
     let count = n_frames(full.len().min(inst.len()));
     let all: Vec<usize> = (0..count).collect();
     let gain = refit(full, inst, &all, fit(full, inst, &all, &vec![1.0; count]));
+    let rides = rides(full, inst, &gain, count);
     let t = &*T;
     let segment = |r: Range<usize>| {
         let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
         let mut out = [vec![0f64; r.len() * HOP + N], vec![0f64; r.len() * HOP + N]];
         let (mut res, mut frame, mut scratch) = (t.c2r64.make_input_vec(), t.c2r64.make_output_vec(), t.c2r64.make_scratch_vec());
-        let mut ratio = vec![0f64; 2 * BINS];
-        let mut gi = vec![[C64::default(); BINS]; 2];
         for (n, frame_idx) in r.clone().enumerate() {
             let f = ff.at(frame_idx);
             let i = fi.at(frame_idx);
-            let ride = best_ride(f, i, &gain, &mut gi, &mut ratio);
+            let ride = rides[frame_idx];
             for c in 0..2 {
-                for ((r, fk), g) in res.iter_mut().zip(&f[c]).zip(&gi[c]) {
-                    *r = wide(*fk) - g * ride;
+                for ((r, g), (fk, ik)) in res.iter_mut().zip(&gain[c]).zip(f[c].iter().zip(&i[c])) {
+                    *r = wide(*fk) - g * wide(*ik) * ride;
                 }
                 res[0].im = 0.0;
                 res[BINS - 1].im = 0.0;

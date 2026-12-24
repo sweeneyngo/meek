@@ -223,17 +223,22 @@ describe('the keys in the line', () => {
 describe('a key that is held down', () => {
   it('does nothing more once it has opened or closed the line, until it is let go', () => {
     const { line, press } = page()
-    const holds = (repeat: boolean) => line.hold({ key: 'x', shiftKey: false, repeat, isComposing: false, keyCode: 0 })
     /** What a key does when it goes down, and whether each of the three times it is heard is one too many. */
     const hold = (what: () => void) => {
-      const isFirstTooMany = holds(false)
+      const first = line.hold({ repeat: false })
       what()
-      return [isFirstTooMany, holds(true), holds(true)]
+      return [first, line.hold({ repeat: true }), line.hold({ repeat: true })]
     }
     expect(hold(() => line.open('theme ')), 'it opened the line').toEqual([false, true, true])
     expect(hold(() => press('ArrowDown')), 'an arrow or a letter in the line goes on').toEqual([false, false, false])
     expect(hold(() => press('Enter')), 'it ran the command').toEqual([false, true, true])
     expect(hold(() => line.act('go', '+5')), 'an arrow that is for the song goes on').toEqual([false, false, false])
+  })
+
+  it('goes on where it writes the text that a line is drawn from', () => {
+    const { line } = page()
+    line.open('theme ')
+    expect(line.hold({ repeat: true })).toBe(false)
   })
 })
 

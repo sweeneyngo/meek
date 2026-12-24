@@ -902,8 +902,14 @@
   {
     "name": "a key that is pressed again counts again",
     "file": "ui/src/line.ts",
-    "old": "    if (!repeat) wasOpen = isOpen\n",
-    "new": ""
+    "old": "repeat ? (wasOpen ?? isOpen) : isOpen",
+    "new": "wasOpen ?? isOpen"
+  },
+  {
+    "name": "a key that writes the text of a drawn line goes on",
+    "file": "ui/src/line.ts",
+    "old": "(wasOpen ?? isOpen)",
+    "new": "Boolean(wasOpen)"
   },
   {
     "name": "a screen reader hears what to write",

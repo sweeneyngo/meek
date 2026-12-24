@@ -198,12 +198,12 @@ export function createLine(commands: readonly Command[]) {
     return true
   }
 
-  /** Whether the line was open when the key went down that is down now. */
-  let wasOpen = false
+  /** Whether the line was open when the key went down that is down now. A line that is drawn from text only comes after that key. */
+  let wasOpen: boolean | undefined
   /** A key anywhere on the page. It answers whether it has opened or closed the line and is still held down: then the rest of it is for nobody. */
-  function hold({ repeat }: Pressed): boolean {
+  function hold({ repeat }: Pick<Pressed, 'repeat'>): boolean {
     const isOpen = typed.value !== null
-    if (!repeat) wasOpen = isOpen
+    wasOpen = repeat ? (wasOpen ?? isOpen) : isOpen
     return wasOpen !== isOpen
   }
 

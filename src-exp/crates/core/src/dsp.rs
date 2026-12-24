@@ -377,6 +377,15 @@ fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> 
             // A frame counts for as much as it is quiet: least squares with what each frame leaves as its noise.
             let floor = percentile(&frames.iter().map(|f| f.1).collect::<Vec<_>>(), 50.0) * 1e-9;
             let weigh: Vec<f64> = frames.iter().map(|f| 1.0 / (f.1 + floor + 1e-20)).collect();
+            // The levels' own average, which a gain fitted against them would take on.
+            let sum = |of: &dyn Fn(usize) -> f64| (0..frames.len()).map(|t| weigh[t] * frames[t].2 * of(t)).sum::<f64>();
+            let scale = sum(&|t| rides[t]) / sum(&|_| 1.0).max(1e-30);
+            if say {
+                let mut sorted = rides.clone();
+                sorted.sort_unstable_by(f64::total_cmp);
+                eprintln!("SCALE round {round}: levels average {scale:.3}, median {:.3}", sorted[sorted.len() / 2]);
+            }
+            let rides: Vec<f64> = if env("NORM").is_empty() { rides } else { rides.iter().map(|r| r / scale).collect() };
             let half = |h: usize| all.iter().copied().filter(|t| t / (SR / HOP / 2) % 2 == h).collect::<Vec<_>>();
             let sum = |got: &[(f64, f64, f64)], on: &[usize]| got.iter().zip(on).map(|(f, &t)| f.1 * weigh[t]).sum::<f64>();
             let tried: f64 = (0..2)

@@ -276,7 +276,6 @@ fn a_prediction_is_what_a_real_render_measures() {
 }
 
 #[test]
-#[ignore = "temporary: set aside for one run so that the breaks can run"]
 fn a_really_applied_recipe_leaves_nothing_to_fix() {
     let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
     let uneven = |x: &Audio| ride(x, &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);

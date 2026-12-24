@@ -7,7 +7,13 @@
 # If you have one already, name it: SONG=<file> or VOICES=<file> in front of the command.
 set -eu
 cd "$(dirname "$0")/.."
-case "${1:-}" in '' | set | fetch) ;; *) sed -n '2,7s/^# //p' "$0" && exit 1 ;; esac
+case "${1:-}" in
+  '' | set | fetch) ;;
+  *)
+    sed -n '2,7s/^# //p' scripts/recordings.sh
+    exit 1
+    ;;
+esac
 here="$PWD/target/recordings"
 # Of this run only, so that two at once don't write into each other's files.
 new="$here/new.$$" work="$here/mixes.$$"
@@ -23,20 +29,29 @@ stop() {
 }
 sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 
-while read -r what file sha from; do
-  case $what in song) own=${SONG:-} ;; voices) own=${VOICES:-} ;; *) continue ;; esac
-  if [ -f "$here/$file" ] && [ "$(sum "$here/$file")" = "$sha" ]; then continue; fi
+# fetch <what> <your own copy, or nothing>
+fetch() {
+  what=$1 own=$2
+  # shellcheck disable=SC2046 # its four parts are what this wants
+  set -- $(awk -v what="$what" '$1 == what' scripts/recordings.tsv)
+  [ $# = 4 ] && [ ${#3} = 64 ] || stop "scripts/recordings.tsv needs one line for the $what, with a file, its checksum and an address."
+  file=$2 sha=$3 from=$4
+  if [ -f "$here/$file" ] && [ "$(sum "$here/$file")" = "$sha" ]; then return; fi
   if [ -n "$own" ]; then
     cp "$own" "$new"
   else
     echo "fetching the $what from $from"
-    curl -fsSL --connect-timeout 20 --retry 4 --retry-all-errors -o "$new" "$from" ||
-      stop "The $what is missing: $from can't be fetched. The site may be down, or the file has moved. Try again later, or name a copy of your own: see scripts/recordings.sh."
+    # It gives up when nothing comes for half a minute, or not all of it within ten.
+    curl -fsSL --connect-timeout 20 --speed-limit 1000 --speed-time 30 --max-time 600 \
+      --retry 4 --retry-all-errors --retry-max-time 300 -o "$new" "$from" ||
+      stop "Can't fetch the $what from $from. The site may be down, or the file has moved. Try again later, or name a copy of your own: see scripts/recordings.sh."
   fi
   [ "$(sum "$new")" = "$sha" ] ||
-    stop "The $what is not the recording this test was made with: ${own:-$from} has another checksum than scripts/recordings.tsv."
+    stop "${own:-$from} is not the recording this test was made with. Its checksum is not the one in scripts/recordings.tsv."
   mv "$new" "$here/$file"
-done <scripts/recordings.tsv
+}
+fetch song "${SONG:-}"
+fetch voices "${VOICES:-}"
 [ "${1:-}" != fetch ] || exit 0
 
 command -v unzip >/dev/null || stop "This needs unzip."

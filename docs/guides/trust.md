@@ -67,7 +67,7 @@ Before and after say how far the two mixes are apart once both are equally loud:
 
 ## A real song
 
-Another test, run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it reads reverbs and delays has changed a little since.
+Another test, run by hand on Snow Halation on 8 December 2026. Its off-vocal and another vocal make an "original" through a known chain: EQ, 4:1 compression, a 1.6 s reverb with its highs 4 dB down, and a 400 ms delay at -16 dB that loses 6 dB a repeat. This is how far off meek read it, line for line against the vocal by itself. How it takes the music out, and how it reads reverbs and delays, has changed since, and this test hasn't been run again.
 
 | The original as | Music left over | Level | Evenness | Reverb | Width | Tone (rms, from 300 Hz) |
 |---|---|---|---|---|---|---|

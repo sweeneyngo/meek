@@ -1,5 +1,5 @@
 //! Temporary: what the recipe tests' songs read, before and after. Goes before this is merged.
-#![allow(dead_code, unused_imports)]
+#![allow(dead_code, unused_imports, clippy::needless_range_loop, clippy::type_complexity)]
 
 mod common;
 

@@ -1,0 +1,18 @@
+name: try
+# Scratch, on this branch only: a few tests, with what they print.
+on:
+  push:
+    branches: [try-left]
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p meek-core --lib -- --nocapture
+      - run: cargo test -p meek-core --test behaviour -- --nocapture
+        if: ${{ !cancelled() }}
+      - run: cargo clippy --all-targets -- -D warnings
+        if: ${{ !cancelled() }}

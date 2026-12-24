@@ -12,6 +12,8 @@ pub struct Track {
     pub mid: Vec<f32>,
     pub side: Vec<f32>,
     pub f0: Vec<f32>,
+    /// How much of the music may still be in each frame, as a share of its power. Nothing for a voice by itself.
+    pub left: Vec<f32>,
 }
 
 pub fn track(x: &Audio, with_pitch: bool) -> Track {
@@ -52,6 +54,9 @@ pub fn track(x: &Audio, with_pitch: bool) -> Track {
     }
     all
 }
+
+/// What a voice recorded by itself has of the music, in dB: as good as none.
+pub const NO_BLEED: f64 = -120.0;
 
 pub fn smooth_db(x: &[f32]) -> Vec<f64> {
     smooth(x, 5).into_iter().map(db).collect()
@@ -267,7 +272,7 @@ pub fn measure(
     bleed_bands: Option<Vec<f64>>,
     given: Option<(Vec<[usize; 3]>, Vec<bool>)>,
 ) -> Result<Profile, String> {
-    let bleed_bands = bleed_bands.unwrap_or_else(|| vec![-120.0; NB]);
+    let bleed_bands = bleed_bands.unwrap_or_else(|| vec![NO_BLEED; NB]);
     let (spans, sung) = given.unwrap_or_else(|| {
         let own = phrases(v, i, bleed_db);
         let all = vec![true; own.len()];

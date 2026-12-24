@@ -44,7 +44,7 @@ fn subtract_recovers_vocal_from_shifted_eqd_full() {
     let (coarse, _) = coarse_lag(&envelope(&s.it.k), &env);
     let lag = fine_lag(&s.inst, &full, coarse, &env).unwrap();
     assert_eq!(lag, -1234);
-    let vocal = subtract(&shift(&full, lag, s.inst.len()).unwrap(), &s.inst);
+    let (vocal, _) = subtract(&shift(&full, lag, s.inst.len()).unwrap(), &s.inst);
     assert!(error_db(&vocal, &s.vocal, &s.vocal) < -30.0);
 }
 
@@ -56,7 +56,7 @@ fn subtract_tracks_a_gain_ride() {
         .map(|i| 10f64.powf((20.0 * (i / 480) as f64 / (frames - 1) as f64).sin() / 20.0) as f32)
         .collect();
     let apply = |x: &Audio| Audio(x.0.clone().map(|ch| ch.iter().zip(&ride).map(|(v, r)| v * r).collect()));
-    let vocal = subtract(&apply(&mix(&s.inst, &s.vocal)), &s.inst);
+    let (vocal, _) = subtract(&apply(&mix(&s.inst, &s.vocal)), &s.inst);
     assert!(error_db(&vocal, &apply(&s.vocal), &s.vocal) < -25.0);
 }
 
@@ -75,7 +75,7 @@ fn left_between_lines(vocal: &Audio, inst: &Audio) -> f64 {
 #[test]
 fn a_voice_that_follows_the_music_leaves_none_of_it_behind() {
     let (inst, voice) = looped(32);
-    let vocal = subtract(&mix(&inst, &voice), &inst);
+    let (vocal, _) = subtract(&mix(&inst, &voice), &inst);
     let left = left_between_lines(&vocal, &inst);
     assert!(left < -35.0, "{left} dB left between the lines");
     let error = error_db(&vocal, &voice, &voice);
@@ -93,7 +93,7 @@ fn the_second_gain_follows_a_gain_ride() {
             .map(|(s, v)| v * 10f64.powf(3.0 * (20.0 * (s / 480) as f64 / frames as f64).sin() / 20.0) as f32)
             .collect()
     }));
-    let left = left_between_lines(&subtract(&ridden, &inst), &inst);
+    let left = left_between_lines(&subtract(&ridden, &inst).0, &inst);
     assert!(left < -40.0, "{left} dB left between the lines");
 }
 
@@ -103,7 +103,7 @@ fn the_second_gain_follows_a_gain_ride() {
 fn noise_for_a_voice_moves_neither_the_gain_nor_the_level() {
     let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
     let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.03);
-    let error = error_db(&subtract(&mix(&inst, &voice), &inst), &voice, &voice);
+    let error = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &voice);
     assert!(error < -30.5, "the voice is {error} dB off");
 }
 
@@ -125,7 +125,7 @@ fn a_ride_that_only_the_rests_show_is_followed() {
             .map(|(s, v)| v * 10f64.powf(0.3 * (std::f64::consts::TAU * s as f64 / (7 * SR) as f64).sin() / 20.0) as f32)
             .collect()
     }));
-    let vocal = subtract(&full, &inst);
+    let (vocal, _) = subtract(&full, &inst);
     let rests = |a: &Audio| -> f64 {
         a.0.iter()
             .flat_map(|ch| ch.iter().enumerate())
@@ -137,10 +137,45 @@ fn a_ride_that_only_the_rests_show_is_followed() {
     assert!(left < -60.0, "{left} dB left in the rests");
 }
 
+/// How far off meek's own guess is of the music it left in `vocal`, in dB, over the frames that `at` picks.
+fn guess_is_off((vocal, left): &(Audio, Vec<f32>), voice: &Audio, inst: &Audio, at: impl Fn(usize) -> bool) -> f64 {
+    let wrong = track(&mix(vocal, &scale_by(voice, |_| -1.0)), false);
+    let music = track(inst, false);
+    let sum = |of: &dyn Fn(usize) -> f64| (0..left.len()).filter(|&t| at(t)).map(of).sum::<f64>();
+    db(sum(&|t| f64::from(left[t]) * f64::from(music.k[t]))) - db(sum(&|t| f64::from(wrong.k[t])))
+}
+
+fn scale_by(x: &Audio, gain: impl Fn(usize) -> f64) -> Audio {
+    Audio(
+        x.0.clone()
+            .map(|ch| ch.iter().enumerate().map(|(s, &v)| (f64::from(v) * gain(s)) as f32).collect()),
+    )
+}
+
+#[test]
+fn a_voice_says_how_much_of_the_music_may_be_left_in_it() {
+    let s = &*SONG;
+    let sung = |t: usize| s.phrases.iter().any(|&(a, b)| a * 100.0 < t as f64 && (t as f64) < b * 100.0);
+    // A level that jumps up and down by 1 dB every 0.15 s, as a fast limiter's does. No level for a whole frame can follow.
+    let jumps = |i: usize| if i / (SR * 3 / 20) % 2 == 0 { 1.0 } else { 0.89 };
+    let jumping = subtract(&scale_by(&mix(&s.inst, &s.vocal), jumps), &s.inst);
+    let off = guess_is_off(&jumping, &scale_by(&s.vocal, jumps), &s.inst, |t| !sung(t));
+    println!("NUMBERS jumps in the rests: {off}");
+    let off = guess_is_off(&jumping, &scale_by(&s.vocal, jumps), &s.inst, sung);
+    println!("NUMBERS jumps in the lines: {off}");
+    // A slow one, that a frame can follow but for the voice in its way.
+    let slow = |i: usize| 10f64.powf((i as f64 / SR as f64).sin() / 20.0);
+    let slowly = subtract(&scale_by(&mix(&s.inst, &s.vocal), slow), &s.inst);
+    let off = guess_is_off(&slowly, &scale_by(&s.vocal, slow), &s.inst, sung);
+    println!("NUMBERS slow in the lines: {off}");
+    let off = guess_is_off(&slowly, &scale_by(&s.vocal, slow), &s.inst, |t| !sung(t));
+    println!("NUMBERS slow in the rests: {off}");
+}
+
 #[test]
 fn seven_seconds_are_too_few_for_a_second_gain() {
     let (inst, voice) = looped(7);
-    let left = left_between_lines(&subtract(&mix(&inst, &voice), &inst), &inst);
+    let left = left_between_lines(&subtract(&mix(&inst, &voice), &inst).0, &inst);
     assert!(left > -25.0, "{left} dB left between the lines");
 }
 

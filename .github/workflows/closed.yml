@@ -1,0 +1,13 @@
+name: closed
+# Does nothing itself. pages.yml starts when this is done, and takes the copy of the closed pull request off the site.
+# A pull request must not start pages.yml directly: that one may write, and only ever runs from master's own files.
+on:
+  pull_request:
+    types: [closed]
+permissions: {}
+jobs:
+  closed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Its copy goes away with the next pages run."

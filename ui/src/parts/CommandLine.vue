@@ -60,6 +60,13 @@ const isOpen = computed(() => props.line.typed.value !== null)
 const isListed = computed(() => props.line.hints.value.length > 0)
 /** The mark and the color of a refused command, in words. */
 const aloud = computed(() => `${props.line.said.value.isWrong ? 'refused, ' : ''}${props.line.said.value.text}`)
+/** A screen reader only says what is new. The same answer once more is a new one, a line that is only drawn anew is not. */
+const answers = ref(0)
+watch([() => props.line.said.value, () => props.line], ([, line], [, before]) => {
+  if (line === before) answers.value += 1
+})
+/** A row that only helps is never the lit one, which is all that a screen reader hears of the list. */
+const help = computed(() => props.line.hints.value.find(({ fills }) => fills === null)?.about ?? '')
 
 /** The focus goes back to where it was, unless it has gone somewhere else by itself. A line that is only drawn anew leaves it alone, and one that was drawn open keeps it. */
 let giveBack = () => last.value?.focus()
@@ -160,7 +167,8 @@ onBeforeUnmount(() => {
         <slot />
       </div>
     </div>
-    <p class="aloud" role="status">{{ aloud }}</p>
+    <p class="aloud" role="status"><span :key="answers">{{ aloud }}</span></p>
+    <p class="aloud" role="status">{{ help }}</p>
   </footer>
 </template>
 

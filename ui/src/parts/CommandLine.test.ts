@@ -14,6 +14,8 @@ const lineOf = () => createLine([{ verb: 'theme', takes: '<name>', about: 'color
 /** What an attribute says, of the first tag that has all of this in it. */
 const tag = (text: string, has: string) => (text.match(/<[^>]+>/g) ?? []).find((one) => one.includes(has)) ?? ''
 const value = (text: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(text)?.[1]
+/** What a screen reader says by itself: the answer to the last command, and what to write. */
+const aloud = (text: string) => [...text.matchAll(/role="status"[^>]*>(.*?)<\/p>/g)].map(([, inside = '']) => words(inside))
 
 describe('the last line of the screen', () => {
   it('asks for a command until there was one, and then shows the last', async () => {
@@ -54,6 +56,15 @@ describe('the last line of the screen', () => {
     line.open('go 1')
     const help = await html(line)
     expect([value(tag(help, 'role="option"'), 'aria-disabled'), tag(help, 'aria-activedescendant')]).toEqual(['true', ''])
+  })
+
+  it('says what to write aloud, because a row that only helps is never the lit one', async () => {
+    const line = lineOf()
+    line.act('theme', 'ice')
+    line.open('go ')
+    expect(aloud(await html(line))).toEqual(['theme ice', 'a time'])
+    line.open('theme ')
+    expect(aloud(await html(line)), 'and leaves the rows that can be lit to the list').toEqual(['theme ice', ''])
   })
 })
 

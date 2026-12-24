@@ -904,5 +904,11 @@
     "file": "ui/src/line.ts",
     "old": "    if (!repeat) wasOpen = isOpen\n",
     "new": ""
+  },
+  {
+    "name": "a screen reader hears what to write",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": "?.about ?? ''",
+    "new": "?.value ?? ''"
   }
 ]

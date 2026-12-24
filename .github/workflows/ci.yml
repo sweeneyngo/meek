@@ -72,11 +72,11 @@ jobs:
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm -C ui install --frozen-lockfile
       - run: pnpm -C ui build:parts
-      - run: node scripts/parts-check.mjs ui/dist/parts target/parts-pictures
+      - run: node scripts/parts-check.mjs ui/dist-parts target/parts-pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: parts
           path: |
-            ui/dist/parts
+            ui/dist-parts
             target/parts-pictures

@@ -7,9 +7,9 @@ export const part: Part = {
   about: 'Colors, typefaces and the weave of pictures for everything inside. Put one inside another to compare.',
   start: 'row\n  look amber terminal\n    pane one amber tube\n      words hear original [you] dry\n      button match\n  look ice cockpit\n    pane cold glass\n      words hear original [you] dry\n      button match',
   read(rest) {
-    const [theme = '', faces] = rest.split(/\s+/)
-    if (!themeOf(theme) || (faces !== undefined && !pairOf(faces))) return 'look amber terminal'
-    return { theme, faces }
+    const [theme = '', faces = '', ...more] = rest.split(/\s+/)
+    const isKnown = themeOf(theme) !== undefined && (faces === '' || pairOf(faces) !== undefined)
+    return isKnown && more.length === 0 ? { theme, faces } : 'look amber terminal'
   },
   holds: true,
 }

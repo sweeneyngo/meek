@@ -22,30 +22,33 @@ export type Choices = { label: string; items: Choice[] }
 
 /** `[amber]` is chosen, `amber` isn't. With `about`, what stands after a name says what it is for. */
 function readChoice(text: string, about: boolean): Choice {
-  const [, inside, after = ''] = /^\[(.+?)\]\s*(.*)$/.exec(text) ?? []
-  if (inside !== undefined) return { name: inside, about: after, isOn: true }
-  const [, first = text, rest = ''] = (about ? /^(\S+)\s+(.*)$/ : /^(.*)()$/).exec(text) ?? []
-  return { name: first, about: rest, isOn: false }
+  const chosen = /^\[(?<name>.+?)\](?:\s+(?<about>.*))?$/.exec(text)?.groups
+  if (chosen) return { name: chosen['name'] ?? '', about: chosen['about'] ?? '', isOn: true }
+  const name = about ? text.split(/\s/, 1).join('') : text
+  return { name, about: text.slice(name.length).trim(), isOn: false }
 }
 
 const writeChoice = ({ name, about, isOn }: Choice) => `${isOn ? `[${name}]` : name}${about === '' ? '' : ` ${about}`}`
 
-/** What stands before the first colon or, without one, the first word. */
-const labelOf = (rest: string) => rest.split(rest.includes(':') ? ':' : /\s/, 1).join('')
+/** The label ends at the first colon with a space after it, so that `4:1` is a choice. Without one, it is the first word. */
+const headOf = (rest: string) => /^[^\s].*?:(?=\s|$)/.exec(rest)?.[0] ?? rest.split(/\s/, 1).join('')
+/** Words, or brackets with everything in them. */
+const inWords = (body: string) => body.match(/\[.+?\](?=\s|$)|\S+/g) ?? []
 
 /** `hear original [you] dry`, or `how close: loose, [close enough], exact` when a label or a choice has several words. */
 export function readChoices(rest: string, about = false): Choices | null {
-  const label = labelOf(rest)
-  const body = rest.slice(label.length).replace(/^:/, '')
-  const items = body.split(about || body.includes(',') ? ',' : /\s/).map((text) => text.trim())
+  const head = headOf(rest)
+  const body = rest.slice(head.length)
+  const items = about || body.includes(',') ? body.split(',').map((text) => text.trim()) : inWords(body)
   const choices = items.filter((text) => text !== '').map((text) => readChoice(text, about))
+  const label = head.replace(/:$/, '')
   return label === '' || choices.length === 0 ? null : { label, items: choices }
 }
 
 /** The same line with another choice in brackets. */
 export function writeChoices(rest: string, picked: unknown, about = false): string {
-  const read = readChoices(rest, about)
-  if (!read) return rest
-  const items = read.items.map((one) => writeChoice({ ...one, isOn: one.name === picked }))
-  return `${read.label}${rest.includes(':') ? ':' : ''} ${items.join(rest.includes(',') ? ', ' : ' ')}`
+  const items = readChoices(rest, about)?.items.map((one) => ({ ...one, isOn: one.name === picked }))
+  if (!items) return rest
+  const needsCommas = about || rest.includes(',') || items.some(({ name }) => name.includes(' '))
+  return `${headOf(rest)} ${items.map(writeChoice).join(needsCommas ? ', ' : ' ')}`
 }

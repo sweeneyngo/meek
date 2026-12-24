@@ -29,8 +29,11 @@ async function copy() {
       <div class="lines" :data-text="`${text}\n`">
         <textarea v-model="text" :aria-label="`${name}, as lines`" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off" @input="said = ''" />
       </div>
-      <p v-for="wrong in drawing.wrong" :key="wrong" class="wrong" role="alert">! {{ wrong }}</p>
-      <p class="copy"><Button text="copy lines" @click="copy" /><span role="status">{{ said }}</span></p>
+      <!-- Always there, so that it is read out after the typing and not at every key. -->
+      <div class="wrong" role="status">
+        <p v-for="(wrong, i) in drawing.wrong" :key="i">! {{ wrong }}</p>
+      </div>
+      <p class="copy"><Button text="copy lines" :aria-label="`copy lines of ${name}`" @click="copy" /><span role="status">{{ said }}</span></p>
     </div>
     <Look class="drawn" :theme="drawing.theme" :faces="drawing.faces" :aria-label="`${name}, drawn`" role="group">
       <DrawnLines :lines="drawing.drawn" @pick="pick" />
@@ -90,6 +93,7 @@ textarea:focus-visible {
   gap: var(--space-8) var(--space-12);
   min-height: 80px;
   padding: var(--space-12);
+  overflow-x: auto;
   border: var(--edge) solid var(--line);
 }
 @media (max-width: 820px) {

@@ -38,6 +38,11 @@ describe('a drawing', () => {
     ])
   })
 
+  it('has something chosen in a list even if the line says nothing, and one look for each line', () => {
+    expect(readDrawing('select theme signal amber').drawn[0]?.given['modelValue']).toBe('signal')
+    expect(readDrawing('look amber terminal ice').wrong).toEqual(['line 1: try "look amber terminal"'])
+  })
+
   it('says so when a part can’t hold the lines under it', () => {
     const { drawn, wrong } = readDrawing('button match\n  button undo\nbutton undo')
     expect(shape(drawn)).toEqual(['button match', 'button undo'])

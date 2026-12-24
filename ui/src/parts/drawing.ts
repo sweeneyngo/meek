@@ -14,6 +14,8 @@ const WHOLE = new Map<string, { sets: 'theme' | 'faces'; names: string[] }>([
 ])
 /** Lines that aren't parts: things side by side, and some text. */
 const PLAIN = ['row', 'note']
+/** Words that no part can be called. */
+export const TAKEN: readonly string[] = [...PLAIN, ...WHOLE.keys()]
 const holds = (word: string) => word === 'row' || PARTS.get(word)?.holds === true
 
 type Written = { at: number; indent: number; word: string; rest: string }

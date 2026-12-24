@@ -15,11 +15,11 @@ function licenses(): Plugin {
   }
 }
 
-/** The parts page, on its own: it needs neither core nor a song, and `meek` is built without it. */
+/** The parts page, on its own: it needs neither core nor a song. Not in `dist`, because all of that goes into `meek`. */
 export default defineConfig({
   root: 'parts',
   base: './',
   plugins: [vue(), licenses()],
-  build: { target: 'es2022', outDir: '../dist/parts', emptyOutDir: true },
+  build: { target: 'es2022', outDir: '../dist-parts', emptyOutDir: true },
   server: { fs: { allow: ['..'] } },
 })

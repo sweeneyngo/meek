@@ -32,13 +32,12 @@ const look = computed(() => themeOf(props.theme))
 </template>
 
 <style scoped>
-/* What shows that it is chosen belongs to the screen around it, and everything else to the theme it shows. */
+/* That it is chosen belongs to the screen around it, and everything else to the theme it shows. */
 button {
   min-width: 0;
-  outline: var(--edge) solid transparent;
 }
 button[aria-pressed='true'] {
-  outline-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
 }
 .tile {
   height: var(--control);

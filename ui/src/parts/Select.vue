@@ -7,7 +7,7 @@ export const part: Part = {
   read(rest) {
     const read = readChoices(rest)
     if (!read) return 'select theme signal [amber] ice'
-    return { label: read.label, items: read.items.map(({ name }) => name), modelValue: read.items.find(({ isOn }) => isOn)?.name }
+    return { label: read.label, items: read.items.map(({ name }) => name), modelValue: (read.items.find(({ isOn }) => isOn) ?? read.items[0])?.name }
   },
   write: (rest, picked) => writeChoices(rest, picked),
 }

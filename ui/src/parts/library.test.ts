@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Component, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { type Drawn, afterPick, readDrawing } from './drawing'
+import { type Drawn, TAKEN, afterPick, readDrawing } from './drawing'
 import { PARTS } from './library'
 import DrawnLines from './page/DrawnLines.vue'
 
@@ -14,6 +14,10 @@ afterAll(() => void vi.unstubAllGlobals())
 
 it('the library has the nine it starts with', () => {
   expect([...PARTS.values()].map(({ name }) => name)).toEqual(expect.arrayContaining(['Look', 'Picture', 'ThemeTile', 'TypeTile', 'Pane', 'Button', 'Words', 'Select', 'Menu']))
+})
+
+it('no part is called what a line already means', () => {
+  expect([...PARTS.keys()].filter((word) => TAKEN.includes(word))).toEqual([])
 })
 
 describe.each([...PARTS])('%s', (word, { about, start, read, write }) => {

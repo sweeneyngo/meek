@@ -207,6 +207,8 @@ From your whole mix, the off-vocal is taken out first, the way it is when you ad
 2. [Words](../../ui/src/parts/Words.vue) `about` `read` `write` one to copy: its words, the line that draws it, and the part
 3. [library](../../ui/src/parts/library.ts) `PARTS` finds the new file by itself, and so do the parts page and the tests
 
+Then give it a row under "The new look" above. This map's check asks for one.
+
 ### a theme or a pair of typefaces
 
 1. [themes](../../ui/src/parts/themes.ts) `THEMES` a name, a mood and five colors

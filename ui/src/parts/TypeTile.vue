@@ -24,7 +24,7 @@ const pair = computed(() => pairOf(props.faces))
 </script>
 
 <template>
-  <button v-if="pair" type="button" :aria-pressed="chosen" :title="pair.mood" :style="cssOfPair(pair)" @click="chosen = !chosen">
+  <button v-if="pair" type="button" :aria-pressed="chosen" :title="pair.mood" :aria-label="`${faces}: ${pair.mood}`" :style="cssOfPair(pair)" @click="chosen = !chosen">
     <span class="frame">
       <span class="bar">{{ faces }}</span>
       <span class="body"><span class="you">-24.6 dB</span><span>fet 4:1</span></span>
@@ -36,11 +36,9 @@ const pair = computed(() => pairOf(props.faces))
 button {
   min-width: 0;
   text-align: left;
-  outline: var(--edge) solid transparent;
-  outline-offset: 2px;
 }
 button[aria-pressed='true'] {
-  outline-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
 }
 .frame {
   display: block;

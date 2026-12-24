@@ -15,7 +15,7 @@ const START = 'row\n  pane your drawing\n    words hear original [you] dry\n    
 /** The guides on the same site wear the same theme. */
 const theme = kept('meek guides theme', FIRST.theme, (name) => themeOf(name) !== undefined)
 const faces = kept('meek faces', FIRST.faces, (name) => pairOf(name) !== undefined)
-const drawing = kept('meek drawing', START)
+const drawing = kept('meek drawing', START, (text) => text.trim() !== '')
 const starts = ref(new Map([...PARTS].map(([word, { start }]) => [word, start])))
 
 wear(() => ({ theme: theme.value }))

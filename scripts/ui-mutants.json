@@ -462,12 +462,6 @@
     "new": "themeOf(theme)?.colors ?? PLAIN.value.colors"
   },
   {
-    "name": "choices with several words keep their commas",
-    "file": "ui/src/parts/part.ts",
-    "old": "rest.includes(',') ? ', ' : ' '",
-    "new": "' '"
-  },
-  {
     "name": "a new part shows up on its own",
     "file": "ui/src/parts/library.ts",
     "old": "'./*.vue'",
@@ -508,5 +502,35 @@
     "file": "ui/src/parts/page/kept.ts",
     "old": "was !== null && fits(was)",
     "new": "was !== null"
+  },
+  {
+    "name": "choices with several words keep their commas",
+    "file": "ui/src/parts/part.ts",
+    "old": "needsCommas ? ', ' : ' '",
+    "new": "' '"
+  },
+  {
+    "name": "a ratio is a choice, not a label",
+    "file": "ui/src/parts/part.ts",
+    "old": ".*?:(?=\\s|$)/.exec(rest)",
+    "new": ".*?:/.exec(rest)"
+  },
+  {
+    "name": "one choice can have several words",
+    "file": "ui/src/parts/part.ts",
+    "old": "/\\[.+?\\](?=\\s|$)|\\S+/g",
+    "new": "/\\S+/g"
+  },
+  {
+    "name": "a list without a choice shows its first",
+    "file": "ui/src/parts/Select.vue",
+    "old": "?? read.items[0]",
+    "new": "?? undefined"
+  },
+  {
+    "name": "no part takes a word that lines already use",
+    "file": "ui/src/parts/drawing.ts",
+    "old": "[...PLAIN, ...WHOLE.keys()]",
+    "new": "[...PLAIN, ...WHOLE.keys(), 'pane']"
   }
 ]

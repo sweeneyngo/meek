@@ -1,5 +1,5 @@
 // Opens the built parts page in Chrome, tries every theme, typeface and part, and says what broke. Keeps pictures of it.
-//   pnpm -C ui build:parts && node scripts/parts-check.mjs ui/dist/parts <folder for pictures>
+//   pnpm -C ui build:parts && node scripts/parts-check.mjs ui/dist-parts <folder for pictures>
 // Needs Chrome. A part that is new to the library is tried too, without a word about it here.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -34,31 +34,50 @@ const looksWrong = () => {
   const extra = document.documentElement.scrollWidth - document.documentElement.clientWidth
   if (extra > 0) wrong.push(`the page is ${extra}px too wide`)
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-  const light = (color) => {
+  /** Red, green and blue as they are seen: a color laid over another. */
+  const seen = (color, over, strength = 1) => {
+    canvas.globalAlpha = 1
+    canvas.fillStyle = over
+    canvas.fillRect(0, 0, 1, 1)
+    canvas.globalAlpha = strength
     canvas.fillStyle = color
     canvas.fillRect(0, 0, 1, 1)
-    const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) =>
-      v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
-    )
+    return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }
+  const light = (rgb) => {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
   }
-  const groundOf = (one) => {
-    const ground = getComputedStyle(one).backgroundColor
-    return ground === 'rgba(0, 0, 0, 0)' && one.parentElement ? groundOf(one.parentElement) : ground
-  }
+  const above = (one) => (one ? [one, ...above(one.parentElement)] : [])
+  const isClear = (color) => /^rgba\(.*, 0\)$/.test(color)
+  const groundOf = (one) => above(one).map((box) => getComputedStyle(box).backgroundColor).find((color) => !isClear(color)) ?? '#fff'
+  const strengthOf = (one) => above(one).reduce((all, box) => all * Number(getComputedStyle(box).opacity), 1)
   for (const one of document.querySelectorAll('header *, main *')) {
+    const isField = one.matches('textarea, input, select')
     const hasText = [...one.childNodes].some((node) => node.nodeType === 3 && node.data.trim())
-    if (!(hasText || one.matches('textarea')) || !one.checkVisibility() || one.matches('option')) continue
-    const name = `"${(one.value ?? one.textContent).trim().slice(0, 30)}"`
+    if (!(hasText || isField) || !one.checkVisibility() || one.matches('option')) continue
+    const name = `"${(isField ? one.value : one.textContent).trim().slice(0, 30)}"`
     const range = document.createRange()
     range.selectNodeContents(one)
     const end = Math.max(range.getBoundingClientRect().right, one.getBoundingClientRect().right)
     if (/undefined|NaN|\[object/.test(one.textContent)) wrong.push(`${name} is not a word`)
     if (end > innerWidth + 1) wrong.push(`${name} runs over the edge`)
     if (one.scrollHeight > one.clientHeight + 1 && one.matches('textarea')) wrong.push(`${name} is cut off`)
-    const [text, ground] = [light(getComputedStyle(one).color), light(groundOf(one))]
-    const reads = Math.max(text, ground) / Math.min(text, ground)
+    const css = getComputedStyle(one)
+    const ground = groundOf(one)
+    const [text, behind] = [
+      light(seen(one instanceof SVGElement ? css.fill : css.color, ground, strengthOf(one))),
+      light(seen(ground, ground)),
+    ]
+    const reads = Math.max(text, behind) / Math.min(text, behind)
     if (reads < 4.5) wrong.push(`${name} can't be read: ${reads.toFixed(1)}:1`)
+  }
+  // White means chosen: as the ground, or as a ring around it.
+  for (const one of document.querySelectorAll('main [aria-pressed="true"]')) {
+    const css = getComputedStyle(one)
+    const [r, g, b] = seen(css.getPropertyValue('--ink'), '#000')
+    const white = `rgb(${r}, ${g}, ${b})`
+    if (css.backgroundColor !== white && !css.boxShadow.includes(white)) wrong.push(`"${one.textContent.trim()}" is chosen and doesn't look it`)
   }
   for (const picture of document.querySelectorAll('canvas')) {
     const { data } = picture.getContext('2d').getImageData(0, 0, picture.width, picture.height)
@@ -77,6 +96,10 @@ const notLoaded = () => {
 async function visit(width) {
   const wrong = new Set()
   const context = await chrome.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+  // What is copied is only noted down, so that the clipboard of whoever runs this stays as it is.
+  await context.addInitScript(() => {
+    navigator.clipboard.writeText = async (text) => void (window.copied = text)
+  })
   const page = await context.newPage()
   page.on('pageerror', (error) => wrong.add(error.message))
   page.on('console', (message) => message.type() === 'error' && wrong.add(message.text()))
@@ -97,32 +120,35 @@ const isOn = async (button) => (await button.getAttribute('aria-pressed')) === '
 
 /* ---------- the visits ---------- */
 async function wearEverything({ page, look, expect }) {
-  const seen = new Set()
-  for (const tile of await page.locator('#themes button').all()) {
-    const name = (await tile.textContent()).trim()
-    await tile.click()
-    await look(name)
-    expect(await isOn(tile), `${name} is not marked as chosen`)
-    seen.add(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor + document.querySelector('canvas').toDataURL()))
+  /** Presses every tile, and counts how many different things that gives. */
+  async function each(tiles, nameOf, shows) {
+    const seen = new Set()
+    for (const tile of await tiles.all()) {
+      const name = await nameOf(tile)
+      await tile.click()
+      await page.evaluate(() => document.fonts.ready)
+      expect(await isOn(tile), `${name} is not marked as chosen`)
+      await look(name)
+      const missing = await page.evaluate(notLoaded)
+      expect(missing.length === 0, `${name}: ${missing.join(', ')} did not come with the page`)
+      seen.add(await page.evaluate(shows))
+    }
+    const all = await tiles.count()
+    expect(all > 0 && seen.size === all, `${all} to choose from, but ${seen.size} look different, up to "${await nameOf(tiles.last())}"`)
   }
-  const themes = await page.locator('#themes button').count()
-  expect(themes > 0 && seen.size === themes, `${themes} themes, but ${seen.size} look different`)
-  for (const tile of await page.locator('#typefaces button').all()) {
-    const name = (await tile.locator('.bar').textContent()).trim()
-    await tile.click()
-    await page.evaluate(() => document.fonts.ready)
-    await look(name)
-    const missing = await page.evaluate(notLoaded)
-    expect(missing.length === 0, `${name}: ${missing.join(', ')} did not come with the page`)
-  }
+  const [themes, typefaces] = [page.locator('#themes button'), page.locator('#typefaces button')]
+  const fonts = () => ['h1', 'main p'].map((one) => getComputedStyle(document.querySelector(one)).font).join()
+  await each(themes, (tile) => tile.innerText(), () => getComputedStyle(document.body.parentElement).backgroundColor)
+  await each(themes, (tile) => tile.innerText(), () => document.querySelector('#picture canvas').toDataURL())
+  await each(typefaces, (tile) => tile.locator('.bar').innerText(), fonts)
 }
 
-/** In every part's drawing, what is picked becomes what its lines say, and the only one that is chosen. */
+/** In every part's drawing, what is picked becomes what its lines say, and what is chosen. */
 async function pickEverything({ page, expect }) {
   for (const article of await page.locator('article').all()) {
     const name = await article.locator('h3').textContent()
     const lines = article.locator('textarea')
-    expect((await article.getByRole('alert').count()) === 0, `${name} does not draw its own lines`)
+    expect((await article.locator('.wrong p').count()) === 0, `${name} does not draw its own lines`)
     const drawn = article.getByRole('group', { name: `${name}, drawn` })
     const box = await drawn.locator(':scope > *').first().boundingBox()
     expect(box && box.width > 8 && box.height > 8, `${name} draws nothing`)
@@ -130,7 +156,9 @@ async function pickEverything({ page, expect }) {
       const [before, was] = [await lines.inputValue(), await isOn(button)]
       await button.click()
       const [after, now] = [await lines.inputValue(), await isOn(button)]
-      expect((before !== after) === (was !== now), `${name}: the lines and the drawing disagree after a press on "${await button.textContent()}"`)
+      const word = `"${await button.textContent()}"`
+      expect(was || now, `${name}: ${word} can't be picked`)
+      expect((before !== after) === (was !== now), `${name}: the lines and the drawing disagree after a press on ${word}`)
     }
     for (const list of await drawn.locator('select').all()) {
       for (const choice of await list.locator('option').allTextContents()) {
@@ -138,16 +166,54 @@ async function pickEverything({ page, expect }) {
         expect((await lines.inputValue()).includes(`[${choice}]`), `${name}: "${choice}" is picked, and the lines don't say so`)
       }
     }
+    await article.getByRole('button', { name: /^copy lines/ }).click()
+    expect((await page.evaluate(() => window.copied)) === (await lines.inputValue()), `${name}: its lines are not what is copied`)
   }
 }
 
+/** Goes through the page by keyboard. Wherever that gets you, you can see where you are. */
+async function goByKeyboard({ page, expect }) {
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.locator('header a').first().focus()
+  const reached = new Set()
+  for (let i = 0; i < 400; i++) {
+    await page.keyboard.press('Tab')
+    const [place, name, isSeen] = await page.evaluate(() => {
+      const one = document.activeElement
+      const css = getComputedStyle(one)
+      if (one === document.body) return [-1, null, false]
+      const isClear = /^rgba\(.*, 0\)$/.test(css.outlineColor)
+      const ring = css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) >= 2 && !isClear
+      // A field shows it with its own edge.
+      const rest = one.cloneNode()
+      one.after(rest)
+      const edge = one.matches('textarea') && getComputedStyle(rest).borderColor !== css.borderColor
+      rest.remove()
+      return [[...document.querySelectorAll('*')].indexOf(one), one.textContent.trim().slice(0, 24) || one.ariaLabel, ring || edge]
+    })
+    if (reached.has(place) || name === null) break
+    reached.add(place)
+    expect(isSeen, `"${name}" doesn't show that the keyboard is on it`)
+  }
+  const all = await page.locator('main button, main textarea, main select, main a').count()
+  expect(reached.size >= all, `the keyboard gets to ${reached.size} places, and there are ${all}`)
+}
+
 /** Typing draws at once, a line that is wrong says so, and all of it is still there after a reload. */
-async function typeAndComeBack({ page, expect }) {
+async function typeAndComeBack({ page, expect, look }) {
   const [lines, board] = [page.locator('#draw textarea'), page.locator('#draw')]
-  await lines.fill('theme amber\npane mine\n  words hear original [you] dry\n  buton match')
-  expect(/^! line 4: no part called "buton"/.test(await board.getByRole('alert').textContent()), 'a wrong line is not named')
+  await lines.fill('theme paper\nfont code\nlook amber terminal\n  pane mine\n    words hear original [you] dry\nbuton match')
+  expect((await board.locator('.wrong').innerText()).startsWith('! line 6: no part called "buton"'), 'a wrong line is not named')
+  await look('a wrong line')
+  const [around, inside] = await board.locator('.look').evaluateAll((all) => all.map((one) => [getComputedStyle(one).backgroundColor, getComputedStyle(one).fontFamily.split(',')[0]].join(' ')))
+  expect(around === 'rgb(231, 225, 208) "JetBrains Mono"', `a drawing in paper and code wears ${around}`)
+  expect(inside === 'rgb(11, 7, 3) VT323', `a look in amber and terminal inside it wears ${inside}`)
   await board.getByRole('button', { name: 'dry', exact: true }).click()
   expect((await lines.inputValue()).includes('you [dry]'), 'a pick in your drawing does not reach its lines')
+  await lines.fill(`button ${'long'.repeat(60)}`)
+  const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(extra === 0, `a very long word makes the page ${extra}px too wide`)
+  await lines.fill('pane mine\n  words hear original [you] dry')
   await page.locator('#themes button', { hasText: 'paper' }).click()
   await page.locator('#typefaces button', { hasText: 'code' }).click()
   const state = () => page.evaluate(() => [document.querySelector('#draw textarea').value, getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).fontFamily].join())
@@ -165,6 +231,7 @@ async function walk(width) {
   await wearEverything(here)
   await pickEverything(here)
   await here.look('after every pick')
+  await goByKeyboard(here)
   await typeAndComeBack(here)
   await here.page.screenshot({ path: join(pictures, `parts-paper-${width}.png`), fullPage: true })
   return here.leave()

@@ -59,3 +59,27 @@ jobs:
           path: |
             target/site
             target/guide-pictures
+  # Builds the parts page on its own, then opens it in Chrome and tries every theme, typeface and part.
+  parts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: pnpm -C ui build:parts
+      - run: node scripts/parts-check.mjs ui/dist-parts target/parts-pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parts
+          path: |
+            ui/dist-parts
+            target/parts-pictures

@@ -7,11 +7,13 @@ Where everything is, what happens when you use meek, and where to change it.
 ```mermaid
 flowchart LR
   see["<b>The page: what you see</b><br>ui/src/components"]
+  parts["<b>The new look</b><br>ui/src/parts"]
   knows["<b>The page: what it knows</b><br>ui/src"]
   cli["<b>Your computer</b><br>crates/cli"]
   web["<b>Core, in the browser</b><br>crates/web"]
   core["<b>Core: listens and solves</b><br>crates/core"]
   see --> knows
+  parts --> knows
   knows -- "files, checks" --> cli
   knows -- "every turn of a knob" --> web
   cli --> core
@@ -19,6 +21,8 @@ flowchart LR
 ```
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
+
+The new look is being built beside the page, one part at a time. So far only [the parts page](https://ifuxyl.dev/meek/parts/) uses it.
 
 ## What each file does
 
@@ -46,6 +50,33 @@ All listening and solving is in core. The command line and the page both ask it,
 | [DropZone](../../ui/src/components/DropZone.vue) | a place to drop one file |
 | [SheetDialog](../../ui/src/components/SheetDialog.vue) | a sheet over the page |
 | [DarkRack](../../ui/src/components/DarkRack.vue) | the rack before there is a vocal |
+
+### The new look
+
+| File | What it does |
+|---|---|
+| [Look](../../ui/src/parts/Look.vue) | colors, typefaces and the weave of pictures for what is inside |
+| [Picture](../../ui/src/parts/Picture.vue) | a drawing made of square dots |
+| [ThemeTile](../../ui/src/parts/ThemeTile.vue) | a theme in its own colors |
+| [TypeTile](../../ui/src/parts/TypeTile.vue) | a pair of typefaces at work |
+| [Pane](../../ui/src/parts/Pane.vue) | a frame with a title bar |
+| [Button](../../ui/src/parts/Button.vue) | a word you press |
+| [Words](../../ui/src/parts/Words.vue) | words you pick between |
+| [Select](../../ui/src/parts/Select.vue) | the same for a long list |
+| [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
+| [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
+| [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
+| [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
+| [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
+| [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |
+| [library](../../ui/src/parts/library.ts) | finds every part |
+| [drawing](../../ui/src/parts/drawing.ts) | typed lines to parts, and a pick by hand back to lines |
+| [PartsPage](../../ui/src/parts/page/PartsPage.vue) | the parts page |
+| [DrawingBoard](../../ui/src/parts/page/DrawingBoard.vue) | lines on one side, the drawing on the other |
+| [DrawnLines](../../ui/src/parts/page/DrawnLines.vue) | what the lines draw |
+| [kept](../../ui/src/parts/page/kept.ts) | a choice that is still there after a reload |
+| [main](../../ui/src/parts/page/main.ts) | starts the parts page |
 
 ### The page: what it knows
 
@@ -169,6 +200,21 @@ From your whole mix, the off-vocal is taken out first, the way it is when you ad
 11. [sound](../../ui/src/sound.ts) `set` and you hear them turn
 
 ## Where to change
+
+### a part of the new look
+
+1. [part](../../ui/src/parts/part.ts) `Part` what every part says about itself
+2. [Words](../../ui/src/parts/Words.vue) `about` `read` `write` one to copy: its words, the line that draws it, and the part
+3. [library](../../ui/src/parts/library.ts) `PARTS` finds the new file by itself, and so do the parts page and the tests
+
+Then give it a row under "The new look" above. This map's check asks for one.
+
+### a theme or a pair of typefaces
+
+1. [themes](../../ui/src/parts/themes.ts) `THEMES` a name, a mood and five colors
+2. [typefaces](../../ui/src/parts/typefaces.ts) `FACES` `PAIRS` a typeface with its sizes, and which two go together
+
+Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` has to say the same. The file of a new typeface goes into [fonts.css](../../ui/src/parts/fonts.css). The tests say what is missing, and whether a new theme can be read.
 
 ### how close is close enough
 

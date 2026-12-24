@@ -13,7 +13,7 @@ const DOORS = [
   ['ui/src/rig.ts', 'crates/web/src/lib.rs'],
 ]
 /** The places in map.md, in order, by the names its chart gives them. */
-const CHART = ['see', 'knows', 'cli', 'web', 'core']
+const CHART = ['see', 'parts', 'knows', 'cli', 'web', 'core']
 
 /* ---------- the code ---------- */
 const isSource = (path) => /\.(rs|ts|js|vue)$/.test(path) && !/\.test\.|fixtures|fake-|\.d\.ts$/.test(path)
@@ -68,11 +68,17 @@ function usesOfRust(path, text) {
 
 /** The files a part of the page imports, however the import is written, and the workers it starts. */
 function usesOfPage(path, text) {
+  const folder = posix.dirname(path)
   const imports = [...text.matchAll(/(?:\bfrom|\bimport|\bnew URL)\s*\(?\s*['"](\.\.?\/[^'"?]+)/g)]
-  return imports.map(([, to]) => {
-    const file = posix.join(posix.dirname(path), to)
-    return [file, `${file}.ts`, `${file}.js`, `${file}/index.ts`].find((one) => isSource(one) && existsSync(ROOT + one))
-  })
+  // `import.meta.glob('./*.vue')` is every such file beside this one.
+  const globs = [...text.matchAll(/\bimport\.meta\.glob\b.*?\('\.\/\*(\.\w+)'/g)]
+  return [
+    ...imports.map(([, to]) => {
+      const file = posix.join(folder, to)
+      return [file, `${file}.ts`, `${file}.js`, `${file}/index.ts`].find((one) => isSource(one) && existsSync(ROOT + one))
+    }),
+    ...globs.flatMap(([, kind]) => readdirSync(ROOT + folder).filter((name) => name.endsWith(kind)).map((name) => posix.join(folder, name))),
+  ]
 }
 
 /** What each file uses, how long it is without its tests, and which test sits beside it. */

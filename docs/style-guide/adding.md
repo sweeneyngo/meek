@@ -1,7 +1,7 @@
 # Adding to meek
 
 > [!NOTE]
-> None of these files exist in meek yet. This is the shape they are meant to take.
+> Of these, meek has themes, pairs of faces and the first parts, in `ui/src/parts`. The rest don't exist yet, and this is the shape they are meant to take.
 
 Everything that can vary is a small description in one place, used by the screen and the command line alike. In the prototype these are tables in `prototype/model.js`, `prototype/look.js` and `prototype/app.js`. In meek itself each should be a plain file in a folder, so a person can add one without touching the program.
 

@@ -1,0 +1,80 @@
+name: try-recordings
+# A trial that is never merged: what the weekly test makes of other computers, of breaks in core, and of sites that are down.
+on:
+  push:
+    branches: [try-real-recording]
+permissions:
+  contents: read
+concurrency:
+  group: try-recordings
+  cancel-in-progress: true
+jobs:
+  # First, so that the other jobs find the recordings in the cache and don't ask the sites again.
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: target/recordings
+          key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
+      - run: ./scripts/recordings.sh fetch
+  computers:
+    needs: fetch
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: if [ "$(uname)" = Darwin ]; then brew install ffmpeg; else sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache/restore@v4
+        with:
+          path: target/recordings
+          key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
+      - run: |
+          uname -a; ffmpeg -version | head -1; (lscpu || sysctl -n machdep.cpu.brand_string) | grep -E 'Model name|Apple' || true
+          python3 scripts/try-breaks.py show
+          ./scripts/recordings.sh
+  breaks:
+    needs: fetch
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        name: [gain-fixed, gain-mean, gain-1db, one-sample, coarse-only, bleed-median, bleed-none, room-6, room-30, tail-window, echo-any, echo-late, decay-stop, tone-of-reverb, lines-whole, lines-3s, lines-bleed, micro, width]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: try-recordings
+      - uses: actions/cache/restore@v4
+        with:
+          path: target/recordings
+          key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
+      - run: |
+          python3 scripts/try-breaks.py show ${{ matrix.name }}
+          git diff --stat
+          ! ./scripts/recordings.sh
+  # What a run looks like when it isn't meek's fault.
+  not-meek:
+    needs: fetch
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [address, checksum]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ ${{ matrix.what }} = address ]; then sed -i 's/_Instrumental.mp3/_gone.mp3/' scripts/recordings.tsv; else sed -i 's/4d9b01f5/00000000/' scripts/recordings.tsv; fi
+          VOICES=README.md ./scripts/recordings.sh fetch

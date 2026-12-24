@@ -338,7 +338,12 @@ pub fn measure(
         tempo: f64::NAN,
         sections: Vec::new(),
         space: Space::measure(reverb(v, i, &voiced, bleed_db, &bleed_bands), echo(v, &voiced)),
-        bleed_bands,
+        bleed_bands: if std::env::var("GATE").is_ok_and(|g| g == "quiet") {
+            bleed_bands
+        } else {
+            let (_, left) = crate::space::left_over(v, i, &frames, (bleed_db, &bleed_bands));
+            left.iter().zip(&ib).map(|(l, all)| db(*l) - db(*all)).collect()
+        },
         spans,
         sung,
     })

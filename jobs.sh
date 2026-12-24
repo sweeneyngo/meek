@@ -1,6 +1,7 @@
 #!/bin/bash
-# What every machine runs, on its part of the songs: how well the guess of what is left does while someone sings.
+# What every machine runs, on its part of the songs: the fix for what is left while someone sings.
 cd "$(dirname "$0")/lab" || exit 1
 B=./target/release
-$B/gate copies new 1 20
+$B/copies exp exp 1 20
+for k in longer glued pressed; do KIND=$k $B/copies exp exp 1 20; done
 true

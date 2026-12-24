@@ -123,12 +123,17 @@ const NO_TAIL: f64 = -30.0;
 
 /// What may be left of the music from frame `a` to `b`: as much as in the quietest seconds of the song, or as much as the
 /// voice's own frames say, which is more where a limiter works. In all, and per band as a sum.
-fn left_over(v: &Track, i: &Track, a: usize, b: usize, bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
-    let share = |t: usize, bleed: f64| v.left.get(t).map_or(0.0, |&x| f64::from(x)).max(10f64.powf(bleed / 10.0));
-    let frames = a.min(i.k.len())..b.min(i.k.len());
-    let all: Vec<f64> = frames.clone().map(|t| f64::from(i.k[t]) * share(t, bleed.0)).collect();
-    let band = |b: usize| frames.clone().map(|t| f64::from(i.bands[t][b]) * share(t, bleed.1[b])).sum();
-    (mean(&all), std::array::from_fn(band))
+pub fn left_over(v: &Track, i: &Track, frames: &[usize], bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
+    let of = |bleed: f64, music: &dyn Fn(usize) -> f32| {
+        let (mut said, mut all) = (0.0, 0.0);
+        for &t in frames.iter().filter(|t| **t < i.k.len()) {
+            said += f64::from(music(t)) * v.left.get(t).map_or(0.0, |&x| f64::from(x));
+            all += f64::from(music(t));
+        }
+        said.max(all * 10f64.powf(bleed / 10.0))
+    };
+    let count = frames.iter().filter(|t| **t < i.k.len()).count().max(1);
+    (of(bleed.0, &|t| i.k[t]) / count as f64, std::array::from_fn(|b| of(bleed.1[b], &|t| i.bands[t][b])))
 }
 
 pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
@@ -136,7 +141,7 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
     let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
     let (mut tail_b, mut body_b, mut noise_b) = ([0.0; NB], [0.0; NB], [0.0; NB]);
     let (mut music_b, mut hiss_b) = ([0.0; NB], [0.0; NB]);
-    let left = |a: usize, b: usize| left_over(v, i, a, b, (bleed_db, bleed_bands));
+    let left = |a: usize, b: usize| left_over(v, i, &(a..b).collect::<Vec<_>>(), (bleed_db, bleed_bands));
     let (mut mid, mut side) = (0.0, 0.0);
     for (a, end, nxt) in gaps(spans, v.k.len()) {
         let level = db(mean_at(&v.k, a as isize, end as isize));

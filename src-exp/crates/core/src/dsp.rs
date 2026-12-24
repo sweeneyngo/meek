@@ -204,37 +204,6 @@ fn wide(c: C32) -> C64 {
     C64::new(f64::from(c.re), f64::from(c.im))
 }
 
-/// The gain of each frequency and channel that takes the most of `inst` out of `full` over `frames`, by least squares.
-/// `rides` has the level of the music in every frame of the song.
-fn fit(full: &Audio, inst: &Audio, frames: &[usize], rides: &[f64]) -> Vec<[C64; BINS]> {
-    let sums = par_chunks(frames.len(), |r| {
-        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
-        let mut cross = vec![[C64::default(); BINS]; 2];
-        let mut auto = vec![[0f64; BINS]; 2];
-        for &t in &frames[r] {
-            let f = ff.at(t);
-            let i = fi.at(t);
-            for c in 0..2 {
-                for k in 0..BINS {
-                    let ic = wide(i[c][k]) * rides[t];
-                    cross[c][k] += wide(f[c][k]) * ic.conj();
-                    auto[c][k] += ic.norm_sqr();
-                }
-            }
-        }
-        (cross, auto)
-    });
-    (0..2)
-        .map(|c| {
-            std::array::from_fn(|k| {
-                let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
-                let auto: f64 = sums.iter().map(|s| s.1[c][k]).sum();
-                cross / auto.max(1e-9)
-            })
-        })
-        .collect()
-}
-
 /// How much of the music at one frequency the full song has.
 fn share(full: C32, music: C64) -> f64 {
     let full = wide(full);
@@ -253,12 +222,73 @@ fn best_ride(f: &[Vec<C32>; 2], i: &[Vec<C32>; 2], gain: &[[C64; BINS]], music: 
     median_in_place(ratio)
 }
 
+/// The gain of each frequency and channel that takes the most of `inst` out of `full`, by least squares. A frame counts by
+/// how little `last`, the gain before this one, leaves over in all of it: one frequency by itself can't tell a voice in
+/// step with the music from music that was taken out well. Without `last` every frame counts the same.
+fn fit(full: &Audio, inst: &Audio, count: usize, last: Option<&[[C64; BINS]]>) -> Vec<[C64; BINS]> {
+    let sums = par_chunks(count, |r| {
+        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
+        let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
+        let mut cross = vec![[C64::default(); BINS]; 2];
+        let mut auto = vec![[0f64; BINS]; 2];
+        let (mut ridden, mut own) = (0.0, 0.0);
+        for t in r {
+            let (f, i) = (ff.at(t), fi.at(t));
+            let (ride, weight) = last.map_or((1.0, 1.0), |gain| {
+                let ride = best_ride(f, i, gain, &mut music, &mut ratio);
+                let both = (0..2).flat_map(|c| f[c].iter().zip(&music[c]));
+                let left: f64 = both.map(|(f, g)| (wide(*f) - g * ride).norm_sqr()).sum();
+                (ride, 1.0 / left.max(1e-20))
+            });
+            for c in 0..2 {
+                for k in 0..BINS {
+                    let ic = wide(i[c][k]) * ride;
+                    cross[c][k] += wide(f[c][k]) * ic.conj() * weight;
+                    auto[c][k] += ic.norm_sqr() * weight;
+                }
+            }
+            // Counted by its level too, as in `auto`: where only the off-vocal plays, it is 0 and says nothing.
+            let power = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum::<f64>() * weight * ride;
+            ridden += power * ride;
+            own += power;
+        }
+        (cross, auto, ridden, own)
+    });
+    // Twice the gain at half the level takes out the same music. The usual level goes to the gain, so that it also fits where
+    // the song has no level of its own and 1 stands in.
+    let usual = sums.iter().map(|s| s.2).sum::<f64>() / sums.iter().map(|s| s.3).sum::<f64>().max(1e-20);
+    (0..2)
+        .map(|c| {
+            std::array::from_fn(|k| {
+                let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
+                let auto: f64 = sums.iter().map(|s| s.1[c][k]).sum();
+                cross * usual / auto.max(1e-9)
+            })
+        })
+        .collect()
+}
+
 /// Runs of this many frequencies in turns, so that neighbours, which share their sound, mostly stay together.
 const RUN: usize = 16;
 /// A second of frames: the stretch over which it is decided whether the song has a ride.
 const STRETCH: usize = SR / HOP;
 /// How far the power of a frame's window spreads around its middle, in frames, squared.
 const SPREAD: f64 = 0.02 * (N * N) as f64 / (HOP * HOP) as f64;
+
+/// What one frame says about the level of its music.
+struct Moment {
+    /// The level that fits it best.
+    ride: f64,
+    /// Whether that leaves less behind than no level at all does: more than 0 if so, and 1 at most.
+    pays: f64,
+    /// How far off the level may be, squared.
+    noise: f64,
+    /// How far from 1 it is, squared: one half of the frequencies times the other, so that what is only noise averages out.
+    away: f64,
+    /// The power of the music as the song has it, and as the off-vocal has it.
+    own: f64,
+    off_vocal: f64,
+}
 
 /// The level of the music in every frame under `gain`: the one that fits the frame best, or 1 all through a stretch where
 /// that leaves less behind. Without a ride in the song, a level only follows the voice and lets the music through.
@@ -292,348 +322,45 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> (Vec
             let off_vocal: f64 = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum();
             // In parts of what the frame leaves, so that the quiet after a line, where much is read, counts in full.
             let pays = (without - with + noise * own) / (without + with).max(1e-20);
-            (ride, pays, noise, own / off_vocal.max(1e-20))
+            Moment {
+                ride,
+                pays,
+                noise,
+                away: (half[0] - 1.0) * (half[1] - 1.0),
+                own,
+                off_vocal,
+            }
         };
         r.map(measure).collect::<Vec<_>>()
-    })
-    .concat();
-    let stretch = |s: &[(f64, f64, f64, f64)]| {
-        let pays = s.iter().map(|f| f.1).sum::<f64>() > 0.0;
-        s.iter().map(|f| if pays { f.0 } else { 1.0 }).collect::<Vec<_>>()
+    });
+    let frames: Vec<Moment> = frames.into_iter().flatten().collect();
+    let stretch = |s: &[Moment]| {
+        let pays = s.iter().map(|f| f.pays).sum::<f64>() > 0.0;
+        s.iter().map(|f| if pays { (f.ride, f.noise) } else { (1.0, f.away) }).collect::<Vec<_>>()
     };
-    let rides: Vec<f64> = frames.chunks(STRETCH).flat_map(stretch).collect();
+    let (rides, off): (Vec<f64>, Vec<f64>) = frames.chunks(STRETCH).flat_map(stretch).unzip();
     // A level is as far off as two halves of the frequencies differ on it, and one level can't follow a change in a frame.
     let left = |t: usize| {
-        let bend = (rides[(t + 1).min(count - 1)] - rides[t.saturating_sub(1)]) / 2.0;
-        ((frames[t].2 + SPREAD * bend * bend) * frames[t].3) as f32
+        let now = &frames[t];
+        // Where the music next to a frame is all but silent, its level there is only noise, and not a change.
+        let step = |next: usize| (rides[next] - rides[t]) * (frames[next].own / now.own.max(1e-20)).min(1.0);
+        let bend = (step((t + 1).min(count - 1)) - step(t.saturating_sub(1))) / 2.0;
+        ((off[t] + SPREAD * bend * bend) * now.own / now.off_vocal.max(1e-20)) as f32
     };
     let left = (0..count).map(left).collect();
     (rides, left)
 }
 
-/// Each of `frames` under `gain`: the level of its music, the power left over once that is out, and the off-vocal's own.
-fn leftovers(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], frames: &[usize]) -> Vec<(f64, f64, f64)> {
-    par_chunks(frames.len(), |r| {
-        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
-        let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
-        let measure = |&t: &usize| {
-            let (f, i) = (ff.at(t), fi.at(t));
-            let ride = best_ride(f, i, gain, &mut music, &mut ratio);
-            let left = (0..2).flat_map(|c| f[c].iter().zip(&music[c]));
-            let left: f64 = left.map(|(f, g)| (wide(*f) - g * ride).norm_sqr()).sum();
-            let own: f64 = i.iter().flatten().map(|v| f64::from(v.norm_sqr())).sum();
-            (ride, left, own)
-        };
-        frames[r].iter().map(measure).collect::<Vec<_>>()
-    })
-    .concat()
-}
-
-/// Two seconds of frames: with less quiet than that, a second gain has too little to go by.
-const MIN_QUIET: usize = 2 * SR / HOP;
-
-fn env(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
-}
-
-/// The frames that a gain should be fitted on: quietest first, for as long as another one pays.
-fn pick(frames: &[(f64, f64, f64)], all: &[usize], how: &str) -> Vec<usize> {
-    let music = |t: usize| frames[t].0 * frames[t].0 * frames[t].2;
-    let level = |t: usize| if how == "power" { frames[t].1 } else { frames[t].1 / music(t).max(1e-20) };
-    let mut order: Vec<usize> = all.iter().copied().filter(|&t| music(t) > 0.0).collect();
-    order.sort_unstable_by(|&a, &b| level(a).total_cmp(&level(b)));
-    let (mut noise, mut sum) = (0.0, 0.0);
-    let mut best = (f64::INFINITY, 0);
-    for (n, &t) in order.iter().enumerate() {
-        noise += frames[t].1 * music(t);
-        sum += music(t);
-        let cost = noise / (sum * sum);
-        if n + 1 >= MIN_QUIET && cost < best.0 {
-            best = (cost, n + 1);
-        }
-    }
-    order.truncate(best.1);
-    order.sort_unstable();
-    order
-}
-
 /// The first gain is fitted over all of the song, voice and all. Where the voice is in step with the music it bends the
-/// gain, and music stays behind even between the lines. So fit it again where the voice is quietest, if that holds up.
-fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> Vec<[C64; BINS]> {
-    let how = env("PICK");
-    let rounds: usize = env("ROUNDS").parse().unwrap_or(1);
-    let say = !env("SAY").is_empty();
-    let mut gain = first;
-    if how.starts_with("bands") {
-        for _ in 0..rounds {
-            gain = refit_bands(full, inst, all, gain, &how, say);
-        }
-        return gain;
-    }
-    for round in 0..rounds {
-        let frames = leftovers(full, inst, &gain, all);
-        let rides: Vec<f64> = frames.iter().map(|f| f.0).collect();
-        if how.starts_with("weigh") {
-            // A frame counts for as much as it is quiet: least squares with what each frame leaves as its noise.
-            let floor = percentile(&frames.iter().map(|f| f.1).collect::<Vec<_>>(), 50.0) * 1e-9;
-            let own = |f: &(f64, f64, f64)| if env("BYLEVEL").is_empty() { 1.0 } else { f.2 };
-            let weigh: Vec<f64> = frames.iter().map(|f| own(f) / (f.1 + floor + 1e-20)).collect();
-            // The levels' own average, which a gain fitted against them would take on.
-            let sum = |of: &dyn Fn(usize) -> f64| (0..frames.len()).map(|t| weigh[t] * frames[t].2 * of(t)).sum::<f64>();
-            let scale = sum(&|t| rides[t]) / sum(&|_| 1.0).max(1e-30);
-            if say {
-                let mut sorted = rides.clone();
-                sorted.sort_unstable_by(f64::total_cmp);
-                eprintln!("SCALE round {round}: levels average {scale:.3}, median {:.3}", sorted[sorted.len() / 2]);
-            }
-            let rides: Vec<f64> = if env("NORM").is_empty() { rides } else { rides.iter().map(|r| r / scale).collect() };
-            let half = |h: usize| all.iter().copied().filter(|t| t / (SR / HOP / 2) % 2 == h).collect::<Vec<_>>();
-            let sum = |got: &[(f64, f64, f64)], on: &[usize]| got.iter().zip(on).map(|(f, &t)| f.1 * weigh[t]).sum::<f64>();
-            let tried: f64 = (0..2)
-                .map(|h| sum(&leftovers(full, inst, &fit_weighed(full, inst, &half(1 - h), &rides, &weigh), &half(h)), &half(h)))
-                .sum();
-            let before = sum(&frames, all);
-            if say {
-                eprintln!("round {round}: weighed {tried:.1} against {before:.1}");
-            }
-            if tried < before || how.contains("nocheck") {
-                gain = fit_weighed(full, inst, all, &rides, &weigh);
-                continue;
-            }
-            return gain;
-        }
-        let quiet: Vec<usize> = if how.is_empty() || how == "quarter" {
-            let level: Vec<f64> = frames.iter().map(|&(_, left, own)| db(left) - db(own)).collect();
-            let cut = percentile(&level, 25.0);
-            all.iter().copied().filter(|&t| level[t] <= cut).collect()
-        } else {
-            pick(&frames, all, &how)
-        };
-        if quiet.len() < MIN_QUIET {
-            return gain;
-        }
-        let step: usize = env("STEP").parse().unwrap_or(SR / HOP / 2);
-        // Half seconds in turns: a gain fitted on one half has to leave less in the other than the first gain did.
-        let half = |h: usize| quiet.iter().copied().filter(|t| t / step % 2 == h).collect::<Vec<_>>();
-        let tried: f64 = (0..2)
-            .flat_map(|h| leftovers(full, inst, &fit(full, inst, &half(1 - h), &rides), &half(h)))
-            .map(|f| f.1)
-            .sum();
-        let before = quiet.iter().map(|&t| frames[t].1).sum::<f64>();
-        if say {
-            eprintln!(
-                "round {round}: {} of {} frames, halves {} and {}, {:.2} dB against {:.2}",
-                quiet.len(), all.len(), half(0).len(), half(1).len(), db(tried), db(before)
-            );
-        }
-        if tried < before {
-            gain = fit(full, inst, &quiet, &rides);
-        } else {
-            return gain;
-        }
-    }
-    gain
-}
-
-fn band_of(k: usize) -> usize {
-    T.band_of_bin[k].unwrap_or(if k < 100 { 0 } else { NB - 1 })
-}
-
-/// Like `leftovers`, per band.
-fn leftovers_bands(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], frames: &[usize]) -> Vec<(f64, [f64; NB], [f64; NB])> {
-    let of: Vec<usize> = (0..BINS).map(band_of).collect();
-    par_chunks(frames.len(), |r| {
-        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
-        let (mut music, mut ratio) = (vec![[C64::default(); BINS]; 2], vec![0f64; 2 * BINS]);
-        let measure = |&t: &usize| {
-            let (f, i) = (ff.at(t), fi.at(t));
-            let ride = best_ride(f, i, gain, &mut music, &mut ratio);
-            let (mut left, mut own) = ([0.0; NB], [0.0; NB]);
-            for c in 0..2 {
-                for k in 0..BINS {
-                    left[of[k]] += (wide(f[c][k]) - music[c][k] * ride).norm_sqr();
-                    own[of[k]] += f64::from(i[c][k].norm_sqr()) * ride * ride;
-                }
-            }
-            (ride, left, own)
-        };
-        frames[r].iter().map(measure).collect::<Vec<_>>()
-    })
-    .concat()
-}
-
-/// Every band has its own quiet moments.
-fn refit_bands(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>, how: &str, say: bool) -> Vec<[C64; BINS]> {
-    let frames = leftovers_bands(full, inst, &first, all);
-    let rides: Vec<f64> = frames.iter().map(|f| f.0).collect();
-    let mut weigh = vec![[0f64; NB]; all.len()];
-    let mut counts = [0; NB];
-    let by_power = how.contains("power");
-    let least = if how.contains("free") { 1 } else { MIN_QUIET };
-    if how.contains("weigh") {
-        // Every frame counts by how little it leaves.
-        let wide = how.contains("wide");
-        let near = if how.contains("smooth") { 4 } else { 0 };
-        let level = |t: usize, b: usize| {
-            let row = &frames[t].1;
-            if wide { row[b.saturating_sub(1)..(b + 2).min(NB)].iter().sum::<f64>() / 3.0 } else { row[b] }
-        };
-        for b in 0..NB {
-            let mean = frames.iter().map(|f| f.1[b]).sum::<f64>() / all.len() as f64;
-            for t in 0..all.len() {
-                let (lo, hi) = (t.saturating_sub(near), (t + near + 1).min(all.len()));
-                let v = (lo..hi).map(|u| level(u, b)).sum::<f64>() / (hi - lo) as f64;
-                weigh[t][b] = 1.0 / (v + 1e-9 * mean + 1e-30);
-            }
-            counts[b] = all.len();
-        }
-    } else {
-        // One order for all bands, by what the whole frame leaves, and that is the noise of every band too.
-        let mixed = how.contains("mixed");
-        let total: Vec<f64> = frames.iter().map(|f| f.1.iter().sum()).collect();
-        let music: Vec<f64> = frames.iter().map(|f| f.2.iter().sum()).collect();
-        for b in 0..NB {
-            let level = |t: usize| {
-                if mixed {
-                    if how.contains("level") { total[t] / music[t].max(1e-20) } else { total[t] }
-                } else if by_power {
-                    frames[t].1[b]
-                } else {
-                    frames[t].1[b] / frames[t].2[b].max(1e-20)
-                }
-            };
-            let noise_of = |t: usize| if mixed { total[t] } else { frames[t].1[b] };
-            let mut order: Vec<usize> = all.iter().copied().filter(|&t| frames[t].2[b] > 0.0).collect();
-            order.sort_unstable_by(|&x, &y| level(x).total_cmp(&level(y)));
-            let (mut noise, mut sum) = (0.0, 0.0);
-            let mut best = (f64::INFINITY, 0);
-            for (n, &t) in order.iter().enumerate() {
-                noise += noise_of(t) * frames[t].2[b];
-                sum += frames[t].2[b];
-                let cost = noise / (sum * sum);
-                if n + 1 >= least && cost < best.0 {
-                    best = (cost, n + 1);
-                }
-            }
-            for &t in &order[..best.1] {
-                weigh[t][b] = 1.0;
-            }
-            counts[b] = best.1;
-        }
-    }
-    let of: Vec<usize> = (0..BINS).map(band_of).collect();
-    let step = SR / HOP / 2;
-    // Half seconds in turns.
-    let sums = |h: usize| {
-        let used: Vec<usize> = all.iter().copied().filter(|t| t / step % 2 == h).collect();
-        let parts = par_chunks(used.len(), |r| {
-            let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
-            let mut cross = vec![[C64::default(); BINS]; 2];
-            let mut auto = vec![[0f64; BINS]; 2];
-            for &t in &used[r] {
-                let (f, i) = (ff.at(t), fi.at(t));
-                for c in 0..2 {
-                    for k in 0..BINS {
-                        let w = weigh[t][of[k]];
-                        if w == 0.0 {
-                            continue;
-                        }
-                        let ic = wide(i[c][k]) * rides[t];
-                        cross[c][k] += wide(f[c][k]) * ic.conj() * w;
-                        auto[c][k] += ic.norm_sqr() * w;
-                    }
-                }
-            }
-            (cross, auto)
-        });
-        let mut out = (vec![[C64::default(); BINS]; 2], vec![[0f64; BINS]; 2]);
-        for (cross, auto) in parts {
-            for c in 0..2 {
-                for k in 0..BINS {
-                    out.0[c][k] += cross[c][k];
-                    out.1[c][k] += auto[c][k];
-                }
-            }
-        }
-        out
-    };
-    let halves = [sums(0), sums(1)];
-    let gain = |on: &[usize]| -> Vec<[C64; BINS]> {
-        (0..2)
-            .map(|c| {
-                std::array::from_fn(|k| {
-                    let cross: C64 = on.iter().map(|&h| halves[h].0[c][k]).sum();
-                    let auto: f64 = on.iter().map(|&h| halves[h].1[c][k]).sum();
-                    if auto > 0.0 { cross / auto } else { C64::default() }
-                })
-            })
-            .collect()
-    };
-    let second = gain(&[0, 1]);
-    if how.contains("nocheck") {
-        return second;
-    }
-    let (mut tried, mut before) = ([0.0; NB], [0.0; NB]);
-    for h in 0..2 {
-        let on: Vec<usize> = all.iter().copied().filter(|t| t / step % 2 == h).collect();
-        for (f, &t) in leftovers_bands(full, inst, &gain(&[1 - h]), &on).iter().zip(&on) {
-            for b in 0..NB {
-                tried[b] += f.1[b] * weigh[t][b];
-            }
-        }
-    }
-    for (f, &t) in frames.iter().zip(all) {
-        for b in 0..NB {
-            before[b] += f.1[b] * weigh[t][b];
-        }
-    }
-    if say {
-        for b in 0..NB {
-            eprintln!("{:6.0} Hz: {} frames, {:.1} dB against {:.1}", T.centers[b], counts[b], db(tried[b]), db(before[b]));
-        }
-    }
-    if how.contains("one") {
-        return if tried.iter().sum::<f64>() < before.iter().sum::<f64>() { second } else { first };
-    }
-    (0..2)
-        .map(|c| std::array::from_fn(|k| if tried[of[k]] < before[of[k]] { second[c][k] } else { first[c][k] }))
-        .collect()
-}
-
-fn fit_weighed(full: &Audio, inst: &Audio, frames: &[usize], rides: &[f64], weigh: &[f64]) -> Vec<[C64; BINS]> {
-    let sums = par_chunks(frames.len(), |r| {
-        let (mut ff, mut fi) = (Framer::new(full), Framer::new(inst));
-        let mut cross = vec![[C64::default(); BINS]; 2];
-        let mut auto = vec![[0f64; BINS]; 2];
-        for &t in &frames[r] {
-            let f = ff.at(t);
-            let i = fi.at(t);
-            for c in 0..2 {
-                for k in 0..BINS {
-                    let ic = wide(i[c][k]) * rides[t];
-                    cross[c][k] += wide(f[c][k]) * ic.conj() * weigh[t];
-                    auto[c][k] += ic.norm_sqr() * weigh[t];
-                }
-            }
-        }
-        (cross, auto)
-    });
-    (0..2)
-        .map(|c| {
-            std::array::from_fn(|k| {
-                let cross: C64 = sums.iter().map(|s| s.0[c][k]).sum();
-                let auto: f64 = sums.iter().map(|s| s.1[c][k]).sum();
-                cross / auto.max(1e-30)
-            })
-        })
-        .collect()
-}
+/// gain, and music stays behind even between the lines. So it is fitted again, and now the moments without the voice,
+/// which leave the least, count the most. Once more gets much nearer where the first was far off.
+const AGAIN: usize = 2;
 
 /// The voice in `full`, and how much of `inst` may still be in each frame of it, as a share of its power there.
 pub fn subtract(full: &Audio, inst: &Audio) -> (Audio, Vec<f32>) {
     let count = n_frames(full.len().min(inst.len()));
-    let all: Vec<usize> = (0..count).collect();
-    let gain = refit(full, inst, &all, fit(full, inst, &all, &vec![1.0; count]));
+    let first = fit(full, inst, count, None);
+    let gain = (0..AGAIN).fold(first, |last, _| fit(full, inst, count, Some(&last)));
     let (rides, left) = rides(full, inst, &gain, count);
     let t = &*T;
     let segment = |r: Range<usize>| {

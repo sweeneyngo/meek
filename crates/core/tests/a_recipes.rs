@@ -346,6 +346,19 @@ fn numbers() {
                 left(&predicted),
                 left(&c.check(&recipe))
             ));
+            use meek_core::recipe::Unit::{Comp as C, Delay, Eq, Level, Room as R};
+            let mut again = recipe.clone();
+            for pass in 3..=4 {
+                for unit in [Delay, R, Eq, C, Level] {
+                    again = c.rig.solve(&again, unit).expect("solve");
+                }
+                let predicted = c.rig.report(&again).expect("report");
+                say(format!(
+                    "{name} {which}: after {pass} passes leaves {:?} predicted, {:?} really",
+                    left(&predicted),
+                    left(&c.check(&again))
+                ));
+            }
         }
     }
 }

@@ -187,16 +187,19 @@ onBeforeUnmount(() => {
   container-type: inline-size;
   width: 96ch;
   max-width: 100%;
-  max-height: min(8 * 27px + var(--menu-top) + var(--edge), 100dvh - 64px);
+  --rows: calc(8 * 27px + var(--menu-top) + var(--edge));
+  max-height: var(--rows);
   overflow-y: auto;
   overscroll-behavior: contain;
   border: var(--edge) solid var(--bar);
   border-top-width: var(--menu-top);
   background: var(--bg);
 }
+/* Over the page, for as many rows as there is room above the line. That one is taller after a long answer. */
 .docked .list {
   position: absolute;
   bottom: calc(100% + var(--space-4));
+  max-height: min(var(--rows), 100dvh - 100% - var(--space-8));
 }
 .hint {
   display: flex;

@@ -16,6 +16,7 @@ async function thingsToPress(page) {
     return [all[0], all.at(-1)].map((choice) => ({ name: `${label} ${choice}`, press: () => list.selectOption(choice) }))
   })
   const pressAt = async (picture, along) => {
+    await page.locator(picture).scrollIntoViewIfNeeded()
     const { x, y, width, height } = await page.locator(picture).boundingBox()
     await page.mouse.click(x + width * along, y + height / 2)
   }

@@ -217,7 +217,7 @@ async function openOthers(width) {
   return [...found.flat(), ...(await broken.leave()).filter((what) => !what.includes('500'))]
 }
 
-/** Everything again on the last line: on a wide screen, on a narrow one, and with hardly any room above it. */
+/** Everything again on the last line: on a wide screen, and in the little room that is left at 400 %. */
 async function typeAt(width, height) {
   const here = await typeOn(site, { width, height, song })
   await goByKeyboard(here)
@@ -229,7 +229,7 @@ async function typeAt(width, height) {
   return (await here.leave()).filter((what) => !what.includes('status of 500'))
 }
 
-const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), typeAt(1080, 640), typeAt(320, 400)])).flat()
+const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), typeAt(1080, 640), typeAt(320, 256)])).flat()
 await site.close()
 console.log(wrong.length ? [...new Set(wrong)].join('\n') : `nothing broke at ${WIDTHS.join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

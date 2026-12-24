@@ -379,7 +379,8 @@ html:has(.mk-phone--whole) {
   padding: 0 var(--space-8);
 }
 .mk-hand .mk-hand__note {
-  min-width: 9ch;
+  /* `= 469 ms`, also where a digit is narrow: `+` must not slide when that turns into `sync` */
+  min-width: max(9ch, 8ch + 2 * var(--space-4));
   padding: 0 var(--space-4);
   color: var(--dim);
 }

@@ -506,7 +506,7 @@ The knob a thumb has hold of, in a row above all of them, so its number can be r
 
 - `text` is 1.5 times `text-size`. Pressing it opens the last line with the command filled in and this number selected. A band of an EQ has three in one command: `eq 2 3.2k +2 q1.1`.
 - `-` and `+` go one step: a hundredth of the range, or one note. Where that would not change the number, as with the `voices` of a doubler, they go as far as it takes.
-- Pressing the target takes it. With nothing to take, leave `targetText` empty. Its place stays, or `+` would slide under the thumb.
+- Pressing the target takes it. With nothing to take, leave `targetText` empty. Its place stays, or `+` would slide under the thumb. The `note` keeps its width for the same reason, whether it says `sync` or `= 469 ms`.
 - When the row is narrow, its `note` goes first, then the number gets as small as the rest. The knob below still shows both.
 
 ### Path

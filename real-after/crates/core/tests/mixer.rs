@@ -510,8 +510,8 @@ fn a_rig_survives_the_trip_to_the_page() {
     let gap = widest_gap(&there.report(&s).expect("report"), &c.rig.report(&s).expect("report"));
     assert!(gap.1 < 1e-9, "{gap:?}");
     assert_eq!(there.original, c.rig.original);
-    // An older meek's rig ends before the music that may be left, which is only a length here.
-    let older = [b"MEEKRIG1", &sent[8..sent.len() - 4]].concat();
+    // An older meek's rig ends before the music that may be left, which is only two lengths here.
+    let older = [b"MEEKRIG1", &sent[8..sent.len() - 8]].concat();
     assert_eq!(Rig::from_bytes(&older).expect("older rig").targets().expect("targets"), s);
     assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
     assert!(Rig::from_bytes(b"MEEKRIG2").is_err());

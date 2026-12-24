@@ -8,8 +8,11 @@ on:
   schedule:
     - cron: '23 4 * * 1,4'
   workflow_dispatch:
+  # Also before a pull request is merged that changes how meek listens. That takes about three minutes, and nothing waits for
+  # it. Without the first line, only changes to this test itself run it.
   pull_request:
     paths:
+      - crates/core/src/**
       - .github/workflows/recordings.yml
       - scripts/recordings.*
       - crates/cli/tests/recordings.rs

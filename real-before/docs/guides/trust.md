@@ -71,22 +71,23 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 
 | At worst | lossless | lossless, loud | mp3 and lossless | two mp3s | room |
 |---|---|---|---|---|---|
-| music left over, dB | -36.5 | -35.4 | -26.1 | -21.6 | 1.4 |
-| lines missed or made up | 0 | 2 | 7 | 23 | 6 |
-| level, dB | 0.0 | 0.1 | 0.2 | 0.4 | 0.2 |
-| swing, dB | 0.3 | **3.3** | **2.5** | **1.9** | 0.2 |
-| evenness, dB | 0.1 | 0.3 | 0.7 | **1.2** | 0.5 |
-| tone, dB | 0.0 | **0.7** | **0.6** | **0.4** | 0.4 |
-| presence, dB | 0.1 | 0.3 | 0.5 | 1.4 | 0.3 |
-| esses, dB | 0.0 | 0.0 | 0.4 | 0.8 | 0.2 |
-| width, dB | 0.1 | 1.8 | 1.4 | 1.4 | 0.2 |
-| reverb, dB | 0.1 | 0.6 | **4.3** | **9.1** | 1.4 |
-| decay, s | 0.14 | 0.19 | - | - | 0.01 |
-| reverb tone, dB | 0.4 | 1.2 | - | - | 0.7 |
-| reverb width, dB | 1.1 | 1.4 | - | - | 0.1 |
-| delay, ms | 0 | 10 | 0 | - | 10 |
-| its repeats, dB | 0.1 | 0.3 | 1.1 | - | 0.5 |
-| readings left out, of 48 | 2 | 6 | 15 | 16 | 1 |
+| music left over, dB | -36.5 | -34.8 | -29.6 | -21.8 | 1.4 |
+| lines missed or made up | 0 | 0 | 2 | 18 | 6 |
+| lines that end elsewhere | 0 | 0 | 5 | 22 | 6 |
+| level, dB | 0.0 | 0.0 | 0.1 | 0.3 | 0.2 |
+| swing, dB | 0.3 | 0.2 | 1.1 | **2.1** | 0.2 |
+| evenness, dB | 0.1 | 0.0 | 0.3 | **1.6** | 0.5 |
+| tone, dB | 0.0 | 0.2 | **0.5** | 0.4 | 0.4 |
+| presence, dB | 0.1 | 0.1 | 0.4 | 1.5 | 0.3 |
+| esses, dB | 0.0 | 0.0 | 0.2 | 0.8 | 0.2 |
+| width, dB | 0.1 | 0.2 | 0.6 | 1.4 | 0.2 |
+| reverb, dB | 0.1 | 0.5 | **3.5** | **8.3** | 1.4 |
+| decay, s | 0.14 | 0.23 | - | - | 0.01 |
+| reverb tone, dB | 0.4 | 0.3 | - | - | 0.7 |
+| reverb width, dB | 1.1 | 1.6 | - | - | 0.1 |
+| delay, ms | 0 | 10 | 0 | 10 | 10 |
+| its repeats, dB | 0.1 | 0.3 | 0.9 | **3.7** | 0.5 |
+| readings left out, of 48 | 2 | 6 | 14 | 15 | 1 |
 
 **Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes.
 

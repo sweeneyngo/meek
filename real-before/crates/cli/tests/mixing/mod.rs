@@ -56,7 +56,8 @@ pub fn save(path: &Path, x: &Audio, how: &[&str]) {
     ffmpeg(&[&from, how, &[&*path]].concat(), Some(bytes));
 }
 
-/// What a limiter turns the sound down by so that it stays under the ceiling, for every millisecond.
+/// What a limiter turns the sound down by so that it stays under the ceiling, at the start of every millisecond. The gain is
+/// down 1 ms before a peak, after 4 ms on the way, and comes back over 50 ms. If it jumped, meek would hear that in the rests.
 pub fn limiter(x: &Audio, ceiling_db: f64) -> Vec<f64> {
     let blk = SR / 1000;
     let n = x.len() / blk + 1;
@@ -67,25 +68,30 @@ pub fn limiter(x: &Audio, ceiling_db: f64) -> Vec<f64> {
                 .fold(0.0, f64::max)
         })
         .collect();
-    let ahead: Vec<f64> = (0..n).map(|j| (0..5).map(|k| peak[(j + k) % n]).fold(0.0, f64::max)).collect();
     let kr = (-1.0f64 / 50.0).exp();
     let mut g = 1.0;
-    ahead
-        .iter()
-        .map(|&p| {
-            let t = (10f64.powf(ceiling_db / 20.0) / p.max(1e-9)).min(1.0);
+    let held: Vec<f64> = (0..=n)
+        .map(|j| {
+            let near = peak[j.saturating_sub(1)..(j + 4).min(n)].iter().copied().fold(1e-9, f64::max);
+            let t = (10f64.powf(ceiling_db / 20.0) / near).min(1.0);
             g = if t < g { t } else { kr * g + (1.0 - kr) * t };
             g
         })
-        .collect()
+        .collect();
+    let mean = |last: &[f64]| last.iter().sum::<f64>() / last.len() as f64;
+    (0..=n).map(|j| mean(&held[j.saturating_sub(3)..=j])).collect()
 }
 
-/// The sound with a gain for every millisecond.
+/// The sound with a gain for the start of every millisecond, in a straight line from one to the next.
 pub fn ride(x: &Audio, gains: &[f64]) -> Audio {
     let blk = SR / 1000;
+    let gain = |s: usize| {
+        let (from, to) = (gains[s / blk], gains[s / blk + 1]);
+        from + (to - from) * (s % blk) as f64 / blk as f64
+    };
     Audio(
         x.0.clone()
-            .map(|ch| ch.iter().enumerate().map(|(s, v)| v * gains[s / blk] as f32).collect()),
+            .map(|ch| ch.iter().enumerate().map(|(s, v)| v * gain(s) as f32).collect()),
     )
 }
 

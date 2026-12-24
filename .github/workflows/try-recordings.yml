@@ -20,17 +20,22 @@ jobs:
           path: target/recordings
           key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
       - run: ./scripts/recordings.sh fetch
-  computers:
+  levels:
     needs: fetch
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm, macos-14, macos-15, macos-15-intel]
+        os: [ubuntu-latest, macos-15]
+        levels:
+          - low=-1.5,-14/middle=-4.5/high=-6.5,-11/noisy=-2.5
+          - low=-2,-12/middle=-5/high=-7,-12/noisy=-2
+          - low=-1,-13/middle=-4/high=-6,-12/noisy=-1.5
+          - low=-7,-13/middle=-5.5/high=-1.5,-12/noisy=-3
+          - low=-0.5,-15/middle=-3.5/high=-2,-11/noisy=-1
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Homebrew builds ffmpeg from its source on an Intel Mac, which takes too long. This one is ready to run.
       - run: |
           if [ "$(uname)" = Linux ]; then sudo apt-get update && sudo apt-get install -y ffmpeg; exit; fi
           python3 -m venv tools && tools/bin/pip install imageio-ffmpeg==0.6.0
@@ -43,52 +48,5 @@ jobs:
           key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
       - run: |
           uname -a; ffmpeg -version | head -1; (lscpu || sysctl -n machdep.cpu.brand_string) | grep -E 'Model name|Apple' || true
-          python3 scripts/try-breaks.py show
-          ./scripts/recordings.sh
-  breaks:
-    needs: fetch
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        name: [gain-fixed, gain-mean, gain-1db, gain-treble, one-sample, coarse-only, bleed-median, bleed-none, room-6, room-30, tail-window, echo-any, echo-late, decay-stop, tone-of-reverb, lines-whole, lines-3s, lines-bleed, micro, width, delay-silent, ends-early, bands-louder]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: try-recordings
-      - uses: actions/cache/restore@v4
-        with:
-          path: target/recordings
-          key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
-      - run: |
-          python3 scripts/try-breaks.py show ${{ matrix.name }}
-          git diff --stat
-          ! ./scripts/recordings.sh
-  # What a run looks like when it isn't meek's fault.
-  not-meek:
-    needs: fetch
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [address, checksum, list, silent]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          case ${{ matrix.what }} in
-            address) sed -i 's/_Instrumental.mp3/_gone.mp3/' scripts/recordings.tsv ;;
-            checksum) sed -i 's/4d9b01f5/00000000/' scripts/recordings.tsv ;;
-            list) sed -i 's/^song/sing/' scripts/recordings.tsv ;;
-            silent)
-              python3 -c "import socket, time; s = socket.create_server(('127.0.0.1', 8099)); time.sleep(900)" &
-              sed -i 's#https://raw[^ ]*#http://127.0.0.1:8099/#' scripts/recordings.tsv
-              ;;
-          esac
-          cat scripts/recordings.tsv
-          VOICES=README.md ./scripts/recordings.sh fetch
+          python3 scripts/try-breaks.py show ${{ matrix.levels }}
+          ./scripts/recordings.sh || true

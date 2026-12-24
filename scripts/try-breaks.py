@@ -38,6 +38,14 @@ BREAKS = {
 }
 
 
+SOUND = {
+    'low': ('-1.5, 1.6, Some([0.413, -14.0, -6.0])', '{}, 1.6, Some([0.413, {}, -6.0])'),
+    'middle': ('-4.5, 2.4, None', '{}, 2.4, None'),
+    'high': ('-6.5, 1.0, Some([0.275, -11.0, -6.0])', '{}, 1.0, Some([0.275, {}, -6.0])'),
+    'noisy': ('-2.5, 1.6, None', '{}, 1.6, None'),
+}
+
+
 def change(file, *pairs):
     whole = open(file).read()
     for old, new in pairs:
@@ -68,6 +76,11 @@ for name in sys.argv[1:]:
 '''))
         change(S, ('    if total[best] < 2.0 * median(&total) ||', '''    eprintln!("#echo|{:.0} ms|match {:.3} of 0.35|{:.2} of 2 over the median|{} rests", 1000.0 * lags[best] as f64 / FPS, total[best] / scores.len() as f64, total[best] / median(&total), scores.len());
     if total[best] < 2.0 * median(&total) ||'''))
+    elif '=' in name:
+        for one in name.split('/'):
+            who, _, levels = one.partition('=')
+            old, new = SOUND[who]
+            change('crates/cli/tests/recordings.rs', (old, new.format(*(f'{float(x):.1f}' for x in levels.split(',')))))
     else:
         file, old, new, says = BREAKS[name]
         change(file, (old, new))

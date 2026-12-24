@@ -101,6 +101,7 @@ fn main() {
             "eq" => "other eq",
             "loud" => "loud",
             "louder" => "louder",
+            "pressed" => "pressed",
             "mp3" => "one mp3",
             "two320" => "two 320k",
             "two128" => "two 128k",

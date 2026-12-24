@@ -54,7 +54,7 @@ pub fn filter(x: &[f64], gain_at: impl Fn(f64) -> f64) -> Vec<f64> {
     out.iter().map(|v| v / n as f64).collect()
 }
 
-fn per_channel(x: &Audio, f: impl Fn(&[f64]) -> Vec<f64>) -> Audio {
+pub fn per_channel(x: &Audio, f: impl Fn(&[f64]) -> Vec<f64>) -> Audio {
     Audio(std::array::from_fn(|c| {
         f(&x.0[c].iter().map(|&v| f64::from(v)).collect::<Vec<_>>())
             .iter()

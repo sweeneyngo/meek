@@ -245,6 +245,55 @@ pub fn limit(x: &Audio, release: f64) -> Audio {
     }))
 }
 
+/// One of three bands of a sound. Together they are the sound itself.
+fn third(x: &Audio, b: usize) -> Audio {
+    let over = |f: f64, at: f64| 1.0 / (1.0 + (at / f.max(1.0)).powi(6));
+    per_channel(x, |ch| filter(ch, |f| [1.0 - over(f, 200.0), over(f, 200.0) - over(f, 3000.0), over(f, 3000.0)][b]))
+}
+
+/// The level of every millisecond, in dB.
+fn levels(x: &Audio) -> Vec<f64> {
+    let step = SR / 1000;
+    let power = |j: usize| -> f64 {
+        let at = |ch: &Vec<f32>| ch[j * step..((j + 1) * step).min(ch.len())].iter().map(|&v| f64::from(v).powi(2)).sum::<f64>();
+        x.0.iter().map(at).sum::<f64>() / (2 * step) as f64
+    };
+    (0..x.len().div_ceil(step)).map(|j| db(power(j))).collect()
+}
+
+/// A master that is pressed in three bands, each by itself: 3:1 over the middle level of the song's band, as a mastering
+/// engineer does. What the voice does then changes the music around it in its own bands. The off-vocal goes through the
+/// same chain. Gives the song, the off-vocal, and the voice as it is in the song.
+pub fn pressed(inst: &Audio, voice: &Audio) -> (Audio, Audio, Audio) {
+    let full = mix(inst, voice);
+    let step = SR / 1000;
+    let mut out: Option<[Audio; 3]> = None;
+    for b in 0..3 {
+        let parts = [&full, inst, voice].map(|x| third(x, b));
+        let heard = levels(&parts[0]);
+        let over = percentile(&heard.iter().copied().filter(|&l| l > -70.0).collect::<Vec<_>>(), 50.0);
+        let gains = |levels: &[f64]| -> Vec<f32> {
+            let mut g = 0.0;
+            let went = levels.iter().map(|&l| {
+                let to = ((over - l) * (1.0 - 1.0 / 3.0)).min(0.0);
+                let k = (-1.0 / if to < g { 10.0f64 } else { 150.0 }).exp();
+                g = k * g + (1.0 - k) * to;
+                10f64.powf(g / 20.0) as f32
+            });
+            went.collect()
+        };
+        let (song, off) = (gains(&heard), gains(&levels(&parts[1])));
+        let with = |x: &Audio, g: &[f32]| Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(s, v)| v * g[s / step]).collect()));
+        let now = [with(&parts[0], &song), with(&parts[1], &off), with(&parts[2], &song)];
+        out = Some(match out {
+            None => now,
+            Some(was) => std::array::from_fn(|i| mix(&was[i], &now[i])),
+        });
+    }
+    let [full, off, copy] = out.unwrap();
+    (full, off, copy)
+}
+
 pub fn codec(x: &Audio, rate: &str, name: &str) -> Audio {
     let dir = std::env::temp_dir().join(format!("meek-trial-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
@@ -290,6 +339,10 @@ pub fn files(kind: &str, inst: &Audio, voice: &Audio, name: &str) -> (Audio, Aud
     if kind == "other eq" {
         let toned = eq(inst, &[band(Kind::Bell, 1000.0, 1.5), band(Kind::HighShelf, 5000.0, 2.0)]);
         return (mix(&toned, voice), inst.clone(), voice.clone());
+    }
+    if kind == "pressed" {
+        let (full, off, copy) = pressed(inst, voice);
+        return (full, later(&off), later(&copy));
     }
     let (by, release) = if kind == "louder" { (9.0, 200.0) } else { (5.0, 50.0) };
     let hot = limit(&scale(&full, by), release);

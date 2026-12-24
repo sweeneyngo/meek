@@ -260,6 +260,7 @@ impl Rig {
             mid: next()?,
             side: next()?,
             f0: next()?,
+            ..Track::default()
         };
         let power = next()?;
         let inst = Track {
@@ -429,6 +430,7 @@ impl Rig {
                 mid: across(&self.voice.mid, 1.0 - side),
                 side: across(&self.voice.side, side),
                 f0: self.voice.f0.clone(),
+                ..Track::default()
             },
             gain,
         }

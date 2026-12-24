@@ -2,7 +2,7 @@
 
 meek sets your vocal against the original's. If it hears the original wrongly, its advice is wrong too. Here it is tried where the right answer is known.
 
-<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="https://ifuxyl.dev/meek/pictures/trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The singer's own track, two lossless files and one mp3 are wrong nowhere. The worse the files, the more is wrong or missing."></a>
+<a href="https://ifuxyl.dev/meek/guides/#trust"><img src="https://ifuxyl.dev/meek/pictures/trust.png" width="740" alt="Seven kinds of files across and twelve readings down. The four on the left are wrong nowhere. The worse the files, the more is wrong or missing."></a>
 
 **[Press it instead](https://ifuxyl.dev/meek/guides/#trust):** both tests below, with sound.
 
@@ -14,7 +14,7 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 |---|---|---|---|---|
 | the singer’s own track | none | nothing | decay | all Match |
 | two lossless files | -76 dB | nothing | decay | all Match |
-| two lossless files, mastered loud | -79 dB | reverb tone | decay | reverb Too thin |
+| two lossless files, mastered loud | -79 dB | nothing | decay | all Match |
 | a 320k mp3 and a lossless off-vocal | -30 dB | nothing | decay, reverb tone, reverb width | all Match |
 | two 320k mp3s | -28 dB | delay | decay, reverb tone, reverb width | delay Different |
 | a video’s sound and a lossless off-vocal | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
@@ -22,7 +22,7 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. One 320k mp3 in place of a lossless file still reads right here.
-- **From a loud master, listen to the reverb's tone yourself.** The limiter is still at work as a line ends, and meek can take the original's reverb for warmer than it is and call yours thin.
+- **A loud master is fine.** Its limiter is still at work as a line ends, so more of the music stays there, and a loud bass can hide the lows of the reverb. meek then says nothing about them.
 - **With two mp3s the delay is wrong**, and of the reverb only its amount can be read, if that.
 - **With 128k mp3s** even the voice itself reads wrong: how wide it is.
 
@@ -30,7 +30,7 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 
 ### When it says nothing
 
-Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, as with two 128k mp3s, meek still says that there is none. A band of the tone takes 6 dB.
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, as with two 128k mp3s, meek still says that there is none. A band of the tone takes 6 dB, and the lows or highs of a reverb need that in all of their bands.
 
 With the singer's own track, and with two lossless files, only the decay is missing. This original has a delay, and its repeats hide how the reverb falls.
 

@@ -376,7 +376,8 @@ fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> 
         if how.starts_with("weigh") {
             // A frame counts for as much as it is quiet: least squares with what each frame leaves as its noise.
             let floor = percentile(&frames.iter().map(|f| f.1).collect::<Vec<_>>(), 50.0) * 1e-9;
-            let weigh: Vec<f64> = frames.iter().map(|f| 1.0 / (f.1 + floor + 1e-20)).collect();
+            let own = |f: &(f64, f64, f64)| if env("BYLEVEL").is_empty() { 1.0 } else { f.2 };
+            let weigh: Vec<f64> = frames.iter().map(|f| own(f) / (f.1 + floor + 1e-20)).collect();
             // The levels' own average, which a gain fitted against them would take on.
             let sum = |of: &dyn Fn(usize) -> f64| (0..frames.len()).map(|t| weigh[t] * frames[t].2 * of(t)).sum::<f64>();
             let scale = sum(&|t| rides[t]) / sum(&|_| 1.0).max(1e-30);

@@ -20,6 +20,18 @@ fn gate(x: &Audio, share: f64, period: f64) -> Audio {
     })
 }
 
+fn disc(x: &Audio, seed: u64) -> Audio {
+    let mut rng = Rng::new(900 + seed);
+    Audio(x.0.clone().map(|ch| {
+        ch.iter()
+            .map(|v| {
+                let noise = rng.uniform(-0.5, 0.5) + rng.uniform(-0.5, 0.5);
+                ((f64::from(*v) * 32767.0 + noise).round() / 32767.0) as f32
+            })
+            .collect()
+    }))
+}
+
 fn made(set: &str, name: &str) -> (Audio, Audio) {
     let part: Vec<&str> = name.split('_').collect();
     let num = |i: usize| part[i].parse::<f64>().unwrap();
@@ -33,6 +45,12 @@ fn made(set: &str, name: &str) -> (Audio, Audio) {
         "parts" => {
             let w = wild(num(1) as u64, part.get(2).map(|p| p.parse::<f64>().unwrap() / 100.0));
             in_parts(&Wild { looped: false, ..w }, 48.0)
+        }
+        // Silence in front and behind, as on a disc: hush_SEED_RESTS
+        "hush" => {
+            let (inst, voice) = make(&wild(num(1) as u64, Some(num(2) / 100.0)), 30.0);
+            let around = |x: &Audio| Audio(x.0.clone().map(|ch| [vec![0.0; 4 * SR], ch, vec![0.0; 6 * SR]].concat()));
+            (around(&inst), around(&voice))
         }
         "loop" => {
             let (inst, voice) = looped(32);
@@ -64,6 +82,7 @@ fn names(set: &str) -> Vec<String> {
         "long" => (1..=24).map(|s| format!("wild_{s}")).collect(),
         "few" => (1..=40).map(|s| format!("wild_{s}")).collect(),
         "short" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("wild_{s}_{r}"))).collect(),
+        "hush" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("hush_{s}_{r}"))).collect(),
         "steps" => {
             let shares = [0, 3, 5, 10, 15, 20, 25, 30, 40];
             let one = shares.iter().flat_map(|r| [format!("loop_{r}"), format!("noise_{r}")]);
@@ -92,6 +111,10 @@ fn main() {
             .map(|name| {
                 let (full, off, copy) = song(&format!("{}/{name}", set.replace("wild2", "wild").replace("few", "wild")), || {
                     let (inst, voice) = made(set, &name);
+                    if name.starts_with("hush") {
+                        // Each file is rounded to 16 bits with a noise of its own.
+                        return (disc(&mix(&inst, &voice), 1), disc(&inst, 2), voice);
+                    }
                     if kind == "lossless" {
                         return (mix(&inst, &voice), inst, voice);
                     }

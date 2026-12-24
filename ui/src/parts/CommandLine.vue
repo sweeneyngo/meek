@@ -155,7 +155,7 @@ onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type,
   container-type: inline-size;
   width: 96ch;
   max-width: 100%;
-  max-height: calc(8 * 27px + var(--menu-top) + var(--edge));
+  max-height: min(8 * 27px + var(--menu-top) + var(--edge), 100dvh - 64px);
   overflow-y: auto;
   overscroll-behavior: contain;
   border: var(--edge) solid var(--bar);

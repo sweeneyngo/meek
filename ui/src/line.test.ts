@@ -14,7 +14,7 @@ function page({ songs = ['Night train'], needs }: { songs?: string[]; needs?: st
     did.value.push(name)
     set(name)
   }
-  const THEMES = ['signal', 'amber', 'dark amber', 'ice']
+  const THEMES = ['signal', 'dark amber', 'amber', 'ice']
   const commands: Command[] = [
     {
       verb: 'play',
@@ -79,7 +79,7 @@ describe('a command', () => {
 
   it('that is refused says what works, and does nothing', () => {
     const { type, did, line } = page()
-    expect(type('theme beige')).toEqual(refused('theme: signal, amber, dark amber, ice'))
+    expect(type('theme beige')).toEqual(refused('theme: signal, dark amber, amber, ice'))
     expect(type('bake a cake')).toEqual(refused('commands: play, stop, go, theme, song'))
     expect(type('go home')).toEqual(refused('go: a number'))
     expect(type('go')).not.toEqual(done('go'))
@@ -110,7 +110,7 @@ describe('what fits', () => {
     }
     expect(at(''), 'all of it, and nothing is lit yet').toEqual([['play', 'stop', 'go <time>', 'theme <name>', 'song <name>'], undefined])
     expect(at('s')).toEqual([['stop', 'song <name>'], 'stop'])
-    expect(at('theme '), 'the one in use').toEqual([['theme signal', 'theme amber', 'theme dark amber', 'theme ice'], 'theme signal'])
+    expect(at('theme '), 'the one in use').toEqual([['theme signal', 'theme dark amber', 'theme amber', 'theme ice'], 'theme signal'])
     expect(at('theme am')).toEqual([['theme amber', 'theme dark amber'], 'theme amber'])
     expect(at('theme DARK')).toEqual([['theme dark amber'], 'theme dark amber'])
     expect(at('nothing')).toEqual([[], undefined])
@@ -125,7 +125,7 @@ describe('what fits', () => {
       return lit()
     }
     expect(walk('ArrowUp')).toBe('theme signal')
-    expect(walk('ArrowDown', 'ArrowDown')).toBe('theme dark amber')
+    expect(walk('ArrowDown', 'ArrowDown')).toBe('theme amber')
     expect(walk('ArrowDown', 'ArrowDown', 'ArrowDown')).toBe('theme ice')
     line.open('')
     expect(walk('ArrowDown'), 'from an empty line it starts at the top').toBe('play')
@@ -138,8 +138,8 @@ describe('what fits', () => {
     line.open('th')
     expect([press('Tab'), line.typed.value]).toEqual([true, 'theme '])
     press('ArrowDown')
-    expect([press('Tab'), line.typed.value]).toEqual([true, 'theme amber'])
-    expect([press('Tab'), line.typed.value]).toEqual([false, 'theme amber'])
+    expect([press('Tab'), line.typed.value]).toEqual([true, 'theme dark amber'])
+    expect([press('Tab'), line.typed.value]).toEqual([false, 'theme dark amber'])
     line.open('th')
     expect([press('Tab', { shiftKey: true }), line.typed.value], 'and never backwards').toEqual([false, 'th'])
     line.open('')
@@ -153,7 +153,7 @@ describe('a look', () => {
     line.open('theme ')
     expect(tried.value).toBe('signal')
     press('ArrowDown')
-    expect(tried.value).toBe('amber')
+    expect(tried.value).toBe('dark amber')
     line.open('theme ic')
     expect(tried.value).toBe('ice')
     line.open('theme icy')
@@ -193,6 +193,12 @@ describe('the keys in the line', () => {
     expect([line.typed.value, line.lit.value, did.value]).toEqual(['theme amber', 0, []])
     press('Enter')
     expect(did.value).toEqual(['amber'])
+  })
+
+  it('do nothing when Enter is only held down', () => {
+    const { line, press, did } = page()
+    line.open('play')
+    expect([press('Enter', { repeat: true }), line.typed.value, did.value]).toEqual([false, 'play', []])
   })
 
   it('are letters otherwise', () => {
@@ -245,13 +251,13 @@ describe('the keys and controls of the page', () => {
   it('show what there is and what is in use', () => {
     const { line, did, theme } = page()
     const control = line.control('theme')
-    expect(control.value).toMatchObject({ items: ['signal', 'amber', 'dark amber', 'ice'], modelValue: 'signal' })
+    expect(control.value).toMatchObject({ items: ['signal', 'dark amber', 'amber', 'ice'], modelValue: 'signal' })
     theme.value = 'ice'
     expect(control.value.modelValue).toBe('ice')
     control.value['onUpdate:modelValue']('ice')
     expect([line.said.value, did.value], 'also when it is the same one again').toEqual([done('theme ice'), ['ice']])
     control.value['onUpdate:modelValue']()
-    expect(line.said.value, 'letting go is a command too').toEqual(refused('theme: signal, amber, dark amber, ice'))
+    expect(line.said.value, 'letting go is a command too').toEqual(refused('theme: signal, dark amber, amber, ice'))
   })
 
   it('keep the same list for as long as nothing on it changes', () => {

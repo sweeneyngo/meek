@@ -682,5 +682,185 @@
     "file": "ui/src/timeline.ts",
     "old": "Math.min(LEAST, (end - start) / 2)",
     "new": "LEAST"
+  },
+  {
+    "name": "wide letters are the same letters",
+    "file": "ui/src/line.ts",
+    "old": "text.normalize('NFKC')",
+    "new": "text"
+  },
+  {
+    "name": "a name that is written to the letter comes first",
+    "file": "ui/src/line.ts",
+    "old": "if (name === typed) return 0",
+    "new": "if (name === typed) return 1"
+  },
+  {
+    "name": "a name that starts that way comes before one that has it inside",
+    "file": "ui/src/line.ts",
+    "old": "if (all.startsWith(some)) return 2",
+    "new": "if (all.startsWith(some)) return 3"
+  },
+  {
+    "name": "the list opens at the one in use",
+    "file": "ui/src/line.ts",
+    "old": "if (value === null || plain(value) !== '') return 0",
+    "new": "if (first.text !== '') return 0"
+  },
+  {
+    "name": "an empty line lights nothing",
+    "file": "ui/src/line.ts",
+    "old": "if (verb === '' || !first",
+    "new": "if (!first"
+  },
+  {
+    "name": "a row that only helps is never lit",
+    "file": "ui/src/line.ts",
+    "old": "|| first.fills === null) return -1",
+    "new": ") return -1"
+  },
+  {
+    "name": "a look that was tried on comes off again",
+    "file": "ui/src/line.ts",
+    "old": "    takeOff?.()\n",
+    "new": ""
+  },
+  {
+    "name": "an Enter that ends a Japanese word is for the word",
+    "file": "ui/src/line.ts",
+    "old": "isComposing || keyCode === 229",
+    "new": "keyCode === 229"
+  },
+  {
+    "name": "the same in Safari",
+    "file": "ui/src/line.ts",
+    "old": "isComposing || keyCode === 229",
+    "new": "isComposing"
+  },
+  {
+    "name": "an Enter that is held down runs nothing",
+    "file": "ui/src/line.ts",
+    "old": " || isHeld(e)",
+    "new": ""
+  },
+  {
+    "name": "a Backspace that is held down closes nothing",
+    "file": "ui/src/line.ts",
+    "old": "text === '' && !repeat",
+    "new": "text === ''"
+  },
+  {
+    "name": "Tab moves on once nothing is left to fill in",
+    "file": "ui/src/line.ts",
+    "old": "    if (fills === typed.value) return false\n",
+    "new": ""
+  },
+  {
+    "name": "Shift and Tab fill nothing in",
+    "file": "ui/src/line.ts",
+    "old": " && !e.shiftKey",
+    "new": ""
+  },
+  {
+    "name": "a command that takes nothing refuses more",
+    "file": "ui/src/line.ts",
+    "old": "takes === undefined && value !== '' ?",
+    "new": "takes === 'nothing' ?"
+  },
+  {
+    "name": "a command says what has to be done first",
+    "file": "ui/src/line.ts",
+    "old": "  if (first !== undefined) return first\n",
+    "new": ""
+  },
+  {
+    "name": "a refusal stays short",
+    "file": "ui/src/line.ts",
+    "old": "<= ROOM)",
+    "new": "<= 100 * ROOM)"
+  },
+  {
+    "name": "a key that needs a name opens the line",
+    "file": "ui/src/line.ts",
+    "old": "(takes !== undefined && !value ? open(`${verb} `) : act(verb, value?.()))",
+    "new": "act(verb, value?.())"
+  },
+  {
+    "name": "letting go is a command too",
+    "file": "ui/src/line.ts",
+    "old": "(name = OFF)",
+    "new": "(name = '')"
+  },
+  {
+    "name": "a name that isn't on the list is refused",
+    "file": "ui/src/commands.ts",
+    "old": "if (!names.includes(name)) return",
+    "new": "if (names.length === 0) return"
+  },
+  {
+    "name": "a time past the end is refused",
+    "file": "ui/src/commands.ts",
+    "old": "return t <= length() ? t : null",
+    "new": "return t"
+  },
+  {
+    "name": "play goes on playing",
+    "file": "ui/src/commands.ts",
+    "old": "(sound.playing.value ? undefined : void sound.play())",
+    "new": "void sound.play()"
+  },
+  {
+    "name": "a look is only tried on",
+    "file": "ui/src/commands.ts",
+    "old": "tried.value = { [what]: name }",
+    "new": "kept[what].value = name"
+  },
+  {
+    "name": "no part is called off",
+    "file": "ui/src/timeline.ts",
+    "old": "name !== OFF && ",
+    "new": ""
+  },
+  {
+    "name": "a press stays in its piece",
+    "file": "ui/src/timeline.ts",
+    "old": "Math.ceil(to * 100 - 1e-6) - 1]",
+    "new": "Math.ceil(to * 100)]"
+  },
+  {
+    "name": "a time reads as it was written",
+    "file": "ui/src/format.ts",
+    "old": "Math.round((Number(minutes) * 60 + Number(seconds)) * 100) / 100",
+    "new": "Number(minutes) * 60 + Number(seconds)"
+  },
+  {
+    "name": "the focus goes back to where it was",
+    "file": "ui/src/keys.ts",
+    "old": "    if (owner instanceof HTMLElement) owner.focus({ preventScroll: true })\n",
+    "new": ""
+  },
+  {
+    "name": "a list you clicked stays without the keys after the line",
+    "file": "ui/src/keys.ts",
+    "old": "    clicked = mouse\n",
+    "new": ""
+  },
+  {
+    "name": "what is tried on is what the page wears",
+    "file": "ui/src/parts/kept.ts",
+    "old": ", ...tried.value }",
+    "new": " }"
+  },
+  {
+    "name": "a refused command is said to be",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": "? 'refused, ' : ''",
+    "new": "? '' : ''"
+  },
+  {
+    "name": "a screen reader hears which row is lit",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": ":aria-activedescendant=\"line.lit.value < 0 ? undefined : `${id}-${line.lit.value}`\"",
+    "new": ":aria-activedescendant=\"undefined\""
   }
 ]

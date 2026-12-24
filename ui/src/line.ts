@@ -141,6 +141,8 @@ const ARROWS = new Map([['ArrowDown', 1], ['ArrowUp', -1]])
 type Pressed = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'repeat' | 'isComposing' | 'keyCode'>
 /** While someone types Japanese every key is for that, also the Enter at the end of a word. Safari only says so by a number. */
 const isInWord = ({ isComposing, keyCode }: Pressed) => isComposing || keyCode === 229
+/** An Enter that is still held down was for the button that opened the line. */
+const isHeld = ({ key, repeat }: Pressed) => key === 'Enter' && repeat
 /** A Backspace that is held down empties the line and stops there. */
 const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escape' || (key === 'Backspace' && text === '' && !repeat)
 
@@ -199,7 +201,7 @@ export function createLine(commands: readonly Command[]) {
   /** A key in the line. It answers whether that was for the line. */
   function press(e: Pressed): boolean {
     const by = ARROWS.get(e.key)
-    if (isInWord(e)) return false
+    if (isInWord(e) || isHeld(e)) return false
     if (by !== undefined) light(lit.value + by)
     else if (e.key === 'Enter') enter()
     else if (closes(e, typed.value)) close()

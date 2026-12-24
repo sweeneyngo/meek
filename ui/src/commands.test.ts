@@ -123,20 +123,25 @@ describe('play and stop', () => {
     type('play')
     await sound.play()
     card.run(2)
-    const before = starts(card.context(), 'vocal').length
-    expect([type('play'), sound.playing.value, starts(card.context(), 'vocal').length]).toEqual(['play', true, before])
+    const before = starts(card.context(), 'vocal')
+    type('play')
+    await tick()
+    expect([sound.playing.value, starts(card.context(), 'vocal')]).toEqual([true, before])
     expect([type('stop'), sound.playing.value]).toEqual(['stop', false])
   })
 })
 
 describe('repeat', () => {
   it('keeps to a part until you turn it off, or go somewhere else', () => {
-    const { type, sound, commands } = page()
+    const { type, sound, commands, line } = page()
     const now = () => commands.find(({ verb }) => verb === 'repeat')?.now?.()
     type('repeat chorus.1')
     expect([sound.loop.value, sound.time.value, now()]).toEqual([[25.2, 40], 25.2, 'chorus.1'])
     type('repeat off')
     expect([sound.loop.value, now()]).toEqual([null, 'off'])
+    type('repeat verse')
+    line.control('repeat').value['onUpdate:modelValue']()
+    expect([sound.loop.value, line.said.value.text], 'or let it go on the strip').toEqual([null, 'repeat off'])
     type('repeat verse')
     type('go 0:50')
     expect(now()).toBe('off')

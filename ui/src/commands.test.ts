@@ -20,9 +20,9 @@ const NAMES = ['Night train', 'スノハレ', 'off']
 const night = song('Night train', { sections: [[0, 10, 'Intro', null], [10, 25.2, 'Verse', null], [25.2, 40, 'Chorus', null], [40, 60, 'Chorus', null]] })
 
 /** The page with a song on it, or with whatever else it shows. */
-function page(shown: View = { kind: 'song', song: night }) {
+function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES) {
   const [view, selected, went] = [ref(shown), ref<string | null>('Night train'), ref<string[]>([])]
-  const songs = ref(NAMES.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
+  const songs = ref(names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
   const look = { theme: ref('signal'), faces: ref('pixel'), dither: ref('bayer'), dots: ref('3'), tried: ref({}) }
   const sound = createSound()
   if (shown.kind === 'song') sound.load(shown.song)
@@ -159,6 +159,14 @@ describe('without a song', () => {
     const { type, went, state } = page({ kind: 'empty' })
     expect(['theme ice', 'hear original', 'song スノハレ', 'today'].map(type)).toEqual(['theme ice', 'hear original', 'song スノハレ', 'today'])
     expect([went.value, state().ear]).toEqual([['スノハレ', 'today'], 'original'])
+  })
+
+  it('or without any, whatever is refused still says what works', () => {
+    const views: View[] = [{ kind: 'loading' }, { kind: 'empty' }, { kind: 'failed', message: 'nobody answers' }]
+    for (const view of views) {
+      for (const { verb } of page(view, []).commands) expect(page(view, []).type(`${verb} nothing like it`), `${verb}, ${view.kind}`).toMatch(/^! \w+: \w/)
+    }
+    expect(page({ kind: 'empty' }, []).type('song Night train')).toBe('! song: add a song on today’s page')
   })
 })
 

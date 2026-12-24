@@ -99,7 +99,7 @@ function playing({ view, sound, parts }: Page): Command[] {
   ]
 }
 
-const hearing = ({ sound, songs, selected, goTo }: Page): Command[] => [
+const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
   picks(
     {
       verb: 'hear',
@@ -127,6 +127,7 @@ const hearing = ({ sound, songs, selected, goTo }: Page): Command[] => [
       verb: 'song',
       takes: '<name>',
       about: 'open another song',
+      needs: () => (songs.value.length > 0 ? undefined : FIRST[view.value.kind === 'loading' ? 'loading' : 'empty']),
       choices: () => songs.value.map(({ name }) => ({ name, about: '' })),
       now: () => selected.value ?? undefined,
     },

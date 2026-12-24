@@ -774,6 +774,12 @@
     "new": ""
   },
   {
+    "name": "without any song, a refusal says how to get one",
+    "file": "ui/src/commands.ts",
+    "old": "songs.value.length > 0 ? undefined :",
+    "new": "songs.value.length >= 0 ? undefined :"
+  },
+  {
     "name": "a refusal stays short",
     "file": "ui/src/line.ts",
     "old": "<= ROOM)",

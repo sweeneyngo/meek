@@ -8,7 +8,8 @@ on:
   pull_request_target:
     types: [closed]
   workflow_dispatch:
-# One at a time, and none is stopped halfway. Only the newest waits, and it takes whatever is there by then.
+# One at a time, and none is stopped halfway. Of those that wait only the newest is kept, and it takes whatever is there
+# by then. So no step may count on what started the run.
 concurrency:
   group: pages
 jobs:
@@ -28,11 +29,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
+        if: steps.site.outputs.copies
         with:
           path: target/site
   deploy:
     needs: gather
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && needs.gather.outputs.copies
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -51,4 +53,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COPIES: ${{ needs.gather.outputs.copies }}
-          CLOSED: ${{ github.event.pull_request.number }}

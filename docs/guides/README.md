@@ -31,6 +31,6 @@ node docs/guides/make.mjs target/site
 python3 -m http.server -d target/site    # then open http://127.0.0.1:8000/guides/
 ```
 
-GitHub does the same for every pull request, and puts a link to that copy on it. It also opens the page in Chrome at eight widths, presses everything, and keeps pictures of it as `pictures` under the run's artifacts. After a merge, the files that passed are the ones that go up. To check the page here, run `node docs/guides/check.mjs target/site target/guide-pictures`.
+GitHub does the same for every pull request, and puts a link to that copy on it, unless it comes from a fork. It also opens the page in Chrome at eight widths, presses everything, and keeps pictures of it as `pictures` under the run's artifacts. After a merge, the files that passed are the ones that go up. To check the page here, run `node docs/guides/check.mjs target/site target/guide-pictures`.
 
 `apart.png` and `daw.png` are the pictures in meek's README. `ears.md` and `trust.md` show the ones with their names. Copy the new ones from `target/guide-pictures` when the demo song or the look changes.

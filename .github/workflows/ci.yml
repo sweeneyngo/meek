@@ -71,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         id: built
         with:
-          name: site-${{ github.event.pull_request.number || github.ref_name }}
+          name: site
           path: ui/dist
       - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
       - run: node docs/guides/check.mjs ui/dist target/pictures/guides

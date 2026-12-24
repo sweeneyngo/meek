@@ -2,17 +2,31 @@
 //   node scripts/copies.mjs label <folder> <number> <commit>  writes on every page which pull request it is a copy of
 //   node scripts/copies.mjs gather <folder> <branch>          the branch's site at the top, the copies under try/<number>
 //   node scripts/copies.mjs tell                              puts the address of every copy on its pull request
-// The last two run in pages.yml and need gh. `node --test scripts/copies.test.mjs` tests what they go by.
+// The last two run in pages.yml and need gh. `node --test scripts/copies.test.mjs` tries all three on a made-up GitHub.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const REPO = process.env.GITHUB_REPOSITORY ?? 'sweeneyngo/meek'
+const REPO = 'sweeneyngo/meek'
 const HOME = 'https://ifuxyl.dev/meek/'
+const DAY = 24 * 60 * 60 * 1000
 
 const gh = (...words) => execFileSync('gh', words, { encoding: 'utf8', maxBuffer: 2 ** 26 })
-const ask = (path) => JSON.parse(gh('api', `repos/${REPO}/${path}`))
+/** All that is asked of GitHub. */
+const github = {
+  ask: (path) => JSON.parse(gh('api', `repos/${REPO}/${path}`)),
+  write: (how, path, body) => gh('api', '-X', how, `repos/${REPO}/${path}`, '-f', `body=${body}`),
+  fetchSite: (run, folder) => gh('run', 'download', String(run), '--repo', REPO, '--name', 'site', '--dir', folder),
+}
+/** Does something for one pull request. If that goes wrong, the others and the real site go on without it. */
+function attempt(number, doing) {
+  try {
+    return doing()
+  } catch ({ message }) {
+    console.log(`::warning::#${number}: ${message.split('\n')[0]}`)
+  }
+}
 
 /* ---------- the label ---------- */
 const STYLE =
@@ -28,8 +42,9 @@ export function labelled(page, number, commit) {
 }
 /** Which pull request a page says it is a copy of. The real site's pages say nothing. */
 export const numberOn = (page) => Number(/<a id="copy-of" href="[^"]*\/pull\/(\d+)"/.exec(page)?.[1] ?? 0)
+const numberOf = (site) => numberOn(readFileSync(join(site, 'index.html'), 'utf8'))
 
-function label(folder, number, commit) {
+export function label(folder, number, commit) {
   const pages = readdirSync(folder, { recursive: true }).filter((name) => name.endsWith('.html'))
   for (const name of pages) {
     const path = join(folder, name)
@@ -38,56 +53,54 @@ function label(folder, number, commit) {
   console.log(`copy of #${number} is on ${pages.join(', ')}`)
 }
 
-/* ---------- putting the site together ---------- */
-/** What this repository has built itself and GitHub still keeps. A fork can give its files any name it likes. */
-export const ownBuilds = (artifacts) =>
-  artifacts.filter(({ expired, workflow_run: run }) => !expired && run.head_repository_id === run.repository_id)
-
+/* ---------- which build goes where ---------- */
+/** What ci ran on a branch for this repository, newest first. A fork can give its branch any name it likes. */
+function runsOn(hub, branch, isCopy) {
+  const { workflow_runs: runs } = hub.ask(`actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`)
+  return runs
+    .filter(({ event, head_repository: from }) => from?.full_name === REPO && (event === 'pull_request') === isCopy)
+    .sort((a, b) => b.run_number - a.run_number)
+}
 /**
- * The build of the newest commit that has a good one. `commits` starts with the newest, and that order counts: an old
- * commit that is built again later has a newer build.
+ * Whether a run has ever been green. While it is repeated it isn't, and it can go red then. But its commit passed
+ * before and may be online, so an older one must not take its place.
  */
-export function newestOf(commits, builds, isGood = () => true) {
-  for (const commit of commits) {
-    const build = builds.find(({ workflow_run: run }) => run.head_sha === commit && isGood(run))
-    if (build) return build
-  }
+function hasPassed(hub, { id, conclusion, run_attempt: latest }) {
+  const earlier = Array.from({ length: latest - 1 }, (_, i) => `actions/runs/${id}/attempts/${i + 1}`)
+  return conclusion === 'success' || earlier.some((path) => hub.ask(path).conclusion === 'success')
 }
+/** GitHub keeps what a run built for 90 days. */
+const hasSite = (hub, { id }) => hub.ask(`actions/runs/${id}/artifacts?name=site`).artifacts.some(({ expired }) => !expired)
 
-const builtAs = (name) => ownBuilds(ask(`actions/artifacts?name=${name}&per_page=100`).artifacts)
-/** Fetches a build into a folder, and says which pull request it is a copy of. */
-function fetchInto(folder, { name, workflow_run: run }) {
-  gh('run', 'download', String(run.id), '--repo', REPO, '--name', name, '--dir', folder)
-  return numberOn(readFileSync(join(folder, 'index.html'), 'utf8'))
-}
-
-/** A copy that can't be had is left out, so that it never keeps the real site from going up. */
-function copyOf({ number, head }, folder) {
-  const commits = ask(`pulls/${number}/commits?per_page=100`).map(({ sha }) => sha)
-  const build = newestOf([head.sha, ...commits.reverse()], builtAs(`site-${number}`))
-  if (!build) return []
+function copyOf(hub, { number, head }, folder) {
   const to = join(folder, 'try', String(number))
-  try {
-    const says = fetchInto(to, build)
-    if (says !== number) throw new Error(`it says that it is a copy of #${says}`)
-    return [{ number, commit: build.workflow_run.head_sha }]
-  } catch (problem) {
-    rmSync(to, { recursive: true, force: true })
-    console.log(`::warning::#${number} gets no copy: ${problem.message}`)
-    return []
-  }
+  const commit = attempt(number, () => {
+    const run = runsOn(hub, head.ref, true).find((one) => hasSite(hub, one))
+    if (!run) return
+    hub.fetchSite(run.id, to)
+    if (numberOf(to) !== number) throw new Error(`the site built on ${head.ref} is not a copy of it`)
+    return run.head_sha
+  })
+  if (!commit) rmSync(to, { recursive: true, force: true })
+  return commit ? [{ number, commit }] : []
 }
 
-function gather(folder, branch) {
-  const commits = ask(`commits?sha=${branch}&per_page=100`).map(({ sha }) => sha)
-  const isGreen = (run) => run.head_branch === branch && ask(`actions/runs/${run.id}`).conclusion === 'success'
-  const top = newestOf(commits, builtAs(`site-${branch}`), isGreen)
-  if (!top) throw new Error(`ci has no green site of ${branch}. Run ci on it, and this starts again by itself.`)
-  if (fetchInto(folder, top)) throw new Error('what should go to the top is a copy')
-  const copies = ask('pulls?state=open&per_page=100').flatMap((pull) => copyOf(pull, folder))
-  console.log(`top: ${branch} at ${top.workflow_run.head_sha}`)
+/** Puts the site together and says which copies are in it, or nothing if the site has to stay as it is for now. */
+export function gather(folder, branch, hub = github) {
+  const runs = runsOn(hub, branch, false)
+  const top = runs.find((run) => hasPassed(hub, run))
+  if (!top || !hasSite(hub, top)) {
+    const isComing = runs.some(({ status }) => status !== 'completed')
+    if (!isComing) throw new Error(`there is no green site of ${branch} to put online. Run ci on it by hand.`)
+    console.log(`::notice::ci is not done with ${branch}. When it is, this starts again. Until then the site stays as it is.`)
+    return
+  }
+  hub.fetchSite(top.id, folder)
+  if (numberOf(folder)) throw new Error('what should go to the top is a copy')
+  const copies = hub.ask('pulls?state=open&per_page=100').flatMap((pull) => copyOf(hub, pull, folder))
+  console.log(`top: ${branch} at ${top.head_sha}`)
   for (const { number, commit } of copies) console.log(`try/${number}: ${commit}`)
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `copies=${JSON.stringify(copies)}\n`)
+  return copies
 }
 
 /* ---------- the link on the pull request ---------- */
@@ -102,23 +115,28 @@ This is a copy of meek with this pull request in it, built from ${commit}. A new
 }
 
 /** Says it in one comment, which is changed later. Nothing is said about a copy that was never there. */
-function say(number, text) {
+function say(hub, number, text) {
   const isOurs = ({ body, user }) => body.startsWith(MARK) && user?.login === 'github-actions[bot]'
-  const said = ask(`issues/${number}/comments?per_page=100`).find(isOurs)
+  const said = hub.ask(`issues/${number}/comments?per_page=100`).find(isOurs)
   if (said?.body === text || (!said && text === GONE)) return
-  const [how, path] = said ? ['PATCH', `issues/comments/${said.id}`] : ['POST', `issues/${number}/comments`]
-  gh('api', '-X', how, `repos/${REPO}/${path}`, '-f', `body=${text}`)
+  if (said) hub.write('PATCH', `issues/comments/${said.id}`, text)
+  else hub.write('POST', `issues/${number}/comments`, text)
   console.log(`#${number}: ${text === GONE ? 'its copy is gone' : 'its copy is up'}`)
 }
-function tell() {
-  const { COPIES, CLOSED } = process.env
-  for (const copy of JSON.parse(COPIES)) say(copy.number, linkTo(copy))
-  if (CLOSED) say(CLOSED, GONE)
+/** Tells every pull request with a copy, and all that were closed in the last day: a run that waits can be replaced. */
+export function tell(copies, hub = github, now = Date.now()) {
+  for (const copy of copies) attempt(copy.number, () => say(hub, copy.number, linkTo(copy)))
+  for (const { number, closed_at: closed } of hub.ask('pulls?state=closed&sort=updated&direction=desc&per_page=50')) {
+    if (now - Date.parse(closed) < DAY) attempt(number, () => say(hub, number, GONE))
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , what, ...words] = process.argv
-  const doing = { label, gather, tell }[what]
-  if (!doing) throw new Error('say what to do: label, gather or tell')
-  doing(...words)
+  if (what === 'label') label(...words)
+  else if (what === 'tell') tell(JSON.parse(process.env.COPIES))
+  else if (what === 'gather') {
+    const copies = gather(...words)
+    if (copies) appendFileSync(process.env.GITHUB_OUTPUT, `copies=${JSON.stringify(copies)}\n`)
+  } else throw new Error('say what to do: label, gather or tell')
 }

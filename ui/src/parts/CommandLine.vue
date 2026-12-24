@@ -1,4 +1,5 @@
 <script lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { type Line, createLine } from '../line'
 import { type Choice, type Part, readChoices } from './part'
 
@@ -6,9 +7,9 @@ const WORKS = 'commandline theme: signal warm black, [amber] one amber tube, ice
 
 /** A line that can be used and changes nothing. It knows one command, and what there is to pick from if that is written there. */
 function lineOf(verb: string, choices: readonly Choice[] = []): Line {
-  let now = choices.find(({ isOn }) => isOn)?.name
+  const now = ref(choices.find(({ isOn }) => isOn)?.name)
   const list = choices.length > 0 ? { choices: () => choices } : {}
-  return createLine([{ verb, takes: '<name>', about: 'only drawn here', ...list, now: () => now, run: (name) => void (now = name) }])
+  return createLine([{ verb, takes: '<name>', about: 'only drawn here', ...list, now: () => now.value, run: (name) => void (now.value = name) }])
 }
 
 /** `theme: signal warm black, [amber] one amber tube` is open, to pick from. */
@@ -27,20 +28,22 @@ function drawnClosed(rest: string): Line {
   return line
 }
 
+/** What a line on the parts page draws, or one that would work. */
+export function drawnLine(rest: string): { line: Line } | string {
+  if (rest === '') return WORKS
+  const line = /^[^!\s].*?:\s/.test(rest) ? drawnOpen(rest) : drawnClosed(rest)
+  return line ? { line } : WORKS
+}
+
 export const part: Part = {
   about: 'The strip along the bottom. It shows what was done last as a command, takes the next one, and lists what fits.',
   start: 'commandline theme: signal warm black, [darkroom] everything under a red lamp, ice cold glass\ncommandline hear original\n  keyhint space play\n  keyhint / command\ncommandline ! hear: original, you',
-  read(rest) {
-    if (rest === '') return WORKS
-    const line = /^[^!\s].*?:\s/.test(rest) ? drawnOpen(rest) : drawnClosed(rest)
-    return line ? { line } : WORKS
-  },
+  read: drawnLine,
   holds: true,
 }
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { lendFocus } from '../keys'
 
 const props = defineProps<{

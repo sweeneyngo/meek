@@ -123,7 +123,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <p v-else-if="view.kind === 'empty'">No song yet. Add one on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
     <p v-if="song && song.envelope.yours === null">Your vocal isn’t in this song yet. Drop it on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
     <CommandLine class="bottom" :line="line" is-docked>
-      <KeyHint v-for="{ key, name, text, press } in keys" :key="key" class="key" :name="name" :text="text" @click="press()" />
+      <KeyHint v-for="{ key, name, text, press } in keys" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
     </CommandLine>
   </div>
 </template>
@@ -180,7 +180,7 @@ main {
 }
 /* Without a keyboard they are of no use, and on a narrow screen the line needs the room. */
 @media (hover: none), (max-width: 560px) {
-  .key {
+  .keyhint {
     display: none;
   }
 }

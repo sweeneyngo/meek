@@ -184,8 +184,8 @@ main {
     display: none;
   }
 }
-/* Whatever the keyboard gets to stops above the line. */
-:global(html) {
+/* Whatever the keyboard gets to stops above the line. The line itself is always there, and the page stays where it is. */
+:global(html:not(:has(.bottom :focus))) {
   scroll-padding-bottom: 72px;
 }
 </style>

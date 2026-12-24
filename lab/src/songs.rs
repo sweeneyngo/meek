@@ -330,11 +330,29 @@ pub fn later(x: &Audio) -> Audio {
     Audio(x.0.clone().map(|ch| ch[SR / 4 + 131..].to_vec()))
 }
 
+/// As 16 bits, rounded with a noise of its own.
+pub fn disc(x: &Audio, seed: u64) -> Audio {
+    let mut rng = Rng::new(900 + seed);
+    Audio(x.0.clone().map(|ch| {
+        ch.iter()
+            .map(|v| {
+                let noise = rng.uniform(-0.5, 0.5) + rng.uniform(-0.5, 0.5);
+                ((f64::from(*v) * 32767.0 + noise).round() / 32767.0) as f32
+            })
+            .collect()
+    }))
+}
+
 /// The song, the off-vocal, and the voice in it by itself, as one kind of files.
 pub fn files(kind: &str, inst: &Audio, voice: &Audio, name: &str) -> (Audio, Audio, Audio) {
     let full = mix(inst, voice);
     if kind == "lossless" {
         return (full, inst.clone(), voice.clone());
+    }
+    if kind == "longer" {
+        // The off-vocal has more silence at both ends.
+        let pad = |x: &Audio| Audio(x.0.clone().map(|ch| [vec![0.0; 3 * SR / 2], ch, vec![0.0; 4 * SR]].concat()));
+        return (disc(&full, 1), disc(&pad(inst), 2), pad(voice));
     }
     if kind == "other eq" {
         let toned = eq(inst, &[band(Kind::Bell, 1000.0, 1.5), band(Kind::HighShelf, 5000.0, 2.0)]);

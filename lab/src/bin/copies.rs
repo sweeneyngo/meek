@@ -7,7 +7,7 @@ use lab::{kitchen, versions};
 use meek_core::dsp::{Audio, SR};
 use rayon::prelude::*;
 
-pub const KINDS: [&str; 9] = ["lossless", "other eq", "loud", "louder", "glued", "pressed", "one mp3", "two 320k", "two 128k"];
+pub const KINDS: [&str; 10] = ["lossless", "longer", "other eq", "loud", "louder", "glued", "pressed", "one mp3", "two 320k", "two 128k"];
 
 /// The voice that is left when exactly the music in the file is taken out: only what a limiter and a codec did stays.
 fn ideal(kind: &str, full: &Audio, inst: &Audio, voice: &Audio) -> Audio {
@@ -52,7 +52,7 @@ fn main() {
         let rows: Vec<String> = work
             .par_iter()
             .filter(|(kind, _)| !cooks || ["lossless", "loud", "one mp3"].contains(kind))
-            .filter(|(kind, _)| std::env::var("KIND").is_ok_and(|k| k == *kind) || (std::env::var("KIND").is_err() && !["pressed", "glued"].contains(kind)))
+            .filter(|(kind, _)| std::env::var("KIND").is_ok_and(|k| k == *kind) || (std::env::var("KIND").is_err() && !["pressed", "glued", "longer"].contains(kind)))
             .map(|&(kind, m)| {
                 let (mixed, original) = MIXES[m];
                 let name = format!("{seed}-{}-{}", kind.replace(' ', "-"), mixed.replace(' ', "-"));
@@ -72,7 +72,7 @@ fn main() {
                         "draft" => row!(draft, full, off, copy),
                         "exp" => row!(exp, full, off, copy),
                         "new" => row!(new, full, off, copy),
-                        "ideal" if ["lossless", "other eq", "glued", "pressed"].contains(&kind) => "failed: nothing to try".into(),
+                        "ideal" if ["lossless", "longer", "other eq", "glued", "pressed"].contains(&kind) => "failed: nothing to try".into(),
                         "ideal" => row!(new, versions::new::given(&ideal(kind, &full, &inst, &original(&dry)), &off), copy),
                         other => panic!("{other}"),
                     }

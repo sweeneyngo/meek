@@ -74,6 +74,7 @@ macro_rules! version {
                     let off = f.by_band.iter().map(|b| b[1] * b[1]).sum::<f64>() / f.by_band.len() as f64;
                     out.push(format!("tone={:.3}", off.sqrt()));
                     out.push(format!("bands={}", f.by_band.len()));
+                    out.extend(f.by_band.iter().map(|b| format!("hz{:.0}={:.3}", b[0], b[1])));
                 }
                 out
             }

@@ -1,7 +1,7 @@
 //! sweep VERSION LABEL SET...: how much of the music one version of core leaves in the voice of every song in a set.
 //! Writes store/left/SET/LABEL.tsv: song, music left all through, music left where nobody sings, error under the voice.
 use lab::common::*;
-use lab::songs::{band_song_with, files};
+use lab::songs::{disc, band_song_with, files};
 use lab::store::{keep, mine, song};
 use lab::versions::*;
 use lab::wild::{Wild, in_parts, make, wild};
@@ -20,18 +20,6 @@ fn gate(x: &Audio, share: f64, period: f64) -> Audio {
     })
 }
 
-fn disc(x: &Audio, seed: u64) -> Audio {
-    let mut rng = Rng::new(900 + seed);
-    Audio(x.0.clone().map(|ch| {
-        ch.iter()
-            .map(|v| {
-                let noise = rng.uniform(-0.5, 0.5) + rng.uniform(-0.5, 0.5);
-                ((f64::from(*v) * 32767.0 + noise).round() / 32767.0) as f32
-            })
-            .collect()
-    }))
-}
-
 fn made(set: &str, name: &str) -> (Audio, Audio) {
     let part: Vec<&str> = name.split('_').collect();
     let num = |i: usize| part[i].parse::<f64>().unwrap();
@@ -46,8 +34,10 @@ fn made(set: &str, name: &str) -> (Audio, Audio) {
             let w = wild(num(1) as u64, part.get(2).map(|p| p.parse::<f64>().unwrap() / 100.0));
             in_parts(&Wild { looped: false, ..w }, 48.0)
         }
+        // The off-vocal is longer than the song at both ends, with music there or with next to nothing: ends_SEED_RESTS
+        "ends" => make(&wild(num(1) as u64, Some(num(2) / 100.0)), 36.0),
         // Silence in front and behind, as on a disc: hush_SEED_RESTS
-        "hush" => {
+        "hush" | "dust" => {
             let (inst, voice) = make(&wild(num(1) as u64, Some(num(2) / 100.0)), 30.0);
             let around = |x: &Audio| Audio(x.0.clone().map(|ch| [vec![0.0; 4 * SR], ch, vec![0.0; 6 * SR]].concat()));
             (around(&inst), around(&voice))
@@ -82,6 +72,7 @@ fn names(set: &str) -> Vec<String> {
         "long" => (1..=24).map(|s| format!("wild_{s}")).collect(),
         "few" => (1..=40).map(|s| format!("wild_{s}")).collect(),
         "short" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("wild_{s}_{r}"))).collect(),
+        "ends" | "dust" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("{}_{s}_{r}", set.split_once('-').unwrap().1))).collect(),
         "hush" => [0, 3, 6, 10, 15].iter().flat_map(|r| (501..=524).map(move |s| format!("hush_{s}_{r}"))).collect(),
         "steps" => {
             let shares = [0, 3, 5, 10, 15, 20, 25, 30, 40];
@@ -90,6 +81,16 @@ fn names(set: &str) -> Vec<String> {
         }
         _ => panic!("{set}"),
     }
+}
+
+/// Where the song plays while the off-vocal is longer.
+fn inside(name: &str, len: usize) -> std::ops::Range<usize> {
+    if name.starts_with("dust") { 4 * SR - SR / 10..len - 6 * SR + SR / 10 } else { 3 * SR..len - 5 * SR }
+}
+
+/// Nothing at all outside of this part, as where meek lines a shorter file up.
+fn only(x: &Audio, part: std::ops::Range<usize>) -> Audio {
+    Audio(x.0.clone().map(|ch| ch.into_iter().enumerate().map(|(s, v)| if part.contains(&s) { v } else { 0.0 }).collect()))
 }
 
 fn main() {
@@ -113,6 +114,12 @@ fn main() {
             .map(|name| {
                 let (full, off, copy) = song(&format!("{}/{name}", set.replace("wild2", "wild").replace("few", "wild")), || {
                     let (inst, voice) = made(set, &name);
+                    if name.starts_with("ends") {
+                        return (only(&mix(&inst, &voice), inside(&name, inst.len())), inst, voice);
+                    }
+                    if name.starts_with("dust") {
+                        return (only(&disc(&mix(&inst, &voice), 1), inside(&name, inst.len())), disc(&inst, 2), voice);
+                    }
                     if name.starts_with("hush") {
                         // Each file is rounded to 16 bits with a noise of its own.
                         return (disc(&mix(&inst, &voice), 1), disc(&inst, 2), voice);
@@ -134,6 +141,9 @@ fn main() {
                     "new" => new::subtract(&full, &off),
                     other => panic!("{other}"),
                 };
+                let at = inside(&name, off.len());
+                let cut = |x: &Audio| if name.starts_with("ends") || name.starts_with("dust") { Audio(x.0.clone().map(|ch| ch[at.start + SR / 2..at.end - SR / 2].to_vec())) } else { x.clone() };
+                let (got, copy, off) = (cut(&got), cut(&copy), cut(&off));
                 let (mean, worst) = bands_db(&got, &copy, &off);
                 format!(
                     "{name}\t{:.3}\t{:.3}\t{:.3}\t{mean:.3}\t{worst:.3}",

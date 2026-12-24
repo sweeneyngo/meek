@@ -19,7 +19,7 @@ A guide has up to three files: `x.md` has its words, `x.mjs` holds them against 
 - **What meek hears.** Change the words in `ears.md`. `node docs/guides/ears.mjs` says where they and the code disagree: a number that core has changed, a word on a lamp or a tip that the page doesn't use, or a reading nobody described.
 - **The map.** Change the words in `map.md`. `node docs/guides/map.mjs` says where they and the code disagree: a file nobody described, a function that is gone, a step nothing leads to, an arrow missing from the chart.
 - **In your DAW.** The names and numbers are `ui/src/daw.ts`'s, so change them there. `daw.js` only has the tips and the pictures.
-- **How far to trust it.** `try-files.mjs` has the kinds of files and `chains.mjs` the mixes. Every build tries them all. GitHub then fails the `guides` check if the tables in `trust.md` no longer say what it measured, and prints the new rows to paste.
+- **How far to trust it.** `try-files.mjs` has the kinds of files and `chains.mjs` the mixes. Every build tries them all. GitHub then fails the `site` check if the tables in `trust.md` no longer say what it measured, and prints the new rows to paste.
 - **How meek works.** `how.mjs` decides what it shows. If core's recipe no longer comes out like the guide's steps, `make.mjs` stops and says so.
 - **The look** is the [style guide](../style-guide/README.md)'s own. `guides.css` only adds what it doesn't have.
 
@@ -31,6 +31,6 @@ node docs/guides/make.mjs target/site
 python3 -m http.server -d target/site    # then open http://127.0.0.1:8000/guides/
 ```
 
-GitHub does the same for every pull request. It then opens the page in Chrome at eight widths, presses everything, and keeps the page and pictures of it as `guides` under the run's artifacts. The hosted page has to pass that too before it goes up. To do it here, run `node docs/guides/check.mjs target/site target/guide-pictures`.
+GitHub does the same for every pull request, and puts a link to that copy on it, unless it comes from a fork. It also opens the page in Chrome at eight widths, presses everything, and keeps pictures of it as `pictures` under the run's artifacts. After a merge, the files that passed are the ones that go up. To check the page here, run `node docs/guides/check.mjs target/site target/guide-pictures`.
 
 `apart.png` and `daw.png` are the pictures in meek's README. `ears.md` and `trust.md` show the ones with their names. Copy the new ones from `target/guide-pictures` when the demo song or the look changes.

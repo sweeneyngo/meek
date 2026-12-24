@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Component, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import icon from '../../../docs/logo/icon.svg?raw'
 import { type Drawn, TAKEN, afterPick, readDrawing } from './drawing'
 import { PARTS } from './library'
 import DrawnLines from './page/DrawnLines.vue'
@@ -46,6 +47,11 @@ describe.each([...PARTS])('%s', (word, { about, start, read, write }) => {
       }
     }
   })
+})
+
+it('the logo is the same star as in the browser tab', async () => {
+  const half = /id="half" d="([^"]+)"/.exec(icon)?.[1] ?? 'no star'
+  expect((await html('logo star')).split(half)).toHaveLength(3)
 })
 
 it('puts what is further in inside its pane', async () => {

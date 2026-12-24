@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>meek style guide</title>
+    <link rel="icon" type="image/svg+xml" href="../../logo/icon.svg" />
     <link rel="stylesheet" href="style.css" />
     <style>
       .guide {
@@ -14,8 +15,9 @@
       .guide > header {
         display: flex;
         align-items: center;
-        gap: var(--space-12);
-        height: 52px;
+        flex-wrap: wrap;
+        gap: var(--space-4) var(--space-12);
+        min-height: 52px;
       }
       .guide > section {
         padding-top: 36px;

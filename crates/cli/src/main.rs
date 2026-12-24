@@ -1,3 +1,4 @@
+mod logo;
 mod serve;
 mod store;
 
@@ -18,7 +19,8 @@ use meek_core::sections::parse;
 #[derive(Parser)]
 #[command(
     name = "meek",
-    about = "Measure how a vocal sits on an instrumental, against the original release."
+    before_help = logo::banner(),
+    help_template = "{before-help}{usage-heading} {usage}\n\n{all-args}"
 )]
 struct Cli {
     #[command(subcommand)]

@@ -21,5 +21,5 @@ export default defineConfig({
   base: './',
   plugins: [vue(), licenses()],
   build: { target: 'es2022', outDir: '../dist-parts', emptyOutDir: true },
-  server: { fs: { allow: ['..'] } },
+  server: { fs: { allow: ['..', '../../docs/logo'] } },
 })

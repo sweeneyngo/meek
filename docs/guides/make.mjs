@@ -34,6 +34,7 @@ const wears = join(resolve(folder), 'style-guide/prototype')
 mkdirSync(guides, { recursive: true })
 mkdirSync(wears, { recursive: true })
 for (const file of PAGE) cpSync(from(file), join(guides, file))
+cpSync(from('../logo/icon.svg'), join(resolve(folder), 'logo/icon.svg'))
 for (const file of LOOK) cpSync(from(`../style-guide/prototype/${file}`), join(wears, file))
 
 const { files, places, happens, change, wrong } = readCode()

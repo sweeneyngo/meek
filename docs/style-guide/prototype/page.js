@@ -102,7 +102,7 @@ function Guide() {
     h(
       'header',
       null,
-      h('strong', { className: 'mk-logo' }, 'meek'),
+      h(Logo),
       'style guide',
       h('span', { className: 'mk-rest' }),
       h(Select, { label: 'Theme', options: Object.keys(SCHEMES), value: theme, onPick: setTheme }),

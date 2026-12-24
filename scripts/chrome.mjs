@@ -9,6 +9,7 @@ const KINDS = {
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.css': 'text/css',
+  '.svg': 'image/svg+xml',
   '.txt': 'text/plain',
   '.json': 'application/json',
   '.wasm': 'application/wasm',

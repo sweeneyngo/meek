@@ -27,6 +27,7 @@ jobs:
       - run: node docs/guides/map.mjs
       - run: node docs/guides/ears.mjs
       - run: node docs/guides/trust.mjs
+      - run: node docs/logo/make.mjs --check
       - run: node --test scripts/copies.test.mjs
       - run: rustup show active-toolchain || rustup toolchain install
       - run: pnpm -C ui install --frozen-lockfile

@@ -8,6 +8,11 @@
       name="description"
       content="How meek works, what it hears, its settings in your DAW, and a map of its code. All of it on one song, with sound."
     />
+    <link rel="icon" type="image/svg+xml" href="../logo/icon.svg" />
+    <meta property="og:title" content="meek guides" />
+    <meta property="og:description" content="How meek works, what it hears, and how far to trust it. On one song, with sound." />
+    <meta property="og:image" content="https://ifuxyl.dev/meek/pictures/link.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="../style-guide/prototype/style.css" />
     <link rel="stylesheet" href="guides.css" />
     <noscript>
@@ -22,7 +27,13 @@
   <body class="mk">
     <header class="top">
       <div class="top__row">
-        <a class="mk-logo" href="../">meek</a>
+        <a class="mk-logo" href="../">
+          <svg viewBox="0 0 16 16" role="img" aria-label="meek">
+            <use href="../logo/icon.svg#half" />
+            <use href="../logo/icon.svg#half" transform="rotate(180 8 8)" />
+          </svg>
+          <span aria-hidden="true">meek</span>
+        </a>
         <nav class="top__nav" aria-label="Guides">
           <a href="#how">how</a>
           <a href="#ears">ears</a>

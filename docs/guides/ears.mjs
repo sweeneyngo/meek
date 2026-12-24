@@ -133,6 +133,7 @@ const REPEATED = [
   ['from # to # s after a line', SPACE, re`end \+ frames\(#\), end \+ frames\(#\)`, 2],
   ['the highs (#k to #k kHz) and the lows (# to # Hz)', SPACE, re`part\(#, #\) - mids,\s+part\(#, #\) - mids`],
   ['the middle (#k to #k kHz)', SPACE, re`let mids = part\(#, #\)`],
+  ['`width` sets it, from # to # s', RECIPE, re`const USUAL[^}]+decay: #[\s\S]*?const LONGEST_GUESS: f64 = #`],
   ['it stays at # s', RECIPE, re`const USUAL[^}]+decay: #`],
   ['that stays at #p %', RECIPE, re`const USUAL[^}]+width: #`],
   ['they stay at #k kHz and # Hz', RECIPE, re`const USUAL[^}]+high_cut: #,\s+low_cut: #`],

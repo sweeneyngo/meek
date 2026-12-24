@@ -440,15 +440,19 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
     });
 }
 
-/// The fall of this original's reverb can't be read, and its voice is wide by itself. That says nothing about the reverb.
+/// The fall of this original's reverb can't be read, so the voice's width says how long it is. But a doubled voice is wide
+/// by itself. The original's must not make the reverb short, and yours must not make it endless.
 #[test]
-fn a_doubled_voice_does_not_make_the_reverb_short() {
+fn a_doubled_voice_makes_the_reverb_neither_short_nor_endless() {
     let doubled = |x: &Audio| Audio([x.0[0].clone(), [vec![0.0; SR / 80], x.0[1][..x.len() - SR / 80].to_vec()].concat()]);
-    let c = case(22, |x| doubled(&bright(x)), Audio::clone);
-    let space = &c.reference.space;
-    assert!(space.tail_rt60.is_nan() && space.tail_early > space.tail_floor + 6.0, "{space:?}");
-    let room = c.rig.targets().expect("targets").room.expect("a reverb");
-    assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
+    let theirs = case(22, |x| doubled(&bright(x)), Audio::clone);
+    let yours = case(22, bright, doubled);
+    for (c, decay) in [(theirs, 1.5), (yours, 3.0)] {
+        let space = &c.reference.space;
+        assert!(space.tail_rt60.is_nan() && space.tail_early > space.tail_floor + 6.0, "{space:?}");
+        let room = c.rig.targets().expect("targets").room.expect("a reverb");
+        assert!((room.decay - decay).abs() < 1e-9, "{room:?}");
+    }
 }
 
 #[test]

@@ -104,7 +104,7 @@ How fast the reverb falls.
 - **Exactly:** a straight line through the loudness from 0.1 s after a line to 2.5 s at most, carried on until it is 60 dB down. It stops sooner where music left over or noise takes over, and needs 0.2 s and 10 dB of fall.
 - **Close enough:** 0.3 s
 - **Lamp:** `Too short` `Too long`
-- **Turns:** the reverb's decay. If the music hides how the reverb falls but not the reverb itself, `width` sets it, from 1.5 s up. If something hides the rests altogether, it stays at 1.5 s, or `reverb width` sets it if that something is a delay.
+- **Turns:** the reverb's decay. If the music hides how the reverb falls but not the reverb itself, `width` sets it, from 1.5 to 3 s. If something hides the rests altogether, it stays at 1.5 s, or `reverb width` sets it if that something is a delay.
 - **Stays quiet:** when either voice has a delay, because the repeats hide the fall, and when the original's reverb is within 16 dB of the music left over.
 - **In the code:** `tail_rt60`
 

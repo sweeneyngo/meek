@@ -14,6 +14,8 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `u` and `r` | undo, redo |
 | `p` | write the chain as one line |
 | `space` | play, stop |
+| `←` and `→` | 5 seconds back, 5 seconds on |
+| `v` | hear a voice alone, or with the music |
 | `t` | themes |
 | `f` | pairs of faces |
 | `1` to `6` | the six layouts |
@@ -38,6 +40,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `close <how>` | loose, close or exact |
 | `bpm 128` | set the tempo |
 | `hear <what>` | original, you or dry |
+| `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
 | `font <name>` | a pair of faces, for titles and for text |
 | `titles <face>` | only the titles |

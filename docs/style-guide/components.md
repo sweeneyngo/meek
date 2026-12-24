@@ -144,11 +144,12 @@ The strip along the bottom. Closed, it shows the last thing that happened as a c
 
 ### KeyHint
 
-<img src="pictures/KeyHint.png" width="740" alt="A key and what it does.">
+<img src="https://ifuxyl.dev/meek/pictures/KeyHint.png" width="740" alt="A key and what it does.">
 
 A key and what it does, which can also be pressed with the pointer.
 
 - Show the few that help right now, in the last line. The full list is in "Commands and keys".
+- Leave them out where there is no keyboard.
 - Single letters, no Ctrl or Cmd, so they never fight with the browser.
 
 ### Flash
@@ -286,6 +287,8 @@ The big picture of a block, with everything on it that can be dragged.
 - `points` are numbered squares, one per EQ band, at `x` and `y` from 0 to 1. Double-click an empty spot to add one, turn the wheel over one to make it wider or narrower.
 - `levels` are flags on the left edge that move up and down, such as a threshold. `times` are flags on a line that move left and right, such as a pre-delay.
 - `legend` names the original, you, and what the white line is. `axis` puts a few numbers along the bottom.
+- `scale` puts numbers up the right side, each on a line of the picture.
+- When it shows time, the playhead runs through it, and pressing or dragging goes there.
 - `label` says in one sentence what the picture shows, for people who can't see it.
 
 ### BlockInfo
@@ -389,7 +392,9 @@ A table of five shades, woven like the pictures, for a habit that shows over man
 
 The whole song on one strip, with its sections along the top, the original above the middle line and you below it.
 
-- Pressing a section matches to that part only. Pressing the wave moves the playhead.
+- Pressing a section repeats it, and pressing it again lets the song go on. Pressing or dragging across the wave moves the playhead. In the prototype, a section also picks what you match.
+- Number sections of a kind, as blocks are: `chorus.1`, `chorus.2`.
+- The voice you don't hear steps back, and so does everything outside the section that repeats.
 - `lifts` are levels written over a section, such as how much reverb the chorus gets. Drag them up or down.
 - Positions run from 0 to 1 over the length of the song.
 - Keep it across the full width, 86 to 112px high, at the bottom of a layout.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import star from '../../docs/logo/icon.svg'
+import { addressOf, followAddress } from './address'
 import { api, readOnly } from './api'
 import AddSong from './components/AddSong.vue'
 import DarkRack from './components/DarkRack.vue'
@@ -10,29 +11,22 @@ import SheetDialog from './components/SheetDialog.vue'
 import TimeStrip from './components/TimeStrip.vue'
 import TransportBar from './components/TransportBar.vue'
 import { letGo, taken } from './keys'
-import { lost } from './sound'
+import { moved } from './sound'
 import { createStudio } from './studio'
 import type { Song, Source } from './types'
 
 const studio = createStudio(api)
 const { sound, session, rack } = studio
-const { songs, selected, view, checks, refreshList, open, apply, runCheck } = session
+const { songs, selected, view, checks, refreshList, apply, runCheck } = session
 const sheet = ref<'song' | 'vocal' | null>(null)
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const phase = computed(() => checks.value[selected.value ?? ''] ?? { kind: 'idle' as const })
 const ready = computed(() => (rack.value.kind === 'ready' ? rack.value.rack : null))
 const matched = computed(() => ready.value?.matched.value === true)
-/** A song measured from files that have since moved can't be heard. */
-const gone = computed(() => (['original', 'inst'] as const).find((name) => song.value?.audio[name].available === false))
-const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && gone.value ? lost(gone.value) : null))
-
-const fromHash = () => {
-  const m = /^#\/song\/(.+)$/.exec(location.hash)
-  return m?.[1] ? decodeURIComponent(m[1]) : null
-}
+const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && song.value ? moved(song.value) : null))
 
 function select(name: string) {
-  location.hash = `#/song/${encodeURIComponent(name)}`
+  location.hash = addressOf(name)
 }
 
 const picked = computed({ get: () => selected.value ?? '', set: select })
@@ -47,10 +41,6 @@ async function created(added: Song) {
 async function check(name: string, file: File, source: Source) {
   await runCheck(name, file, source)
   if (selected.value === name && checks.value[name]?.kind === 'done') sheet.value = null
-}
-
-function onHash() {
-  void open(fromHash() ?? songs.value[0]?.name ?? null)
 }
 
 const KEYS: Record<string, () => void> = {
@@ -69,18 +59,9 @@ function onKey(e: KeyboardEvent) {
   action()
 }
 
-onMounted(async () => {
-  window.addEventListener('hashchange', onHash)
-  window.addEventListener('keydown', onKey)
-  try {
-    await refreshList()
-    onHash()
-  } catch (e) {
-    session.fail(e)
-  }
-})
+followAddress(session)
+onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => {
-  window.removeEventListener('hashchange', onHash)
   window.removeEventListener('keydown', onKey)
   studio.close()
 })

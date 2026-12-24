@@ -1,28 +1,20 @@
 <script setup lang="ts">
-import { ref, watchEffect } from 'vue'
-import { FIRST, cssOf, wear } from '../wear'
+import { ref } from 'vue'
 import Logo from '../Logo.vue'
+import { kept, keptLook } from '../kept'
 import { PARTS } from '../library'
-import { THEMES, themeOf } from '../themes'
+import { THEMES } from '../themes'
 import ThemeTile from '../ThemeTile.vue'
 import TypeTile from '../TypeTile.vue'
-import { PAIRS, pairOf } from '../typefaces'
+import { PAIRS } from '../typefaces'
 import DrawingBoard from './DrawingBoard.vue'
-import { kept } from './kept'
 
 const SOURCE = 'https://github.com/sweeneyngo/meek/blob/master/ui/src/parts'
 const START = 'row\n  pane your drawing\n    words hear original [you] dry\n    button match\n    picture words\n  pane add a block\n    menu blocks: comp evens out words, [deess] softens s and t, gate closes between words\nnote Pick something, or change the lines.'
 
-/** The guides on the same site wear the same theme. */
-const theme = kept('meek guides theme', FIRST.theme, (name) => themeOf(name) !== undefined)
-const faces = kept('meek faces', FIRST.faces, (name) => pairOf(name) !== undefined)
+const { theme, faces } = keptLook()
 const drawing = kept('meek drawing', START, (text) => text.trim() !== '')
 const starts = ref(new Map([...PARTS].map(([word, { start }]) => [word, start])))
-
-wear(() => ({ theme: theme.value }))
-watchEffect(() => {
-  for (const [name, value] of Object.entries(cssOf({ theme: theme.value, faces: faces.value }))) document.documentElement.style.setProperty(name, value)
-})
 </script>
 
 <template>

@@ -12,6 +12,8 @@ const DOORS = [
   ['ui/src/api.ts', 'crates/cli/src/serve.rs'],
   ['ui/src/rig.ts', 'crates/web/src/lib.rs'],
 ]
+/** Where the page starts, and the one in the new look. */
+const FIRST_FILES = ['ui/src/main.ts', 'ui/src/new.ts']
 /** The places in map.md, in order, by the names its chart gives them. */
 const CHART = ['see', 'parts', 'knows', 'cli', 'web', 'core']
 
@@ -193,8 +195,8 @@ function gapsInChart(files, places, arrows) {
   const placeOf = Object.fromEntries(places.flatMap(({ files: told }, i) => told.map(({ path }) => [path, CHART[i]])))
   const real = new Set()
   for (const [path, { uses }] of Object.entries(files)) {
-    // The first file of the page opens everything else, so it says nothing about who uses whom.
-    if (path === 'ui/src/main.ts' || !placeOf[path]) continue
+    // The first file of a page opens everything else, so it says nothing about who uses whom.
+    if (FIRST_FILES.includes(path) || !placeOf[path]) continue
     for (const used of uses)
       if (placeOf[used] && placeOf[used] !== placeOf[path]) real.add(`${placeOf[path]} → ${placeOf[used]}`)
   }

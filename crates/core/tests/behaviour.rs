@@ -3,7 +3,8 @@ mod common;
 use std::ops::Range;
 
 use common::*;
-use meek_core::compare::{Band, Kind, WORTH, analyse, fit_eq};
+use meek_core::align::separate;
+use meek_core::compare::{Band, Kind, Report, Status, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
 use meek_core::plot::timeline;
@@ -175,7 +176,7 @@ fn a_ride_that_only_the_rests_show_is_followed() {
 
 /// How far meek's own guess of the music it leaves in a voice is off, in dB, over the frames that `at` picks.
 fn guess_is_off(full: &Audio, inst: &Audio, voice: &Audio, at: impl Fn(usize) -> bool) -> f64 {
-    let (vocal, left) = subtract(full, inst);
+    let (vocal, [left, _]) = subtract(full, inst);
     let (wrong, music) = (track(&mix(&vocal, &ridden(voice, |_| -1.0)), false), track(inst, false));
     let sum = |of: &dyn Fn(usize) -> f64| (0..left.len()).filter(|&t| at(t)).map(of).sum::<f64>();
     db(sum(&|t| f64::from(left[t]) * f64::from(music.k[t]))) - db(sum(&|t| f64::from(wrong.k[t])))
@@ -202,6 +203,27 @@ fn a_voice_says_how_much_of_the_music_may_be_left_in_it() {
         let off = guess_is_off(&full, &inst, &ridden(&voice, slow), |t| t % 100 < 70);
         assert!(off.abs() < 4.0, "{off} dB off {what}");
     }
+}
+
+/// What meek says about a perfect copy of the voice in a full song.
+fn copied(full: &Audio, inst: &Audio, voice: &Audio) -> Report {
+    let it = track(inst, false);
+    let s = separate(full, inst, &it).expect("separate");
+    let orig = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("the original");
+    let copy = profile(&track(voice, true), &it, -120.0, None, Some(orig.spans.clone())).expect("the copy");
+    analyse(&orig, &copy, None, 0, 0.0, 1.0)
+}
+
+/// Music without any treble says little about its own level, and the reverb hides that even more. But without a level of
+/// its own none is used, so that is no reason to leave the reverb out.
+#[test]
+fn a_level_that_is_not_used_hides_no_reverb() {
+    let (inst, tone, _) = synth_song(40.0, 3);
+    let inst = lowpass(&inst, 3000.0);
+    let voice = reverb(&mix(&tone, &breath(&tone)), 1.4, -12.0, 1, -4.0);
+    let space = copied(&mix(&inst, &voice), &inst, &voice).space;
+    let lows = space.iter().find(|row| row.key == "tail_lows").expect("the lows of the reverb");
+    assert!(lows.status == Status::Ok, "{:?} {}", lows.status, lows.diff);
 }
 
 #[test]

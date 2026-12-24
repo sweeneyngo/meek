@@ -12,8 +12,9 @@ pub struct Track {
     pub mid: Vec<f32>,
     pub side: Vec<f32>,
     pub f0: Vec<f32>,
-    /// How much of the music may still be in each frame, as a share of its power. Nothing for a voice by itself.
-    pub left: Vec<f32>,
+    /// How much of the music may still be in each frame, as a share of its power: by how unsure its level is, and by how
+    /// far off the level that was used is, which is only true over many frames. Nothing for a voice by itself.
+    pub left: [Vec<f32>; 2],
 }
 
 pub fn track(x: &Audio, with_pitch: bool) -> Track {

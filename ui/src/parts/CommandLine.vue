@@ -53,13 +53,14 @@ const props = defineProps<{
 }>()
 const id = useId()
 const field = ref<HTMLInputElement | null>(null)
+const last = ref<HTMLButtonElement | null>(null)
 const isOpen = computed(() => props.line.typed.value !== null)
 const isListed = computed(() => props.line.hints.value.length > 0)
 /** The mark and the color of a refused command, in words. */
 const aloud = computed(() => `${props.line.said.value.isWrong ? 'refused, ' : ''}${props.line.said.value.text}`)
 
-/** The focus goes back to where it was, unless it has gone somewhere else by itself. A line that is only drawn anew leaves it alone. */
-let giveBack: (() => void) | undefined
+/** The focus goes back to where it was, unless it has gone somewhere else by itself. A line that is only drawn anew leaves it alone, and one that was drawn open keeps it. */
+let giveBack = () => last.value?.focus()
 /** Whether anyone has been in the line since it opened. One that is drawn open stays open until then. */
 let isUsed = false
 const use = () => (isUsed = true)
@@ -70,7 +71,7 @@ watch([isOpen, () => props.line], async ([now, line], [, before]) => {
   if (now) giveBack = lendFocus()
   await nextTick()
   if (now) field.value?.focus()
-  else if (isHere) giveBack?.()
+  else if (isHere) giveBack()
 })
 watch(() => [props.line.lit.value, props.line.hints.value], ([lit]) => document.getElementById(`${id}-${lit}`)?.scrollIntoView({ block: 'nearest' }), { flush: 'post' })
 
@@ -135,7 +136,7 @@ onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type,
       />
       <!-- Only out of sight while you type: the focus may go back to something in here, and nothing around it moves. -->
       <div class="rest" :class="{ away: isOpen }">
-        <button type="button" class="last" :class="{ wrong: line.said.value.isWrong, first: line.said.value.text === '' }" :aria-label="['Type a command', aloud].filter(Boolean).join(', ')" @click="line.open()">
+        <button ref="last" type="button" class="last" :class="{ wrong: line.said.value.isWrong, first: line.said.value.text === '' }" :aria-label="['Type a command', aloud].filter(Boolean).join(', ')" @click="line.open()">
           {{ line.said.value.text || 'type a command' }}<span class="cursor" aria-hidden="true">_</span>
         </button>
         <slot />

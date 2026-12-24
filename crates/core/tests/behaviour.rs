@@ -60,6 +60,59 @@ fn subtract_tracks_a_gain_ride() {
     assert!(error_db(&vocal, &apply(&s.vocal), &s.vocal) < -25.0);
 }
 
+/// What is left in the vocal between the lines of `looped`, in dB under the music there.
+fn left_between_lines(vocal: &Audio, inst: &Audio) -> f64 {
+    let between = |a: &Audio| -> f64 {
+        a.0.iter()
+            .flat_map(|ch| ch.iter().enumerate())
+            .filter(|(s, _)| (26..39).contains(&(s % (4 * SR) * 10 / SR)))
+            .map(|(_, &v)| f64::from(v) * f64::from(v))
+            .sum()
+    };
+    db(between(vocal)) - db(between(inst))
+}
+
+#[test]
+fn a_voice_that_follows_the_music_leaves_none_of_it_behind() {
+    let (inst, voice) = looped(32);
+    let vocal = subtract(&mix(&inst, &voice), &inst);
+    let left = left_between_lines(&vocal, &inst);
+    assert!(left < -35.0, "{left} dB left between the lines");
+    let error = error_db(&vocal, &voice, &voice);
+    assert!(error < -18.0, "the voice is {error} dB off");
+}
+
+#[test]
+fn the_second_gain_follows_a_gain_ride() {
+    let (inst, voice) = looped(32);
+    let frames = inst.len() / 480;
+    let full = mix(&inst, &voice);
+    let ridden = Audio(full.0.map(|ch| {
+        ch.iter()
+            .enumerate()
+            .map(|(s, v)| v * 10f64.powf(3.0 * (20.0 * (s / 480) as f64 / frames as f64).sin() / 20.0) as f32)
+            .collect()
+    }));
+    let left = left_between_lines(&subtract(&ridden, &inst), &inst);
+    assert!(left < -40.0, "{left} dB left between the lines");
+}
+
+/// Noise for a voice, and no rests. A second gain would come from a quarter as many moments, none without the voice.
+#[test]
+fn the_first_gain_stays_where_a_second_does_not_hold_up() {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.03);
+    let error = error_db(&subtract(&mix(&inst, &voice), &inst), &voice, &voice);
+    assert!(error < -28.0, "the voice is {error} dB off");
+}
+
+#[test]
+fn seven_seconds_are_too_few_for_a_second_gain() {
+    let (inst, voice) = looped(7);
+    let left = left_between_lines(&subtract(&mix(&inst, &voice), &inst), &inst);
+    assert!(left > -25.0, "{left} dB left between the lines");
+}
+
 #[test]
 fn quiet_bleed_is_not_a_phrase() {
     let s = &*SONG;

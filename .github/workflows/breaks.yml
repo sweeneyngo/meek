@@ -18,12 +18,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      # GitHub checks out the pull request merged into master, so the first parent is master. By hand, all of it runs.
+      # GitHub checks out the pull request merged into master, so the first parent is master. A file that was moved counts
+      # in both places. By hand, all of it runs.
       - id: look
         run: |
-          rust='^(crates/|Cargo\.|rust-toolchain|scripts/mutants\.|\.github/workflows/breaks\.yml)'
+          rust='^(crates/|Cargo\.|\.cargo/|rust-toolchain|scripts/mutants\.|\.github/workflows/breaks\.yml)'
           page="$rust|^(ui/|scripts/wasm\.sh|scripts/ui-mutants\.|docs/style-guide/)"
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then files=$(git diff --name-only HEAD^1 HEAD); else files=crates/; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then files=$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD); else files=crates/; fi
           for what in rust page; do
             grep -qE "${!what}" <<<"$files" && echo "$what=true" || echo "$what=false"
           done | tee -a "$GITHUB_OUTPUT"
@@ -63,13 +64,16 @@ jobs:
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh
       - run: node scripts/ui-mutants.mjs
-  # One name for all of the above, for the rule on master that lets only green pull requests in.
+  # One name for all of the above, for the rule on master that lets only green pull requests in. Skipped is only fine
+  # where nothing changed.
   breaks:
     if: always()
     needs: [changed, rust, page]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: echo "$RESULTS" && [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]
+      - run: |
+          echo "$WENT"
+          [[ "$WENT" =~ ^success\ (success/true|skipped/false)\ (success/true|skipped/false)$ ]]
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          WENT: ${{ needs.changed.result }} ${{ needs.rust.result }}/${{ needs.changed.outputs.rust }} ${{ needs.page.result }}/${{ needs.changed.outputs.page }}

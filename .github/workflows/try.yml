@@ -3,6 +3,7 @@ name: try
 on:
   push:
     branches: [try-cleaner]
+    paths: ['jobs.sh', 'lab/**', 'src-*/**', '.github/workflows/try.yml']
 permissions:
   contents: read
 jobs:

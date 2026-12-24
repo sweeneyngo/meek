@@ -261,21 +261,21 @@ fn levels(x: &Audio) -> Vec<f64> {
     (0..x.len().div_ceil(step)).map(|j| db(power(j))).collect()
 }
 
-/// A master that is pressed in three bands, each by itself: 3:1 over the middle level of the song's band, as a mastering
-/// engineer does. What the voice does then changes the music around it in its own bands. The off-vocal goes through the
-/// same chain. Gives the song, the off-vocal, and the voice as it is in the song.
-pub fn pressed(inst: &Audio, voice: &Audio) -> (Audio, Audio, Audio) {
+/// A master that is pressed in three bands, each by itself: `ratio` over the level that the song's band is under for
+/// `under` percent of the time. What the voice does then changes the music around it in its own bands. The off-vocal goes
+/// through the same chain. Gives the song, the off-vocal, and the voice as it is in the song.
+pub fn pressed(inst: &Audio, voice: &Audio, ratio: f64, under: f64) -> (Audio, Audio, Audio) {
     let full = mix(inst, voice);
     let step = SR / 1000;
     let mut out: Option<[Audio; 3]> = None;
     for b in 0..3 {
         let parts = [&full, inst, voice].map(|x| third(x, b));
         let heard = levels(&parts[0]);
-        let over = percentile(&heard.iter().copied().filter(|&l| l > -70.0).collect::<Vec<_>>(), 50.0);
+        let over = percentile(&heard.iter().copied().filter(|&l| l > -70.0).collect::<Vec<_>>(), under);
         let gains = |levels: &[f64]| -> Vec<f32> {
             let mut g = 0.0;
             let went = levels.iter().map(|&l| {
-                let to = ((over - l) * (1.0 - 1.0 / 3.0)).min(0.0);
+                let to = ((over - l) * (1.0 - 1.0 / ratio)).min(0.0);
                 let k = (-1.0 / if to < g { 10.0f64 } else { 150.0 }).exp();
                 g = k * g + (1.0 - k) * to;
                 10f64.powf(g / 20.0) as f32
@@ -340,8 +340,9 @@ pub fn files(kind: &str, inst: &Audio, voice: &Audio, name: &str) -> (Audio, Aud
         let toned = eq(inst, &[band(Kind::Bell, 1000.0, 1.5), band(Kind::HighShelf, 5000.0, 2.0)]);
         return (mix(&toned, voice), inst.clone(), voice.clone());
     }
-    if kind == "pressed" {
-        let (full, off, copy) = pressed(inst, voice);
+    if kind == "pressed" || kind == "glued" {
+        let (ratio, under) = if kind == "pressed" { (3.0, 50.0) } else { (1.5, 70.0) };
+        let (full, off, copy) = pressed(inst, voice, ratio, under);
         return (full, later(&off), later(&copy));
     }
     let (by, release) = if kind == "louder" { (9.0, 200.0) } else { (5.0, 50.0) };

@@ -5,7 +5,7 @@ use lab::store::{keep, mine, song};
 use lab::{kitchen, versions};
 use rayon::prelude::*;
 
-pub const KINDS: [&str; 8] = ["lossless", "other eq", "loud", "louder", "pressed", "one mp3", "two 320k", "two 128k"];
+pub const KINDS: [&str; 9] = ["lossless", "other eq", "loud", "louder", "glued", "pressed", "one mp3", "two 320k", "two 128k"];
 
 macro_rules! row {
     ($v:ident, $full:expr, $off:expr, $copy:expr) => {{
@@ -37,7 +37,7 @@ fn main() {
         let rows: Vec<String> = work
             .par_iter()
             .filter(|(kind, _)| !cooks || ["lossless", "loud", "one mp3"].contains(kind))
-            .filter(|(kind, _)| std::env::var("KIND").is_ok_and(|k| k == *kind) || (std::env::var("KIND").is_err() && *kind != "pressed"))
+            .filter(|(kind, _)| std::env::var("KIND").is_ok_and(|k| k == *kind) || (std::env::var("KIND").is_err() && !["pressed", "glued"].contains(kind)))
             .map(|&(kind, m)| {
                 let (mixed, original) = MIXES[m];
                 let name = format!("{seed}-{}-{}", kind.replace(' ', "-"), mixed.replace(' ', "-"));

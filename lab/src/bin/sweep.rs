@@ -102,6 +102,7 @@ fn main() {
             "loud" => "loud",
             "louder" => "louder",
             "pressed" => "pressed",
+            "glued" => "glued",
             "mp3" => "one mp3",
             "two320" => "two 320k",
             "two128" => "two 128k",

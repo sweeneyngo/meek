@@ -127,13 +127,14 @@ macro_rules! kitchen {
                     let (decay, send) = recipe.room.as_ref().map_or((f64::NAN, f64::NAN), |r| (r.decay, r.send));
                     let s = &self.reference.space;
                     Ok(format!(
-                        "{decay:.2}\t{send:.1}\t{}\t{bands}\t{}\trt60 {:.2} early {:.1} floor {:.1} width {:.1}",
+                        "{decay:.2}\t{send:.1}\t{}\t{bands}\t{}\trt60 {:.2} early {:.1} floor {:.1} width {:.1} eq {}",
                         left.len(),
                         left.join(", "),
                         s.tail_rt60,
                         s.tail_early,
                         s.tail_floor,
-                        self.reference.width
+                        self.reference.width,
+                        recipe.eq.len()
                     ))
                 }
             }

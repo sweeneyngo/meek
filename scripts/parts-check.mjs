@@ -82,10 +82,13 @@ async function goByKeyboard(here) {
 async function drawAnOpenLine({ page, expect, look }) {
   const [lines, board, tile] = [page.locator('#draw textarea'), page.locator('#draw'), page.locator('#themes button').first()]
   const [field, rows] = [board.getByRole('combobox'), board.getByRole('option')]
-  const text = 'commandline theme: ice cold glass, [amber] one amber tube'
-  await lines.fill('')
+  const [above, text, top] = ['picture words\n'.repeat(10), 'commandline theme: ice cold glass, [amber] one amber tube', () => page.evaluate(() => scrollY)]
+  await page.evaluate(() => scrollTo(0, 0))
+  await lines.fill(above)
+  const before = await top()
   await lines.pressSequentially(text)
-  expect((await lines.inputValue()) === text, `a line that is drawn open takes the keyboard after "${await lines.inputValue()}"`)
+  expect((await lines.inputValue()) === above + text, `a line that is drawn open takes the keyboard after "${(await lines.inputValue()).slice(above.length)}"`)
+  expect((await top()) === before, `typing a line that is drawn further down scrolls the page from ${before} to ${await top()}`)
   await tile.click()
   await nextFrame(page)
   expect((await rows.count()) === 2, `after a press beside it, a line that is drawn open lists ${await rows.count()} of 2`)

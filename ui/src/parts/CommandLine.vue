@@ -75,7 +75,11 @@ watch([isOpen, () => props.line], async ([now, line], [, before]) => {
   if (now) field.value?.focus()
   else if (isHere) giveBack()
 })
-watch(() => [props.line.lit.value, props.line.hints.value], ([lit]) => document.getElementById(`${id}-${lit}`)?.scrollIntoView({ block: 'nearest' }), { flush: 'post' })
+/** The lit row is always in sight. But the page doesn't scroll to a line that is only drawn, further down. */
+function showLit() {
+  if (props.isDocked || isUsed) document.getElementById(`${id}-${props.line.lit.value}`)?.scrollIntoView({ block: 'nearest' })
+}
+watch(() => [props.line.lit.value, props.line.hints.value], showLit, { flush: 'post' })
 
 /** Safari says that the mouse moved also when only the list did. */
 const isMoved = ({ movementX, movementY }: MouseEvent) => movementX !== 0 || movementY !== 0

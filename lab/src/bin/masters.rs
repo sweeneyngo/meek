@@ -15,7 +15,7 @@ fn read(path: &str) -> Audio {
 }
 
 macro_rules! say {
-    ($v:ident, $full:expr, $off:expr, $voice:expr) => {{
+    ($v:ident, $full:expr, $off:expr, $voice:expr, $left:expr) => {{
         let got = versions::$v::separated($full, $off).unwrap();
         let spans = got.reference.as_ref().unwrap().spans.clone();
         let n = got.vocal.len().min($voice.len());
@@ -24,11 +24,17 @@ macro_rules! say {
         let least = 10f64.powf(got.bleed / 10.0);
         let (mut truth, mut guess, mut music) = (0.0, 0.0, 0.0);
         for (_, end, _) in gaps(&spans, wrong.k.len()) {
+            let (mut two, mut here) = ([0.0; 2], 0.0);
             for t in end + SR / 4800..(end + 7 * SR / 4800).min(wrong.k.len()) {
                 truth += f64::from(wrong.k[t]);
-                music += f64::from(got.it.k[t]);
-                guess += f64::from(got.it.k[t]) * f64::from(got.track.left[0].get(t).copied().unwrap_or(0.0)).max(least);
+                here += f64::from(got.it.k[t]);
+                let left: [f32; 2] = $left(&got.track, t);
+                for (sum, x) in two.iter_mut().zip(left) {
+                    *sum += f64::from(got.it.k[t]) * f64::from(x);
+                }
             }
+            music += here;
+            guess += two[0].min(two[1]).max(least * here);
         }
         format!("{:7.1} {:7.1} {:+7.1}", got.bleed, db(truth) - db(music), db(guess) - db(truth))
     }};
@@ -48,6 +54,6 @@ fn main() {
         };
         let gains: Vec<f32> = (0..plain.len().div_ceil(step)).map(gain).collect();
         let sung = Audio(scale(&voice, by).0.map(|ch| ch.iter().enumerate().map(|(s, v)| v * gains[s / step]).collect()));
-        println!("{by:9.1} | {} | {}", say!(draft, &full, &off, sung), say!(new, &full, &off, sung));
+        println!("{by:9.1} | {} | {}", say!(draft, &full, &off, sung, |v: &meek_draft::features::Track, t: usize| [v.left[t]; 2]), say!(new, &full, &off, sung, |v: &meek_core::features::Track, t: usize| [v.left[0][t], v.left[1][t]]));
     }
 }

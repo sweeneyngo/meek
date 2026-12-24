@@ -160,15 +160,17 @@ impl Rig {
         best.1
     }
 
-    /// A reverb that brings the tails to the original's. Where they can't be read, because a delay or the
-    /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
+    /// A reverb that brings the tails to the original's. Where they can't be read well, because a delay or
+    /// the backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
     /// tails sets how long, and the rest stays as usual.
     fn solve_room(&self, s: &Settings) -> Result<Settings, String> {
         let bare = Settings { room: None, ..s.clone() };
         let report = self.report(&bare)?;
         let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);
         let orig = &self.reference.space;
-        let hidden = orig.delay.is_finite() || is("tail_early", Status::Unknown);
+        // Too close to the backing to read the decay, the start of a tail says little about how loud to make it.
+        let faint = orig.tail_early < orig.tail_floor + TAIL_ROOM;
+        let hidden = orig.delay.is_finite() || faint || is("tail_early", Status::Unknown);
         if !is(if hidden { "width" } else { "tail_early" }, Status::Fix) {
             return Ok(bare);
         }

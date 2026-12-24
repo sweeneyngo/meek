@@ -107,6 +107,36 @@ fn noise_for_a_voice_moves_neither_the_gain_nor_the_level() {
     assert!(error < -30.5, "the voice is {error} dB off");
 }
 
+/// A third of a dB of ride, under loud noise for a voice that rests for a moment in every second. Counted by their
+/// energy, the sung moments would have the ride left out. Each moment is judged by what it leaves instead.
+#[test]
+fn a_ride_that_only_the_rests_show_is_followed() {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.3);
+    let sung = Audio(voice.0.map(|ch| {
+        ch.iter()
+            .enumerate()
+            .map(|(s, &v)| if s % SR < SR * 7 / 10 { v } else { 0.0 })
+            .collect()
+    }));
+    let full = Audio(mix(&inst, &sung).0.map(|ch| {
+        ch.iter()
+            .enumerate()
+            .map(|(s, v)| v * 10f64.powf(0.3 * (std::f64::consts::TAU * s as f64 / (7 * SR) as f64).sin() / 20.0) as f32)
+            .collect()
+    }));
+    let vocal = subtract(&full, &inst);
+    let rests = |a: &Audio| -> f64 {
+        a.0.iter()
+            .flat_map(|ch| ch.iter().enumerate())
+            .filter(|(s, _)| (75..95).contains(&(s % SR * 100 / SR)))
+            .map(|(_, &v)| f64::from(v) * f64::from(v))
+            .sum()
+    };
+    let left = db(rests(&vocal)) - db(rests(&inst));
+    assert!(left < -60.0, "{left} dB left in the rests");
+}
+
 #[test]
 fn seven_seconds_are_too_few_for_a_second_gain() {
     let (inst, voice) = looped(7);

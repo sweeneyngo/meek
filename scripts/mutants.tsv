@@ -73,3 +73,4 @@ crates/core/src/dsp.rs	half(1 - h)	half(h)	a second gain is tried on moments it 
 crates/core/src/dsp.rs	wide(i[c][k]) * rides[t];	wide(i[c][k]);	the second gain counts the gain ride
 crates/core/src/dsp.rs	if pays { f.0 } else { 1.0 }	f.0	a level that only follows the voice is left out
 crates/core/src/dsp.rs	half[1 - k / RUN % 2]	half[k / RUN % 2]	the level is tried on frequencies it was not found from
+crates/core/src/dsp.rs	/ (without + with).max(1e-20))	)	quiet moments count in the ride decision as much as loud ones

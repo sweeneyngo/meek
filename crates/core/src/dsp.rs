@@ -277,14 +277,17 @@ fn rides(full: &Audio, inst: &Audio, gain: &[[C64; BINS]], count: usize) -> Vec<
             let half = halves.map(|mut h| median_in_place(&mut h));
             // It is noisier than one found from all of them, so make that up to it.
             let noise = (half[0] - half[1]).powi(2) / 4.0;
-            let mut spared = 0.0;
+            let (mut with, mut without, mut own) = (0.0, 0.0, 0.0);
             for c in 0..2 {
                 for k in 0..BINS {
                     let (fc, g) = (wide(f[c][k]), music[c][k]);
-                    spared += (fc - g).norm_sqr() - (fc - g * half[1 - k / RUN % 2]).norm_sqr() + noise * g.norm_sqr();
+                    with += (fc - g * half[1 - k / RUN % 2]).norm_sqr();
+                    without += (fc - g).norm_sqr();
+                    own += g.norm_sqr();
                 }
             }
-            (ride, spared)
+            // In parts of what the frame leaves, so that the quiet after a line, where much is read, counts in full.
+            (ride, (without - with + noise * own) / (without + with).max(1e-20))
         };
         r.map(measure).collect::<Vec<_>>()
     })

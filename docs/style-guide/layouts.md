@@ -142,8 +142,8 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 
 - Every place you go to is one step in the browser's history. So the phone's own way back goes to the place before, and from the first one it leaves meek.
 - It closes an open list or the typing line first.
-- What lies over the rest, such as the song or `add a block`, has a cross. It closes when you go on from it, so the way back never opens it again.
-- When the open block goes away, by `remove`, `undo`, `redo` or another take, show `mix`. The way back skips places that are gone.
+- What lies over the rest, such as the song or `add a block`, has a cross. Going on from it to a pane closes it too, so the way back doesn't open it again.
+- When the open block goes away, by `remove`, `undo`, `redo`, another take or another chain, show `mix`. The way back skips places that are gone.
 
 ### What goes away first
 

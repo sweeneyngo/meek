@@ -1,13 +1,11 @@
 // Opens the built guides in Chrome, presses everything and says what broke. Keeps pictures of it.
 //   node docs/guides/check.mjs <folder make.mjs built> <folder for pictures>
 // Needs `pnpm -C ui install` and Chrome.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
-import { extname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { openSite } from '../../scripts/chrome.mjs'
 
-const { chromium } = createRequire(new URL('../../ui/package.json', import.meta.url))('playwright')
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const [, , built, pictures] = process.argv
 if (!pictures) throw new Error('say which folder was built, and where the pictures go')
@@ -16,24 +14,8 @@ mkdirSync(pictures, { recursive: true })
 /** At the first two everything is pressed. The others are each just past a point where the page is laid out anew. */
 const WALKED = [1440, 375]
 const SEEN = [1181, 1180, 901, 761, 521, 320]
-const KINDS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.mp3': 'audio/mpeg' }
-
-const server = createServer((request, response) => {
-  const path = new URL(request.url, 'http://here').pathname.replace(/\/$/, '/index.html')
-  try {
-    const file = readFileSync(join(resolve(built), path))
-    response.writeHead(200, { 'Content-Type': KINDS[extname(path)] ?? 'text/plain' }).end(file)
-  } catch {
-    response.writeHead(path === '/favicon.ico' ? 204 : 404).end()
-  }
-})
-await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
-const address = `http://127.0.0.1:${server.address().port}/guides/`
-
-const chrome = await chromium.launch({
-  channel: 'chrome',
-  args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
-})
+const site = await openSite(built, { args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] })
+const [chrome, address] = [site.chrome, `${site.address}guides/`]
 
 /* ---------- what can be wrong, whatever was pressed. These run in the page. ---------- */
 const looksWrong = () => {
@@ -146,10 +128,10 @@ const loudnessOf = async ([name, voice, less]) => {
 }
 
 /* ---------- opening it, and what every visit shares ---------- */
-async function visit(width, more = {}) {
+async function visit(width) {
   const wrong = []
   const known = new Set()
-  const page = await chrome.newPage({ viewport: { width, height: 900 }, ...more })
+  const page = await chrome.newPage({ viewport: { width, height: 900 } })
   page.on('pageerror', (error) => wrong.push(error.message))
   page.on('console', (message) => message.type() === 'error' && wrong.push(message.text()))
   await page.goto(address, { waitUntil: 'networkidle' })
@@ -694,23 +676,8 @@ async function waitForSound() {
   return here.leave()
 }
 
-/** The pictures that meek's README and ears.md show, at twice their size. */
-async function takeForDocs() {
-  const sharp = { deviceScaleFactor: 2 }
-  const [narrow, wide] = await Promise.all([visit(772, sharp), visit(1240, sharp)])
-  const take = ({ page }, selector, name) => page.locator(selector).screenshot({ path: join(pictures, `${name}.png`) })
-  // Without the word that starts the sound.
-  await narrow.page.addStyleTag({ content: '.card .is-dim:first-child { display: none }' })
-  await take(narrow, '.sum', 'apart')
-  await take(narrow, '#ears .cards', 'ears')
-  await take(wide, '.files', 'trust')
-  await take(wide, '.mixer', 'daw')
-  return [...(await narrow.leave()), ...(await wide.leave())]
-}
-
-const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), waitForSound(), takeForDocs()]
+const visits = [...WALKED.map(walk), ...SEEN.map(glance), watchMatch(), hearReadings(), waitForSound()]
 const wrong = (await Promise.all(visits)).flat()
-await chrome.close()
-server.close()
+await site.close()
 console.log(wrong.length ? wrong.join('\n') : `nothing broke at ${[...WALKED, ...SEEN].join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

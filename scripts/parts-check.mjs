@@ -1,32 +1,17 @@
 // Opens the built parts page in Chrome, tries every theme, typeface and part, and says what broke. Keeps pictures of it.
 //   pnpm -C ui build:parts && node scripts/parts-check.mjs ui/dist-parts <folder for pictures>
 // Needs Chrome. A part that is new to the library is tried too, without a word about it here.
-import { mkdirSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
-import { extname, join, resolve } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { openSite } from './chrome.mjs'
 
-const { chromium } = createRequire(new URL('../ui/package.json', import.meta.url))('playwright')
 const [, , built, pictures] = process.argv
 if (!pictures) throw new Error('say which folder was built, and where the pictures go')
 mkdirSync(pictures, { recursive: true })
 
 /** The second and third are on either side of where the page is laid out anew. */
 const WIDTHS = [1440, 821, 820, 375, 320]
-const KINDS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain' }
-
-const server = createServer((request, response) => {
-  const path = new URL(request.url, 'http://here').pathname.replace(/\/$/, '/index.html')
-  try {
-    const file = readFileSync(join(resolve(built), path))
-    response.writeHead(200, { 'Content-Type': KINDS[extname(path)] ?? 'application/octet-stream' }).end(file)
-  } catch {
-    response.writeHead(path === '/favicon.ico' ? 204 : 404).end()
-  }
-})
-await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
-const address = `http://127.0.0.1:${server.address().port}/`
-const chrome = await chromium.launch({ channel: 'chrome' })
+const { address, chrome, close } = await openSite(built)
 
 /* ---------- what can be wrong, whatever was picked. These run in the page. ---------- */
 const looksWrong = () => {
@@ -261,7 +246,6 @@ async function walk(width) {
 }
 
 const wrong = (await Promise.all(WIDTHS.map(walk))).flat()
-await chrome.close()
-server.close()
+await close()
 console.log(wrong.length ? wrong.join('\n') : `nothing broke at ${WIDTHS.join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

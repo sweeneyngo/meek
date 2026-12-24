@@ -139,12 +139,14 @@ async function useTheList({ page, expect, look }) {
   const ground = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
   const focus = () => page.evaluate(() => document.activeElement.className)
   const first = await ground()
+  await type(page, 'open sesame')
+  const all = (await said(page)).split(', ').length - 1
   await page.locator('.wave').focus()
   await page.keyboard.press('/')
   expect((await typed(page)) === '' && (await focus()) !== 'wave', '/ does not open the line')
   const [list, line] = [await page.locator('.docked .list').boundingBox(), await page.locator('.docked').boundingBox()]
   expect(list.y >= 0 && list.y + list.height <= line.y + 1, `the list goes from ${list.y} to ${list.y + list.height}, and the line starts at ${line.y}`)
-  expect((await rowsOf(page).count()) === 13 && (await lit(page)) === '', `an empty line lists ${await rowsOf(page).count()} commands and lights "${await lit(page)}"`)
+  expect((await rowsOf(page).count()) === all && (await lit(page)) === '', `an empty line lists ${await rowsOf(page).count()} of ${all} commands and lights "${await lit(page)}"`)
   await look('an open line')
   await page.keyboard.press('Backspace')
   expect(!(await isOpen(page)) && (await focus()) === 'wave', `after a backspace on the empty line, the focus is on "${await focus()}"`)
@@ -202,10 +204,12 @@ async function typeJapanese({ page, expect }) {
   await page.keyboard.insertText('song ')
   await keyboard.send('Input.imeSetComposition', { text: 'すのはれ', selectionStart: 4, selectionEnd: 4 })
   for (const key of ['ArrowDown', 'Enter']) await page.keyboard.press(key)
-  expect((await typed(page))?.startsWith('song すのはれ'), `an Enter that ends a Japanese word leaves "${await typed(page)}"`)
-  await page.keyboard.press('Escape')
-  if (await isOpen(page)) await page.keyboard.press('Escape')
-  for (const [text, line] of [['ｓｏｎｇ　スノハレ', 'song スノハレ'], ['ＳＯＮＧ　ｄｅｍｏ', 'song Demo song'], ['song theme amber', 'song theme amber'], [`song ${NAMES.at(-1)}`, `song ${NAMES.at(-1)}`]]) {
+  expect((await typed(page)) === 'song すのはれ', `an Enter that ends a Japanese word leaves "${await typed(page)}"`)
+  await keyboard.send('Input.insertText', { text: 'スノハレ' })
+  await page.keyboard.press('Enter')
+  await settled(page)
+  expect((await said(page)) === 'song スノハレ', `after a Japanese word, Enter says "${await said(page)}"`)
+  for (const [text, line] of [['ＳＯＮＧ　ｄｅｍｏ', 'song Demo song'], ['ｓｏｎｇ　ﾉﾊﾚ', 'song スノハレ'], ['song theme amber', 'song theme amber'], ['ｓｏｎｇ　スノハレ', 'song スノハレ'], [`song ${NAMES.at(-1)}`, `song ${NAMES.at(-1)}`]]) {
     await type(page, text)
     expect((await said(page)) === line, `"${text}" says "${await said(page)}"`)
   }

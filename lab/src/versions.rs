@@ -74,3 +74,4 @@ version!(old, meek_old, |f, i| meek_old::dsp::subtract(f, i));
 version!(draft, meek_draft, |f, i| meek_draft::dsp::subtract(f, i).0);
 version!(exp, meek_exp, |f, i| meek_exp::dsp::subtract(f, i).0);
 version!(new, meek_core, |f, i| meek_core::dsp::subtract(f, i).0);
+version!(left, meek_left, |f, i| meek_left::dsp::subtract(f, i).0);

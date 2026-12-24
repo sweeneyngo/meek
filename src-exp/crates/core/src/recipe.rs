@@ -218,6 +218,9 @@ impl Rig {
                         // The original doubled as yours is, if it is wider than yours.
                         "same" if by_itself < orig_wide => db(wide(&take)? - by_itself) - db(orig_wide - by_itself),
                         "same" => db(wide(&take)? - by_itself) - self.reference.width,
+                        // Yours leaves less of it to the reverb, but never less than a part.
+                        "half" => db(wide(&take)? - by_itself) - db((orig_wide - by_itself).max(0.5 * orig_wide)),
+                        "most" => db(wide(&take)? - by_itself) - db((orig_wide - by_itself).max(0.7 * orig_wide)),
                         // Nothing to go by when yours is wider already.
                         "skip" if by_itself > orig_wide => f64::NAN,
                         _ => self.measure(&take)?.width - self.reference.width,

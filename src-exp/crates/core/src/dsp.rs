@@ -373,7 +373,7 @@ fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> 
     for round in 0..rounds {
         let frames = leftovers(full, inst, &gain, all);
         let rides: Vec<f64> = frames.iter().map(|f| f.0).collect();
-        if how == "weigh" {
+        if how.starts_with("weigh") {
             // A frame counts for as much as it is quiet: least squares with what each frame leaves as its noise.
             let floor = percentile(&frames.iter().map(|f| f.1).collect::<Vec<_>>(), 50.0) * 1e-9;
             let weigh: Vec<f64> = frames.iter().map(|f| 1.0 / (f.1 + floor + 1e-20)).collect();
@@ -386,7 +386,7 @@ fn refit(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]>) -> 
             if say {
                 eprintln!("round {round}: weighed {tried:.1} against {before:.1}");
             }
-            if tried < before {
+            if tried < before || how.contains("nocheck") {
                 gain = fit_weighed(full, inst, all, &rides, &weigh);
                 continue;
             }
@@ -478,14 +478,27 @@ fn refit_bands(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]
             counts[b] = all.len();
         }
     } else {
+        // One order for all bands, by what the whole frame leaves, and that is the noise of every band too.
+        let mixed = how.contains("mixed");
+        let total: Vec<f64> = frames.iter().map(|f| f.1.iter().sum()).collect();
+        let music: Vec<f64> = frames.iter().map(|f| f.2.iter().sum()).collect();
         for b in 0..NB {
-            let level = |t: usize| if by_power { frames[t].1[b] } else { frames[t].1[b] / frames[t].2[b].max(1e-20) };
+            let level = |t: usize| {
+                if mixed {
+                    if how.contains("level") { total[t] / music[t].max(1e-20) } else { total[t] }
+                } else if by_power {
+                    frames[t].1[b]
+                } else {
+                    frames[t].1[b] / frames[t].2[b].max(1e-20)
+                }
+            };
+            let noise_of = |t: usize| if mixed { total[t] } else { frames[t].1[b] };
             let mut order: Vec<usize> = all.iter().copied().filter(|&t| frames[t].2[b] > 0.0).collect();
             order.sort_unstable_by(|&x, &y| level(x).total_cmp(&level(y)));
             let (mut noise, mut sum) = (0.0, 0.0);
             let mut best = (f64::INFINITY, 0);
             for (n, &t) in order.iter().enumerate() {
-                noise += frames[t].1[b] * frames[t].2[b];
+                noise += noise_of(t) * frames[t].2[b];
                 sum += frames[t].2[b];
                 let cost = noise / (sum * sum);
                 if n + 1 >= least && cost < best.0 {
@@ -568,6 +581,9 @@ fn refit_bands(full: &Audio, inst: &Audio, all: &[usize], first: Vec<[C64; BINS]
         for b in 0..NB {
             eprintln!("{:6.0} Hz: {} frames, {:.1} dB against {:.1}", T.centers[b], counts[b], db(tried[b]), db(before[b]));
         }
+    }
+    if how.contains("one") {
+        return if tried.iter().sum::<f64>() < before.iter().sum::<f64>() { second } else { first };
     }
     (0..2)
         .map(|c| std::array::from_fn(|k| if tried[of[k]] < before[of[k]] { second[c][k] } else { first[c][k] }))

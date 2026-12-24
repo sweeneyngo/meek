@@ -14,6 +14,7 @@ pub struct Track {
     pub f0: Vec<f32>,
     /// How much of the music may still be in each frame, as a share of its power. Nothing for a voice by itself.
     pub left: Vec<f32>,
+    pub away: Vec<f32>,
 }
 
 pub fn track(x: &Audio, with_pitch: bool) -> Track {
@@ -341,8 +342,9 @@ pub fn measure(
         bleed_bands: if std::env::var("GATE").is_ok_and(|g| g == "quiet") {
             bleed_bands
         } else {
-            let (_, left) = crate::space::left_over(v, i, &frames, (bleed_db, &bleed_bands));
-            left.iter().zip(&ib).map(|(l, all)| db(*l) - db(*all)).collect()
+            let of = |f: &dyn Fn(usize) -> f64| frames.iter().map(|&t| f64::from(i.k[t]) * f(t)).sum::<f64>();
+            let share = db((of(&|t| v.away.get(t).map_or(0.0, |&x| f64::from(x))) / of(&|_| 1.0)).max(0.0));
+            bleed_bands.into_iter().map(|x| x.max(share)).collect()
         },
         spans,
         sung,

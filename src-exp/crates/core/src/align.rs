@@ -31,9 +31,10 @@ pub struct Separated {
 
 pub fn separate(mix: &Audio, inst: &Audio, inst_track: &Track) -> Result<Separated, String> {
     let aligned = align_to(inst, &inst_track.k, mix, true)?;
-    let (vocal, left) = subtract(&aligned.audio, inst);
+    let (vocal, left, away) = subtract(&aligned.audio, inst);
     let vt = Track {
         left,
+        away,
         ..track(&vocal, true)
     };
     let (bleed_db, bleed_bands) = bleed(&vt, inst_track);

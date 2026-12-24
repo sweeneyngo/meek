@@ -123,17 +123,21 @@ const NO_TAIL: f64 = -30.0;
 
 /// What may be left of the music from frame `a` to `b`: as much as in the quietest seconds of the song, or as much as the
 /// voice's own frames say, which is more where a limiter works. In all, and per band as a sum.
-pub fn left_over(v: &Track, i: &Track, frames: &[usize], bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
+fn left_over(v: &Track, i: &Track, a: usize, b: usize, bleed: (f64, &[f64])) -> (f64, [f64; NB]) {
+    let how = std::env::var("REST").unwrap_or_default();
+    let frames = a.min(i.k.len())..b.min(i.k.len());
+    let least = |bleed: f64| 10f64.powf(bleed / 10.0);
     let of = |bleed: f64, music: &dyn Fn(usize) -> f32| {
-        let (mut said, mut all) = (0.0, 0.0);
-        for &t in frames.iter().filter(|t| **t < i.k.len()) {
-            said += f64::from(music(t)) * v.left.get(t).map_or(0.0, |&x| f64::from(x));
-            all += f64::from(music(t));
+        let sum = |x: &[f32], floor: f64| frames.clone().map(|t| f64::from(music(t)) * x.get(t).map_or(0.0, |&x| f64::from(x)).max(floor)).sum::<f64>();
+        let noise = sum(&v.left, least(bleed));
+        let away = sum(&v.away, f64::NEG_INFINITY).max(frames.clone().map(|t| f64::from(music(t))).sum::<f64>() * least(bleed));
+        match how.as_str() {
+            "away" => away,
+            "min" => noise.min(away),
+            _ => noise,
         }
-        said.max(all * 10f64.powf(bleed / 10.0))
     };
-    let count = frames.iter().filter(|t| **t < i.k.len()).count().max(1);
-    (of(bleed.0, &|t| i.k[t]) / count as f64, std::array::from_fn(|b| of(bleed.1[b], &|t| i.bands[t][b])))
+    (of(bleed.0, &|t| i.k[t]) / frames.len().max(1) as f64, std::array::from_fn(|b| of(bleed.1[b], &|t| i.bands[t][b])))
 }
 
 pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
@@ -141,7 +145,7 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
     let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
     let (mut tail_b, mut body_b, mut noise_b) = ([0.0; NB], [0.0; NB], [0.0; NB]);
     let (mut music_b, mut hiss_b) = ([0.0; NB], [0.0; NB]);
-    let left = |a: usize, b: usize| left_over(v, i, &(a..b).collect::<Vec<_>>(), (bleed_db, bleed_bands));
+    let left = |a: usize, b: usize| left_over(v, i, a, b, (bleed_db, bleed_bands));
     let (mut mid, mut side) = (0.0, 0.0);
     for (a, end, nxt) in gaps(spans, v.k.len()) {
         let level = db(mean_at(&v.k, a as isize, end as isize));

@@ -437,6 +437,7 @@ impl Rig {
                 side: across(&self.voice.side, side),
                 f0: self.voice.f0.clone(),
                 left: self.voice.left.clone(),
+                away: self.voice.away.clone(),
             },
             gain,
         }

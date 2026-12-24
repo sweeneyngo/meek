@@ -1,0 +1,26 @@
+row
+  look signal pixel
+    pane signal, pixel
+      picture words
+      words hear original [you] dry
+  look phosphor terminal
+    pane phosphor, terminal
+      picture words
+      words hear original [you] dry
+  look paper score
+    pane paper, score
+      picture words
+      words hear original [you] dry
+row
+  look cobalt arcade
+    pane cobalt, arcade
+      picture words
+      words hear original [you] dry
+  look amber narrow
+    pane amber, narrow
+      picture words
+      words hear original [you] dry
+  look ice cockpit
+    pane ice, cockpit
+      picture words
+      words hear original [you] dry

@@ -1,0 +1,3 @@
+row
+  menu kind: vca, [fet], opto, tube
+  menu add a block: eq as many bands as you like, comp evens out words, [deess] softens s and t, drive tape tube clip or amp, verb plate hall room or spring

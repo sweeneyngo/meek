@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Drawn } from '../drawing'
-import { PARTS } from '../parts'
+import { PARTS } from '../library'
 
 defineProps<{ lines: readonly Drawn[] }>()
 const emit = defineEmits<{ pick: [line: Drawn, picked: unknown] }>()

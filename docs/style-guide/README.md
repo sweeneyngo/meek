@@ -19,6 +19,8 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 **Try it.** Open `docs/style-guide/prototype/index.html` in a browser, from a clone of this repo. There is nothing to build. It shows every part working, and `index.html?screen=bench` is the whole program. It loads React from jsDelivr and the typefaces from Google Fonts.
 
+**See the real parts.** They are built in `ui/src/parts` one by one, and [the parts page](https://ifuxyl.dev/meek/parts/) shows those that are done, in every theme and typeface. You can also type a drawing there.
+
 ## Five rules
 
 1. **Two colors have a meaning.** `you` is the person's vocal and everything they set. `original` is the original singer, and everything meek would set to get there. Never use either for decoration, and never swap them.

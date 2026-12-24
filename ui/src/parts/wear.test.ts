@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Component, defineComponent, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { cssOf, useLook } from './look'
+import { cssOf, useLook } from './wear'
 import LookPart from './Look.vue'
 
 const Look: Component = LookPart

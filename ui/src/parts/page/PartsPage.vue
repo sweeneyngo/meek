@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watchEffect } from 'vue'
-import { FIRST, cssOf, wear } from '../look'
-import { PARTS } from '../parts'
+import { FIRST, cssOf, wear } from '../wear'
+import { PARTS } from '../library'
 import { THEMES, themeOf } from '../themes'
 import ThemeTile from '../ThemeTile.vue'
 import TypeTile from '../TypeTile.vue'

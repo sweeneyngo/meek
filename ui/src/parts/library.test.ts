@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Component, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { type Drawn, afterPick, readDrawing } from './drawing'
-import { PARTS } from './parts'
+import { PARTS } from './library'
 import DrawnLines from './page/DrawnLines.vue'
 
 const page: Component = DrawnLines

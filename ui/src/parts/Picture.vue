@@ -13,7 +13,7 @@ export const part: Part = {
 <script setup lang="ts">
 import { ref, watchEffect } from 'vue'
 import { useSize } from '../size'
-import { useLook } from './look'
+import { useLook } from './wear'
 import { type Paint, Screen } from './screen'
 
 const props = defineProps<{ paint: Paint; label: string }>()

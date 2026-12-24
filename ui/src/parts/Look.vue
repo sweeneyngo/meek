@@ -16,7 +16,7 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-import { cssOf, wear } from './look'
+import { cssOf, wear } from './wear'
 
 const props = defineProps<{
   /** One of the 18 themes, by name. */

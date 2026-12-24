@@ -33,6 +33,8 @@ jobs:
       - run: ./scripts/demo.sh
       - run: ./scripts/wasm.sh
       - run: VITE_DEMO=1 pnpm -C ui build
+      - run: pnpm -C ui build:parts
+      - run: node scripts/parts-check.mjs ui/dist/parts target/parts-pictures
       - run: node docs/guides/make.mjs ui/dist
       - run: node docs/guides/check.mjs ui/dist target/guide-pictures
       - uses: actions/configure-pages@v5

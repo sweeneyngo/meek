@@ -457,7 +457,7 @@
   },
   {
     "name": "a look inside another keeps what it doesn't choose",
-    "file": "ui/src/parts/look.ts",
+    "file": "ui/src/parts/wear.ts",
     "old": "themeOf(theme)?.colors ?? around.value.colors",
     "new": "themeOf(theme)?.colors ?? PLAIN.value.colors"
   },
@@ -469,7 +469,7 @@
   },
   {
     "name": "a new part shows up on its own",
-    "file": "ui/src/parts/parts.ts",
+    "file": "ui/src/parts/library.ts",
     "old": "'./*.vue'",
     "new": "'./[A-M]*.vue'"
   },

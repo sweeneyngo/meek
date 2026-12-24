@@ -1,5 +1,5 @@
 import type { Given } from './part'
-import { PARTS } from './parts'
+import { PARTS } from './library'
 import { THEMES } from './themes'
 import { PAIRS } from './typefaces'
 

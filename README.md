@@ -91,7 +91,7 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 
 [Map of the code](docs/guides/map.md) says what every file does, what happens when you turn a knob, and where to change what. There is also [a version you can press](https://ifuxyl.dev/meek/guides/#map).
 
-How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part.
+How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part. The real parts are being built in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows each one so far, live.
 
 ## What it measures
 
@@ -112,7 +112,7 @@ Use lossless rips when you can.
 
 ## Validation
 
-`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. GitHub runs all of it too: the mutation runs on every pull request, the rest on every push. It also builds [the guides](docs/guides/README.md) and presses everything in them.
+`./check.sh` runs everything that needs no audio files: the page's lint, tests and build, `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests, and both mutation runs. GitHub runs all of it too: the mutation runs on every pull request, the rest on every push. It also builds [the guides](docs/guides/README.md) and [the parts page](https://ifuxyl.dev/meek/parts/), and presses everything in them.
 
 - **Analysis tests** (about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
 - **Recipe tests** (about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures. A noisy recording and an unfinished take must get the advice their clean and finished versions get.

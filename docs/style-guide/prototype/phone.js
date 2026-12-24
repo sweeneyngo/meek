@@ -3,16 +3,19 @@
  * `&way=words` another one, so this word is the whole pick. docs/decisions/phone.md says why it is this one. */
 const PICK = 'path'
 
-/** How much room an element has: in pixels, and across in digits of its own typeface. */
+/** How much room an element has: in pixels, and across in digits of its own typeface. `lies` when its style sheet puts what
+ * is in it side by side. */
 function useRoom() {
   const ref = useRef(null),
-    [room, setRoom] = useState({ wide: 0, high: 0, digits: 0 })
+    [room, setRoom] = useState({ wide: 0, high: 0, digits: 0, lies: false })
   useLayoutEffect(() => {
     const el = ref.current,
       ruler = el.appendChild(document.createElement('i')), // as long as 100 digits, so it changes once a typeface is there
       look = () => {
         if (!el.clientWidth) return // hidden while someone types
-        setRoom({ wide: el.clientWidth, high: el.clientHeight, digits: (100 * el.clientWidth) / ruler.offsetWidth })
+        const { clientWidth: wide, clientHeight: high } = el,
+          lies = getComputedStyle(el).flexDirection === 'row'
+        setRoom({ wide, high, digits: (100 * wide) / ruler.offsetWidth, lies })
       },
       watch = new ResizeObserver(look)
     ruler.style.cssText = 'position: absolute; right: 100%; visibility: hidden; width: 100ch'
@@ -36,18 +39,17 @@ const PICTURE = 64,
   KNOB = 90,
   LINE = 17,
   GAP = 6
-/** How an open block uses its room. Picture and knobs stand side by side when the phone lies down, and on a low screen the
- * two rows of an EQ become one. `each` is how many knobs are left room for. */
-function fit({ wide, high }, { digits }, { bands, styles }, knobs, flows) {
+/** How an open block uses its room. Picture and knobs stand side by side when the phone `lies` down, and on a low screen
+ * the two rows of an EQ become one. `each` is how many knobs are left room for. */
+function fit({ high, lies }, { digits }, { bands, styles }, knobs, flows) {
   const below = Math.max(1, ...knobs.map((k) => (k.target == null ? 0 : 1) + (k.note[0] === '=' ? 1 : 0))),
     cell = KNOB + LINE * below,
     across = clamp(Math.floor(digits / 11), 2, Math.max(2, knobs.length)),
     under = (rows) => PICTURE + rows * (THUMB + GAP),
-    lies = !flows && wide > 1.5 * high,
     tight = !!bands && !flows && !lies && high < under(3) + cell,
     rows = bands ? (tight ? 2 : 3) : styles ? 2 : 1,
     left = high + GAP - (lies ? (bands ? THUMB + GAP : 0) : under(rows))
-  return { cell, across, lies, tight, each: across * (flows ? 9 : clamp(Math.floor(left / (cell + GAP)), 1, 9)) }
+  return { cell, across, tight, each: across * (flows ? 9 : clamp(Math.floor(left / (cell + GAP)), 1, 9)) }
 }
 /** The knob a thumb has hold of. Its number stands here, above the thumb, with everything else that can be done to it. With
  * an empty `targetText` the place stays, or `+` would slide under the thumb that just took the target. */
@@ -92,14 +94,23 @@ function OpenBlock({ flows, ...e }) {
     [covered, setCovered] = useState(false),
     band = e.bands?.find((b) => b.chosen),
     knobs = e.bands ? e.dials : e.knobs,
-    { cell, across, lies, tight, each } = fit(room, own, e, knobs, flows),
+    { lies } = room,
+    { cell, across, tight, each } = fit(room, own, e, knobs, flows),
     first = page * each < knobs.length ? page * each : 0,
     shown = knobs.slice(first, first + each),
     isLast = first + each >= knobs.length,
-    hand = shown.find((k) => k.label === held) || shown.find((k) => k.target != null) || shown[0]
+    /* a flag on the picture may move one that is behind `more` */
+    hand = knobs.find((k) => k.label === held) || shown.find((k) => k.target != null) || shown[0],
+    turnPage = () => {
+      setHeld(null)
+      setPage(isLast ? 0 : page + 1)
+    }
   /** A finger on the picture covers what it moves, so that is written along the top. */
   const over = (label, grab) => (ev) => {
-    const off = () => {
+    grab(ev)
+    if (!ev.defaultPrevented) return // a second finger, which has to wait
+    const off = ({ pointerId }) => {
+      if (pointerId !== ev.pointerId) return
       setCovered(false)
       window.removeEventListener('pointerup', off)
       window.removeEventListener('pointercancel', off)
@@ -108,7 +119,6 @@ function OpenBlock({ flows, ...e }) {
     window.addEventListener('pointercancel', off)
     setCovered(true)
     setHeld(label)
-    grab(ev)
   }
   const says = band
     ? [`${band.n} ${TYPES[band.type]}`, band.freq, band.gain !== '-' && band.gain, band.q]
@@ -128,7 +138,7 @@ function OpenBlock({ flows, ...e }) {
   ]
   return h(
     'div',
-    { ref: box, className: cx('mk-open', lies && 'mk-open--lies', flows && 'mk-open--flows') },
+    { ref: box, className: cx('mk-open', flows && 'mk-open--flows') },
     h(
       'div',
       { className: 'mk-open__top' },
@@ -149,7 +159,7 @@ function OpenBlock({ flows, ...e }) {
             }),
           e.bands && bare('+ band', e.addBand[0].onPick),
           tight && ofBand,
-          knobs.length > each && bare(isLast ? 'back' : 'more', () => setPage(isLast ? 0 : page + 1), 'mk-open__end'),
+          knobs.length > each && bare(isLast ? 'back' : 'more', turnPage, 'mk-open__end'),
         ),
       band && !tight && !lies && row(ofBand),
       hand &&
@@ -337,7 +347,10 @@ function NewSong({ onDone }) {
         h('span', null, name, h('span', { className: 'is-dim' }, has[name] || about)),
         h(
           Button,
-          { 'aria-label': 'Pick the ' + name, onClick: () => setHas({ ...has, [name]: name + '.flac' }) },
+          {
+            label: `${has[name] ? 'Change' : 'Pick'} the ${name}`,
+            onClick: () => setHas({ ...has, [name]: name + '.flac' }),
+          },
           has[name] ? 'change' : 'pick',
         ),
       ),
@@ -427,9 +440,8 @@ function WholeSong({ v }) {
 /* ---------- what stays on the screen ---------- */
 /** What is in the middle and what can be done with it, then how close you are. What lies over the rest has a cross instead
  * of the list. */
-function Top({ title, word, locked, list, power, onClose, open: begins, children }) {
-  const [open, setOpen] = useState(begins)
-  return h(
+const Top = ({ title, word, locked, list, power, onClose, open, onOpen, children }) =>
+  h(
     Fragment,
     null,
     h(
@@ -441,7 +453,7 @@ function Top({ title, word, locked, list, power, onClose, open: begins, children
         onClose
           ? h('h1', { className: 'mk-top__name mk-label' }, title)
           : btn(
-              { className: 'mk-top__name', 'aria-expanded': !!open, onClick: () => setOpen(!open) },
+              { className: 'mk-top__name', 'aria-expanded': !!open, onClick: () => onOpen(!open) },
               h('span', { className: 'mk-label' }, title),
               locked && h(Lock),
               h('span', { 'aria-hidden': true }, '▼'),
@@ -453,26 +465,30 @@ function Top({ title, word, locked, list, power, onClose, open: begins, children
         btn({ className: 'mk-top__close', 'aria-label': 'Close', onClick: onClose }, h(Icon, { name: 'close' })),
     ),
     children && h('div', { className: 'mk-top__end' }, children),
-    open && h('div', { className: 'mk-behind', onClick: () => setOpen(false) }),
+    open && h('div', { className: 'mk-behind', onClick: () => onOpen(false) }),
     open &&
       h(Menu, {
         className: 'mk-pop',
         label: `What to do with ${title}`,
         columns: 2,
         row: THUMB,
-        items: list.map((x) => ({ ...x, onPick: () => (setOpen(false), x.onPick()) })),
+        items: list.map((x) => ({ ...x, onPick: () => (onOpen(false), x.onPick()) })),
       }),
   )
-}
 /** Places to go, on one line. The one you are at stays in view when they are wider than the phone. */
 function Path({ label, words }) {
-  const line = useRef(null),
-    here = words.find((w) => w.here)?.name
+  const line = useRef(null)
   useLayoutEffect(() => {
     const el = line.current,
-      now = el.querySelector('[aria-current]')
-    if (now) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2
-  }, [here])
+      look = () => {
+        const now = el.querySelector('[aria-current]')
+        if (now) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2
+      },
+      watch = new ResizeObserver(look)
+    look()
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [words.map((w) => [w.mark, w.name, w.here]).join()])
   return h(
     'nav',
     { ref: line, className: 'mk-path', 'aria-label': label },
@@ -556,19 +572,19 @@ const deckOf = ({ v, at, go, back, waits }) => {
   }
 }
 /** The last line, with `undo` beside it for a knob that was brushed. */
-const Last = ({ v }) =>
+const Last = ({ v, ask, isAnswer }) =>
   h(
     'div',
-    { className: cx('mk-last', v.cmdOpen && 'is-open') },
+    { className: cx('mk-last', v.cmdOpen && 'is-open', isAnswer && 'is-answer') },
     h(CommandLine, {
       last: v.last,
       wrong: v.lastColor === 'var(--you)',
       open: v.cmdOpen,
       value: v.cmd,
-      hints: v.hints.map((z) => ({ label: z.t, about: z.about, on: z.on, onPick: z.go })),
+      hints: v.hints.map((z) => ({ label: z.t, about: z.about, on: z.on, onPick: () => ask(z.go) })),
       onOpen: v.openCmd,
       onChange: v.typed,
-      onKey: v.cmdKey,
+      onKey: (e) => ask(() => v.cmdKey(e)),
       inputRef: v.prompt,
     }),
     bare(v.cmdOpen ? 'close' : 'undo', v.cmdOpen ? v.shutCmd : v.undo),
@@ -595,22 +611,84 @@ const PANE = {
   songs: { title: 'songs', over: 1, draw: (p) => h(Songs, p) },
   look: { title: 'look', over: 1, draw: ({ v }) => h(Looks, { v }) },
 }
-/** Where you are, and what a press does there. The three ways only put it in different places. With `keeps`, every place is
- * an entry in the browser's history, so the phone's own way back goes to the pane before instead of leaving the page. */
+const isSame = (a, b) => a?.at === b.at && a.id === b.id
+/** The places you came through, and which of them you are at. A block is a place of its own, by its `id`. What lies over the
+ * rest is closed once you go on from it. With `keeps`, the browser's history is as deep, and one deeper while something
+ * `isOpen`: so the phone's own way back closes that first, then goes to the place before, and leaves meek from the first. */
+function useTrail({ first, isOpen, keeps, onVisit }) {
+  const [trail, setTrail] = useState({ places: [first], n: 0 }),
+    { places, n } = trail,
+    deep = n + (isOpen ? 1 : 0),
+    moving = useRef(false), // the browser is on its way to where we already are
+    visit = (to) => {
+      onVisit(places[to])
+      setTrail({ places, n: to })
+    }
+  useLayoutEffect(() => {
+    if (!keeps) return
+    const follow = () => {
+        let is = history.state?.n ?? 0
+        moving.current = is > deep
+        if (is > deep) history.go(deep - is)
+        while (is < deep) history.pushState({ n: ++is }, '')
+      },
+      moved = () => (moving.current ? follow() : visit(Math.min(history.state?.n ?? 0, places.length - 1)))
+    if (!moving.current) follow()
+    window.addEventListener('popstate', moved)
+    return () => window.removeEventListener('popstate', moved)
+  }, [deep, trail])
+  return {
+    here: places[n],
+    go: (next) =>
+      setTrail(({ places, n }) => {
+        const left = places.slice(0, n + 1)
+        while (!PANE[next.at].over && PANE[left.at(-1)?.at]?.over) left.pop()
+        if (!isSame(left.at(-1), next)) left.push(next)
+        return { places: left, n: left.length - 1 }
+      }),
+    back: n > 0 && (() => visit(n - 1)),
+    /** Forgets every place that is gone. If you are at one, you see the mix. */
+    keep(isThere) {
+      if (places.every(isThere)) return
+      const left = places.slice(0, n + 1).filter(isThere)
+      if (!isThere(places[n])) left.push({ at: 'chain' })
+      const own = left.filter((p, i) => !isSame(left[i - 1], p))
+      setTrail({ places: own, n: own.length - 1 })
+    },
+  }
+}
+/** Where you are, and what a press does there. The three ways only put it in different places. */
 function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...start }) {
   const last = vocal !== 'there' && 'new song night-train',
     [v, app] = useMeek({ route: 'simple', panes: ['chain', 'editor', 'song', 'type'], last, ...start }),
-    [at, setAt] = useState(place),
-    [was, setWas] = useState('chain'),
     [voice, setVoice] = useState(vocal),
+    [isListed, setListed] = useState(!!open),
+    [asked, setAsked] = useState(null),
+    spot = (at) => (at === 'block' ? { at, id: app.state.sel } : { at }),
+    trail = useTrail({
+      first: spot(place),
+      isOpen: isListed || v.cmdOpen,
+      keeps,
+      onVisit({ id = app.state.sel }) {
+        setListed(false)
+        app.setState({ cmd: null, ...(id !== app.state.sel && { sel: id, band: 0 }) })
+      },
+    }),
+    ids = blocksOf(v).map((b) => b.id),
+    isThere = ({ at, id }) => at !== 'block' || ids.includes(id),
+    at = isThere(trail.here) ? trail.here.at : 'chain',
     now = useRef(at),
     wait = useRef(0),
     go = (to) => {
-      const { sel } = app.state,
-        here = history.state
-      if (!PANE[at].over) setWas(at)
-      setAt(to)
-      if (keeps && (here.at !== to || here.sel !== sel)) history.pushState({ at: to, sel, n: here.n + 1 }, '')
+      setListed(false)
+      trail.go(spot(to))
+    },
+    /* what you type or pick from a list gets an answer, also where the last line has no room. A block you name opens */
+    ask = (run) => {
+      const { sel, d, log } = app.state
+      setAsked(log)
+      run()
+      if (app.state.sel !== sel && app.state.d === d) go('block')
     },
     add = (slot) => {
       app.setState({ menu: { slot } })
@@ -626,31 +704,35 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
       }, 1400)
     }
   now.current = at
-  useEffect(() => () => clearTimeout(wait.current), [])
   useEffect(() => {
     if (type != null) app.prefill(type)
-    if (!keeps) return
-    history.replaceState({ at: place, sel: app.state.sel, n: 0 }, '')
-    const back = ({ state }) => {
-      if (!state) return
-      app.setState({ sel: state.sel, band: 0 })
-      setAt(state.at)
-    }
-    window.addEventListener('popstate', back)
-    return () => window.removeEventListener('popstate', back)
+    return () => clearTimeout(wait.current)
   }, [])
+  /* what `remove`, `undo` or another take took away can be neither open nor chosen */
+  useLayoutEffect(() => {
+    const { sel, band } = app.state,
+      { bands } = v.ed
+    if (!ids.includes(sel)) app.setState({ sel: ids[0], band: 0 })
+    else if (bands.length && !bands[band]) app.setState({ band: bands.length - 1 })
+    trail.keep(isThere)
+    if (at === 'block' && trail.here.id !== sel) go('block')
+  })
   return {
     v,
     app,
     at,
     go,
     add,
-    back: () => (keeps && history.state.n ? history.back() : go(was)),
+    ask,
+    back: trail.back || (() => go('chain')),
     voice,
     setVoice,
     listen,
     waits: voice !== 'there',
-    open,
+    isListed,
+    setListed,
+    isAnswer: !!asked && asked !== app.state.log,
+    hush: () => setAsked(null),
   }
 }
 /** The part of the window above the keyboard. iOS lays its keyboard over the page and moves the page up behind it. */
@@ -669,7 +751,7 @@ function useWindow() {
   return room
 }
 /** What can be done with what is in the middle. It ends with what the last line is for, which goes away on a low screen. */
-function listOf({ v, app, at, go, add }) {
+function listOf({ v, app, at, go, add, ask }) {
   const e = v.ed,
     moves = e.moves
       ? [
@@ -694,7 +776,10 @@ function listOf({ v, app, at, go, add }) {
             does('look', () => go('look')),
             does('save as a take', () => app.run('save')),
           ]
-  return [...own, does('undo', v.undo), does('redo', v.redo), does('type a command', v.openCmd)]
+  return [...own, does('undo', v.undo), does('redo', v.redo), does('type a command', v.openCmd)].map((x) => ({
+    ...x,
+    onPick: () => ask(x.onPick),
+  }))
 }
 const topOf = (p) => {
   const { v, at } = p,
@@ -704,14 +789,14 @@ const topOf = (p) => {
   return h(
     Top,
     {
-      key: at + v.ed.name,
       title: title || (isBlock ? v.ed.name : v.song),
       word: isBlock && b.word,
       locked: isBlock && b.locked,
       list: listOf(p),
       power: isBlock && h(Power, { on: b.on, name: b.name, onClick: b.flip }),
       onClose: over && p.back,
-      open: p.open,
+      open: p.isListed,
+      onOpen: p.setListed,
     },
     !p.waits &&
       !['new', 'songs'].includes(at) &&
@@ -825,9 +910,11 @@ function Phone({ way = PICK, size, safe, ...start }) {
       },
       tabIndex: 0,
       onKeyDown: (e) => {
-        v.keys(e)
-        if (/^[[\]]$/.test(e.key) && !v.cmdOpen) p.go('block')
+        if (v.cmdOpen) return
+        if (e.key === 'Escape') p.setListed(false)
+        p.ask(() => v.keys(e))
       },
+      onPointerDownCapture: (e) => e.target.closest('.mk-last') || p.hush(),
       innerRef: v.root,
     },
     h('div', { className: cx('mk-phone__page', v.cmdOpen && 'is-typing') }, WAYS[way](p)),

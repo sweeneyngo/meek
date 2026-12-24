@@ -892,5 +892,17 @@
     "file": "ui/src/address.ts",
     "old": "  if (location.hash === addressOf(name)) void open(name)\n  else location.hash = addressOf(name)",
     "new": "  location.hash = addressOf(name)"
+  },
+  {
+    "name": "a key that is held down after it opened or closed the line is for nobody",
+    "file": "ui/src/line.ts",
+    "old": "    return wasOpen !== isOpen\n",
+    "new": "    return false\n"
+  },
+  {
+    "name": "a key that is pressed again counts again",
+    "file": "ui/src/line.ts",
+    "old": "    if (!repeat) wasOpen = isOpen\n",
+    "new": ""
   }
 ]

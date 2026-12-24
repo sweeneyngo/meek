@@ -96,9 +96,21 @@ function leave() {
     if (isUsed && !isPressed && document.activeElement !== field.value) props.line.close()
   })
 }
+/** A key that is held down after it opened or closed the line would go on in the field, or on the button that has the focus again. */
+function stopHeld(e: KeyboardEvent) {
+  if (!props.line.hold(e)) return
+  e.preventDefault()
+  e.stopPropagation()
+}
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
-onMounted(() => PRESSES.forEach((type) => window.addEventListener(type, follow, true)))
-onBeforeUnmount(() => PRESSES.forEach((type) => window.removeEventListener(type, follow, true)))
+onMounted(() => {
+  PRESSES.forEach((type) => window.addEventListener(type, follow, true))
+  window.addEventListener('keydown', stopHeld, true)
+})
+onBeforeUnmount(() => {
+  PRESSES.forEach((type) => window.removeEventListener(type, follow, true))
+  window.removeEventListener('keydown', stopHeld, true)
+})
 </script>
 
 <template>

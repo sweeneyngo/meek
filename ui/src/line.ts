@@ -141,7 +141,7 @@ const ARROWS = new Map([['ArrowDown', 1], ['ArrowUp', -1]])
 type Pressed = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'repeat' | 'isComposing' | 'keyCode'>
 /** While someone types Japanese every key is for that, also the Enter at the end of a word. Safari only says so by a number. */
 const isInWord = ({ isComposing, keyCode }: Pressed) => isComposing || keyCode === 229
-/** An Enter that is still held down was for the button that opened the line. */
+/** An Enter that is held down takes one step. What it filled in is there to be read before the next one. */
 const isHeld = ({ key, repeat }: Pressed) => key === 'Enter' && repeat
 /** A Backspace that is held down empties the line and stops there. */
 const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escape' || (key === 'Backspace' && text === '' && !repeat)
@@ -198,6 +198,15 @@ export function createLine(commands: readonly Command[]) {
     return true
   }
 
+  /** Whether the line was open when the key went down that is down now. */
+  let wasOpen = false
+  /** A key anywhere on the page. It answers whether it has opened or closed the line and is still held down: then the rest of it is for nobody. */
+  function hold({ repeat }: Pressed): boolean {
+    const isOpen = typed.value !== null
+    if (!repeat) wasOpen = isOpen
+    return wasOpen !== isOpen
+  }
+
   /** A key in the line. It answers whether that was for the line. */
   function press(e: Pressed): boolean {
     const by = ARROWS.get(e.key)
@@ -209,7 +218,7 @@ export function createLine(commands: readonly Command[]) {
     return true
   }
 
-  return { typed, said, hints, lit, open, close, light, take, press, act, control, keys: keysOf(commands, { act, open }) }
+  return { typed, said, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
 }
 
 /** The keys that work right now, and what each one does. */

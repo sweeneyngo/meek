@@ -195,16 +195,34 @@ describe('the keys in the line', () => {
     expect(did.value).toEqual(['amber'])
   })
 
-  it('do nothing when Enter is only held down', () => {
+  it('take only one step when Enter is held down', () => {
     const { line, press, did } = page()
-    line.open('play')
-    expect([press('Enter', { repeat: true }), line.typed.value, did.value]).toEqual([false, 'play', []])
+    line.open('th')
+    press('Enter')
+    expect([press('Enter', { repeat: true }), line.typed.value, did.value], 'it has filled in what to pick from, and picks nothing').toEqual([false, 'theme ', []])
   })
 
   it('are letters otherwise', () => {
     const { line, press } = page()
     line.open('')
     expect(['t', ' ', '/', 'ArrowLeft', 'Home'].map((key) => press(key))).toEqual([false, false, false, false, false])
+  })
+})
+
+describe('a key that is held down', () => {
+  it('does nothing more once it has opened or closed the line, until it is let go', () => {
+    const { line, press } = page()
+    const holds = (repeat: boolean) => line.hold({ key: 'x', shiftKey: false, repeat, isComposing: false, keyCode: 0 })
+    /** What a key does when it goes down, and whether each of the three times it is heard is one too many. */
+    const hold = (what: () => void) => {
+      const isFirstTooMany = holds(false)
+      what()
+      return [isFirstTooMany, holds(true), holds(true)]
+    }
+    expect(hold(() => line.open('theme ')), 'it opened the line').toEqual([false, true, true])
+    expect(hold(() => press('ArrowDown')), 'an arrow or a letter in the line goes on').toEqual([false, false, false])
+    expect(hold(() => press('Enter')), 'it ran the command').toEqual([false, true, true])
+    expect(hold(() => line.act('go', '+5')), 'an arrow that is for the song goes on').toEqual([false, false, false])
   })
 })
 

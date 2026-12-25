@@ -1,4 +1,5 @@
 pub mod align;
+pub mod chain;
 pub mod compare;
 pub mod dsp;
 pub mod features;

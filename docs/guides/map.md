@@ -177,6 +177,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
 | [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song |
+| [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
 | [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |

@@ -415,19 +415,22 @@ fn checked(server: &Server, name: &str, file: &Path, source: &str) -> Reply {
 fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() {
     let dir = scratch("damaged");
     let (home, t) = (dir.join("home"), takes(&dir));
-    for name in ["good", "song", "check", "misshapen"] {
+    for name in ["good", "song", "check", "oddcheck", "misshapen"] {
         assert!(measure(&home, name, &t).0);
     }
-    for name in ["check", "misshapen"] {
+    for name in ["check", "oddcheck", "misshapen"] {
         assert!(check_vocal(&home, name, &t).0);
     }
     halve(&home.join("songs/song/reference.json"));
     halve(&home.join("songs/check/check.json"));
     halve(&home.join("songs/check/checks.jsonl"));
-    let path = home.join("songs/misshapen/reference.json");
-    let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).expect("reference")).expect("json");
-    stored["profile"]["tone"] = Value::Array(Vec::new());
-    std::fs::write(&path, stored.to_string()).expect("edit");
+    // Numbers that don't fit together: the original's in one, only the last check's in the other.
+    for file in ["misshapen/reference.json", "oddcheck/check.json"] {
+        let path = home.join("songs").join(file);
+        let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).expect(file)).expect("json");
+        stored["profile"]["tone"] = Value::Array(Vec::new());
+        std::fs::write(&path, stored.to_string()).expect("edit");
+    }
 
     let (ok, text) = check_vocal(&home, "good", &t);
     assert!(ok, "{text}");
@@ -443,6 +446,7 @@ fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() 
     for (name, what, why) in [
         ("song", "song", "reference.json"),
         ("check", "check", "check.json"),
+        ("oddcheck", "check", "'oddcheck' has a damaged last check"),
         ("misshapen", "song", "'misshapen' is damaged"),
     ] {
         assert!(
@@ -458,7 +462,18 @@ fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() 
     assert_eq!(server.get("/api/songs/check").json()["history"], Value::Array(Vec::new()));
     assert_eq!(server.get("/api/songs/good").json()["damaged"], Value::Null);
 
+    // A new vocal can't be held against numbers that don't fit, and the answer still says what to add again.
+    let reply = checked(&server, "misshapen", &t.vocal, "vocal");
+    assert_eq!(
+        (reply.status, &reply.json()["damaged"]["what"]),
+        (422, &"song".into()),
+        "{}",
+        error(&reply)
+    );
+
     // What each of them says to drop again puts it right.
+    let fixed = checked(&server, "oddcheck", &t.vocal, "vocal");
+    assert_eq!((fixed.status, &fixed.json()["damaged"]), (200, &Value::Null), "{}", error(&fixed));
     let fresh = checked(&server, "check", &t.vocal, "vocal");
     assert_eq!(fresh.status, 200, "{}", error(&fresh));
     assert_eq!(

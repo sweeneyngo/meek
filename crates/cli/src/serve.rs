@@ -167,10 +167,27 @@ fn fixes(rep: &Report) -> usize {
         + rep.rides.len()
 }
 
-/// The report on a check. Saved numbers that don't fit together can panic the analysis; that's one damaged song.
-fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, String> {
-    std::panic::catch_unwind(|| analyse(original, &check.profile, house, n, check.lag_ms, check.corr))
-        .map_err(|_| format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it."))
+/// The report on a check, or what is damaged. Saved numbers that don't fit together can panic the analysis, and
+/// the original held against itself tells whose numbers those are.
+fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
+    let held = |yours: &Profile, lag_ms, corr| std::panic::catch_unwind(|| analyse(original, yours, house, n, lag_ms, corr));
+    held(&check.profile, check.lag_ms, check.corr).map_err(|_| {
+        if held(original, 0.0, 1.0).is_ok() {
+            let why = format!("'{name}' has a damaged last check: its saved numbers don't fit together. Check your mix again.");
+            damaged("check", why)
+        } else {
+            damaged("song", misshapen(name))
+        }
+    })
+}
+
+fn misshapen(name: &str) -> String {
+    format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it.")
+}
+
+/// The answer for a song that can't be used until it is added again.
+fn broken_song(why: String) -> Reply {
+    json_reply(422, &json!({ "damaged": damaged("song", why.clone()), "error": why }))
 }
 
 /// What can't be read, so that the page can say what to drop again: the whole `song`, or only its last `check`.
@@ -197,11 +214,10 @@ fn songs() -> Answer {
             }
             Err(why) => (None, None, Some(damaged("song", why))),
         };
-        let rep = prof.as_ref().zip(check.as_ref()).and_then(|(p, c)| {
-            report(&name, p, c, house.as_ref(), n)
-                .map_err(|why| wrong = Some(damaged("song", why)))
-                .ok()
-        });
+        let rep = prof
+            .as_ref()
+            .zip(check.as_ref())
+            .and_then(|(p, c)| report(&name, p, c, house.as_ref(), n).map_err(|why| wrong = Some(why)).ok());
         list.push(json!({
             "name": name,
             "phrases": prof.map_or(0, |p| p.phrases.len()),
@@ -225,14 +241,14 @@ fn reference_of(name: &str) -> Result<(store::Stored, Track, Vec<f32>), (u16, St
 fn detail(name: &str) -> Answer {
     let (stored, inst, ref_k) = match reference_of(name) {
         Ok(reference) => reference,
-        Err((422, why)) => return Ok(json_reply(422, &json!({ "error": why, "damaged": damaged("song", why.clone()) }))),
+        Err((422, why)) => return Ok(broken_song(why)),
         Err(e) => return Err(e),
     };
     let (mut check, mut wrong) = last_check(name);
     let (house, n) = store::house();
     let report = check.as_ref().and_then(|c| {
         report(name, &stored.profile, c, house.as_ref(), n)
-            .map_err(|why| wrong = Some(damaged("song", why)))
+            .map_err(|why| wrong = Some(why))
             .ok()
     });
     if report.is_none() {
@@ -452,8 +468,11 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
         Source::Vocal => (Some(input.as_str()), None),
         Source::Mix => (None, Some(input.as_str())),
     };
-    if let Err(why) = crate::check(name, vocal, mix, None) {
-        return Ok(in_words(name)(why));
+    // Measuring your vocal reads the original's saved numbers, so ones that don't fit together panic here too.
+    match std::panic::catch_unwind(|| crate::check(name, vocal, mix, None)) {
+        Ok(Ok(_)) => {}
+        Ok(Err(why)) => return Ok(in_words(name)(why)),
+        Err(_) => return Ok(broken_song(misshapen(name))),
     }
     tidy(name, "yours", None)?;
     detail(name)

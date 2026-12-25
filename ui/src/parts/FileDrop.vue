@@ -28,7 +28,7 @@ const props = defineProps<{
   wrong?: string | undefined
   /** meek is at work on it: nothing else can be picked for now. */
   isBusy?: boolean
-  /** The one thing to do here: the whole width, in your color. */
+  /** The one thing to do here: the whole width. */
   isMain?: boolean
 }>()
 const emit = defineEmits<{ pick: [file: File] }>()
@@ -92,7 +92,8 @@ function drop(e: DragEvent) {
 .over {
   outline-color: var(--ink);
 }
-/* What is wrong goes under the name and the button, or over the button that is all there is. */
+/* What is wrong goes under the name and the button, or over the button that is all there is. Never in your color as
+ * a ground: that is for match and take all. */
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -135,14 +136,6 @@ button {
 .main button {
   grid-row: auto;
   grid-column: 1;
-  border-color: transparent;
-  background: var(--you);
-  color: var(--bg);
-}
-.main [aria-disabled='true'] {
-  border-color: var(--line);
-  background: none;
-  color: var(--dim);
 }
 /* A thumb needs more room than a mouse. */
 @media (hover: none), (max-width: 560px) {

@@ -1,5 +1,11 @@
 [
   {
+    "name": "a name that replaces a song says so",
+    "file": "ui/src/parts/NewSong.vue",
+    "old": "props.existing?.includes(typed.value.trim())",
+    "new": "false"
+  },
+  {
     "name": "what is wrong with a file is said where it was dropped",
     "file": "ui/src/parts/NewSong.vue",
     "old": "(failed.value?.file === slot ? failed.value.message : missing.value[slot])",

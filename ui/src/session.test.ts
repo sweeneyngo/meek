@@ -88,6 +88,13 @@ describe('session', () => {
     expect(session.view.value).toEqual({ kind: 'failed', message: 'This song is damaged. Add it again under the same name, with its original and off-vocal.' })
   })
 
+  it('says to drop the file again when an upload gets no answer, and keeps which file a refusal is about', async () => {
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('reset')))
+    await expect(server.upload('A', 'yours', file)).rejects.toThrow("meek doesn't answer. Is it still running? Drop the file again.")
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'no', file: 'inst' }), { status: 422 }))
+    await expect(server.reference('A', '')).rejects.toMatchObject({ file: 'inst' })
+  })
+
   it('runs one check per song at a time', async () => {
     const h = harness()
     void h.session.runCheck('A', file, 'vocal')

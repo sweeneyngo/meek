@@ -176,7 +176,7 @@ export function layoutCommands({ name, panes, open, isNarrow, pick, show }: Layo
         if (!isLayout(to)) return listed(LAYOUT_NAMES)
         return pick(to) ? { done: `layout ${to}  as it comes` } : undefined
       },
-      keys: LAYOUT_NAMES.map((one, i) => ({ key: String(i + 1), name: String(i + 1), text: one, value: () => one })),
+      keys: LAYOUT_NAMES.map((one, i) => ({ key: String(i + 1), name: String(i + 1), text: one, value: () => one, isOn: () => name.value !== one })),
     },
     {
       verb: 'show',
@@ -189,7 +189,8 @@ export function layoutCommands({ name, panes, open, isNarrow, pick, show }: Layo
         const [, what = '', instead] = (/^(.+?)(?: for (.+))?$/.exec(value) ?? []).map((text: string | undefined) => text && named(text))
         if (!isPane(what) || !shown().includes(what)) return listed(shown())
         if (instead === undefined) return show(what)
-        if (!isPane(instead) || !panes.value.includes(instead)) return `there is ${listed(panes.value)}`
+        const there = panes.value.filter((one) => shown().includes(one))
+        if (!isPane(instead) || !there.includes(instead)) return `there is ${listed(there)}`
         return show(what, instead)
       },
     },

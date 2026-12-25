@@ -25,6 +25,8 @@ export type Command = {
   alone?: string
   /** With this after it, it changes the sound, so there has to be a way back. */
   isStep?: (value: string) => boolean
+  /** Runs before that way back is noted, for what has to come to its end first. */
+  ahead?: (value: string) => void
   /** With this after it, nothing is left of the one right before it, as on the way across the song. The record then only keeps the last. */
   isPassing?: (value: string) => boolean
   /** What there is to pick from right now, and which one is in use. */
@@ -169,7 +171,8 @@ function createRunner(commands: readonly Command[], begin: Begin) {
     turn += 1
     said.value = { text: `${what}: ${works}`, isWrong: true }
   }
-  function step() {
+  function step({ ahead }: Command, value: string) {
+    ahead?.(value)
     turn += 1
     return begin()
   }
@@ -196,7 +199,7 @@ function createRunner(commands: readonly Command[], begin: Begin) {
     }
     const value = meaning(command, typed)
     const isStep = !goesOn && command.isStep?.(value) === true
-    const forget = isStep ? step() : () => undefined
+    const forget = isStep ? step(command, value) : () => undefined
     const answer = answerOf(command, value)
     if (typeof answer === 'string') forget()
     const text = `${verb} ${value}`.trim()

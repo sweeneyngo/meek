@@ -131,7 +131,10 @@ const partOf = (first: Shared, second: Shared | undefined) => Math.round((100 * 
 .column .panes {
   display: block;
 }
-/* Lower than this, only its title would be left. */
+/* Lower than this, only its title would be left, and narrower its text would stand over the next pane. */
+.layout:not(.column) .panes {
+  min-width: 180px;
+}
 .layout:not(.column) .place {
   min-height: 84px;
 }

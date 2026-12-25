@@ -6,18 +6,13 @@ import type { Opened } from './racks'
 import { readings } from './readings'
 import type { Report, Unit } from './types'
 
-/** `fewer` is how many readings that puts right, with the other blocks set too. */
+/** `fewer` is how many readings fewer are off once only that is done. Below zero, there are more until the other blocks are set. */
 export type Advice = { unit: Unit; name: string; jp: string; changes: Change[]; fewer: number }
 
 /** A knob that turns asks again all the time, so it waits until this many ms were quiet. */
 const QUIET = 200
 
-/** Every block moves these, and only the fader sets them. */
-const FADERS = ['level', 'swing']
-/** One block alone can move a reading that another puts right. So each is counted with the others where they belong. */
-function offIn(report: Report, unit: Unit): number {
-  return readings(report).filter(({ label, status }) => status === 'fix' && (unit === 'level' || !FADERS.includes(label))).length
-}
+const offIn = (report: Report) => readings(report).filter(({ status }) => status === 'fix').length
 
 /** `isShown` says whether anyone looks: meek only works it out then. */
 export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Ref<boolean>>, quiet = QUIET) {
@@ -43,7 +38,8 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
       const from = now.desk.value
       const next = await now.preview(unit).catch(() => null)
       if (isLate()) return
-      if (next) all.push({ unit, ...BLOCKS[unit], changes: changesIn(unit, from, next.to), fewer: offIn(next.before, unit) - offIn(next.after, unit) })
+      const changes = next ? changesIn(unit, from, next.to) : []
+      if (next && changes.length > 0) all.push({ unit, ...BLOCKS[unit], changes, fewer: offIn(now.played.value.report) - offIn(next.report) })
     }
     found.value = all.toSorted((a, b) => b.fewer - a.fewer)
   }
@@ -61,6 +57,8 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
     const now = rack.value?.now()
     if (now) mine.value = new Map([...mine.value, [unit, now]])
   }
-  return { advice, kept: names, keep }
+  /** The one block that is being set. */
+  const taking = computed(() => rack.value?.matching.value?.only)
+  return { advice, kept: names, keep, taking }
 }
 export type Review = ReturnType<typeof createReview>

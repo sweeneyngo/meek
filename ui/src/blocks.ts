@@ -226,9 +226,9 @@ export function changesIn(unit: Unit, a: Desk, b: Desk): Change[] {
 }
 
 /** What is different from one setup to another, the way it is typed: `comp ratio 4.0:1 → 3.0:1`. */
-export function changesFrom(a: Setup, b: Setup): string[] {
+export function changesFrom(a: Setup, b: Setup, units: readonly Unit[] = UNITS): string[] {
   const isTouched = (unit: Unit) => a.live.has(unit) || b.live.has(unit)
-  return UNITS.flatMap((unit) => {
+  return units.flatMap((unit) => {
     const { name } = BLOCKS[unit]
     const power = a.out.has(unit) === b.out.has(unit) ? [] : [`${name} ${b.out.has(unit) ? 'off' : 'on'}`]
     if (!isTouched(unit)) return power
@@ -246,7 +246,7 @@ export function whyNot({ out, known }: Rack, unit: Unit): string {
 
 /** What a match has changed, and which of its blocks are left to you. The first word is no block, or the line could not be typed again. */
 export function cameOf(before: Setup, { now, units, words, out, known }: Rack, { one, isStopped }: { one?: Unit | undefined; isStopped: boolean }): string {
-  const changes = changesFrom(before, now())
+  const changes = changesFrom(before, now(), one && [one])
   const set = changes.length > 0 ? `set ${listed(changes)}` : 'nothing left to set'
   if (isStopped) return changes.length > 0 ? `stopped, ${set}` : 'stopped'
   const left = units

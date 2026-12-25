@@ -63,7 +63,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `dither <name>` | what the pictures are woven from |
 | `dots <2-5>` | how big the dots are |
 | `scan <on>` | screen lines on or off |
-| `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it, and typed once more it goes back to how it comes. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
+| `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it. Typed for the one that is open, it goes back to how it comes. Its key and its name in the header never do that. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
 | `save <name>` | keep this chain as a take |
 | `take 2` | go back to a take |
 | `undo` | one step back |

@@ -100,6 +100,8 @@ const dither = control('dither')
 const dots = control('dots')
 const repeat = control('repeat')
 const layout = control('layout')
+/** The one that is open stays as it was arranged. Only typing its name puts it back to how it comes. */
+const pickLayout = (to: string) => to !== layouts.name.value && act('layout', to)
 const show = control('show')
 
 const chain = computed(() => (ready.value ? chainOf(ready.value.rack) : []))
@@ -140,6 +142,19 @@ const turnInto = (what: string, name: PaneName) => what !== name && act('show', 
 const isBare = computed(() => ready.value !== null && !isNarrow.value && layouts.name.value === 'focus')
 /** Where the chain isn't on the screen, the header has its blocks as small squares. */
 const hasSquares = computed(() => !isNarrow.value && !isThere('chain') && !isThere('pipe'))
+
+/** Every control inside a pane that is read the same. Two bands have the same ones. */
+const controlsLike = (pane: string, one: Element) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-pane="${pane}"] :is(button, select, [tabindex="0"])`)].filter((other) => other.tagName === one.tagName && other.ariaLabel === one.ariaLabel && other.className === one.className)
+/** A pane that moves is drawn anew. The control that had the keyboard has it again after that. */
+watch(layouts.rows, async () => {
+  const active = document.activeElement
+  const pane = active?.closest<HTMLElement>('[data-pane]')?.dataset['pane']
+  if (!active || pane === undefined) return
+  const at = controlsLike(pane, active).findIndex((one) => one === active)
+  await nextTick()
+  if (document.activeElement === document.body) controlsLike(pane, active)[at]?.focus({ preventScroll: true })
+})
 
 /** On a narrow screen a pane can be far from where it was asked for, so this goes there too. */
 async function goToPane(name: PaneName, block: ScrollLogicalPosition) {
@@ -207,7 +222,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <button v-for="{ name, isOn } in chain" :key="name" type="button" :class="{ off: !isOn }" :title="name" :aria-label="`open ${name}`" :aria-current="openName === name" @click="act(name)"><span /></button>
       </span>
       <span class="look">
-        <Words v-if="ready && !isNarrow" v-bind="layout" label="layout" />
+        <Words v-if="ready && !isNarrow" :items="layout.items" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
         <Select v-bind="theme" label="Theme" />
         <Select v-bind="font" label="Typefaces" />
       </span>
@@ -366,7 +381,7 @@ main {
   margin-inline: var(--space-10);
 }
 /* From here on the editor shows the block's name, with `match` under it. */
-@container (min-width: 432px) {
+@container (min-width: 451px) {
   .narrow {
     display: none;
   }

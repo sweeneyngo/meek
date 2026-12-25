@@ -4,14 +4,14 @@ import type { Glide } from './glide'
 import { type Sink, openRack } from './rack'
 import type { Report, Settings } from './types'
 
-/** What the pretend vocal needs. */
+/** What the pretend vocal needs, in the order core writes it. */
 export const GOAL: Settings = {
-  eq: [{ kind: 'high shelf', freq: 5000, gain: 5, bw: 1 }],
-  comp: { threshold: -24, ratio: 4 },
-  room: { decay: 1.4, send: -11, high_cut: 6000, low_cut: 200, width: 1 },
-  delay: { ms: 400, level: -16, feedback: -6 },
+  comp: { ratio: 4, threshold: -24 },
+  delay: { feedback: -6, level: -16, ms: 400 },
+  eq: [{ bw: 1, freq: 5000, gain: 5, kind: 'high shelf' }],
   level: 4,
   moves: [[10, 14, 2]],
+  room: { decay: 1.4, high_cut: 6000, low_cut: 200, send: -11, width: 1 },
 }
 const ECHO = { ms: 400, note: '1/4', level: -16, feedback: -6 }
 

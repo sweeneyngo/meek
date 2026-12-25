@@ -379,7 +379,7 @@ Everything meek hears in a vocal, yours on the left and the original's on the ri
 What meek would change in one block, with each value before and after, and how much closer that gets you.
 
 - `lines` are `{ k, was, now }`. Leave out `was` for something new and `now` for something removed.
-- `gain` says how many readings fewer are off: `4 fewer off`. If none is, say `fine-tuning`. It is counted with the other blocks set too, because one alone can move a reading that another puts right.
+- `gain` says how many readings fewer are off once only this is done: `4 fewer off`. If the number stays, say `fine-tuning`. One block alone can also move a reading that another puts right later: then it says `1 more off for now`, and comes last.
 - Order them by gain, best first. `take it` is `match` and that block, and changes only this one. `keep mine` hides it until you turn that block.
 
 ### Rows

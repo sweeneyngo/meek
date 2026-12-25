@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { changesIn } from './blocks'
 import { installAudio } from './fake-audio'
 import { GOAL, harness, settle } from './fake-brain'
 import { page } from './fake-page'
@@ -10,8 +11,11 @@ import { createUndo } from './undo'
 beforeEach(() => void installAudio(60))
 afterEach(() => void vi.unstubAllGlobals())
 
-/** Without the compressor, the voice needs less from the fader. */
-const solve = async (s: Settings, unit: Unit): Promise<Settings> => (unit === 'level' ? { ...s, level: s.comp ? GOAL.level : 1, moves: GOAL.moves } : { ...s, [unit]: GOAL[unit] })
+/** Without the compressor, the voice needs less from the fader. An EQ that is worked out once more comes out a little different, as core's does. */
+async function solve(s: Settings, unit: Unit): Promise<Settings> {
+  if (unit === 'level') return { ...s, level: s.comp ? GOAL.level : 1, moves: GOAL.moves }
+  return { ...s, [unit]: unit === 'eq' ? GOAL.eq.map((band) => ({ ...band, gain: band.gain + 0.1 })) : GOAL[unit] }
+}
 
 async function mix() {
   const rack = await harness({ solve }).rack()
@@ -33,12 +37,28 @@ it('taking everything that review suggests ends where a match ends, and each doe
   const all = () => review.advice.value ?? []
   const names = () => all().map(({ name }) => name)
   expect(names().toSorted()).toEqual(['comp', 'echo', 'eq', 'fader', 'verb'])
-  const gains = all().map(({ fewer }) => fewer)
-  expect(gains, 'best first').toEqual(gains.toSorted((a, b) => b - a))
-
   // The fader first, although every other block still moves it.
   const level = all().find(({ name }) => name === 'fader')
+  expect(level?.fewer, 'as many as are heard to go, and the level isn’t right yet').toBe(1)
   expect(level?.changes).toEqual([{ name: 'level', was: '0.0 dB', is: '+1.0 dB' }, { name: 'moves', was: 'off', is: 'on' }])
+  /** The open block has its targets right beside the suggestion. */
+  const isTheSame = () => {
+    const unit = rack.open.value
+    const card = all().find((one) => one.unit === unit)
+    expect(card?.changes, unit).toEqual(changesIn(unit, rack.desk.value, rack.marks.value))
+  }
+  isTheSame()
+  type('fader')
+  await listen()
+  isTheSame()
+  type('comp threshold -30')
+  await listen()
+  isTheSame()
+  const [best] = all()
+  expect([best?.name, best?.changes[0]?.is, best?.fewer], 'it goes by what was typed for another block, and best first').toEqual(['fader', '+4.0 dB', 2])
+  type('undo')
+  await listen()
+
   for (let next = level; next; next = all()[0]) {
     type(`match ${next.name}`)
     await listen()

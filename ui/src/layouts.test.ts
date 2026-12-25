@@ -19,10 +19,11 @@ it('a layout is the same after a reload, with an edge that was dragged and a pan
   const open = () => page(undefined, undefined, undefined, { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) })
   const { type, layouts, line } = open()
   const bench = layouts.rows.value
-  expect(line.keys.value.filter(({ key }) => /\d/.test(key)).map(({ text }) => text)).toEqual(['bench', 'focus', 'review', 'console'])
+  expect(line.keys.value.filter(({ key }) => /\d/.test(key)).map(({ text }) => text)).toEqual(['focus', 'review', 'console'])
   line.keys.value.find(({ key }) => key === '3')?.press()
   expect(line.said.value.text).toBe('layout review')
   const review = layouts.rows.value
+  expect(line.keys.value.some(({ key }) => key === '3'), 'a key never undoes what was arranged').toBe(false)
 
   layouts.pull({ row: 0, column: 0 }, 0.5)
   expect(type('show console for against the original')).toBe('show console for against the original')
@@ -38,6 +39,8 @@ it('a layout is the same after a reload, with an edge that was dragged and a pan
   expect([again.layouts.name.value, again.layouts.rows.value]).toEqual(['review', mine])
   again.type('layout bench')
   expect(again.layouts.rows.value, 'the others stay as they were').toEqual(bench)
+  again.type('show console')
+  expect(again.layouts.panes.value, 'it takes the place of the close up').toEqual(['chain', 'block', 'against the original', 'console', 'song'])
   again.type('layout review')
   expect(again.layouts.rows.value).toEqual(mine)
   expect(again.type('layout review')).toBe('layout review  as it comes')

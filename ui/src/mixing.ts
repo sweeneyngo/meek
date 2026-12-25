@@ -99,6 +99,12 @@ function match(page: Page): Command {
     return { done: now.match(unit).then((isDone) => (isDone ? `${says}  ${cameOf(from, now, { one: unit, isStopped: false })}` : null)) }
   }
 
+  /** Another block that is still turning gets there first, so that the way back leads to all of it. */
+  function ahead(value: string) {
+    const [now, running] = [rack(), rack()?.matching.value]
+    if (running && value !== '' && (!running.only || BLOCKS[running.only].name !== value)) now?.finish()
+  }
+
   function run(now: Rack, value: string): ReturnType<Command['run']> {
     const names = now.units.map((one) => BLOCKS[one].name)
     if (value !== '' && !names.includes(value)) return listed(names)
@@ -115,6 +121,7 @@ function match(page: Page): Command {
     alone: 'fit every block to the original, or stop that',
     about: 'fit just that block',
     isStep: () => true,
+    ahead,
     needs: () => firstForBlocks(page),
     choices: () => (rack()?.units ?? []).map((unit) => ({ name: BLOCKS[unit].name, about: rack()?.words.value[unit].word.toLowerCase() ?? '' })),
     run(value) {

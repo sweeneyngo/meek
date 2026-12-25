@@ -126,7 +126,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [studio](../../ui/src/studio.ts) | one song at a time: its sound and its rack |
 | [rack](../../ui/src/rack.ts) | where every knob is, and what the big button does next |
-| [first-words](../../ui/src/first-words.ts) | what each unit says before anyone touches it |
+| [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, for the new look |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | each unit as a block: its name, what can be typed for it, and its main setting |
@@ -382,7 +382,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 2. [recipe](../../crates/core/src/recipe.rs) `Unit` `UNITS` `targets` `solve` how meek sets it, and when
 3. [types](../../ui/src/types.ts) `Unit` `Settings` the same names for the page
 4. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `untouched` `PART` `uses` `without` its knobs, and what they add
-5. [first-words](../../ui/src/first-words.ts) `each` `firstWords` its place among the others
+5. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
 6. [knobs](../../ui/src/knobs.ts) `KNOBS` `KNOBS_OF` each knob
 7. [graph](../../ui/src/graph.ts) `chain` how it sounds
 8. [verdict](../../ui/src/verdict.ts) `JUDGES` its words

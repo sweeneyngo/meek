@@ -11,7 +11,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ act: [verb: string, value?: string] }>()
 
-const gainOf = ({ fewer }: Advice) => (fewer > 0 ? `${fewer} fewer off` : 'fine-tuning')
+function gainOf({ fewer }: Advice): string {
+  if (fewer === 0) return 'fine-tuning'
+  return fewer > 0 ? `${fewer} fewer off` : `${-fewer} more off for now`
+}
 const advice = computed(() => props.review.advice.value)
 const kept = computed(() => props.review.kept.value)
 const says = computed(() => {
@@ -19,12 +22,21 @@ const says = computed(() => {
   return advice.value.length > 0 ? 'best first, one block at a time' : 'nothing left to suggest'
 })
 
-/** The button that was pressed goes away with its card, so the keyboard goes on with the next one. */
+/** Once is enough: the second press on a card would stop what the first began. */
+const take = ({ unit, name }: Advice) => props.review.taking.value !== unit && emit('act', 'match', name)
+
+/** The button that was pressed goes away with its card, so the keyboard goes on with the same one of the next card. */
 const box = ref<HTMLElement | null>(null)
+const feet = () => [...(box.value?.querySelectorAll<HTMLElement>('.foot') ?? [])]
 watch(advice, async () => {
-  if (!box.value?.contains(document.activeElement)) return
+  const active = document.activeElement
+  if (!box.value?.contains(active)) return
+  const card = feet().findIndex((foot) => foot.contains(active))
+  const isKeep = active?.matches('.foot button:last-child') === true
   await nextTick()
-  if (document.activeElement === document.body) (box.value.querySelector<HTMLElement>('.foot button') ?? box.value).focus()
+  if (document.activeElement !== document.body) return
+  const next = feet().at(Math.min(Math.max(card, 0), feet().length - 1))
+  ;(next?.querySelector<HTMLElement>(isKeep ? 'button:last-child' : 'button') ?? box.value).focus()
 })
 </script>
 
@@ -40,7 +52,7 @@ watch(advice, async () => {
       :changes="one.changes"
       :is-open="open === one.name"
       @open="emit('act', one.name)"
-      @take="emit('act', 'match', one.name)"
+      @take="take(one)"
       @keep="emit('act', 'keep', one.name)"
     />
     <p v-if="kept.length > 0" class="kept">You keep {{ kept.join(', ') }} as it is, until you turn it.</p>

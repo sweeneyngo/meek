@@ -39,7 +39,7 @@ onMounted(toEnd)
     <div v-for="(item, i) in items" :key="i" class="entry" :class="{ wrong: item.isWrong }">
       <span class="mark" aria-hidden="true">{{ item.isWrong ? '!' : '>' }}</span>
       <span>{{ item.text }}</span>
-      <span v-if="item.came" class="came">{{ item.came }}</span>
+      <span v-if="item.came || item.times" class="came">{{ item.came || `${item.times} times` }}</span>
     </div>
   </div>
 </template>

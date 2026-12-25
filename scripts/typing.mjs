@@ -11,8 +11,8 @@ const CLOSE_UP = '[data-pane="close up"] .plot'
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
   // A match takes a while, so it has a visit of its own. What is dragged in a picture does nothing when pressed,
-  // and neither does what is already picked or open in the mixer.
-  const buttons = page.locator('button:not(.last, .point, .level, .time, [data-pane="in your DAW"] [aria-pressed="true"], [data-pane="in your DAW"] [aria-current]):visible').filter({ hasNotText: /match$|^match/ })
+  // and neither does what is already picked or open in the mixer, or the layout that is open.
+  const buttons = page.locator('button:not(.last, .point, .level, .time, [data-pane="in your DAW"] [aria-pressed="true"], [data-pane="in your DAW"] [aria-current], [aria-label="layout"] [aria-pressed="true"]):visible').filter({ hasNotText: /match$|^match/ })
   const namesNow = () => buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
   const names = await namesNow()
   /** By its name, and which one of that name it is: meek may find something more to set meanwhile, and that adds a button. */
@@ -40,7 +40,7 @@ async function thingsToPress(page) {
     ...(await Promise.all(lists)).flat(),
     { name: 'the title of a pane', press: () => page.locator('[data-pane="close up"], [data-pane="in your DAW"]').locator('.bar select').first().selectOption('console') },
     // There is one layout on a narrow screen.
-    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', ...(page.viewportSize().width < 1080 ? [] : ['1', '2', '3', '4'])].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
+    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', ...(page.viewportSize().width < 1080 ? [] : ['2', '3', '4'])].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
 }
 

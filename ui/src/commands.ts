@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import { BLOCKS, changesFrom, settingsOf } from './blocks'
+import { BLOCKS, cameOf, changesFrom, settingsOf, whyNot } from './blocks'
 import { UNITS } from './desk'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
@@ -7,6 +7,7 @@ import { DOTS, type keptLook } from './parts/kept'
 import type { DITHERS } from './parts/screen'
 import { THEMES } from './parts/themes'
 import { PAIRS } from './parts/typefaces'
+import type { Rack, Setup } from './rack'
 import type { Opened } from './racks'
 import type { createSession } from './session'
 import type { Sound } from './sound'
@@ -181,10 +182,11 @@ function block(unit: Unit, page: Page): Command {
     if (!now) return undefined
     const setting = all.find((one) => one.name === typed.name) ?? all.find((one) => one.name.startsWith(typed.name))
     if (!setting) return listed(all.map((one) => one.name))
-    const { desk, turn } = now.rack
+    const { desk, turn, matching } = now.rack
     const next = setting.read(typed.text, desk.value)
     if (!next) return `${setting.name} ${setting.range}`
-    if (setting.show(next) !== setting.show(desk.value)) turn(next, unit)
+    // A hand on a knob ends a match, also where it changes nothing.
+    if (matching.value || setting.show(next) !== setting.show(desk.value)) turn(next, unit)
     const [was, is] = [setting.show(now.undo.start().desk), setting.show(next)]
     return { done: `${name}  ${setting.name} ${was === is ? is : `${was} → ${is}`}` }
   }
@@ -194,7 +196,7 @@ function block(unit: Unit, page: Page): Command {
     takes: '<setting>',
     alone: 'open it',
     about: `set it, such as ${{ eq: 'eq 1 3.2k +2', comp: 'comp ratio 3', room: 'verb decay 1.8', delay: 'echo time 370', level: 'fader level -2' }[unit]}`,
-    isStep: true,
+    isStep: (value) => value !== '',
     needs() {
       const units = ready()?.rack.units ?? UNITS
       return firstForBlocks(page) ?? (units.includes(unit) ? undefined : listed(units.map((one) => BLOCKS[one].name)))
@@ -228,17 +230,62 @@ function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 're
   }
 }
 
+/** Lets meek set one block after another, or only one. Once more stops it. */
+function match(page: Page): Command {
+  const { opened } = page
+  const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
+  const isRunning = () => (rack()?.matching.value ?? null) !== null
+  /** Where the match that runs has begun. */
+  let before: Setup | undefined
+
+  function start(now: Rack, unit: Unit | undefined, says: string): ReturnType<Command['run']> {
+    if (unit && !now.fits(unit)) return whyNot(now, unit)
+    const from = now.now()
+    before = from
+    return { done: now.match(unit).then(() => `${says}  ${cameOf(from, now)}`) }
+  }
+
+  function run(now: Rack, value: string): ReturnType<Command['run']> {
+    const names = now.units.map((one) => BLOCKS[one].name)
+    if (value !== '' && !names.includes(value)) return listed(names)
+    const [unit, says] = value === '' ? [undefined, 'match'] : [now.units[names.indexOf(value)], `match ${value}`]
+    const running = now.matching.value
+    if (!running || !before || (unit ?? running.only) !== running.only) return start(now, unit, says)
+    now.stop()
+    return { done: `${says}  ${cameOf(before, now, true)}` }
+  }
+
+  return {
+    verb: 'match',
+    takes: '<block>',
+    alone: 'fit every block to the original, or stop that',
+    about: 'fit just that block',
+    isStep: () => true,
+    needs: () => firstForBlocks(page),
+    choices: () => (rack()?.units ?? []).map((unit) => ({ name: BLOCKS[unit].name, about: rack()?.words.value[unit].word.toLowerCase() ?? '' })),
+    run(value) {
+      const now = rack()
+      return now ? run(now, value) : undefined
+    },
+    keys: [
+      { key: 'm', name: 'm', text: 'match', isOn: () => !isRunning() },
+      { key: 'm', name: 'm', text: 'stop', isOn: isRunning },
+    ],
+  }
+}
+
 function mixing(page: Page): Command[] {
   const rack = () => (page.opened.value.kind === 'ready' ? page.opened.value.rack : null)
   const units = () => rack()?.units ?? []
   return [
+    match(page),
     ...UNITS.map((unit) => block(unit, page)),
     picks(
       {
         verb: 'bypass',
         takes: '<block>',
         about: 'switch it off or on',
-        isStep: true,
+        isStep: () => true,
         needs: () => firstForBlocks(page),
         choices: () => units().map((unit) => ({ name: BLOCKS[unit].name, about: rack()?.out.value.has(unit) === true ? 'it is off' : 'it is on' })),
         keys: [{ key: 'b', name: 'b', text: 'bypass', value: () => BLOCKS[rack()?.open.value ?? 'eq'].name }],

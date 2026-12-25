@@ -94,14 +94,25 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** The unit the button was pressed for, until it is known where its knobs go. */
   let aiming: Unit | null = null
   let stopGlide: () => void = still
+  /** Runs once the knobs that turn by themselves stand still, wherever that is. */
+  let landed: () => void = still
   let hand = 0
+  /** What meek is matching, one unit after another. `only` is for a single one. */
+  const matching = shallowRef<{ only: Unit | undefined } | null>(null)
 
-  /** Takes the knobs away from meek: whatever it was turning, or about to turn, stays where it is. */
-  function take(): number {
+  /** Whatever meek was turning, or about to turn, stays where it is. */
+  function halt(): number {
     stopGlide()
     turning = null
     aiming = null
+    landed()
     return ++hand
+  }
+
+  /** Takes the knobs away from meek, and a match is over. */
+  function take() {
+    matching.value = null
+    halt()
   }
 
   /** Puts what went wrong on screen. */
@@ -141,11 +152,18 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     }
   }
 
+  /** Ends once nothing is left to measure. */
+  let measuring = Promise.resolve()
+
   /** Measures again. While one answer is on its way, only the latest of the changes behind it counts. */
-  async function refresh() {
+  function refresh(): Promise<void> {
     sink.set(heard())
     asked += 1
-    if (busy) return
+    if (!busy) measuring = catchUp()
+    return measuring
+  }
+
+  async function catchUp() {
     busy = true
     try {
       while (answered !== asked) await measure()
@@ -215,24 +233,27 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     change(withUnit(desk.value, unit, to), unit)
     settled.value = new Set([...settled.value, state(unit)])
     times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
+    landed()
   }
 
   /** Puts the knobs that are still turning where they are going. */
   function finish() {
     const left = turning
-    take()
+    halt()
     if (left) arrive(left)
   }
 
+  /** A match goes on while you look at another unit. */
   function show(unit: Unit) {
-    finish()
+    if (!matching.value) finish()
     open.value = unit
     seen.value = new Set([...seen.value, unit])
     band.value = 0
-    void aim(unit)
+    if (!matching.value) void aim(unit)
   }
 
   function flip(unit: Unit) {
+    if (matching.value) take()
     const next = new Set(out.value)
     if (!next.delete(unit)) next.add(unit)
     out.value = next
@@ -240,23 +261,44 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void refresh().then(() => (unit === open.value ? undefined : aim(open.value)))
   }
 
-  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. */
-  async function fix(unit: Unit) {
-    if (aiming === unit) return
+  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. It answers once the knobs turn, and `end` is when they stand still. */
+  async function fix(unit: Unit): Promise<{ end: Promise<void> } | null> {
+    if (aiming === unit) return null
     if (turning?.unit === unit) {
       finish()
-      return
+      return null
     }
-    const mine = take()
+    const mine = halt()
     aiming = unit
     const aimed = await aim(unit)
-    if (mine !== hand) return
+    if (mine !== hand) return null
     aiming = null
-    if (!aimed) return
+    if (!aimed) return null
+    const end = new Promise<void>((resolve) => (landed = resolve))
     if (unit === 'level') moves.value = fitting
     const [from, to] = [desk.value, marks.value]
     turning = { unit, to }
     stopGlide = glide((at) => (at < 1 ? change(between(from, to, unit, at), unit) : arrive({ unit, to })))
+    return { end }
+  }
+
+  /** Whether a match would set this unit. One that is out stays out. */
+  const fits = (unit: Unit) => !out.value.has(unit) && helps(unit)
+
+  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It ends early when someone takes the knobs. */
+  async function match(only?: Unit) {
+    take()
+    const mine = { only }
+    matching.value = mine
+    for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
+      const turn = await fix(next)
+      await turn?.end
+      await measuring
+      if (matching.value !== mine) return
+      if (!turn) break
+    }
+    matching.value = null
+    void aim(open.value)
   }
 
   const now = (): Setup => ({ desk: desk.value, out: out.value, live: live.value, moves: moves.value })
@@ -315,11 +357,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     show,
     flip,
     fix,
+    fits,
+    match,
+    matching,
+    stop: take,
     reset,
     now,
     go,
     /** Stops a knob that is still turning by itself. */
-    close: () => void take(),
+    close: take,
   }
 }
 

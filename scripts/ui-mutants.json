@@ -133,7 +133,7 @@
   },
   {
     "name": "a unit is judged with the others set right",
-    "file": "ui/src/rack.ts",
+    "file": "ui/src/first-words.ts",
     "old": "say((await brain.play(rest)).report, unit, rest)",
     "new": "say((await brain.play(BYPASS)).report, unit, rest)"
   },
@@ -325,7 +325,7 @@
   },
   {
     "name": "the level makes up for a unit left out",
-    "file": "ui/src/rack.ts",
+    "file": "ui/src/first-words.ts",
     "old": "spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest",
     "new": "rest"
   },
@@ -1012,5 +1012,17 @@
     "file": "ui/src/MixerPane.vue",
     "old": ":desk=\"rack.desk.value\"",
     "new": ":desk=\"rack.marks.value\""
+  },
+  {
+    "name": "a layout is the same after a reload",
+    "file": "ui/src/layouts.ts",
+    "old": "(text) => readRows(text) !== null)",
+    "new": "() => false)"
+  },
+  {
+    "name": "a suggestion is what a match would do now",
+    "file": "ui/src/rack.ts",
+    "old": "deskFor(await belongs(unit)))",
+    "new": "deskFor(await belongs(unit, judged())))"
   }
 ]

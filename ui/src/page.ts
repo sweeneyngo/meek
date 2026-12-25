@@ -2,9 +2,11 @@
 import type { Ref } from 'vue'
 import type { Adding, addingCommands } from './adding'
 import type { DawPage } from './daw-page'
+import type { Layouts } from './layouts'
 import { type Choice, type Command, listed } from './line'
 import type { keptLook } from './parts/kept'
 import type { Opened } from './racks'
+import type { Review } from './review'
 import type { createSession } from './session'
 import type { Sound } from './sound'
 import type { SongPart } from './timeline'
@@ -15,6 +17,8 @@ export type Page = Pick<Session, 'songs' | 'selected' | 'view'> & {
   /** What can be added, and whether a pane for that lies over the blocks. */
   adding: Parameters<typeof addingCommands>[0]['adding'] & { shown: Readonly<Ref<Adding | null>> }
   daw: DawPage
+  layouts: Layouts
+  review: Pick<Review, 'keep'>
   sound: Sound
   look: ReturnType<typeof keptLook>
   parts: Ref<readonly SongPart[]>

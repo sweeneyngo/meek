@@ -14,7 +14,7 @@ const lit = async (page) => (await page.locator('.docked [aria-selected="true"] 
 export const settled = (page) =>
   page.waitForFunction(() => {
     const name = decodeURIComponent(/^#\/song\/(.+)$/.exec(location.hash)?.[1] ?? 'Demo song')
-    return document.querySelector('.transport') && document.querySelector('.block') && document.title === `${name} · meek`
+    return document.querySelector('.transport') && document.querySelector('[data-pane="block"]') && document.title === `${name} · meek`
   })
 /** Opens the line, puts this in and presses Enter. */
 export async function enter(page, text) {
@@ -39,6 +39,7 @@ export const stateOf = (page) =>
       choices: each('[aria-pressed="true"]:not(.editor *)', (one) => one.querySelector('.name')?.textContent ?? one.textContent.trim()),
       blocks: each('.block', (one) => `${one.querySelector('.name').textContent} ${one.classList.contains('off') ? 'off' : 'on'}`),
       lists: each('header select', (one) => one.value),
+      panes: each('[data-pane]', (one) => one.dataset.pane),
       looks: `${backgroundColor} ${fontFamily}`,
       place: button === 'play' ? `${clock} ${each('.head', (one) => one.style.left)}` : 'on the way',
       song: `${document.title} ${location.hash}`,
@@ -48,15 +49,18 @@ export const differs = (a, b) => Object.keys(a).filter((what) => a[what] !== b[w
 
 /** Two states of the page that have nothing in common. */
 export const RESTS = [
-  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', show: 'close up', daw: 'REAPER', place: ['stop', 'repeat off', 'go 3'] },
-  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', show: 'in your DAW', daw: 'REAPER', place: ['stop', 'go 0', 'repeat chorus.1'] },
+  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', layout: 'bench', show: 'close up', daw: 'REAPER', place: ['stop', 'repeat off', 'go 3'] },
+  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', layout: 'bench', show: 'in your DAW', daw: 'REAPER', place: ['stop', 'go 0', 'repeat chorus.1'] },
 ]
 /** Whether the line says that something in a block was turned, or that a band came or went. */
 export const isTurn = (line) => /^(eq|comp|verb|echo|fader)  ([+-] |.* → )/.test(line)
 /** Takes the page back to one of them after a command: the choice it made, or the place in the song. A new song has a new place. */
 export async function rest(page, { place, block, ...choices }, line) {
   const [verb] = line.split(' ', 1)
-  const choice = verb in choices ? [`${verb} ${choices[verb]}`] : []
+  // A layout goes back to how it comes, and then the one pane is turned again.
+  const isArranged = verb === 'layout' || verb === 'show'
+  const plain = verb in choices ? [`${verb} ${choices[verb]}`] : []
+  const choice = isArranged ? [`layout ${choices.layout}`, `show ${choices.show}`] : plain
   // A block is switched back by the same command, and a step back is taken on again.
   const again = verb === 'bypass' ? [line] : []
   // What was turned is turned back, or typing the line would have nothing left to do.

@@ -216,6 +216,15 @@ export function wentTo({ show, said }: Setting, from: Desk, to: Desk, text: stri
   return was === is ? is : `${was} → ${is}`
 }
 
+/** One setting that is different from one setup to another. Without `was` it is new, and without `is` it goes. */
+export type Change = { name: string; was: string; is: string }
+/** What is different in one block. Bands that only one of the two has are listed too. */
+export function changesIn(unit: Unit, a: Desk, b: Desk): Change[] {
+  const longer = a.eq.length > b.eq.length ? a : b
+  const all = unit === 'eq' ? longer.eq.map((_, i) => band(i)) : settingsOf(unit, b, a)
+  return all.map(({ name, show }) => ({ name, was: show(a), is: show(b) })).filter(({ was, is }) => was !== is)
+}
+
 /** What is different from one setup to another, the way it is typed: `comp ratio 4.0:1 → 3.0:1`. */
 export function changesFrom(a: Setup, b: Setup): string[] {
   const isTouched = (unit: Unit) => a.live.has(unit) || b.live.has(unit)
@@ -224,8 +233,7 @@ export function changesFrom(a: Setup, b: Setup): string[] {
     const power = a.out.has(unit) === b.out.has(unit) ? [] : [`${name} ${b.out.has(unit) ? 'off' : 'on'}`]
     if (!isTouched(unit)) return power
     if (unit === 'eq' && a.desk.eq.length !== b.desk.eq.length) return [...power, `${name} ${countsFrom(a.desk, b.desk)}`]
-    const moved = settingsOf(unit, b.desk, a.desk).map((one) => ({ one: one.name, was: one.show(a.desk), is: one.show(b.desk) }))
-    return [...power, ...moved.filter(({ was, is }) => was !== is).map(({ one, was, is }) => `${name} ${one} ${was} → ${is}`)]
+    return [...power, ...changesIn(unit, a.desk, b.desk).map((one) => `${name} ${one.name} ${one.was} → ${one.is}`)]
   })
 }
 

@@ -36,9 +36,9 @@ describe('the mixer on the page', () => {
   it('has the numbers daw.ts gives for what is heard, in the DAW you pick, and opens what you press', async () => {
     const rack = await harness().rack()
     const { type, daw, line } = page(undefined, undefined, undefined, { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) })
-    const given = { rack, view: daw, closeUp: 'close up: verse' }
+    const given = { rack, view: daw }
     const read = async () => {
-      const drawn = await renderToString(h(pane, given, () => 'both voices'))
+      const drawn = await renderToString(h(pane, given))
       return drawn.replace(/<!--.*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
     }
     /** What daw.ts asks for a unit right now. */
@@ -48,8 +48,6 @@ describe('the mixer on the page', () => {
         .map(({ name, value, rough }) => `${name} ${rough ? '≈ ' : ''}${value}`)
     const missing = (text: string, id: Daw, units: readonly Unit[] = rack.units) => units.flatMap((unit) => asked(id, unit)).filter((control) => !text.includes(control))
 
-    expect(await read()).toContain('both voices')
-    type('show in your DAW')
     expect(missing(await read(), 'live')).toEqual([])
     type('daw REAPER')
     await nextTick()

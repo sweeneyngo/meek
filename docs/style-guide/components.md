@@ -110,6 +110,7 @@ Give it `paint`, a function that gets a small screen to draw on. The screen is `
 A 2px frame with a title bar, holding one thing.
 
 - With `kinds`, the title is a list and the pane can become any other kind. `onRight`, `onDown` and `onClose` add the three buttons.
+- What a pick from that list does can be typed too: `show console for close up`. `block` goes by the open block's name, and `close up` says which part it shows.
 - What goes inside fills the pane and scrolls by itself. Give the pane a `height`, or let `Layout` size it.
 - `bare` hides the frame and the bar. Use it only when one thing has the whole screen, as in the focus layout.
 - Name a pane by what it shows, in one to three words, lower case: `chain`, `against the original`. Never put a pane inside a pane.
@@ -122,6 +123,8 @@ Places panes in rows and columns, 8px apart, with an edge between each two that 
 
 - `rows` is a list of `{ flex, cols }`, each column `{ flex, panes, pull }`, each pane `{ id, flex, pull }`. The child is a function that gets a pane and returns what to draw.
 - Give the chain and the song a fixed height and let the row between them take the rest.
+- An edge can be reached with the keyboard, and the arrow keys move it. No pane gets lower than 84px or narrower than 180px.
+- A layout is written as one line: `chain; block | against the original, close up; song`. A number in front of a column or behind a pane is its share: `1.2: suggestions | 1.7: block`.
 - Start from one of the six in `Meek.LAYOUTS`. The section "Layouts" says what each is for.
 
 ### LayoutMap
@@ -376,8 +379,8 @@ Everything meek hears in a vocal, yours on the left and the original's on the ri
 What meek would change in one block, with each value before and after, and how much closer that gets you.
 
 - `lines` are `{ k, was, now }`. Leave out `was` for something new and `now` for something removed.
-- `gain` is the score before and after, taking the suggestions from the top. Under one point, say `fine-tuning`.
-- Order them by gain, best first. `take it` changes only this block. `keep mine` hides it until the chain changes.
+- `gain` says how many readings fewer are off: `4 fewer off`. If none is, say `fine-tuning`. It is counted with the other blocks set too, because one alone can move a reading that another puts right.
+- Order them by gain, best first. `take it` is `match` and that block, and changes only this one. `keep mine` hides it until you turn that block.
 
 ### Rows
 
@@ -451,7 +454,8 @@ A running record of commands and what came of each, with a line to type the next
 
 - `lines` are `{ text, kind }`. A command has `>` in front, a refused one has `!`, a result is `dim` and stands under its command.
 - A result says what changed and what is left: `match  54 % → 100 %, nothing left to fix`.
-- It always shows the latest line. The arrow keys bring back what was typed before.
+- It always shows the latest line. A drag is one line, however far it went.
+- Not built yet: a line of its own to type in, where the arrow keys bring back what was typed before. Until then, that is the last line of the screen.
 
 ## On a phone
 

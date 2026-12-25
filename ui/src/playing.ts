@@ -39,6 +39,7 @@ export function playing(page: Page): Command[] {
       verb: 'go',
       takes: '<time>',
       about: 'a time such as 0:25, or +5 and -5',
+      isPassing: (value) => /^\d/.test(value),
       needs,
       run(value) {
         const to = placeOf(value)

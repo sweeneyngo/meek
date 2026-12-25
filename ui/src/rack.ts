@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
 import { BYPASS, type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
+import { type Say, type Words, each, firstWords, trim } from './first-words'
 import { type Glide, animate, between, still } from './glide'
 import type { Move, Report, Room, Settings, Unit } from './types'
 import { type Verdict, inRender, judge, tips } from './verdict'
@@ -13,27 +14,6 @@ const CLOSE: Verdict = { status: 'unknown', word: 'Close' }
 const TRIES = 2
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-type Words = Record<Unit, Verdict>
-const each = (word: (u: Unit) => Verdict): Words => ({ eq: word('eq'), comp: word('comp'), room: word('room'), delay: word('delay'), level: word('level') })
-
-type Say = (r: Report, unit: Unit, s: Settings) => Verdict
-
-/** What each unit says before anyone touches it: itself off, with the others where they should be. */
-async function firstWords(brain: Brain, goal: Settings, say: Say): Promise<Words> {
-  const word = async (unit: Unit) => {
-    const rest = without(goal, unit)
-    return say((await brain.play(rest)).report, unit, rest)
-  }
-  return { eq: await word('eq'), comp: await word('comp'), room: await word('room'), delay: await word('delay'), level: await word('level') }
-}
-
-/** What is right without a unit doesn't need it. The level then makes up for what that unit no longer does. */
-async function trim(brain: Brain, recipe: Settings, fine: Unit[]): Promise<Settings> {
-  const spare = fine.filter((u) => uses(recipe, u))
-  const rest = spare.reduce(without, recipe)
-  return spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest
-}
-
 const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
 
@@ -41,12 +21,8 @@ const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.lo
 export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit>; moves: Move[] }
 
 /** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
-const setBy = ({ desk, out, live, moves }: Setup) =>
-  UNITS.map((u) => {
-    const knobs = u === 'level' ? [desk.level, desk.riding && moves] : desk[u]
-    return [out.has(u), live.has(u) && knobs]
-  })
-export const isSame = (a: Setup, b: Setup) => same(setBy(a), setBy(b))
+const setIn = ({ desk, out, live, moves }: Setup, u: Unit) => [out.has(u), live.has(u) && (u === 'level' ? [desk.level, desk.riding && moves] : desk[u])]
+export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setIn(a, u), setIn(b, u)))
 
 export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }
 
@@ -122,11 +98,12 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   }
 
   const heard = () => settingsFrom((u) => (out.value.has(u) ? null : desk.value), moves.value)
-  const judged = () =>
-    settingsFrom((u) => {
-      if (!live.value.has(u)) return target
-      return out.value.has(u) ? null : desk.value
-    }, moves.value)
+  /** To the others, a unit nobody has touched is set right. */
+  const counted = (u: Unit) => {
+    if (!live.value.has(u)) return target
+    return out.value.has(u) ? null : desk.value
+  }
+  const judged = () => settingsFrom(counted, moves.value)
 
   const played = shallowRef<Played>(bare)
   sink.set(heard())
@@ -185,12 +162,26 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void refresh()
   }
 
+  /** Where a unit's knobs belong, given how the others are set. */
+  async function belongs(unit: Unit, others = unit === 'level' ? heard() : judged()): Promise<Settings> {
+    const rest = without(others, unit)
+    return same(rest, without(goal, unit)) ? goal : brain.solve(rest, unit)
+  }
+
+  /** What `fix` would make of a unit, and what meek hears `before` and `after` that once the others are right. Nothing turns. */
+  async function preview(unit: Unit): Promise<{ to: Desk; before: Report; after: Report }> {
+    const from = desk.value
+    const to = withUnit(from, unit, deskFor(await belongs(unit)))
+    const right = await belongs(unit, judged())
+    const hear = async (mine: Desk, rides: Move[]) => (await brain.play(settingsFrom((u) => (u === unit ? mine : counted(u)), rides))).report
+    return { to, before: await hear(from, moves.value), after: await hear(deskFor(right), unit === 'level' ? right.moves : moves.value) }
+  }
+
   let aims = 0
-  /** Works out where a unit's knobs belong, given how the others are set. False if it fails or a newer question overtakes it. */
+  /** Moves a unit's marks to where its knobs belong. False if it fails or a newer question overtakes it. */
   async function aim(unit: Unit): Promise<boolean> {
     const mine = ++aims
-    const rest = without(unit === 'level' ? heard() : judged(), unit)
-    const to = same(rest, without(goal, unit)) ? goal : await brain.solve(rest, unit).catch(fail)
+    const to = await belongs(unit).catch(fail)
     if (!to || mine !== aims) return false
     marks.value = withUnit(marks.value, unit, deskFor(to))
     if (unit === 'level') fitting = to.moves
@@ -361,6 +352,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     flip,
     fix,
     fits,
+    preview,
     match,
     matching,
     stop: take,

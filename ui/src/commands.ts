@@ -1,5 +1,6 @@
 import { addingCommands } from './adding'
 import { dawCommands } from './daw-page'
+import { layoutCommands } from './layouts'
 import type { Command } from './line'
 import { mixing } from './mixing'
 import { type FromList, type Page, choices, firstForBlocks, picks } from './page'
@@ -37,7 +38,8 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 /** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
 export const commandsOf = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
-  ...mixing(page), ...dawCommands(page.daw, () => firstForBlocks(page)),
+  ...mixing(page), ...dawCommands(page.daw),
+  ...layoutCommands(page.layouts, () => firstForBlocks(page)),
   ...looks(page.look), ...addingCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

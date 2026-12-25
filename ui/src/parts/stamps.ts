@@ -94,6 +94,9 @@ export const blockOf = (unit: Unit, { word, ...now }: Doing & { word: string }):
   paint: stampOf(unit, now),
 })
 
+/** The blocks that run beside the voice. They come after `>`. */
+export const SENDS = ['verb', 'echo']
+
 /** The chain as it is now, in the order the sound takes. */
 export const chainOf = ({ units, desk, out, words, played }: Rack): Block[] =>
   units.map((unit) => blockOf(unit, { desk: desk.value, cut: played.value.cut, word: words.value[unit].word, isOn: !out.value.has(unit) }))

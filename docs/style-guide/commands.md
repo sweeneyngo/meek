@@ -18,7 +18,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `v` | hear a voice alone, or with the music |
 | `t` | themes |
 | `f` | pairs of faces |
-| `1` to `6` | the six layouts |
+| `1` `2` `3` `4` | the layouts `bench`, `focus`, `review` and `console`. `5` and `6`, for `library` and `look`, aren't there yet |
 | `/` | type a command |
 | `Esc` | close what is open. Backspace on an empty line does the same |
 
@@ -36,6 +36,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `mv <block> <place>` | move a block |
 | `bypass <block>` | switch it off or on |
 | `lock <block>` | meek leaves it alone |
+| `keep <block>` | stop suggesting anything for it until you turn it. `match` still sets it |
 | `split <block>` | run it beside the dry voice |
 | `eq 2 3.2k +2 q1.1` | set band 2 of an EQ: its frequency, gain and width. A cut or a notch has no gain |
 | `route <name>` | start from another kind of chain |
@@ -52,7 +53,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it` |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
-| `show <what>` | close up, or in your DAW: your settings as a mixer, where the close up was |
+| `show <pane>` | a pane, such as `in your DAW`: your settings as a mixer. If it isn't on the screen, it takes the place of the close up, or else of what you read. `show console for close up` says whose place it takes, and two that are both there change places |
 | `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
@@ -62,7 +63,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `dither <name>` | what the pictures are woven from |
 | `dots <2-5>` | how big the dots are |
 | `scan <on>` | screen lines on or off |
-| `layout <name>` | bench, focus, review, console, library, look |
+| `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it, and typed once more it goes back to how it comes. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
 | `save <name>` | keep this chain as a take |
 | `take 2` | go back to a take |
 | `undo` | one step back |

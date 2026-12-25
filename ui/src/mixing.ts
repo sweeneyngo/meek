@@ -149,6 +149,19 @@ export function mixing(page: Page): Command[] {
         if (unit) rack()?.flip(unit)
       },
     ),
+    {
+      verb: 'keep',
+      takes: '<block>',
+      about: 'leave it as it is, and stop suggesting anything for it until you turn it',
+      needs: () => firstForBlocks(page),
+      choices: () => units().map((unit) => ({ name: BLOCKS[unit].name, about: '' })),
+      run(name) {
+        const [now, unit] = [rack(), units().find((one) => BLOCKS[one].name === name)]
+        if (!now || !unit) return listed(units().map((one) => BLOCKS[one].name))
+        if (!now.fits(unit)) return whyNot(now, unit)
+        page.review.keep(unit)
+      },
+    },
     wayBack(page, { verb: 'undo', about: 'one step back', key: 'u', nothing: 'nothing was changed yet' }),
     wayBack(page, { verb: 'redo', about: 'one step on again', key: 'r', nothing: 'nothing was undone just now' }),
   ]

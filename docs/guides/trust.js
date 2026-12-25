@@ -1,5 +1,5 @@
 /* How far to trust it: meek on better and worse files, and on chains it doesn't have. Every number comes from trust.mjs. */
-const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES, close: CLOSE, unnoticed: UNNOTICED, drowned: DROWNED } = TRUST
+const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES, close: CLOSE, unnoticed: UNNOTICED } = TRUST
 const isRight = (word) => word === 'Match'
 /** What a lamp says when it can't tell. That is no mistake. */
 const isUnsure = (word) => word === 'By ear'
@@ -287,14 +287,6 @@ const yourEars = () =>
   facts(
     ...(UNNOTICED.length
       ? [['five times Match', `is no proof. It says so for ${quoted(UNNOTICED)} too, and that isn’t close.`]]
-      : []),
-    ...(DROWNED.length
-      ? [
-          [
-            'a reverb near 0 dB',
-            `can be an echo that fills the rests. That is how it hears ${quoted(DROWNED)}, and then it sets no compressor either.`,
-          ],
-        ]
       : []),
     [
       'what comes and goes',

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::compare::{Band, Report, Status, TAIL_ROOM, WORTH, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
-use crate::space::{FLOOR, Space};
+use crate::space::{ECHO_RESTS, FLOOR, Space};
 use crate::stats::{db, mean};
 
 const PASSES: usize = 2;
@@ -250,7 +250,10 @@ impl Rig {
             level,
             feedback,
         };
-        for _ in 0..5 {
+        // Yours can't be heard in fewer rests. And where a loud echo joined the lines, they end in echoes and not in words,
+        // so yours has nothing there to fit. Then the delay is taken as it was read.
+        let tries = if self.rests() < ECHO_RESTS { 0 } else { 5 };
+        for _ in 0..tries {
             let [_, now, repeats] = self.echoes(&Settings {
                 delay: Some(d.clone()),
                 ..bare.clone()

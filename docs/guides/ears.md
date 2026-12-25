@@ -39,6 +39,7 @@ How far the loud and the soft moments of one line are apart. A compressor change
 - **Close enough:** 1 dB
 - **Lamp:** `Squashed` `Uneven`
 - **Turns:** the compressor's threshold and ratio
+- **Stays quiet:** when an echo fills the original's rests and its time can't be read, because the lines have it in them.
 - **In the code:** `micro`
 
 ### tone
@@ -94,7 +95,7 @@ A fifth of a second, just after a line ends, against the line itself.
 - **Close enough:** 3 dB
 - **Lamp:** `Dry` `Too dry` `Too wet`
 - **Turns:** the reverb's amount. If a delay, music left over or noise hides the rests, `width` sets it instead.
-- **Stays quiet:** when the original's reverb is within 6 dB of the music left over, or the noise in your recording is loud enough to hide yours.
+- **Stays quiet:** when the original's reverb is within 6 dB of the music left over, or the noise in your recording is loud enough to hide yours. And when an echo fills the original's rests and its time can't be read. Then the readings below stay quiet too.
 - **In the code:** `tail_early`
 
 ### decay
@@ -134,11 +135,11 @@ How wide the reverb is by itself.
 
 The end of a line coming back.
 
-- **Exactly:** where notes start in a line's last second, compared with the rest after it at every distance from 60 ms to 1 s. The distance that matches best is a delay if the match is 0.35 or more over at least three rests and stands out from the other distances, and if the rests rise and fall as the line did. The first copy gives the amount, and the second against the first gives the feedback.
+- **Exactly:** where notes start in a line's last second, compared with the rest after it at every distance from 60 ms to 1 s. The distance that matches best is a delay if the match is 0.35 or more over at least three rests and stands out from the other distances, and if the rests rise and fall as the line did. Two rests are enough where an echo must be what fills them: they are 6 dB narrower than the voice, and a reverb is wider. The first copy gives the amount, and the second against the first gives the feedback.
 - **Close enough:** 5 % in time, 4 dB in amount, 3 dB in feedback
 - **Lamp:** `Missing` `Different` `Not in the original`
 - **Turns:** the delay's time, amount and feedback
-- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or no rest is clean enough to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over, and the repeats fall by less than 6 dB each.
+- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or no rest is clean enough to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over, and the repeats fall by less than 6 dB each. And when an echo must be what fills the rests, but its time can't be read.
 - **In the code:** `delay`
 
 ## What else it hears

@@ -20,6 +20,7 @@ crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0
 crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
 crates/core/src/compare.rs	let clear = |room: f64| rs.tail_early >= rs.tail_floor + room;	let clear = |room: f64| !(rs.tail_early < rs.tail_floor + room);	a delay that no clean rest could show is not called missing
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
+crates/core/src/space.rs	tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER	false	a loud echo is not taken for a reverb
 crates/core/src/sections.rs	const SAME: f64 = 0.3;	const SAME: f64 = 3.0;	section labels
 crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last.2 == name && false =>	merge same sections
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change

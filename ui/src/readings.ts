@@ -18,6 +18,8 @@ export type Reading = {
   status: Status
   /** How far apart, in words, where that is one number. */
   apart?: string
+  /** What sticks out, where that is why it is off and no two numbers show it. */
+  sticks?: string
 }
 
 const DIGITS: Record<Unit, number> = { dB: 1, s: 2, ms: 0 }
@@ -39,7 +41,9 @@ const compared = ({ orig, yours, diff }: Row): Num => (orig === null || diff ===
 
 /** Where core has its floor, there is nothing to put a number on. */
 const isNone = (key: string, v: Num) => FLOORED.has(key) && v !== null && v < FLOOR
-const value = (key: string, v: Num, unit: Unit) => (isNone(key, v) ? 'none' : num(v, DIGITS[unit]))
+/** With the digits of its unit, and no minus before nothing. */
+const fixed = (v: Num, unit: Unit) => num(v, DIGITS[unit]).replace(/^−(?=[0.]+$)/, '')
+const value = (key: string, v: Num, unit: Unit) => (isNone(key, v) ? 'none' : fixed(v, unit))
 
 /** How far apart the two are, in words. Not where one of them is nothing. */
 function apartBy(key: string, x: Row, unit: Unit): { apart?: string } {
@@ -61,49 +65,57 @@ function tone(r: Report): Reading {
   const fit = r.tone.fit
   if (fit === null) return ear('tone', 'dB')
   const status = fit.bands.length === 0 ? 'ok' : 'fix'
-  return { label: 'tone', yours: num(fit.before), theirs: '', unit: 'dB', lean: clamp(fit.before / TONE_FULL, 0, 1), status }
+  return { label: 'tone', yours: fixed(fit.before, 'dB'), theirs: '', unit: 'dB', lean: clamp(fit.before / TONE_FULL, 0, 1), status }
 }
 
-/** The highs and the lows of the reverb are one reading. The one that is off shows, the highs first. */
+/** The highs and the lows of the reverb are one reading. The one further off shows, else one meek can't tell, else the highs. */
 function reverbTone(r: Report): Reading {
-  const both = [
-    { key: 'tail_highs', label: 'reverb highs' },
-    { key: 'tail_lows', label: 'reverb lows' },
-  ] as const
-  const first = (status: Status) => both.find(({ key }) => row(r, key)?.status === status)
-  const { key, label } = first('fix') ?? first('unknown') ?? both[0]
+  const rank = ({ key }: { key: string }) => {
+    const x = row(r, key)
+    if (x?.status === 'fix') return 1 + Math.abs((x.diff ?? 0) / x.tol)
+    return x?.status === 'unknown' ? 1 : 0
+  }
+  const highs = { key: 'tail_highs', label: 'reverb highs' }
+  const lows = { key: 'tail_lows', label: 'reverb lows' }
+  const { key, label } = rank(lows) > rank(highs) ? lows : highs
   const read = plain(r, label, key)
   return read.status === 'unknown' ? ear('reverb tone', 'dB') : read
 }
 
-type Part = { label: string; unit: Unit; of: (e: Echo) => Num }
-const TIME: Part = { label: 'delay', unit: 'ms', of: (e) => e.ms }
-const AMOUNT: Part = { label: 'delay level', unit: 'dB', of: (e) => e.level }
-const FEEDBACK: Part = { label: 'feedback', unit: 'dB', of: (e) => e.feedback }
+type OfEcho = { label: string; unit: Unit; of: (e: Echo) => Num }
+const ECHO: Record<NonNullable<Report['delay']['off']>, OfEcho> = {
+  time: { label: 'delay', unit: 'ms', of: (e) => e.ms },
+  level: { label: 'delay level', unit: 'dB', of: (e) => e.level },
+  feedback: { label: 'feedback', unit: 'dB', of: (e) => e.feedback },
+}
 
 /** All the way to one side when only one of the two has an echo, and nowhere when neither has. */
-function echoLean(orig: Echo | null, yours: Echo | null, { unit, of }: Part): number {
+function echoLean(orig: Echo | null, yours: Echo | null, { unit, of }: OfEcho): number {
   if (orig === null || yours === null) return Number(orig === null) - Number(yours === null)
   const [a, b] = [of(yours), of(orig)]
   return a === null || b === null ? 0 : clamp((a - b) / (unit === 'ms' ? orig.ms : ECHO_FULL), -1, 1)
 }
 
-/** An echo is three numbers. The time shows, unless it reads the same for both and core still hears a difference. */
+/** An echo is three numbers. The one core says is off shows, else the time. */
 function delay(r: Report): Reading {
-  const { status, orig, yours } = r.delay
+  const { status, orig, yours, off } = r.delay
   if (status === 'unknown') return ear('delay', 'ms')
-  const differs = ({ unit, of }: Part) => orig !== null && yours !== null && num(of(orig), DIGITS[unit]) !== num(of(yours), DIGITS[unit])
-  const part = (status === 'fix' ? [TIME, AMOUNT, FEEDBACK].find(differs) : undefined) ?? TIME
-  const shown = (e: Echo | null) => (e === null ? 'none' : num(part.of(e), DIGITS[part.unit]))
+  const part = ECHO[off ?? 'time']
+  const shown = (e: Echo | null) => (e === null ? 'none' : fixed(part.of(e), part.unit))
   return { label: part.label, yours: shown(yours), theirs: shown(orig), unit: part.unit, lean: echoLean(orig, yours, part), status }
+}
+
+function sticking(r: Report): string | null {
+  if (r.rides.length > 0) return 'a line'
+  return r.sections.some((s) => s.status === 'fix') ? 'a part' : null
 }
 
 /** Close enough is what the fader's word goes by: no line and no part that sticks out. */
 function swing(r: Report): Reading {
   const read = plain(r, 'swing', 'spread')
   if (read.status === 'unknown') return read
-  const sticksOut = r.rides.length > 0 || r.sections.some((s) => s.status === 'fix')
-  return sticksOut ? { ...read, status: 'fix', apart: 'a line or a part sticks out' } : { ...read, status: 'ok' }
+  const sticks = sticking(r)
+  return sticks === null ? { ...read, status: 'ok' } : { ...read, status: 'fix', sticks }
 }
 
 /** All twelve from docs/guides/ears.md, in the order the chain takes: tone, dynamics, space, level. */
@@ -123,10 +135,11 @@ export const readings = (r: Report): Reading[] => [
 ]
 
 /** A row as one sentence, for a screen reader. */
-export function said({ label, yours, theirs, unit, status, apart }: Reading): string {
+export function said({ label, yours, theirs, unit, status, apart, sticks }: Reading): string {
   if (status === 'unknown') return `${label}: meek can’t tell, so go by ear`
   const of = (v: string) => (v === 'none' || v === DASH ? 'none' : `${v} ${unit}`)
   const what = theirs === '' ? `${of(yours)} from the original` : `you ${of(yours)}, original ${of(theirs)}`
-  const how = status === 'ok' ? ['close enough'] : [apart, 'not close enough']
+  const why = sticks === undefined ? apart : `${sticks} sticks out`
+  const how = status === 'ok' ? ['close enough'] : [why, 'not close enough']
   return [`${label}: ${what}`, ...how].filter(Boolean).join(', ')
 }

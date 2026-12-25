@@ -5,8 +5,8 @@ import type { Part } from './part'
 
 /** How far apart fills a bar in a drawn line, which has no limits to go by. */
 const FULL: Record<Unit, number> = { dB: 12, s: 1.8, ms: 400 }
-/** `decay 1.62 1.90 s`, `tone 4.2 dB` for how far apart, `decay by ear`, and `[level]` for one that is close enough. */
-const ITEM = /^(?<name>\[[^[\]]+\]|[^\d[\]]+?) (?:by ear|(?<yours>none|[-−+]?\d+(?:\.\d+)?)(?: (?<theirs>none|[-−+]?\d+(?:\.\d+)?))? (?<unit>dB|ms|s))$/
+/** `decay 1.62 1.90 s`, `tone 4.2 dB` for how far apart, `decay by ear`, `[level]` for one that is close enough, and `a line sticks out` after its numbers. */
+const ITEM = /^(?<name>\[[^[\]]+\]|[^\d[\]]+?) (?:by ear|(?<yours>none|[-−+]?\d+(?:\.\d+)?)(?: (?<theirs>none|[-−+]?\d+(?:\.\d+)?))? (?<unit>dB|ms|s)(?: (?<sticks>a line|a part) sticks out)?)$/
 
 const minus = (s: string) => s.replace('-', '−')
 const number = (s: string) => Number(s.replace('−', '-'))
@@ -27,18 +27,19 @@ function rowOf(text: string): Reading | null {
   const [label, unit] = [word('name').replace(/^\[|\]$/g, ''), word('unit')]
   if (!isUnit(unit)) return { label, yours: '', theirs: '', unit: 'dB', lean: null, status: 'unknown' }
   const [yours, theirs] = [minus(word('yours')), minus(word('theirs'))]
-  return { label, yours, theirs, unit, lean: lean(yours, theirs, unit), status: label === word('name') ? 'fix' : 'ok' }
+  const read: Reading = { label, yours, theirs, unit, lean: lean(yours, theirs, unit), status: label === word('name') ? 'fix' : 'ok' }
+  return word('sticks') === '' ? read : { ...read, sticks: word('sticks') }
 }
 
 /** The demo song, as meek hears the demo vocal. */
 const DEMO =
-  'readings tone 2.1 dB, presence 7.3 4.4 dB, esses 36.2 39.7 dB, evenness 6.8 9.2 dB, reverb none -17.9 dB, decay by ear, reverb tone by ear, reverb width by ear, delay none 370 ms, width none -15.6 dB, level 2.4 4.2 dB, swing 3.9 2.7 dB'
+  'tone 2.1 dB, presence 7.3 4.4 dB, esses 36.2 39.7 dB, evenness 6.8 9.2 dB, reverb none -17.9 dB, decay by ear, reverb tone by ear, reverb width by ear, delay none 370 ms, width none -15.6 dB, level 2.4 4.2 dB, swing 3.9 2.7 dB a line sticks out'
 
 export const part: Part = {
   about: 'Everything meek hears in a vocal, yours beside the original’s, and how far apart they are.',
-  start: DEMO,
+  start: 'readings demo',
   read(rest) {
-    const rows = rest.split(',').map(rowOf)
+    const rows = (rest === 'demo' ? DEMO : rest).split(',').map(rowOf)
     return rows.every((row) => row !== null) ? { rows } : 'readings tone 4.2 dB, [evenness] 4.1 3.9 dB, decay by ear'
   },
   isWide: true,
@@ -72,6 +73,7 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
         <span class="label" aria-hidden="true">{{ row.label }}</span>
         <span class="yours" aria-hidden="true">{{ row.yours }}</span>
         <span v-if="row.status === 'unknown'" class="between ear" aria-hidden="true">by ear</span>
+        <span v-else-if="row.sticks" class="between sticks" aria-hidden="true"><span>{{ row.sticks }}</span><span>sticks out</span></span>
         <span v-else class="between lean" aria-hidden="true"><span v-if="row.lean !== null" :style="bar(row.lean)" /></span>
         <span class="theirs" aria-hidden="true">{{ row.theirs }}</span>
         <span class="unit" aria-hidden="true">{{ row.status === 'unknown' ? '' : row.unit }}</span>
@@ -162,6 +164,17 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
   color: var(--dim);
   text-align: center;
 }
+/* Where there is no room for all of it, `sticks out` wraps below and is not seen. */
+.sticks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1ch;
+  height: var(--text-line);
+  margin: 0;
+  overflow-y: clip;
+  color: var(--you);
+}
 .lean {
   position: relative;
   height: 11px;
@@ -196,7 +209,7 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
   clip-path: inset(50%);
 }
 /* Narrower than its numbers and a bar of some length, the room around the bar goes first. */
-@container readings (max-width: 32ch) {
+@container readings (max-width: 36ch) {
   .head,
   .row {
     padding: 0;
@@ -206,8 +219,14 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
     margin: 0 2px;
   }
 }
+/* Not even `a line` fits between the numbers. It is still read aloud. */
+@container readings (max-width: 32ch) {
+  .sticks span {
+    display: none;
+  }
+}
 /* Wide, and too low for one column: two of them, each under its own heading. */
-@container readings (min-width: 600px) and (max-height: 240px) {
+@container readings (min-width: 660px) and (max-height: 240px) {
   .heads {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--space-16);

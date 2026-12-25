@@ -1,2 +1,2 @@
 pane against the original
-  readings tone 2.1 dB, presence 7.3 4.4 dB, esses 36.2 39.7 dB, evenness 6.8 9.2 dB, reverb none -17.9 dB, decay by ear, reverb tone by ear, reverb width by ear, delay none 370 ms, width none -15.6 dB, level 2.4 4.2 dB, swing 3.9 2.7 dB
+  readings demo

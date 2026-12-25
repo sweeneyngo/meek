@@ -194,6 +194,7 @@ pub struct Line {
     /// `sums` of the frames over each of `CUTS`.
     #[serde(with = "packed")]
     sums: Vec<f64>,
+    #[serde(deserialize_with = "nan_f64")]
     swing: f64,
     /// The reverb in the rest after it, as `Tails::flat` has it, then what `Echoes::at` says. Nothing where there is no rest.
     #[serde(with = "packed")]
@@ -506,8 +507,8 @@ impl Heard {
 }
 
 impl Profile {
-    /// This voice, read over only the lines that count, as `measure` would read them. As it is if it was already, or if an older
-    /// version measured it and kept no lines.
+    /// This voice, read over only the lines that count, as `measure` would read them. As it is if those were measured, or if
+    /// an older version did that and kept no lines.
     pub fn over(&self, counts: &[bool]) -> Profile {
         if self.lines.len() != counts.len() || !counts.contains(&true) || self.sung == counts {
             return self.clone();

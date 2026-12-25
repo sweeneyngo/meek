@@ -184,8 +184,9 @@ pub struct Rig {
     /// The original, read over the lines that count.
     pub reference: Profile,
     checked: Checked,
-    /// Which of the original's phrases your voice sings too.
+    /// Which of the original's phrases your voice sings too, and which of those count.
     sung: Vec<bool>,
+    counts: Vec<bool>,
 }
 
 const MAGIC: &[u8; 8] = b"MEEKRIG2";
@@ -225,6 +226,7 @@ impl Rig {
             .collect();
         Rig {
             sung: Vec::new(),
+            counts: Vec::new(),
             voice,
             power,
             window: hann(),
@@ -241,7 +243,8 @@ impl Rig {
         let (r, v, i) = (&self.reference, &self.voice, &self.inst);
         let there = sung(v, i, &r.spans, self.checked.bleed);
         let offs: Vec<f64> = r.spans.iter().zip(&r.phrases).map(|(s, p)| offset(v, i, s) - p[2]).collect();
-        self.reference = r.over(&counted(&offs, &there));
+        self.counts = counted(&offs, &there);
+        self.reference = r.over(&self.counts);
         self.sung = there;
         self
     }
@@ -289,6 +292,7 @@ impl Rig {
         }
         Ok(Rig {
             sung: Vec::new(),
+            counts: Vec::new(),
             voice,
             power,
             window: hann(),
@@ -463,18 +467,18 @@ impl Rig {
     /// The same without its lines, for a recipe, which only goes by all of them together.
     pub(crate) fn read(&self, take: &Take) -> Result<Profile, String> {
         let c = &self.checked;
-        measure(
-            &take.track,
-            &self.inst,
-            c.bleed,
-            Some(c.bleed_bands.clone()),
-            Some((self.reference.spans.clone(), self.sung.clone())),
-        )
+        let lines = (self.reference.spans.clone(), self.counts.clone());
+        let read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(lines))?;
+        // Which lines count is up to the report, as it is in a check.
+        Ok(Profile {
+            sung: self.sung.clone(),
+            ..read
+        })
     }
 
-    /// The phrases your voice sings.
+    /// The phrases your voice sings that count.
     fn voiced(&self) -> Vec<[usize; 3]> {
-        let all = self.reference.spans.iter().zip(&self.sung);
+        let all = self.reference.spans.iter().zip(&self.counts);
         all.filter(|(_, sung)| **sung).map(|(span, _)| *span).collect()
     }
 
@@ -517,14 +521,14 @@ impl Rig {
         p.get(p.len() * 995 / 1000).map_or(-60.0, |&p| db(p))
     }
 
-    /// Whether some of the original's lines aren't sung, and hardly any rests are left to hear yours in.
+    /// Whether some of the original's lines don't count, and hardly any rests are left to hear yours in.
     pub(crate) fn hardly_begun(&self) -> bool {
-        self.sung.contains(&false) && self.rests().len() < ECHO_RESTS
+        self.counts.contains(&false) && self.rests().len() < ECHO_RESTS
     }
 
     /// The rests of the original after the lines you sing.
     pub(crate) fn rests(&self) -> Vec<Rest> {
-        gaps(&self.reference.spans, &self.sung, self.frames())
+        gaps(&self.reference.spans, &self.counts, self.frames())
     }
 
     /// Reverb level, floor, decay, highs, lows and width, as `Space` keeps them.

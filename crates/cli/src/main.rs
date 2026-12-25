@@ -7,9 +7,9 @@ use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand};
-use meek_core::align::{align_to, separate};
+use meek_core::align::{align_to, place, separate};
 use meek_core::compare::{analyse, render};
-use meek_core::dsp::{Audio, HOP, SR, coarse_lag, envelope, shift};
+use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{SCALARS, profile, track};
 use meek_core::fmt::{num, signed};
 use meek_core::mixer::{Checked, Rig};
@@ -200,16 +200,16 @@ pub(crate) fn reference(
 
 pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_vocal: Option<&str>) -> Result<String, String> {
     let (stored, it, ref_k) = store::load_reference(song)?;
-    let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(mix) = mix_path {
+    let (vocal, vt, bleed_db, bleed_bands, lag, corr, sure) = if let Some(mix) = mix_path {
         let s = separate(&load(mix)?, &load(&stored.meta.inst)?, &it)?;
-        (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr)
+        (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr, true)
     } else {
         let raw = load(vocal_path.ok_or("pass --vocal or --mix")?)?;
         let length = HOP * (it.k.len() - 1);
-        let (lag, corr) = coarse_lag(&envelope(&ref_k), &envelope(&track(&raw, false).k));
-        let vocal = shift(&raw, lag, length)?;
+        let found = place(&envelope(&ref_k), &envelope(&track(&raw, false).k));
+        let vocal = shift(&raw, found.lag, length)?;
         let vt = track(&vocal, true);
-        (vocal, vt, -120.0, None, lag, corr)
+        (vocal, vt, -120.0, None, found.lag, found.corr, found.sure)
     };
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
@@ -224,6 +224,13 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
+    }
+    // Asked after the voice: a file without one fits everywhere, and saying that would not help.
+    if !sure {
+        let file = file_name(vocal_path.unwrap_or_default());
+        return Err(format!(
+            "{file} fits more than one part of the song, so meek can't tell where it belongs. Render it from the start of the song, with more lines if you have them."
+        ));
     }
     let text = render(song, &data);
     let plot = store::song_dir(song)?.join("timeline.html");

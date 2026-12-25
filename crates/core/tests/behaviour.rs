@@ -260,6 +260,94 @@ fn treble_left_while_someone_sings_is_not_taken_for_the_voice() {
     }
 }
 
+/// Sung again: the timing drifts up to 40 ms either way.
+fn drifted(x: &Audio) -> Audio {
+    Audio(x.0.clone().map(|ch| {
+        (0..ch.len())
+            .map(|i| {
+                let t = i as f64 / SR as f64;
+                let from = ((t + 0.04 * (0.9 * t).sin()) * SR as f64).max(0.0);
+                let at = |k: usize| ch.get(k).copied().unwrap_or(0.0);
+                let (k, share) = (from as usize, from.fract() as f32);
+                at(k) * (1.0 - share) + at(k + 1) * share
+            })
+            .collect()
+    }))
+}
+
+/// A breath of 0.4 s.
+fn breathe(x: &mut Audio, at: f64, rms: f64) {
+    let noise = shaped_noise(&mut Rng::new(8), 0.4, 0.3, rms);
+    for (ch, noise) in x.0.iter_mut().zip(&noise.0) {
+        ch[(at * SR as f64) as usize..].iter_mut().zip(noise).for_each(|(v, n)| *v += n);
+    }
+}
+
+#[test]
+fn a_take_is_placed_where_it_belongs_or_called_unsure() {
+    let join = |parts: &[&Audio]| Audio(std::array::from_fn(|c| parts.iter().flat_map(|p| p.0[c].iter().copied()).collect()));
+    let cut = |x: &Audio, a: f64, b: f64| {
+        Audio(
+            x.0.clone()
+                .map(|ch| ch[(a * SR as f64) as usize..(b * SR as f64) as usize].to_vec()),
+        )
+    };
+    let wait = |x: &Audio, seconds: f64| Audio(x.0.clone().map(|ch| [vec![0.0; (seconds * SR as f64) as usize], ch].concat()));
+    let envelope_of = |x: &Audio| envelope(&track(x, false).k);
+    let found = |song: &[f64], take: &Audio| {
+        let found = meek_core::align::place(song, &envelope_of(take));
+        (found.lag as f64 / SR as f64, found.sure)
+    };
+    let is_at = |song: &[f64], take: &Audio, seconds: f64, within: f64| {
+        let (at, sure) = found(song, take);
+        assert!(sure && (at - seconds).abs() < within, "{at} s, sure: {sure}, not {seconds} s");
+    };
+
+    // A verse, something else, and the verse again. The verse has a line every 4 s, the rest comes as it likes.
+    let (verse, (_, other, lines)) = (rhythm(1, 0.25, 0.8), synth_song(40.0, 2));
+    let song = join(&[&verse, &other, &verse]);
+    let sung = envelope_of(&song);
+    assert!(
+        !found(&sung, &cut(&song, 9.7, 13.3)).1,
+        "a line that comes back, cut out of the song"
+    );
+    // The same line rendered from the start of the song.
+    is_at(&sung, &with_span(&cut(&song, 0.0, 13.3), (0.0, 9.7), None), 0.0, 0.02);
+    // One held line rendered from the start to the end of the song, with a faint breath leading into it. It is so
+    // little of the render that the silence around it sets the floor of its loudness.
+    let (from, to) = (40.0 + lines[3].0, 40.0 + lines[3].1);
+    let mut held = with_span(&with_span(&song, (0.0, from - 0.1), None), (to + 0.1, 120.0), None);
+    breathe(&mut held, from - 0.4, 0.002);
+    is_at(&sung, &held, 0.0, 0.02);
+    // Lines that are sung once, cut out from far into the song. Three of them also fit the start of the song well,
+    // but a render from the start would not be singing yet.
+    let from = 40.0 + lines[1].0 - 0.3;
+    assert!(
+        !found(&sung, &cut(&song, from, 40.0 + lines[3].1 + 0.3)).1,
+        "three lines cut out of the song"
+    );
+    is_at(&sung, &cut(&song, from, 40.0 + lines[7].1 + 0.3), from, 0.02);
+    // The first verse alone, which fits the last one just as well.
+    is_at(&sung, &cut(&song, 0.0, 40.0), 0.0, 0.02);
+    // A whole take, quiet and after a count-in of 2 s.
+    is_at(&sung, &wait(&scale(&song, -20.0), 2.0), -2.0, 0.02);
+
+    // Six verses alike after an intro of 6 s, and another singer's timing.
+    let short = cut(&verse, 1.9, 17.9);
+    let alike = join(&[&short; 6]);
+    let with_intro = wait(&alike, 6.0);
+    let sung = envelope_of(&with_intro);
+    // The first verse from the start, with a breath before it.
+    let mut breath = drifted(&cut(&with_intro, 0.0, 22.0));
+    breathe(&mut breath, 4.0, 0.02);
+    is_at(&sung, &breath, 0.0, 0.1);
+    // The whole take after a count-in. One verse later it fits almost as well.
+    is_at(&sung, &wait(&drifted(&with_intro), 2.0), -2.0, 0.1);
+    // The same song without its intro sings at once. A line cut out of it is not at its start for that.
+    let line = drifted(&cut(&alike, 39.8, 43.4));
+    assert!(!found(&envelope_of(&alike), &line).1, "a line cut out of a song that sings at once");
+}
+
 #[test]
 fn quiet_bleed_is_not_a_phrase() {
     let s = &*SONG;
@@ -686,7 +774,7 @@ fn parse_markers() {
 /// and less reverb all through, so meek has to say the same about it whichever parts are sung, on the page too.
 #[test]
 fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
-    let (inst, tone, lines) = synth_song(48.0, 7);
+    let (inst, tone, lines) = synth_song(36.0, 7);
     let it = track(&inst, false);
     let dry = mix(&tone, &breath(&tone));
     let bright = |x: &Audio, gain: f64| {
@@ -705,21 +793,21 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             .position(|l| (l.0 - 0.05..l.1 + 0.05).contains(&at))
             .map(|n| n * 4 / lines.len())
     };
-    let sing = |parts: &[usize], less: f64| {
+    let sing = |loud: [f64; 4], less: f64| {
         let only = |chorus: usize| {
-            let sung = |s: usize| part(s as f64 / SR as f64).is_some_and(|p| p % 2 == chorus && parts.contains(&p));
-            ridden(&dry, |s| if sung(s) { 1.0 } else { 0.0 })
+            let sung = |s: usize| part(s as f64 / SR as f64).filter(|p| p % 2 == chorus);
+            ridden(&dry, |s| sung(s).map_or(0.0, |p| loud[p]))
         };
         let verse = reverb(&bright(&only(0), -6.0 - less), 0.8, -18.0 - less, 1, -4.0);
         let chorus = bright(&compress(&only(1), -32.0, 6.0), 6.0 - less);
         mix(&verse, &reverb(&chorus, 1.8, -8.0 - less, 2, 0.0))
     };
-    let stem = track(&sing(&[0, 1, 2, 3], 0.0), true);
+    let stem = track(&sing([1.0; 4], 0.0), true);
     let original = profile(&stem, &it, -120.0, None, None).expect("the original");
     let saved = serde_json::to_string(&original).expect("saved");
     let original: Profile = serde_json::from_str(&saved).expect("opened");
-    let said = |parts: &[usize]| {
-        let vocal = sing(parts, 5.0);
+    let said = |loud: [f64; 4]| {
+        let vocal = sing(loud, 5.0);
         let yours = track(&vocal, true);
         let read = profile(&yours, &it, -120.0, None, Some(original.spans.clone())).expect("yours");
         let checked = Checked {
@@ -731,6 +819,13 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
         let rig = Rig::new(&vocal, yours, it.clone(), stem.k.clone(), original.clone(), checked);
         let there = Rig::from_bytes(&rig.to_bytes().expect("bytes")).expect("rig");
         let page = there.report(&Settings::default()).expect("the page");
+        // An older meek kept no lines to leave out, and the report says so.
+        let old = Profile {
+            lines: Vec::new(),
+            ..original.clone()
+        };
+        let aged = analyse(&old, &read, None, 0, 0.0, 1.0);
+        assert_eq!(aged.stale, !aged.missing.is_empty());
         (analyse(&original, &read, None, 0, 0.0, 1.0), page)
     };
     // `off` is how far apart two readings may be, as a share of what passes for the same.
@@ -748,15 +843,19 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             bands(a),
             bands(b)
         );
+        assert_eq!(a.delay.status, b.delay.status, "{what}: {} and {}", a.delay.advice, b.delay.advice);
+        assert!(!b.stale, "{what}");
     };
     std::thread::scope(|scope| {
-        let finished = scope.spawn(|| said(&[0, 1, 2, 3]));
+        let finished = scope.spawn(|| said([1.0; 4]));
         let cases = [
-            ("only the first verse", &[0][..]),
-            ("no second verse", &[0, 1, 3]),
-            ("no last chorus", &[0, 1, 2]),
+            ("only the first verse", [1.0, 0.0, 0.0, 0.0]),
+            ("no second verse", [1.0, 1.0, 0.0, 1.0]),
+            ("no last chorus", [1.0, 1.0, 1.0, 0.0]),
+            // It counts as sung, and is still left out.
+            ("a first verse 25 dB too quiet", [0.056, 1.0, 1.0, 1.0]),
         ];
-        let some = cases.map(|(what, parts)| (what, scope.spawn(|| said(parts))));
+        let some = cases.map(|(what, loud)| (what, scope.spawn(move || said(loud))));
         let (all, _) = finished.join().expect("finished");
         for (what, take) in some {
             let (check, page) = take.join().expect("unfinished");
@@ -802,6 +901,8 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
     let all = plain(&dry);
     let begun = plain(&sing(&|t| t >= half));
     let dull = plain(&shelf(&dry, -6.0));
+    // Quieter than this it wouldn't count as sung where it should be.
+    let [soft, faint] = [-12.0, -25.0].map(|by| song(&|x| plain(&scale(x, by)), &plain));
     let said = |original: &Audio, yours: &Audio| {
         let stem = track(original, true);
         let mut r = profile(&stem, &it, -120.0, None, None).expect("the original");
@@ -823,13 +924,15 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         names(&check)
     };
     let wet = song(&|x| room(x, -24.0), &|x| room(x, -7.0));
-    let cases: [(&str, &Audio, &Audio, &[&str]); 6] = [
+    let cases: [(&str, &Audio, &Audio, &[&str]); 8] = [
         ("a phone voice in the verse", &phoned, &all, &["Verse tone"]),
         ("a doubled chorus", &song(&plain, &|x| doubled(x, -5.0)), &all, &["Chorus width"]),
         ("a wet chorus", &wet, &all, &["Verse width", "Verse tail_early"]),
         ("a phone voice in a verse you haven't sung", &phoned, &begun, &[]),
         ("one doubled line", &odd_line, &all, &[]),
         ("less treble all through", &all, &dull, &[]),
+        ("a verse 12 dB too quiet", &all, &soft, &[]),
+        ("a verse 25 dB too quiet", &all, &faint, &[]),
     ];
     std::thread::scope(|scope| {
         let found = cases.map(|(what, original, yours, odd)| (what, odd, scope.spawn(|| said(original, yours))));

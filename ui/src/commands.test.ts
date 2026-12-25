@@ -1,13 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref } from 'vue'
-import { commandsOf } from './commands'
+import { BLOCKS } from './blocks'
 import { installAudio, starts } from './fake-audio'
-import { song, tick } from './fixtures'
-import { createLine } from './line'
+import { page } from './fake-page'
+import { tick } from './fixtures'
 import type { View } from './session'
-import { createSound } from './sound'
-import { partsOf } from './timeline'
 
 let card: ReturnType<typeof installAudio>
 beforeEach(() => {
@@ -16,41 +13,16 @@ beforeEach(() => {
 })
 afterEach(() => void vi.unstubAllGlobals())
 
-const NAMES = ['Night train', 'スノハレ', 'off']
-const night = song('Night train', { sections: [[0, 10, 'Intro', null], [10, 25.2, 'Verse', null], [25.2, 40, 'Chorus', null], [40, 60, 'Chorus', null]] })
-
-/** The page with a song on it, or with whatever else it shows. */
-function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, opened: string | null = 'Night train') {
-  const [view, selected, went] = [ref(shown), ref(opened), ref<string[]>([])]
-  const songs = ref(names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
-  const look = { theme: ref('signal'), faces: ref('pixel'), dither: ref('bayer'), dots: ref('3'), tried: ref({}) }
-  const sound = createSound()
-  if (shown.kind === 'song') sound.load(shown.song)
-  const parts = computed(() => (view.value.kind === 'song' ? partsOf(view.value.song) : []))
-  const goTo = (name: string) => {
-    went.value.push(name)
-    selected.value = name
-  }
-  const commands = commandsOf({ songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
-  const line = createLine(commands)
-  function type(text: string) {
-    line.open(text)
-    line.press({ key: 'Enter', shiftKey: false, repeat: false, isComposing: false, keyCode: 13 })
-    return `${line.said.value.isWrong ? '! ' : ''}${line.said.value.text}`
-  }
-  /** Everything about the page that a command can change. */
-  const state = () => ({
-    ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
-    look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
-  })
-  return { commands, line, type, sound, look, state, went }
-}
-
 describe('the commands of the page', () => {
   it('stand in the style guide the way the list shows them, and so do their keys', () => {
     const guide = readFileSync(new URL('../../docs/style-guide/commands.md', import.meta.url), 'utf8')
     const { commands, line } = page()
-    const written = commands.map(({ verb, takes }) => (takes === undefined ? verb : `${verb} ${takes}`))
+    // The guide has one line for all blocks.
+    const blocks = Object.values(BLOCKS).map(({ name }) => name)
+    const written = commands.flatMap(({ verb, takes, alone }) => {
+      const name = blocks.includes(verb) ? '<block>' : verb
+      return [...(takes === undefined || alone !== undefined ? [name] : []), ...(takes === undefined ? [] : [`${name} ${takes}`])]
+    })
     expect(written.filter((text) => !guide.includes(`| \`${text}\` |`))).toEqual([])
     const keys = guide.slice(0, guide.indexOf('## Commands'))
     expect(line.keys.value.filter(({ name }) => !keys.includes(`\`${name}\``))).toEqual([])
@@ -79,7 +51,7 @@ describe('the commands of the page', () => {
         for (const text of before) [pressed, typed].forEach(({ type }) => type(text))
         await tick()
         pressed.line.keys.value.find((one) => one.key === key)?.press()
-        if (pressed.line.typed.value !== null) continue
+        if (pressed.line.typed.value !== null || pressed.line.said.value.isWrong) continue
         expect(typed.type(pressed.line.said.value.text), name).toBe(pressed.line.said.value.text)
         await tick()
         expect(typed.state(), `${name} after ${before.join(', ') || 'nothing'}`).toEqual(pressed.state())

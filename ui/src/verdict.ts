@@ -150,6 +150,9 @@ export function judge(r: Report, unit: Unit): Verdict {
 /** What a unit says about the song as a whole, which is all that its knobs can change. */
 export const inSong = (v: Verdict): Verdict => v.song ?? v
 
+/** What stands on the lamp. A part has to wait while the unit still `helps` the whole song. */
+export const shown = (v: Verdict, helps: boolean): Verdict => (helps ? inSong(v) : v)
+
 /** What a unit is there to add. Anything else a unit can be is too much, or the wrong kind. */
 const LACKS = new Set(['Uneven', 'Dry', 'Missing'])
 const over = (v: Verdict) => v.status === 'fix' && !LACKS.has(v.word)
@@ -168,6 +171,10 @@ export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   }
   return `${v.ask ?? what[unit]}${drop ? ', then drop a new render' : ''}.`
 }
+
+/** What to know about a song whose original can't leave out the lines you haven't sung. */
+export const outdated = (r: Report): string | null =>
+  r.stale === true ? 'An older meek listened to this song, so the lines you haven’t sung still count. Add it once more to leave them out.' : null
 
 const said = (when: boolean, text: string) => (when ? [text] : [])
 

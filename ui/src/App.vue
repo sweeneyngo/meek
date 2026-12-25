@@ -11,9 +11,11 @@ import SheetDialog from './components/SheetDialog.vue'
 import TimeStrip from './components/TimeStrip.vue'
 import TransportBar from './components/TransportBar.vue'
 import { letGo, taken } from './keys'
+import { wrongWith } from './session'
 import { moved } from './sound'
 import { createStudio } from './studio'
 import type { Song, Source } from './types'
+import { outdated } from './verdict'
 
 const studio = createStudio(api)
 const { sound, session, rack } = studio
@@ -23,7 +25,7 @@ const song = computed(() => (view.value.kind === 'song' ? view.value.song : null
 const phase = computed(() => checks.value[selected.value ?? ''] ?? { kind: 'idle' as const })
 const ready = computed(() => (rack.value.kind === 'ready' ? rack.value.rack : null))
 const matched = computed(() => ready.value?.matched.value === true)
-const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && song.value ? moved(song.value) : null))
+const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && song.value ? (moved(song.value) ?? outdated(ready.value.played.value.report)) : null))
 
 function select(name: string) {
   location.hash = addressOf(name)
@@ -77,7 +79,7 @@ watch(song, (s) => {
       <h1><img :src="star" alt="meek" /><span aria-hidden="true">meek</span></h1>
       <div class="song">
         <select v-if="songs.length > 0" v-model="picked" aria-label="Song">
-          <option v-for="s in songs" :key="s.name" :value="s.name">{{ s.name }}</option>
+          <option v-for="s in songs" :key="s.name" :value="s.name">{{ s.damaged ? `${s.name} (damaged)` : s.name }}</option>
         </select>
         <a v-if="readOnly" class="plain link" href="https://github.com/sweeneyngo/meek#readme">Get meek</a>
         <button v-else-if="songs.length > 0" type="button" class="plain" @click="sheet = 'song'">Add a song</button>
@@ -89,6 +91,7 @@ watch(song, (s) => {
       </div>
     </header>
 
+    <p v-if="song?.damaged" class="oops" role="alert">{{ wrongWith(song.damaged) }}</p>
     <p v-if="oops" class="oops" role="alert">{{ oops }}</p>
     <p v-if="view.kind === 'failed'" class="oops" role="alert">{{ view.message }}</p>
     <section v-else-if="view.kind === 'empty'" class="start">

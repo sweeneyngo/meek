@@ -45,6 +45,8 @@ export type Report = {
   corr: Num
   total: number
   missing: [number, number][]
+  /** The original was measured by an older meek, so the lines in `missing` still count in it. */
+  stale?: boolean
   bleed: number
   level: Num
   interval: [Num, Num]
@@ -75,6 +77,9 @@ export type AudioInfo = { available: boolean; offset: number }
 export type Section = [number, number, string, Num]
 export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num }
 
+/** What the server can't read: the whole song, or only its last check. `why` names the file. */
+export type Damaged = { what: 'song' | 'check'; why: string }
+
 export type Song = {
   name: string
   duration: number
@@ -86,6 +91,7 @@ export type Song = {
   rig: boolean
   check: CheckInfo | null
   report: Report | null
+  damaged?: Damaged | null
 }
 
-export type SongSummary = { name: string; phrases: number; checked: string | null; level: Num; fixes: number | null }
+export type SongSummary = { name: string; phrases: number; checked: string | null; level: Num; fixes: number | null; damaged?: Damaged | null }

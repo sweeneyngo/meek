@@ -3,13 +3,16 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::compare::{Band, Report, Status, TAIL_ROOM};
+use crate::compare::{Band, Report, Status, TAIL_ROOM, WORTH, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{FLOOR, Space};
 use crate::stats::{db, mean};
 
 const PASSES: usize = 2;
+/// How much of what the check lets pass an EQ may leave. No render comes out quite as meek works it out: with all of it,
+/// the check wanted one more band after every ninth recipe.
+const AIM: f64 = 0.8;
 const RATIOS: [f64; 5] = [2.0, 3.0, 4.0, 6.0, 10.0];
 const DEEPEST_DIP: f64 = 9.0;
 const UNEVEN: f64 = 1.0;
@@ -22,8 +25,9 @@ const USUAL: Room = Room {
     low_cut: 200.0,
     width: 1.0,
 };
-/// As loud as a reverb gets when only the voice's width asks for it.
+/// As loud and as long as a reverb gets when only the voice's width asks for it.
 const LOUDEST_GUESS: f64 = -8.0;
+const LONGEST_GUESS: f64 = 3.0;
 const LOUDEST: f64 = 0.0;
 /// A reverb quieter than this is not worth adding.
 const FAINTEST: f64 = -26.0;
@@ -96,6 +100,12 @@ fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
     room
 }
 
+/// A step from `decay` towards the reverb that is as wide as it should be, `by` dB from here.
+fn longer(decay: f64, by: f64) -> f64 {
+    let by = if by.is_finite() { by } else { 0.0 };
+    (decay * (by / 20.0).exp().clamp(0.6, 1.6)).clamp(0.2, 8.0)
+}
+
 impl Rig {
     /// The settings that match the original. Space comes first: its tails fill the gaps between words,
     /// which a compressor would otherwise be asked to do.
@@ -125,7 +135,10 @@ impl Rig {
             eq: Vec::new(),
             ..s.clone()
         };
-        let bands = self.report(&bare)?.tone.fit.map_or_else(Vec::new, |f| f.bands);
+        let yours = self.measure(&self.play(&bare))?;
+        let bands = tone(&self.reference, &yours, WORTH.map(|x| x * AIM))
+            .fit
+            .map_or_else(Vec::new, |f| f.bands);
         Ok(Settings {
             eq: bands.into_iter().map(|b| Band { freq: tidy(b.freq), ..b }).collect(),
             ..bare
@@ -162,7 +175,8 @@ impl Rig {
 
     /// A reverb that brings the tails to the original's. Where they can't be read, because a delay or the
     /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
-    /// tails sets how long, and the rest stays as usual.
+    /// tails sets how long, and the rest stays as usual. Where only their fall can't be read, a voice that gets
+    /// too wide needs less of a longer reverb. That has an end, because either voice may just be doubled.
     fn solve_room(&self, s: &Settings) -> Result<Settings, String> {
         let bare = Settings { room: None, ..s.clone() };
         let report = self.report(&bare)?;
@@ -188,12 +202,17 @@ impl Rig {
             };
             let more = if hidden {
                 let wider = orig.tail_width - self.tails(&self.play(&with).track)[5];
-                if clear && wider.is_finite() {
-                    room.decay = (room.decay * (wider / 20.0).exp().clamp(0.6, 1.6)).clamp(0.2, 8.0);
+                if clear {
+                    room.decay = longer(room.decay, wider);
                 }
                 self.reference.width - self.measure(&self.play(&with))?.width
             } else {
-                let mut track = self.play(&with).track;
+                let take = self.play(&with);
+                if orig.tail_rt60.is_nan() {
+                    let wider = self.measure(&take)?.width - self.reference.width;
+                    room.decay = longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS);
+                }
+                let mut track = take.track;
                 if dry {
                     self.hush(&mut track, &alone);
                 }

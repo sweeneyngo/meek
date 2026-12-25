@@ -1,57 +1,81 @@
 name: breaks
 # Breaks the code on purpose, one way at a time. The tests must notice every time.
-# It rests when a pull request changes nothing that the breaks are tried on: they would come out the same.
+# A pull request tries only the breaks that it could let through: those of the files it changes, those it adds to a list,
+# and all of a crate or of the page when its tests lose a line. Once a week and by hand, every break is tried.
 on:
   pull_request:
+  schedule:
+    - cron: '23 3 * * 1' # Mondays
   workflow_dispatch:
 concurrency:
   group: breaks-${{ github.ref }}
   cancel-in-progress: true
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0 # as in ci.yml, so that what is cached there fits here
 jobs:
   changed:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.look.outputs.rust }}
+      ffmpeg: ${{ steps.look.outputs.ffmpeg }}
       page: ${{ steps.look.outputs.page }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      # GitHub checks out the pull request merged into master, so the first parent is master. A file that was moved counts
-      # in both places. By hand, all of it runs.
+      # GitHub checks out the pull request merged into master, so the first parent is master. It says which parts there are
+      # to run, with about 3 Rust breaks or 60 page breaks in each. `sound` checks that the Rust tests pass unbroken.
       - id: look
         run: |
-          rust='^(crates/|docs/logo/|Cargo\.|\.cargo/|rust-toolchain|scripts/mutants\.|\.github/workflows/breaks\.yml)'
-          page="$rust|^(ui/|scripts/wasm\.sh|scripts/ui-mutants\.|docs/style-guide/)"
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then files=$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD); else files=crates/; fi
-          for what in rust page; do
-            grep -qE "${!what}" <<<"$files" && echo "$what=true" || echo "$what=false"
-          done | tee -a "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SINCE=HEAD^1; fi
+          rust=$(./scripts/mutants.sh --list)
+          page=$(node scripts/ui-mutants.mjs --list)
+          parts() { jq -nc "[((\$n + \$each - 1) / \$each | floor), \$most] | min as \$k | [range(\$k) | \"\\(.)/\\(\$k)\"]" --argjson n "$(grep -c . <<<"$1")" --argjson each "$2" --argjson most "$3"; }
+          {
+            echo "rust=$(parts "$rust" 3 16 | jq -c 'if . == [] then . else ["sound"] + . end')"
+            echo "page=$(parts "$page" 60 3)"
+            grep -q '^crates/cli/' <<<"$rust" && echo ffmpeg=true || echo ffmpeg=false
+          } | tee -a "$GITHUB_OUTPUT"
   rust:
     needs: changed
-    if: needs.changed.outputs.rust == 'true'
+    if: needs.changed.outputs.rust != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        part: ${{ fromJSON(needs.changed.outputs.rust) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        if: needs.changed.outputs.ffmpeg == 'true'
       - run: rustup show active-toolchain || rustup toolchain install
+      # What ci.yml's test has cached. Only that one saves it.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: false
       - run: ./scripts/mutants.sh
         env:
-          JOBS: 1
-          PART: ${{ strategy.job-index }}/${{ strategy.job-total }}
+          IN_TARGET: 1
+          PART: ${{ matrix.part }}
+          SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
   page:
     needs: changed
-    if: needs.changed.outputs.page == 'true'
+    if: needs.changed.outputs.page != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changed.outputs.page) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: ui/package.json
@@ -64,8 +88,11 @@ jobs:
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh
       - run: node scripts/ui-mutants.mjs
+        env:
+          PART: ${{ matrix.part }}
+          SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
   # One name for all of the above, for the rule on master that lets only green pull requests in. Skipped is only fine
-  # where nothing changed.
+  # where there was nothing to try.
   breaks:
     if: always()
     needs: [changed, rust, page]
@@ -74,6 +101,6 @@ jobs:
     steps:
       - run: |
           echo "$WENT"
-          [[ "$WENT" =~ ^success\ (success/true|skipped/false)\ (success/true|skipped/false)$ ]]
+          [[ "$WENT" =~ ^success\ (success/false|skipped/true)\ (success/false|skipped/true)$ ]]
         env:
-          WENT: ${{ needs.changed.result }} ${{ needs.rust.result }}/${{ needs.changed.outputs.rust }} ${{ needs.page.result }}/${{ needs.changed.outputs.page }}
+          WENT: ${{ needs.changed.result }} ${{ needs.rust.result }}/${{ needs.changed.outputs.rust == '[]' }} ${{ needs.page.result }}/${{ needs.changed.outputs.page == '[]' }}

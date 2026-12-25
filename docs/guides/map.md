@@ -68,12 +68,14 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Block](../../ui/src/parts/Block.vue) | one block: its picture, its word, its main setting and its switch |
 | [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
 | [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
+| [Mixer](../../ui/src/parts/Mixer.vue) | your settings as the mixer of your DAW |
 | [Button](../../ui/src/parts/Button.vue) | a word you press |
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
+| [Readings](../../ui/src/parts/Readings.vue) | the twelve readings in rows, yours beside the original's |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
 | [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
 | [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
@@ -110,6 +112,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
 | [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match |
+| [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
@@ -350,7 +353,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 
 - Changed `crates/core` or `crates/web`? Run `./scripts/wasm.sh`, because the page has its own copy.
 - A changed rule needs a test that fails without it. For readings and advice that is [behaviour.rs](../../crates/core/tests/behaviour.rs), for settings [mixer.rs](../../crates/core/tests/mixer.rs), for the server [serve.rs](../../crates/cli/tests/serve.rs), and for the page the `.test.ts` beside the file.
-- `./check.sh` runs every check. GitHub runs the same ones.
+- `./check.sh` runs every check. GitHub runs the same ones, but on a pull request only those breaks that it could let through.
 - A new, moved or renamed source file belongs in this map. `node docs/guides/map.mjs` says what is missing, and GitHub's check fails until it is there.
 
 ## Everything else

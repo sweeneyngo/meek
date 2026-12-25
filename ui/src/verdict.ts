@@ -9,7 +9,7 @@ export type Verdict = { status: Status; word: string; near?: boolean; ask?: stri
 
 const MATCH: Verdict = { status: 'ok', word: 'Match' }
 const EAR: Verdict = { status: 'unknown', word: 'By ear' }
-const FLOOR = -59.5
+export const FLOOR = -59.5
 
 const row = (r: Report, key: string): Row | undefined => [...r.dynamics, ...r.space].find((x) => x.key === key)
 

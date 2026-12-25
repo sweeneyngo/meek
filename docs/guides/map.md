@@ -23,7 +23,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song.
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, and everything on it can be typed.
 
 ## What each file does
 
@@ -32,7 +32,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | File | What it does |
 |---|---|
 | [App](../../ui/src/App.vue) | the page itself, and the keys you can press |
-| [Workbench](../../ui/src/Workbench.vue) | the page in the new look, and its keys |
+| [Workbench](../../ui/src/Workbench.vue) | the page in the new look |
+| [commands](../../ui/src/commands.ts) | everything you can do on that page: to press, to type, and by key |
 | [RackView](../../ui/src/components/RackView.vue) | the rack, its big button, and the DAW panel beside it |
 | [RackUnit](../../ui/src/components/RackUnit.vue) | one unit: its name, its lamp, its word |
 | [UnitControls](../../ui/src/components/UnitControls.vue) | the knobs of the open unit |
@@ -68,6 +69,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
 | [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
@@ -77,7 +79,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
 | [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
-| [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look |
+| [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look, and a look you only try on |
 | [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |
 | [library](../../ui/src/parts/library.ts) | finds every part |
 | [drawing](../../ui/src/parts/drawing.ts) | typed lines to parts, and a pick by hand back to lines |
@@ -112,8 +114,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [faces](../../ui/src/faces.ts) | each unit's name and colors |
 | [pictures](../../ui/src/pictures.ts) | curves for the small screens |
 | [size](../../ui/src/size.ts) | how big a screen is |
+| [line](../../ui/src/line.ts) | what a typed line means, what fits it, and what a command did last |
 | [keys](../../ui/src/keys.ts) | whether a key is for the song or for the control you are on |
-| [format](../../ui/src/format.ts) | numbers as text |
+| [format](../../ui/src/format.ts) | numbers as text, and a typed time as a number |
 | [types](../../ui/src/types.ts) | the shapes of the data that core and the server send |
 
 ### Your computer
@@ -295,8 +298,16 @@ Songs measured by an older meek have to keep opening, or say what to do instead.
 ### a key
 
 1. [App](../../ui/src/App.vue) `KEYS` what each key does
-2. [Workbench](../../ui/src/Workbench.vue) `KEYS` the same in the new look, where the last line shows them too
+2. [commands](../../ui/src/commands.ts) `keys` the same in the new look, beside the command it stands for. The last line shows them too.
 3. [keys](../../ui/src/keys.ts) `taken` when the control you are on needs that key itself
+
+### a command in the new look
+
+1. [commands](../../ui/src/commands.ts) `commandsOf` its verb, what there is to pick from, its key, and what it says when it can't
+2. [Workbench](../../ui/src/Workbench.vue) `control` `act` the button or the list that runs it
+3. [line](../../ui/src/line.ts) `hintsFor` `refusal` `press` how every line is read. A new command needs nothing here.
+
+Then give it a row in [Commands and keys](../style-guide/commands.md). A test asks for one.
 
 ### the look
 

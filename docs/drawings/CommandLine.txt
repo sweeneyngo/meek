@@ -1,0 +1,7 @@
+commandline theme: [signal] warm black and hot red, darkroom everything under a red lamp, sodium a street lamp at night, rust cream and oxide, amber one amber tube
+commandline hear original
+  keyhint space play
+  keyhint a original / you
+  keyhint t theme
+  keyhint / command
+commandline ! hear: original, you

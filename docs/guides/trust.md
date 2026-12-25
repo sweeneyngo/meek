@@ -72,7 +72,7 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 | At worst | lossless | lossless, loud | mp3 and lossless | two mp3s | room |
 |---|---|---|---|---|---|
 | music left over, dB | -30.8 | -31.7 | -26.8 | -19.1 | 1.2 |
-| lines missed or made up | 0 | 3 | 4 | 14 | 2 |
+| lines missed or made up | 0 | 3 | 4 | 14 | 3 |
 | lines that end elsewhere | 0 | 1 | 5 | 20 | 3 |
 | level, dB | 0.0 | 0.0 | 0.0 | 0.2 | 0.1 |
 | swing, dB | 0.3 | 0.2 | 1.0 | **1.8** | 0.2 |

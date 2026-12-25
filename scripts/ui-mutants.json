@@ -958,5 +958,11 @@
     "file": "ui/src/rack.ts",
     "old": "      if (matching.value !== mine) return\n",
     "new": ""
+  },
+  {
+    "name": "the mixer asks in the words of the DAW that is picked",
+    "file": "ui/src/parts/Mixer.vue",
+    "old": "PANELS[daw.value][unit](props.desk, band)",
+    "new": "PANELS.reaper[unit](props.desk, band)"
   }
 ]

@@ -68,6 +68,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Block](../../ui/src/parts/Block.vue) | one block: its picture, its word, its main setting and its switch |
 | [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
 | [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
+| [Mixer](../../ui/src/parts/Mixer.vue) | your settings as the mixer of your DAW |
 | [Button](../../ui/src/parts/Button.vue) | a word you press |
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
@@ -353,7 +354,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 
 - Changed `crates/core` or `crates/web`? Run `./scripts/wasm.sh`, because the page has its own copy.
 - A changed rule needs a test that fails without it. For readings and advice that is [behaviour.rs](../../crates/core/tests/behaviour.rs), for settings [mixer.rs](../../crates/core/tests/mixer.rs), for the server [serve.rs](../../crates/cli/tests/serve.rs), and for the page the `.test.ts` beside the file.
-- `./check.sh` runs every check. GitHub runs the same ones.
+- `./check.sh` runs every check. GitHub runs the same ones, but on a pull request only those breaks that it could let through.
 - A new, moved or renamed source file belongs in this map. `node docs/guides/map.mjs` says what is missing, and GitHub's check fails until it is there.
 
 ## Everything else

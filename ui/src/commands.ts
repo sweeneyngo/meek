@@ -1,4 +1,5 @@
 import { addingCommands } from './adding'
+import { careCommands } from './care'
 import { dawCommands } from './daw-page'
 import { layoutCommands } from './layouts'
 import type { Command } from './line'
@@ -40,6 +41,6 @@ export const commandsOf = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
   ...layoutCommands(page.layouts, () => firstForBlocks(page)),
-  ...looks(page.look), ...addingCommands(page),
+  ...looks(page.look), ...addingCommands(page), ...careCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

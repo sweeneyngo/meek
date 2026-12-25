@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { Refused, type api as realApi } from './api'
-import type { Damaged, Song, SongSummary, Source } from './types'
+import type { Bin, Damaged, Song, SongSummary, Source } from './types'
 
 export type View = { kind: 'loading' } | { kind: 'empty' } | { kind: 'song'; song: Song } | { kind: 'failed'; message: string }
 
@@ -29,10 +29,13 @@ export function createSession(api: Api, player: Player) {
   const selected = ref<string | null>(null)
   const view = ref<View>({ kind: 'loading' })
   const checks = ref<Record<string, CheckPhase>>({})
+  const bin = ref<Bin>({ deleted: [], folder: '' })
   let token = 0
 
   async function refreshList() {
-    songs.value = (await api.songs()).songs
+    const { songs: all, deleted = [], folder = '' } = await api.songs()
+    songs.value = all
+    bin.value = { deleted, folder }
   }
 
   function show(song: Song) {
@@ -63,6 +66,13 @@ export function createSession(api: Api, player: Player) {
     show(song)
   }
 
+  /** The open song under another name or with other parts. Its sound is the same, so it plays on. */
+  function retell(song: Song) {
+    token += 1
+    selected.value = song.name
+    view.value = { kind: 'song', song }
+  }
+
   async function runCheck(name: string, file: File, source: Source) {
     if (busy(checks.value[name])) return
     try {
@@ -78,5 +88,5 @@ export function createSession(api: Api, player: Player) {
     }
   }
 
-  return { songs, selected, view, checks, refreshList, open, apply, runCheck, fail: (e: unknown) => (view.value = { kind: 'failed', message: message(e) }) }
+  return { songs, selected, view, checks, bin, refreshList, open, apply, retell, runCheck, fail: (e: unknown) => (view.value = { kind: 'failed', message: message(e) }) }
 }

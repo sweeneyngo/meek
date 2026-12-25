@@ -2,9 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
-import { addressOf, followAddress, goToSong } from './address'
+import { addressOf, followAddress, goToSong, readdress } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
+import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
@@ -50,7 +51,7 @@ import { outdated } from './verdict'
 const look = keptLook()
 const sound = createSound()
 const { ear, time, loop, playing, loading } = sound
-const { opened: rackOf, load: openRack } = createRacks((song) => api.rig(song), sound)
+const { opened: rackOf, load: openRack, again: listenAgain } = createRacks((song) => api.rig(song), sound)
 
 /** A song starts just before its first line. */
 function load(song: Song | null) {
@@ -62,10 +63,13 @@ const session = createSession(api, { load })
 followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, readdress, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
-const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
+const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
+/** What the server said no to was asked for last, so it comes first. */
+const oops = computed(() => care.wrong.value || wrongNow.value)
 /** Adding a song, the knobs and everything else that isn't here yet. */
 const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
 
@@ -92,7 +96,7 @@ const review = createReview(rackOf, computed(() => isThere('suggestions') && !ad
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  commandsOf({ adding, care, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
   () => ready.value?.undo.begin() ?? (() => undefined),
 )
 const { act, control, keys } = line
@@ -253,7 +257,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Button v-if="ready && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :line="line" />
+    <AddPane :adding="adding" :care="care" :line="line" />
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">

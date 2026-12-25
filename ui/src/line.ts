@@ -23,6 +23,8 @@ export type Command = {
   about: string
   /** What it does when nothing comes after it, for a verb that works both ways: `match` and `match <block>`. */
   alone?: string
+  /** It takes a name that is on no list, so two spaces end it, and what came of it is only there to be read. */
+  cuts?: boolean
   /** With this after it, it changes the sound, so there has to be a way back. */
   isStep?: (value: string) => boolean
   /** Runs before that way back is noted, for what has to come to its end first. */
@@ -89,8 +91,10 @@ function meaning(command: Command, typed: string): string {
   const whole = named(choices, typed)
   if (whole) return whole.name
   if (isResult(command, choices, typed)) return ''
-  const before = named(choices, typed.trimStart().replace(/\s{2,}.*/s, ''))
-  return before && before.takes === undefined ? before.name : tidy(typed)
+  const first = typed.trimStart().replace(/\s{2,}.*/s, '')
+  const before = named(choices, first)
+  if (before && before.takes === undefined) return before.name
+  return tidy(command.cuts === true ? first : typed)
 }
 
 /** One row, or two for a verb that works with and without something after it. */

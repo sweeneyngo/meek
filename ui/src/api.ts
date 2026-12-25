@@ -1,5 +1,5 @@
 import { fileExt } from './format'
-import type { AudioName, Damaged, Song, SongSummary, Source } from './types'
+import type { AudioName, Bin, Damaged, Song, SongSummary, Source } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
@@ -48,7 +48,7 @@ const post = (body: object): RequestInit => ({
 })
 
 const local = {
-  songs: () => call<{ songs: SongSummary[]; house: number }>('/api/songs'),
+  songs: () => call<{ songs: SongSummary[]; house: number } & Partial<Bin>>('/api/songs'),
   song: (name: string) => call<Song>(`/api/songs/${enc(name)}`),
   upload: (name: string, role: Role, file: File) =>
     call<{ bytes: number }>(`/api/songs/${enc(name)}/files/${role}?ext=${fileExt(file.name)}`, { method: 'PUT', body: file }).catch((e: unknown) => {
@@ -58,6 +58,10 @@ const local = {
     }),
   reference: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/reference`, post({ sections })),
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
+  rename: (name: string, to: string) => call<{ name: string }>(`/api/songs/${enc(name)}/name`, post({ to })),
+  parts: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/parts`, post({ sections })),
+  remove: (name: string) => call<{ name: string }>(`/api/songs/${enc(name)}`, { method: 'DELETE' }),
+  restore: (name: string) => call<{ name: string }>(`/api/deleted/${enc(name)}/restore`, post({})),
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
@@ -72,6 +76,10 @@ const demo: typeof local = {
   upload: refuse,
   reference: refuse,
   check: refuse,
+  rename: refuse,
+  parts: refuse,
+  remove: refuse,
+  restore: refuse,
   rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }

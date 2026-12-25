@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Adding } from './adding'
+import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { song } from './fixtures'
@@ -9,11 +10,23 @@ import type { Opened } from './racks'
 import { createReview } from './review'
 import type { View } from './session'
 import { createSound } from './sound'
-import type { SongSummary } from './types'
+import type { Bin, SongSummary } from './types'
 import { partsOf } from './timeline'
 
 const NAMES = ['Night train', 'スノハレ', 'off']
 const night = song('Night train', { sections: [[0, 10, 'Intro', null], [10, 25.2, 'Verse', null], [25.2, 40, 'Chorus', null], [40, 60, 'Chorus', null]] })
+
+/** Nothing here talks to a server. */
+const unasked = () => Promise.reject<never>(new Error('no server in this test'))
+const nothing = () => undefined
+
+type Given = Parameters<typeof createCare>[0]
+/** What meek does about the songs. A test that asks for it puts its own in. */
+const meekOf = (): Pick<Given, 'api'> & Pick<Given['session'], 'refreshList' | 'open'> => ({
+  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked },
+  refreshList: unasked,
+  open: unasked,
+})
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
 export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened = { kind: 'none' }) {
@@ -32,7 +45,15 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const layouts = createLayouts(ref(false))
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
   const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what) }
-  const commands = commandsOf({ adding, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const bin = ref<Bin>({ deleted: [], folder: 'deleted' })
+  const meek = meekOf()
+  const care = createCare({
+    api: meek.api,
+    session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: nothing },
+    adding: { shown: adding.shown, open: adding.open, phase: ref({ kind: 'idle' }), reading: ref('') },
+    sound, listen: nothing, readdress: nothing, goTo,
+  })
+  const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
   const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))
   function type(text: string) {
     line.open(text)
@@ -44,5 +65,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, songs, adding, daw, layouts, review }
+  return { commands, line, type, sound, look, state, went, songs, selected, bin, meek, adding, daw, layouts, review }
 }

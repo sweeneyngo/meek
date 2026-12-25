@@ -7,10 +7,33 @@ import { createUndo } from './undo'
 export type Undo = ReturnType<typeof createUndo<Setup>>
 export type Opened = { kind: 'none' } | { kind: 'opening' } | { kind: 'ready'; rack: Rack; undo: Undo } | { kind: 'failed' }
 
+/** A way back that can go over to another rack of the same take. */
+function wayBack(first: Rack) {
+  let rack = first
+  const undo = createUndo<Setup>({ now: () => rack.now(), go: (to) => rack.go(to), isSame })
+  return { undo, follow: (next: Rack) => void (rack = next) }
+}
+
 /** The rack of whichever song is open, with its own way back. The song can be played while it opens. */
 export function createRacks(rigOf: (song: Song) => Promise<ArrayBuffer>, sink: Sink, brainOf: () => Brain = createBrain) {
   const opened = shallowRef<Opened>({ kind: 'none' })
   let brain: Brain | null = null
+  /** The one that works for the rack on the screen, while another opens to take its place. */
+  let older: Brain | null = null
+  let way: ReturnType<typeof wayBack> | null = null
+  const onScreen = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
+
+  /** Closes the rack on the screen, after the one that takes its place has all that you have turned. */
+  function retire(next?: Rack) {
+    const was = onScreen()
+    if (was && next) {
+      next.go(was.now())
+      next.show(was.open.value)
+    }
+    was?.close()
+    older?.close()
+    older = null
+  }
 
   async function openFor(song: Song, mine: Brain) {
     const isMine = () => mine === brain
@@ -18,21 +41,38 @@ export function createRacks(rigOf: (song: Song) => Promise<ArrayBuffer>, sink: S
     const own: Sink = { set: (s) => isMine() && sink.set(s), curve: (gain) => isMine() && sink.curve(gain), room: (sides) => isMine() && sink.room(sides) }
     try {
       const rack = await openRack(mine, own, await rigOf(song))
-      if (isMine()) opened.value = { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }
+      if (!isMine()) return
+      if (way && onScreen()) way.follow(rack)
+      else way = wayBack(rack)
+      retire(rack)
+      opened.value = { kind: 'ready', rack, undo: way.undo }
     } catch {
-      if (isMine()) opened.value = { kind: 'failed' }
+      if (!isMine()) return
+      retire()
+      opened.value = { kind: 'failed' }
     }
   }
 
-  function load(song: Song | null) {
-    if (opened.value.kind === 'ready') opened.value.rack.close()
-    brain?.close()
-    brain = null
-    opened.value = { kind: song?.rig === true ? 'opening' : 'none' }
-    if (song?.rig !== true) return
+  function start(song: Song) {
     brain = brainOf()
     void openFor(song, brain)
   }
 
-  return { opened, load }
+  function load(song: Song | null) {
+    retire()
+    brain?.close()
+    brain = null
+    opened.value = { kind: song?.rig === true ? 'opening' : 'none' }
+    if (song?.rig === true) start(song)
+  }
+
+  /** The same take read by other parts. The rack on the screen stays until the new one is there. */
+  function again(song: Song) {
+    if (!onScreen()) return load(song)
+    if (older) brain?.close()
+    else older = brain
+    start(song)
+  }
+
+  return { opened, load, again }
 }

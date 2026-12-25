@@ -1036,5 +1036,17 @@
     "file": "ui/src/rack.ts",
     "old": "(verdicts.value[u].song !== undefined || (inRender(",
     "new": "((inRender("
+  },
+  {
+    "name": "a deleted song comes back by undo",
+    "file": "ui/src/mixing.ts",
+    "old": "return name === null ? nothing : page.care.restore(name)",
+    "new": "return nothing"
+  },
+  {
+    "name": "what you turned stays when a song's parts change",
+    "file": "ui/src/racks.ts",
+    "old": "      next.go(was.now())\n",
+    "new": ""
   }
 ]

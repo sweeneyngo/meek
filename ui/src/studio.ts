@@ -9,7 +9,7 @@ import type { Song } from './types'
 export type RackState = { kind: 'none' } | { kind: 'opening' } | { kind: 'ready'; rack: Rack } | { kind: 'failed'; message: string }
 
 /** One song at a time: its sound, and the rack that changes it. */
-export function createStudio(api: typeof realApi, brainOf: () => Brain = createBrain) {
+export function createStudio(api: Parameters<typeof createSession>[0] & Pick<typeof realApi, 'rig'>, brainOf: () => Brain = createBrain) {
   const sound = createSound()
   const rack = shallowRef<RackState>({ kind: 'none' })
   /** Counts the songs put on the desk, so that nothing of one is left in the next. */

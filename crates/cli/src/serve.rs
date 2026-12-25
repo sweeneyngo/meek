@@ -192,17 +192,19 @@ const TAKES: usize = 12;
 /// set beside the rest, which happens when another original is measured under the same name.
 fn takes(name: &str, original: &Profile, house: Option<&House>, n: usize) -> Vec<Value> {
     let same_lines = |check: &store::Check| {
-        let both = check.profile.phrases.iter().zip(&original.phrases);
-        check.profile.phrases.len() == original.phrases.len() && both.into_iter().all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
+        let mut both = check.profile.phrases.iter().zip(&original.phrases);
+        check.profile.phrases.len() == original.phrases.len() && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
     };
-    store::takes(name, TAKES)
-        .into_iter()
+    let mut last: Vec<Value> = store::takes(name)
         .filter(|(_, check)| same_lines(check))
         .filter_map(|(no, check)| {
             let report = report(name, original, &check, house, n).ok()?;
             Some(json!({ "n": no, "time": check.time, "report": report }))
         })
-        .collect()
+        .take(TAKES)
+        .collect();
+    last.reverse();
+    last
 }
 
 fn misshapen(name: &str) -> String {

@@ -53,6 +53,7 @@ const blockOf = (b) => ({
   name: b.name,
   jp: b.jp,
   value: b.sum,
+  word: b.word,
   on: b.on,
   chosen: b.here,
   locked: !!b.locked,

@@ -460,7 +460,7 @@ const EXAMPLES = {
           React.useEffect(() => {
             if (v.menuOpen) app.add('comp', app.state.menu.slot)
           }) // here, + adds a compressor; in meek it opens the list of blocks
-          return h(Pane, { title: 'chain', height: 152 }, h(Chain, content.chain.props(v)))
+          return h(Pane, { title: 'chain', height: 168 }, h(Chain, content.chain.props(v)))
         }
         return Demo
       },
@@ -481,12 +481,13 @@ const EXAMPLES = {
         function Demo() {
           const [now, pick] = React.useState('verb'),
             [on, power] = React.useState({ eq: true, verb: true, drive: true, echo: false }),
-            one = (name, jp, value, b, more) =>
+            one = (name, jp, value, word, b, more) =>
               h(Block, {
                 key: name,
                 name,
                 jp,
                 value,
+                word: on[name] ? word : 'off',
                 on: on[name],
                 chosen: now === name,
                 paint: stamp({ ...b, on: on[name] }),
@@ -496,11 +497,11 @@ const EXAMPLES = {
               })
           return h(
             'div',
-            { style: { display: 'flex', gap: 16, height: 116 } },
-            one('eq', '音色', '3 bands', eq),
-            one('verb', '残響', '1.2 s', verb),
-            one('drive', '歪み', 'tape 9', drive, { locked: true }),
-            one('echo', '遅延', '1/4', echo),
+            { style: { display: 'flex', gap: 16, height: 124 } },
+            one('eq', '音色', '3 bands', 'dull', eq),
+            one('verb', '残響', '1.2 s', 'match', verb),
+            one('drive', '歪み', 'tape 9', '', drive, { locked: true }),
+            one('echo', '遅延', '1/4', 'different', echo),
           )
         }
         return Demo
@@ -515,7 +516,7 @@ const EXAMPLES = {
           React.useEffect(() => {
             if (v.menuOpen) app.add('comp', app.state.menu.slot)
           })
-          return h(Pane, { title: 'chain', height: 152 }, h(Chain, content.chain.props(v)))
+          return h(Pane, { title: 'chain', height: 168 }, h(Chain, content.chain.props(v)))
         }
         return Demo
       },

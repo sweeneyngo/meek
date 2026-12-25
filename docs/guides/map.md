@@ -24,7 +24,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, and everything on it can be typed.
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song and shows your chain, and everything on it can be typed.
 
 ## What each file does
 
@@ -64,6 +64,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [ThemeTile](../../ui/src/parts/ThemeTile.vue) | a theme in its own colors |
 | [TypeTile](../../ui/src/parts/TypeTile.vue) | a pair of typefaces at work |
 | [Pane](../../ui/src/parts/Pane.vue) | a frame with a title bar |
+| [Chain](../../ui/src/parts/Chain.vue) | every block in the order the sound takes |
+| [Steps](../../ui/src/parts/Steps.vue) | the same from top to bottom, for a narrow screen |
+| [Block](../../ui/src/parts/Block.vue) | one block: its picture, its word, its main setting and its switch |
 | [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
 | [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
 | [Mixer](../../ui/src/parts/Mixer.vue) | your settings as the mixer of your DAW |
@@ -89,6 +92,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
 | [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
+| [stamps](../../ui/src/parts/stamps.ts) | each block as it stands on the screen, with a small picture of what it does |
+| [drawn-blocks](../../ui/src/parts/drawn-blocks.ts) | blocks for the parts page, from a typed line |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
 | [drag](../../ui/src/parts/drag.ts) | follows the mouse or one finger on anything that is dragged |
 | [curves](../../ui/src/parts/curves.ts) | what the picture of each block shows |
@@ -112,6 +117,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [studio](../../ui/src/studio.ts) | one song at a time: its sound and its rack |
 | [rack](../../ui/src/rack.ts) | where every knob is, and what the big button does next |
+| [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, for the new look |
+| [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
+| [blocks](../../ui/src/blocks.ts) | each unit as a block: its name, what can be typed for it, and its main setting |
 | [open](../../ui/src/open.ts) | the rack as one open block shows it |
 | [open-hands](../../ui/src/open-hands.ts) | the knobs and flags every open block turns the same way |
 | [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |
@@ -324,7 +332,7 @@ Songs measured by an older meek have to keep opening, or say what to do instead.
 
 1. [commands](../../ui/src/commands.ts) `commandsOf` its verb, what there is to pick from, its key, and what it says when it can't
 2. [Workbench](../../ui/src/Workbench.vue) `control` `act` the button or the list that runs it
-3. [line](../../ui/src/line.ts) `hintsFor` `refusal` `press` how every line is read. A new command needs nothing here.
+3. [line](../../ui/src/line.ts) `hintsFor` `answerOf` `press` how every line is read. A new command needs nothing here.
 
 Then give it a row in [Commands and keys](../style-guide/commands.md). A test asks for one.
 
@@ -353,7 +361,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 6. [knobs](../../ui/src/knobs.ts) `KNOBS` `KNOBS_OF` each knob
 7. [graph](../../ui/src/graph.ts) `chain` how it sounds
 8. [verdict](../../ui/src/verdict.ts) `JUDGES` its words
-9. [faces](../../ui/src/faces.ts) `FACES` its name and colors
+9. [faces](../../ui/src/faces.ts) `FACES` its name and colors, and [blocks](../../ui/src/blocks.ts) `BLOCKS` `KNOBS_IN` `MAIN` the same for the new look
 10. [RackView](../../ui/src/components/RackView.vue) `units` its screen
 11. [daw](../../ui/src/daw.ts) `PANELS` `TRACKS` its plug-in in each DAW
 

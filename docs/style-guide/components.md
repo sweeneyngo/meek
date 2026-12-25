@@ -235,16 +235,17 @@ The signal path from left to right: blocks in a row, then what runs beside it af
 
 - `blocks` and `sends` are lists of `Block` props, each with a `slot` for the place in front of it. A block with `lanes` is drawn as a `Split`. `end` and `sendEnd` are the last places.
 - The order on the screen is the order the sound takes. Reverb and delay are sends, so the voice itself stays dry.
-- It scrolls sideways when blocks would get narrower than 104px. Give its pane 128 to 152px of height.
+- It scrolls sideways when blocks would get narrower than 104px. Give its pane 144 to 168px of height.
 - Never hide a block to save room, and never fix how many there can be of one kind.
 
 ### Block
 
-<img src="pictures/Block.png" width="740" alt="One step of the chain: name, picture, main setting.">
+<img src="pictures/Block.png" width="740" alt="Four blocks. An EQ that is dull, in the color of your voice. A reverb that matches, in white. A drive that says nothing. An echo that is off.">
 
-One step of the chain, small: its name on a `bar` title, a picture of what it does, and the one setting people ask about first.
+One step of the chain, small: its name on a `bar` title, a picture of what it does, a word for how it compares, and the one setting people ask about first.
 
 - `value` is that setting in a few characters: `4.0:1`, `3 bands`, `1/4`.
+- `word` says how the block compares with the original. It has a line of its own under the picture, over the value, as in [`Steps`](#steps), where the tables of all words and their colors are. A block without a word leaves that line empty, so the pictures stay equally high. A word that is too long for one line takes two, and the picture gives up the room.
 - `paint` draws the picture. `Meek.paint.stamp` has one for every kind of block, and shows its real settings.
 - States: `chosen` adds an `ink` outline. `on: false` turns the frame to `line` and the picture with it. `locked` adds `錠`. `dragging` fades it.
 - `jp` is the Japanese word for the same thing. It goes away first when the block gets narrow.
@@ -494,7 +495,7 @@ Each kind of block has its own words for what is off. [What meek hears](../guide
 | `echo` | `missing` | `not in the original` | delay. If both have one, `different` |
 | `fader` | `too quiet` | `too loud` | level |
 | | `jumps around` | `jumps around` | swing |
-| `deess` | `too soft` | `too sharp` | esses. Today they only give a tip, so **the words are new** |
+| `deess` | `too soft` | `too sharp` | esses. Today there is only a tip, and only for `too sharp`, so **the words are new** |
 | `double` | `too narrow` | `too wide` | width. Today only `verb` has these words |
 | `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says as little as a gate |
 | `gate`, `split` | | | none, so their place stays empty. They only ever say `off` |
@@ -506,7 +507,7 @@ What else a block can say, and the color of each word:
 | Word | When | Color |
 |---|---|---|
 | any of the above | something is off | `you` |
-| `match` | nothing is off | `ink` |
+| `match` | nothing is off. `comp` and `fader` also say it when meek can't tell | `ink` |
 | `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
 | `by ear` | meek can't tell, because music or noise hides what it would go by. Today that can happen to `eq`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |

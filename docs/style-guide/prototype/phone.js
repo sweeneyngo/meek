@@ -200,8 +200,6 @@ function OpenBlock({ flows, ...e }) {
 }
 
 /* ---------- the whole mix ---------- */
-/** How each word looks that a block can say about itself. Any other one says what is off. */
-const SAYS = { match: '', off: '', close: 'is-dim', 'by ear': 'is-dim' }
 /** A block as a row: its name, what it does, how it compares, what it is set to, and its switch. */
 function Step({ name, value, word, on, chosen, locked, paint, label, onPick, onPower }) {
   return h(
@@ -218,7 +216,7 @@ function Step({ name, value, word, on, chosen, locked, paint, label, onPick, onP
       h(
         'span',
         { className: 'mk-step__says' },
-        h('span', { className: SAYS[word] ?? 'is-you' }, word),
+        h('span', { className: saysOf(word) }, word),
         h('span', { className: 'is-dim' }, value),
       ),
     ),
@@ -244,7 +242,6 @@ const blocksOf = (v) =>
 const stepsOf = (v, onOpen, open) =>
   blocksOf(v).map((b) => ({
     ...blockOf(b),
-    word: b.word,
     inLane: b.inLane,
     chosen: !!open && b.here,
     onPick: () => onOpen(b),

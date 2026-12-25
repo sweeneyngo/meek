@@ -92,6 +92,10 @@ export type Song = {
   check: CheckInfo | null
   report: Report | null
   damaged?: Damaged | null
+  unheard?: Unheard | null
 }
 
-export type SongSummary = { name: string; phrases: number; checked: string | null; level: Num; fixes: number | null; damaged?: Damaged | null }
+/** What the original's files keep from meek, in a few words and in full, as the server says it. */
+export type Unheard = { short: string; full: string }
+
+export type SongSummary = { name: string; phrases: number; checked: string | null; level: Num; fixes: number | null; damaged?: Damaged | null; unheard?: Unheard | null }

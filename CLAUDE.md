@@ -22,7 +22,7 @@ Read [the map of the code](docs/guides/map.md) before you change anything. It sa
 - A changed rule needs a test that fails without it, and a line that breaks the rule on purpose: in `scripts/mutants.tsv` for Rust, in `scripts/ui-mutants.json` for the page.
 - A new, moved or renamed source file belongs in `docs/guides/map.md`. Numbers and words from the code also stand in `ears.md` and `trust.md` beside it. `map.mjs`, `ears.mjs` and `trust.mjs` say what no longer fits.
 - Core never touches a file or the network. `unsafe` is forbidden, and a clippy warning is an error.
-- No recordings in the repo or on the site. The demo song is made from scratch by `scripts/demo.sh`.
+- No recordings in the repo or on the site, with one exception: the weekly test's song is on the branch `recordings`, free to share with credit. The demo song is made from scratch by `scripts/demo.sh`.
 - Set `MEEK_HOME` to an empty folder when you try something. Without it, meek uses the person's own songs.
 - What the person reads on the screen follows "Words" in the [style guide](docs/style-guide/README.md).
 - Read [what meek trusts](docs/SECURITY.md) before you change the server, how files are named or saved, or a workflow.

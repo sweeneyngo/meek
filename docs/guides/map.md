@@ -180,6 +180,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
 | [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
+| [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |
 | [stats](../../crates/core/src/stats.rs) | medians and decibels |
 | [fmt](../../crates/core/src/fmt.rs) | numbers as text |
 

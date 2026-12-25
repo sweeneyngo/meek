@@ -15,6 +15,7 @@ use meek_core::fmt::{num, signed};
 use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
+use meek_core::unheard::unheard;
 
 #[derive(Parser)]
 #[command(
@@ -187,8 +188,9 @@ pub(crate) fn reference(
     };
     store::save_reference(song, &meta, &prof, &it, &vt.k)?;
     keep(song, "voice.wav", &vocal)?;
+    let warning = unheard(&prof).map_or_else(String::new, |found| format!("\n{}", found.full()));
     Ok(format!(
-        "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz",
+        "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
         signed(meta.lag_ms, 1),
         num(prof.bleed, 0),
         prof.phrases.len(),

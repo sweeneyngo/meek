@@ -33,10 +33,10 @@ it('another song has a way back of its own, and the one before stays silent', as
   await settle()
   const before = sent.length
   late.forEach((one) => one.resolve(played(measured(GOAL))))
+  expect(await matching, 'a match ends with its song').toBe(false)
   first.rack.flip('eq')
   await settle()
   expect([sent.length, sent.at(-1), rooms]).toEqual([before, BYPASS, []])
-  expect(await matching, 'a match ends with its song').toBe(false)
   expect([ready().undo.undo(), first.undo.undo()]).toEqual([false, true])
 })
 

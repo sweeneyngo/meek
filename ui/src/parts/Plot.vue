@@ -203,6 +203,7 @@ canvas {
   position: absolute;
   padding: 0 var(--space-6);
   background: var(--bg);
+  white-space: nowrap;
   pointer-events: none;
 }
 .key {

@@ -38,7 +38,7 @@ export function tonePaint({ orig, yours, floor, bands, meek }: ToneSeen): Paint 
     const { w, h } = screen
     const range = { top: Math.max(-30, ...orig) + 5, span: 44 }
     for (const freq of [100, 1000, 10000]) screen.column(across(freq, w), 'line')
-    for (const gain of [-12, 0, 12]) screen.row(rowOf(screen, gainUp(gain)), 'line')
+    for (const gain of [-6, 0, 6]) screen.row(rowOf(screen, gainUp(gain)), 'line')
     const seen = (tone: readonly number[]) => columns(screen, (u) => upOf(range)(toneAt(tone, freqAt(u, 1))))
     if (yours.length > 0) fill(screen, seen(yours), (x) => (freqAt(x, w) < floor ? 0.2 : 0.55))
     if (orig.length > 0) line(screen, seen(orig), 'original')

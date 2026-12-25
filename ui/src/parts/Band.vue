@@ -148,8 +148,8 @@ const kind = (e: Event) => {
 <style scoped>
 .band {
   --cut: 13px;
-  flex: 1 1 16.5ch;
-  min-width: 16.5ch;
+  flex: 1 1 18ch;
+  min-width: 18ch;
   max-width: 176px;
   display: flex;
   outline: var(--edge) solid transparent;
@@ -230,7 +230,7 @@ svg {
 .value,
 .target {
   min-height: 22px;
-  padding: 0 7px;
+  padding: 0 5px;
   line-height: 22px;
 }
 span.value[role='slider'] {

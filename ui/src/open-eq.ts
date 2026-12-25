@@ -174,7 +174,7 @@ export function bandsBlock(hands: Hands): () => Body {
         label: 'Your tone and the original’s from low to high, and what this EQ does. Double-click to add a band.',
         ink: 'this EQ',
         axis: [100, 1000, 10000].map((f) => ({ at: across(f, 1), label: f < 1000 ? `${f} Hz` : `${f / 1000} kHz` })),
-        scale: [12, 0, -12].map((g) => ({ at: curves.gainUp(g), label: `${g > 0 ? '+' : ''}${g} dB` })),
+        scale: [6, 0, -6].map((g) => ({ at: curves.gainUp(g), label: `${g > 0 ? '+' : ''}${g} dB` })),
         points: points(eq, rack.band.value),
         ...handlers,
       },

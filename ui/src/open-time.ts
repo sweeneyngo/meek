@@ -10,7 +10,7 @@ import type { EditorProps } from './parts/Editor.vue'
 const PAGE = 6
 
 const quarters = (span: number, label: (s: number) => string) => [1, 2, 3].map((i) => ({ at: i / 4, label: label((i * span) / 4) }))
-const marked = (range: curves.Range, all: number[]) => all.map((db) => ({ at: curves.upOf(range)(db), label: `${db} dB` })).filter(({ at }) => at > 0.08 && at < 0.95)
+const marked = (range: curves.Range, all: number[]) => all.map((db) => ({ at: curves.upOf(range)(db), label: `${db} dB` })).filter(({ at }) => at > 0.15 && at < 0.95)
 
 export function compBlock(hands: Hands): () => Body {
   const { rack, clock } = hands

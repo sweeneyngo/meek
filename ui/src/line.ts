@@ -98,12 +98,19 @@ function fromStart(command: Command, choices: readonly Choice[], typed: string):
   return tidy(command.cuts === true ? first : typed)
 }
 
+/** Only capitals may differ. */
+const isName = (name: string, typed: string) => rank(name, typed) < 1
+
 /** What a typed value stands for: a name on the list, or else the value itself. */
 function meaning(command: Command, typed: string): string {
   const choices = command.choices?.() ?? []
+  if (command.whole === true) {
+    const all = typed.trim()
+    const [best] = bestFirst(choices, ({ name }) => name, all)
+    return best && isName(best.name, all) ? best.name : all
+  }
   const whole = named(choices, typed)
-  if (whole) return whole.name
-  return command.whole === true ? tidy(typed) : fromStart(command, choices, typed)
+  return whole ? whole.name : fromStart(command, choices, typed)
 }
 
 /** One row, or two for a verb that works with and without something after it. */
@@ -137,13 +144,21 @@ function hintsFor(commands: readonly Command[], text: string): Hint[] {
   return rowsOf(command).slice(-1).map((row) => ({ ...row, fills: null }))
 }
 
+/** A command that takes a name whole has a row for Enter only when that name is typed. An arrow or a press still picks one. */
+const rowOfName = ({ value }: Hint, typed: string) => (value !== null && isName(value, typed.trim()) ? 0 : -1)
+
+/** The row of what is in use now. */
+function rowInUse(hints: readonly Hint[]): number {
+  const now = hints[0]?.command.now?.()
+  return hints.findIndex((hint) => hint.value === now)
+}
+
 /** The row that Enter takes: the one in use as long as nothing comes after the verb, else the best fit. An empty line has none. */
 function bestOf(hints: readonly Hint[], text: string): number {
   const [{ verb, value }, first] = [split(text), hints[0]]
   if (verb === '' || !first || first.fills === null) return -1
-  if (value === null || plain(value) !== '') return 0
-  const now = first.command.now?.()
-  return hints.findIndex((hint) => hint.value === now)
+  if (value !== null && first.command.whole === true) return rowOfName(first, value)
+  return value === null || plain(value) !== '' ? 0 : rowInUse(hints)
 }
 
 /** About two lines on a wide screen. */

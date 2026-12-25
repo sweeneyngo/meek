@@ -976,6 +976,11 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
     let late = server.put_file("/api/songs/Night%20train/files/yours?ext=wav", &t.vocal);
     assert_eq!(late.status, 404);
     server.put_file("/api/songs/Night%20train/files/full?ext=wav", &t.full);
+    // With anything else in it, it may be a song that can be mended, and stays.
+    std::fs::write(home.join("songs/Night train/tracks.bin"), b"x").expect("file");
+    assert_eq!(server.send("DELETE", "/api/songs/Night%20train", &[], b"").status, 404);
+    assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 409);
+    std::fs::remove_file(home.join("songs/Night train/tracks.bin")).expect("file");
     assert_eq!(
         server.post("/api/deleted/night%20train/restore", "{}").json()["name"],
         "Night train"

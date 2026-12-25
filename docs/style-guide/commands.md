@@ -68,7 +68,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `take 2` | go back to a take |
 | `undo` | one step back |
 | `redo` | one step on again |
-| `rename <name>` | give the open song another name. One that is taken, also in other capitals, is refused |
+| `rename <name>` | give the open song another name. One that is taken, also in other capitals, is refused. Typed, the name ends at two spaces, as every typed value does |
 | `parts <0:00 intro, …>` | the open song’s parts, by when each begins. `parts again` lets meek find them. Nothing is measured again |
 | `delete <name>` | delete a song. Its folder moves to `deleted` in meek’s home, which is emptied after 30 days |
 | `restore <name>` | bring a deleted song back. Right after deleting, so does `undo` |

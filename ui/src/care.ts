@@ -1,7 +1,7 @@
 /** What can be done with a song there is: another name, other parts, deleted and brought back. */
-import { type Ref, computed, nextTick, ref } from 'vue'
+import { type Ref, computed, nextTick, ref, watch } from 'vue'
 import type { Adding, AddingState } from './adding'
-import type { api as realApi } from './api'
+import { Refused, type api as realApi } from './api'
 import { SONG_NAME, songThere, stamp } from './format'
 import { type Command, listed } from './line'
 import { type createSession, busy } from './session'
@@ -27,7 +27,7 @@ type Given = {
 export const partsText = ({ sections }: Pick<Song, 'sections'>) => sections.map(([from, , name]) => `${stamp(from)} ${name}`).join(', ')
 
 /** The open song gets another name or other parts, and the page takes them without starting it anew. */
-function createEdits(given: Given, keepList: () => () => Promise<void>) {
+function createEdits(given: Given, keepList: KeepList) {
   const { api, session, sound } = given
   const { selected, view, refreshList } = session
 
@@ -48,7 +48,7 @@ function createEdits(given: Given, keepList: () => () => Promise<void>) {
         if (selected.value === from) retell(song)
       } else await session.open(to)
     }
-    await reopen()
+    await reopen(to)
     return `rename ${to}  it was ${from}`
   }
 
@@ -72,14 +72,34 @@ function createEdits(given: Given, keepList: () => () => Promise<void>) {
   return { rename, setParts }
 }
 
+/** Opens the list of songs again, if the open song is still one that what was done leaves you on. */
+type KeepList = () => (...ours: (string | null)[]) => Promise<void>
+
+/** The songs deleted in this visit, the last one at the end, for `undo` to bring back one after another. */
+function createGone() {
+  const all = ref<{ name: string; wasOpen: boolean }[]>([])
+  const last = computed(() => all.value.at(-1)?.name ?? null)
+  const note = (one: { name: string; wasOpen: boolean }) => (all.value = [...all.value, one])
+  const has = (name: string) => all.value.some((one) => one.name === name)
+  /** Takes the last one of that name off, and answers with it. */
+  function take(name: string) {
+    const at = all.value.findLastIndex((one) => one.name === name)
+    const one = all.value[at]
+    if (one) all.value = all.value.toSpliced(at, 1)
+    return one
+  }
+  const clear = () => (all.value = [])
+  return { last, note, has, take, clear }
+}
+
 /** Changes what is kept of the songs, and the page with it. */
 function createChanges(given: Given) {
   const { api, session, adding } = given
   const { songs, selected, bin, refreshList } = session
-  /** The song that was deleted just now, for `undo` to bring back. */
-  const gone = ref<string | null>(null)
-  /** What the server said no to, until the next try. */
+  const gone = createGone()
+  /** What the server said no to, until you do something else. */
   const wrong = ref('')
+  watch(selected, () => (wrong.value = ''))
 
   /** Does it. If that fails, the page says why, and the line that it didn't. */
   function attempt(verb: string, work: () => Promise<string | null>) {
@@ -91,11 +111,11 @@ function createChanges(given: Given) {
     return { done }
   }
 
-  /** The list of songs stays open where it was, also when another song is the open one now. */
+  /** The list of songs stays open where it was, unless you have gone to another song meanwhile. */
   function keepList() {
     const was = adding.shown.value
-    return async () => {
-      if (was !== 'songs') return
+    return async (...ours: (string | null)[]) => {
+      if (was !== 'songs' || !ours.includes(selected.value)) return
       await nextTick()
       adding.open('songs')
     }
@@ -103,23 +123,35 @@ function createChanges(given: Given) {
 
   async function remove(name: string) {
     const reopen = keepList()
+    const from = selected.value
     await api.remove(name)
-    gone.value = name
+    gone.note({ name, wasOpen: from === name })
     await refreshList()
     const next = songs.value[0]?.name ?? null
     given.moved(name, next)
     if (selected.value === name) await session.open(next)
-    await reopen()
+    await reopen(from === name ? next : from)
     return `delete ${name}  undo brings it back. Kept 30 days in ${bin.value.folder}`
   }
 
   async function restore(name: string, at?: number) {
     const reopen = keepList()
-    const back = (await api.restore(name, at)).name
-    if (gone.value?.toLowerCase() === back.toLowerCase()) gone.value = null
+    const from = selected.value
+    // Off the list at once, so that another `undo` meanwhile brings back the one before.
+    const one = gone.take(name)
+    const back = await api.restore(name, at).then(
+      (there) => there.name,
+      (e: unknown) => {
+        // What meek refuses it would refuse again. Anything else can be tried again.
+        if (one && !(e instanceof Refused)) gone.note(one)
+        throw e
+      },
+    )
     await refreshList()
-    given.goTo(back)
-    await reopen()
+    // To it only from nowhere, or when you were on it as it went. And not if you have gone on since you asked.
+    const goes = selected.value === from && (from === null || one?.wasOpen === true)
+    if (goes) given.goTo(back)
+    await reopen(from, goes ? back : from)
     return `restore ${back}`
   }
 
@@ -174,10 +206,14 @@ export function createCare(given: Given) {
   function restore(typed: string, at?: number) {
     const all = bin.value.deleted.map((one) => one.name)
     // One that was deleted just now is there before the list says so.
-    const name = songThere(all, typed) ?? (typed === changes.gone.value ? typed : undefined)
+    const name = songThere(all, typed) ?? (changes.gone.has(typed) ? typed : undefined)
     if (name === undefined) return all.length > 0 ? `deleted: ${listed(all)}` : 'nothing is deleted'
     const taken = songThere(names(), name)
-    if (taken !== undefined) return `you already have ${taken}. Rename that one first`
+    if (taken !== undefined) {
+      // `undo` would only run into the same, over and over.
+      changes.gone.take(name)
+      return `you already have ${taken}. Rename that one first`
+    }
     return attempt('restore', () => changes.restore(name, at))
   }
 
@@ -185,11 +221,11 @@ export function createCare(given: Given) {
   const stepping =
     <T>(begin: () => T) =>
     () => {
-      changes.gone.value = null
+      changes.gone.clear()
       return begin()
     }
 
-  return { demo, stepping, gone: changes.gone, wrong: changes.wrong, bin, names, selected, openName, song, wrongName, rename, parts, remove, restore }
+  return { demo, stepping, gone: changes.gone.last, wrong: changes.wrong, bin, names, selected, openName, song, wrongName, rename, parts, remove, restore }
 }
 
 export type Care = ReturnType<typeof createCare>

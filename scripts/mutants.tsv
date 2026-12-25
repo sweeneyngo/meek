@@ -110,3 +110,4 @@ crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if true {	the level of the
 crates/cli/src/care.rs	const KEPT: u64 = 30 * 86_400;	const KEPT: u64 = 0;	a deleted song is gone at once
 crates/cli/src/care.rs	.find(|e| e.path().is_dir())?;	.find(|e| e.path().is_file())?;	a stray file beside a deleted song is taken for the song
 crates/cli/src/care.rs	make_way(&found.name)?;	let _ = &found.name;	a folder that an upload left keeps a deleted song from coming back
+crates/cli/src/care.rs	e.file_name().to_string_lossy().starts_with('.')	e.path().exists()	a song that lost its saved original makes way and is gone after 30 days

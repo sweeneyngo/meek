@@ -66,5 +66,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, songs, selected, bin, meek, adding, daw, layouts, review }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, daw, layouts, review }
 }

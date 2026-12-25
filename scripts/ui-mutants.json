@@ -734,8 +734,8 @@
   {
     "name": "the list opens at the one in use",
     "file": "ui/src/line.ts",
-    "old": "if (value === null || plain(value) !== '') return 0",
-    "new": "if (first.text !== '') return 0"
+    "old": "return value === null || plain(value) !== '' ? 0 : rowInUse(hints)",
+    "new": "return first.text !== '' ? 0 : rowInUse(hints)"
   },
   {
     "name": "an empty line lights nothing",
@@ -1065,6 +1065,12 @@
     "name": "a part of a typed name never deletes another song",
     "file": "ui/src/care.ts",
     "old": "      whole: true,\n",
+    "new": ""
+  },
+  {
+    "name": "a part of a name in the open line deletes nothing",
+    "file": "ui/src/line.ts",
+    "old": "  if (value !== null && first.command.whole === true) return rowOfName(first, value)\n",
     "new": ""
   }
 ]

@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{FPS, NB, T};
 use crate::features::{NO_BLEED, Track};
-use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, pymax, smooth};
+use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, nanmedian, pymax, smooth};
 
 pub const FLOOR: f64 = -60.0;
 const GAP: f64 = 0.8;
@@ -68,13 +68,18 @@ fn frames(seconds: f64) -> usize {
     (seconds * FPS) as usize
 }
 
-pub fn gaps(spans: &[[usize; 3]], length: usize) -> Vec<(usize, usize, usize)> {
+/// A line that a rest comes after: where it starts, where it ends, and where the next one starts.
+pub type Rest = (usize, usize, usize);
+
+/// The rests after the lines that are `sung`. The next line ends a rest whether it is sung or not: the original sings it.
+pub fn gaps(spans: &[[usize; 3]], sung: &[bool], length: usize) -> Vec<Rest> {
     let nexts = spans.iter().skip(1).map(|s| s[0]).chain(std::iter::once(length));
     spans
         .iter()
         .zip(nexts)
-        .filter(|(s, nxt)| (*nxt as f64 - s[2] as f64) >= GAP * FPS)
-        .map(|(s, nxt)| (s[0], s[2], nxt))
+        .zip(sung)
+        .filter(|((s, nxt), sung)| **sung && (*nxt as f64 - s[2] as f64) >= GAP * FPS)
+        .map(|((s, nxt), _)| (s[0], s[2], nxt))
         .collect()
 }
 
@@ -135,14 +140,55 @@ fn left_over(v: &Track, i: &Track, a: usize, b: usize, bleed: (f64, &[f64])) -> 
     (all, std::array::from_fn(|b| left(&|t| i.bands[t][b], bleed.1[b])))
 }
 
-pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
+/// What rests say about the reverb in them.
+#[derive(Default)]
+pub struct Tails {
+    early: Vec<f64>,
+    floor: Vec<f64>,
+    decays: Vec<f64>,
+    /// Per band, as sums: the tails, the lines before them, what may hide the tails, and of that the music and the noise.
+    bands: [[f64; NB]; 5],
+    mid: f64,
+    side: f64,
+}
+
+impl Tails {
+    /// One rest's as plain numbers, for `join`.
+    pub fn flat(&self) -> Vec<f64> {
+        let own = [self.early[0], self.floor[0], self.decays[0], self.mid, self.side];
+        [&own[..], &self.bands.concat()].concat()
+    }
+
+    pub fn join<'a>(rests: impl Iterator<Item = &'a [f64]>) -> Tails {
+        let mut all = Tails::default();
+        for rest in rests {
+            all.early.push(rest[0]);
+            all.floor.push(rest[1]);
+            all.decays.push(rest[2]);
+            all.mid += rest[3];
+            all.side += rest[4];
+            all.bands
+                .as_flattened_mut()
+                .iter_mut()
+                .zip(&rest[5..])
+                .for_each(|(sum, x)| *sum += x);
+        }
+        all
+    }
+}
+
+pub fn reverb(v: &Track, i: &Track, rests: &[Rest], bleed_db: f64, bleed_bands: &[f64]) -> [f64; 6] {
+    tails(v, i, rests, bleed_db, bleed_bands).read(bleed_bands)
+}
+
+pub fn tails(v: &Track, i: &Track, rests: &[Rest], bleed_db: f64, bleed_bands: &[f64]) -> Tails {
     let lv: Vec<f64> = smooth(&v.k, 5).into_iter().map(db).collect();
     let (mut early, mut floor, mut decays) = (Vec::new(), Vec::new(), Vec::new());
     let (mut tail_b, mut body_b, mut noise_b) = ([0.0; NB], [0.0; NB], [0.0; NB]);
     let (mut music_b, mut hiss_b) = ([0.0; NB], [0.0; NB]);
     let left = |a: usize, b: usize| left_over(v, i, a, b, (bleed_db, bleed_bands));
     let (mut mid, mut side) = (0.0, 0.0);
-    for (a, end, nxt) in gaps(spans, v.k.len()) {
+    for &(a, end, nxt) in rests {
         let level = db(mean_at(&v.k, a as isize, end as isize));
         let (w0, w1) = (end + frames(0.1), end + frames(0.7));
         let (hiss, hiss_of) = noise(v, end, nxt);
@@ -173,43 +219,65 @@ pub fn reverb(v: &Track, i: &Track, spans: &[[usize; 3]], bleed_db: f64, bleed_b
         mid += sum32(&v.mid, w0, w1);
         side += sum32(&v.side, w0, w1);
     }
-    early.retain(|x| x.is_finite());
-    if early.is_empty() {
-        return [f64::NAN; 6];
+    Tails {
+        early,
+        floor,
+        decays,
+        bands: [tail_b, body_b, noise_b, music_b, hiss_b],
+        mid,
+        side,
     }
-    let shape: Vec<f64> = (0..NB)
-        .map(|b| {
-            if tail_b[b] > 4.0 * noise_b[b] {
-                db(tail_b[b]) - db(body_b[b])
-            } else {
-                f64::NAN
-            }
-        })
-        .collect();
-    let bands = |lo: f64, hi: f64| (0..NB).filter(move |&b| T.centers[b] >= lo && T.centers[b] <= hi);
-    let drowned = |b: usize| shape[b].is_nan() && music_b[b] > hiss_b[b] && bleed_bands[b] > NO_BLEED;
-    // A band that the music may drown makes a part unreadable. The others can't stand in: no tail is even over a part.
-    let part = |lo: f64, hi: f64| {
-        if bands(lo, hi).any(drowned) {
-            return f64::NAN;
+}
+
+impl Tails {
+    /// Reverb level, floor, decay, highs, lows and width, as `Space` keeps them.
+    pub fn read(self, bleed_bands: &[f64]) -> [f64; 6] {
+        let Tails {
+            mut early,
+            floor,
+            decays,
+            bands: [tail_b, body_b, noise_b, music_b, hiss_b],
+            mid,
+            side,
+        } = self;
+        early.retain(|x| x.is_finite());
+        if early.is_empty() {
+            return [f64::NAN; 6];
         }
-        nanmean(&bands(lo, hi).map(|b| shape[b]).collect::<Vec<_>>())
-    };
-    let mids = part(800.0, 2600.0);
-    let finite: Vec<f64> = decays.into_iter().filter(|d| d.is_finite()).collect();
-    let typical_early = median(&early);
-    [
-        pymax(typical_early, FLOOR),
-        median(&floor),
-        if finite.is_empty() { f64::NAN } else { median(&finite) },
-        part(4000.0, 13000.0) - mids,
-        part(100.0, 400.0) - mids,
-        if typical_early > FLOOR {
-            pymax(db(side) - db(mid), FLOOR)
-        } else {
-            FLOOR
-        },
-    ]
+        let shape: Vec<f64> = (0..NB)
+            .map(|b| {
+                if tail_b[b] > 4.0 * noise_b[b] {
+                    db(tail_b[b]) - db(body_b[b])
+                } else {
+                    f64::NAN
+                }
+            })
+            .collect();
+        let bands = |lo: f64, hi: f64| (0..NB).filter(move |&b| T.centers[b] >= lo && T.centers[b] <= hi);
+        let drowned = |b: usize| shape[b].is_nan() && music_b[b] > hiss_b[b] && bleed_bands[b] > NO_BLEED;
+        // A band that the music may drown makes a part unreadable. The others can't stand in: no tail is even over a part.
+        let part = |lo: f64, hi: f64| {
+            if bands(lo, hi).any(drowned) {
+                return f64::NAN;
+            }
+            nanmean(&bands(lo, hi).map(|b| shape[b]).collect::<Vec<_>>())
+        };
+        let mids = part(800.0, 2600.0);
+        let finite: Vec<f64> = decays.into_iter().filter(|d| d.is_finite()).collect();
+        let typical_early = median(&early);
+        [
+            pymax(typical_early, FLOOR),
+            median(&floor),
+            if finite.is_empty() { f64::NAN } else { median(&finite) },
+            part(4000.0, 13000.0) - mids,
+            part(100.0, 400.0) - mids,
+            if typical_early > FLOOR {
+                pymax(db(side) - db(mid), FLOOR)
+            } else {
+                FLOOR
+            },
+        ]
+    }
 }
 
 /// The parts of `src` and of the `hit` right after it that are `lag` apart.
@@ -227,13 +295,12 @@ pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
     if norm > 0.0 { dot(s, h) / norm } else { 0.0 }
 }
 
-/// Whether the level in the gaps rises and falls as the phrase's did `lag` frames before, as an echo's does.
+/// How closely the level in each gap rises and falls as the phrase's did `lag` frames before, as an echo's does.
 /// `onset_match` alone can't tell: one flicker in a reverb tail lines up with any one sung note.
-fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize, least: usize) -> bool {
+fn follows(smoothed: &[f64], gaps: &[Rest], lag: usize) -> Vec<f64> {
     let level: Vec<f64> = smoothed.iter().map(|&x| db(x)).collect();
     let steps: Vec<f64> = (0..level.len()).map(|j| level[j] - level[j.saturating_sub(1)]).collect();
-    let scores: Vec<f64> = gaps
-        .iter()
+    gaps.iter()
         // A sound in the rest that is louder than the phrase was sung, not echoed.
         .filter(|&&(a, end, nxt)| {
             let phrase = mean(&smoothed[a..end]);
@@ -244,8 +311,7 @@ fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize, least: 
             let (s, h) = overlap(src, clip(&steps, end as isize, nxt as isize - 5), lag);
             correlation(s, h)
         })
-        .collect();
-    scores.len() >= least && mean(&scores) >= ECHO_FOLLOW
+        .collect()
 }
 
 /// How much narrower than the voice the rests are, in dB, when an echo fills them.
@@ -260,19 +326,65 @@ pub fn echoing(tail_early: f64, tail_width: f64, width: f64) -> bool {
     tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER
 }
 
-pub fn echo(v: &Track, spans: &[[usize; 3]], least: usize) -> [f64; 3] {
-    let smoothed = smooth(&v.k, 3);
-    let flux: Vec<f64> = (0..smoothed.len())
+/// Where notes start.
+fn onsets(smoothed: &[f64]) -> Vec<f64> {
+    (0..smoothed.len())
         .map(|j| (smoothed[j] - if j > 0 { smoothed[j - 1] } else { 0.0 }).max(0.0))
-        .collect();
+        .collect()
+}
+
+/// The onsets in a line's last second and in the rest after it, if an echo could be heard there.
+fn around<'a>(v: &Track, flux: &'a [f64], (a, end, nxt): Rest) -> Option<(&'a [f64], &'a [f64])> {
+    let src = clip(flux, a.max(end.saturating_sub(frames(1.0))) as isize, end as isize);
+    let hit = clip(flux, end as isize, nxt as isize);
+    let tail = mean_at(&v.k, (end + frames(0.1)) as isize, nxt as isize - 5);
+    (src.iter().sum::<f64>() > 0.0 && tail > 1e-5 * mean_at(&v.k, a as isize, end as isize)).then_some((src, hit))
+}
+
+/// How loud the first repeat is in one rest, and how much the next one falls.
+fn repeat(v: &Track, (a, end, nxt): Rest, lag: usize) -> Option<[f64; 2]> {
+    if nxt - end < 2 * lag + 3 || end - a < lag {
+        return None;
+    }
+    let src = mean_at(&v.k, (end - lag) as isize, end as isize);
+    let w1 = mean_at(&v.k, (end + 3) as isize, (end + lag) as isize);
+    let w2 = mean_at(&v.k, (end + lag + 3) as isize, (end + 2 * lag) as isize);
+    let ratio = (w2 / w1.max(1e-12)).min(0.9);
+    Some([db(w1 * (1.0 - ratio)) - db(src), db(ratio)])
+}
+
+/// What one rest says about a `delay` that is in the song: how well its onsets and its level match, how loud the first
+/// repeat is, and how much the next one falls.
+pub fn echo_in(v: &Track, rest: Rest, delay: f64) -> [f64; 4] {
+    let (smoothed, lag) = (smooth(&v.k, 3), (delay * FPS).round() as usize);
+    let flux = onsets(&smoothed);
+    let Some((src, hit)) = around(v, &flux, rest).filter(|_| delay.is_finite()) else {
+        return [f64::NAN; 4];
+    };
+    let [level, feedback] = repeat(v, rest, lag).unwrap_or([f64::NAN; 2]);
+    let follows = follows(&smoothed, &[rest], lag).first().copied().unwrap_or(f64::NAN);
+    [onset_match(src, hit, lag), follows, level, feedback]
+}
+
+/// The song's `delay` in only some of its rests, from what `echo_in` says about each. The whole song has shown it already,
+/// so one rest is enough to say that it is there too.
+pub fn echo_over(delay: f64, rests: &[&[f64]]) -> [f64; 3] {
+    let all = |n: usize| rests.iter().map(|r| r[n]).collect::<Vec<_>>();
+    if nanmean(&all(0)) >= ECHO_CORR && nanmean(&all(1)) >= ECHO_FOLLOW {
+        [delay, nanmedian(&all(2)), nanmedian(&all(3))]
+    } else {
+        [f64::NAN; 3]
+    }
+}
+
+pub fn echo(v: &Track, rests: &[Rest], least: usize) -> [f64; 3] {
+    let smoothed = smooth(&v.k, 3);
+    let flux = onsets(&smoothed);
     let lags: Vec<usize> = (frames(0.06)..frames(1.0)).collect();
     let (mut usable, mut scores) = (Vec::new(), Vec::new());
-    for (a, end, nxt) in gaps(spans, v.k.len()) {
-        let src = clip(&flux, a.max(end.saturating_sub(frames(1.0))) as isize, end as isize);
-        let hit = clip(&flux, end as isize, nxt as isize);
-        let tail = mean_at(&v.k, (end + frames(0.1)) as isize, nxt as isize - 5);
-        if src.iter().sum::<f64>() > 0.0 && tail > 1e-5 * mean_at(&v.k, a as isize, end as isize) {
-            usable.push((a, end, nxt));
+    for &rest in rests {
+        if let Some((src, hit)) = around(v, &flux, rest) {
+            usable.push(rest);
             scores.push(lags.iter().map(|&lag| onset_match(src, hit, lag)).collect::<Vec<_>>());
         }
     }
@@ -286,21 +398,11 @@ pub fn echo(v: &Track, spans: &[[usize; 3]], least: usize) -> [f64; 3] {
         return none;
     }
     let lag = lags[best];
-    if !follows(&smoothed, &usable, lag, least) {
+    let followed = follows(&smoothed, &usable, lag);
+    if followed.len() < least || mean(&followed) < ECHO_FOLLOW {
         return none;
     }
-    let (mut level, mut feedback) = (Vec::new(), Vec::new());
-    for (a, end, nxt) in usable {
-        if nxt - end < 2 * lag + 3 || end - a < lag {
-            continue;
-        }
-        let src = mean_at(&v.k, (end - lag) as isize, end as isize);
-        let w1 = mean_at(&v.k, (end + 3) as isize, (end + lag) as isize);
-        let w2 = mean_at(&v.k, (end + lag + 3) as isize, (end + 2 * lag) as isize);
-        let ratio = (w2 / w1.max(1e-12)).min(0.9);
-        level.push(db(w1 * (1.0 - ratio)) - db(src));
-        feedback.push(db(ratio));
-    }
+    let (level, feedback): (Vec<f64>, Vec<f64>) = usable.iter().filter_map(|&rest| repeat(v, rest, lag)).map(|[l, f]| (l, f)).unzip();
     let delay = lag as f64 / FPS;
     if level.is_empty() {
         return [delay, f64::NAN, f64::NAN];
@@ -362,7 +464,7 @@ mod tests {
             k: vec![1.0; 1000],
             ..v.clone()
         };
-        let [early, ..] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], -120.0, &[-120.0; NB]);
+        let [early, ..] = reverb(&v, &i, &[(100, 200, 400), (400, 500, 1000)], -120.0, &[-120.0; NB]);
         assert!((early - db(0.05)).abs() < 1e-5, "{early}");
     }
 
@@ -392,7 +494,7 @@ mod tests {
                 left: left.map(|x| vec![x; 700]),
                 ..v.clone()
             };
-            let [_, floor, _, highs, lows, _] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], bleed, &[bleed; NB]);
+            let [_, floor, _, highs, lows, _] = reverb(&v, &i, &[(100, 200, 400), (400, 500, 700)], bleed, &[bleed; NB]);
             (floor, highs, lows)
         };
         let (floor, highs, lows) = read([0.0; 2], -80.0);
@@ -417,7 +519,7 @@ mod tests {
             bands: (0..700).map(dull).collect(),
             ..v.clone()
         };
-        let [.., highs, _, _] = reverb(&v, &i, &[[100, 200, 200], [400, 500, 500]], NO_BLEED, &[NO_BLEED; NB]);
+        let [.., highs, _, _] = reverb(&v, &i, &[(100, 200, 400), (400, 500, 700)], NO_BLEED, &[NO_BLEED; NB]);
         assert!(highs.abs() < 1e-6, "{highs}");
     }
 
@@ -434,8 +536,8 @@ mod tests {
         let rest = |t: usize| if (40..45).contains(&t) { 0.01 } else { 0.001 };
         let k: Vec<f32> = (0..4).flat_map(|_| (0..200).map(phrase).chain((0..100).map(rest))).collect();
         let v = Track { k, ..Track::default() };
-        let spans: Vec<[usize; 3]> = (0..4).map(|n| [n * 300, n * 300 + 200, n * 300 + 200]).collect();
-        let [delay, ..] = echo(&v, &spans, ECHO_RESTS);
+        let rests: Vec<Rest> = (0..4).map(|n| (n * 300, n * 300 + 200, n * 300 + 300)).collect();
+        let [delay, ..] = echo(&v, &rests, ECHO_RESTS);
         assert!(delay.is_nan(), "heard an echo every {delay} s");
     }
 }

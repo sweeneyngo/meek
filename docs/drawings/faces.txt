@@ -1,0 +1,76 @@
+row
+  look signal pixel
+    pane pixel
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal terminal
+    pane terminal
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal cockpit
+    pane cockpit
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+row
+  look signal scanline
+    pane scanline
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal arcade
+    pane arcade
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal poster
+    pane poster
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+row
+  look signal narrow
+    pane narrow
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal score
+    pane score
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal modern
+    pane modern
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+row
+  look signal square
+    pane square
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal sharp
+    pane sharp
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz
+  look signal code
+    pane code
+      note threshold -24.6 dB
+      note ratio 4.0:1
+      note pre-delay 1/64
+      note 0 8 B 1 l I  3.20 kHz

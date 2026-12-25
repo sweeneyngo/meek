@@ -1,6 +1,6 @@
 # Themes
 
-<img src="pictures/themes.png" width="740" alt="All 18 themes, each on the same small pane with a knob, a picture and a score">
+<img src="https://ifuxyl.dev/meek/pictures/themes.png" width="740" alt="All 18 themes, each on the same small pane with a block and a knob">
 
 A theme is five colors: screen, text, you, original and frames. It fits on one line, and that line can be typed, copied and sent to someone.
 

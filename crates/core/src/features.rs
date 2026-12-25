@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
 use crate::sections::{Section, detect};
-use crate::space::{ECHO_RESTS, FEW_RESTS, FLOOR, Space, echo, echoing, gaps, reverb, tempo};
+use crate::space::{ECHO_RESTS, FEW_RESTS, FLOOR, Space, Tails, echo, echo_in, echo_over, echoing, gaps, tails, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
 
 #[derive(Clone, Debug, Default)]
@@ -156,12 +156,49 @@ fn nan_arr<'d, D: Deserializer<'d>>(d: D) -> Result<[f64; 3], D::Error> {
     Ok(<[Option<f64>; 3]>::deserialize(d)?.map(|x| x.unwrap_or(f64::NAN)))
 }
 
+/// Numbers as five letters each: the upper 20 bits of an f32, which are good to 0.03 %. The last bits only take room.
+mod packed {
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(numbers: &[f64], s: S) -> Result<S::Ok, S::Error> {
+        let word = |&x: &f64| format!("{:05x}", (x as f32).to_bits().saturating_add(0x800) >> 12);
+        s.serialize_str(&numbers.iter().map(word).collect::<String>())
+    }
+
+    pub fn deserialize<'d, D: Deserializer<'d>>(d: D) -> Result<Vec<f64>, D::Error> {
+        let text = String::deserialize(d)?;
+        let number = |at: usize| {
+            let bits = u32::from_str_radix(text.get(at..at + 5)?, 16).ok()?;
+            Some(f64::from(f32::from_bits(bits << 12)))
+        };
+        let numbers: Option<Vec<f64>> = (0..text.len()).step_by(5).map(number).collect();
+        numbers.ok_or_else(|| D::Error::custom("a line can't be read"))
+    }
+}
+
 fn no_bleed() -> f64 {
     NO_BLEED
 }
 
 fn enough_rests() -> usize {
     ECHO_RESTS
+}
+
+/// One line of a voice by itself, so that the voice can be read over only some of them. See `Profile::over`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Line {
+    /// The level of each loud frame, and what `moments` says about it.
+    #[serde(with = "packed")]
+    frames: Vec<f64>,
+    /// `sums` of the frames over each of `CUTS`.
+    #[serde(with = "packed")]
+    sums: Vec<f64>,
+    #[serde(deserialize_with = "nan_f64")]
+    swing: f64,
+    /// The reverb in the rest after it, as `Tails::flat` has it, then what `echo_in` says. Nothing where there is no rest.
+    #[serde(with = "packed")]
+    rest: Vec<f64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -203,6 +240,9 @@ pub struct Profile {
     pub sections: Vec<Section>,
     #[serde(flatten)]
     pub space: Space,
+    /// The lines one by one. Older versions didn't keep them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Line>,
 }
 
 pub const SCALARS: [&str; 11] = [
@@ -240,18 +280,95 @@ impl Profile {
     }
 }
 
-/// How far words swing within a phrase: the median over phrases of p90 − p10 of the smoothed level.
+/// How far words swing within a phrase: p90 − p10 of the smoothed level.
+fn swing(lv: &[f64], &[a, _, end]: &[usize; 3]) -> f64 {
+    let seg = clip(lv, a as isize, end as isize);
+    let cut = median(seg) - 15.0;
+    let kept: Vec<f64> = seg.iter().copied().filter(|&x| x > cut).collect();
+    percentile(&kept, 90.0) - percentile(&kept, 10.0)
+}
+
+/// The median swing of these phrases.
 pub fn evenness(lv: &[f64], spans: &[[usize; 3]]) -> f64 {
-    let swings: Vec<f64> = spans
-        .iter()
-        .map(|&[a, _, end]| {
-            let seg = clip(lv, a as isize, end as isize);
-            let cut = median(seg) - 15.0;
-            let kept: Vec<f64> = seg.iter().copied().filter(|&x| x > cut).collect();
-            percentile(&kept, 90.0) - percentile(&kept, 10.0)
-        })
-        .collect();
-    median(&swings)
+    median(&spans.iter().map(|s| swing(lv, s)).collect::<Vec<_>>())
+}
+
+/// How loud a phrase is over the music.
+pub(crate) fn offset(v: &Track, i: &Track, &[a, b, _]: &[usize; 3]) -> f64 {
+    mean_db(&v.k, a, b) - mean_db(&i.k, a, b)
+}
+
+/// How far under a voice's loud frames the others stop counting.
+fn cut_of(inside: &[f64]) -> f64 {
+    percentile(inside, 95.0) - 20.0
+}
+
+/// The power in some frames: per band the voice's and the music's, then the loudness of both, what may be left of the music,
+/// and the voice's middle and sides.
+const SUMS: usize = 2 * NB + 5;
+
+fn sums(v: &Track, i: &Track, frames: &[usize]) -> Vec<f64> {
+    let sum = |x: &dyn Fn(usize) -> f64| frames.iter().map(|&t| x(t)).sum::<f64>();
+    let away = |t: usize| v.left[1].get(t).map_or(0.0, |&x| f64::from(x));
+    let bands = |tr: &Track| -> Vec<f64> { (0..NB).map(|b| sum(&|t| f64::from(tr.bands[t][b]))).collect() };
+    let whole = [
+        sum(&|t| f64::from(v.k[t])),
+        sum(&|t| f64::from(i.k[t])),
+        sum(&|t| f64::from(i.k[t]) * away(t)),
+        sum(&|t| f64::from(v.mid[t])),
+        sum(&|t| f64::from(v.side[t])),
+    ];
+    [bands(v), bands(i), whole.to_vec()].concat()
+}
+
+/// What each of these frames says: the words and the esses over the music, and the pitch.
+fn moments(v: &Track, i: &Track, frames: &[usize]) -> [Vec<f64>; 3] {
+    let per_frame = |range: &[usize]| -> Vec<f64> {
+        frames
+            .iter()
+            .map(|&t| {
+                let s = |tr: &Track| range.iter().map(|&b| f64::from(tr.bands[t][b])).sum::<f64>();
+                db(s(v)) - db(s(i))
+            })
+            .collect()
+    };
+    let presence = per_frame(&band_range(1000.0, 5100.0));
+    let sib = per_frame(&band_range(5000.0, 10100.0));
+    [presence, sib, frames.iter().map(|&t| f64::from(v.f0[t])).collect()]
+}
+
+/// Where a line's frames may be cut, around the cut of the whole song: with only quiet lines it is lower.
+const CUTS: [f64; 6] = [3.0, 0.0, -3.0, -6.0, -9.0, -12.0];
+const FRAME: usize = 4;
+
+/// Every line of a voice by itself.
+fn lines(v: &Track, i: &Track, whole: &Profile) -> Vec<Line> {
+    let lv = smooth_db(&v.k);
+    let inside = |&[a, b, _]: &[usize; 3]| a.min(lv.len())..b.min(lv.len());
+    let voiced = whole.spans.iter().zip(&whole.sung).filter(|(_, sung)| **sung);
+    let cut = cut_of(&voiced.flat_map(|(s, _)| lv[inside(s)].iter().copied()).collect::<Vec<_>>());
+    let one = |n: usize| {
+        let span = &whole.spans[n];
+        let over = |by: f64| -> Vec<usize> { inside(span).filter(|&t| lv[t] > cut + by).collect() };
+        let loud = over(CUTS[CUTS.len() - 1]);
+        let [presence, sib, f0] = moments(v, i, &loud);
+        let only: Vec<bool> = (0..whole.spans.len()).map(|m| m == n).collect();
+        let rest = gaps(&whole.spans, &only, lv.len()).first().map_or_else(Vec::new, |&rest| {
+            let tail = tails(v, i, &[rest], whole.bleed, &whole.bleed_bands).flat();
+            [&tail[..], &echo_in(v, rest, whole.space.delay)].concat()
+        });
+        Line {
+            frames: loud
+                .iter()
+                .enumerate()
+                .flat_map(|(n, &t)| [lv[t], presence[n], sib[n], f0[n]])
+                .collect(),
+            sums: CUTS.iter().flat_map(|&by| sums(v, i, &over(by))).collect(),
+            swing: swing(&lv, span),
+            rest,
+        }
+    };
+    (0..whole.spans.len()).map(one).collect()
 }
 
 fn band_range(lo: f64, hi: f64) -> Vec<usize> {
@@ -274,6 +391,7 @@ pub fn profile(
     Ok(Profile {
         tempo: tempo(&i.k),
         sections: detect(i, &phrases),
+        lines: lines(v, i, &vocal),
         ..vocal
     })
 }
@@ -298,74 +416,136 @@ pub fn measure(
         return Err("no sung phrases found in the vocal".into());
     }
     let lv = smooth_db(&v.k);
-    let offset = |&[a, b, _]: &[usize; 3]| mean_db(&v.k, a, b) - mean_db(&i.k, a, b);
-    let offsets: Vec<f64> = voiced.iter().map(offset).collect();
     let len = v.k.len();
     let mut inside = vec![false; len];
     for &[a, b, _] in &voiced {
         inside[a.min(len)..b.min(len)].fill(true);
     }
-    let inside_lv: Vec<f64> = (0..len).filter(|&t| inside[t]).map(|t| lv[t]).collect();
-    let cut = percentile(&inside_lv, 95.0) - 20.0;
+    let cut = cut_of(&(0..len).filter(|&t| inside[t]).map(|t| lv[t]).collect::<Vec<_>>());
     let frames: Vec<usize> = (0..len).filter(|&t| inside[t] && lv[t] > cut).collect();
-    let sum_band = |tr: &Track, b: usize| frames.iter().map(|&t| f64::from(tr.bands[t][b])).sum::<f64>();
-    let vb: Vec<f64> = (0..NB).map(|b| sum_band(v, b)).collect();
-    let ib: Vec<f64> = (0..NB).map(|b| sum_band(i, b)).collect();
-    let k_sum: f64 = frames.iter().map(|&t| f64::from(v.k[t])).sum();
-    let per_frame = |range: &[usize]| -> Vec<f64> {
-        frames
-            .iter()
-            .map(|&t| {
-                let s = |tr: &Track| range.iter().map(|&b| f64::from(tr.bands[t][b])).sum::<f64>();
-                db(s(v)) - db(s(i))
-            })
-            .collect()
-    };
-    let presence = per_frame(&band_range(1000.0, 5100.0));
-    let sib = per_frame(&band_range(5000.0, 10100.0));
-    let f0: Vec<f64> = frames.iter().map(|&t| f64::from(v.f0[t])).filter(|x| x.is_finite()).collect();
-    let f0_pct = if f0.is_empty() {
-        [f64::NAN; 3]
-    } else {
-        [2.0, 50.0, 95.0].map(|q| percentile(&f0, q))
-    };
-    let sub: Vec<usize> = (0..NB).filter(|&b| T.centers[b] * 2f64.powf(1.0 / 6.0) < 0.8 * f0_pct[0]).collect();
-    let total: f64 = vb.iter().sum();
-    let sum_of = |tr: &[f32]| frames.iter().map(|&t| f64::from(tr[t])).sum::<f64>();
-    let away = |t: usize| v.left[1].get(t).map_or(0.0, |&x| f64::from(x));
-    let left: f64 = frames.iter().map(|&t| f64::from(i.k[t]) * away(t)).sum();
-    let width = pymax(db(sum_of(&v.side)) - db(sum_of(&v.mid)), FLOOR);
-    let tails = reverb(v, i, &voiced, bleed_db, &bleed_bands);
-    let least = if echoing(tails[0], tails[5], width) {
-        FEW_RESTS
-    } else {
-        ECHO_RESTS
-    };
-    Ok(Profile {
-        phrases: spans.iter().map(|s| [s[0] as f64 / FPS, s[1] as f64 / FPS, offset(s)]).collect(),
-        level: median(&offsets),
-        spread: percentile(&offsets, 90.0) - percentile(&offsets, 10.0),
+    let rests = gaps(&spans, &sung, len);
+    let phrase = |s: &[usize; 3]| [s[0] as f64 / FPS, s[1] as f64 / FPS, offset(v, i, s)];
+    let heard = Heard {
+        phrases: spans.iter().map(phrase).collect(),
+        sums: sums(v, i, &frames),
+        moments: moments(v, i, &frames),
         micro: evenness(&lv, &voiced),
-        tone: vb.iter().map(|&x| db(x) - db(k_sum)).collect(),
-        band_snr: vb.iter().zip(&ib).map(|(&a, &b)| db(a) - db(b)).collect(),
-        band_power: vb.iter().map(|&x| db(x)).collect(),
-        presence_p10: percentile(&presence, 10.0),
-        sib_peak: percentile(&sib, 99.0),
-        width,
-        f0: f0_pct,
-        sub_bass: if sub.is_empty() {
-            FLOOR
+        rests: rests.len(),
+        tails: tails(v, i, &rests, bleed_db, &bleed_bands),
+    };
+    Ok(heard.read(spans, sung, (bleed_db, bleed_bands), |least| echo(v, &rests, least)))
+}
+
+/// A voice's lines, measured but not yet read.
+struct Heard {
+    phrases: Vec<[f64; 3]>,
+    sums: Vec<f64>,
+    moments: [Vec<f64>; 3],
+    micro: f64,
+    rests: usize,
+    tails: Tails,
+}
+
+impl Heard {
+    /// `echo` looks for a delay, and is told how many rests have to show one.
+    fn read(self, spans: Vec<[usize; 3]>, sung: Vec<bool>, bleed: (f64, Vec<f64>), echo: impl Fn(usize) -> [f64; 3]) -> Profile {
+        let (bleed, bleed_bands) = bleed;
+        let offsets: Vec<f64> = self.phrases.iter().zip(&sung).filter(|(_, s)| **s).map(|(p, _)| p[2]).collect();
+        let (vb, others) = self.sums.split_at(NB);
+        let (ib, whole) = others.split_at(NB);
+        let [k_sum, music, left, mid, side] = std::array::from_fn(|n| whole[n]);
+        let [presence, sib, mut f0] = self.moments;
+        f0.retain(|x| x.is_finite());
+        let f0_pct = if f0.is_empty() {
+            [f64::NAN; 3]
         } else {
-            pymax(db(sub.iter().map(|&b| vb[b]).sum()) - db(total), FLOOR)
-        },
-        bleed: bleed_db,
-        tempo: f64::NAN,
-        sections: Vec::new(),
-        space: Space::measure(tails, echo(v, &voiced, least)),
-        bleed_bands,
-        left: db((left / sum_of(&i.k)).max(0.0)),
-        rests: gaps(&voiced, len).len(),
-        spans,
-        sung,
-    })
+            [2.0, 50.0, 95.0].map(|q| percentile(&f0, q))
+        };
+        let sub: Vec<usize> = (0..NB).filter(|&b| T.centers[b] * 2f64.powf(1.0 / 6.0) < 0.8 * f0_pct[0]).collect();
+        let total: f64 = vb.iter().sum();
+        let width = pymax(db(side) - db(mid), FLOOR);
+        let tails = self.tails.read(&bleed_bands);
+        let least = if echoing(tails[0], tails[5], width) {
+            FEW_RESTS
+        } else {
+            ECHO_RESTS
+        };
+        Profile {
+            level: median(&offsets),
+            spread: percentile(&offsets, 90.0) - percentile(&offsets, 10.0),
+            micro: self.micro,
+            tone: vb.iter().map(|&x| db(x) - db(k_sum)).collect(),
+            band_snr: vb.iter().zip(ib).map(|(&a, &b)| db(a) - db(b)).collect(),
+            band_power: vb.iter().map(|&x| db(x)).collect(),
+            presence_p10: percentile(&presence, 10.0),
+            sib_peak: percentile(&sib, 99.0),
+            width,
+            f0: f0_pct,
+            sub_bass: if sub.is_empty() {
+                FLOOR
+            } else {
+                pymax(db(sub.iter().map(|&b| vb[b]).sum()) - db(total), FLOOR)
+            },
+            bleed,
+            tempo: f64::NAN,
+            sections: Vec::new(),
+            space: Space::measure(tails, echo(least)),
+            bleed_bands,
+            left: db((left / music).max(0.0)),
+            rests: self.rests,
+            phrases: self.phrases,
+            spans,
+            sung,
+            lines: Vec::new(),
+        }
+    }
+}
+
+impl Profile {
+    /// This voice, read over only the lines that count, as `measure` would read them. As it is if those were measured, or if
+    /// an older version did that and kept no lines.
+    pub fn over(&self, counts: &[bool]) -> Profile {
+        if self.lines.len() != counts.len() || !counts.contains(&true) || self.sung == counts {
+            return self.clone();
+        }
+        let kept = || self.lines.iter().zip(counts).filter(|(_, c)| **c).map(|(line, _)| line);
+        let loud: Vec<&[f64]> = kept().flat_map(|line| line.frames.chunks_exact(FRAME)).collect();
+        // The quiet frames aren't kept, but they still count in how loud the loud ones are.
+        let cut_of_lines = |which: &dyn Fn(usize) -> bool| {
+            let mut inside = Vec::new();
+            for n in (0..self.lines.len()).filter(|&n| which(n)) {
+                let [a, b, _] = self.spans[n];
+                let end = inside.len() + b.saturating_sub(a);
+                inside.extend(self.lines[n].frames.chunks_exact(FRAME).map(|f| f[0]));
+                inside.resize(end.max(inside.len()), f64::NEG_INFINITY);
+            }
+            cut_of(&inside)
+        };
+        let (cut, whole) = (cut_of_lines(&|n| counts[n]), cut_of_lines(&|n| self.sung[n]));
+        let off = |n: &usize| (whole + CUTS[*n] - cut).abs();
+        let near = (0..CUTS.len()).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(0);
+        let of = |n: usize| loud.iter().filter(|f| f[0] > cut).map(|f| f[n]).collect::<Vec<_>>();
+        let mut sums = vec![0.0; SUMS];
+        for line in kept() {
+            sums.iter_mut().zip(&line.sums[near * SUMS..]).for_each(|(sum, x)| *sum += x);
+        }
+        let rests: Vec<&[f64]> = kept().map(|line| &line.rest[..]).filter(|rest| !rest.is_empty()).collect();
+        let echoes: Vec<&[f64]> = rests.iter().map(|rest| &rest[rest.len() - 4..]).collect();
+        let heard = Heard {
+            phrases: self.phrases.clone(),
+            sums,
+            moments: [of(1), of(2), of(3)],
+            micro: median(&kept().map(|line| line.swing).collect::<Vec<_>>()),
+            rests: rests.len(),
+            tails: Tails::join(rests.iter().map(|rest| &rest[..rest.len() - 4])),
+        };
+        let bleed = (self.bleed, self.bleed_bands.clone());
+        Profile {
+            tempo: self.tempo,
+            sections: self.sections.clone(),
+            // A whole song without a delay has none in a few of its rests either.
+            rests: if self.space.delay.is_nan() { self.rests } else { rests.len() },
+            ..heard.read(self.spans.clone(), counts.to_vec(), bleed, |_| echo_over(self.space.delay, &echoes))
+        }
+    }
 }

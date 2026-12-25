@@ -40,6 +40,7 @@ import { createSession } from './session'
 import { createSound, moved } from './sound'
 import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
 import type { Song } from './types'
+import { outdated } from './verdict'
 
 const look = keptLook()
 const sound = createSound()
@@ -59,7 +60,7 @@ const adding = createAdding({ api, session, goTo: (name) => goToSong(name, sessi
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
-const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)))))
+const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
 /** Adding a song, the knobs and everything else that isn't here yet. */
 const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
 

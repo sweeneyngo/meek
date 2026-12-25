@@ -122,6 +122,10 @@ export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   return `${v.ask ?? what[unit]}${drop ? ', then drop a new render' : ''}.`
 }
 
+/** What to know about a song whose original can't leave out the lines you haven't sung. */
+export const outdated = (r: Report): string | null =>
+  r.stale === true ? 'An older meek listened to this song, so the lines you haven’t sung still count. Add it once more to leave them out.' : null
+
 const said = (when: boolean, text: string) => (when ? [text] : [])
 
 /** What to know in your DAW beside a unit's settings, once they match. */

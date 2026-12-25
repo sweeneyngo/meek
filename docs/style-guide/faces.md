@@ -1,6 +1,6 @@
 # Faces
 
-<img src="pictures/faces.png" width="740" alt="All 12 pairs, each on the same small pane with a title and four readings">
+<img src="https://ifuxyl.dev/meek/pictures/faces.png" width="740" alt="All 12 pairs, each on the same small pane with a title and four readings">
 
 A pair is one face for titles and one for text. The first pair, `pixel`, is the one meek opens with. The other eleven can be picked with `f`, or typed: `font terminal`. Titles and text can also be set one by one: `titles tiny5`, `text b612`.
 

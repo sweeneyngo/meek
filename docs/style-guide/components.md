@@ -89,7 +89,7 @@ A color picker made of lamps: hue from left to right, light to dark downwards, a
 
 ### Picture
 
-<img src="pictures/Picture.png" width="740" alt="A drawing made of square dots. Everything meek draws goes through this.">
+<img src="https://ifuxyl.dev/meek/pictures/Picture.png" width="740" alt="A drawing made of square dots. Everything meek draws goes through this.">
 
 A drawing made of square dots, for every curve, meter and waveform.
 

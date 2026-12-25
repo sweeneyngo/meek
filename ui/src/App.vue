@@ -15,6 +15,7 @@ import { wrongWith } from './session'
 import { moved } from './sound'
 import { createStudio } from './studio'
 import type { Song, Source } from './types'
+import { outdated } from './verdict'
 
 const studio = createStudio(api)
 const { sound, session, rack } = studio
@@ -24,7 +25,7 @@ const song = computed(() => (view.value.kind === 'song' ? view.value.song : null
 const phase = computed(() => checks.value[selected.value ?? ''] ?? { kind: 'idle' as const })
 const ready = computed(() => (rack.value.kind === 'ready' ? rack.value.rack : null))
 const matched = computed(() => ready.value?.matched.value === true)
-const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && song.value ? moved(song.value) : null))
+const oops = computed(() => sound.error.value ?? ready.value?.error.value ?? (ready.value && song.value ? (moved(song.value) ?? outdated(ready.value.played.value.report)) : null))
 
 function select(name: string) {
   location.hash = addressOf(name)

@@ -52,7 +52,7 @@ const LAYOUTS = {
 }
 type LayoutName = keyof typeof LAYOUTS
 const isLayout = (name: string): name is LayoutName => Object.hasOwn(LAYOUTS, name)
-const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
+export const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
 const LAYOUT_ABOUTS: Record<LayoutName, string> = {
   bench: 'the chain, one open block, how far off you are, and the song',
   focus: 'one block and nothing else',

@@ -1,10 +1,12 @@
 use std::f64::consts::{LN_2, PI};
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
 use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
+use crate::parts::{Odd, odd};
 use crate::sections::Section;
 use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
@@ -114,50 +116,47 @@ fn rms(r: &[f64]) -> f64 {
     }
 }
 
+/// Every band that an EQ may be fitted with, and what a dB of it does. The page asks for this at every turn of a knob.
+static CANDIDATES: LazyLock<Vec<(Band, [f64; NB])>> = LazyLock::new(|| {
+    let bells = T.centers.iter().flat_map(|&freq| BELL_WIDTHS.map(|bw| (Kind::Bell, freq, bw)));
+    let shelves = SHELVES
+        .iter()
+        .flat_map(|(kind, freqs)| freqs.iter().map(|&freq| (*kind, freq, 1.0)));
+    let per_db = |band: &Band| response(&Band { gain: 6.0, ..band.clone() }).map(|v| v / 6.0);
+    bells
+        .chain(shelves)
+        .map(|(kind, freq, bw)| Band { kind, freq, gain: 0.0, bw })
+        .map(|band| (band.clone(), per_db(&band)))
+        .collect()
+});
+
 /// The least a band has to do for the check to ask for it, in dB: its gain, and how much closer it brings the tone.
 pub const WORTH: [f64; 2] = [1.0, 0.25];
 
 pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> (Vec<Band>, f64, f64) {
-    let mut candidates: Vec<Band> = (0..NB)
-        .filter(|&b| mask[b])
-        .flat_map(|b| {
-            BELL_WIDTHS.map(|bw| Band {
-                kind: Kind::Bell,
-                freq: T.centers[b],
-                gain: 0.0,
-                bw,
-            })
-        })
-        .collect();
     let kept_hz = || (0..NB).filter(|&b| mask[b]).map(|b| T.centers[b]);
-    for (kind, freqs) in SHELVES {
-        // A shelf with no kept band on its far side would only move a slope nobody is compared on.
-        let reaches = |f: f64| match kind {
-            Kind::HighShelf => kept_hz().any(|c| c >= f),
-            _ => kept_hz().any(|c| c <= f),
-        };
-        candidates.extend(freqs.iter().filter(|&&f| f >= floor_hz && reaches(f)).map(|&freq| Band {
-            kind,
-            freq,
-            gain: 0.0,
-            bw: 1.0,
-        }));
-    }
+    // A shelf with no kept band on its far side would only move a slope nobody is compared on.
+    let usable = |c: &Band| match c.kind {
+        Kind::Bell => kept_hz().any(|hz| hz == c.freq),
+        Kind::HighShelf => c.freq >= floor_hz && kept_hz().any(|hz| hz >= c.freq),
+        Kind::LowShelf => c.freq >= floor_hz && kept_hz().any(|hz| hz <= c.freq),
+    };
     let centered = |r: &[f64]| -> Vec<f64> {
         let kept: Vec<f64> = (0..NB).filter(|&b| mask[b]).map(|b| r[b]).collect();
         let m = mean(&kept);
         kept.iter().map(|v| v - m).collect()
     };
-    let units: Vec<Vec<f64>> = candidates
+    let (candidates, units): (Vec<&Band>, Vec<Vec<f64>>) = CANDIDATES
         .iter()
-        .map(|c| centered(&response(&Band { gain: 6.0, ..c.clone() }).map(|v| v / 6.0)))
-        .collect();
+        .filter(|(c, _)| usable(c))
+        .map(|(c, per_db)| (c, centered(per_db)))
+        .unzip();
     let mut residual = centered(target);
     let (start, mut bands) = (rms(&residual), Vec::<Band>::new());
     for _ in 0..4 {
         // One band of a kind per frequency: a second would only get round the 12 dB limit.
         let free = |c: &Band| !bands.iter().any(|b| b.kind == c.kind && b.freq == c.freq);
-        let scored = candidates.iter().zip(&units).filter(|(c, _)| free(c)).map(|(c, u)| {
+        let scored = candidates.iter().copied().zip(&units).filter(|(c, _)| free(c)).map(|(c, u)| {
             let uu: f64 = u.iter().map(|v| v * v).sum();
             let g = (residual.iter().zip(u).map(|(a, b)| a * b).sum::<f64>() / uu.max(1e-9)).clamp(-12.0, 12.0);
             (rms(&residual.iter().zip(u).map(|(r, v)| r - g * v).collect::<Vec<_>>()), g, c)
@@ -406,12 +405,20 @@ impl Echo {
     }
 
     fn describe(&self) -> String {
+        // Where the rests are too short, only the time can be read.
+        let read = |x: f64, before: &str, after: &str| {
+            if x.is_nan() {
+                String::new()
+            } else {
+                format!(", {before} {} dB {after}", num(x, 0))
+            }
+        };
         format!(
-            "every {} ms ({}), first echo {} dB under the phrase, repeats {} dB each",
+            "every {} ms ({}){}{}",
             num(self.ms, 0),
             self.note,
-            num(self.level, 0),
-            num(self.feedback, 0)
+            read(self.level, "first echo", "under the phrase"),
+            read(self.feedback, "repeats", "each")
         )
     }
 }
@@ -427,7 +434,23 @@ pub struct Delay {
     pub advice: String,
 }
 
-fn delay(r: &Profile, u: &Profile) -> Delay {
+impl Delay {
+    /// How many times its limit the part of the two that is furthest off is over it. Where only one has a delay, that is as far
+    /// as it gets.
+    pub(crate) fn far(&self) -> f64 {
+        let (Some(o), Some(y)) = (&self.orig, &self.yours) else {
+            return f64::INFINITY;
+        };
+        let over = [
+            (y.ms / o.ms - 1.0) / DELAY_TIME_TOL,
+            (y.level - o.level) / DELAY_LEVEL_TOL,
+            (y.feedback - o.feedback) / DELAY_FEEDBACK_TOL,
+        ];
+        over.iter().map(|x| x.abs()).fold(0.0, f64::max)
+    }
+}
+
+pub(crate) fn delay(r: &Profile, u: &Profile) -> Delay {
     let (rs, us) = (&r.space, &u.space);
     let (orig, yours) = (Echo::of(rs, r.tempo), Echo::of(us, r.tempo));
     // Either may have no number: the tail without a clean rest, and the fall where the rests are too short for two repeats.
@@ -583,6 +606,14 @@ pub struct Fit {
     pub by_band: Vec<[f64; 2]>,
 }
 
+impl Fit {
+    /// The bands it asks for, in one line.
+    pub(crate) fn asks(&self) -> String {
+        let band = |b: &Band| format!("{} {} Hz {} dB", b.kind.name(), num(b.freq, 0), signed(b.gain, 1));
+        self.bands.iter().map(band).collect::<Vec<_>>().join(", ")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tone {
     pub pitched: bool,
@@ -630,6 +661,8 @@ pub struct Report {
     pub delay: Delay,
     pub house_n: Option<usize>,
     pub sections: Vec<SectionRow>,
+    /// What is off in only one part.
+    pub odd: Vec<Odd>,
     pub tone: Tone,
     pub voice: Voice,
     pub rides: Vec<Ride>,
@@ -665,6 +698,30 @@ fn swing(offs: &[f64]) -> f64 {
     percentile(offs, 90.0) - percentile(offs, 10.0)
 }
 
+/// One row of a report, from the original's number and yours. `diff` is for where they aren't simply set side by side.
+pub(crate) fn measured(
+    key: &'static str,
+    label: &'static str,
+    [orig, yours]: [f64; 2],
+    diff: Option<f64>,
+    (r, u): (&Profile, &Profile),
+) -> Row {
+    let diff = diff.unwrap_or(yours - orig);
+    let ratio = u.micro / pymax(r.micro, 0.1);
+    let (status, advice) = advise(key, diff, orig, ratio, state(key, r, u));
+    Row {
+        key,
+        label,
+        orig,
+        yours,
+        house: f64::NAN,
+        diff,
+        tol: tol(key),
+        status,
+        advice,
+    }
+}
+
 /// Which lines count, given how far yours are from the original's and which of them you sing.
 pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
     let there = |p: usize| sung.get(p).is_none_or(|&sung| sung);
@@ -679,7 +736,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let counts = counted(&offs, &u.sung);
     // Both voices are read over the same lines. An older meek kept none of the original's to do that with.
     let stale = counts.contains(&false) && r.lines.is_empty() && !r.sung.contains(&false);
-    let (r, u) = (&r.over(&counts), &u.over(&counts));
+    let (r, u) = (&*r.over(&counts), &*u.over(&counts));
     let missing = (0..all.len()).filter(|&p| !counts[p]).map(|p| [all[p].0[0], all[p].0[1]]).collect();
     let pairs: Vec<Pair> = (0..all.len()).filter(|&p| counts[p]).map(|p| all[p]).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
@@ -691,22 +748,10 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let asked = tone.fit.as_ref().map_or(&[][..], |f| f.bands.as_slice());
     let level_after_eq = level_d + eq_level_change(asked, &u.band_power);
 
-    let ratio = u.micro / pymax(r.micro, 0.1);
     let hv = |key: &str| house.map_or(f64::NAN, |h| SCALARS.iter().position(|k| *k == key).map_or(f64::NAN, |i| h[i]));
-    let row = |key: &'static str, label: &'static str, orig: f64, yours: f64, diff: Option<f64>| {
-        let diff = diff.unwrap_or(yours - orig);
-        let (status, advice) = advise(key, diff, orig, ratio, state(key, r, u));
-        Row {
-            key,
-            label,
-            orig,
-            yours,
-            house: hv(key),
-            diff,
-            tol: tol(key),
-            status,
-            advice,
-        }
+    let row = |key: &'static str, label: &'static str, orig: f64, yours: f64, diff: Option<f64>| Row {
+        house: hv(key),
+        ..measured(key, label, [orig, yours], diff, (r, u))
     };
     let stored = |key: &'static str, label: &'static str, diff: Option<f64>| row(key, label, r.get(key), u.get(key), diff);
     let dynamics = vec![
@@ -759,6 +804,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
         delay: delay(r, u),
         house_n: house.map(|_| house_n),
         sections: section_rows(&r.sections, &pairs, level_d),
+        odd: odd(r, u, &counts),
         voice: Voice {
             orig: r.f0,
             yours: u.f0,
@@ -892,6 +938,17 @@ pub fn render(name: &str, rep: &Report) -> String {
         ));
     }
     lines.push("  (inst = section loudness vs the song average; orig/yours = vocal vs inst, dB)".into());
+    if !rep.odd.is_empty() {
+        lines.extend([
+            String::new(),
+            "Different from the original in only one part, which no setting for the whole song changes. If that isn't on purpose, change that part by itself in your project:".into(),
+        ]);
+        lines.extend(
+            rep.odd
+                .iter()
+                .map(|x| format!("  {:14} {}: {}", x.part.chars().take(14).collect::<String>(), x.label, x.advice)),
+        );
+    }
 
     let tone = &rep.tone;
     if !tone.pitched {

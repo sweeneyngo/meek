@@ -31,9 +31,19 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
 #[serde(tag = "ask", rename_all = "lowercase")]
 enum Ask {
     Recipe,
-    Solve { settings: Settings, unit: Unit },
-    Play { settings: Settings },
-    Impulse { room: Room },
+    Solve {
+        settings: Settings,
+        unit: Unit,
+    },
+    /// `whole` leaves out what only one part has, which takes the longest.
+    Play {
+        settings: Settings,
+        #[serde(default)]
+        whole: bool,
+    },
+    Impulse {
+        room: Room,
+    },
 }
 
 type Answer = Result<(Value, Vec<f32>), String>;
@@ -48,9 +58,9 @@ fn in_db(power: &[f32]) -> impl Iterator<Item = f32> {
 
 /// Four curves one after the other: the gain by the millisecond, then by the frame your loudness, what the
 /// compressor hears and what it takes off.
-fn play(rig: &Rig, settings: &Settings) -> Answer {
+fn play(rig: &Rig, settings: &Settings, whole: bool) -> Answer {
     let take = rig.play(settings);
-    let yours = rig.measure(&take)?;
+    let yours = if whole { rig.read(&take)? } else { rig.measure(&take)? };
     let tone = json!({ "orig": rig.reference.tone, "yours": yours.tone });
     let about = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.heard.len() });
     let mut curves = take.gain;
@@ -75,7 +85,7 @@ impl Desk {
         match ask {
             Ask::Recipe => settings(rig?.targets()?),
             Ask::Solve { settings: s, unit } => settings(rig?.solve(&s, unit)?),
-            Ask::Play { settings } => play(rig?, &settings),
+            Ask::Play { settings, whole } => play(rig?, &settings, whole),
             Ask::Impulse { room } => Ok((Value::Null, impulse(&room).concat())),
         }
     }

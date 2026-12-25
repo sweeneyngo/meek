@@ -3,7 +3,7 @@ import type { Brain, Impulse, Played } from './brain'
 import { BYPASS, type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
 import { type Glide, animate, between, still } from './glide'
 import type { Move, Report, Room, Settings, Unit } from './types'
-import { type Verdict, inRender, judge, tips } from './verdict'
+import { type Verdict, inRender, inSong, judge, shown, tips } from './verdict'
 
 /** Where the rack's settings go to be heard. */
 export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
@@ -59,23 +59,23 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const original = await brain.open(rig)
   const recipe = await brain.recipe()
   const after = (await brain.play(recipe)).report
-  const bare = await brain.play(BYPASS)
+  const bare = await brain.play(BYPASS, true)
   const own = each((u) => judge(bare.report, u))
   /** Your render with only its tone put right. What is still too much then was too much before it came here. */
   const toned = (await brain.play({ ...BYPASS, eq: recipe.eq })).report
-  const render = each((u) => judge(toned, u))
+  const render = each((u) => inSong(judge(toned, u)))
   /** Echoes fill the rests of a dry voice too, but it stays dry until it gets a reverb. */
   const say: Say = (r, u, s) => {
     const now = judge(r, u)
-    return now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now
+    return now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now
   }
   const first = await firstWords(brain, recipe, say)
-  const fine = UNITS.filter((u) => first[u].status === 'ok')
+  const fine = UNITS.filter((u) => inSong(first[u]).status === 'ok')
   const goal = await trim(brain, recipe, fine)
   const target = deskFor(goal)
   const start = untouched(target)
   const units = UNITS.filter((u) => u !== 'delay' || hasDelay(after))
-  const opening = () => units.find((u) => first[u].status === 'fix' && uses(goal, u)) ?? 'eq'
+  const opening = () => units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq'
   const opened = (): Words => ({ ...first, level: own.level })
 
   const desk = shallowRef(start)
@@ -140,7 +140,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   async function measure() {
     answered = asked
     const [now, all] = [heard(), judged()]
-    const mine = await brain.play(now)
+    const mine = await brain.play(now, !same(now, all))
     played.value = mine
     sink.curve(mine.gain)
     const { report } = same(now, all) ? mine : await brain.play(all)
@@ -206,14 +206,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const times = shallowRef<Partial<Record<Unit, number>>>({})
   const tired = (u: Unit) => u !== 'level' && (times.value[u] ?? 0) >= TRIES
   const better = (u: Unit) => !tired(u) && !settled.value.has(state(u)) && (u === 'level' || live.value.has(u) || uses(goal, u))
-  const helps = (u: Unit) => verdicts.value[u].status === 'fix' && better(u)
+  const helps = (u: Unit) => inSong(verdicts.value[u]).status === 'fix' && better(u)
   const adds = (u: Unit) => uses(settingsFrom((x) => (x === u ? desk.value : null), moves.value), u)
-  /** Too much of something your render already has, which nothing here can take away. */
-  const stuck = (u: Unit) => inRender(render[u], verdicts.value[u]) && !helps(u) && !adds(u) && !out.value.has(u)
+  /** What nothing here can put right: one part by itself, or too much of something your render already has. */
+  const stuck = (u: Unit) => !helps(u) && !out.value.has(u) && (verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !adds(u)))
   const close = (u: Unit) => verdicts.value[u].near === true && !helps(u) && !stuck(u)
   /** Whether there is anything to set this unit by. Without it, its marks would be made up. */
-  const known = (u: Unit) => verdicts.value[u].status !== 'unknown'
-  const words = computed(() => each((u) => (close(u) ? CLOSE : verdicts.value[u])))
+  const known = (u: Unit) => inSong(verdicts.value[u]).status !== 'unknown'
+  /** While a unit can still do something about the song, that comes before a part. */
+  const words = computed(() => each((u) => (close(u) ? CLOSE : shown(verdicts.value[u], helps(u)))))
   /** Units that have been on screen: what a stuck one asks for only has to be read once. */
   const seen = shallowRef(new Set([opening()]))
   const waits = (u: Unit) => !out.value.has(u) && (helps(u) || (stuck(u) && !seen.value.has(u)))

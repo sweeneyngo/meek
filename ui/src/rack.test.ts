@@ -231,6 +231,16 @@ describe('rack', () => {
     expect(rack.action.value.kind, 'your hand on a knob starts it over').not.toBe('done')
   })
 
+  it('sets what the whole song needs, then sends you to the part that is still off', async () => {
+    const odd = [{ part: 'Verse', key: 'tone', label: '', diff: -12, advice: '', fit: { top_hz: 16000, before: 9, after: 2, bands: [], by_band: [[8000, 9]] satisfies [number, number][] } }]
+    const rack = await harness({ measure: (s) => ({ ...measured(s), odd }) }).rack()
+    expect(words(rack)[0], 'the EQ has something to do first').toBe('Dull')
+    await rack.fix('eq')
+    await settle()
+    expect([words(rack)[0], rack.stuck('eq'), rack.matched.value]).toEqual(['Not in the Verse', true, false])
+    expect(rack.action.value, 'setting it again would change nothing').toEqual({ kind: 'next', unit: 'comp' })
+  })
+
   it('shows a unit that nothing here can fix once, then asks for a new render', async () => {
     const goal = { ...BYPASS, level: 4 }
     const wet = (s: Settings) => report({ tail_early: 8, level: s.level - 4 })

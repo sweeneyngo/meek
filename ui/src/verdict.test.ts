@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { report } from './fixtures'
-import type { Report, Unit } from './types'
-import { inRender, judge, redo, tips } from './verdict'
+import type { Odd, Report, Unit } from './types'
+import { inRender, inSong, judge, redo, tips } from './verdict'
 
 const word = (unit: Unit, r: Report) => judge(r, unit).word
 const heard = (by_band: [number, number][]) =>
@@ -86,6 +86,30 @@ describe('verdict', () => {
     expect(asks('room', { tail_rt60: 1 })).toBe('Your reverb is too long. Change it in your project, then drop a new render.')
     expect(asks('room', { width: 8 })).toBe('Your voice is too wide. Change it in your project, then drop a new render.')
     expect(asks('comp', { micro: -3 }, false), 'where there is nowhere to drop one').toBe('Use less compression or reverb in your project.')
+  })
+
+  it('names the one part that is off, once the song as a whole can say no more', () => {
+    const odd = (part: string, key: string, diff: number) => ({ part, key, label: '', diff, advice: '' })
+    const [wide, wet] = [odd('Verse', 'width', 11), odd('Verse', 'tail_early', 15.2)]
+    const said = (r: Report, unit: Unit = 'room') => [judge(r, unit).word, inSong(judge(r, unit)).word]
+    expect(said(report({}, { odd: [wide, wet] }))).toEqual(['Not in the Verse', 'Match'])
+    expect(said(report({ width: 5 }, { odd: [wide] })), 'the song is off because the verse is').toEqual(['Not in the Verse', 'Too wide'])
+    expect(said(report({ tail_rt60: 9 }, { odd: [wide] })), 'all of the song needs something else first').toEqual(['Too long', 'Too long'])
+    expect(said(report({}, { odd: [wet] }), 'comp')[0]).toBe('Match')
+    const fit = { top_hz: 16000, before: 9, after: 2, bands: [], by_band: [[8000, 9]] satisfies [number, number][] }
+    const asks = (unit: Unit, ...parts: Odd[]) => redo(unit, judge(report({}, { odd: parts }), unit), true)
+    expect(asks('room', wide, wet)).toBe("In the Verse your reverb is about 15 dB louder than the original's. If that isn't on purpose, turn it down there in your project, then drop a new render.")
+    expect(asks('eq', { ...odd('Verse', 'tone', -12), fit })).toBe("In the Verse your voice is harsher than the original's. If that isn't on purpose, give that part its own EQ in your project, then drop a new render.")
+    const echo = { ms: 400, note: '1/4', level: -16, feedback: -6 }
+    const only = { ...odd('Verse', 'delay', 0), delay: { orig: null, yours: echo, status: 'fix' as const, advice: '' } }
+    expect(asks('delay', only), 'the original only has one in its chorus').toContain('the original has no delay, and yours has. If that isn\'t on purpose, switch yours off there')
+    expect(['Pre-Chorus', 'The Drop', 'サビ', 'A', 'Verse 1'].map((name) => said(report({}, { odd: [odd(name, 'width', 9)] }))[0])).toEqual([
+      'Not in the Pre-Chorus',
+      'Not in The Drop',
+      'Not in サビ',
+      'Not in A',
+      'Not in Verse 1',
+    ])
   })
 
   it('only holds against your render what it had too much of to begin with', () => {

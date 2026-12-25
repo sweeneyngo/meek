@@ -28,13 +28,20 @@ pub fn align_to(target: &Audio, target_k: &[f32], x: &Audio, fine: bool) -> Resu
 const SAME_PLACE: f64 = 0.5 * FPS;
 /// A second place that fits this share as well as the best one leaves it open. The repeats of a whole take of the
 /// demo song reach 0.66 of the best, and the second place for one or two of its lines at least 0.97.
+/// Only a take that sings less than half as long as the original can be open. In a song whose verses are alike, a
+/// whole take fits one verse later 0.85 as well, and is still in the right place.
 const AS_GOOD: f64 = 0.8;
 /// A take rendered from the start of the song belongs within this much of it.
 const AT_START: f64 = 0.5 * FPS;
-/// Where the place is open, the start is believed if the take stays quiet as long as the original does, and fits
-/// there this share as well as the best. One line of the demo song rendered from the start reaches 0.51 or more.
-/// A piece cut out of a song can reach 0.8 there, but it is seldom quiet that long.
+/// Where the place is open, the start is believed if the take looks rendered from it, and fits there this share as
+/// well as the best. One line of the demo song rendered from the start reaches 0.51 or more. A piece cut out of a
+/// song can reach 0.8 there, but it seldom looks like a render from the start.
 const START_ENOUGH: f64 = 0.45;
+/// A render from the start is quiet for at least this long. A piece cut out of one seldom is, also where the song
+/// sings at once.
+const LEAD_IN: isize = FPS as isize;
+/// It may make this much sound before the original sings, such as a breath or a click.
+const EARLY: usize = FPS as usize;
 
 pub struct Place {
     pub lag: isize,
@@ -47,7 +54,11 @@ pub struct Place {
 /// place is tried. Where a part comes back and several places fit, the start of the song is taken if it is one of
 /// them, because that is where a render begins.
 pub fn place(target_env: &[f64], x_env: &[f64]) -> Place {
-    let (target, x) = (onset(target_env), onset(x_env));
+    // The envelope's own floor goes by how loud most of the take is, which for one line of a long render is silence.
+    // Without a higher floor the first attack out of it drowns every other.
+    let floor = loudest(x_env) - 40.0;
+    let x_env: Vec<f64> = x_env.iter().map(|&l| l.max(floor)).collect();
+    let (target, x) = (onset(target_env), onset(&x_env));
     let fits = correlate(&target, &x);
     // `fits[i]` is for the take starting this many frames into the song.
     let lag = |i: usize| i as isize + 1 - x.len() as isize;
@@ -67,10 +78,13 @@ pub fn place(target_env: &[f64], x_env: &[f64]) -> Place {
     }
     let start = top(&|i| near(i, 0, AT_START));
     let second = top(&|i| !near(i, lag(best), SAME_PLACE));
-    let open = fits[second] >= AS_GOOD * fits[best];
-    // A render from the start is quiet until the original sings. A piece that was cut out of one seldom is.
-    let waited = first_sound(x_env) + lag(start) >= first_sound(target_env) - AT_START as isize;
-    let from_start = open && waited && fits[start] >= START_ENOUGH * fits[best];
+    let short = 2 * sung(&x_env).count() < sung(target_env).count();
+    let open = short && fits[second] >= AS_GOOD * fits[best];
+    // At the start, how much the take sounds before the original first does.
+    let first = sung(target_env).next().unwrap_or(0) as isize - AT_START as isize;
+    let early = sung(&x_env).filter(|&i| (i as isize) + lag(start) < first).count();
+    let quiet = sung(&x_env).next().unwrap_or(0) as isize >= LEAD_IN;
+    let from_start = open && quiet && early < EARLY && fits[start] >= START_ENOUGH * fits[best];
     let at = if from_start { start } else { best };
     Place {
         lag: lag(at) * HOP as isize,
@@ -79,10 +93,14 @@ pub fn place(target_env: &[f64], x_env: &[f64]) -> Place {
     }
 }
 
-/// The frame where a voice is first heard. It goes by the loudest moment, because a take of one line is mostly silence.
-fn first_sound(e: &[f64]) -> isize {
-    let loud = e.iter().copied().fold(f64::NEG_INFINITY, f64::max) - 20.0;
-    e.iter().position(|&l| l > loud).unwrap_or(0) as isize
+fn loudest(e: &[f64]) -> f64 {
+    e.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// The frames where a voice is heard. It goes by the loudest moment, because a take of one line is mostly silence.
+fn sung(e: &[f64]) -> impl Iterator<Item = usize> + '_ {
+    let loud = loudest(e) - 20.0;
+    e.iter().enumerate().filter(move |&(_, &l)| l > loud).map(|(i, _)| i)
 }
 
 fn onset(e: &[f64]) -> Vec<f64> {

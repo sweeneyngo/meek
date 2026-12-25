@@ -30,6 +30,9 @@ export type SectionRow = {
   advice: string
 }
 
+/** A reading that is off in one part of the song only. `fit` comes with a tone, and `delay` with a delay. */
+export type Odd = { part: string; key: string; label: string; diff: Num; advice: string; fit?: Fit; delay?: Delay }
+
 export type Band = { kind: 'bell' | 'low shelf' | 'high shelf'; freq: number; gain: number; bw: number }
 export type Fit = { top_hz: number; before: number; after: number; bands: Band[]; by_band: [number, number][] }
 export type Tone = { pitched: boolean; floor_hz: number; fit: Fit | null }
@@ -50,6 +53,8 @@ export type Report = {
   delay: Delay
   house_n: number | null
   sections: SectionRow[]
+  /** The furthest off first. An older meek doesn't say. */
+  odd?: Odd[]
   tone: Tone
   voice: Voice
   rides: Ride[]

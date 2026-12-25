@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
+use crate::parts::{Odd, odd};
 use crate::sections::Section;
 use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
@@ -410,7 +411,23 @@ pub struct Delay {
     pub advice: String,
 }
 
-fn delay(r: &Profile, u: &Profile) -> Delay {
+impl Delay {
+    /// How many times its limit the part of the two that is furthest off is over it. Where only one has a delay, that is as far
+    /// as it gets.
+    pub(crate) fn far(&self) -> f64 {
+        let (Some(o), Some(y)) = (&self.orig, &self.yours) else {
+            return f64::INFINITY;
+        };
+        let over = [
+            (y.ms / o.ms - 1.0) / DELAY_TIME_TOL,
+            (y.level - o.level) / DELAY_LEVEL_TOL,
+            (y.feedback - o.feedback) / DELAY_FEEDBACK_TOL,
+        ];
+        over.iter().map(|x| x.abs()).fold(0.0, f64::max)
+    }
+}
+
+pub(crate) fn delay(r: &Profile, u: &Profile) -> Delay {
     let (rs, us) = (&r.space, &u.space);
     let (orig, yours) = (Echo::of(rs, r.tempo), Echo::of(us, r.tempo));
     // Either may have no number: the tail without a clean rest, and the fall where the rests are too short for two repeats.
@@ -566,6 +583,14 @@ pub struct Fit {
     pub by_band: Vec<[f64; 2]>,
 }
 
+impl Fit {
+    /// The bands it asks for, in one line.
+    pub(crate) fn asks(&self) -> String {
+        let band = |b: &Band| format!("{} {} Hz {} dB", b.kind.name(), num(b.freq, 0), signed(b.gain, 1));
+        self.bands.iter().map(band).collect::<Vec<_>>().join(", ")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tone {
     pub pitched: bool,
@@ -611,6 +636,8 @@ pub struct Report {
     pub delay: Delay,
     pub house_n: Option<usize>,
     pub sections: Vec<SectionRow>,
+    /// What is off in only one part.
+    pub odd: Vec<Odd>,
     pub tone: Tone,
     pub voice: Voice,
     pub rides: Vec<Ride>,
@@ -646,6 +673,30 @@ fn swing(offs: &[f64]) -> f64 {
     percentile(offs, 90.0) - percentile(offs, 10.0)
 }
 
+/// One row of a report, from the original's number and yours. `diff` is for where they aren't simply set side by side.
+pub(crate) fn measured(
+    key: &'static str,
+    label: &'static str,
+    [orig, yours]: [f64; 2],
+    diff: Option<f64>,
+    (r, u): (&Profile, &Profile),
+) -> Row {
+    let diff = diff.unwrap_or(yours - orig);
+    let ratio = u.micro / pymax(r.micro, 0.1);
+    let (status, advice) = advise(key, diff, orig, ratio, state(key, r, u));
+    Row {
+        key,
+        label,
+        orig,
+        yours,
+        house: f64::NAN,
+        diff,
+        tol: tol(key),
+        status,
+        advice,
+    }
+}
+
 /// Which lines count, given how far yours are from the original's and which of them you sing.
 pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
     let there = |p: usize| sung.get(p).is_none_or(|&sung| sung);
@@ -671,22 +722,10 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let asked = tone.fit.as_ref().map_or(&[][..], |f| f.bands.as_slice());
     let level_after_eq = level_d + eq_level_change(asked, &u.band_power);
 
-    let ratio = u.micro / pymax(r.micro, 0.1);
     let hv = |key: &str| house.map_or(f64::NAN, |h| SCALARS.iter().position(|k| *k == key).map_or(f64::NAN, |i| h[i]));
-    let row = |key: &'static str, label: &'static str, orig: f64, yours: f64, diff: Option<f64>| {
-        let diff = diff.unwrap_or(yours - orig);
-        let (status, advice) = advise(key, diff, orig, ratio, state(key, r, u));
-        Row {
-            key,
-            label,
-            orig,
-            yours,
-            house: hv(key),
-            diff,
-            tol: tol(key),
-            status,
-            advice,
-        }
+    let row = |key: &'static str, label: &'static str, orig: f64, yours: f64, diff: Option<f64>| Row {
+        house: hv(key),
+        ..measured(key, label, [orig, yours], diff, (r, u))
     };
     let stored = |key: &'static str, label: &'static str, diff: Option<f64>| row(key, label, r.get(key), u.get(key), diff);
     let dynamics = vec![
@@ -738,6 +777,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
         delay: delay(r, u),
         house_n: house.map(|_| house_n),
         sections: section_rows(&r.sections, &pairs, level_d),
+        odd: odd(r, u, &counts),
         voice: Voice {
             orig: r.f0,
             yours: u.f0,
@@ -865,6 +905,17 @@ pub fn render(name: &str, rep: &Report) -> String {
         ));
     }
     lines.push("  (inst = section loudness vs the song average; orig/yours = vocal vs inst, dB)".into());
+    if !rep.odd.is_empty() {
+        lines.extend([
+            String::new(),
+            "Off in only one part, so no setting for the whole song puts it right. Change that part by itself in your project:".into(),
+        ]);
+        lines.extend(
+            rep.odd
+                .iter()
+                .map(|x| format!("  {:14} {}: {}", x.part.chars().take(14).collect::<String>(), x.label, x.advice)),
+        );
+    }
 
     let tone = &rep.tone;
     if !tone.pitched {

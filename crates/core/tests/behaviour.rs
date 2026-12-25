@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use common::*;
 use meek_core::align::separate;
-use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq};
+use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq, render};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
 use meek_core::mixer::{Checked, Rig, Settings};
@@ -763,6 +763,78 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             assert!(!check.missing.is_empty(), "{what}");
             same(&all, &check, 0.5, what);
             same(&check, &page, 0.02, what);
+        }
+    });
+}
+
+/// Every unit is set once for the whole song. So what only the verse or only the chorus has is said by name, in the check and
+/// on the page. What is off all through is the song's, one odd line is no part, and a part that isn't sung is off in nothing.
+#[test]
+fn what_is_off_in_one_part_is_said_by_its_name() {
+    let (inst, tone, lines) = synth_song(48.0, 7);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath(&tone));
+    let shelf = |x: &Audio, gain: f64| {
+        let band = Band {
+            kind: Kind::HighShelf,
+            freq: 5000.0,
+            gain,
+            bw: 1.0,
+        };
+        eq(x, &[band])
+    };
+    // The verse is the first half. `verse` and `chorus` are how each is mixed.
+    let half = lines[lines.len() / 2].0 - 0.5;
+    let sing = |which: &dyn Fn(f64) -> bool| ridden(&dry, |s| if which(s as f64 / SR as f64) { 1.0 } else { 0.0 });
+    let room = |x: &Audio, send: f64| reverb(x, 1.4, send, 1, -4.0);
+    let song = |verse: &dyn Fn(&Audio) -> Audio, chorus: &dyn Fn(&Audio) -> Audio| {
+        mix(&verse(&sing(&|t| t < half)), &chorus(&sing(&|t| t >= half)))
+    };
+    let plain = |x: &Audio| room(x, -11.0);
+    let phone = |x: &Audio| room(&lowpass(x, 3000.0), -11.0);
+    let doubled = |x: &Audio, by: f64| {
+        let late = |ms: usize| [vec![0.0; ms * SR / 1000], x.0[0][..x.len() - ms * SR / 1000].to_vec()].concat();
+        mix(&room(x, -11.0), &scale(&Audio([late(18), late(29)]), by))
+    };
+    let first = |t: f64| t < lines[0].1 + 0.3;
+    let odd_line = mix(&doubled(&sing(&first), 0.0), &plain(&sing(&|t| !first(t))));
+    let phoned = song(&phone, &plain);
+    let all = plain(&dry);
+    let begun = plain(&sing(&|t| t >= half));
+    let dull = plain(&shelf(&dry, -6.0));
+    let said = |original: &Audio, yours: &Audio| {
+        let stem = track(original, true);
+        let mut r = profile(&stem, &it, -120.0, None, None).expect("the original");
+        r.sections = parse(&format!("0:00 Verse, 0:{half:.1} Chorus"), &it).expect("parts");
+        let v = track(yours, true);
+        let u = profile(&v, &it, -120.0, None, Some(r.spans.clone())).expect("yours");
+        let names = |x: &Report| x.odd.iter().map(|x| format!("{} {}", x.part, x.key)).collect::<Vec<_>>();
+        let check = analyse(&r, &u, None, 0, 0.0, 1.0);
+        let checked = Checked {
+            bleed: -120.0,
+            bleed_bands: u.bleed_bands,
+            lag_ms: 0.0,
+            corr: 1.0,
+        };
+        let rig = Rig::new(yours, v, it.clone(), stem.k, r, checked).to_bytes().expect("bytes");
+        let page = Rig::from_bytes(&rig).expect("rig").report(&Settings::default()).expect("the page");
+        assert_eq!(names(&check), names(&page));
+        assert_eq!(names(&check).is_empty(), !render("", &check).contains("Off in only one part"));
+        names(&check)
+    };
+    let wet = song(&|x| room(x, -24.0), &|x| room(x, -7.0));
+    let cases: [(&str, &Audio, &Audio, &[&str]); 6] = [
+        ("a phone voice in the verse", &phoned, &all, &["Verse tone"]),
+        ("a doubled chorus", &song(&plain, &|x| doubled(x, -5.0)), &all, &["Chorus width"]),
+        ("a wet chorus", &wet, &all, &["Verse width", "Verse tail_early"]),
+        ("a phone voice in a verse you haven't sung", &phoned, &begun, &[]),
+        ("one doubled line", &odd_line, &all, &[]),
+        ("less treble all through", &all, &dull, &[]),
+    ];
+    std::thread::scope(|scope| {
+        let found = cases.map(|(what, original, yours, odd)| (what, odd, scope.spawn(|| said(original, yours))));
+        for (what, odd, found) in found {
+            assert_eq!(found.join().expect("a report"), odd, "{what}");
         }
     });
 }

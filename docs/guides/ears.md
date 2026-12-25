@@ -148,6 +148,8 @@ The end of a line coming back.
 
 **Lines you leave out.** A line with no voice in it is left out of your readings, and out of the original's too. So an unfinished take gets the advice that the finished one would get for the lines that are sung. A song that an older meek measured still has the original read over all of its lines, until you measure the original again.
 
+**One part by itself.** All units but the level are set once for the whole song. So once the song matches, meek reads evenness, tone, width and everything after a line again in each part. Parts with the same name are read together. If one is off and the rest of the song isn't off the same way, its lamp says `Not in the Verse`, with the name you gave it, and what to do there in your project. A part has fewer lines than a song, so each reading is less sure. That is why it has to be off by 2 times what is close enough, or by an EQ band of 3 dB, and still be off without any one of its lines. So a part you sing only one line of is never named, and neither is one that you haven't sung. If the song only has letters, it says `Not in A`.
+
 **Tempo.** It is found from the off-vocal, so that a delay can be named as a note: 370 ms at 120 BPM is a dotted eighth.
 
 **Parts.** The song is split into parts from the off-vocal alone, wherever its sound or loudness changes for good. Cuts are picked at least 8 s apart, and one inside a sung line then moves to its nearer end. Parts that sound alike get the same letter, so verses and choruses usually repeat. Name them yourself if they are off: on the page under "Name the parts yourself", or with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"`.

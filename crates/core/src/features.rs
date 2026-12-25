@@ -512,6 +512,15 @@ impl Profile {
         if self.lines.len() != counts.len() || !counts.contains(&true) || !counts.contains(&false) {
             return self.clone();
         }
+        Profile {
+            lines: self.lines.clone(),
+            cut: self.cut,
+            ..self.some(counts)
+        }
+    }
+
+    /// `over` some of the lines, and without them: for a look at a part. Not for a voice that kept none.
+    pub(crate) fn some(&self, counts: &[bool]) -> Profile {
         let kept = || self.lines.iter().zip(counts).filter(|(_, c)| **c).map(|(line, _)| line);
         let loud: Vec<&[f64]> = kept().flat_map(|line| line.frames.chunks_exact(FRAME)).collect();
         // The quiet frames aren't kept, but they still count in how loud the loud ones are.
@@ -548,8 +557,6 @@ impl Profile {
             sections: self.sections.clone(),
             // A whole song without a delay has none in a few of its rests either.
             rests: if self.space.delay.is_nan() { self.rests } else { rests.len() },
-            lines: self.lines.clone(),
-            cut: self.cut,
             ..heard.read(self.spans.clone(), counts.to_vec(), bleed, |_| echo_over(self.space.delay, &echoes))
         }
     }

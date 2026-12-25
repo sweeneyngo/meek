@@ -495,6 +495,7 @@ What else a block can say, and the color of each word:
 |---|---|---|
 | any of the above | something is off | `you` |
 | `match` | nothing is off | `ink` |
+| `not in the verse` | the song as a whole is close enough, and one part is clearly off. It has the name you gave that part, without `the` if that is a letter or has a number: `not in verse 1`. While a match can still bring the whole song closer, the block has its word from the table above | `you` |
 | `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
 | `by ear` | meek can't tell, because music, noise or an echo hides what it would go by. Today that can happen to `eq`, `comp`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |

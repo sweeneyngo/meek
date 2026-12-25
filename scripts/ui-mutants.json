@@ -946,5 +946,11 @@
     "file": "ui/src/line.ts",
     "old": "Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1)",
     "new": "moved.value ?? bestOf(hints.value, typed.value ?? '')"
+  },
+  {
+    "name": "a part that is off asks for a change in your project",
+    "file": "ui/src/rack.ts",
+    "old": "(partly(u) || (inRender(",
+    "new": "((inRender("
   }
 ]

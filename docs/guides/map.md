@@ -146,6 +146,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
+| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
 | [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
@@ -240,12 +241,15 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
 4. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
 5. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` what still counts as Close
+6. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
 
 ### the word on a lamp
 
 1. [verdict](../../ui/src/verdict.ts) `REGIONS` `TAILS` `comp` `delay` `level` Dull, Too dry, Uneven and the rest
 2. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
 3. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
+4. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
+5. [verdict](../../ui/src/verdict.ts) `called` `askPart` how a lamp names that part, and what to do there
 
 ### a knob
 

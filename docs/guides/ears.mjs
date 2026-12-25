@@ -99,7 +99,7 @@ function saidFor({ judge, tips }, key) {
 }
 
 /* ---------- numbers that the words repeat ---------- */
-const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE] = ['compare', 'features', 'space', 'sections', 'recipe'].map(
+const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE, PARTS] = ['compare', 'features', 'space', 'sections', 'recipe', 'parts'].map(
   (name) => `crates/core/src/${name}.rs`,
 )
 const re = String.raw
@@ -148,6 +148,8 @@ const REPEATED = [
   ['they are # dB narrower than the voice', SPACE, 'const ECHO_NARROWER: f64 = #'],
   ['the repeats fall by less than # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
   ['or they fall by less than # dB each', COMPARE, 'const MUSIC_FALL: f64 = #'],
+  ['off by # times what is close enough', PARTS, 'const CLEARLY: f64 = #'],
+  ['by an EQ band of # dB', PARTS, 'const TONE_CLEARLY: f64 = #'],
   ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
 ]
 /* ---------- do they agree? ---------- */

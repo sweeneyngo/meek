@@ -44,22 +44,22 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 | two compressors | `eq \| comp \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
 | parallel compression | `eq \| dry + comp > verb` | 13.8 dB | 2.3 dB | all Match |
 | four EQs, a de-esser | `eq \| eq \| comp \| eq \| eq \| deess > verb` | 13.9 dB | 2.9 dB | all Match |
-| doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Too narrow |
-| wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.7 dB | reverb Too narrow |
+| doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Not in the Chorus |
+| wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.7 dB | reverb Not in the Verse |
 | echo on last words | `eq \| comp > verb > echo on the end of a line` | 14.7 dB | 3.4 dB | compressor Uneven, reverb Too muddy |
 | loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 4.2 dB | reverb Too wet |
-| phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | all Match |
+| phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | EQ Not in the Verse |
 | an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
 
 Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. meek has every unit of the textbook chain, so that one is about as close as it gets.
 
 - **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp end about as close as the textbook chain.
-- **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The lamps can miss it. Not close, although every lamp says `Match`: phone voice in the verse.
+- **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The lamp then names the part and says what to do there in your project. Of the wet chorus it names the dry verse, where meek's reverb is 15 dB too loud. Not close, although every lamp says `Match`: nothing.
 - **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear. What gives such an echo away is that it is narrower than the voice. A voice in plain mono, without any width, still gets a reverb about as loud as itself. If you see a reverb near 0 dB, mix that song by ear.
 
 ## Where to use your ears
 
-- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines.
+- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines. A lamp names a part that is off by itself, but only if you sing at least two lines of it, and if it is off by twice what counts as close enough. What a single line has, no lamp says.
 - **A second voice.** Whatever is not in the off-vocal counts as the singer: doubles, choirs, shouts. meek can't add them to yours.
 - **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
 - **Long delays.** Over 1 s meek finds none. From 0.75 s on it misses one if the rests are shorter than two repeats.

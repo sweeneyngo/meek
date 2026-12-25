@@ -1,11 +1,11 @@
 import { num } from './format'
-import type { Echo, Report, Row, Status, Unit } from './types'
+import type { Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
 
 /**
  * How one unit compares with the original: a word for its lamp. `near` is off by little. `ask` is what to do in the
- * project when nothing here can help.
+ * project when nothing here can help. `song` is there when only one part is off, and says how the whole song compares.
  */
-export type Verdict = { status: Status; word: string; near?: boolean; ask?: string }
+export type Verdict = { status: Status; word: string; near?: boolean; ask?: string; song?: Verdict }
 
 const MATCH: Verdict = { status: 'ok', word: 'Match' }
 const EAR: Verdict = { status: 'unknown', word: 'By ear' }
@@ -32,18 +32,21 @@ const REGIONS: { from: number; words: [string, string] }[] = [
 ]
 
 /** Names the part of the spectrum that is furthest from the original's. */
-function eq(r: Report): Verdict {
-  const fit = r.tone.fit
-  if (fit === null) return EAR
-  if (fit.bands.length === 0) return MATCH
+function region(fit: Fit): string {
   const parts = REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
     const gaps = fit.by_band.filter(([f]) => f >= from && f < to).map(([, db]) => db)
     const mean = gaps.length > 0 ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0
     return { mean, word: mean < 0 ? words[0] : words[1] }
   })
-  const worst = parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a))
-  return { status: 'fix', word: worst.word, near: fit.bands.every((b) => Math.abs(b.gain) < 3) }
+  return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a)).word
+}
+
+function eq(r: Report): Verdict {
+  const fit = r.tone.fit
+  if (fit === null) return EAR
+  if (fit.bands.length === 0) return MATCH
+  return { status: 'fix', word: region(fit), near: fit.bands.every((b) => Math.abs(b.gain) < 3) }
 }
 
 function comp(r: Report): Verdict {
@@ -69,11 +72,15 @@ function less(key: string, word: string, db: number): string {
   return `Your ${key === 'width' ? 'voice' : 'reverb'} is ${word.toLowerCase()}. Change it in your project`
 }
 
-function room(r: Report): Verdict {
-  const [wrong] = TAILS.flatMap(([key, words]) => {
+/** Every reading of the reverb that is off, the one that counts first. */
+const wrongTails = (r: Report) =>
+  TAILS.flatMap(([key, words]) => {
     const word = off(r, key, words)
     return word === null ? [] : [{ word, by: gap(r, key), key }]
   })
+
+function room(r: Report): Verdict {
+  const [wrong] = wrongTails(r)
   if (!wrong) return row(r, 'tail_early')?.status === 'unknown' ? EAR : MATCH
   if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }
   return { status: 'fix', word: wrong.word, near: r.space.every(near), ask: less(wrong.key, wrong.word, wrong.by) }
@@ -84,8 +91,7 @@ const apart = (a: number | null, b: number | null) => Math.abs((a ?? 0) - (b ?? 
 /** Whether two echoes would pass for each other: the same time, and about as loud and as many. */
 const alike = (a: Echo, b: Echo) => Math.abs(a.ms / b.ms - 1) <= 0.05 && apart(a.level, b.level) < 8 && apart(a.feedback, b.feedback) < 6
 
-function delay(r: Report): Verdict {
-  const { status, orig, yours: mine } = r.delay
+function delay({ delay: { status, orig, yours: mine } }: { delay: Delay }): Verdict {
   if (status === 'ok') return MATCH
   if (status === 'unknown') return EAR
   if (orig === null) return { status, word: 'Not in the original' }
@@ -101,7 +107,48 @@ function level(r: Report): Verdict {
 
 const JUDGES: Record<Unit, (r: Report) => Verdict> = { eq, comp, room, delay, level }
 
-export const judge = (r: Report, unit: Unit): Verdict => JUDGES[unit](r)
+const HEARS: Record<Unit, string[]> = { eq: ['tone'], comp: ['micro'], room: TAILS.map(([key]) => key), delay: ['delay'], level: [] }
+const OWN: Record<Unit, string> = { eq: 'EQ', comp: 'compressor', room: 'reverb', delay: 'delay', level: 'level' }
+
+/** A part as you named it. `Verse` takes a `the`, and `Verse 1` and `A` don't. */
+const called = (part: string) => (/\d|^.$/u.test(part) ? part : `the ${part}`)
+
+/** What is off in a part, in the word its lamp would have if the whole song was. */
+function wordOf({ key, diff, fit, delay: echo }: Odd): string {
+  if (fit) return region(fit)
+  if (echo) return delay({ delay: echo }).word
+  const [under, over] = TAILS.find(([tail]) => tail === key)?.[1] ?? ['Squashed', 'Uneven']
+  return (diff ?? 0) < 0 ? under : over
+}
+
+/** What to do about one part in the project: a unit here is set once for the whole song. */
+function askPart(unit: Unit, odd: Odd): string {
+  const part = called(odd.part)
+  const by = odd.diff ?? 0
+  if (odd.key === 'tail_early') return `Turn the reverb in your project ${by < 0 ? 'up' : 'down'} about ${num(Math.abs(by), 0)} dB in ${part}`
+  const what = unit === 'delay' || odd.key.startsWith('tail') ? OWN[unit] : 'voice'
+  return `In ${part} your ${what} is ${wordOf(odd).toLowerCase()}. Give that part its own ${OWN[unit]} in your project`
+}
+
+/** Whether the whole song's reverb is clearly off in something else than these parts. */
+function besides(r: Report, odd: Odd[]): boolean {
+  const [wrong] = wrongTails(r)
+  return wrong !== undefined && room(r).near !== true && !odd.some(({ key }) => key === wrong.key)
+}
+
+/** What a unit says. If only one part is off, it names that part. */
+export function judge(r: Report, unit: Unit): Verdict {
+  const song = JUDGES[unit](r)
+  const odd = (r.odd ?? []).filter(({ key }) => HEARS[unit].includes(key))
+  const [worst] = odd
+  if (!worst || (unit === 'room' && besides(r, odd))) return song
+  // In that part, the first reading from the top counts, as it does for a song.
+  const first = HEARS[unit].flatMap((key) => odd.filter((one) => one.key === key && one.part === worst.part))[0] ?? worst
+  return { status: 'fix', word: `Not in ${called(worst.part)}`, ask: askPart(unit, first), song }
+}
+
+/** What a unit says about the song as a whole, which is all that its knobs can change. */
+export const inSong = (v: Verdict): Verdict => v.song ?? v
 
 /** What a unit is there to add. Anything else a unit can be is too much, or the wrong kind. */
 const LACKS = new Set(['Uneven', 'Dry', 'Missing'])

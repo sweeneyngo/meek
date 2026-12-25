@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use meek_core::compare::{House, Report, Status, analyse};
 use meek_core::dsp::FPS;
 use meek_core::features::{Profile, Track};
+use meek_core::unheard::unheard;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -216,6 +217,13 @@ fn last_check(name: &str) -> (Option<store::Check>, Option<Value>) {
     }
 }
 
+/// What this original keeps from meek, in a few words and in full. Saved numbers that don't fit together can panic here
+/// too, and such a song says that it is damaged instead.
+fn unheard_in(original: &Profile) -> Option<Value> {
+    let found = std::panic::catch_unwind(|| unheard(original)).ok().flatten()?;
+    Some(json!({ "short": found.short(), "full": found.full() }))
+}
+
 fn songs() -> Answer {
     let (house, n) = store::house();
     let mut list = Vec::new();
@@ -233,6 +241,7 @@ fn songs() -> Answer {
             .and_then(|(p, c)| report(&name, p, c, house.as_ref(), n).map_err(|why| wrong = Some(why)).ok());
         list.push(json!({
             "name": name,
+            "unheard": prof.as_ref().and_then(unheard_in),
             "phrases": prof.map_or(0, |p| p.phrases.len()),
             "checked": check.as_ref().map(|c| c.time.clone()),
             "level": rep.as_ref().map(|r| r.level),
@@ -294,6 +303,7 @@ fn detail(name: &str) -> Answer {
         "report": report,
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,
+        "unheard": unheard_in(&stored.profile),
     }))
 }
 

@@ -470,6 +470,15 @@ fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() 
 
     let (ok, text) = check_vocal(&home, "good", &t);
     assert!(ok, "{text}");
+    // A copy of the good one, as if music were left over under a reverb of its own.
+    let thin = home.join("songs/thin");
+    std::fs::create_dir_all(&thin).expect("thin");
+    std::fs::copy(home.join("songs/good/tracks.bin"), thin.join("tracks.bin")).expect("tracks");
+    let mut stored: Value = serde_json::from_slice(&std::fs::read(home.join("songs/good/reference.json")).expect("good")).expect("json");
+    for (key, value) in [("bleed", -30.0), ("tail_early", -20.0), ("tail_floor", -30.0)] {
+        stored["profile"][key] = value.into();
+    }
+    std::fs::write(thin.join("reference.json"), stored.to_string()).expect("edit");
     let (ok, text) = meek(&home, &["baseline"]);
     assert!(ok && text.contains("good") && text.contains("'song' is damaged"), "{text}");
 
@@ -478,6 +487,11 @@ fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() 
     assert_eq!(songs.status, 200, "{}", error(&songs));
     let songs = songs.json();
     assert_eq!(listed(&songs, "good")["damaged"], Value::Null);
+    let open = |name: &str| server.get(&format!("/api/songs/{name}")).json()["unheard"]["full"].clone();
+    assert_eq!(listed(&songs, "good")["unheard"], Value::Null);
+    assert_eq!(open("good"), Value::Null);
+    assert_eq!(listed(&songs, "thin")["unheard"]["short"], "reverb sound unsure");
+    assert!(open("thin").as_str().is_some_and(|said| said.contains("as WAV or FLAC")));
     // A Mac takes GOOD and good for one folder, so meek does too, wherever it runs.
     assert_eq!(server.get("/api/songs/GOOD").json()["name"], "good");
     let wrong = |said: &Value, what: &str, why: &str| said["what"] == what && said["why"].as_str().is_some_and(|w| w.contains(why));

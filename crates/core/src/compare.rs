@@ -1166,10 +1166,17 @@ pub fn render(name: &str, rep: &Report) -> String {
     }
 
     let v = &rep.voice;
+    // It takes the lows away by itself, and starts far over your lowest note.
+    let has_low_cut = tone.fit.iter().flat_map(|f| &f.bands).any(|b| b.kind == Kind::LowCut);
+    let below = if has_low_cut {
+        "only the low cut is matched there"
+    } else {
+        "it isn't matched"
+    };
     lines.extend([
         String::new(),
         format!(
-            "Voice: original {}-{} Hz, yours {}-{} Hz ({} semitones); below {} Hz tone depends on the voice, so it isn't matched",
+            "Voice: original {}-{} Hz, yours {}-{} Hz ({} semitones); below {} Hz tone depends on the voice, so {below}",
             num(v.orig[0], 0),
             num(v.orig[2], 0),
             num(v.yours[0], 0),
@@ -1178,7 +1185,7 @@ pub fn render(name: &str, rep: &Report) -> String {
             num(tone.floor_hz, 0)
         ),
     ]);
-    if let Some(hp) = v.highpass {
+    if let Some(hp) = v.highpass.filter(|_| !has_low_cut) {
         lines.push(format!(
             "  high-pass around {} Hz (your lowest note is {} Hz; energy below it is {} dB of the vocal)",
             num(hp, 0),

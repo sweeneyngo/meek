@@ -999,8 +999,11 @@ fn a_cut_is_only_asked_for_where_the_original_has_one() {
     let cut = |fit: &Fit| fit.bands.iter().filter(|b| b.kind.cuts()).map(|b| b.kind).collect::<Vec<_>>();
 
     let phoned = phone(&voice);
-    let before = tone(&said(&phoned, &voice, -120.0));
+    let report = said(&phoned, &voice, -120.0);
+    let before = tone(&report);
     assert_eq!(cut(&before), [Kind::HighCut, Kind::LowCut], "{:?}", before.bands);
+    let text = render("phone", &report);
+    assert!(!text.contains("high-pass around"), "a second low cut, far under the first:\n{text}");
     let after = tone(&said(&phoned, &eq(&voice, &before.bands), -120.0));
     assert!(cut(&after).is_empty(), "asked for twice: {:?}", after.bands);
     assert!(

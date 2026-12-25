@@ -386,7 +386,7 @@ const ears = () => {
       ],
       [
         'pitch',
-        `the original sings ${range(voice.orig)}, you ${range(voice.yours)}. Tone counts from ${Math.round(EARS.tone.floor)} Hz up: 1.5 times the higher middle pitch.`,
+        `the original sings ${range(voice.orig)}, you ${range(voice.yours)}. Tone counts from ${Math.round(EARS.tone.floor)} Hz up: 1.5 times the higher middle pitch. Only a low cut reaches lower.`,
       ],
       [
         'tempo',

@@ -55,6 +55,7 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. meek has every unit of the textbook chain, so that one is about as close as it gets.
 
 - **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp end about as close as the textbook chain.
+- **A phone voice all through the song** it can copy, with a low cut and a high cut. The one above, on the whole song, ends 3.1 dB away. With bells and shelves alone it ended at 5.9.
 - **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The block then names the part, and says how it differs and what would change that in your project. Of the wet chorus it names the dry verse, where meek's reverb is 15 dB too loud. Not close, although every block says `Match`: nothing.
 - **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear. What gives such an echo away is that it is narrower than the voice. A voice in plain mono, without any width, still gets a reverb about as loud as itself. If you see a reverb near 0 dB, mix that song by ear.
 
@@ -65,7 +66,7 @@ Before and after say how far the two mixes are apart once both are equally loud:
 - **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
 - **Long delays.** Over 1 s meek finds none. From 0.75 s on it misses one if the rests are shorter than two repeats.
 - **Very wet voices.** Lines less than about a second apart can run together under a long reverb, and then there is no rest to read it in.
-- **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours.
+- **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours. Only the original's low cut reaches lower.
 
 ## Real recordings, every week
 

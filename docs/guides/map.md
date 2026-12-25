@@ -281,9 +281,10 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [compare](../../crates/core/src/compare.rs) `tol` each reading's room for error
 2. [compare](../../crates/core/src/compare.rs) `SECTION_MIN` `RIDE_MIN` the same for a part and for a line
 3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
-4. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
-5. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` what still counts as Close
-6. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
+4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
+5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
+6. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` what still counts as Close
+7. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
 
 ### the word on a block
 
@@ -298,7 +299,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [knobs](../../ui/src/knobs.ts) `KNOBS` its name, its range and how it reads
 2. [desk](../../ui/src/desk.ts) `FLAT` `COMP` `ROOM` `DELAY` where it rests when meek has no use for its unit
 3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
-4. [compare](../../crates/core/src/compare.rs) `fit_eq` the same for the EQ's knobs
+4. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` the same for the EQ's knobs, and where it cuts
 
 ### what a match does next
 
@@ -311,7 +312,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [daw](../../ui/src/daw.ts) `Daw` `DAWS` its name, for a new one too
 2. [daw](../../ui/src/daw.ts) `PANELS` its plug-in for each unit, and what each control is called
-3. [daw](../../ui/src/daw.ts) `eqPanel` `SHAPE` `q` its names for EQ shapes, and how it counts a width
+3. [daw](../../ui/src/daw.ts) `eqPanel` `SHAPE` `q` its names for EQ shapes, how steep a cut is, and how it counts a width
 4. [daw](../../ui/src/daw.ts) `TRACKS` which track each unit sits on
 
 ### when a line counts as sung

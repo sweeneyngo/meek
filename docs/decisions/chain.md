@@ -46,7 +46,7 @@ Tried on a made-up song of a minute, this is how far the voice ends from the ori
 | a wet chorus | 3.3 dB | **1.2 dB** |
 | a phone voice | 8.2 dB | 8.1 dB |
 
-The phone voice needs an EQ that can cut, and meek has none yet. With the very cut that made it, it ends at 1.3 dB, so that is the best case. The song and the way to measure are not those of the [ten mixes](../guides/trust.md#mixes), so don't compare the numbers with the ones there.
+The phone voice needs an EQ that can cut, and meek had none when this was tried. With the very cut that made it, it ends at 1.3 dB, so that is the best case. The song and the way to measure are not those of the [ten mixes](../guides/trust.md#mixes), so don't compare the numbers with the ones there.
 
 ## What it costs
 
@@ -59,7 +59,7 @@ The phone voice needs an EQ that can cut, and meek has none yet. With the very c
 ## Two picks that can still change
 
 - **Does `match` give a part its own values without asking?** The pick: a reverb and an echo get their own amount, length and tone, because those can only come from the mix. In the [prototype](../style-guide/prototype/index.html) the reverb gets its amount that way too. Everything else waits for `part verse`. A singer who is brighter in the chorus reads just like a brighter mix, and doubles read like a wider reverb.
-- **Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. Today meek names the part with the phone voice or the doubles, and nothing in it can add them to yours.
+- **Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. The EQ can cut now, so a phone voice all through the song can be copied. In one part alone it still waits for values of its own there, and the doubler isn't built. Until then meek only names the part with the phone voice or the doubles.
 
 ## Picking another one
 

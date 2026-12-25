@@ -303,7 +303,7 @@ const yourEars = () =>
     ],
     [
       'the singer',
-      'The tone is only compared from 1.5 times the higher middle pitch. Below that you hear the singer, and yours stays yours.',
+      'The tone is only compared from 1.5 times the higher middle pitch. Below that you hear the singer, and yours stays yours. Only the original’s low cut reaches lower.',
     ],
   )
 

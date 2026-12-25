@@ -46,11 +46,11 @@ How far the loud and the soft moments of one line are apart. A compressor change
 
 The voice's own balance from low to high, a third of an octave at a time.
 
-- **Exactly:** each third of an octave against the voice's whole loudness, yours minus the original's. It starts at 1.5 times the higher of the two middle pitches, because below that you hear the singer and not the mix. Up to four bells and shelves are fitted to the difference.
-- **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer
+- **Exactly:** each third of an octave against the voice's whole loudness, yours minus the original's. It starts at 1.5 times the higher of the two middle pitches, because below that you hear the singer and not the mix. Up to four bells, shelves and cuts are fitted to the difference. A high cut needs 3 bands in a row, up to the highest that can be compared, that are 15 dB or more under yours. A low cut only comes beside a high one, and only if the two voices sing within 3 semitones of each other.
+- **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer, and no cut is missing
 - **Word:** `Dull` `Harsh` `Hollow` `Honky` `Thin` `Muddy`
 - **Turns:** the EQ
-- **Stays quiet:** about a band where the music left over is within 8 dB, or where one of the voices has nothing. Over 9 kHz the music left under the singing counts too, and not only in the quietest seconds.
+- **Stays quiet:** about a band where the music left over is within 8 dB, or where one of the voices has nothing. Over 9 kHz the music left under the singing counts too, and not only in the quietest seconds. Music left over can hide a cut too.
 - **In the code:** `tone`
 
 ### presence
@@ -144,11 +144,11 @@ The end of a line coming back.
 
 ## What else it hears
 
-**Pitch.** Your voicebank may sing an octave or more away from the original singer. The pitch of both voices decides where tone starts to count. Your lowest note decides how high a low cut may go.
+**Pitch.** Your voicebank may sing an octave or more away from the original singer. The pitch of both voices decides where tone starts to count. Your lowest note decides how high a low cut may go, unless the original's lows are cut off.
 
 **Lines you leave out.** A line with no voice in it is left out of your readings, and out of the original's too. So an unfinished take gets the advice that the finished one would get for the lines that are sung. A song that an older meek measured still has the original read over all of its lines, until you measure the original again.
 
-**One part by itself.** All units but the level are set once for the whole song. So once the song matches, meek reads evenness, tone, width and everything after a line again in each part. Parts with the same name are read together. If one is off and the rest of the song isn't, or not half as far, its block says `Not in the Verse`, with the name you gave it. Two verses with names of their own can share what is off: neither counts as the rest for the other. But what the whole song clearly has, and the rest of it too, is the song's, and no part is named for it. A singer who is brighter in the chorus than the original looks the same as a mix that is, so meek says how that part differs, and what to change in your project if it isn't on purpose. A part has fewer lines than a song, so each reading is less sure. That is why it has to be off by 2 times what is close enough, or by an EQ band of 3 dB, and still be off without any one of its lines. After a match the song is in the middle between its parts, so the part that is further off is also held against the rest: that far from it counts too. So a part you sing only one line of is never named, and neither is one that you haven't sung. If the song only has letters, it says `Not in A`.
+**One part by itself.** All units but the level are set once for the whole song. So once the song matches, meek reads evenness, tone, width and everything after a line again in each part. Parts with the same name are read together. If one is off and the rest of the song isn't, or not half as far, its block says `Not in the Verse`, with the name you gave it. Two verses with names of their own can share what is off: neither counts as the rest for the other. But what the whole song clearly has, and the rest of it too, is the song's, and no part is named for it. A singer who is brighter in the chorus than the original looks the same as a mix that is, so meek says how that part differs, and what to change in your project if it isn't on purpose. A part has fewer lines than a song, so each reading is less sure. That is why it has to be off by 2 times what is close enough, or by an EQ band of 3 dB or a cut, and still be off without any one of its lines. After a match the song is in the middle between its parts, so the part that is further off is also held against the rest: that far from it counts too. So a part you sing only one line of is never named, and neither is one that you haven't sung. If the song only has letters, it says `Not in A`.
 
 **Tempo.** It is found from the off-vocal, so that a delay can be named as a note: 370 ms at 120 BPM is a dotted eighth.
 

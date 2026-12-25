@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::Barrier;
 use std::time::{Duration, Instant};
 
 use common::{SONG, compress, delay, eq, mix, reverb, scale, synth_song};
@@ -153,6 +154,42 @@ fn scratch(name: &str) -> Scratch {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
     Scratch(dir)
+}
+
+/// Asks the way a browser does: several connections at the same moment, each kept until an answer says to close it.
+#[test]
+fn requests_that_come_at_once_are_all_answered() {
+    let dir = scratch("at-once");
+    let server = Server::start(&dir.join("home"));
+    // They share a line in the code, and tiny_http throws away without a word what it can't read.
+    let head = server.get("/api/songs").head;
+    assert!(head.contains("\r\nCache-Control: no-store\r\nConnection: close"), "{head}");
+    let ask = || -> std::io::Result<Option<TcpStream>> {
+        let mut open = TcpStream::connect(("127.0.0.1", server.port))?;
+        open.set_read_timeout(Some(Duration::from_secs(2)))?;
+        write!(open, "GET /api/songs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", server.port)?;
+        let mut head = [0; 1024];
+        let got = open.read(&mut head)?;
+        let head = String::from_utf8_lossy(&head[..got]);
+        if !head.starts_with("HTTP/1.1 200 ") {
+            return Err(std::io::Error::other(format!("an answer of '{head}'")));
+        }
+        Ok((!head.contains("\r\nConnection: close\r\n")).then_some(open))
+    };
+    // Every round asks one time more than there are idle threads from the round before.
+    for at_once in 5..40 {
+        let (start, end) = (Barrier::new(at_once), Barrier::new(at_once));
+        std::thread::scope(|browser| {
+            for _ in 0..at_once {
+                browser.spawn(|| {
+                    start.wait();
+                    let kept = ask();
+                    end.wait();
+                    assert!(kept.is_ok(), "one of {at_once} at once got {:?}", kept.err());
+                });
+            }
+        });
+    }
 }
 
 #[test]
@@ -877,4 +914,130 @@ fn write_the_demo_song() {
         assert_eq!(audio.status, 200, "{which}");
         std::fs::write(out.join(format!("{which}.wav")), audio.body).expect("demo audio");
     }
+}
+
+#[test]
+fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a_file() {
+    let dir = scratch("care");
+    let home = dir.join("home");
+    let t = takes(&dir);
+    // A folder of another song, and in `deleted` one from long ago and one that isn't meek's.
+    for folder in ["songs/Two", "deleted/at-1/Old", "deleted/mine"] {
+        std::fs::create_dir_all(home.join(folder)).expect("folder");
+    }
+    let two = |which: &str| {
+        std::fs::create_dir_all(home.join("songs/Two")).expect("folder");
+        std::fs::write(home.join("songs/Two/reference.json"), which).expect("saved");
+    };
+    two("first");
+    let server = Server::start(&home);
+    assert!(!home.join("deleted/at-1").exists(), "30 days are over");
+    for (role, file) in [("full", &t.full), ("inst", &t.inst)] {
+        server.put_file(&format!("/api/songs/one/files/{role}?ext=wav"), file);
+    }
+    server.post("/api/songs/one/reference", r#"{"sections":"0:00 Verse"}"#);
+    server.put_file("/api/songs/one/files/yours?ext=wav", &t.vocal);
+    assert_eq!(server.post("/api/songs/one/check", r#"{"source":"vocal"}"#).status, 200);
+    let sound = |name: &str| server.get(&format!("/api/songs/{name}/audio/original")).body.len() as u64;
+    let whole = std::fs::metadata(&t.full).expect("original").len();
+
+    for (to, status) in [("two", 409), ("../out", 400), ("a/b", 400), (".hidden", 400)] {
+        assert_eq!(
+            server.post("/api/songs/one/name", &format!(r#"{{"to":"{to}"}}"#)).status,
+            status,
+            "{to}"
+        );
+    }
+    let other = ["Content-Type: application/json", "Origin: http://example.com"];
+    assert_eq!(server.send("POST", "/api/songs/one/name", &other, br#"{"to":"Three"}"#).status, 403);
+    assert_eq!(server.send("DELETE", "/api/songs/one", &other, b"").status, 403);
+    assert_eq!(server.send("DELETE", "/api/songs/%2E%2E", &[], b"").status, 400);
+    assert_eq!(sound("one"), whole, "nothing has moved");
+
+    assert_eq!(
+        server.post("/api/songs/one/name", r#"{"to":"One"}"#).status,
+        200,
+        "its own name in capitals"
+    );
+    assert_eq!(server.post("/api/songs/One/name", r#"{"to":"Night train"}"#).status, 200);
+    assert_eq!(server.get("/api/songs/one").status, 404);
+    assert_eq!(sound("Night%20train"), whole);
+    // A new upload doesn't take the files that were measured from for leftovers.
+    server.put_file("/api/songs/Night%20train/files/full?ext=wav", &t.vocal);
+    assert_eq!(sound("Night%20train"), whole);
+
+    let parts = server
+        .post("/api/songs/Night%20train/parts", r#"{"sections":"0:00 intro, 0:05 hook"}"#)
+        .json();
+    let named = |rows: &Value, at: usize| {
+        rows.as_array()
+            .expect("parts")
+            .iter()
+            .map(|row| row[at].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(named(&parts["sections"], 2), ["intro", "hook"]);
+    assert_eq!(
+        parts["report"]["sections"][1]["name"], "hook",
+        "the last check is read by the new parts"
+    );
+    let rig = Rig::from_bytes(&server.get("/api/songs/Night%20train/rig").body).expect("rig");
+    assert_eq!(
+        rig.reference.sections.iter().map(|s| s.2.as_str()).collect::<Vec<_>>(),
+        ["intro", "hook"]
+    );
+    assert_eq!(server.post("/api/songs/Night%20train/parts", r#"{"sections":"later"}"#).status, 400);
+
+    assert_eq!(server.send("DELETE", "/api/songs/Night%20train", &[], b"").status, 200);
+    // A second delete empties what is old enough again, and the first one is not.
+    assert_eq!(server.send("DELETE", "/api/songs/Two", &[], b"").status, 200);
+    // A file browser that has looked into these folders leaves a file of its own in them.
+    std::fs::write(home.join("songs/.DS_Store"), b"x").expect("stray file");
+    for bin in std::fs::read_dir(home.join("deleted")).expect("deleted").flatten() {
+        if bin.path().join("Night train").is_dir() {
+            std::fs::write(bin.path().join(".DS_Store"), b"x").expect("stray file");
+        }
+    }
+    let songs = server.get("/api/songs").json();
+    assert_eq!(songs["songs"], Value::Array(Vec::new()));
+    assert!(
+        songs["deleted"]
+            .as_array()
+            .expect("deleted")
+            .iter()
+            .any(|one| one["name"] == "Night train" && one["days"] == 30)
+    );
+    assert!(home.join("deleted/mine").is_dir());
+
+    // A vocal for it, as from a tab that still has it open, is refused. A folder that an upload left anyway makes way.
+    let late = server.put_file("/api/songs/Night%20train/files/yours?ext=wav", &t.vocal);
+    assert_eq!(late.status, 404);
+    server.put_file("/api/songs/Night%20train/files/full?ext=wav", &t.full);
+    // With anything else in it, it may be a song that can be mended, and stays.
+    std::fs::write(home.join("songs/Night train/tracks.bin"), b"x").expect("file");
+    assert_eq!(server.send("DELETE", "/api/songs/Night%20train", &[], b"").status, 404);
+    assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 409);
+    std::fs::remove_file(home.join("songs/Night train/tracks.bin")).expect("file");
+    assert_eq!(
+        server.post("/api/deleted/night%20train/restore", "{}").json()["name"],
+        "Night train"
+    );
+    assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 404);
+    // Of two deleted songs of one name, the one that is asked for comes back.
+    two("second");
+    assert_eq!(server.send("DELETE", "/api/songs/Two", &[], b"").status, 200);
+    let waits = server.get("/api/songs").json()["deleted"].clone();
+    assert_eq!(
+        waits.as_array().map(Vec::len),
+        Some(2),
+        "the folder that made way is no song: {waits}"
+    );
+    let older = format!(r#"{{"at":{}}}"#, waits[1]["at"]);
+    assert_eq!(server.post("/api/deleted/Two/restore", &older).status, 200);
+    let back_as = std::fs::read_to_string(home.join("songs/Two/reference.json")).expect("saved");
+    assert_eq!(back_as, "first");
+    let back = server.get("/api/songs/Night%20train").json();
+    assert_eq!(named(&back["sections"], 2), ["intro", "hook"]);
+    assert_eq!(sound("Night%20train"), whole);
+    assert_eq!(server.post("/api/songs/Night%20train/check", r#"{"source":"vocal"}"#).status, 200);
 }

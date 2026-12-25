@@ -33,6 +33,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | File | What it does |
 |---|---|
 | [Workbench](../../ui/src/Workbench.vue) | the page itself: the header, the panes of a wide screen, the last line, and the keys |
+| [SongCare](../../ui/src/SongCare.vue) | under the list of songs: the open one’s name and parts, delete, and what was deleted |
 | [PhonePane](../../ui/src/PhonePane.vue) | on a narrow screen: the one pane that is open |
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
@@ -42,6 +43,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
+| [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
 | [phone](../../ui/src/phone.ts) | the page on a narrow screen: where you are, how you get to every other place, and what can be done there |
 
 ### Its parts
@@ -155,6 +157,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../crates/cli/src/main.rs) | the command line: `reference`, `check`, `baseline`, `serve` |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
+| [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
 
 ### Core, in the browser

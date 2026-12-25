@@ -13,6 +13,9 @@ beforeEach(() => {
 })
 afterEach(() => void vi.unstubAllGlobals())
 
+/** What is deleted isn't in use after it, and no row of its list may be lit for Enter to take. */
+const inUseAfter = (verb: string, name: string) => (verb === 'delete' ? undefined : name)
+
 describe('the commands of the page', () => {
   it('stand in the style guide the way the list shows them, and so do their keys. What is not there yet says so', () => {
     const guide = readFileSync(new URL('../../docs/style-guide/commands.md', import.meta.url), 'utf8')
@@ -45,7 +48,7 @@ describe('the commands of the page', () => {
       for (const { name } of choices?.() ?? []) {
         const { type, commands } = page()
         expect(type(`${verb} ${name}`)).toBe(`${verb} ${name}`)
-        expect(commands.find((one) => one.verb === verb)?.now?.(), `${verb} ${name}`).toBe(name)
+        expect(commands.find((one) => one.verb === verb)?.now?.(), `${verb} ${name}`).toBe(inUseAfter(verb, name))
       }
       if (now) expect(page().type(`${verb} nothing like it`)).toMatch(`! ${verb}: `)
     }

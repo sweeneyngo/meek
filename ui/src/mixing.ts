@@ -88,19 +88,27 @@ function reset(page: Page): Command {
   }
 }
 
-/** One step back or on again, and what that has changed. */
+/** One step on the open rack, and what it has changed. Nothing when there was none to take. */
+function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
+  if (page.opened.value.kind !== 'ready') return undefined
+  const { rack, undo } = page.opened.value
+  const before = rack.now()
+  if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) return stopped(rack, verb)
+  if (!undo[verb]()) return undefined
+  return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
+}
+
+/** One step back or on again. Right after a song was deleted, `undo` brings that back first. */
 function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 'redo'; about: string; key: string; nothing: string }): Command {
+  const gone = () => (verb === 'undo' ? page.care.gone.value : null)
   return {
     verb,
     about,
-    needs: () => firstForBlocks(page),
+    needs: () => (gone() === null ? firstForBlocks(page) : undefined),
     run() {
-      if (page.opened.value.kind !== 'ready') return undefined
-      const { rack, undo } = page.opened.value
-      const before = rack.now()
-      if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) return stopped(rack, verb)
-      if (!undo[verb]()) return nothing
-      return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
+      const name = gone()
+      if (name !== null) return page.care.restore(name)
+      return step(page, verb) ?? nothing
     },
     keys: [{ key, name: key, text: verb }],
   }

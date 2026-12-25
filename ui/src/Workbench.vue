@@ -5,6 +5,7 @@ import { createAdding } from './adding'
 import { followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
+import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
@@ -50,7 +51,7 @@ import { outdated } from './verdict'
 const look = keptLook()
 const sound = createSound()
 const { ear, time, loop, playing, loading } = sound
-const { opened: rackOf, load: openRack } = createRacks((song) => api.rig(song), sound)
+const { opened: rackOf, load: openRack, again: listenAgain } = createRacks((song) => api.rig(song), sound)
 
 /** A song starts just before its first line. */
 function load(song: Song | null) {
@@ -59,15 +60,18 @@ function load(song: Song | null) {
   openRack(song)
 }
 const session = createSession(api, { load })
-followAddress(session)
+const songMoved = followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
 /** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
 const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
-const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
+const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
+/** What the server said no to was asked for last, so it comes first. */
+const oops = computed(() => care.wrong.value || wrongNow.value)
 
 const length = computed(() => song.value?.duration ?? 1)
 const head = computed(() => time.value / length.value)
@@ -92,8 +96,8 @@ const review = createReview(rackOf, computed(() => isThere('suggestions') && !ad
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
-  () => ready.value?.undo.begin() ?? (() => undefined),
+  commandsOf({ adding, care, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
+  care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
 const opened = control('song')
@@ -255,7 +259,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :line="line" />
+    <AddPane :adding="adding" :care="care" :line="line" />
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">

@@ -82,7 +82,9 @@ export async function useTheList({ page, expect, look }) {
   await type(page, 'open sesame')
   // A command that works with and without something after it has two rows: every block, match and vocal.
   // What is said starts with a word of its own, which stands for match here.
-  const all = (await said(page)).split(', ').length + (await page.locator('.block').count()) + 1
+  // A list too long for the line ends in how many more there are.
+  const words = await said(page)
+  const all = words.split(', ').length + Number(/ and (\d+) more$/.exec(words)?.[1] ?? 0) + (await page.locator('.block').count()) + 1
   await page.locator('.wave').focus()
   await page.keyboard.press('/')
   expect((await typed(page)) === '' && (await focus()) !== 'wave', '/ does not open the line')

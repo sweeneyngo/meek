@@ -59,3 +59,21 @@ it('says that a vocal can’t be opened, unless you have moved on', async () => 
   load(song('C', { rig: false }))
   expect([opened.value.kind, answers.length], 'without a vocal there is nothing to open').toEqual(['none', 2])
 })
+
+it('the same take opened anew keeps what you turned, and its way back', async () => {
+  const { opened, load, again } = createRacks(async () => new ArrayBuffer(0), { set: () => undefined, curve: () => undefined, room: () => undefined }, () => fakeBrain().brain)
+  const ready = () => {
+    if (opened.value.kind !== 'ready') throw new Error(`it is ${opened.value.kind}`)
+    return opened.value
+  }
+  const send = () => ready().rack.desk.value.room.send
+  load(song('A'))
+  await settle()
+  const [first, before] = [ready().rack, send()]
+  ready().undo.begin()
+  first.turn({ ...first.desk.value, room: { ...first.desk.value.room, send: -10 } }, 'room')
+  again(song('A'))
+  await settle()
+  expect([ready().rack === first, send()]).toEqual([false, -10])
+  expect([ready().undo.undo(), send()]).toEqual([true, before])
+})

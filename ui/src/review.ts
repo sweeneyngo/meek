@@ -44,10 +44,12 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
     found.value = all.toSorted((a, b) => b.fewer - a.fewer)
   }
 
-  watch(rack, () => {
-    found.value = null
-    mine.value = new Map()
-  })
+  watch(rack, () => (found.value = null))
+  // What you keep goes with the way back, which stays when the same take is opened anew.
+  watch(
+    () => (opened.value.kind === 'ready' ? opened.value.undo : null),
+    () => (mine.value = new Map()),
+  )
   /** The words are new each time meek has listened again. A match is left to end first. */
   watch(() => (isShown.value && rack.value?.matching.value === null ? rack.value.words.value : null), (words) => (words ? void work() : void (asked += 1)), { immediate: true })
 

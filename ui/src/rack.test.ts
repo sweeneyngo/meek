@@ -129,11 +129,11 @@ describe('rack', () => {
     await rack.fix('eq')
     expect([rack.desk.value.eq.length, rack.band.value]).toEqual([1, 0])
     const cut = { kind: 'low cut' as const, freq: 80, gain: 0, bw: 1 }
-    const chosen = [[...GOAL.eq, cut], [cut], [...GOAL.eq, cut]].map((eq) => {
+    const chosen = [[...GOAL.eq, cut], [cut], [...GOAL.eq, cut], [...GOAL.eq, { ...cut, freq: 90 }]].map((eq) => {
       rack.turn({ ...rack.desk.value, eq }, 'eq')
       return rack.band.value
     })
-    expect(chosen, 'one that comes is chosen, stays so when the one ahead of it goes, and so is that one when it is back').toEqual([1, 0, 0])
+    expect(chosen, 'one that comes is chosen, stays so when the one ahead of it goes, and so is that one when it is back. One that is typed anew is chosen too').toEqual([1, 0, 0, 1])
   })
 
   it('takes a unit out and puts it back where it was', async () => {

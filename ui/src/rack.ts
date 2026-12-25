@@ -16,10 +16,10 @@ const TRIES = 2
 const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
 
-/** Which band is chosen once `was` is `now`: the only new one, so that a typed one is in hand too, or else the same as before, also where one ahead of it went. */
+/** Which band is chosen once `was` is `now`: the only one that is new or changed, so that a typed one is in hand too, or else the same as before, also where one ahead of it went. */
 function chosenIn(now: readonly Band[], was: readonly Band[], at: number): number {
   const [came, ...more] = now.filter((one) => !was.includes(one))
-  const chosen = came && more.length === 0 && now.length > was.length ? came : was[at]
+  const chosen = came && more.length === 0 ? came : was[at]
   const place = now.findIndex((one) => one === chosen)
   return place < 0 ? Math.min(at, now.length - 1) : place
 }

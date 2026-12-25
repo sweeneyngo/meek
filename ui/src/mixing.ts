@@ -63,6 +63,26 @@ function block(unit: Unit, page: Page): Command {
   }
 }
 
+const NOTHING = 'nothing was changed yet'
+
+/** Every block back to how it was before anyone turned anything. It is one step, so undo brings all of it back. */
+function reset(page: Page): Command {
+  return {
+    verb: 'reset',
+    about: 'every knob back to the start',
+    isStep: () => true,
+    needs: () => firstForBlocks(page),
+    run() {
+      if (page.opened.value.kind !== 'ready') return undefined
+      const { rack } = page.opened.value
+      const before = rack.now()
+      if (isSame(before, rack.start)) return NOTHING
+      rack.go(rack.start)
+      return { done: `reset  ${listed(changesFrom(before, rack.start))}` }
+    },
+  }
+}
+
 /** One step back or on again, and what that has changed. */
 function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 'redo'; about: string; key: string; nothing: string }): Command {
   return {
@@ -170,7 +190,8 @@ export function mixing(page: Page): Command[] {
         page.review.keep(unit)
       },
     },
-    wayBack(page, { verb: 'undo', about: 'one step back', key: 'u', nothing: 'nothing was changed yet' }),
+    wayBack(page, { verb: 'undo', about: 'one step back', key: 'u', nothing: NOTHING }),
     wayBack(page, { verb: 'redo', about: 'one step on again', key: 'r', nothing: 'nothing was undone just now' }),
+    reset(page),
   ]
 }

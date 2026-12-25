@@ -18,12 +18,6 @@ importers:
       '@fontsource/b612':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource/barlow':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/barlow-condensed':
-        specifier: ^5.3.1
-        version: 5.3.1
       '@fontsource/big-shoulders':
         specifier: ^5.3.1
         version: 5.3.1
@@ -112,12 +106,6 @@ packages:
 
   '@fontsource/b612@5.3.1':
     resolution: {integrity: sha512-Vq7gDC4OlNDArQNBNa/6Uy57ft6eOVfUwTnzDGt4n2pbYQ5zV/LrQNG62C21SFGk/CaILbsTpUBg0J3eyKo7Mg==}
-
-  '@fontsource/barlow-condensed@5.3.1':
-    resolution: {integrity: sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg==}
-
-  '@fontsource/barlow@5.3.1':
-    resolution: {integrity: sha512-DCT5hgbBgsoRyDKOyUfEppybRNfS8VNpyUSt6VhHmkqR1ZcFu4Iq+XJmXY+tnBnnRSDuACs0makE/TT04WMoaA==}
 
   '@fontsource/big-shoulders@5.3.1':
     resolution: {integrity: sha512-95TIfiLDfl050Ww2xmA7tzzs0UszfLTE6USP9IgfQ+fwU8fGFRd/vFCJk+A6YBwJnJ0udfxVkPimR/nX/1KduA==}
@@ -817,10 +805,6 @@ snapshots:
   '@fontsource-variable/martian-mono@5.3.1': {}
 
   '@fontsource/b612@5.3.1': {}
-
-  '@fontsource/barlow-condensed@5.3.1': {}
-
-  '@fontsource/barlow@5.3.1': {}
 
   '@fontsource/big-shoulders@5.3.1': {}
 

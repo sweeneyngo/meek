@@ -10,7 +10,7 @@ import { type Verdict, inRender, inSong, judge, shown, tips } from './verdict'
 export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
 
 const CLOSE: Verdict = { status: 'unknown', word: 'Close' }
-/** How often the button sets one unit before it leaves it at that. */
+/** How often a match sets one unit before it leaves it at that. */
 const TRIES = 2
 
 const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
@@ -23,8 +23,6 @@ export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit
 const setIn = ({ desk, out, live, moves }: Setup, u: Unit) => [out.has(u), live.has(u) && (u === 'level' ? [desk.level, desk.riding && moves] : desk[u])]
 export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setIn(a, u), setIn(b, u)))
 
-export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }
-
 /**
  * The rack: your vocal, where every knob is, and how close each unit brings it. To the others, a unit nobody
  * has touched counts as set right, so that setting one never undoes another. Only the level goes by what you
@@ -35,7 +33,6 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const target = deskFor(goal)
   const start = untouched(target)
   const units = UNITS.filter((u) => u !== 'delay' || hasDelay(after))
-  const opening = () => units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq'
   const opened = (): Words => ({ ...first, level: own.level })
 
   const desk = shallowRef(start)
@@ -43,7 +40,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const live = shallowRef<ReadonlySet<Unit>>(new Set(fine))
   const out = shallowRef<ReadonlySet<Unit>>(new Set())
   const verdicts = shallowRef(opened())
-  const open = ref<Unit>(opening())
+  const open = ref<Unit>(units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq')
   const band = ref(0)
   const error = ref<string | null>(null)
   /** The volume moves in use, and the ones that would fit now. */
@@ -51,7 +48,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   let fitting = goal.moves
   /** The unit that is turning by itself, and where to. */
   let turning: { unit: Unit; to: Desk } | null = null
-  /** The unit the button was pressed for, until it is known where its knobs go. */
+  /** The unit that was asked for, until it is known where its knobs go. */
   let aiming: Unit | null = null
   let stopGlide: () => void = still
   /** Runs once the knobs that turn by themselves stand still, wherever that is. */
@@ -191,19 +188,6 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const known = (u: Unit) => inSong(verdicts.value[u]).status !== 'unknown'
   /** While a unit can still do something about the song, that comes before a part. */
   const words = computed(() => each((u) => (close(u) ? CLOSE : shown(verdicts.value[u], helps(u)))))
-  /** Units that have been on screen: what a stuck one asks for only has to be read once. */
-  const seen = shallowRef(new Set([opening()]))
-  const waits = (u: Unit) => !out.value.has(u) && (helps(u) || (stuck(u) && !seen.value.has(u)))
-
-  const action = computed<Action>(() => {
-    const unit = open.value
-    if (out.value.has(unit)) return { kind: 'in', unit }
-    if (helps(unit)) return { kind: 'fix', unit }
-    const at = units.indexOf(unit)
-    const next = [...units.slice(at + 1), ...units.slice(0, at)].find(waits)
-    if (next) return { kind: 'next', unit: next }
-    return { kind: units.some(stuck) ? 'render' : 'done', unit }
-  })
 
   function arrive({ unit, to }: { unit: Unit; to: Desk }) {
     turning = null
@@ -225,7 +209,6 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   function show(unit: Unit) {
     if (!matching.value) finish()
     open.value = unit
-    seen.value = new Set([...seen.value, unit])
     band.value = 0
     if (!matching.value) void aim(unit)
   }
@@ -283,7 +266,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return isThere
   }
 
-  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
+  /** Sets every unit in turn, until none is left that gets closer, or one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
   async function match(only?: Unit): Promise<boolean> {
     const mine = await begin(only)
     for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
@@ -311,23 +294,6 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void aim(open.value)
   }
 
-  function reset() {
-    take()
-    aims += 1
-    desk.value = start
-    marks.value = target
-    fitting = goal.moves
-    moves.value = fitting
-    live.value = new Set(fine)
-    out.value = new Set()
-    settled.value = new Set()
-    times.value = {}
-    open.value = opening()
-    seen.value = new Set([open.value])
-    band.value = 0
-    void refresh()
-  }
-
   return {
     units,
     original,
@@ -340,8 +306,6 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     open,
     band,
     error,
-    action,
-    matched: computed(() => units.every((u) => words.value[u].status !== 'fix')),
     moves: computed(() => (desk.value.riding ? moves.value : [])),
     stuck,
     known,
@@ -360,9 +324,10 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     match,
     matching,
     stop: take,
-    reset,
     now,
     go,
+    /** How everything was before anyone turned anything. */
+    start: { desk: start, out: new Set(), live: new Set(fine), moves: goal.moves } satisfies Setup,
     /** Stops a knob that is still turning by itself. */
     close: take,
   }

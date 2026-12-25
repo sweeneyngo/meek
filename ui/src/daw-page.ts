@@ -7,7 +7,6 @@ import { kept } from './parts/kept'
 export const labelOf = (id: Daw) => DAWS.find((d) => d.id === id)?.label
 
 export function createDawPage() {
-  /** The choice of today's page, so it carries over. */
   const picked = kept('meek daw', 'reaper', (id) => DAWS.some((d) => d.id === id))
   const daw = computed(() => DAWS.find((d) => d.id === picked.value)?.id ?? 'reaper')
   const pick = (id: Daw) => (picked.value = id)

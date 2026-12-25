@@ -1,6 +1,6 @@
 /** What meek would change on the new page, one block at a time. The rack says what: it is what `match` would do. */
 import { type Ref, computed, shallowRef, watch } from 'vue'
-import { BLOCKS, type Change, changesIn } from './blocks'
+import { BLOCKS, type Change, changesIn, forYou } from './blocks'
 import { type Setup, isSame } from './rack'
 import type { Opened } from './racks'
 import { readings } from './readings'
@@ -57,8 +57,16 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
     const now = rack.value?.now()
     if (now) mine.value = new Map([...mine.value, [unit, now]])
   }
+  /** What meek can't change, by the block it is about. */
+  const yours = computed(() => {
+    const now = rack.value
+    return (now?.units ?? []).flatMap((unit) => {
+      const text = now ? forYou(now, unit) : undefined
+      return text === undefined ? [] : [{ name: BLOCKS[unit].name, text }]
+    })
+  })
   /** The one block that is being set. */
   const taking = computed(() => rack.value?.matching.value?.only)
-  return { advice, kept: names, keep, taking }
+  return { advice, yours, kept: names, keep, taking }
 }
 export type Review = ReturnType<typeof createReview>

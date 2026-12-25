@@ -1,5 +1,5 @@
 /** The open block on the new page: whatever is done in it is typed into the line, and a drag is one step. */
-import { BLOCKS } from './blocks'
+import { BLOCKS, forYou } from './blocks'
 import type { Line } from './line'
 import { type Clock, openBlock } from './open'
 import type { Rack } from './rack'
@@ -79,6 +79,7 @@ export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Lin
       const verb = `${name()} `
       line.open(verb + typed, [verb.length + from, verb.length + to])
     },
+    forYou: () => forYou(rack, unit()),
     actions: () => [
       { name: rack.matching.value?.only === unit() ? 'stop' : 'match', isMain: true, onPick: () => line.act('match', name()) },
       { name: rack.out.value.has(unit()) ? 'turn on' : 'turn off', onPick: () => line.act('bypass', name()) },

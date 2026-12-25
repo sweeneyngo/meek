@@ -1,6 +1,6 @@
 //! What the music left over in the original's voice keeps from meek, which better files would give back.
 
-use crate::compare::{Status, analyse, repeats_fill};
+use crate::compare::{DECAY_ROOM, Status, analyse, repeats_fill};
 use crate::features::{NO_BLEED, Profile};
 use crate::space::FLOOR;
 
@@ -10,8 +10,8 @@ pub enum Unheard {
     ReverbAndDelay,
     /// Not even whether there is a reverb. A delay is still judged, and can be wrong.
     Reverb,
-    /// How much reverb there is, and not how it sounds. A delay read from such files can be wrong too.
-    ReverbSound,
+    /// How much reverb there is, and not how long or how wide it is. A delay read from such files can be wrong too.
+    LengthAndWidth,
 }
 
 impl Unheard {
@@ -20,7 +20,7 @@ impl Unheard {
         match self {
             Unheard::ReverbAndDelay => "can't hear reverb or delay",
             Unheard::Reverb => "can't hear reverb",
-            Unheard::ReverbSound => "reverb sound unsure",
+            Unheard::LengthAndWidth => "reverb length unsure",
         }
     }
 
@@ -30,8 +30,8 @@ impl Unheard {
         let (hidden, them) = match self {
             Unheard::ReverbAndDelay => ("can't hear the reverb or the delay in these files", "them"),
             Unheard::Reverb => ("can't hear the reverb in these files, and may get the delay wrong", "both"),
-            Unheard::ReverbSound => (
-                "can't hear how the reverb sounds in these files, and may get the delay wrong",
+            Unheard::LengthAndWidth => (
+                "can't hear how long or how wide the reverb is in these files, and may get the delay wrong",
                 "both",
             ),
         };
@@ -61,5 +61,6 @@ pub fn unheard(original: &Profile) -> Option<Unheard> {
             Unheard::Reverb
         });
     }
-    silent("tail_width").then_some(Unheard::ReverbSound)
+    // An echo hides the length too, and a narrow reverb its width, so their rows can't say why.
+    (p.space.tail_early < p.space.tail_floor + DECAY_ROOM).then_some(Unheard::LengthAndWidth)
 }

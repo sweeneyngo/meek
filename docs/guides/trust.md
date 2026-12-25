@@ -31,7 +31,7 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 
 ### When it says nothing
 
-Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay. Repeats that hardly fall may be the music itself, so where the reverb has less than 6 dB of room, they have to fall by at least 6 dB each. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in every band where the music left over is louder than the noise of the voice itself.
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its tone takes 12 dB, and so does saying that there is no delay. Its decay and its width take 16 dB. And because what is left of the music is mostly wide and makes a narrow reverb look wider, its sides have to be 6 dB over the music by themselves, or its width stays hidden too. Repeats that hardly fall may be the music itself, so where the reverb has less than 6 dB of room, they have to fall by at least 6 dB each. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in every band where the music left over is louder than the noise of the voice itself.
 
 With the singer's own track, and with two lossless files, only the decay is missing. This original has a delay, and its repeats hide how the reverb falls.
 
@@ -89,7 +89,7 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 | reverb width, dB | 0.4 | 0.5 | 0.3 | - | 1.6 |
 | delay, ms | 0 | 0 | 10 | 0 | 10 |
 | its repeats, dB | 0.0 | 0.0 | 0.2 | 0.0 | 0.5 |
-| readings left out, of 48 | 2 | 2 | 8 | 15 | 0 |
+| readings left out, of 48 | 2 | 2 | 9 | 15 | 0 |
 
 A number in **bold** would be more than what counts as close enough, so meek would change a perfect copy there. Today there is none. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes. A line ends elsewhere if its end is 0.3 s or more off: from there on meek reads the reverb.
 
@@ -110,7 +110,7 @@ To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two min
 
 `set` leaves the rooms as they are. To measure them again, run the first command on computers like these, for example on every kind that GitHub has, and compare what it prints. Do that when a dash becomes a number, because the room of its row then only comes from the other files.
 
-A dash has no room. Instead, every mix is at least 1 dB away from where meek goes silent, at 16 dB of reverb over the music left over. The first lines that the command prints say how much each mix has. When a change in meek brings one closer, change how loud it is in `SONGS` first, or its numbers will come and go with the computer.
+A dash has no room. Instead, every mix is at least 1 dB away from where meek goes silent: at 6, 12 and 16 dB of reverb over the music left over, and at 6 dB for its sides. The first lines that the command prints say how much each mix has. When a change in meek brings one closer, change how loud it is in `SONGS` first, or its numbers will come and go with the computer.
 
 After 60 days without a change to the repo, GitHub stops running it. [Its page](https://github.com/sweeneyngo/meek/actions/workflows/recordings.yml) then has a button to start it again.
 

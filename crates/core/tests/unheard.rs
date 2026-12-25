@@ -28,7 +28,14 @@ fn files_are_only_blamed_for_what_better_ones_would_show() {
     let mut thin = clean.clone();
     thin.bleed = -30.0;
     thin.space.tail_floor = thin.space.tail_early - 10.0;
-    assert_eq!(unheard(&thin), Some(Unheard::ReverbSound));
+    assert_eq!(unheard(&thin), Some(Unheard::LengthAndWidth));
+    // Its tone can be heard from 12 dB on, and the rest from 16.
+    let with = |room: f64| {
+        let mut p = thin.clone();
+        p.space.tail_floor = p.space.tail_early - room;
+        unheard(&p)
+    };
+    assert_eq!([with(14.0), with(17.0)], [Some(Unheard::LengthAndWidth), None]);
     // No room for a reverb, and an echo that falls fast enough to be judged: the page will ask to change that one.
     let mut echo = thin.clone();
     echo.space.tail_floor = echo.space.tail_early - 3.0;

@@ -627,6 +627,21 @@ fn bleedy_reference_withholds_decay_tone_and_delay() {
     assert!(row(&text, "Reverb tone: highs").contains("too bleedy"));
     assert!(!row(&text, "Reverb level").contains("too bleedy"));
     assert!(text.contains("set the delay by ear"));
+    // With a little more room the tone can be read, and that there is no delay, but not the decay or the width.
+    reference.space.tail_floor = reference.space.tail_early - 14.0;
+    let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
+    assert!(row(&text, "Reverb decay").contains("too bleedy"));
+    assert!(row(&text, "Reverb tail width").contains("too bleedy"));
+    assert!(!row(&text, "Reverb tone: highs").contains("too bleedy"));
+    assert!(text.contains("neither has audible echoes"));
+    // With more still, a wide reverb can be read, and a narrow one not: the music left over is wide, and covers its sides.
+    reference.space.tail_floor = reference.space.tail_early - 17.0;
+    for (width, hidden) in [(-1.0, false), (-12.0, true)] {
+        reference.space.tail_width = width;
+        let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
+        assert!(!row(&text, "Reverb decay").contains("too bleedy"));
+        assert_eq!(row(&text, "Reverb tail width").contains("too bleedy"), hidden, "{width} dB");
+    }
     // Clear of the music as a whole, but not in the lows.
     reference.space.tail_floor = reference.space.tail_early - 20.0;
     reference.space.tail_lows = f64::NAN;

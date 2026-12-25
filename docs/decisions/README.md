@@ -8,5 +8,6 @@ One short page for each big choice: the options, the pick and why. If a choice c
 | 23 December 2026 | [What comes first?](order.md) | the new look, then your own chain, then no install |
 | 24 December 2026 | [What is meek's logo?](logo.md) | a star in two halves, yours and the original's |
 | 24 December 2026 | [How does meek work on a phone?](phone.md) | one pane at a time, and the chain is the way from one to the next |
+| 25 December 2026 | [How far does meek follow your chain?](chain.md) | you build it and lock what you like, meek sets the rest and says what is still off |
 
 To add one, copy a page and keep its headings.

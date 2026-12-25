@@ -9,7 +9,7 @@ import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
-import { IN_DAW, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
+import { IN_DAW, LAYOUT_NAMES, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
 import { createLine } from './line'
 import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
@@ -65,6 +65,8 @@ const adding = createAdding({ api, session, goTo: (name) => goToSong(name, sessi
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
+/** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
+const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
 const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
 /** Adding a song, the knobs and everything else that isn't here yet. */
 const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
@@ -136,10 +138,11 @@ const missing = computed(() => {
   return song.value?.envelope.yours === null ? { text: 'Your vocal isn’t in this song yet.', press: 'add it' } : null
 })
 const off = computed(() => against.value.filter(({ status }) => status === 'fix').length)
-/** An answer stays until the next press beside it. */
+/** An answer stays until the next press beside it, or the next key. */
 function hush({ target }: Event) {
   if (target instanceof Element && !target.closest('.docked')) phone.hush()
 }
+const onAnyKey = (e: KeyboardEvent) => e.repeat || hush(e)
 
 /** Where everything stands. Without blocks there is only the song, and what to do about the vocal. */
 const rows = computed(() => {
@@ -197,6 +200,7 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('pointerup', letUp)
   window.addEventListener('pointercancel', lost)
   wideEnough.addEventListener('change', turned)
@@ -204,6 +208,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onAnyKey, true)
   window.removeEventListener('pointerup', letUp)
   window.removeEventListener('pointercancel', lost)
   load(null)
@@ -214,7 +219,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 <template>
   <!-- On a narrow screen this is a phone. Where a song or a vocal is added and the last line are the same ones for both, so turning a tablet loses no file that was picked. -->
   <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
-    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.back">
+    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
         <Button :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
@@ -234,7 +239,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <button v-for="{ name, isOn } in chain" :key="name" type="button" :class="{ off: !isOn }" :title="name" :aria-label="`open ${name}`" :aria-current="openName === name" @click="act(name)"><span /></button>
       </span>
       <span class="look">
-        <Words v-if="ready" :items="layout.items" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
+        <Words v-if="hasBlocks" :items="LAYOUT_NAMES" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
         <Select v-bind="theme" label="Theme" />
         <Select v-bind="font" label="Typefaces" />
       </span>
@@ -250,7 +255,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <Button text="songs" @click="act('songs')" />
         <Button text="vocal" @click="act('vocal')" />
       </template>
-      <Button v-if="ready && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <AddPane :adding="adding" :line="line" />
@@ -281,14 +286,14 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </Layout>
     </main>
     <PhonePane
-      v-else-if="song && !adding.shown.value"
+      v-else-if="(song || place === 'look') && !adding.shown.value"
       :at="place"
       :line="line"
       :opened="rackOf"
       :editor="editor"
       :against="against"
       :daw="daw"
-      :song="song.name"
+      :song="song?.name ?? ''"
       :parts="parts"
       :voices="voices"
       :head="head"
@@ -310,7 +315,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         :head="head"
         :is-open="place === 'song'"
         @play="act(playing ? 'stop' : 'play')"
-        @open="place === 'song' ? phone.back() : act('show', 'song')"
+        @open="place === 'song' ? phone.close() : act('show', 'song')"
         @update:ear="(to) => act('hear', to)"
       />
     </template>

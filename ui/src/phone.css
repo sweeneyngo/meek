@@ -7,6 +7,7 @@
   --drawn: calc((var(--thumb) - var(--control)) / 2);
   /* The least that is left for the pane. In a smaller window than 320 by 430 all of it scrolls. */
   --least: 294px;
+  container: phone / size;
   position: fixed;
   top: 0;
   left: 0;
@@ -220,6 +221,23 @@ html:has(.phone) {
   overflow: hidden;
 }
 
+/* So little is left lying down, or on a small phone, that the first line and the help go too. */
+@container phone (max-height: 288px) {
+  .phone.typing > .top,
+  .phone.typing .docked .list:has(> .hint:only-child) {
+    display: none;
+  }
+  .typing .open-block.lies .top {
+    flex-direction: row;
+  }
+  .typing .open-block.lies .top > * {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .typing .open-block .in-hand {
+    align-self: center;
+  }
+}
 @media (max-width: 359px) {
   .phone .readings {
     padding-inline: 0;

@@ -71,12 +71,21 @@ const numbers = computed(() =>
   (['freq', 'q', 'gain'] as const).map((what) => ({ what, name: { freq: 'frequency', q: 'q', gain: 'gain' }[what], value: props[what] })),
 )
 
+/** A press on a number that drags nothing types it. */
+let hasMoved = false
+const press = (what: BandWhat) => hasMoved || emit('type', what)
+
 /** Sideways only, so that a page can still be scrolled with a thumb that starts on a number. */
 function grab(what: BandWhat, e: PointerEvent) {
   let travel = 0
+  hasMoved = false
   const held = drag(e, {
     move: ({ stepX, isAcross, isFine }) => {
+      const isFirst = !hasMoved
+      hasMoved = true
       if (e.pointerType === 'touch' && !isAcross) return
+      // Taken hold of now, not at the press: meek may turn it under a hand that holds still.
+      if (isFirst) emit('grab', what)
       travel += stepX / (isFine ? 1280 : 320)
       emit('turn', what, travel)
     },
@@ -86,12 +95,11 @@ function grab(what: BandWhat, e: PointerEvent) {
   })
   if (!held) return
   if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus({ preventScroll: true })
-  emit('grab', what)
 }
 
 const STEPS: Partial<Record<string, number>> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }
 
-function press(what: BandWhat, e: KeyboardEvent) {
+function key(what: BandWhat, e: KeyboardEvent) {
   const by = STEPS[e.key]
   if (e.metaKey || e.ctrlKey || e.altKey || (by === undefined && e.key !== 'Enter')) return
   e.preventDefault()
@@ -142,7 +150,8 @@ const kind = (e: Event) => {
             :aria-valuenow="Math.round(100 * value.at)"
             :aria-valuetext="value.text"
             @pointerdown="grab(what, $event)"
-            @keydown="press(what, $event)"
+            @keydown="key(what, $event)"
+            @click="press(what)"
             >{{ value.text }}</span
           >
           <span v-else class="value">-</span>

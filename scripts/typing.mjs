@@ -1,5 +1,5 @@
 // Types on the last line of the page in the new look, for page-check.mjs. Whatever can be pressed there has to be a command too.
-import { differs, enter, goInAndOut, holdKeys, isOpen, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
+import { differs, enter, goInAndOut, holdKeys, isOpen, isTurn, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
 import { visit } from './looks.mjs'
 
 /** Names that make it hard: a second song, one in Japanese, one that looks like a command, and the longest there can be. */
@@ -8,8 +8,8 @@ const NAMES = ['Demo song', 'Night train (TV size)', 'スノハレ', 'theme ambe
 /* ---------- the visits ---------- */
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
-  // A match takes a while, so it has a visit of its own.
-  const buttons = page.locator('button:not(.last):visible').filter({ hasNotText: /match$|^match/ })
+  // A match takes a while, so it has a visit of its own. What is dragged in a picture does nothing when pressed.
+  const buttons = page.locator('button:not(.last, .point, .level, .time):visible').filter({ hasNotText: /match$|^match/ })
   const namesNow = () => buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
   const names = await namesNow()
   /** By its name, and which one of that name it is: meek may find something more to set meanwhile, and that adds a button. */
@@ -24,13 +24,14 @@ async function thingsToPress(page) {
     return [all[0], all.at(-1)].map((choice) => ({ name: `${label} ${choice}`, press: () => list.selectOption(choice) }))
   })
   const pressAt = async (picture, along) => {
-    await page.locator(picture).scrollIntoViewIfNeeded()
+    // To the middle. "If needed" leaves one that shows in part where it is, under the docked line, which then takes the press.
+    await page.locator(picture).evaluate((one) => one.scrollIntoView({ block: 'center' }))
     const { x, y, width, height } = await page.locator(picture).boundingBox()
     await page.mouse.click(x + width * along, y + height / 2)
   }
   return [
     ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => pressButton(name, i) })),
-    ...['.wave', '.plot'].flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
+    ...['.wave', '.big .plot'].flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
     ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
@@ -53,7 +54,8 @@ async function typeEverything({ page, expect }) {
       }
       await settled(page)
       const [line, pressed] = [await said(page), await stateOf(page)]
-      if (differs(before, pressed).length > 0) works.add(name)
+      // How far a knob is turned doesn't show from outside, so the line has to say it.
+      if (differs(before, pressed).length > 0 || isTurn(line)) works.add(name)
       await rest(page, to, line)
       expect(differs(before, await stateOf(page)).length === 0, `${name} says "${line}", and changes more than that: its ${differs(before, await stateOf(page)).join(' and ')}`)
       await type(page, line)
@@ -65,7 +67,7 @@ async function typeEverything({ page, expect }) {
   }
   const idle = [...all].filter((name) => !works.has(name) && !opens.has(name))
   expect(all.size > 40 && idle.length === 0, `of ${all.size} things to press, these do nothing: ${idle.join(', ')}`)
-  expect([...opens].every((name) => /"(t theme|\/ command|(1|threshold|ratio|decay|send|high-cut|low-cut|width|time|feedback|level|moves) .+)"/.test(name)), `the line opens for ${[...opens].join(', ')}`)
+  expect([...opens].every((name) => /"(t theme|\/ command|off|[+-]?[\d.]+( ?(dB|k?Hz|ms|s|%)|:1))"/.test(name)), `the line opens for ${[...opens].join(', ')}`)
 }
 
 /** A match brings the readings closer, can be stopped, and is one step back. */

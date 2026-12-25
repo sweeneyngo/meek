@@ -18,6 +18,7 @@ export type EditorBand = BandProps & {
   onCancel: () => void
   onStep: (what: BandWhat, by: number) => void
   onTake: (what: BandWhat | 'kind') => void
+  onType?: (what: BandWhat) => void
 }
 export type EditorPlot = PlotProps & {
   onSeek?: (at: number, isNew: boolean) => void
@@ -43,11 +44,11 @@ export type EditorProps = {
   adds?: { name: string; onPick: () => void }[] | undefined
 }
 
-const UNITS: Partial<Record<string, Unit>> = { eq: 'eq', comp: 'comp', reverb: 'room', delay: 'delay', level: 'level' }
+const UNITS: Partial<Record<string, Unit>> = { eq: 'eq', comp: 'comp', verb: 'room', echo: 'delay', fader: 'level' }
 
 export const part: Part = {
   about: 'A block, open: its picture of both voices, and under it every knob it has.',
-  start: 'editor eq\neditor comp\neditor reverb\neditor delay\neditor level',
+  start: 'editor eq\neditor comp\neditor verb\neditor echo\neditor fader',
   read(rest) {
     const unit = UNITS[rest]
     if (!unit) return 'editor comp'

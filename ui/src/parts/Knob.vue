@@ -94,17 +94,20 @@ const called = computed(() => [props.name, props.label].filter(Boolean).join(' '
 const to = (value: number) => emit('update:modelValue', Math.min(1, Math.max(0, value)))
 
 function grab(e: PointerEvent) {
-  const [was, isTouch] = [props.modelValue, e.pointerType === 'touch']
-  let now = was
+  const isTouch = e.pointerType === 'touch'
+  /** Where it stood at the first move that turns it, not at the press: meek may turn it under a hand that holds still. */
+  let was: number | null = null
+  let now = 0
   const held = drag(e, {
     move: (moved) => {
       const by = travel(moved, isTouch, props.isScrolling)
       if (by === 0) return
+      if (was === null) [was, now] = [props.modelValue, props.modelValue]
       now = Math.min(1, Math.max(0, now + by))
       to(now)
     },
     cancel: () => {
-      if (now !== was) to(was)
+      if (was !== null && now !== was) to(was)
     },
   })
   if (!held) return

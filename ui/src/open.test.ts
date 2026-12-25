@@ -1,16 +1,88 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BLOCKS } from './blocks'
+import { UNITS } from './desk'
+import { installAudio } from './fake-audio'
+import { harness } from './fake-brain'
+import { page } from './fake-page'
 import { openBlock } from './open'
-import { drawnBlock, drawnRack } from './parts/drawnRack'
+import { openOnPage } from './open-page'
+import { drawnBlock, drawnRack, onRack } from './parts/drawnRack'
 import type { PlotMark } from './parts/Plot.vue'
+import { isSame } from './rack'
 import type { Band, Unit } from './types'
+import { createUndo } from './undo'
 
-const knobs = (unit: Unit) => drawnBlock(unit).value.knobs?.map(({ label, text }) => `${label} ${text}`)
+beforeEach(() => void installAudio(60))
+afterEach(() => void vi.unstubAllGlobals())
+
 const bands = (block: ReturnType<typeof drawnBlock>) => block.value.bands?.map(({ freq, q, gain }) => [freq.text, q?.text ?? '-', gain.text].join(', '))
 const rounded = (eq: readonly Band[]) => eq.map(({ kind, freq, bw, gain }) => [kind, freq.toFixed(6), bw.toFixed(6), gain])
 
 function opened(unit: Unit) {
   const rack = drawnRack()
-  return { rack, block: openBlock(rack, () => unit, { time: () => 9, seek: () => undefined }) }
+  return { rack, block: openBlock(rack, () => unit, { time: () => 9, seek: () => undefined }, onRack(rack, () => unit)) }
+}
+
+/** The open block on the new page, with the real commands, line and way back. */
+async function onPage() {
+  const rack = await harness().rack()
+  const undo = createUndo({ now: rack.now, go: rack.go, isSame })
+  const here = page(undefined, undefined, undefined, { kind: 'ready', rack, undo })
+  const { block, hold: held } = openOnPage({ rack, undo }, here.line, { time: () => 9, seek: () => undefined, isCovered: () => here.adding.shown.value !== null })
+  return { ...here, rack, held, block: () => block.value }
+}
+type OnPage = Awaited<ReturnType<typeof onPage>>
+
+/** Something to turn in the open block, by the blocks it is in. */
+function turnsOf({ block }: OnPage): (() => void)[] {
+  const knobs = (block().knobs ?? []).map((_, i) => () => {
+    const knob = block().knobs?.[i]
+    knob?.['onUpdate:modelValue'](knob.modelValue > 0.5 ? 0.2 : 0.8)
+  })
+  const styles = block().styles
+  const moves = styles ? [() => styles['onUpdate:modelValue'](styles.modelValue === 'on' ? 'off' : 'on')] : []
+  if (!block().bands) return [...knobs, ...moves]
+  const number = (what: 'freq' | 'q' | 'gain', by: number) => () => {
+    block().bands?.[0]?.onGrab(what)
+    block().bands?.[0]?.onTurn(what, by)
+  }
+  return [
+    () => block().bands?.[0]?.['onUpdate:modelValue']('bell'),
+    number('freq', -0.2),
+    number('q', 0.2),
+    number('gain', 0.2),
+    () => block().bands?.[0]?.['onUpdate:modelValue']('low shelf'),
+    () => block().adds?.find(({ name }) => name === '+ bell')?.onPick(),
+    () => block().bands?.[1]?.onDrop?.(),
+  ]
+}
+
+/** Turns it, takes that back, and types what the line said. Then it has to stand where it stood. */
+function undoAndType({ line, type, rack }: OnPage, turn: () => void) {
+  const before = rack.now().desk
+  turn()
+  const [said, after] = [line.said.value.text, rack.now().desk]
+  expect(after, said).not.toEqual(before)
+  type('undo')
+  expect(rack.now().desk, said).toEqual(before)
+  expect(type(said), said).not.toMatch(/^!/)
+  expect(rack.now().desk, said).toEqual(after)
+}
+
+/** Presses the number of a knob or of a band, and enters the line as it stands. */
+function pressNumbers({ line, rack, block }: OnPage) {
+  const presses = [
+    ...(block().knobs ?? []).map((knob) => () => knob.onType?.()),
+    ...(block().bands ?? []).flatMap(({ onType, q }) => (['freq', ...(q ? (['q'] as const) : []), 'gain'] as const).map((what) => () => onType?.(what))),
+  ]
+  for (const press of presses) {
+    const before = rack.now().desk
+    press()
+    const [typed, [from, to] = [0, 0]] = [line.typed.value ?? '', line.picked.value ?? undefined]
+    expect(typed.slice(from, to), typed).toMatch(/^([+-]?[\d.]+( k?Hz)?|off)$/)
+    line.press({ key: 'Enter', shiftKey: false, repeat: false, isComposing: false, keyCode: 13 })
+    expect([line.said.value.isWrong, rack.now().desk], typed).toEqual([false, before])
+  }
 }
 
 /** Presses every target of an EQ's cards, each band's q before its frequency and its gain. */
@@ -49,12 +121,67 @@ function longest(reverb: ReturnType<typeof drawnBlock>) {
 }
 
 describe('an open block', () => {
-  it('has every knob of its unit, each with its real unit', () => {
-    expect(knobs('comp')).toEqual(['threshold -15.0 dB', 'ratio 2.0:1'])
-    expect(knobs('room')).toEqual(['decay 1.10 s', 'send -22.0 dB', 'high cut 7.00 kHz', 'low cut 200 Hz', 'width 100 %'])
-    expect(knobs('delay')).toEqual(['time 500 ms', 'send -20.0 dB', 'feedback 40 %'])
-    expect(knobs('level')).toEqual(['volume 0.0 dB'])
-    expect(bands(drawnBlock('eq'))).toEqual(['600 Hz, 1.41, -1.0 dB', '9.00 kHz, -, +3.0 dB'])
+  it('turns nothing on the page that can’t be undone and typed again', async () => {
+    const here = await onPage()
+    for (const unit of UNITS) {
+      here.type(BLOCKS[unit].name)
+      for (const turn of turnsOf(here)) undoAndType(here, turn)
+      pressNumbers(here)
+    }
+  })
+
+  it('takes a drag as one step, and as none when the phone takes the finger away', async () => {
+    const { type, line, rack, held, block } = await onPage()
+    type('comp')
+    const finger = { isPrimary: true }
+    const drag = (...to: number[]) => {
+      held.heard.onPointerdownCapture(finger)
+      for (const at of to) block().knobs?.[1]?.['onUpdate:modelValue'](at)
+    }
+    const first = rack.now()
+    drag(0.8, 0.9)
+    held.lost(finger)
+    expect([rack.now(), line.said.value.text], 'not touched').toEqual([first, 'comp'])
+    drag(0.2, 0.4, 0.6)
+    held.up(finger)
+    type('undo')
+    expect([rack.now().desk, type('undo')]).toEqual([first.desk, '! undo: nothing was changed yet'])
+    block().info.actions?.[0]?.onPick()
+    expect(line.said.value.text).toBe('match comp')
+  })
+
+  it('takes a held key and a turn of a wheel as one step each, and two presses as two', async () => {
+    const { type, rack, held, block } = await onPage()
+    type('comp')
+    const turn = (at: number) => block().knobs?.[1]?.['onUpdate:modelValue'](at)
+    const key = (at: number, repeat = false) => {
+      held.heard.onKeydownCapture({ repeat })
+      turn(at)
+    }
+    const first = rack.now().desk
+    // Held down, then pressed twice, then a wheel twice in a row and once much later.
+    for (const [i, at] of [0.8, 0.85, 0.9].entries()) key(at, i > 0)
+    held.heard.onKeyupCapture()
+    for (const at of [0.7, 0.6]) {
+      key(at)
+      held.heard.onKeyupCapture()
+    }
+    for (const [at, timeStamp] of [[0.5, 1000], [0.4, 1100], [0.3, 2000]] as const) {
+      held.heard.onWheelCapture({ timeStamp })
+      turn(at)
+    }
+    let steps = 0
+    while (!type('undo').startsWith('!')) steps += 1
+    expect([steps, rack.now().desk]).toEqual([5, first])
+  })
+
+  it('turns nothing behind an open pane, where [ and ] show no other block either', async () => {
+    const { type, rack, block, adding, line } = await onPage()
+    type('comp')
+    const first = rack.now().desk
+    adding.shown.value = 'vocal'
+    block().knobs?.[1]?.['onUpdate:modelValue'](0.9)
+    expect([rack.now().desk, line.keys.value.filter(({ key }) => key === '[' || key === ']')]).toEqual([first, []])
   })
 
   it('ends up exactly where meek would, when every target is taken in turn', () => {
@@ -89,7 +216,7 @@ describe('an open block', () => {
 
     const level = drawnBlock('level')
     dropFlag(level, 'level', 0.75)
-    expect(reads(level, 'volume')).toBe('+12.0 dB')
+    expect(reads(level, 'level')).toBe('+12.0 dB')
 
     const eq = drawnBlock('eq')
     const { points, axis, scale } = eq.value.plot

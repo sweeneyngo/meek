@@ -23,10 +23,13 @@ const offIn = (all: readonly Reading[]) => all.filter(({ status }) => status ===
 
 /** A reading meek can't tell in one of the two is neither closer nor further, so it isn't counted. */
 function since(now: readonly Reading[], before: readonly Reading[], n: number): string {
-  const told = now.map((one, i) => [one, before[i] ?? one] as const).filter(([a, b]) => a.status !== 'unknown' && b.status !== 'unknown')
+  const pairs = now.map((one, i) => [one, before[i] ?? one] as const)
+  const told = pairs.filter(([a, b]) => a.status !== 'unknown' && b.status !== 'unknown')
   const more = offIn(told.map(([a]) => a)) - offIn(told.map(([, b]) => b))
-  if (more === 0) return `as many off as take ${n}`
-  return `${Math.abs(more)} ${more < 0 ? 'fewer' : 'more'} off than take ${n}`
+  const said = more === 0 ? `as many off as take ${n}` : `${Math.abs(more)} ${more < 0 ? 'fewer' : 'more'} off than take ${n}`
+  // The two rows count everything that is off, so where one of those is left out here, say so.
+  const unsure = pairs.filter((pair) => !told.includes(pair) && offIn(pair) > 0).length
+  return unsure > 0 ? `${said}, not counting ${unsure} by ear` : said
 }
 
 /** What is off now, and what was off the check before. */
@@ -43,9 +46,15 @@ function looked(takes: readonly Take[]): Looked[] {
   const read = takes.map(({ report }) => readings(report))
   return takes.map(({ n, time }, i) => {
     const [now = [], before = null, last] = [read[i], read[i - 1], takes[i - 1]]
-    return { n, time, off: offIn(now), since: before && last ? since(now, before, last.n) : 'the first', rows: rowsOf(now, before), before: last?.n ?? null }
+    // The oldest one there is need not be the first: only the last twelve come, and one may not be readable.
+    const alone = n === 1 ? 'the first' : ''
+    const change = before && last ? since(now, before, last.n) : alone
+    return { n, time, off: offIn(now), since: change, rows: rowsOf(now, before), before: last?.n ?? null }
   })
 }
+
+/** How one check did, in a line. */
+export const summed = ({ off, since: change }: Looked) => [`${off} off`, change].filter(Boolean).join(', ')
 
 /** The demo has its one check and no list of them. */
 const takesOf = ({ takes, check, report }: Song): readonly Take[] => takes ?? (check && report ? [{ n: 1, time: check.time, report }] : [])
@@ -63,8 +72,8 @@ export function createTakes(song: Readonly<Ref<Song | null>>) {
 }
 export type Takes = ReturnType<typeof createTakes>
 
-export function takeCommands({ takes, layouts, adding }: Page): Command[] {
-  const about = () => takes.list.value.map(({ n, off, since: change }) => ({ name: String(n), about: `${off} off, ${change}` }))
+export function takeCommands({ takes, layouts, adding, opened }: Page): Command[] {
+  const about = () => takes.list.value.map((one) => ({ name: String(one.n), about: summed(one) }))
   return [
     {
       verb: 'take',
@@ -77,10 +86,11 @@ export function takeCommands({ takes, layouts, adding }: Page): Command[] {
         const found = takes.list.value.find(({ n }) => String(n) === value)
         if (!found) return `there is take ${listed(takes.list.value.map(({ n }) => String(n)))}`
         takes.look(found.n)
-        // Where there is no pane of them, they stand under your vocal.
-        if (layouts.panes.value.includes('takes')) adding.close()
-        else adding.open('vocal')
-        return { done: `take ${found.n}  ${found.off} off, ${found.since}` }
+        // Where there is no pane of them, they stand under your vocal. A layout with one draws it only with the blocks, which take a check.
+        if (opened.value.kind === 'ready' && layouts.panes.value.includes('takes')) adding.close()
+        // Opened again, the pane would take the focus off the row you just pressed.
+        else if (adding.shown.value !== 'vocal') adding.open('vocal')
+        return { done: `take ${found.n}  ${summed(found)}` }
       },
     },
   ]

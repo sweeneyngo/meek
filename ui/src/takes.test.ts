@@ -17,8 +17,8 @@ const three = [
 it('says for each check what was off, by how much, and whether that came closer', () => {
   const now = ref<Song | null>(song('Night train', { takes: three, report: three[2]?.report ?? null }))
   const takes = createTakes(now)
-  // The decay that meek can't tell in take 2 is no reading that came closer.
-  expect(takes.list.value.map(({ off, since }) => `${off} off, ${since}`)).toEqual(['3 off, the first', '3 off, 1 more off than take 1', '1 off, 2 fewer off than take 2'])
+  // The decay that meek can't tell in take 2 is no reading that came closer. Three off before and three now, so the line says why it has one more.
+  expect(takes.list.value.map(({ off, since }) => `${off} off, ${since}`)).toEqual(['3 off, the first', '3 off, 1 more off than take 1, not counting 1 by ear', '1 off, 2 fewer off than take 2'])
   expect(takes.shown.value?.rows.map((row) => `${row.label}: ${row.now}, was ${row.was}`)).toEqual([
     'presence: close enough, was 2.0 dB under',
     'esses: close enough, was 4.0 dB over',
@@ -29,11 +29,19 @@ it('says for each check what was off, by how much, and whether that came closer'
   // With a new check you are back at the last one.
   now.value = song('Night train', { takes: [...three, take(4, report())] })
   expect([takes.shown.value?.n, takes.shown.value?.off]).toEqual([4, 0])
+  // The oldest one that came is not the first unless it is take 1.
+  now.value = song('Night train', { takes: three.slice(1) })
+  expect(takes.list.value[0]?.since).toBe('')
 })
 
 it('looks at an earlier check by its number, under your vocal where there is no pane for it', () => {
   const p = page({ kind: 'song', song: song('Night train', { takes: three }) })
-  expect(p.type('take 2')).toBe('take 2  3 off, 1 more off than take 1')
-  expect(p.went.value).toContain('vocal')
+  // `review` has a pane of them, and with no blocks none of its panes is drawn.
+  p.layouts.pick('review')
+  expect(p.type('take 2')).toBe('take 2  3 off, 1 more off than take 1, not counting 1 by ear')
+  // With your vocal open it isn't opened again, which would take the focus off the row you pressed.
+  p.adding.shown.value = 'vocal'
+  p.type('take 1')
+  expect(p.went.value).toEqual(['vocal'])
   expect(p.type('take 9')).toBe('! take: there is take 1, 2, 3')
 })

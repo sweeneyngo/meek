@@ -173,7 +173,8 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <p v-else-if="stale" class="oops note">! {{ stale }} Drop it once more on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
         <p v-else class="note" role="status">listening to your vocal</p>
       </Pane>
-      <div class="middle">
+      <!-- It comes with the chain. Otherwise all of it would jump away from under a thumb once meek has listened. -->
+      <div v-if="rackOf.kind !== 'opening'" class="middle">
         <div v-if="editor" ref="place" class="place" v-bind="editor.hold.heard">
           <Pane :title="openName ?? ''" class="open" is-full>
             <Editor v-bind="editor.block.value" />
@@ -186,7 +187,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
           <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
         </Pane>
       </div>
-      <Pane title="song" is-full>
+      <Pane v-if="rackOf.kind !== 'opening'" title="song" is-full>
         <SongStrip v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
       </Pane>
     </main>

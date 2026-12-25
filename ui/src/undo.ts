@@ -22,6 +22,8 @@ export function createUndo<T>({ now, go, isSame }: Changing<T>) {
   function begin() {
     const last = begun.at(-1)
     if (last === undefined || !isSame(last, now())) begun.push(now())
+    // It counts as the same, but meek may have moved a knob that does nothing yet.
+    else begun[begun.length - 1] = now()
     if (begun.length > MOST) begun.shift()
   }
 
@@ -38,6 +40,7 @@ export function createUndo<T>({ now, go, isSame }: Changing<T>) {
     return true
   }
 
+  /** After an undo while meek was still turning knobs, this goes to where they were by then, not to where they were going. `match` has to see to that. */
   function redo(): boolean {
     const last = isBack() ? undone.pop() : undefined
     if (!last) return false

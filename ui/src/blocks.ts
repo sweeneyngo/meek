@@ -24,11 +24,12 @@ export type Setting = {
   read: (text: string, d: Desk) => Desk | null
 }
 
-const NUMBER = /^([+-]?\d*\.?\d+) ?(k?)(?::1|hz|db|ms|s|%)?$/
-/** `-24.6 dB`, `3.0:1` or `3.2k` as a number. */
-function numberIn(text: string): number | null {
-  const [, digits, thousands] = NUMBER.exec(text) ?? []
-  return digits === undefined ? null : Number(digits) * (thousands === 'k' ? 1000 : 1)
+const NUMBER = /^([+-]?\d*\.?\d+) ?(k?)(:1|hz|db|ms|s|%)?$/
+/** `-24.6 dB`, `3.0:1` or `3.2k` as a number. With another unit than its own, it isn't one. */
+function numberIn(text: string, unit: string): number | null {
+  const [, digits, thousands, written = unit] = NUMBER.exec(text) ?? []
+  if (digits === undefined || written !== unit || (thousands === 'k' && unit !== 'hz')) return null
+  return Number(digits) * (thousands === 'k' ? 1000 : 1)
 }
 
 /** What is shown can be typed again, so a minus is the one on the keyboard. */
@@ -37,42 +38,41 @@ const hz = (f: number) => (f < 1000 ? `${f.toFixed(0)} Hz` : `${(f / 1000).toFix
 const sent = (v: number) => (v <= SILENT + 0.2 ? 'off' : db(v))
 
 /** `from` is for a number that isn't typed the way meek counts it. */
-type Typed = { name: string; takes: string; show: (v: number) => string; from?: (n: number) => number }
+type Typed = { name: string; unit: string; show: (v: number) => string; from?: (n: number) => number }
 const TYPED: Record<Exclude<KnobId, 'freq' | 'gain'>, Typed> = {
-  threshold: { name: 'threshold', takes: '<dB>', show: db },
-  ratio: { name: 'ratio', takes: '<ratio>', show: (v) => `${v.toFixed(1)}:1` },
-  decay: { name: 'decay', takes: '<s>', show: (v) => `${v.toFixed(2)} s` },
-  send: { name: 'send', takes: '<dB>', show: sent },
-  high_cut: { name: 'high-cut', takes: '<Hz>', show: hz },
-  low_cut: { name: 'low-cut', takes: '<Hz>', show: hz },
-  width: { name: 'width', takes: '<%>', show: (v) => `${(100 * v).toFixed(0)} %`, from: (n) => n / 100 },
-  ms: { name: 'time', takes: '<ms>', show: (v) => `${v.toFixed(0)} ms` },
-  echo: { name: 'send', takes: '<dB>', show: sent },
-  feedback: { name: 'feedback', takes: '<%>', show: (v) => `${percent(v)} %`, from: (n) => 20 * Math.log10(n / 100) },
-  level: { name: 'level', takes: '<dB>', show: db },
+  threshold: { name: 'threshold', unit: 'dB', show: db },
+  ratio: { name: 'ratio', unit: ':1', show: (v) => `${v.toFixed(1)}:1` },
+  decay: { name: 'decay', unit: 's', show: (v) => `${v.toFixed(2)} s` },
+  send: { name: 'send', unit: 'dB', show: sent },
+  high_cut: { name: 'high-cut', unit: 'Hz', show: hz },
+  low_cut: { name: 'low-cut', unit: 'Hz', show: hz },
+  width: { name: 'width', unit: '%', show: (v) => `${(100 * v).toFixed(0)} %`, from: (n) => n / 100 },
+  ms: { name: 'time', unit: 'ms', show: (v) => `${v.toFixed(0)} ms` },
+  echo: { name: 'send', unit: 'dB', show: sent },
+  feedback: { name: 'feedback', unit: '%', show: (v) => `${percent(v)} %`, from: (n) => 20 * Math.log10(n / 100) },
+  level: { name: 'level', unit: 'dB', show: db },
 }
 
 /** A knob as something to type. `goal` is where meek would put it, which can be further than a fader usually goes. */
 function knob(id: keyof typeof TYPED, goal: Desk): Setting {
-  const { name, takes, show, from = (n: number) => n } = TYPED[id]
+  const { name, unit, show, from = (n: number) => n } = TYPED[id]
   const { get, set } = KNOBS[id]
   const { lo, hi } = scaleOf(id, get(goal, 0))
   function read(text: string, d: Desk): Desk | null {
     if (text === show(lo)) return set(d, lo, 0)
-    const n = numberIn(text)
-    if (n === null) return null
-    const near = clamp(from(n), lo, hi)
-    return show(near) === show(from(n)) ? set(d, near, 0) : null
+    const value = from(numberIn(text, unit.toLowerCase()) ?? NaN)
+    const near = clamp(value, lo, hi)
+    return Number.isFinite(value) && show(near) === show(value) ? set(d, near, 0) : null
   }
-  return { name, takes, range: `${show(lo)} to ${show(hi)}`, show: (d) => show(get(d, 0)), read }
+  return { name, takes: unit === ':1' ? '<ratio>' : `<${unit}>`, range: `${show(lo)} to ${show(hi)}`, show: (d) => show(get(d, 0)), read }
 }
 
 const isGain = (word: string) => /^[+-]|db$/.test(word)
 /** The one number among these words, or how it `was` where there is none. */
-function only(words: readonly string[], was: number, { lo, hi }: { lo: number; hi: number }): number | null {
+function only(words: readonly string[], unit: string, was: number, { lo, hi }: { lo: number; hi: number }): number | null {
   const [first, ...more] = words
   if (first === undefined) return was
-  const n = numberIn(first)
+  const n = numberIn(first, unit)
   return more.length === 0 && n !== null && n >= lo && n <= hi ? n : null
 }
 
@@ -86,8 +86,8 @@ function band(i: number): Setting {
     show: (d) => `${hz(freq.get(d, i))} ${db(gain.get(d, i))}`,
     read(text, d) {
       const words = text.replace(/ (?=k?hz|db)/g, '').split(' ').filter(Boolean)
-      const f = only(words.filter((word) => !isGain(word)), freq.get(d, i), freq.scale)
-      const g = only(words.filter(isGain), gain.get(d, i), gain.scale)
+      const f = only(words.filter((word) => !isGain(word)), 'hz', freq.get(d, i), freq.scale)
+      const g = only(words.filter(isGain), 'db', gain.get(d, i), gain.scale)
       return words.length === 0 || f === null || g === null ? null : gain.set(freq.set(d, f, i), g, i)
     },
   }

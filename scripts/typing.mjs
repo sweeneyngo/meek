@@ -48,8 +48,7 @@ async function typeEverything({ page, expect }) {
       if (differs(before, pressed).length > 0) works.add(name)
       await rest(page, to, line)
       expect(differs(before, await stateOf(page)).length === 0, `${name} says "${line}", and changes more than that: its ${differs(before, await stateOf(page)).join(' and ')}`)
-      // What came of a step back stands after two spaces, and isn't typed.
-      await type(page, line.replace(/^undo  .*/, 'undo'))
+      await type(page, line)
       const other = differs(pressed, await stateOf(page))
       expect(other.length === 0, `typing "${line}" is not the same as ${name}: another ${other.join(' and ')}`)
       expect((await said(page)) === line, `typing "${line}" says "${await said(page)}"`)

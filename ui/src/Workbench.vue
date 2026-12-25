@@ -89,9 +89,9 @@ const stale = computed(() => {
 })
 
 /** Under this, the chain runs from top to bottom. */
-const narrow = matchMedia('(max-width: 1079px)')
-const isNarrow = ref(narrow.matches)
-const turned = () => (isNarrow.value = narrow.matches)
+const wideEnough = matchMedia('(min-width: 1080px)')
+const isNarrow = ref(!wideEnough.matches)
+const turned = () => (isNarrow.value = !wideEnough.matches)
 const place = ref<HTMLElement | null>(null)
 /** On a narrow screen the open block is below the chain, so a press goes there. */
 async function openBlock(name: string) {
@@ -117,14 +117,15 @@ function onKey(e: KeyboardEvent) {
   const found = keys.value.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
   if (!found || taken(e)) return
   e.preventDefault()
-  found.press()
+  // Held down, only an arrow goes on. Undo would run back to the start.
+  if (!e.repeat || e.key.startsWith('Arrow')) found.press()
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  narrow.addEventListener('change', turned)
+  wideEnough.addEventListener('change', turned)
 })
 onBeforeUnmount(() => {
-  narrow.removeEventListener('change', turned)
+  wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
   load(null)
 })

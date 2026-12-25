@@ -176,20 +176,23 @@ describe('repeat', () => {
 
 describe('the chain', () => {
   async function mix() {
-    const rack = await harness().rack()
+    const { rack: open, sent } = harness()
+    const rack = await open()
     const here = page(undefined, undefined, undefined, { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) })
     /** What the blocks say, once meek has listened again. */
     const says = async () => {
       await settle()
       return chainOf(rack).map(({ name, value, word }) => `${name} ${value} ${word}`)
     }
-    return { ...here, rack, says }
+    /** And what is heard. */
+    const all = async () => [await says(), sent.at(-1)]
+    return { ...here, rack, says, all }
   }
 
   it('goes back and on again through every change to the sound, and to what each block said', async () => {
-    const { type, line, rack, says } = await mix()
-    const first = await says()
-    expect(first).toEqual(['eq 0 bands dull', 'comp 4.0:1 uneven', 'verb 1.40 s dry', 'echo 400 ms missing', 'fader 0.0 dB too quiet'])
+    const { type, line, rack, says, all } = await mix()
+    const first = await all()
+    expect(first[0]).toEqual(['eq 0 bands dull', 'comp 4.0:1 uneven', 'verb 1.40 s dry', 'echo 400 ms missing', 'fader 0.0 dB too quiet'])
     const steps = [
       () => expect(type('eq 1 6k +5')).toBe('eq  1 5.00 kHz 0.0 dB → 6.00 kHz +5.0 dB'),
       () => expect(type('COMP Threshold −24')).toBe('comp  threshold 0.0 dB → -24.0 dB'),
@@ -204,18 +207,18 @@ describe('the chain', () => {
     for (const step of steps) {
       if (step === steps.at(-1)) line.act('fader')
       step()
-      seen.push(await says())
+      seen.push(await all())
       for (const nothing of ['hear original', 'comp', 'comp ratio 99', 'comp ratio 3 4', 'echo time 400']) type(nothing)
     }
-    expect(seen.at(-1)).toEqual(['eq 1 band match', 'comp 3.0:1 match', 'verb 1.40 s off', 'echo 400 ms missing', 'fader +4.0 dB match'])
+    expect(seen.at(-1)?.[0]).toEqual(['eq 1 band match', 'comp 3.0:1 match', 'verb 1.40 s off', 'echo 400 ms missing', 'fader +4.0 dB match'])
     for (const before of seen.slice(0, -1).toReversed()) {
-      type('undo')
-      expect(await says()).toEqual(before)
+      type('undo  what came of it')
+      expect(await all()).toEqual(before)
     }
     expect(type('undo')).toBe('! undo: nothing was changed yet')
     for (const after of seen.slice(1)) {
       type('redo')
-      expect(await says()).toEqual(after)
+      expect(await all()).toEqual(after)
     }
     expect([type('undo'), type('undo')]).toEqual(['undo  fader level +4.0 dB → 0.0 dB, fader moves on → off', 'undo  verb on'])
     type('comp  ratio 3.0:1 → 2.0:1')
@@ -232,8 +235,9 @@ describe('the chain', () => {
     expect([press('['), press(']'), press(']')], 'round and round').toEqual([['fader', 'level'], ['eq', 'eq'], ['comp', 'comp']])
     expect([type('verb'), rack.open.value]).toEqual(['verb', 'room'])
     expect(press('b')).toEqual(['bypass verb', 'room'])
-    expect(['comp ratio 99', 'comp knee 3', 'eq 1 loud', 'bypass gate'].map(type)).toEqual([
+    expect(['comp ratio 99', 'echo feedback -5', 'comp knee 3', 'eq 1 loud', 'bypass gate'].map(type)).toEqual([
       '! comp: ratio 1.0:1 to 12.0:1',
+      '! echo: feedback 3 % to 89 %',
       '! comp: threshold, ratio',
       expect.stringMatching(/^! eq: 1 such as 3\.2k \+2/),
       '! bypass: eq, comp, verb, echo, fader',

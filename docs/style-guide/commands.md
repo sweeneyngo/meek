@@ -63,7 +63,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `redo` | one step on again |
 | `today` | today’s page, for as long as it can do more |
 
-To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. The answer to a setting can be typed too, because what stands after the arrow is what counts: `comp.1  ratio 4.0:1 → 3.0:1`.
+To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
 
 ## Adding one
 

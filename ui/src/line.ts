@@ -65,10 +65,27 @@ function bestFirst<T>(all: readonly T[], nameOf: (one: T) => string, typed: stri
   return ranked.toSorted((a, b) => a.at - b.at).map(({ one }) => one)
 }
 
-/** What a typed value stands for: a name on the list, however it was written, or else the value itself. */
-function meaning({ choices }: Command, typed: string): string {
-  const [best] = bestFirst(choices?.() ?? [], ({ name }) => name, typed)
-  return best && rank(best.name, typed) < 2 ? best.name : tidy(typed)
+/** The name on a list that a text stands for, however it is written. */
+function named(choices: readonly Choice[], text: string): Choice | undefined {
+  const [best] = bestFirst(choices, ({ name }) => name, text)
+  return best && rank(best.name, text) < 2 ? best : undefined
+}
+
+/** Whether all that follows the verb is what came of it, as in `undo  verb on`. Right before a value, two spaces are as good as one. */
+function isResult({ takes, alone }: Command, choices: readonly Choice[], typed: string): boolean {
+  if (!/^\s+\S/.test(typed)) return false
+  const [first = ''] = tidy(typed).split(' ', 1)
+  return takes === undefined || (alone !== undefined && bestFirst(choices, ({ name }) => name, first).length === 0)
+}
+
+/** What a typed value stands for: a name on the list, or else the value itself. What came of a command stands after two spaces, and is only there to be read. */
+function meaning(command: Command, typed: string): string {
+  const choices = command.choices?.() ?? []
+  const whole = named(choices, typed)
+  if (whole) return whole.name
+  if (isResult(command, choices, typed)) return ''
+  const before = named(choices, typed.trimStart().replace(/\s{2,}.*/s, ''))
+  return before && before.takes === undefined ? before.name : tidy(typed)
 }
 
 /** One row, or two for a verb that works with and without something after it. */

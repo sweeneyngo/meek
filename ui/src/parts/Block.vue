@@ -40,7 +40,7 @@ wear(() => ({ dots: Math.max(2, around.value.dots - 1) }))
         </span>
       </span>
     </button>
-    <button type="button" class="power" :aria-label="`turn ${name} ${isOn ? 'off' : 'on'}`" @click="$emit('flip')"><span /></button>
+    <button type="button" class="power" role="switch" :aria-checked="isOn" :aria-label="`switch ${name} on or off`" @click="$emit('flip')"><span /></button>
   </div>
 </template>
 

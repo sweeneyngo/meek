@@ -475,7 +475,7 @@ Each kind of block has its own words for what is off. [What meek hears](../guide
 | `echo` | `missing` | `not in the original` | delay. If both have one, `different` |
 | `fader` | `too quiet` | `too loud` | level |
 | | `jumps around` | `jumps around` | swing |
-| `deess` | `too soft` | `too sharp` | esses. Today they only give a tip, so **the words are new** |
+| `deess` | `too soft` | `too sharp` | esses. Today there is only a tip, and only for `too sharp`, so **the words are new** |
 | `double` | `too narrow` | `too wide` | width. Today only `verb` has these words |
 | `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says as little as a gate |
 | `gate`, `split` | | | none, so their place stays empty. They only ever say `off` |
@@ -487,7 +487,7 @@ What else a block can say, and the color of each word:
 | Word | When | Color |
 |---|---|---|
 | any of the above | something is off | `you` |
-| `match` | nothing is off | `ink` |
+| `match` | nothing is off. `comp` and `fader` also say it when meek can't tell | `ink` |
 | `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
 | `by ear` | meek can't tell, because music or noise hides what it would go by. Today that can happen to `eq`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |

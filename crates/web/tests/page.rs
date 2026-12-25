@@ -120,6 +120,7 @@ fn the_page_gets_meeks_own_answers() {
     let (about, curves) = question(&json!({ "ask": "play", "chain": chain })).expect("play");
     let take = rig.play(&chain);
     assert_eq!(about["comps"], json!([2, 7]));
+    assert_eq!(about["rests"], json!([1, 6, 3, 4, 5]), "all but the two compressors");
     let last = &take.meters[1];
     assert_eq!(curves[curves.len() - 2 * frames..], [&last.heard[..], &last.reduction].concat());
     let solved = question(&json!({ "ask": "solve", "chain": chain, "id": 7 })).expect("solve").0;

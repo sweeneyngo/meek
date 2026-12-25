@@ -89,7 +89,8 @@ fn in_db(power: &[f32]) -> impl Iterator<Item = f32> {
 }
 
 /// The curves one after the other: the gain by the millisecond, then by the frame your loudness, and for each compressor what
-/// it hears and what it takes off. A chain can have any number of those, so `comps` says whose they are, by id.
+/// it hears and what it takes off. A chain can have any number of those, so `comps` says whose they are, by id. `rests` are the
+/// blocks that change nothing the way they are set, whether they are on or off.
 fn play(rig: &Rig, about: About, whole: bool) -> Answer {
     let (chain, is_any) = match about {
         About::Five(settings) => (Chain::from(&settings), false),
@@ -101,6 +102,7 @@ fn play(rig: &Rig, about: About, whole: bool) -> Answer {
     let mut answer = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
     if is_any {
         answer["comps"] = take.meters.iter().map(|m| m.id).collect();
+        answer["rests"] = chain.blocks().filter(|b| b.does.rests()).map(|b| b.id).collect();
     }
     let mut curves = take.gain;
     curves.extend(in_db(&take.track.k));

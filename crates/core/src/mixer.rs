@@ -24,7 +24,7 @@ const PREDELAY: usize = 2;
 const GONE: f64 = 60.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Comp {
     pub threshold: f64,
     pub ratio: f64,
@@ -32,7 +32,7 @@ pub struct Comp {
 
 /// A reverb on its own track. `send` is how loud it is against the dry voice, `width` runs from 0 (mono) to 1.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Room {
     pub decay: f64,
     pub send: f64,
@@ -42,7 +42,7 @@ pub struct Room {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Repeats {
     pub ms: f64,
     pub level: f64,
@@ -52,7 +52,8 @@ pub struct Repeats {
 /// At this or less a send is off.
 pub(crate) const SILENT: f64 = -40.0;
 
-/// Where each one rests, and what counts for a knob that a kept chain doesn't have yet.
+/// Where each one rests, and what counts for a knob that a kept chain doesn't have yet. A knob that meek doesn't know is refused,
+/// or one with a letter wrong would count as one at rest.
 impl Default for Comp {
     fn default() -> Comp {
         Comp {

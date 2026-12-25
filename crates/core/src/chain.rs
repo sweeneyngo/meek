@@ -13,7 +13,7 @@ pub(crate) const NO_PARTS: &str = "meek can't set one part of a song by itself y
 
 /// `moves` are volume automation: start and end in seconds, and dB. Where two overlap, the later one counts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Fader {
     pub level: f64,
     pub moves: Vec<[f64; 3]>,
@@ -21,7 +21,7 @@ pub struct Fader {
 
 /// What a block is, and how it is set.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "set", rename_all = "lowercase")]
+#[serde(tag = "kind", content = "set", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Does {
     Eq {
         #[serde(default)]
@@ -36,6 +36,7 @@ pub enum Does {
 /// What a block has of its own in one part of the song, by the part's name. `set` has only the knobs that differ: all the
 /// others follow the song. Nothing plays it yet, so `check` doesn't let it in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Own {
     pub part: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,6 +48,7 @@ pub struct Own {
 /// One block. `on` and `lock` are up to whoever builds the chain, and meek never changes them. A match sets no block that is
 /// off or locked, and one that it has no use for goes to where it rests.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Block {
     pub id: u32,
     pub on: bool,
@@ -61,6 +63,7 @@ pub struct Block {
 /// `steps` are EQs and compressors, one after the other. `sends` are reverbs and delays: each hears the voice after the fader,
 /// and none of them hears another.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Chain {
     pub steps: Vec<Block>,
     pub sends: Vec<Block>,

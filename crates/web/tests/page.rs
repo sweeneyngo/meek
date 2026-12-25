@@ -130,11 +130,27 @@ fn the_page_gets_meeks_own_answers() {
     assert_eq!(solved, as_text(&rig.solve_open(&chain, Unit::Comp, None).expect("solve")));
     let matched = question(&json!({ "ask": "recipe", "chain": chain })).expect("recipe").0;
     assert_eq!(matched, as_text(&rig.matched(&chain, None).expect("matched")));
-    chain.steps.push(block(7, None));
+    let mut twice = chain.clone();
+    twice.steps.push(block(7, None));
     assert!(
-        question(&json!({ "ask": "play", "chain": chain })).is_err(),
+        question(&json!({ "ask": "play", "chain": twice })).is_err(),
         "two blocks have one id"
     );
+    // One wrong letter, and a knob would count as one at rest.
+    let wrong = [
+        ("/steps/0/set", "bnads"),
+        ("/steps/1/set", "treshold"),
+        ("/sends/0/set", "sned"),
+        ("/sends/1/set", "levle"),
+        ("/fader/set", "moevs"),
+        ("/fader", "lokc"),
+    ];
+    for (at, name) in wrong {
+        let mut chain = as_text(&chain);
+        chain.pointer_mut(at).expect("a place for it")[name] = json!(1);
+        let why = question(&json!({ "ask": "play", "chain": chain })).expect_err(name);
+        assert!(why.contains(name), "{name}: {why}");
+    }
 
     let room = json!({ "decay": 1.0, "send": -10.0, "high_cut": 6000.0, "low_cut": 200.0, "width": 1.0 });
     let sides = question(&json!({ "ask": "impulse", "room": room })).expect("impulse").1;

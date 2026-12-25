@@ -14,12 +14,18 @@ defineProps<{
   title: string
   /** What is inside goes right up to the frame and fills it. */
   isFull?: boolean
+  /** It has a cross in its title bar. */
+  isClosable?: boolean
 }>()
+defineEmits<{ close: [] }>()
 </script>
 
 <template>
   <section class="pane" :aria-label="title">
-    <div class="bar">{{ title }}</div>
+    <div class="bar">
+      {{ title }}
+      <button v-if="isClosable" type="button" class="close" :aria-label="`close ${title}`" @click="$emit('close')">×</button>
+    </div>
     <div class="body" :class="{ full: isFull }"><slot /></div>
   </section>
 </template>
@@ -43,10 +49,30 @@ defineProps<{
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.close {
+  position: relative;
+  float: right;
+  min-width: var(--title-bar);
+  height: 100%;
+  color: inherit;
+  font: inherit;
+}
 .body {
   flex: 1;
   min-width: 0;
   padding: var(--space-10);
+}
+/* A thumb needs more room than a mouse, and it is drawn no larger. */
+@media (hover: none), (max-width: 560px) {
+  .bar {
+    overflow: visible;
+  }
+  .close::after {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+    min-width: 44px;
+  }
 }
 .full {
   min-height: 0;

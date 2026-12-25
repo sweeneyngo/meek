@@ -34,6 +34,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 |---|---|
 | [App](../../ui/src/App.vue) | the page itself, and the keys you can press |
 | [Workbench](../../ui/src/Workbench.vue) | the page in the new look |
+| [AddPane](../../ui/src/AddPane.vue) | on that page: the songs, a new one and your vocal, and where a dropped file goes |
+| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
 | [commands](../../ui/src/commands.ts) | everything you can do on that page: to press, to type, and by key |
 | [RackView](../../ui/src/components/RackView.vue) | the rack, its big button, and the DAW panel beside it |
 | [RackUnit](../../ui/src/components/RackUnit.vue) | one unit: its name, its lamp, its word |

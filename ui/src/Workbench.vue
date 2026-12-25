@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import AddPane from './AddPane.vue'
+import { createAdding } from './adding'
 import { addressOf, followAddress, goToSong } from './address'
-import { api } from './api'
+import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS, settingsOf } from './blocks'
 import { commandsOf } from './commands'
 import { clock, running, stamp } from './format'
@@ -43,6 +45,8 @@ function load(song: Song | null) {
 const session = createSession(api, { load })
 followAddress(session)
 const { songs, selected, view } = session
+const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
 const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)))))
@@ -63,7 +67,7 @@ const about = computed(() => `How loud both voices are from ${clock(piece.value.
 
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ songs, selected, view, sound, look, parts, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  commandsOf({ adding, songs, selected, view, sound, look, parts, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
   () => ready.value?.undo.begin() ?? (() => undefined),
 )
 const { act, control, keys } = line
@@ -140,7 +144,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
   <div class="workbench" @click.capture="letGo" @pointerdown="pointed" @focusout="left">
     <header>
       <h1><Logo is-named /></h1>
-      <Select v-if="songs.length > 0" v-bind="opened" label="Song" />
+      <Select v-if="songs.length > 0" v-bind="opened" :notes="notes" label="Song" />
       <template v-if="song">
         <span v-if="song.tempo !== null">{{ Math.round(song.tempo) }} bpm</span>
         <span class="transport">
@@ -159,13 +163,19 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
       <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
-      <Button v-if="ready" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <a v-if="readOnly" href="https://github.com/sweeneyngo/meek#readme">Get meek</a>
+      <template v-else>
+        <Button class="thumb" text="songs" @click="act('songs')" />
+        <Button class="thumb" text="vocal" @click="act('vocal')" />
+      </template>
+      <Button v-if="ready && (matching || !adding.shown.value)" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <main v-if="song">
+    <AddPane :adding="adding" :line="line" />
+    <main v-if="song" v-show="!adding.shown.value">
       <Pane v-if="ready || stale || rackOf.kind === 'opening'" class="strip" title="chain" is-full>
         <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="open?.name" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
-        <p v-else-if="stale" class="oops note">! {{ stale }} Drop it once more on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
+        <p v-else-if="stale" class="oops note">! {{ stale }} <Button class="thumb" text="drop it once more" @click="act('vocal')" /></p>
         <p v-else class="note" role="status">listening to your vocal</p>
       </Pane>
       <!-- It comes with the chain. Otherwise all of it would jump away from under a thumb once meek has listened. -->
@@ -190,8 +200,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </Pane>
     </main>
     <p v-else-if="view.kind === 'loading'" role="status">loading</p>
-    <p v-else-if="view.kind === 'empty'">No song yet. Add one on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
-    <p v-if="song && song.envelope.yours === null">Your vocal isn’t in this song yet. Drop it on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
+    <p v-if="song && song.envelope.yours === null && !song.damaged && !adding.shown.value">Your vocal isn’t in this song yet. <Button class="thumb" text="add it" @click="act('vocal')" /></p>
     <CommandLine class="bottom" :line="line" is-docked>
       <KeyHint v-for="{ key, name, text, press } in hints" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
     </CommandLine>
@@ -227,6 +236,10 @@ header,
   padding: 1px 0;
   border: solid var(--line);
   border-width: var(--edge) 0;
+}
+/* Only the first link is pushed to the end. */
+.toolbar a ~ a {
+  margin-left: 0;
 }
 a {
   color: var(--ink);

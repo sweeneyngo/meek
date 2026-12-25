@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { api, type Role } from '../api'
-import { SONG_NAME, songName } from '../format'
+import { SONG_NAME, songName, songThere } from '../format'
 import type { Song } from '../types'
 import DropZone from './DropZone.vue'
 import SheetDialog from './SheetDialog.vue'
@@ -17,9 +17,9 @@ const files = ref<Record<Slot, File | null>>({ full: null, inst: null, stem: nul
 const sections = ref('')
 const phase = ref<Phase>({ kind: 'idle' })
 const busy = computed(() => phase.value.kind === 'busy')
-const replacing = computed(() => props.existing.includes(name.value.trim()))
+const replacing = computed(() => songThere(props.existing, name.value.trim()))
 /** A song there is can be added again, whatever it is called: the command line allows more names than a new one gets here. */
-const nameOk = computed(() => SONG_NAME.test(name.value.trim()) || replacing.value)
+const nameOk = computed(() => SONG_NAME.test(name.value.trim()) || replacing.value !== undefined)
 const longest = computed(() => Math.max(64, ...props.existing.map((one) => one.length)))
 const ready = computed(() => nameOk.value && files.value.full !== null && files.value.inst !== null && !busy.value)
 const label = computed(() => (phase.value.kind === 'busy' ? phase.value.what : 'Listen to it'))
@@ -37,7 +37,7 @@ function pick(role: Slot, file: File) {
 
 async function run() {
   if (!ready.value) return
-  const song = name.value.trim()
+  const song = replacing.value ?? name.value.trim()
   try {
     for (const { role, label: what } of SLOTS) {
       const f = files.value[role]
@@ -60,7 +60,7 @@ async function run() {
         <strong>Name</strong>
         <input v-model="name" type="text" :maxlength="longest" :disabled="busy" autofocus />
         <span v-if="name && !nameOk">Use letters, digits, spaces and - _ . ( ) ' ! &amp;</span>
-        <span v-else-if="replacing">You already have {{ name.trim() }}. This replaces it.</span>
+        <span v-else-if="replacing">You already have {{ replacing }}. This replaces it.</span>
       </label>
       <DropZone v-for="s in SLOTS" :key="s.role" :label="s.label" :hint="s.hint" :file="files[s.role]" :disabled="busy" @pick="(f) => pick(s.role, f)" />
       <details>

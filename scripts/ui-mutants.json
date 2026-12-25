@@ -374,7 +374,7 @@
   {
     "name": "echoes don't make a dry voice wet",
     "file": "ui/src/rack.ts",
-    "old": "now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now",
+    "old": "now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now",
     "new": "now"
   },
   {
@@ -386,7 +386,7 @@
   {
     "name": "a unit that is close keeps its marks",
     "file": "ui/src/rack.ts",
-    "old": "const known = (u: Unit) => verdicts.value[u].status !== 'unknown'",
+    "old": "const known = (u: Unit) => inSong(verdicts.value[u]).status !== 'unknown'",
     "new": "const known = (u: Unit) => words.value[u].status === 'fix'"
   },
   {

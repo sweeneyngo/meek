@@ -67,14 +67,22 @@ fn render<'a>(x: &Audio, chain: impl Into<Cow<'a, Chain>>) -> Audio {
     if let (true, Does::Fader(Fader { level, moves })) = (chain.fader.on, &chain.fader.does) {
         dry = scale(&ride(&dry, moves), *level);
     }
-    let mut out = dry.clone();
+    let (mut out, mut is_second) = (dry.clone(), false);
     for does in on(&chain.sends) {
         match does {
             Does::Echo(d) => out = mix(&out, &feed(&dry, &d)),
             Does::Verb(room) => {
                 let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
                 let g = 10f64.powf(room.send / 20.0);
-                for (ch, ir) in out.0.iter_mut().zip(impulse(&room)) {
+                let mut noise = impulse(&room);
+                // Two reverbs have nothing in common, and nor have the middle and the sides of a wide one. So a second one gets
+                // those swapped.
+                if is_second {
+                    noise.reverse();
+                    noise[0].iter_mut().for_each(|x| *x = -*x);
+                }
+                is_second = true;
+                for (ch, ir) in out.0.iter_mut().zip(noise) {
                     ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
                 }
             }
@@ -411,7 +419,8 @@ fn echo_of(ms: f64, level: f64, feedback: f64) -> Does {
     Does::Echo(Repeats { ms, level, feedback })
 }
 
-/// `eq | comp | eq | comp`, then what a match makes of such chains. Each compressor hears what is before it and nothing else.
+/// `eq | comp | eq | comp` with two reverbs and two echoes beside it, then what a match makes of such chains. Each compressor
+/// hears what is before it and nothing else, and two echoes that come at the same time are one sound.
 #[test]
 fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
     let c = case(7, release, |x| jumpy(x, 4.0));
@@ -442,7 +451,14 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
         left(&said)
     };
     let set = |chain: &Chain, id: u32| chain.block(id).expect("a block").clone();
-    agree(&chain);
+    let mut wet = chain.clone();
+    wet.sends = vec![
+        block(3, verb(0.6, -20.0)),
+        block(4, echo_of(380.0, -12.0, -6.0)),
+        block(8, verb(2.4, -20.0)),
+        block(9, echo_of(380.0, -12.0, -20.0)),
+    ];
+    agree(&wet);
 
     // Two open compressors share the work, and of two EQs the last one is set.
     let matched = c.rig.matched(&chain, None).expect("matched");

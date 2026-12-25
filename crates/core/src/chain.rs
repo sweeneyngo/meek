@@ -149,6 +149,16 @@ impl Chain {
         self.blocks().find(|b| b.id == id)
     }
 
+    /// The echoes that can be heard.
+    pub(crate) fn echoes(&self) -> Vec<&Repeats> {
+        let working = self.sends.iter().filter(|b| b.works());
+        let echoes = working.filter_map(|b| match &b.does {
+            Does::Echo(d) => Some(d),
+            _ => None,
+        });
+        echoes.collect()
+    }
+
     /// The blocks of a kind that a match sets, by id. Compressors share the work. Of any other kind it is only the last one, which
     /// makes up for what those before it leave.
     pub fn open(&self, unit: Unit) -> Vec<u32> {

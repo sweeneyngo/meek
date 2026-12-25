@@ -22,6 +22,8 @@ pub const RELEASE_MS: f64 = 80.0;
 const PREDELAY: usize = 2;
 /// How far an echo falls before it no longer counts, in dB.
 const GONE: f64 = 60.0;
+/// Two repeats less than this many frames apart, half a millisecond, are at the same moment.
+const SAME_MOMENT: f64 = 0.05;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -175,11 +177,26 @@ fn hann() -> Vec<f64> {
         .collect()
 }
 
-fn repeat(x: &[f64], d: &Repeats) -> Vec<f64> {
+/// Every repeat of some echoes: how many frames after the voice it comes, and its power. Two that come at the same moment are the
+/// same sound twice, so there it is their amplitudes that add up.
+fn repeats(echoes: &[&Repeats]) -> Vec<(f64, f64)> {
+    let mut all: Vec<(f64, f64)> = Vec::new();
+    for d in echoes {
+        let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE) as i32;
+        for k in 0..times {
+            let (level, lag) = (d.level + f64::from(k) * d.feedback, f64::from(k + 1) * d.ms / 1000.0 * FPS);
+            match all.iter_mut().find(|(at, _)| (at - lag).abs() < SAME_MOMENT) {
+                Some((_, sum)) => *sum = 20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10(),
+                None => all.push((lag, level)),
+            }
+        }
+    }
+    all.into_iter().map(|(lag, level)| (lag, power(level))).collect()
+}
+
+fn repeat(x: &[f64], repeats: &[(f64, f64)]) -> Vec<f64> {
     let mut out = vec![0.0; x.len()];
-    let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE) as i32;
-    for k in 0..times {
-        let (gain, lag) = (power(d.level + f64::from(k) * d.feedback), f64::from(k + 1) * d.ms / 1000.0 * FPS);
+    for &(lag, gain) in repeats {
         let (whole, part) = (lag.floor() as usize, lag.fract());
         for t in whole + 1..x.len() {
             out[t] += gain * ((1.0 - part) * x[t - whole] + part * x[t - whole - 1]);
@@ -229,7 +246,8 @@ struct Ride {
 /// What runs beside the voice.
 enum Beside<'a> {
     Verb(Box<Verb<'a>>),
-    Echo(&'a Repeats),
+    /// All the echoes there are, as `repeats` has them.
+    Echoes(Vec<(f64, f64)>),
 }
 
 /// A reverb, with the power that each band keeps on its way into it, and how much of each frame is sent there.
@@ -475,19 +493,20 @@ impl Rig {
             Verb { room, colour, sent }
         };
         let working = chain.sends.iter().filter(|b| b.works());
-        let known = working.filter_map(|b| match &b.does {
+        let verbs = working.filter_map(|b| match &b.does {
             Does::Verb(room) => Some(Beside::Verb(Box::new(verb(room)))),
-            Does::Echo(d) => Some(Beside::Echo(d)),
             _ => None,
         });
-        known.collect()
+        let echoes = chain.echoes();
+        let echoes = (!echoes.is_empty()).then(|| Beside::Echoes(repeats(&echoes)));
+        verbs.chain(echoes).collect()
     }
 
     /// Everything the `dry` signal turns into: itself, and what each send makes of it. A reverb hears it through `wet`, which
     /// goes by the place of the send and by the frame.
     fn sum(&self, beside: &[Beside], dry: Vec<f64>, wet: impl Fn(usize, usize) -> f64) -> Vec<f64> {
         let returns = beside.iter().enumerate().map(|(i, one)| match one {
-            Beside::Echo(d) => repeat(&dry, d),
+            Beside::Echoes(repeats) => repeat(&dry, repeats),
             Beside::Verb(verb) => {
                 let send: Vec<f64> = verb.sent.iter().enumerate().map(|(t, sent)| sent * wet(i, t)).collect();
                 wash(&send, verb.room.decay)
@@ -707,7 +726,7 @@ fn reduce(heard: &[f32], tilt: &[f64], c: &Comp) -> Vec<f32> {
 fn into_each(beside: &[Beside], of: impl Fn(&[f64; NB]) -> Vec<f64>) -> Vec<Vec<f64>> {
     let each = beside.iter().map(|one| match one {
         Beside::Verb(verb) => of(&verb.colour),
-        Beside::Echo(_) => Vec::new(),
+        Beside::Echoes(_) => Vec::new(),
     });
     each.collect()
 }
@@ -716,14 +735,14 @@ impl Beside<'_> {
     fn kept(&self, band: usize) -> f64 {
         match self {
             Beside::Verb(verb) => verb.colour[band],
-            Beside::Echo(_) => 0.0,
+            Beside::Echoes(_) => 0.0,
         }
     }
 
     fn width(&self) -> f64 {
         match self {
             Beside::Verb(verb) => verb.room.width,
-            Beside::Echo(_) => 0.0,
+            Beside::Echoes(_) => 0.0,
         }
     }
 }

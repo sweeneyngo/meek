@@ -342,7 +342,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 
 - Changed `crates/core` or `crates/web`? Run `./scripts/wasm.sh`, because the page has its own copy.
 - A changed rule needs a test that fails without it. For readings and advice that is [behaviour.rs](../../crates/core/tests/behaviour.rs), for settings [mixer.rs](../../crates/core/tests/mixer.rs), for the server [serve.rs](../../crates/cli/tests/serve.rs), and for the page the `.test.ts` beside the file.
-- `./check.sh` runs every check. GitHub runs the same ones.
+- `./check.sh` runs every check. GitHub runs the same ones, but on a pull request only those breaks that it could let through.
 - A new, moved or renamed source file belongs in this map. `node docs/guides/map.mjs` says what is missing, and GitHub's check fails until it is there.
 
 ## Everything else

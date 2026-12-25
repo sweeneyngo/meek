@@ -940,5 +940,11 @@
     "file": "ui/src/line.ts",
     "old": "Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1)",
     "new": "moved.value ?? bestOf(hints.value, typed.value ?? '')"
+  },
+  {
+    "name": "a finger the phone takes away gives the old value back",
+    "file": "ui/src/parts/drag.ts",
+    "old": "if (event.type === 'pointercancel' && isAcross !== null) cancel?.()",
+    "new": "if (event.type === 'pointercancel' && isAcross !== null) return"
   }
 ]

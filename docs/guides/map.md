@@ -15,6 +15,7 @@ flowchart LR
   see --> knows
   see --> parts
   parts --> knows
+  knows --> parts
   knows -- "files, checks" --> cli
   knows -- "every turn of a knob" --> web
   cli --> core
@@ -69,6 +70,10 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
+| [Band](../../ui/src/parts/Band.vue) | one band of an EQ: its kind and its three numbers |
+| [BlockInfo](../../ui/src/parts/BlockInfo.vue) | what a block is, and what you can do with it |
+| [Editor](../../ui/src/parts/Editor.vue) | a block, open: its picture, and under it every knob it has |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
@@ -79,6 +84,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
 | [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
+| [drag](../../ui/src/parts/drag.ts) | follows the mouse or one finger on anything that is dragged |
+| [curves](../../ui/src/parts/curves.ts) | what the picture of each block shows |
+| [drawnRack](../../ui/src/parts/drawnRack.ts) | a made-up rack to try a block on the parts page |
 | [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look, and a look you only try on |
 | [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |
 | [library](../../ui/src/parts/library.ts) | finds every part |
@@ -98,6 +106,10 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [studio](../../ui/src/studio.ts) | one song at a time: its sound and its rack |
 | [rack](../../ui/src/rack.ts) | where every knob is, and what the big button does next |
+| [open](../../ui/src/open.ts) | the rack as one open block shows it |
+| [open-hands](../../ui/src/open-hands.ts) | the knobs and flags every open block turns the same way |
+| [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |
+| [open-time](../../ui/src/open-time.ts) | the other open blocks: compressor, reverb, delay and level |
 | [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
 | [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |

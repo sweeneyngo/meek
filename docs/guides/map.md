@@ -75,6 +75,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
+| [Readings](../../ui/src/parts/Readings.vue) | the twelve readings in rows, yours beside the original's |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
 | [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
 | [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
@@ -106,6 +107,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
 | [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match |
+| [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
@@ -361,7 +363,10 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 | [chrome.mjs](../../scripts/chrome.mjs) | opens a built site in Chrome, for those pictures and for the checks |
 | [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
+| [recordings.sh](../../scripts/recordings.sh), [recordings.tsv](../../scripts/recordings.tsv) | fetches real singers and a real song, and shows how well meek reads them |
+| [recordings.rs](../../crates/cli/tests/recordings.rs) | mixes them in known ways, and holds meek to the table in [trust.md](trust.md#real-recordings-every-week) |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
+| [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for both |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
 | [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
 | [build.rs](../../crates/cli/build.rs) | puts the built page inside the `meek` program |

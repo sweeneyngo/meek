@@ -1,0 +1,50 @@
+name: recordings
+# Every week meek reads 27 real singers over a real song, and may not do worse than the table in docs/guides/trust.md.
+# The recordings are only kept in the cache, so nobody can download them from a run.
+on:
+  # Two days a week, because GitHub throws a cache away that nobody has used for seven days. So the sites are hardly ever
+  # asked, and one of them being down doesn't stop this. GitHub stops it by itself after 60 days without a change to the
+  # repo. trust.md says how to start it again.
+  schedule:
+    - cron: '23 4 * * 1,4'
+  workflow_dispatch:
+  # Also before a pull request is merged that changes how meek listens. That takes about three minutes, and nothing waits for
+  # it. Without the first line, only changes to this test itself run it.
+  pull_request:
+    paths:
+      - crates/core/src/**
+      - .github/workflows/recordings.yml
+      - scripts/recordings.*
+      - crates/cli/tests/recordings.rs
+      - crates/cli/tests/mixing/**
+      - crates/core/tests/common/**
+      - docs/guides/trust.md
+permissions:
+  contents: read
+concurrency:
+  group: recordings-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  recordings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache/restore@v4
+        id: kept
+        with:
+          path: target/recordings
+          key: recordings-${{ hashFiles('scripts/recordings.tsv') }}
+      - name: Fetch the recordings
+        run: ./scripts/recordings.sh fetch
+      # Before meek reads them, so that they are kept even if it reads them badly.
+      - uses: actions/cache/save@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: target/recordings
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Have meek read them
+        run: ./scripts/recordings.sh

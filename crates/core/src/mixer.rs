@@ -187,7 +187,9 @@ pub struct Rig {
     sung: Vec<bool>,
 }
 
-const MAGIC: &[u8; 8] = b"MEEKRIG1";
+const MAGIC: &[u8; 8] = b"MEEKRIG2";
+/// The mark of an older meek, whose rigs end before `Track::left`.
+const OLDER: &[u8; 8] = b"MEEKRIG1";
 
 fn put(out: &mut Vec<u8>, v: &[f32]) {
     out.extend((v.len() as u32).to_le_bytes());
@@ -242,24 +244,26 @@ impl Rig {
         for part in [&v.k, &v.bands.concat(), &v.mid, &v.side, &v.f0, &self.power] {
             put(&mut out, part);
         }
-        for part in [&self.inst.k, &self.inst.bands.concat(), &self.original] {
+        for part in [&self.inst.k, &self.inst.bands.concat(), &self.original, &v.left[0], &v.left[1]] {
             put(&mut out, part);
         }
         Ok(out)
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Rig, String> {
-        let mut rest = bytes.strip_prefix(MAGIC).ok_or("not a meek rig")?;
+        let older = bytes.starts_with(OLDER);
+        let mut rest = bytes.strip_prefix(if older { OLDER } else { MAGIC }).ok_or("not a meek rig")?;
         let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
         let (reference, checked): (Profile, Checked) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
         let mut next = || take(&mut rest).ok_or("the rig is cut short");
         let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
-        let voice = Track {
+        let mut voice = Track {
             k: next()?,
             bands: rows(next()?),
             mid: next()?,
             side: next()?,
             f0: next()?,
+            ..Track::default()
         };
         let power = next()?;
         let inst = Track {
@@ -268,6 +272,9 @@ impl Rig {
             ..Track::default()
         };
         let original = next()?;
+        if !older {
+            voice.left = [next()?, next()?];
+        }
         Ok(Rig {
             sung: sung(&voice, &inst, &reference.spans, checked.bleed),
             voice,
@@ -429,6 +436,7 @@ impl Rig {
                 mid: across(&self.voice.mid, 1.0 - side),
                 side: across(&self.voice.side, side),
                 f0: self.voice.f0.clone(),
+                left: self.voice.left.clone(),
             },
             gain,
         }

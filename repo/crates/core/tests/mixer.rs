@@ -518,15 +518,21 @@ fn a_rig_survives_the_trip_to_the_page() {
     assert!(Rig::from_bytes(b"something else").is_err());
 }
 
-/// Your whole mix, 6 dB louder and with a level that jumps by 1 dB, as under a limiter. That leaves music in your voice,
-/// and the page has to know as well as the check how much of your reverb it hides.
+/// Your whole mix, 6 dB louder and with a level that jumps by 1 dB, as under a limiter that only rests in the last lines.
+/// So more music is left in your voice than the quietest seconds have, and the page has to know as well as the check how
+/// much of your reverb it hides.
 #[test]
 fn the_page_hears_the_reverb_in_a_whole_mix_as_the_check_does() {
     let c = case(7, release, Audio::clone);
     let (inst, ..) = synth_song(60.0, 7);
-    let jumps = |i: usize| if (i / (SR * 3 / 20)).is_multiple_of(2) { 2.0 } else { 1.78 };
+    let rests = |i: usize| i > 45 * SR || (i / (SR * 3 / 20)).is_multiple_of(2);
     let whole = mix(&inst, &bright(&c.vocal));
-    let whole = Audio(whole.0.map(|ch| ch.iter().enumerate().map(|(i, v)| v * jumps(i)).collect()));
+    let whole = Audio(whole.0.map(|ch| {
+        ch.iter()
+            .enumerate()
+            .map(|(i, v)| if rests(i) { v * 2.0 } else { v * 1.78 })
+            .collect()
+    }));
     let yours = separate(&whole, &inst, &c.it).expect("separate");
     let (bleed, bands) = (yours.bleed_db, yours.bleed_bands);
     let spans = Some(c.reference.spans.clone());

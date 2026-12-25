@@ -138,6 +138,11 @@ describe('rack', () => {
       return rack.band.value
     })
     expect(chosen, 'one that comes is chosen, stays so when the one ahead of it goes, and so is that one when it is back. One that is typed anew is chosen too').toEqual([1, 0, 0, 1])
+    const before = rack.now()
+    rack.turn({ ...rack.desk.value, eq: [...GOAL.eq, cut] }, 'eq')
+    rack.band.value = 0
+    rack.go(before)
+    expect(rack.band.value, 'an undo leaves the one you pressed in hand').toBe(0)
   })
 
   it('takes a unit out and puts it back where it was', async () => {

@@ -245,8 +245,11 @@ fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize) -> bool
             correlation(s, h)
         })
         .collect();
-    scores.len() >= 3 && mean(&scores) >= ECHO_FOLLOW
+    scores.len() >= ECHO_RESTS && mean(&scores) >= ECHO_FOLLOW
 }
+
+/// So many rests have to show an echo, and with fewer nobody can say that there is none.
+pub const ECHO_RESTS: usize = 3;
 
 pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
     let smoothed = smooth(&v.k, 3);
@@ -265,7 +268,7 @@ pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
         }
     }
     let none = [f64::NAN; 3];
-    if usable.len() < 3 {
+    if usable.len() < ECHO_RESTS {
         return none;
     }
     let total: Vec<f64> = (0..lags.len()).map(|j| scores.iter().map(|s| s[j]).sum()).collect();

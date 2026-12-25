@@ -6,14 +6,22 @@ use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
 use crate::sections::Section;
-use crate::space::{FLOOR, Space, note_name};
+use crate::space::{ECHO_RESTS, FLOOR, Space, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
 
 const SECTION_MIN: f64 = 1.0;
+const DELAY_TIME_TOL: f64 = 0.05;
 const DELAY_LEVEL_TOL: f64 = 4.0;
+const DELAY_FEEDBACK_TOL: f64 = 3.0;
 const RIDE_MIN: f64 = 1.5;
 const MISSING: f64 = 20.0;
 pub(crate) const TAIL_ROOM: f64 = 16.0;
+/// How far a reverb has to be over the music left over to be one at all.
+const REVERB_ROOM: f64 = 6.0;
+/// What is left of the music hardly falls from one repeat to the next, and most echoes fall by more than this.
+const ECHO_FALL: f64 = 6.0;
+/// Music alone stays as loud from one beat to the next. No echo falls by as little as this.
+const MUSIC_FALL: f64 = 1.0;
 const SIGNAL_RANGE: f64 = 60.0;
 const SHELVES: [(Kind, &[f64]); 2] = [
     (Kind::LowShelf, &[200.0, 300.0, 400.0]),
@@ -252,7 +260,7 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
     if !(rs.tail_early.is_finite() && us.tail_early.is_finite()) {
         return Why::Unmeasured;
     }
-    if rs.tail_early < rs.tail_floor + if key == "tail_early" { 6.0 } else { TAIL_ROOM } {
+    if rs.tail_early < rs.tail_floor + if key == "tail_early" { REVERB_ROOM } else { TAIL_ROOM } {
         return Why::Bleedy;
     }
     if at_floor(u, "tail_early") {
@@ -384,13 +392,25 @@ pub struct Delay {
     pub orig: Option<Echo>,
     pub yours: Option<Echo>,
     pub status: Status,
+    /// Which part of the two is furthest over its limit: `time`, `level` or `feedback`. Only where both have a delay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<&'static str>,
     pub advice: String,
 }
 
 fn delay(r: &Profile, u: &Profile) -> Delay {
     let (rs, us) = (&r.space, &u.space);
     let (orig, yours) = (Echo::of(rs, r.tempo), Echo::of(us, r.tempo));
+    // Either may have no number: the tail without a clean rest, and the fall where the rests are too short for two repeats.
+    let crowded = rs.tail_early.is_nan() || rs.tail_early < rs.tail_floor + REVERB_ROOM;
+    let falls = rs.delay_feedback <= -ECHO_FALL;
+    let music = r.bleed > NO_BLEED && (rs.delay_feedback > -MUSIC_FALL || (crowded && !falls));
+    let mut off = None;
     let (status, advice) = match (&orig, &yours) {
+        (None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS => (
+            Status::Unknown,
+            "can't measure (too few clean phrase gaps); set the delay by ear".into(),
+        ),
         (None, _) if rs.tail_early < rs.tail_floor + TAIL_ROOM => (
             Status::Unknown,
             format!("the original's tail is within {TAIL_ROOM:.0} dB of the bleed, too close to hear echoes in; set the delay by ear"),
@@ -400,13 +420,18 @@ fn delay(r: &Profile, u: &Profile) -> Delay {
             Status::Fix,
             format!("the original has no audible echoes; yours echoes {}", y.describe()),
         ),
+        (Some(_), _) if music => (
+            Status::Unknown,
+            "what repeats in the original's rests may be the music left over; set the delay by ear".into(),
+        ),
         (Some(o), None) => (
             Status::Fix,
             format!("the original echoes {}; yours has none: add a delay send", o.describe()),
         ),
         (Some(_), Some(_)) => {
             let mut fixes = Vec::new();
-            if (us.delay / rs.delay - 1.0).abs() > 0.05 {
+            let time_gap = us.delay / rs.delay - 1.0;
+            if time_gap.abs() > DELAY_TIME_TOL {
                 fixes.push(format!("set time to {} ms", num(1000.0 * rs.delay, 0)));
             }
             let level_gap = us.delay_level - rs.delay_level;
@@ -418,12 +443,20 @@ fn delay(r: &Profile, u: &Profile) -> Delay {
                 ));
             }
             let fb_gap = us.delay_feedback - rs.delay_feedback;
-            if fb_gap.abs() >= 3.0 {
+            if fb_gap.abs() >= DELAY_FEEDBACK_TOL {
                 fixes.push(format!("{} feedback", if fb_gap > 0.0 { "less" } else { "more" }));
             }
             if fixes.is_empty() {
                 (Status::Ok, "ok".into())
             } else {
+                let over = [
+                    ("time", time_gap / DELAY_TIME_TOL),
+                    ("level", level_gap / DELAY_LEVEL_TOL),
+                    ("feedback", fb_gap / DELAY_FEEDBACK_TOL),
+                ];
+                // A part that can't be read is no part that is off.
+                let by = |x: f64| x.abs().max(0.0);
+                off = over.iter().max_by(|a, b| by(a.1).total_cmp(&by(b.1))).map(|x| x.0);
                 (Status::Fix, fixes.join("; "))
             }
         }
@@ -432,6 +465,7 @@ fn delay(r: &Profile, u: &Profile) -> Delay {
         orig,
         yours,
         status,
+        off,
         advice,
     }
 }

@@ -138,7 +138,7 @@ The end of a line coming back.
 - **Close enough:** 5 % in time, 4 dB in amount, 3 dB in feedback
 - **Lamp:** `Missing` `Different` `Not in the original`
 - **Turns:** the delay's time, amount and feedback
-- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one. Where the music hides the rests altogether, it still says there is none.
+- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or fewer than three lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each.
 - **In the code:** `delay`
 
 ## What else it hears

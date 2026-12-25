@@ -36,20 +36,25 @@ describe('rack', () => {
   it('cuts off what the original has none of, and never calls it a match or close without that', async () => {
     const band = (kind: Settings['eq'][0]['kind'], freq: number, gain = 0) => ({ kind, freq, gain, bw: 1 })
     const eq = [band('high cut', 3170), band('low cut', 600)]
-    const missing = (bands: Settings['eq']) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 9, after: 2, bands, by_band: [] } } })
-    const h = harness({ goal: { ...BYPASS, eq }, measure: (s) => missing(s.eq.some(({ kind }) => kind === 'high cut') ? [] : eq) })
+    const missing = (bands: Settings['eq']) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 9, after: 2, bands, by_band: [[200, -5]] } } })
+    const shelf = band('high shelf', 5000, -9)
+    const left = (high?: number) => (high === 8000 ? [shelf] : [])
+    const h = harness({ goal: { ...BYPASS, eq }, measure: (s) => missing(s.eq.some(({ kind }) => kind === 'high cut') ? left(s.eq[0]?.freq) : eq) })
     const rack = await h.rack()
     expect([h.sent, words(rack)[0]]).toEqual([[BYPASS], 'Harsh'])
     await rack.fix('eq')
     await settle()
     expect([h.sent.at(-1)?.eq, words(rack)[0]]).toEqual([eq, 'Match'])
     const said = []
-    for (const low of [[], [band('low cut', 80)], [band('low shelf', 700, -12)]]) {
+    for (const low of [[], [band('low cut', 80)], [band('bell', 300, -8)], [band('low shelf', 700, -12)]]) {
       rack.turn({ ...rack.desk.value, eq: [band('high cut', 3170), ...low] }, 'eq')
       await settle()
       said.push([words(rack)[0], rack.fits('eq')])
     }
-    expect(said, 'core has nothing to say about the lows once the high cut is there').toEqual([['Muddy', true], ['Muddy', true], ['Match', false]])
+    expect(said, 'core has nothing to say about the lows once the high cut is there').toEqual([['Muddy', true], ['Muddy', true], ['Muddy', true], ['Match', false]])
+    rack.turn({ ...rack.desk.value, eq: [band('high cut', 8000), band('low cut', 600)] }, 'eq')
+    await settle()
+    expect(words(rack)[0], 'a high cut over meek’s leaves too much, though the lows are furthest off').toBe('Harsh')
     const never = await harness({ goal: { ...BYPASS, eq }, measure: () => missing(eq) }).rack()
     await never.fix('eq')
     await settle()

@@ -254,7 +254,7 @@
   {
     "name": "lows that are still there are a match",
     "file": "ui/src/rack.ts",
-    "old": "live.value.has('eq') ? withLows(word('eq'), all.eq, marks.value.eq) : first.eq",
+    "old": "live.value.has('eq') ? withCuts(word('eq'), all.eq, marks.value.eq) : first.eq",
     "new": "word('eq')"
   },
   {

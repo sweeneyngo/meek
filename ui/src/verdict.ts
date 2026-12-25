@@ -192,14 +192,30 @@ export function judge(r: Report, unit: Unit): Verdict {
 /** What a unit says about the song as a whole, which is all that its knobs can change. */
 export const inSong = (v: Verdict): Verdict => v.song ?? v
 
-/**
- * Core only finds a low cut beside a high one, so with that one set it would call the EQ a match whatever the lows do.
- * They are still there while your bands take less than half of what the low cut meek asks for takes an octave under it.
- */
-export function withLows(v: Verdict, bands: Band[], asked: Band[]): Verdict {
+/** The corner of the lowest high cut. */
+const highCut = (bands: Band[]) => Math.min(...bands.filter(({ kind }) => kind === 'high cut').map(({ freq }) => freq))
+
+/** Whether your high cut is higher than meek's. Core tries twelve corners an octave, and closer than that is the same one. */
+function isTooHigh(bands: Band[], asked: Band[]): boolean {
+  const corner = highCut(bands)
+  return corner < Infinity && corner > highCut(asked) * 2 ** (1 / 12)
+}
+
+/** Whether your low cuts and low shelves take less than half of what meek's low cut takes an octave under it. A bell only digs a hole there. */
+function hasLows(bands: Band[], asked: Band[]): boolean {
   const cut = asked.find(({ kind }) => kind === 'low cut')
-  const isLeft = cut !== undefined && response(bands, cut.freq / 2) > response([cut], cut.freq / 2) / 2
-  return isLeft && v.status !== 'unknown' && inSong(v).word !== 'Harsh' ? { status: 'fix', word: 'Muddy' } : v
+  const low = bands.filter(({ kind }) => kind === 'low cut' || kind === 'low shelf')
+  return cut !== undefined && response(low, cut.freq / 2) > response([cut], cut.freq / 2) / 2
+}
+
+/**
+ * What core can't say of the cuts. With a high cut higher than meek's, it may only find the gap under it, and that would
+ * read `thin`. And it only finds a low cut beside a missing high one, so with that one set it would call the EQ a match
+ * whatever the lows do.
+ */
+export function withCuts(v: Verdict, bands: Band[], asked: Band[]): Verdict {
+  if (v.status === 'fix' && !v.song && isTooHigh(bands, asked)) return { ...v, word: 'Harsh' }
+  return hasLows(bands, asked) && v.status !== 'unknown' && inSong(v).word !== 'Harsh' ? { status: 'fix', word: 'Muddy' } : v
 }
 
 /** What stands on the block. A part has to wait while the unit still `helps` the whole song. */

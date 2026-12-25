@@ -213,6 +213,8 @@ describe('an open block', () => {
     expect(targets(), 'up where meek has a bell, it would leave no voice').toEqual(['bell', undefined, undefined])
     rack.marks.value = { ...rack.marks.value, eq: [{ kind: 'low cut', freq: 450, gain: 0, bw: 1 }] }
     expect(targets()).toEqual([undefined, '450 Hz', '450 Hz'])
+    block.value.adds?.find(({ name }) => name === '+ high cut')?.onPick()
+    expect(bands(block)?.at(-1), 'a new high cut starts where it takes least').toBe('18.0 kHz, -, -')
   })
 
   it('reads on its knob what a flag or a square is dropped on, by the picture’s own numbers', () => {

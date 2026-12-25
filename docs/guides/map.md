@@ -286,7 +286,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
-6. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` `withLows` what still counts as Close, and that a missing low cut is no match
+6. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` `withCuts` what still counts as Close, and what a missing or too high cut is called
 7. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
 
 ### the word on a block

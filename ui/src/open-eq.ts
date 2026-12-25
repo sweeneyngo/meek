@@ -201,7 +201,7 @@ function squares(hands: Hands, bands: Bands) {
 function adding(hands: Hands, bands: Bands, paired: readonly (Band | undefined)[]) {
   const missing = hands.rack.known('eq') ? doing(hands.rack.marks.value.eq).filter((m) => !paired.includes(m)) : []
   // The cuts start where they take little.
-  const fresh = [['bell', 1000], ['low shelf', 150], ['high shelf', 8000], ['low cut', 80], ['high cut', 16000]] as const
+  const fresh = [['bell', 1000], ['low shelf', 150], ['high shelf', 8000], ['low cut', 80], ['high cut', KNOBS.freq.scale.hi]] as const
   return [
     ...missing.map((m, i) => {
       const name = `→ ${cuts(m.kind) ? m.kind : db(m.gain)} at ${hz(m.freq)}`

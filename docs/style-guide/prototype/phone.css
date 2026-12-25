@@ -485,6 +485,15 @@ html:has(.mk-phone--whole) {
 .mk-phone .mk-plot__time {
   top: min(34px, calc(100% - var(--thumb)));
 }
+/* a picture too low for its legend above that flag: the legend goes, and a number under a finger lies over the flag */
+@container plot (max-height: 70px) {
+  .mk-phone .mk-plot__key:has(~ .mk-plot__time) {
+    z-index: 1;
+  }
+  .mk-phone .mk-plot__key:has(.is-original):has(~ .mk-plot__time) {
+    display: none;
+  }
+}
 .mk-phone .mk-plot__level {
   --drawn-off: round(clamp(-1 * var(--drawn), var(--off-y), var(--drawn)), 1px);
   border: solid transparent;

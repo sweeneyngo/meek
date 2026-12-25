@@ -822,8 +822,9 @@ function makeApp(Base, START, KNOWN) {
     }
 
     /* hands: follow the pointer until it lets go. A second finger has to wait, and a thumb wobbles before it means to move */
+    second = (e) => this.holding && !e.isPrimary
     hold = (e, move, done) => {
-      if (this.holding && !e.isPrimary) return
+      if (this.second(e)) return
       this.holding = true
       e.preventDefault()
       e.stopPropagation?.()
@@ -1218,6 +1219,7 @@ function makeApp(Base, START, KNOWN) {
             this.tint(
               read(clamp((ev.clientX - q.left) / q.width, 0, 0.999), clamp((ev.clientY - q.top) / q.height, 0, 1)),
             )
+        if (this.second(e)) return
         go(e)
         this.hold(e, (dx, dy, ev) => go(ev))
       }
@@ -1679,6 +1681,7 @@ function makeApp(Base, START, KNOWN) {
             aria: `Band ${i + 1}: ${TYPES[q.t]}, ${fmtHz(q.f)}, ${sign(q.g)} dB`,
             tip: i === at ? `${fmtHz(q.f)}  ${flat(q) ? '' : sign(q.g) + ' dB  '}Q ${q.q.toFixed(2)}` : '',
             grab: (e) => {
+              if (this.second(e)) return
               this.setState({ band: i })
               const box = e.currentTarget.parentElement,
                 { left, top, width, height } = box.getBoundingClientRect(),
@@ -1733,6 +1736,7 @@ function makeApp(Base, START, KNOWN) {
             const cell = (k, text) => ({
               text,
               grab: (e) => {
+                if (this.second(e)) return
                 const u = toU(BAND[k], q[k])
                 this.setState({ band: i })
                 const [go, end] = this.turn(
@@ -2443,6 +2447,7 @@ function makeApp(Base, START, KNOWN) {
         seek: (e) => {
           const q = e.currentTarget.getBoundingClientRect(),
             go = (ev) => this.setState({ at: clamp(((ev.clientX - q.left) / q.width) * LENGTH, 0, LENGTH) })
+          if (this.second(e)) return
           go(e)
           this.hold(e, (dx, dy, ev) => go(ev))
         },

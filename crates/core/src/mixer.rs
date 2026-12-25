@@ -241,10 +241,7 @@ impl Rig {
         let (r, v, i) = (&self.reference, &self.voice, &self.inst);
         let there = sung(v, i, &r.spans, self.checked.bleed);
         let offs: Vec<f64> = r.spans.iter().zip(&r.phrases).map(|(s, p)| offset(v, i, s) - p[2]).collect();
-        self.reference = Profile {
-            lines: Vec::new(),
-            ..r.over(&counted(&offs, &there))
-        };
+        self.reference = r.over(&counted(&offs, &there));
         self.sung = there;
         self
     }
@@ -458,7 +455,13 @@ impl Rig {
         }
     }
 
+    /// Your voice after some settings, line by line too.
     pub fn measure(&self, take: &Take) -> Result<Profile, String> {
+        Ok(self.read(take)?.with_lines(&take.track, &self.inst))
+    }
+
+    /// The same without its lines, for a recipe, which only goes by all of them together.
+    pub(crate) fn read(&self, take: &Take) -> Result<Profile, String> {
         let c = &self.checked;
         measure(
             &take.track,

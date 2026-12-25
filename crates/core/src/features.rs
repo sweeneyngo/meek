@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
 use crate::sections::{Section, detect};
-use crate::space::{ECHO_RESTS, FEW_RESTS, FLOOR, Space, Tails, echo, echo_in, echo_over, echoing, gaps, tails, tempo};
+use crate::space::{ECHO_RESTS, Echoes, FEW_RESTS, FLOOR, Space, Tails, echo, echo_over, echoing, gaps, tails, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
 
 #[derive(Clone, Debug, Default)]
@@ -185,7 +185,7 @@ fn enough_rests() -> usize {
     ECHO_RESTS
 }
 
-/// One line of an original by itself, so that the original can be read over only the lines you sing. See `Profile::over`.
+/// One line of a voice by itself, so that the voice can be read over only some of them. See `Profile::over`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Line {
     /// The level of each loud frame, and what `moments` says about it.
@@ -195,7 +195,7 @@ pub struct Line {
     #[serde(with = "packed")]
     sums: Vec<f64>,
     swing: f64,
-    /// The reverb in the rest after it, as `Tails::flat` has it, then what `echo_in` says. Nothing where there is no rest.
+    /// The reverb in the rest after it, as `Tails::flat` has it, then what `Echoes::at` says. Nothing where there is no rest.
     #[serde(with = "packed")]
     rest: Vec<f64>,
 }
@@ -239,9 +239,11 @@ pub struct Profile {
     pub sections: Vec<Section>,
     #[serde(flatten)]
     pub space: Space,
-    /// An original's lines one by one. Older versions didn't keep them.
+    /// The lines one by one, and the cut that `CUTS` are around. Older versions didn't keep them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<Line>,
+    #[serde(default, deserialize_with = "nan_f64")]
+    pub cut: f64,
 }
 
 pub const SCALARS: [&str; 11] = [
@@ -340,33 +342,37 @@ fn moments(v: &Track, i: &Track, frames: &[usize]) -> [Vec<f64>; 3] {
 const CUTS: [f64; 6] = [3.0, 0.0, -3.0, -6.0, -9.0, -12.0];
 const FRAME: usize = 4;
 
-/// Every line of a voice by itself.
-fn lines(v: &Track, i: &Track, whole: &Profile) -> Vec<Line> {
-    let lv = smooth_db(&v.k);
-    let inside = |&[a, b, _]: &[usize; 3]| a.min(lv.len())..b.min(lv.len());
-    let cut = cut_of(&whole.spans.iter().flat_map(|s| lv[inside(s)].iter().copied()).collect::<Vec<_>>());
-    let one = |n: usize| {
-        let span = &whole.spans[n];
-        let over = |by: f64| -> Vec<usize> { inside(span).filter(|&t| lv[t] > cut + by).collect() };
-        let loud = over(CUTS[CUTS.len() - 1]);
-        let [presence, sib, f0] = moments(v, i, &loud);
-        let only: Vec<bool> = (0..whole.spans.len()).map(|m| m == n).collect();
-        let rest = gaps(&whole.spans, &only, lv.len()).first().map_or_else(Vec::new, |&rest| {
-            let tail = tails(v, i, &[rest], whole.bleed, &whole.bleed_bands).flat();
-            [&tail[..], &echo_in(v, rest, whole.space.delay)].concat()
-        });
-        Line {
-            frames: loud
-                .iter()
-                .enumerate()
-                .flat_map(|(n, &t)| [lv[t], presence[n], sib[n], f0[n]])
-                .collect(),
-            sums: CUTS.iter().flat_map(|&by| sums(v, i, &over(by))).collect(),
-            swing: swing(&lv, span),
-            rest,
-        }
-    };
-    (0..whole.spans.len()).map(one).collect()
+impl Profile {
+    /// Every line of the voice this was measured from by itself.
+    pub fn with_lines(mut self, v: &Track, i: &Track) -> Profile {
+        let (lv, echoes) = (smooth_db(&v.k), Echoes::of(v));
+        let inside = |&[a, b, _]: &[usize; 3]| a.min(lv.len())..b.min(lv.len());
+        let voiced = self.spans.iter().zip(&self.sung).filter(|(_, sung)| **sung);
+        self.cut = cut_of(&voiced.flat_map(|(s, _)| lv[inside(s)].iter().copied()).collect::<Vec<_>>());
+        let all = vec![true; self.spans.len()];
+        let rests = gaps(&self.spans, &all, lv.len());
+        let one = |span: &[usize; 3]| {
+            let over = |by: f64| -> Vec<usize> { inside(span).filter(|&t| lv[t] > self.cut + by).collect() };
+            let loud = over(CUTS[CUTS.len() - 1]);
+            let [presence, sib, f0] = moments(v, i, &loud);
+            let rest = rests.iter().find(|rest| rest.0 == span[0]).map_or_else(Vec::new, |&rest| {
+                let tail = tails(v, i, &lv, &[rest], (self.bleed, &self.bleed_bands)).flat();
+                [&tail[..], &echoes.at(rest, self.space.delay)].concat()
+            });
+            Line {
+                frames: loud
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(n, &t)| [lv[t], presence[n], sib[n], f0[n]])
+                    .collect(),
+                sums: CUTS.iter().flat_map(|&by| sums(v, i, &over(by))).collect(),
+                swing: swing(&lv, span),
+                rest,
+            }
+        };
+        self.lines = self.spans.iter().map(one).collect();
+        self
+    }
 }
 
 fn band_range(lo: f64, hi: f64) -> Vec<usize> {
@@ -384,13 +390,11 @@ pub fn profile(
         let there = sung(v, i, &s, bleed_db);
         (s, there)
     });
-    let original = given.is_none();
-    let vocal = measure(v, i, bleed_db, bleed_bands, given)?;
+    let vocal = measure(v, i, bleed_db, bleed_bands, given)?.with_lines(v, i);
     let phrases: Vec<[f64; 2]> = vocal.phrases.iter().map(|p| [p[0], p[1]]).collect();
     Ok(Profile {
         tempo: tempo(&i.k),
         sections: detect(i, &phrases),
-        lines: if original { lines(v, i, &vocal) } else { Vec::new() },
         ..vocal
     })
 }
@@ -430,7 +434,7 @@ pub fn measure(
         moments: moments(v, i, &frames),
         micro: evenness(&lv, &voiced),
         rests: rests.len(),
-        tails: tails(v, i, &rests, bleed_db, &bleed_bands),
+        tails: tails(v, i, &lv, &rests, (bleed_db, &bleed_bands)),
     };
     Ok(heard.read(spans, sung, (bleed_db, bleed_bands), |least| echo(v, &rests, least)))
 }
@@ -496,13 +500,14 @@ impl Heard {
             spans,
             sung,
             lines: Vec::new(),
+            cut: f64::NAN,
         }
     }
 }
 
 impl Profile {
-    /// This original, read over only the lines that count, as `measure` would read them. All of it if they all do, or if an
-    /// older version measured it and kept no lines.
+    /// This voice, read over only the lines that count, as `measure` would read them. All of it if they all do, or if an older
+    /// version measured it and kept no lines.
     pub fn over(&self, counts: &[bool]) -> Profile {
         if self.lines.len() != counts.len() || !counts.contains(&true) || !counts.contains(&false) {
             return self.clone();
@@ -510,18 +515,17 @@ impl Profile {
         let kept = || self.lines.iter().zip(counts).filter(|(_, c)| **c).map(|(line, _)| line);
         let loud: Vec<&[f64]> = kept().flat_map(|line| line.frames.chunks_exact(FRAME)).collect();
         // The quiet frames aren't kept, but they still count in how loud the loud ones are.
-        let cut_of_lines = |which: &dyn Fn(usize) -> bool| {
-            let mut inside = Vec::new();
-            for n in (0..self.lines.len()).filter(|&n| which(n)) {
-                let [a, b, _] = self.spans[n];
-                let end = inside.len() + b.saturating_sub(a);
-                inside.extend(self.lines[n].frames.chunks_exact(FRAME).map(|f| f[0]));
-                inside.resize(end.max(inside.len()), f64::NEG_INFINITY);
-            }
-            cut_of(&inside)
-        };
-        let (cut, whole) = (cut_of_lines(&|n| counts[n]), cut_of_lines(&|_| true));
-        let off = |n: &usize| (whole + CUTS[*n] - cut).abs();
+        let all: usize = self
+            .spans
+            .iter()
+            .zip(counts)
+            .filter(|(_, c)| **c)
+            .map(|(s, _)| s[1].saturating_sub(s[0]))
+            .sum();
+        let mut inside: Vec<f64> = loud.iter().map(|f| f[0]).collect();
+        inside.resize(all.max(inside.len()), f64::NEG_INFINITY);
+        let cut = cut_of(&inside);
+        let off = |n: &usize| (self.cut + CUTS[*n] - cut).abs();
         let near = (0..CUTS.len()).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(0);
         let of = |n: usize| loud.iter().filter(|f| f[0] > cut).map(|f| f[n]).collect::<Vec<_>>();
         let mut sums = vec![0.0; SUMS];
@@ -544,6 +548,8 @@ impl Profile {
             sections: self.sections.clone(),
             // A whole song without a delay has none in a few of its rests either.
             rests: if self.space.delay.is_nan() { self.rests } else { rests.len() },
+            lines: self.lines.clone(),
+            cut: self.cut,
             ..heard.read(self.spans.clone(), counts.to_vec(), bleed, |_| echo_over(self.space.delay, &echoes))
         }
     }

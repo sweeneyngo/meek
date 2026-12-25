@@ -135,7 +135,7 @@ impl Rig {
             eq: Vec::new(),
             ..s.clone()
         };
-        let yours = self.measure(&self.play(&bare))?;
+        let yours = self.read(&self.play(&bare))?;
         let bands = tone(&self.reference, &yours, WORTH.map(|x| x * AIM))
             .fit
             .map_or_else(Vec::new, |f| f.bands);
@@ -209,11 +209,11 @@ impl Rig {
                 if clear {
                     room.decay = longer(room.decay, wider);
                 }
-                self.reference.width - self.measure(&self.play(&with))?.width
+                self.reference.width - self.read(&self.play(&with))?.width
             } else {
                 let take = self.play(&with);
                 if orig.tail_rt60.is_nan() {
-                    let wider = self.measure(&take)?.width - self.reference.width;
+                    let wider = self.read(&take)?.width - self.reference.width;
                     room.decay = longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS);
                 }
                 let mut track = take.track;

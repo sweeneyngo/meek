@@ -136,9 +136,14 @@ it('a song is added and a vocal checked without leaving the page, and what is re
   const measured = ['upload full', 'upload inst', 'reference night-train 0:00 intro']
   expect(meek.calls.splice(0)).toEqual([...measured, ...measured])
 
-  await meek.done('reference', 'night-train', { check: null })
+  await meek.done('reference', 'night-train', { check: null, unheard: { short: 'unsure', full: 'meek can not hear it in these files.' } })
   expect(page.adding.songs.value.map(({ name }) => name)).toEqual(['night-train'])
   expect(page.text()).toContain('Your vocal for night-train')
+  // What the files keep from meek is said as soon as they are measured, where they were added.
+  expect(page.text()).toContain('meek can not hear it in these files.')
+  await page.press('add it again')
+  expect([page.adding.shown.value, page.adding.name.value]).toEqual(['new', 'night-train'])
+  await page.act('vocal')
   expect(page.text()).not.toContain('This replaces your last check.')
 
   // Beside the part it is held, so that you can say first that it is your whole mix.

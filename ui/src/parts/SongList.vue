@@ -3,21 +3,26 @@ import { wrongWith } from '../session'
 import type { SongSummary } from '../types'
 import { type Part, readChoices, writeChoices } from './part'
 
-const WORKS = 'songlist songs: [night-train] 3, harbour 0, paper-moon, kite !check, moth !song'
+const WORKS = 'songlist songs: [night-train] 3, harbour 0, paper-moon, tide !mp3, kite !check, moth !song'
 
-/** A song as a line draws it: how many things to fix, nothing before there is a vocal, or what is damaged. */
+/** A song as a line draws it: how many things to fix, nothing before there is a vocal, files that hide, or what is damaged. */
 function drawnSong({ name, about }: { name: string; about: string }): SongSummary {
   const what = (['song', 'check'] as const).find((one) => about === `!${one}`)
   const fixes = /^\d+$/.test(about) ? Number(about) : null
-  return { name, phrases: 0, checked: fixes === null ? null : 'today', level: null, fixes, damaged: what ? { what, why: '' } : null }
+  const unheard = about === '!mp3' ? { short: "can't hear reverb or delay", full: '' } : null
+  return { name, phrases: 0, checked: fixes === null ? null : 'today', level: null, fixes, damaged: what ? { what, why: '' } : null, unheard }
 }
 
-/** What there is to say about a song, beside its name. */
-function saidOf({ damaged, checked, fixes }: SongSummary): string {
-  if (damaged) return `! ${wrongWith(damaged)}`
+function vocalOf({ checked, fixes }: SongSummary): string {
   if (checked === null) return 'no vocal yet'
   if (fixes === null) return ''
   return fixes === 0 ? 'nothing to fix' : `${fixes} to fix`
+}
+
+/** What there is to say about a song, beside its name. */
+function saidOf(song: SongSummary): string {
+  if (song.damaged) return `! ${wrongWith(song.damaged)}`
+  return [vocalOf(song), song.unheard?.short].filter(Boolean).join(', ')
 }
 
 export const part: Part = {

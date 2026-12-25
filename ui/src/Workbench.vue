@@ -10,7 +10,7 @@ import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
-import { IN_DAW, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
+import { IN_DAW, LAYOUT_NAMES, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
 import { createLine } from './line'
 import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
@@ -67,6 +67,8 @@ const care = createCare({ api, session, adding, sound, listen: listenAgain, move
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
+/** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
+const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
 const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
 /** What the server said no to was asked for last, so it comes first. */
 const oops = computed(() => care.wrong.value || wrongNow.value)
@@ -241,7 +243,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <button v-for="{ name, isOn } in chain" :key="name" type="button" :class="{ off: !isOn }" :title="name" :aria-label="`open ${name}`" :aria-current="openName === name" @click="act(name)"><span /></button>
       </span>
       <span class="look">
-        <Words v-if="ready" :items="layout.items" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
+        <Words v-if="hasBlocks" :items="LAYOUT_NAMES" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
         <Select v-bind="theme" label="Theme" />
         <Select v-bind="font" label="Typefaces" />
       </span>
@@ -257,7 +259,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <Button text="songs" @click="act('songs')" />
         <Button text="vocal" @click="act('vocal')" />
       </template>
-      <Button v-if="ready && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <AddPane :adding="adding" :care="care" :line="line" />

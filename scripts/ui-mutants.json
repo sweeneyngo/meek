@@ -98,8 +98,8 @@
   {
     "name": "only the latest turn is measured",
     "file": "ui/src/rack.ts",
-    "old": "    if (busy) return\n    busy = true",
-    "new": "    busy = true"
+    "old": "    if (!busy) measuring = catchUp()",
+    "new": "    measuring = catchUp()"
   },
   {
     "name": "a late answer doesn't move the marks",
@@ -278,7 +278,7 @@
   {
     "name": "a knob you took is left alone",
     "file": "ui/src/rack.ts",
-    "old": "    if (mine !== hand) return\n    aiming = null\n",
+    "old": "    if (mine !== hand) return null\n    aiming = null\n",
     "new": "    aiming = null\n"
   },
   {
@@ -404,20 +404,20 @@
   {
     "name": "a second press doesn't start over",
     "file": "ui/src/rack.ts",
-    "old": "    if (turning?.unit === unit) {\n      finish()\n      return\n    }\n",
+    "old": "    if (turning?.unit === unit) {\n      finish()\n      return null\n    }\n",
     "new": ""
   },
   {
     "name": "a press asks once",
     "file": "ui/src/rack.ts",
-    "old": "    if (aiming === unit) return\n",
+    "old": "    if (aiming === unit) return null\n",
     "new": ""
   },
   {
     "name": "a press that fails doesn't leave the button dead",
     "file": "ui/src/rack.ts",
-    "old": "    aiming = null\n    if (!aimed) return\n",
-    "new": "    if (!aimed) return\n"
+    "old": "    aiming = null\n    if (!aimed) return null\n",
+    "new": "    if (!aimed) return null\n"
   },
   {
     "name": "second-rank text is lightened until it can be read",
@@ -950,7 +950,13 @@
   {
     "name": "every change to the sound can be undone",
     "file": "ui/src/line.ts",
-    "old": "    if (command.isStep === true && !goesOn) begin()\n",
+    "old": "isStep ? step() : () => undefined",
+    "new": "() => undefined"
+  },
+  {
+    "name": "a match that was stopped goes no further",
+    "file": "ui/src/rack.ts",
+    "old": "      if (matching.value !== mine) return false\n",
     "new": ""
   },
   {

@@ -24,7 +24,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song and shows your chain, and everything on it can be typed.
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, shows your chain and the readings, and matches them, and everything on it can be typed.
 
 ## What each file does
 
@@ -280,6 +280,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [rack](../../ui/src/rack.ts) `action` which of the five things it offers
 2. [rack](../../ui/src/rack.ts) `helps` `stuck` `TRIES` when a unit can still get closer, and when to give up
 3. [RackView](../../ui/src/components/RackView.vue) `LABELS` `act` what it says, and what it does
+4. [rack](../../ui/src/rack.ts) `match` `fits` the same for one block after another, for `match` in the new look
 
 ### the words for a DAW
 

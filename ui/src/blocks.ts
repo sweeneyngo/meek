@@ -1,7 +1,8 @@
 import { type Desk, SILENT, UNITS, settingsFrom } from './desk'
 import { signed } from './format'
 import { KNOBS, type KnobId, clamp, percent, scaleOf } from './knobs'
-import type { Setup } from './rack'
+import { listed } from './line'
+import type { Rack, Setup } from './rack'
 import type { Unit } from './types'
 
 /** What each unit is called as a block: the word you type for it, and the Japanese one for the same thing. */
@@ -137,4 +138,25 @@ export function changesFrom(a: Setup, b: Setup): string[] {
     const moved = settingsOf(unit, b.desk, a.desk).map((one) => ({ one: one.name, was: one.show(a.desk), is: one.show(b.desk) }))
     return [...power, ...moved.filter(({ was, is }) => was !== is).map(({ one, was, is }) => `${name} ${one} ${was} → ${is}`)]
   })
+}
+
+/** Why a match wouldn't set a block, and what to do instead. */
+export function whyNot({ out, known }: Rack, unit: Unit): string {
+  const { name } = BLOCKS[unit]
+  if (out.value.has(unit)) return `${name} is off, so switch it on first`
+  return known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`
+}
+
+/** What a match has changed, and which of its blocks are left to you. The first word is no block, or the line could not be typed again. */
+export function cameOf(before: Setup, { now, units, words, out, known }: Rack, { one, isStopped }: { one?: Unit | undefined; isStopped: boolean }): string {
+  const changes = changesFrom(before, now())
+  const set = changes.length > 0 ? `set ${listed(changes)}` : 'nothing left to set'
+  if (isStopped) return changes.length > 0 ? `stopped, ${set}` : 'stopped'
+  const left = units
+    .filter((unit) => !out.value.has(unit) && (one ?? unit) === unit)
+    .flatMap((unit) => {
+      if (!known(unit)) return [`set ${BLOCKS[unit].name} by ear`]
+      return words.value[unit].status === 'fix' ? [`${BLOCKS[unit].name} is still ${words.value[unit].word.toLowerCase()}`] : []
+    })
+  return [set, ...left].join(', ')
 }

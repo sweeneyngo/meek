@@ -58,7 +58,10 @@ export function drawnRack(): OpenRack {
     out,
     known: () => true,
     turn,
-    fix: async (unit) => turn(withUnit(desk.value, unit, MEEK)),
+    fix: async (unit) => {
+      turn(withUnit(desk.value, unit, MEEK))
+      return null
+    },
     flip: (unit) => void (out.value = new Set(out.value.has(unit) ? [...out.value].filter((u) => u !== unit) : [...out.value, unit])),
   }
 }

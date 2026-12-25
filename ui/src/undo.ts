@@ -18,13 +18,18 @@ export function createUndo<T>({ now, go, isSame }: Changing<T>) {
     return last !== undefined && isSame(last.to, now())
   }
 
-  /** Has to run before every change that can be undone. */
-  function begin() {
+  /** Has to run before every change that can be undone. What it answers with takes that back, for a change that was refused. */
+  function begin(): () => void {
+    const at = now()
     const last = begun.at(-1)
-    if (last === undefined || !isSame(last, now())) begun.push(now())
-    // It counts as the same, but meek may have moved a knob that does nothing yet.
-    else begun[begun.length - 1] = now()
+    if (last !== undefined && isSame(last, at)) {
+      // It counts as the same, but meek may have moved a knob that does nothing yet.
+      begun[begun.length - 1] = at
+      return () => undefined
+    }
+    begun.push(at)
     if (begun.length > MOST) begun.shift()
+    return () => void (begun.at(-1) === at && begun.pop())
   }
 
   /** Both of them answer whether there was a step to take. */
@@ -40,7 +45,7 @@ export function createUndo<T>({ now, go, isSame }: Changing<T>) {
     return true
   }
 
-  /** After an undo while meek was still turning knobs, this goes to where they were by then, not to where they were going. `match` has to see to that. */
+  /** A match that was stopped, also by the undo itself, has ended where the knobs were by then. */
   function redo(): boolean {
     const last = isBack() ? undone.pop() : undefined
     if (!last) return false

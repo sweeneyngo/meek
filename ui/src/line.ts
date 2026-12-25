@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 /** Something to pick after a verb. With `takes`, that isn't all yet: `ratio` still needs a number. */
 export type Choice = { name: string; about: string; takes?: string }
@@ -22,8 +22,8 @@ export type Command = {
   about: string
   /** What it does when nothing comes after it, for a verb that works both ways: `match` and `match <block>`. */
   alone?: string
-  /** It changes the sound, so there has to be a way back. */
-  isStep?: boolean
+  /** With this after it, it changes the sound, so there has to be a way back. */
+  isStep?: (value: string) => boolean
   /** What there is to pick from right now, and which one is in use. */
   choices?: () => readonly Choice[]
   now?: () => string | undefined
@@ -31,8 +31,8 @@ export type Command = {
   try?: (name: string) => () => void
   /** What has to be done first, for as long as this can't work. */
   needs?: () => string | undefined
-  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. */
-  run: (value: string) => string | { done: string } | void
+  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. When that takes a while, the line says the command until then, and goes on saying it if there is nothing to tell. */
+  run: (value: string) => string | { done: string | Promise<string | null> } | void
   keys?: readonly Key[]
 }
 
@@ -145,14 +145,32 @@ function answerOf({ needs, takes, run }: Command, value: string): ReturnType<Com
   return takes === undefined && value !== '' ? 'nothing comes after it' : run(value)
 }
 
-/** Runs commands, whoever asks for them, and writes each one down the way it can be typed. `begin` runs before every step that can be undone. */
-function createRunner(commands: readonly Command[], begin: () => void) {
+/** Runs before every step that can be undone. What it answers with forgets that step again. */
+type Begin = () => () => void
+
+/** Runs commands, whoever asks for them, and writes each one down the way it can be typed. */
+function createRunner(commands: readonly Command[], begin: Begin) {
   /** What was done last. Or what works, after a command that was refused. */
-  const said = ref({ text: '', isWrong: false })
-  const refuse = (what: string, works: string) => (said.value = { text: `${what}: ${works}`, isWrong: true })
+  const said = shallowRef({ text: '', isWrong: false })
+  /** Counts the steps and refusals. An answer that comes late is no longer wanted after one, but it is after a press on play. */
+  let turn = 0
+  function refuse(what: string, works: string) {
+    turn += 1
+    said.value = { text: `${what}: ${works}`, isWrong: true }
+  }
+  function step() {
+    turn += 1
+    return begin()
+  }
   function tell(verb: string, value: string, answer: ReturnType<Command['run']>) {
-    if (typeof answer === 'string') refuse(verb, answer)
-    else said.value = { text: answer?.done ?? (value === '' ? verb : `${verb} ${value}`), isWrong: false }
+    if (typeof answer === 'string') {
+      refuse(verb, answer)
+      return
+    }
+    const [command, done] = [value === '' ? verb : `${verb} ${value}`, answer?.done]
+    said.value = { text: typeof done === 'string' ? done : command, isWrong: false }
+    const mine = turn
+    if (typeof done === 'object') void done.then((text) => text !== null && mine === turn && (said.value = { text, isWrong: false }))
   }
   const find = (verb: string) => commands.find((one) => one.verb === verb)
 
@@ -164,8 +182,11 @@ function createRunner(commands: readonly Command[], begin: () => void) {
       return
     }
     const value = meaning(command, typed)
-    if (command.isStep === true && !goesOn) begin()
-    tell(verb, value, answerOf(command, value))
+    const isStep = !goesOn && command.isStep?.(value) === true
+    const forget = isStep ? step() : () => undefined
+    const answer = answerOf(command, value)
+    if (typeof answer === 'string') forget()
+    tell(verb, value, answer)
   }
 
   /** What a control on the page needs: what there is, what is in use, and picking another. */
@@ -188,7 +209,7 @@ const isHeld = ({ key, repeat }: Pressed) => key === 'Enter' && repeat
 const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escape' || (key === 'Backspace' && text === '' && !repeat)
 
 /** The last line of the screen: what was done, what is typed and what fits. */
-export function createLine(commands: readonly Command[], begin: () => void = () => undefined) {
+export function createLine(commands: readonly Command[], begin: Begin = () => () => undefined) {
   const { said, act, control } = createRunner(commands, begin)
   /** What stands in the line while it is open. */
   const typed = ref<string | null>(null)

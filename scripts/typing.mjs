@@ -8,8 +8,16 @@ const NAMES = ['Demo song', 'Night train (TV size)', 'スノハレ', 'theme ambe
 /* ---------- the visits ---------- */
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
-  const buttons = page.locator('button:not(.last):visible')
-  const names = await buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
+  // A match takes a while, so it has a visit of its own.
+  const buttons = page.locator('button:not(.last):visible').filter({ hasNotText: /match$|^match/ })
+  const namesNow = () => buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
+  const names = await namesNow()
+  /** By its name, and which one of that name it is: meek may find something more to set meanwhile, and that adds a button. */
+  const pressButton = async (name, i) => {
+    const before = names.slice(0, i).filter((one) => one === name).length
+    const places = (await namesNow()).flatMap((one, at) => (one === name ? [at] : []))
+    await buttons.nth(places[before]).click()
+  }
   const lists = ['Song', 'Theme', 'Typefaces'].map(async (label) => {
     const list = page.getByLabel(label, { exact: true })
     const all = await list.locator('option').allTextContents()
@@ -21,7 +29,7 @@ async function thingsToPress(page) {
     await page.mouse.click(x + width * along, y + height / 2)
   }
   return [
-    ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => buttons.nth(i).click() })),
+    ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => pressButton(name, i) })),
     ...['.wave', '.plot'].flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
     ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
@@ -58,6 +66,28 @@ async function typeEverything({ page, expect }) {
   const idle = [...all].filter((name) => !works.has(name) && !opens.has(name))
   expect(all.size > 40 && idle.length === 0, `of ${all.size} things to press, these do nothing: ${idle.join(', ')}`)
   expect([...opens].every((name) => /"(t theme|\/ command|(1|threshold|ratio|decay|send|high-cut|low-cut|width|time|feedback|level|moves) .+)"/.test(name)), `the line opens for ${[...opens].join(', ')}`)
+}
+
+/** A match brings the readings closer, can be stopped, and is one step back. */
+async function matchAll({ page, expect, look }) {
+  await restAll(page, RESTS[0])
+  const heard = () => page.evaluate(() => [...document.querySelectorAll('.block .value, .against .row')].map((one) => one.textContent).join(' '))
+  const off = () => page.locator('.against .row.fix').count()
+  const button = page.locator('.toolbar .match')
+  const [before, wasOff] = [await heard(), await off()]
+  await page.keyboard.press('m')
+  expect((await button.innerText()) === 'stop', 'while meek matches, the button does not say stop')
+  await button.click()
+  expect((await button.innerText()) === 'match' && (await said(page)).startsWith('match  stopped'), `a match that is stopped says "${await said(page)}"`)
+  await button.click()
+  await page.waitForFunction(() => /^match  (set|nothing)/.test(document.querySelector('.docked [role="status"]').textContent), null, { timeout: 30000 })
+  expect((await off()) < wasOff, `a match leaves ${await off()} of ${wasOff} readings off`)
+  await look('after a match')
+  for (let i = 0; i < 2 && (await heard()) !== before; i++) {
+    await type(page, 'undo')
+    await page.waitForFunction((was) => document.querySelectorAll('.against .row.fix').length === was, wasOff, { timeout: 5000 }).catch(() => {})
+  }
+  expect((await heard()) === before, 'undo doesn’t bring back what was there before a match')
 }
 
 /** What is refused changes nothing and says what works, and that does work. */
@@ -170,7 +200,7 @@ export async function typeOn(site, { width, height, song }) {
     })
   }
   const here = await visit(site, { path: 'new.html#/song/Demo%20song', width, height, before })
-  for (const step of [typeEverything, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain, goToToday]) {
+  for (const step of [typeEverything, matchAll, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain, goToToday]) {
     await step(here, server).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
   }
   return here

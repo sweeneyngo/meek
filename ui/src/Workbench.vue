@@ -17,11 +17,13 @@ import Pane from './parts/Pane.vue'
 import Plot from './parts/Plot.vue'
 import Select from './parts/Select.vue'
 import SongStrip from './parts/Song.vue'
+import Readings from './parts/Readings.vue'
 import { chainOf } from './parts/stamps'
 import Steps from './parts/Steps.vue'
 import { LEVELS, momentsOf, voicesOf } from './parts/voices'
 import Words from './parts/Words.vue'
 import { createRacks } from './racks'
+import { readings } from './readings'
 import { createSession } from './session'
 import { createSound, moved } from './sound'
 import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
@@ -62,7 +64,7 @@ const about = computed(() => `How loud both voices are from ${clock(piece.value.
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
   commandsOf({ songs, selected, view, sound, look, parts, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
-  () => ready.value?.undo.begin(),
+  () => ready.value?.undo.begin() ?? (() => undefined),
 )
 const { act, control, keys } = line
 const opened = control('song')
@@ -82,6 +84,8 @@ const open = computed(() => {
   const [unit, desk] = [rack.open.value, rack.desk.value]
   return { ...BLOCKS[unit], settings: settingsOf(unit, desk, rack.marks.value).map((one) => ({ name: one.name, value: one.show(desk) })) }
 })
+const against = computed(() => (ready.value ? readings(ready.value.rack.played.value.report) : []))
+const matching = computed(() => ready.value?.rack.matching.value ?? null)
 /** Why a vocal that is there can't be mixed. */
 const stale = computed(() => {
   if (rackOf.value.kind === 'failed') return 'Your vocal can’t be opened.'
@@ -101,7 +105,7 @@ async function openBlock(name: string) {
 }
 
 /** The few keys that are worth a hint, in this order. The guide has them all. */
-const HINTED = [' ', 'a', '[', ']', 'b', 'u', 't', '/']
+const HINTED = ['m', ' ', 'a', '[', ']', 'b', 'u', 't', '/']
 const hints = computed(() => HINTED.filter((key) => ready.value || !'bu'.includes(key)).flatMap((name) => keys.value.filter(({ key }) => key === name)))
 
 const goTo = (at: number) => act('go', stamp(within(at * length.value, [0, length.value])))
@@ -155,6 +159,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
       <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
+      <Button v-if="ready" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <main v-if="song">
@@ -171,8 +176,10 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             <button v-for="one in open.settings" :key="one.name" type="button" class="setting" @click="line.open(`${open.name} ${one.name} `)">
               <span>{{ one.name }}</span> <span>{{ one.value }}</span>
             </button>
+            <Button class="thumb" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${open.name}`" @click="act('match', open.name)" />
           </Pane>
         </div>
+        <Pane v-if="ready" class="against" title="against the original" is-full><Readings :rows="against" /></Pane>
         <Pane class="big" :title="`close up: ${piece.name}`" is-full>
           <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
         </Pane>
@@ -249,6 +256,14 @@ main {
 .big {
   flex: 1;
 }
+/* What you read comes right after the chain, and stands beside what you turn where there is room. */
+.against {
+  order: -1;
+}
+/* It is as wide as `match` when it says stop. */
+.match {
+  min-width: 64px;
+}
 .place {
   display: flex;
   scroll-margin-bottom: 72px;
@@ -258,6 +273,16 @@ main {
 }
 .kind {
   color: var(--dim);
+}
+/* Drawn as high as any button, with room for a thumb around it. */
+.thumb {
+  position: relative;
+  margin: 8px 0;
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
 }
 .setting {
   width: 100%;
@@ -280,6 +305,16 @@ main {
   }
   .place {
     flex: 0 0 300px;
+  }
+  .against {
+    order: 0;
+    flex: 0 0 348px;
+  }
+  .thumb {
+    margin: 0;
+  }
+  .thumb::after {
+    content: none;
   }
   .setting {
     min-height: var(--control);

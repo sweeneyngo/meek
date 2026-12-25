@@ -72,8 +72,8 @@ export async function useTheList({ page, expect, look }) {
   const focus = () => page.evaluate(() => document.activeElement.className)
   const first = await ground()
   await type(page, 'open sesame')
-  // A command that works with and without something after it has two rows.
-  const all = (await said(page)).split(', ').length - 1 + (await page.locator('.block').count())
+  // A command that works with and without something after it has two rows: every block, and match.
+  const all = (await said(page)).split(', ').length + (await page.locator('.block').count())
   await page.locator('.wave').focus()
   await page.keyboard.press('/')
   expect((await typed(page)) === '' && (await focus()) !== 'wave', '/ does not open the line')

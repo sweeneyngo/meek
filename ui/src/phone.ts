@@ -3,7 +3,7 @@ import { type Ref, computed, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { Adding, AddingState } from './adding'
 import { BLOCKS } from './blocks'
 import { UNITS } from './desk'
-import { IN_DAW, type Layouts, type LittlePane, isLittle } from './layouts'
+import { IN_DAW, type Layouts, type LittlePane, isLittle, isMixed } from './layouts'
 import type { Line } from './line'
 import type { BlockAction } from './parts/BlockInfo.vue'
 import type { PathItem } from './parts/Path.vue'
@@ -23,11 +23,9 @@ const isMix = (at: At) => [...MIX.values()].some((one) => one === at)
 const OVER: Partial<Record<At, string>> = { song: 'song', look: 'look', songs: 'songs', new: 'new song' }
 const isAt = (spot: string): spot is At => isLittle(spot) || ['songs', 'new', 'vocal'].includes(spot)
 const isAdding = (spot: string): spot is Adding => isAt(spot) && !isLittle(spot)
-/** What only a song with your vocal in it has. */
-const isMixed = (at: At) => at === 'block' || (isMix(at) && at !== HOME)
 
 const unitOf = (spot: string): Unit | undefined => UNITS.find((one) => BLOCKS[one].name === spot)
-const isOfSong = (spot: string) => unitOf(spot) !== undefined || (isAt(spot) && isMixed(spot))
+const isOfSong = (spot: string) => unitOf(spot) !== undefined || isMixed(spot)
 
 type Given = {
   isNarrow: Readonly<Ref<boolean>>
@@ -45,21 +43,47 @@ type Given = {
 function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen: Ref<boolean>, shut: () => void) {
   const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
   const at = computed<At>(() => adding.shown.value ?? (rack() === null && isMixed(layouts.little.value) ? HOME : layouts.little.value))
+  /** A block or the readings of a song that still opens. Until it has them, its chain says what meek is at. */
+  const awaited = ref<string | null>(null)
+  const isOpening = () => view.value.kind === 'loading' || opened.value.kind === 'opening'
   const spot = computed(() => {
     const open = rack()?.open.value
+    if (adding.shown.value === null && awaited.value !== null) return awaited.value
     return at.value === 'block' && open ? BLOCKS[open].name : at.value
   })
 
-  function goTo(to: string) {
+  /** While a song opens, nobody knows yet which blocks it has, so they count. */
+  const isThere = (one: string) => !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening())
+  /** Opens a block, or a pane by its name. */
+  function show(to: string) {
     const unit = unitOf(to)
-    if (isAdding(to)) adding.open(to)
-    else if (unit) {
-      rack()?.show(unit)
-      layouts.goTo('block')
-    } else layouts.goTo(isLittle(to) ? to : HOME)
+    if (unit) rack()?.show(unit)
+    if (unit) return 'block'
+    return isLittle(to) ? to : HOME
+  }
+  function goTo(to: string, isNext: boolean) {
+    if (isAdding(to)) {
+      adding.open(to)
+      return
+    }
+    const waits = isOfSong(to) && (isNext || rack() === null)
+    layouts.goTo(waits ? HOME : show(to))
+    awaited.value = waits ? to : null
   }
   // Whatever pane is asked for has the screen, and once a vocal is in, its chain is what there is to see.
-  watch(layouts.asks, () => isNarrow.value && adding.close(), { flush: 'sync' })
+  watch(
+    layouts.asks,
+    () => {
+      awaited.value = null
+      if (isNarrow.value) adding.close()
+    },
+    { flush: 'sync' },
+  )
+  watch([opened, view], () => {
+    if (awaited.value === null || isOpening()) return
+    if (rack() !== null && isThere(awaited.value)) layouts.open.value = show(awaited.value)
+    awaited.value = null
+  })
   watch(adding.shown, (now) => isNarrow.value && now === 'vocal' && (layouts.open.value = HOME), { flush: 'sync' })
   // The blocks of another take are other blocks.
   watch(opened, () => isNarrow.value && rack() === null && isMixed(layouts.little.value) && (layouts.open.value = HOME), { flush: 'sync' })
@@ -68,15 +92,12 @@ function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen
   const hasBegun = ref(false)
   watch(view, ({ kind }) => (hasBegun.value ||= kind !== 'loading'), { immediate: true })
   const trail = createTrail({
-    isOn: computed(() => isNarrow.value && hasBegun.value), spot, isOpen, shut, goTo, isOfSong,
+    isOn: computed(() => isNarrow.value && hasBegun.value), spot, isOpen, shut, goTo, isOfSong, isThere,
     isOver: (one) => isAt(one) && one in OVER,
-    isThere(one) {
-      const [now, unit] = [rack(), unitOf(one)]
-      return !isOfSong(one) || (now !== null && (unit === undefined || now.units.includes(unit)))
-    },
+    isAgain: isNarrow.value,
   }, window)
   onBeforeUnmount(trail.end)
-  return { at, back: trail.back }
+  return { at, close: trail.close }
 }
 
 /** What was typed or picked from the list gets its whole answer, and so does what was refused, until the next press. */
@@ -130,7 +151,7 @@ export function createPhone(given: Given) {
     isListed.value = false
     line.close()
   }
-  const { at, back } = createPlaces(given, isOpen, shut)
+  const { at, close } = createPlaces(given, isOpen, shut)
   const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
   const unit = computed(() => (at.value === 'block' && rack.value ? rack.value.open.value : null))
   const title = computed(() => {
@@ -158,5 +179,5 @@ export function createPhone(given: Given) {
     if (name === 'mix') line.act('show', HOME)
     else line.act(name)
   }
-  return { at, back, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
+  return { at, close, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
 }

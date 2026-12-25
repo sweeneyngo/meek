@@ -2,11 +2,11 @@
 
 Get your vocal to sit on the off-vocal the way the original singer's does, without having to know what every knob does first.
 
-![A rack with EQ, compressor, reverb, delay and level, next to the same settings laid out for REAPER](https://ifuxyl.dev/meek/pictures/page.png)
+[![The chain of blocks along the top, each with its word: the EQ and the compressor match, the reverb is dry. Below it the reverb is open with its knobs, beside twelve readings against the original. The song runs along the bottom.](https://ifuxyl.dev/meek/pictures/page.png)](https://ifuxyl.dev/meek/)
 
-Give meek the original song, its off-vocal and your vocal. It hears how the original's voice sits on the music, says where yours is off ("Dull", "Dry", "Too quiet"), and sets a rack of EQ, compressor, reverb, delay and level that gets it there. Turn any knob and you hear it at once, against the original, at the same spot in the song. The panel beside the rack shows the same settings the way REAPER, FabFilter and Valhalla plug-ins, or Ableton Live ask for them.
+Give meek the original song, its off-vocal and your vocal. It hears how the original's voice sits on the music, says where yours is off ("Dull", "Dry", "Too quiet"), and sets an EQ, a compressor, a reverb, a delay and a fader that get it there. Turn any knob and you hear it at once, against the original, at the same spot in the song. A mixer beside them shows the same settings the way REAPER, FabFilter and Valhalla plug-ins, or Ableton Live ask for them.
 
-**Try it:** <https://ifuxyl.dev/meek/> opens on a demo song with every knob live. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song from scratch, and there are no recordings on the site). <https://ifuxyl.dev/meek/new.html> plays the same song in [the look](docs/style-guide/README.md) the page is being rebuilt to. The knobs come there next.
+**Try it:** <https://ifuxyl.dev/meek/> opens on a demo song with every knob live, also on a phone. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song from scratch, and there are no recordings on the site).
 
 ## How it works
 
@@ -31,14 +31,14 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `
 
 1. **Add a song.** Drop the original song and its off-vocal, both from the same release and lossless if you can. If you have the original's voice alone, drop that too: reverb and delay are much easier to hear in it.
 2. **Drop your vocal,** rendered from the start of the song: only your vocal, or your whole mix.
-3. **Press the big button.** It sets what is off, one unit at a time, and takes you to the next. Each unit's light turns green when that part matches. If your render already has too much of something, such as compression, it says what to change in your project. To do it yourself, turn the knobs: the small arrow at each one is where meek would put it.
-4. **Switch between Original and You** while it plays, or listen to either voice on its own.
-5. **Copy the settings into your DAW.** Pick yours in the panel and put them after what you already use on the vocal. [In your DAW](https://ifuxyl.dev/meek/guides/#daw) shows which track each one goes on.
-6. **Render again and press New render,** to check the real thing.
+3. **Press `match`.** It sets what is off, one block after another, and each block's word turns to `match` when nothing is off there. If your render already has too much of something, such as compression, the open block says what to change in your project. To do it yourself, turn the knobs: the blue number under each one is where meek would put it. The layout `review` goes through what meek would change, one block at a time. `undo` takes back every step, and `reset` all of them at once.
+4. **Switch between `original` and `you`** while it plays, or turn the music off to hear either voice on its own.
+5. **Copy the settings into your DAW.** Type `show in your DAW`, or pick it from the title of a pane, and say which one you mix in. Put them after what you already use on the vocal. [In your DAW](https://ifuxyl.dev/meek/guides/#daw) shows which track each one goes on.
+6. **Render again, drop the new file on the page and press `listen to it`,** to check the real thing.
 
 <a href="https://ifuxyl.dev/meek/guides/#daw"><img src="https://ifuxyl.dev/meek/pictures/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
 
-Space plays and pauses, 1 and 2 switch between the original and you, V plays the voice only, and the arrow keys skip 5 seconds.
+Whatever you can press, you can type: `/` opens the last line of the page, and a list shows what fits. Space plays and stops, `a` switches between the original and you, `v` takes the music away, the arrow keys skip 5 seconds, `m` matches, `[` and `]` go from block to block, and `u` is undo. [Commands and keys](docs/style-guide/commands.md) has all of them, and says which are still to come.
 
 Every song you add is kept with its files on your machine. Songs measured from the command line show up on the page too.
 
@@ -91,7 +91,7 @@ On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 
 [Map of the code](docs/guides/map.md) says what every file does, what happens when you turn a knob, and where to change what. There is also [a version you can press](https://ifuxyl.dev/meek/guides/#map).
 
-How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part. The real parts are being built in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows each one so far, live.
+How the page should look is in the [style guide](docs/style-guide/README.md), with a working prototype of every part. The real parts are in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows each one live.
 
 Why it should look like that, and why things are built in the order they are, is in the [decisions](docs/decisions/README.md). The star and its files are in [docs/logo](docs/logo/README.md).
 
@@ -103,7 +103,7 @@ The page doesn't guess what a knob will do. For each turn it works out what `che
 
 ## How far to trust it
 
-meek is as good as the files it gets. On the demo song with strings added, a perfect copy of the original's vocal is a match on every lamp if meek gets the singer's own track, two lossless files, or one lossless file and a 320k mp3. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
+meek is as good as the files it gets. On the demo song with strings added, a perfect copy of the original's vocal is a match on every block if meek gets the singer's own track, two lossless files, or one lossless file and a 320k mp3. The worse the files, the more it gets wrong or says nothing about. And its blocks can all say `match` while a phone voice in the verse is missing, because it sets each unit once for the whole song.
 
 [How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, ten ways of mixing and real recordings, and says what is left to your ears. You can also [hear the files and the mixes](https://ifuxyl.dev/meek/guides/#trust).
 
@@ -121,7 +121,7 @@ meek is as good as the files it gets. On the demo song with strings added, a per
   - Switching between the original and you keeps playing, even in the moment before the sound starts, and lands on the same point of the song.
   - Only the latest of several quick turns is measured, and a knob that is moving by itself stops as soon as you take it.
   - However fast a knob turns, your voice never dips between one setting and the next.
-  - The big button always comes to an end, even for a vocal it can't bring all the way, and pressing it again never starts a move over.
+  - A match always comes to an end, even for a vocal it can't bring all the way, and is one step for `undo`.
 
   The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all five rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
 - **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests, and a Rust break that doesn't build counts as missed. The Rust run builds meek once for each break, so it takes a while: GitHub splits it into 12 parts that run side by side. Give it a word to run only the breaks with that word in their line.

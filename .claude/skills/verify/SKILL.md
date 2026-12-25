@@ -59,7 +59,7 @@ pnpm -C ui build:parts && node scripts/parts-check.mjs ui/dist-parts target/pict
 pnpm -C ui build                      # the real page again: the program has ui/dist inside
 ```
 
-Both checks open Chrome at five widths and press everything. They notice what is broken, not what is ugly, so look at the pictures they leave in `target/pictures`. `page-check.mjs` only opens the page in the new look, `new.html`. If you changed today's page, open `index.html` from that build and press what you changed.
+Both checks open Chrome at five widths and press everything. Under 1080px, `page-check.mjs` goes around with real touches. `thumb.mjs`, which it uses for that, also walks from an empty meek to a match: its first lines say how. They notice what is broken, not what is ugly, so look at the pictures they leave in `target/pictures`.
 
 ## The guides: `docs/guides`
 

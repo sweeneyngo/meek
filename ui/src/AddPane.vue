@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import type { AddingState, News } from './adding'
+import type { Care } from './care'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
 import NewSong from './parts/NewSong.vue'
@@ -8,8 +9,9 @@ import Pane from './parts/Pane.vue'
 import SongList from './parts/SongList.vue'
 import YourVocal from './parts/YourVocal.vue'
 import { busy, wrongWith } from './session'
+import SongCare from './SongCare.vue'
 
-const props = defineProps<{ adding: AddingState; line: Pick<Line, 'act' | 'typed'> }>()
+const props = defineProps<{ adding: AddingState; care: Care; line: Pick<Line, 'act' | 'give' | 'typed'> }>()
 
 const shown = computed(() => props.adding.shown.value)
 const songs = computed(() => props.adding.songs.value)
@@ -146,10 +148,13 @@ onBeforeUnmount(() => {
     <p v-if="lost !== undefined && !shown && adding.demo === undefined"><Button text="add it again" @click="line.act('new', `song ${lost}`)" /></p>
     <Pane v-if="shown === 'songs'" title="songs" :is-closable="isClosable" @close="adding.close()">
       <SongList :items="songs" :model-value="adding.selected.value ?? undefined" @pick="open" @add="line.act('new', 'song')" />
+      <SongCare v-if="adding.demo === undefined" :care="care" :line="line" />
     </Pane>
     <!-- It stays while you look elsewhere, with the files you picked. -->
     <Pane v-if="adding.demo === undefined" v-show="shown === 'new'" title="new song" :is-closable="isClosable" @close="adding.close()">
       <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" />
+      <!-- With no song there is no list of them, and this is all there is to see. -->
+      <SongCare v-if="songs.length === 0 && care.bin.value.deleted.length > 0" :care="care" :line="line" />
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />

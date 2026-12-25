@@ -28,7 +28,7 @@ const starts = ref(new Map([...PARTS].map(([word, { start }]) => [word, start]))
   <main>
     <section id="draw">
       <h1>Parts <span class="jp" lang="ja">部品</span></h1>
-      <p>Meek’s new look, piece by piece. A drawing is a few lines: type them, or change the drawing by hand.</p>
+      <p>Meek’s page, piece by piece. A drawing is a few lines: type them, or change the drawing by hand.</p>
       <DrawingBoard v-model="drawing" name="your drawing" />
     </section>
     <section id="themes">

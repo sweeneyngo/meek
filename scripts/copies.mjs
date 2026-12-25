@@ -104,7 +104,7 @@ const GONE = `${MARK}\nThis pull request is merged or closed, so its copy of mee
 export function linkTo({ number, commit }) {
   const at = `${HOME}try/${number}/`
   return `${MARK}
-**[Try it](${at})**, or go straight to [the page in its new look](${at}new.html), the [guides](${at}guides/) or the [parts page](${at}parts/).
+**[Try it](${at})**, or go straight to the [guides](${at}guides/) or the [parts page](${at}parts/).
 
 This is a copy of meek with this pull request in it, built from ${commit}. A new push replaces it after a few minutes. It goes away when this is merged or closed.`
 }

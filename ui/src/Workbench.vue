@@ -2,20 +2,22 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
-import { addressOf, followAddress, goToSong } from './address'
+import { followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
+import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
-import { IN_DAW, type PaneName, createLayouts, stacked } from './layouts'
+import { IN_DAW, LAYOUT_NAMES, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
 import { createLine } from './line'
 import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
 import Button from './parts/Button.vue'
 import Chain from './parts/Chain.vue'
 import CommandLine from './parts/CommandLine.vue'
+import Deck from './parts/Deck.vue'
 import Editor from './parts/Editor.vue'
 import KeyHint from './parts/KeyHint.vue'
 import { keptLook } from './parts/kept'
@@ -23,15 +25,19 @@ import Layout from './parts/Layout.vue'
 import Log from './parts/Log.vue'
 import Logo from './parts/Logo.vue'
 import Pane from './parts/Pane.vue'
+import Path from './parts/Path.vue'
 import Pipe from './parts/Pipe.vue'
 import Plot from './parts/Plot.vue'
 import Select from './parts/Select.vue'
 import SongStrip from './parts/Song.vue'
 import Readings from './parts/Readings.vue'
 import { chainOf } from './parts/stamps'
-import Steps from './parts/Steps.vue'
+import Top from './parts/Top.vue'
 import { LEVELS, momentsOf, voicesOf } from './parts/voices'
 import Words from './parts/Words.vue'
+import { createPhone } from './phone'
+import './phone.css'
+import PhonePane from './PhonePane.vue'
 import { createRacks } from './racks'
 import { readings } from './readings'
 import { createReview } from './review'
@@ -45,7 +51,7 @@ import { outdated } from './verdict'
 const look = keptLook()
 const sound = createSound()
 const { ear, time, loop, playing, loading } = sound
-const { opened: rackOf, load: openRack } = createRacks((song) => api.rig(song), sound)
+const { opened: rackOf, load: openRack, again: listenAgain } = createRacks((song) => api.rig(song), sound)
 
 /** A song starts just before its first line. */
 function load(song: Song | null) {
@@ -54,15 +60,18 @@ function load(song: Song | null) {
   openRack(song)
 }
 const session = createSession(api, { load })
-followAddress(session)
+const songMoved = followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
-const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
-/** Adding a song, the knobs and everything else that isn't here yet. */
-const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
+/** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
+const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
+const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
+/** What the server said no to was asked for last, so it comes first. */
+const oops = computed(() => care.wrong.value || wrongNow.value)
 
 const length = computed(() => song.value?.duration ?? 1)
 const head = computed(() => time.value / length.value)
@@ -76,19 +85,19 @@ const voices = computed(() => voicesOf(song.value?.envelope ?? { orig: [], yours
 const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
 const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
-/** Under this, there is one column, and the chain runs from top to bottom. */
+/** Under this, there is one pane at a time. */
 const wideEnough = matchMedia('(min-width: 1080px)')
 const isNarrow = ref(!wideEnough.matches)
 const turned = () => (isNarrow.value = !wideEnough.matches)
 const layouts = createLayouts(isNarrow)
-const isThere = (name: PaneName) => layouts.panes.value.includes(name)
+const isThere = (name: PaneName | LittlePane) => layouts.panes.value.includes(name)
 const review = createReview(rackOf, computed(() => isThere('suggestions') && !adding.shown.value))
 
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
-  () => ready.value?.undo.begin() ?? (() => undefined),
+  commandsOf({ adding, care, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
+  care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
 const opened = control('song')
@@ -122,6 +131,20 @@ const stale = computed(() => {
   if (rackOf.value.kind === 'failed') return 'Your vocal can’t be opened.'
   return rackOf.value.kind === 'none' && song.value?.check ? 'An older meek listened to this vocal.' : null
 })
+const GUIDE = 'https://github.com/sweeneyngo/meek#readme'
+const phone = createPhone({ isNarrow, view, selected, layouts, adding, opened: rackOf, line, about: readOnly ? () => location.assign(GUIDE) : null })
+const { at: place, isListed, room, isAnswer } = phone
+/** Why a phone shows no chain, and what to do about it. */
+const missing = computed(() => {
+  if (stale.value !== null) return { text: `! ${stale.value}`, press: 'drop it once more' }
+  return song.value?.envelope.yours === null ? { text: 'Your vocal isn’t in this song yet.', press: 'add it' } : null
+})
+const off = computed(() => against.value.filter(({ status }) => status === 'fix').length)
+/** An answer stays until the next press beside it, or the next key. */
+function hush({ target }: Event) {
+  if (target instanceof Element && !target.closest('.docked')) phone.hush()
+}
+const onAnyKey = (e: KeyboardEvent) => e.repeat || hush(e)
 
 /** Where everything stands. Without blocks there is only the song, and what to do about the vocal. */
 const rows = computed(() => {
@@ -135,13 +158,13 @@ function titleOf(name: PaneName): string {
   if (name === 'close up') return `close up: ${piece.value.name}`
   return name === 'block' ? (openName.value ?? name) : name
 }
-/** What a pane can turn into. On a narrow screen only one of them can. */
-const kindsOf = (name: PaneName) => (ready.value && (!isNarrow.value || show.value.items.includes(name)) ? show.value.items : undefined)
-const turnInto = (what: string, name: PaneName) => what !== name && act('show', isNarrow.value ? what : `${what} for ${name}`)
+/** What a pane can turn into. */
+const kindsOf = () => (ready.value ? show.value.items : undefined)
+const turnInto = (what: string, name: PaneName) => what !== name && act('show', `${what} for ${name}`)
 /** With one block and nothing else, there is nothing to put a frame around. */
-const isBare = computed(() => ready.value !== null && !isNarrow.value && layouts.name.value === 'focus')
+const isBare = computed(() => ready.value !== null && layouts.name.value === 'focus')
 /** Where the chain isn't on the screen, the header has its blocks as small squares. */
-const hasSquares = computed(() => !isNarrow.value && !isThere('chain') && !isThere('pipe'))
+const hasSquares = computed(() => !isThere('chain') && !isThere('pipe'))
 
 /** Every control inside a pane that is read the same. Two bands have the same ones. */
 const controlsLike = (pane: string, one: Element) =>
@@ -155,20 +178,6 @@ watch(layouts.rows, async () => {
   await nextTick()
   if (document.activeElement === document.body) controlsLike(pane, active)[at]?.focus({ preventScroll: true })
 })
-
-/** On a narrow screen a pane can be far from where it was asked for, so this goes there too. */
-async function goToPane(name: PaneName, block: ScrollLogicalPosition) {
-  await nextTick()
-  if (isNarrow.value) document.querySelector(`[data-pane="${name}"]`)?.scrollIntoView({ block })
-}
-function openBlock(name: string) {
-  act(name)
-  void goToPane('block', 'nearest')
-}
-function showInDaw() {
-  act('show', IN_DAW)
-  void goToPane(IN_DAW, 'start')
-}
 
 /** The few keys that are worth a hint, in this order. The guide has them all. */
 const HINTED = ['m', ' ', 'a', '[', ']', 'b', 'u', 't', '/']
@@ -184,6 +193,7 @@ function goInPiece(at: number, isNew: boolean) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') isListed.value = false
   const found = keys.value.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
   if (!found || taken(e)) return
   e.preventDefault()
@@ -192,6 +202,7 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('pointerup', letUp)
   window.addEventListener('pointercancel', lost)
   wideEnough.addEventListener('change', turned)
@@ -199,6 +210,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onAnyKey, true)
   window.removeEventListener('pointerup', letUp)
   window.removeEventListener('pointercancel', lost)
   load(null)
@@ -207,8 +219,15 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 </script>
 
 <template>
-  <div class="workbench" :class="{ filled: song && !isNarrow && !adding.shown.value }" @click.capture="letGo" @pointerdown="pointed" @focusout="left">
-    <header>
+  <!-- On a narrow screen this is a phone. Where a song or a vocal is added and the last line are the same ones for both, so turning a tablet loses no file that was picked. -->
+  <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
+    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
+      <template v-if="ready && !adding.shown.value">
+        <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
+        <Button :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      </template>
+    </Top>
+    <header v-if="!isNarrow">
       <h1><Logo is-named /></h1>
       <Select v-if="songs.length > 0" v-bind="opened" :notes="notes" label="Song" />
       <template v-if="song">
@@ -222,41 +241,40 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <button v-for="{ name, isOn } in chain" :key="name" type="button" :class="{ off: !isOn }" :title="name" :aria-label="`open ${name}`" :aria-current="openName === name" @click="act(name)"><span /></button>
       </span>
       <span class="look">
-        <Words v-if="ready && !isNarrow" :items="layout.items" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
+        <Words v-if="hasBlocks" :items="LAYOUT_NAMES" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
         <Select v-bind="theme" label="Theme" />
         <Select v-bind="font" label="Typefaces" />
       </span>
     </header>
-    <div class="toolbar">
+    <div v-if="!isNarrow" class="toolbar">
       <Words v-bind="hear" label="hear" />
       <Words v-bind="music" label="music" />
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
-      <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
-      <a v-if="readOnly" href="https://github.com/sweeneyngo/meek#readme">Get meek</a>
+      <a v-if="readOnly" class="aside" :href="GUIDE">Get meek</a>
       <template v-else>
-        <Button class="thumb" text="songs" @click="act('songs')" />
-        <Button class="thumb" text="vocal" @click="act('vocal')" />
+        <Button class="aside" text="songs" @click="act('songs')" />
+        <Button text="vocal" @click="act('vocal')" />
       </template>
-      <Button v-if="ready && (matching || !adding.shown.value)" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :line="line" />
-    <main v-if="song" v-show="!adding.shown.value" :class="{ bare: isBare }">
-      <Layout :rows="rows" :is-column="isNarrow" @pull="layouts.pull">
+    <AddPane :adding="adding" :care="care" :line="line" />
+    <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
+      <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">
-          <Pane :data-pane="pane" :title="titleOf(pane)" :kinds="kindsOf(pane)" :kind="pane" :is-bare="isBare" is-full @turn="(what) => turnInto(what, pane)">
+          <Pane :data-pane="pane" :title="titleOf(pane)" :kinds="kindsOf()" :kind="pane" :is-bare="isBare" is-full @turn="(what) => turnInto(what, pane)">
             <template v-if="pane === 'chain'">
-              <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
-              <p v-else-if="stale" class="oops note">! {{ stale }} <Button class="thumb" text="drop it once more" @click="act('vocal')" /></p>
+              <Chain v-if="ready" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="(name) => act(name)" @flip="(name) => act('bypass', name)" />
+              <p v-else-if="stale" class="oops note">! {{ stale }} <Button text="drop it once more" @click="act('vocal')" /></p>
               <p v-else class="note" role="status">listening to your vocal</p>
-              <Button v-if="ready && isNarrow" class="thumb to-daw" :text="IN_DAW" @click="showInDaw" />
             </template>
-            <Pipe v-else-if="pane === 'pipe'" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="openBlock" />
+            <Pipe v-else-if="pane === 'pipe'" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="(name) => act(name)" />
             <div v-else-if="pane === 'block'" class="open" v-bind="editor?.hold.heard">
+              <p v-if="editor?.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
               <Editor v-if="editor" v-bind="editor.block.value" />
-              <!-- A narrow block has no room for what its name can do, and a phone has no keys. -->
-              <Button class="thumb narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
+              <!-- A narrow block has no room for what its name can do. -->
+              <Button class="narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
             </div>
             <Readings v-else-if="pane === 'against the original'" :rows="against" />
             <ReviewPane v-else-if="pane === 'suggestions'" :review="review" :open="openName" @act="act" />
@@ -268,11 +286,48 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         </template>
       </Layout>
     </main>
-    <p v-else-if="view.kind === 'loading'" role="status">loading</p>
-    <p v-if="song && song.envelope.yours === null && !song.damaged && !adding.shown.value">Your vocal isn’t in this song yet. <Button class="thumb" text="add it" @click="act('vocal')" /></p>
+    <PhonePane
+      v-else-if="(song || place === 'look') && !adding.shown.value"
+      :at="place"
+      :line="line"
+      :opened="rackOf"
+      :editor="editor"
+      :against="against"
+      :daw="daw"
+      :song="song?.name ?? ''"
+      :parts="parts"
+      :voices="voices"
+      :head="head"
+      :missing="missing"
+      @seek="goTo"
+      @listen="songClock.seek"
+    />
+    <p v-else-if="view.kind === 'loading'" class="middle" role="status">loading</p>
+    <p v-if="!isNarrow && song && song.envelope.yours === null && !song.damaged && !adding.shown.value">Your vocal isn’t in this song yet. <Button text="add it" @click="act('vocal')" /></p>
+    <template v-if="isNarrow && song">
+      <Path v-bind="phone.path.value" label="The chain" @update:model-value="phone.follow" />
+      <Deck
+        :ear="ear"
+        :text="playing ? 'stop' : 'play'"
+        :clock="playing && loading ? 'loading' : running(time)"
+        :voices="voices"
+        :cuts="parts.slice(1).map(({ from }) => from)"
+        :repeats="parts.find(({ name }) => name === repeat.modelValue)"
+        :head="head"
+        :is-open="place === 'song'"
+        @play="act(playing ? 'stop' : 'play')"
+        @open="place === 'song' ? phone.close() : act('show', 'song')"
+        @update:ear="(to) => act('hear', to)"
+      />
+    </template>
     <CommandLine class="bottom" :line="line" is-docked>
-      <KeyHint v-for="{ key, name, text, press } in hints" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
+      <template v-if="!isNarrow">
+        <KeyHint v-for="{ key, name, text, press } in hints" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
+      </template>
     </CommandLine>
+    <!-- Two of them, so that a press that closes the line never lands on the other. -->
+    <Button v-if="isNarrow && line.typed.value !== null" class="beside" kind="bare" text="close" @click="line.close()" />
+    <Button v-else-if="isNarrow && ready" class="beside" kind="bare" text="undo" @click="act('undo')" />
   </div>
 </template>
 
@@ -298,17 +353,13 @@ header,
   gap: var(--space-8);
 }
 .look,
-.toolbar a {
+.aside {
   margin-left: auto;
 }
 .toolbar {
   padding: 1px 0;
   border: solid var(--line);
   border-width: var(--edge) 0;
-}
-/* Only the first link is pushed to the end. */
-.toolbar a ~ a {
-  margin-left: 0;
 }
 a {
   color: var(--ink);
@@ -327,9 +378,6 @@ main {
 .note {
   padding: var(--space-10);
 }
-[data-pane] {
-  scroll-margin-bottom: 72px;
-}
 /* It is as wide as `match` when it says stop. */
 .match {
   min-width: 64px;
@@ -340,7 +388,13 @@ main {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  container-type: inline-size;
+  container-type: size;
+}
+/* A line of its own: beside the picture, words go away first where there is little room. */
+.for-you {
+  flex: none;
+  padding: var(--space-6) var(--space-10) 0;
+  color: var(--you);
 }
 /* One square for each block, white for the open one and empty for one that is off. */
 .squares {
@@ -366,23 +420,24 @@ main {
 .squares [aria-current='true']:not(.off) span {
   background: var(--ink);
 }
-/* Drawn as high as any button, with room for a thumb around it. */
-.thumb {
-  position: relative;
-  margin: 8px 0;
-}
-.thumb::after {
-  content: '';
-  position: absolute;
-  inset: calc(50% - 22px) 0;
-}
-.narrow,
-.to-daw {
-  margin-inline: var(--space-10);
-}
 /* From here on the editor shows the block's name, with `match` under it. */
 @container (min-width: 451px) {
   .narrow {
+    display: none;
+  }
+}
+/* Below a line of advice the picture takes what the knobs leave, so that every number stays in view. */
+.for-you ~ :deep(.editor) {
+  padding-top: var(--space-6);
+}
+.for-you ~ :deep(.editor .top) {
+  flex-basis: 64px;
+}
+.for-you ~ :deep(.editor :is(.plot, .info)) {
+  min-height: 64px;
+}
+@container (max-height: 270px) {
+  .for-you ~ :deep(.editor .about) {
     display: none;
   }
 }
@@ -400,31 +455,21 @@ main {
     display: none;
   }
 }
-@media (min-width: 1080px) {
-  /* The panes fill the screen, and what has no room in one scrolls inside it. In a lower window all of it scrolls. */
-  .filled {
-    height: max(100dvh, 640px);
-  }
-  .filled main {
-    min-height: 0;
-  }
-  .bare {
-    padding: 0 7%;
-  }
-  .open {
-    container-type: size;
-  }
-  .thumb {
-    margin: 0;
-  }
-  .thumb::after {
-    content: none;
-  }
-  /* The rows are lower here than these would be by themselves. */
-  [data-pane] :deep(.wave),
-  [data-pane='close up'] :deep(.plot) {
-    min-height: 0;
-  }
+/* The panes fill the screen, and what has no room in one scrolls inside it. In a lower window all of it scrolls. */
+.filled {
+  height: max(100dvh, 640px);
+}
+.filled main {
+  min-height: 0;
+}
+/* Also each pane in it, but no button that is called bare. */
+:is(main, section).bare {
+  padding: 0 7%;
+}
+/* The rows are lower here than these would be by themselves. */
+[data-pane] :deep(.wave),
+[data-pane='close up'] :deep(.plot) {
+  min-height: 0;
 }
 /* The squares and the names of the layouts then still fit in one line. */
 @media (max-width: 1200px) {
@@ -436,16 +481,16 @@ main {
   }
 }
 /* So low that the numbers beside the close up would cover all of it. */
-@media (min-width: 1080px) and (max-height: 720px) {
+@media (max-height: 720px) {
   [data-pane='close up'] :deep(.mark) {
     display: none;
   }
 }
 .bottom {
-  padding-bottom: var(--space-6);
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
 }
-/* Without a keyboard they are of no use, and on a narrow screen the line needs the room. */
-@media (hover: none), (max-width: 560px) {
+/* Without a keyboard they are of no use. */
+@media (hover: none) {
   .keyhint {
     display: none;
   }

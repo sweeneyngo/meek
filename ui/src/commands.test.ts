@@ -13,8 +13,11 @@ beforeEach(() => {
 })
 afterEach(() => void vi.unstubAllGlobals())
 
+/** What is deleted isn't in use after it, and no row of its list may be lit for Enter to take. */
+const inUseAfter = (verb: string, name: string) => (verb === 'delete' ? undefined : name)
+
 describe('the commands of the page', () => {
-  it('stand in the style guide the way the list shows them, and so do their keys', () => {
+  it('stand in the style guide the way the list shows them, and so do their keys. What is not there yet says so', () => {
     const guide = readFileSync(new URL('../../docs/style-guide/commands.md', import.meta.url), 'utf8')
     const { commands, line } = page()
     // The guide has one line for all blocks.
@@ -26,6 +29,13 @@ describe('the commands of the page', () => {
     expect(written.filter((text) => !guide.includes(`| \`${text}\` |`))).toEqual([])
     const keys = guide.slice(0, guide.indexOf('## Commands'))
     expect(line.keys.value.filter(({ name }) => !keys.includes(`\`${name}\``))).toEqual([])
+
+    const named = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map(([, name = '']) => name)
+    const later = named(/^Not on the page yet: .*$/m.exec(guide)?.[0] ?? '')
+    const rows = (text: string) => [...text.matchAll(/^\| (`.*?`) \| /gm)].flatMap(([, cell = '']) => named(cell))
+    const works = new Set([...commands.map(({ verb }) => verb), '<block>', 'Esc', '/', ...commands.flatMap(({ keys: own = [] }) => own.map(({ name }) => name))])
+    const told = [...rows(keys), ...rows(guide.slice(keys.length)).map((text) => text.split(' ')[0] ?? '')]
+    expect(new Set(told.filter((name) => !works.has(name)))).toEqual(new Set(later.filter((name) => !name.includes(' '))))
   })
 
   it('have one meaning each', () => {
@@ -38,7 +48,7 @@ describe('the commands of the page', () => {
       for (const { name } of choices?.() ?? []) {
         const { type, commands } = page()
         expect(type(`${verb} ${name}`)).toBe(`${verb} ${name}`)
-        expect(commands.find((one) => one.verb === verb)?.now?.(), `${verb} ${name}`).toBe(name)
+        expect(commands.find((one) => one.verb === verb)?.now?.(), `${verb} ${name}`).toBe(inUseAfter(verb, name))
       }
       if (now) expect(page().type(`${verb} nothing like it`)).toMatch(`! ${verb}: `)
     }
@@ -140,8 +150,8 @@ describe('without a song', () => {
     expect(new Set(says({ kind: 'loading' }).map((said) => said.replace(/^! \w+/, '')))).toEqual(new Set([': wait for the song to load']))
     expect(says({ kind: 'failed', message: 'its file is damaged' })[0]).toBe('! play: open another song, or add one with new song')
     const { type, went, state } = page({ kind: 'empty' })
-    expect(['theme ice', 'hear original', 'song スノハレ', 'today'].map(type)).toEqual(['theme ice', 'hear original', 'song スノハレ', 'today'])
-    expect([went.value, state().ear]).toEqual([['スノハレ', 'today'], 'original'])
+    expect(['theme ice', 'hear original', 'song スノハレ'].map(type)).toEqual(['theme ice', 'hear original', 'song スノハレ'])
+    expect([went.value, state().ear]).toEqual([['スノハレ'], 'original'])
   })
 
   it('or without any, whatever is refused still says what works', () => {

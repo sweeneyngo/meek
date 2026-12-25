@@ -151,6 +151,12 @@ export function createSound() {
       })
   }
 
+  /** The same song told anew, under another name or with other parts. */
+  function retell(next: Song) {
+    if (state.value === 'ready') song = next
+    else load(next)
+  }
+
   function fail(e: unknown) {
     pause()
     error.value = e instanceof Error ? e.message : String(e)
@@ -188,9 +194,9 @@ export function createSound() {
     error,
     loading: computed(() => state.value === 'loading'),
     load,
+    retell,
     play,
     pause,
-    toggle: () => (playing.value ? pause() : void play()),
     seek,
     repeat,
     solo,

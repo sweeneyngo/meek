@@ -55,5 +55,5 @@ it('a layout is the same after a reload, with an edge that was dragged and a pan
   await nextTick()
   saved.set('meek layout review', 'suggestions | routes; song')
   expect(createLayouts(ref(false)).rows.value, 'one that can’t be read is as it comes').toEqual(review)
-  expect(createLayouts(ref(true)).panes.value, 'one column on a narrow screen').toEqual(['chain', 'against the original', 'block', 'close up', 'song'])
+  expect(createLayouts(ref(true)).panes.value, 'one pane at a time on a narrow screen').toEqual(['chain'])
 })

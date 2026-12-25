@@ -1,4 +1,4 @@
-// Types on the last line of the page in the new look, for page-check.mjs. Whatever can be pressed there has to be a command too.
+// Types on the last line of the page, for page-check.mjs. Whatever can be pressed there has to be a command too.
 import { differs, enter, goInAndOut, holdKeys, isOpen, isTurn, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
 import { nextFrame, visit } from './looks.mjs'
 
@@ -39,8 +39,7 @@ async function thingsToPress(page) {
     ...drawn.flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
     { name: 'the title of a pane', press: () => page.locator('[data-pane="close up"], [data-pane="in your DAW"]').locator('.bar select').first().selectOption('console') },
-    // There is one layout on a narrow screen.
-    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', ...(page.viewportSize().width < 1080 ? [] : ['2', '3', '4'])].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
+    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', '2', '3', '4'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
 }
 
@@ -101,7 +100,6 @@ async function matchAll({ page, expect, look }) {
 
 /** What review suggests can be left or taken, one block at a time. */
 async function review({ page, expect, look }) {
-  if (page.viewportSize().width < 1080) return
   await restAll(page, RESTS[0])
   await type(page, 'layout review')
   const cards = page.locator('.suggestion')
@@ -199,20 +197,6 @@ async function openAgain({ page, expect }, server) {
   await alert.waitFor({ state: 'detached', timeout: 5000 }).catch(() => expect(false, 'a song that failed isn’t asked for again'))
 }
 
-/** The way to today's page is a command like any other. */
-async function goToToday({ page, expect }) {
-  const link = page.getByRole('link', { name: 'today’s page' })
-  const to = await link.evaluate((one) => one.href)
-  for (const leave of [() => type(page, 'today'), () => link.click()]) {
-    const back = page.url()
-    await leave()
-    await page.waitForURL(to, { timeout: 5000 }).catch(() => expect(false, `the way to today's page ends at ${page.url()}, not at ${to}`))
-    // Not until the network is quiet: that page may still be loading core, and Chrome never says that it stopped.
-    await page.goto(back)
-    await settled(page)
-  }
-}
-
 /** One visit that does all of it. The server can hold a song back, or fail to read it. */
 export async function typeOn(site, { width, height, song }) {
   let held = Promise.resolve()
@@ -232,8 +216,8 @@ export async function typeOn(site, { width, height, song }) {
       await route.fulfill(server.isBroken ? { status: 500, json: { error: 'its file is damaged' } } : { json: { ...song, name } })
     })
   }
-  const here = await visit(site, { path: 'new.html#/song/Demo%20song', width, height, before })
-  for (const step of [typeEverything, matchAll, review, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain, goToToday]) {
+  const here = await visit(site, { path: '#/song/Demo%20song', width, height, before })
+  for (const step of [typeEverything, matchAll, review, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain]) {
     await step(here, server).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
   }
   return here

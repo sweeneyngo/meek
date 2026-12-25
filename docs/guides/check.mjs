@@ -456,7 +456,7 @@ async function pressFiles({ page, state, sounds, look, expect, keep, button }) {
         ...(of('wrong').length || lines !== TRUST.files[0].lines ? [] : [['wrong', 'nothing']]),
         ...of('quiet').map((one) => ['says nothing', one.name]),
         ...lamps.flatMap((word, k) => (word === 'Match' ? [] : [['a perfect copy', `${TRUST.lamps[k]} ${word}`]])),
-        ...(lamps.every((word) => word === 'Match') ? [['a perfect copy', 'Match on all five lamps']] : []),
+        ...(lamps.every((word) => word === 'Match') ? [['a perfect copy', 'Match on all five blocks']] : []),
       ]
       const right = document.querySelector('.files__picked .card__top').textContent === `from ${name}`
       return [

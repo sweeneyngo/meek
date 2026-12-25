@@ -517,6 +517,8 @@ What else a block can say, and the color of each word:
 | `by ear` | meek can't tell, because music, noise or an echo hides what it would go by. Today that can happen to `eq`, `comp`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |
 
+When nothing here can put a block right, because your vocal already has too much of it or only one part of the song is off, a line above the open block says what to change in your project, in `you`. `suggestions` says it too, and so does `match` when it is refused for that block.
+
 ### OpenBlock
 
 <img src="pictures/OpenBlock.png" width="740" alt="A compressor and an EQ, each with its picture, the knob in hand and the other knobs.">

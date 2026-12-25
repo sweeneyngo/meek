@@ -1,9 +1,10 @@
 import { addingCommands } from './adding'
+import { careCommands } from './care'
 import { dawCommands } from './daw-page'
 import { layoutCommands } from './layouts'
 import type { Command } from './line'
 import { mixing } from './mixing'
-import { type FromList, type Page, choices, firstForBlocks, picks } from './page'
+import { type FromList, type Page, choices, first, firstForBlocks, picks } from './page'
 import { DOTS } from './parts/kept'
 import type { DITHERS } from './parts/screen'
 import { THEMES } from './parts/themes'
@@ -35,11 +36,21 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
   ]
 }
 
+/** What the server said no to is old news once you do something else. */
+const movingOn = ({ care }: Page, command: Command): Command => ({
+  ...command,
+  run(value) {
+    care.wrong.value = ''
+    return command.run(value)
+  },
+})
+
 /** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
-export const commandsOf = (page: Page): Command[] => [
+const all = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
-  ...layoutCommands(page.layouts, () => firstForBlocks(page)),
-  ...looks(page.look), ...addingCommands(page),
-  { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
+  ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))),
+  ...looks(page.look), ...addingCommands(page), ...careCommands(page),
 ]
+
+export const commandsOf = (page: Page): Command[] => all(page).map((command) => movingOn(page, command))

@@ -27,10 +27,12 @@ export async function openSite(built, options = {}) {
     }
   })
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
+  const { chrome, close } = await chromeAt('', options)
+  return { address: `http://127.0.0.1:${server.address().port}/`, chrome, close: () => close().then(() => void server.close()) }
+}
+
+/** Chrome, for a page that someone else serves. */
+export async function chromeAt(address, options = {}) {
   const chrome = await chromium.launch({ channel: 'chrome', ...options })
-  async function close() {
-    await chrome.close()
-    server.close()
-  }
-  return { address: `http://127.0.0.1:${server.address().port}/`, chrome, close }
+  return { address, chrome, close: () => chrome.close() }
 }

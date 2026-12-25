@@ -152,8 +152,8 @@
   {
     "name": "too much already is not a match",
     "file": "ui/src/rack.ts",
-    "old": "return { kind: units.some(stuck) ? 'render' : 'done', unit }",
-    "new": "return { kind: 'done', unit }"
+    "old": "(verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !adds(u)))",
+    "new": "verdicts.value[u].song !== undefined"
   },
   {
     "name": "a new room only for a new sound",
@@ -168,10 +168,10 @@
     "new": "    turn: (next: Desk, unit: Unit) => {\n"
   },
   {
-    "name": "reset puts bypassed units back",
-    "file": "ui/src/rack.ts",
-    "old": "    live.value = new Set(fine)\n    out.value = new Set()\n",
-    "new": "    live.value = new Set(fine)\n"
+    "name": "undo takes a reset back",
+    "file": "ui/src/mixing.ts",
+    "old": "    about: 'every knob back to the start',\n    isStep: () => true,\n",
+    "new": "    about: 'every knob back to the start',\n"
   },
   {
     "name": "dials that double turn that way",
@@ -181,15 +181,21 @@
   },
   {
     "name": "the next song gets no knobs from the last",
-    "file": "ui/src/studio.ts",
-    "old": "    if (rack.value.kind === 'ready') rack.value.rack.close()\n",
+    "file": "ui/src/racks.ts",
+    "old": "set: (s) => isMine() && sink.set(s)",
+    "new": "set: (s) => sink.set(s)"
+  },
+  {
+    "name": "a match ends with its song",
+    "file": "ui/src/racks.ts",
+    "old": "    was?.close()\n",
     "new": ""
   },
   {
     "name": "an old song's failure stays quiet",
-    "file": "ui/src/studio.ts",
-    "old": "if (mine === taken.value) rack.value = { kind: 'failed'",
-    "new": "rack.value = { kind: 'failed'"
+    "file": "ui/src/racks.ts",
+    "old": "      if (!isMine()) return\n      retire()\n",
+    "new": "      retire()\n"
   },
   {
     "name": "which way a reading is off",
@@ -734,8 +740,8 @@
   {
     "name": "the list opens at the one in use",
     "file": "ui/src/line.ts",
-    "old": "if (value === null || plain(value) !== '') return 0",
-    "new": "if (first.text !== '') return 0"
+    "old": "return value === null || plain(value) !== '' ? 0 : rowInUse(hints)",
+    "new": "return first.text !== '' ? 0 : rowInUse(hints)"
   },
   {
     "name": "an empty line lights nothing",
@@ -914,8 +920,8 @@
   {
     "name": "a song that failed can be opened again",
     "file": "ui/src/address.ts",
-    "old": " && view.value.kind !== 'failed'",
-    "new": ""
+    "old": "name === selected.value && view.value.kind !== 'failed'",
+    "new": "name === selected.value"
   },
   {
     "name": "a song that failed is asked for again though its address is there",
@@ -980,8 +986,8 @@
   {
     "name": "a match that was stopped goes no further",
     "file": "ui/src/rack.ts",
-    "old": "      if (matching.value !== mine) return only !== undefined && isThere === true\n",
-    "new": ""
+    "old": "next && goesOn(); next",
+    "new": "next; next"
   },
   {
     "name": "a finger the phone takes away gives the old value back",
@@ -1026,9 +1032,51 @@
     "new": "const goes = await belongs(unit, judged())"
   },
   {
+    "name": "the way back on a phone skips a block that is gone",
+    "file": "ui/src/trail.ts",
+    "old": "(step.spot === spot.value || !isThere(step.spot))",
+    "new": "step.spot === spot.value"
+  },
+  {
     "name": "a part that is off asks for a change in your project",
     "file": "ui/src/rack.ts",
     "old": "(verdicts.value[u].song !== undefined || (inRender(",
     "new": "((inRender("
+  },
+  {
+    "name": "a deleted song comes back by undo",
+    "file": "ui/src/mixing.ts",
+    "old": "if (name !== null) return page.care.restore(name)\n",
+    "new": "\n"
+  },
+  {
+    "name": "what you turned stays when a song's parts change",
+    "file": "ui/src/racks.ts",
+    "old": "      next.go(was.now())\n",
+    "new": ""
+  },
+  {
+    "name": "an old address leads to where the song went",
+    "file": "ui/src/address.ts",
+    "old": "    became.set(from, to)\n",
+    "new": ""
+  },
+  {
+    "name": "who went to another song during a rename stays there",
+    "file": "ui/src/care.ts",
+    "old": "if (selected.value === from) retell(song)",
+    "new": "retell(song)"
+  },
+  {
+    "name": "a part of a typed name never deletes another song",
+    "file": "ui/src/care.ts",
+    "old": "      whole: true,\n",
+    "new": ""
+  },
+  {
+    "name": "a part of a name in the open line deletes nothing",
+    "file": "ui/src/line.ts",
+    "old": "  if (value !== null && first.command.whole === true) return rowOfName(first, value)\n",
+    "new": ""
   }
 ]

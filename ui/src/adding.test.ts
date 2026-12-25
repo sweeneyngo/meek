@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import AddPane from './AddPane.vue'
 import paneText from './AddPane.vue?raw'
 import { addingCommands, createAdding } from './adding'
@@ -89,7 +90,7 @@ async function paneOn({ server }: ReturnType<typeof fakeMeek>, first: string | n
   await session.open(first)
   const song: Command = { verb: 'song', takes: '<name>', about: '', run: (name) => void session.open(name) }
   const line = createLine([song, ...addingCommands({ view: session.view, adding })])
-  const page = mounted(AddPane, { adding, line })
+  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, line })
   /** What a command or a press does is on the screen a moment later. */
   async function act(verb: string, value = '') {
     line.act(verb, value)

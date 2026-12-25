@@ -14,14 +14,15 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-defineProps<{ label: string; items: readonly string[] }>()
+/** `notes` is what there is to say about an item, behind its name. */
+defineProps<{ label: string; items: readonly string[]; notes?: Readonly<Record<string, string>> }>()
 const picked = defineModel<string | undefined>()
 </script>
 
 <template>
   <span class="select">
     <select v-model="picked" :aria-label="label">
-      <option v-for="item in items" :key="item" :value="item">{{ item }}</option>
+      <option v-for="item in items" :key="item" :value="item">{{ notes?.[item] ? `${item} (${notes[item]})` : item }}</option>
     </select>
     <span class="arrow" aria-hidden="true">▼</span>
   </span>

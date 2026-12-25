@@ -47,7 +47,13 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `go <time>` | to a time such as 0:25. Or from where it is: go +5, go -5 |
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
 | `song <name>` | open another song |
+| `songs` | the songs there are, which one is damaged, and a new one |
+| `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
+| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it` |
+| `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
+| `show <what>` | close up, or in your DAW: your settings as a mixer, where the close up was |
+| `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
 | `font <name>` | a pair of faces, for titles and for text |
@@ -63,7 +69,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `redo` | one step on again |
 | `today` | today’s page, for as long as it can do more |
 
-To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
+To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. To take one out: `eq.1 - 2`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
 
 ## Adding one
 

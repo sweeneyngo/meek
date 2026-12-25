@@ -37,21 +37,27 @@ export const part: Part = {
 import Button from './Button.vue'
 
 defineProps<{ label?: string; items: readonly SongSummary[] }>()
-defineEmits<{ add: [] }>()
+/** `pick` is said for every press, also on the song that is open. */
+const emit = defineEmits<{ add: []; pick: [name: string] }>()
 /** The song that is open. */
 const open = defineModel<string | undefined>()
+
+function press(name: string) {
+  open.value = name
+  emit('pick', name)
+}
 </script>
 
 <template>
   <div class="song-list">
     <ul :aria-label="label ?? 'songs'">
       <li v-for="song in items" :key="song.name">
-        <button type="button" :aria-pressed="open === song.name" @click="open = song.name">
+        <button type="button" :aria-pressed="open === song.name" @click="press(song.name)">
           <span>{{ song.name }}</span><span :class="song.damaged ? 'wrong' : 'about'">{{ saidOf(song) }}</span>
         </button>
       </li>
     </ul>
-    <Button class="add" text="new song" @click="$emit('add')" />
+    <Button class="add" text="new song" @click="emit('add')" />
   </div>
 </template>
 

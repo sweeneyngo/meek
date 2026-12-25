@@ -92,8 +92,21 @@ fn decode(s: &str) -> Option<String> {
 }
 
 fn song_name(s: &str) -> Result<String, (u16, String)> {
-    store::song_dir(s).map_err(bad(400))?;
-    Ok(s.to_string())
+    let dir = store::song_dir(s).map_err(bad(400))?;
+    Ok(dir.parent().and_then(|songs| there(songs, s)).unwrap_or_else(|| s.to_string()))
+}
+
+/// The song there is under this name. A Mac takes `ONE` and `one` for the same folder, so a name that differs only
+/// in capitals is that song, and adding it can't write over one that nothing warned about.
+fn there(songs: &Path, name: &str) -> Option<String> {
+    let names: Vec<String> = fs::read_dir(songs)
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    let lower = name.to_lowercase();
+    let exact = names.iter().find(|one| *one == name);
+    exact.or_else(|| names.iter().find(|one| one.to_lowercase() == lower)).cloned()
 }
 
 fn files_dir(name: &str) -> Result<PathBuf, String> {

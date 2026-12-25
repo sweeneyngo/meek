@@ -35,7 +35,8 @@ export const stateOf = (page) =>
     const [button, clock] = [...document.querySelectorAll('.transport > *')].map((one) => one.textContent.trim())
     const { backgroundColor, fontFamily } = getComputedStyle(document.documentElement)
     return {
-      choices: each('[aria-pressed="true"]', (one) => one.querySelector('.name')?.textContent ?? one.textContent.trim()),
+      // Not what is inside the open block: meek may still add to that, and the line says what was done there.
+      choices: each('[aria-pressed="true"]:not(.editor *)', (one) => one.querySelector('.name')?.textContent ?? one.textContent.trim()),
       blocks: each('.block', (one) => `${one.querySelector('.name').textContent} ${one.classList.contains('off') ? 'off' : 'on'}`),
       lists: each('header select', (one) => one.value),
       looks: `${backgroundColor} ${fontFamily}`,
@@ -47,16 +48,19 @@ export const differs = (a, b) => Object.keys(a).filter((what) => a[what] !== b[w
 
 /** Two states of the page that have nothing in common. */
 export const RESTS = [
-  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', place: ['stop', 'repeat off', 'go 3'] },
-  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', place: ['stop', 'go 0', 'repeat chorus.1'] },
+  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', show: 'close up', daw: 'REAPER', place: ['stop', 'repeat off', 'go 3'] },
+  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', show: 'in your DAW', daw: 'REAPER', place: ['stop', 'go 0', 'repeat chorus.1'] },
 ]
+/** Whether the line says that something in a block was turned, or that a band came or went. */
+export const isTurn = (line) => /^(eq|comp|verb|echo|fader)  ([+-] |.* → )/.test(line)
 /** Takes the page back to one of them after a command: the choice it made, or the place in the song. A new song has a new place. */
 export async function rest(page, { place, block, ...choices }, line) {
   const [verb] = line.split(' ', 1)
   const choice = verb in choices ? [`${verb} ${choices[verb]}`] : []
   // A block is switched back by the same command, and a step back is taken on again.
   const again = verb === 'bypass' ? [line] : []
-  const on = verb === 'undo' ? ['redo'] : []
+  // What was turned is turned back, or typing the line would have nothing left to do.
+  const on = verb === 'undo' ? ['redo'] : isTurn(line) ? ['undo'] : []
   const others = choice.length === 0 || verb === 'song' ? [block, ...place] : []
   for (const text of [...choice, ...again, ...on, ...others]) await type(page, text)
 }
@@ -72,8 +76,9 @@ export async function useTheList({ page, expect, look }) {
   const focus = () => page.evaluate(() => document.activeElement.className)
   const first = await ground()
   await type(page, 'open sesame')
-  // A command that works with and without something after it has two rows: every block, and match.
-  const all = (await said(page)).split(', ').length + (await page.locator('.block').count())
+  // A command that works with and without something after it has two rows: every block, match and vocal.
+  // What is said starts with a word of its own, which stands for match here.
+  const all = (await said(page)).split(', ').length + (await page.locator('.block').count()) + 1
   await page.locator('.wave').focus()
   await page.keyboard.press('/')
   expect((await typed(page)) === '' && (await focus()) !== 'wave', '/ does not open the line')

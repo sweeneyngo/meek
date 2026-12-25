@@ -1,6 +1,8 @@
 import type { Ref } from 'vue'
-import { BLOCKS, cameOf, changesFrom, settingsOf, whyNot } from './blocks'
+import { type Adding, addingCommands } from './adding'
+import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
+import { type DawPage, dawCommands } from './daw-page'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
 import { DOTS, type keptLook } from './parts/kept'
@@ -14,7 +16,9 @@ import type { Sound } from './sound'
 import type { SongPart } from './timeline'
 import type { Unit } from './types'
 
-type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & {
+type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & Pick<Parameters<typeof addingCommands>[0], 'adding'> & { daw: DawPage } & {
+  /** Whether a pane for adding lies over the blocks. */
+  adding: { shown: Readonly<Ref<Adding | null>> }
   sound: Sound
   look: ReturnType<typeof keptLook>
   parts: Ref<readonly SongPart[]>
@@ -46,8 +50,8 @@ const SIZES = ['fine', 'as drawn', 'coarse', 'very coarse']
 /** What to do first while no song is open. When the list of songs never came, none was asked for either. */
 function first({ songs, selected, view }: Pick<Page, 'songs' | 'selected' | 'view'>): string {
   if (view.value.kind === 'loading') return 'wait for the song to load'
-  if (songs.value.length > 0) return 'open another song, or see today’s page'
-  return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song on today’s page'
+  if (songs.value.length > 0) return 'open another song, or add one with new song'
+  return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song with new song'
 }
 
 function playing(page: Page): Command[] {
@@ -140,7 +144,7 @@ const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
       takes: '<name>',
       about: 'open another song',
       needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
-      choices: () => songs.value.map(({ name }) => ({ name, about: '' })),
+      choices: () => songs.value.map(({ name, damaged }) => ({ name, about: damaged ? 'damaged' : '' })),
       now: () => selected.value ?? undefined,
     },
     goTo,
@@ -153,7 +157,7 @@ function firstForBlocks(page: Page): string | undefined {
   if (view.value.kind !== 'song') return first(page)
   if (opened.value.kind === 'ready') return undefined
   if (opened.value.kind === 'opening') return 'wait until meek has listened to your vocal'
-  return `drop your vocal ${view.value.song.check ? 'once more ' : ''}on today’s page`
+  return `drop your vocal${view.value.song.check ? ' once more' : ''}, or type vocal`
 }
 
 /** A setting is typed the way it reads. What comes after an arrow is where it goes: `ratio 4.0:1 → 3.0:1`. */
@@ -173,7 +177,7 @@ function block(unit: Unit, page: Page): Command {
   }
   /** Whether this block is that many further on than the open one. After the last comes the first. */
   function isNext(by: 1 | -1): boolean {
-    const rack = ready()?.rack
+    const rack = page.adding.shown.value ? undefined : ready()?.rack
     return rack !== undefined && rack.units.at((rack.units.indexOf(rack.open.value) + by) % rack.units.length) === unit
   }
 
@@ -186,9 +190,8 @@ function block(unit: Unit, page: Page): Command {
     const next = setting.read(typed.text, desk.value)
     if (!next) return `${setting.name} ${setting.range}`
     // A hand on a knob ends a match, also where it changes nothing.
-    if (matching.value || setting.show(next) !== setting.show(desk.value)) turn(next, unit)
-    const [was, is] = [setting.show(now.undo.start().desk), setting.show(next)]
-    return { done: `${name}  ${setting.name} ${was === is ? is : `${was} → ${is}`}` }
+    if (matching.value || isNew(setting, desk.value, next)) turn(next, unit)
+    return { done: `${name}  ${setting.name} ${wentTo(setting, now.undo.start().desk, next, typed.text)}` }
   }
 
   return {
@@ -329,9 +332,8 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 
 /** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
 export const commandsOf = (page: Page): Command[] => [
-  ...playing(page),
-  ...hearing(page),
-  ...mixing(page),
-  ...looks(page.look),
+  ...playing(page), ...hearing(page),
+  ...mixing(page), ...dawCommands(page.daw, () => firstForBlocks(page)),
+  ...looks(page.look), ...addingCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

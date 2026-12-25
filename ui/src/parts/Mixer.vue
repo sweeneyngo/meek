@@ -41,7 +41,8 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { BLOCKS } from '../blocks'
 import { type Control, PANELS, TRACKS } from '../daw'
 import { type Desk, UNITS } from '../desk'
 import { FACES } from '../faces'
@@ -57,7 +58,7 @@ const props = withDefaults(
   defineProps<{
     /** Where every knob is. New settings show at once. */
     desk: Desk
-    /** The units meek has a use for. The others have no plug-in here. */
+    /** The units with a plug-in here: what meek has a use for, or less where some are off. */
     units?: readonly Unit[]
     /** The volume moves in use. */
     moves?: readonly Move[]
@@ -71,14 +72,18 @@ const props = withDefaults(
 )
 /** The DAW you mix in. */
 const daw = defineModel<Daw>({ default: 'reaper' })
-/** The unit whose plug-in stands beside the strips. A phone shows them all. */
-const open = defineModel<Unit>('open', { default: 'eq' })
+/** The unit whose plug-in stands beside the strips, or else the first one. A phone shows them all. */
+const open = defineModel<Unit>('open')
 const emit = defineEmits<{ listen: [time: number] }>()
 
 /** Narrower than this, strips have no room for their names, and it is one list, track by track. */
 const PHONE = 560
 const el = ref<HTMLElement | null>(null)
 const size = useSize(el)
+// Measured at once too, so that a mixer that comes onto the page is never the phone's list for a frame.
+onMounted(() => {
+  if (el.value?.offsetWidth) size.value = { w: el.value.offsetWidth, h: el.value.offsetHeight }
+})
 const isPhone = computed(() => size.value.w < PHONE)
 
 const labels = computed(() => props.items.map(labelOf))
@@ -108,7 +113,8 @@ const tracks = computed(() =>
   })).filter((t) => t.plugins.length > 0),
 )
 const plugins = computed(() => tracks.value.flatMap((t) => t.plugins))
-const shown = computed(() => plugins.value.find((p) => p.unit === open.value) ?? plugins.value[0])
+/** Never another one in the place of one that is asked for: its numbers would be copied as that one's. */
+const shown = computed(() => (open.value ? plugins.value.find((p) => p.unit === open.value) : plugins.value[0]))
 
 /** Where a fader stands that nobody moves. */
 const rest: Control = { name: 'Volume', value: KNOBS.level.show(0), at: place(KNOBS.level.scale, 0) }
@@ -236,6 +242,7 @@ function dial(at: number) {
         </template>
         <p v-for="n in shown.notes" :key="n" class="note">{{ n }}</p>
       </Pane>
+      <p v-else-if="open" class="note">{{ BLOCKS[open].name }} is off</p>
     </div>
 
     <section v-if="moves.length > 0" class="moves" :class="{ phone: isPhone }" aria-label="Volume moves">
@@ -331,7 +338,6 @@ ol {
   }
 }
 .strips {
-  align-self: stretch;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);

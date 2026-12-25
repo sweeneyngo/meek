@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type Component, compile, createRenderer, h, nextTick, ref, ssrContextKey } from 'vue'
-import { compileScript, parse } from 'vue/compiler-sfc'
+import { type Component, h, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { DAWS, type Daw, PANELS } from '../daw'
 import { type Desk, UNITS, deskFor } from '../desk'
+import { draw, drawable } from '../fake-draw'
 import type { Unit } from '../types'
 import Mixer from './Mixer.vue'
 import mixerText from './Mixer.vue?raw'
@@ -52,59 +52,20 @@ async function missing(daw: Daw, unit: Unit, desk: Desk) {
   return wanted.filter((text) => !list.includes(text) || !beside.includes(text))
 }
 
-/* ---------- pressing, with no browser: what is drawn is kept as plain objects ---------- */
-type Box = { tag: string; text: string; on: Record<string, unknown>; kids: Box[]; up: Box | null }
-const box = (tag: string, text = ''): Box => ({ tag, text, on: {}, kids: [], up: null })
-function take(child: Box) {
-  child.up?.kids.splice(child.up.kids.indexOf(child), 1)
-  child.up = null
-}
-const drawing = createRenderer<Box, Box>({
-  createElement: (tag) => box(tag),
-  createText: (text) => box('', text),
-  createComment: () => box(''),
-  setText: (node, text) => void (node.text = text),
-  setElementText: (node, text) => void (node.kids = [{ ...box('', text), up: node }]),
-  insert(child, parent, anchor) {
-    take(child)
-    parent.kids.splice(anchor ? parent.kids.indexOf(anchor) : parent.kids.length, 0, child)
-    child.up = parent
-  },
-  remove: take,
-  parentNode: (node) => node.up,
-  nextSibling: (node) => node.up?.kids[node.up.kids.indexOf(node) + 1] ?? null,
-  patchProp: (node, name, _, value) => void (node.on[name] = value),
-})
-const all = (one: Box): Box[] => [one, ...one.kids.flatMap(all)]
-const textOf = (one: Box) => all(one).map(({ text }) => text).join(' ').replace(/\s+/g, ' ').trim()
-
-/** Under test a part is only made to be written out as text. This makes it draw as it does in a browser, too. */
-for (const [component, source] of [[Mixer, mixerText], [Pane, paneText], [Words, wordsText]] as const) {
-  const { descriptor } = parse(source)
-  const render = compile(descriptor.template?.content ?? '', { prefixIdentifiers: true, bindingMetadata: compileScript(descriptor, { id: 'press' }).bindings ?? {} })
-  Object.assign(component, { render })
-}
+drawable([[Mixer, mixerText], [Pane, paneText], [Words, wordsText]])
 
 describe('the mixer', () => {
   it('opens what you press, in the DAW you pick, and goes to where a volume move starts', async () => {
     room.w = WIDE
-    const [root, listen] = [box('root'), vi.fn()]
-    const app = drawing.createApp(mixer, { desk: before, moves: [[75, 82.4, -1.5]], tips: { delay: ['Synced to the song: 1/4.'] }, onListen: listen })
-    // A part that is made for text asks where to note its file.
-    app.provide(ssrContextKey, { modules: new Set() })
-    app.mount(root)
-    async function press(name: string) {
-      const click = all(root).find((one) => one.tag === 'button' && textOf(one).startsWith(name))?.on['onClick']
-      if (typeof click === 'function') click()
-      await nextTick()
-    }
+    const listen = vi.fn()
+    const { text, press } = draw(mixer, { desk: before, moves: [[75, 82.4, -1.5]], tips: { delay: ['Synced to the song: 1/4.'] }, onListen: listen })
     await press('ReaComp')
-    for (const control of asked('reaper', 'comp', before)) expect(textOf(root)).toContain(control)
+    for (const control of asked('reaper', 'comp', before)) expect(text()).toContain(control)
     await press('> delay')
-    for (const control of [...asked('reaper', 'delay', before), 'Synced to the song: 1/4.']) expect(textOf(root)).toContain(control)
+    for (const control of [...asked('reaper', 'delay', before), 'Synced to the song: 1/4.']) expect(text()).toContain(control)
     await press('Ableton Live')
-    for (const control of asked('live', 'delay', before)) expect(textOf(root)).toContain(control)
-    expect(textOf(root)).not.toContain('ReaDelay')
+    for (const control of asked('live', 'delay', before)) expect(text()).toContain(control)
+    expect(text()).not.toContain('ReaDelay')
     await press('1:15')
     expect(listen).toHaveBeenCalledExactlyOnceWith(75)
   })

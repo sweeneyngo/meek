@@ -1,63 +1,92 @@
 /** What every block's editor does the same way: read a knob, turn it, and give back what a phone took away. */
+import { reactive } from 'vue'
+import { KNOBS_IN, TYPED } from './blocks'
 import type { Desk } from './desk'
-import { SILENT } from './desk'
-import { KNOBS, type KnobId, KNOBS_OF, percent, place, scaleOf, valueAt } from './knobs'
+import { KNOBS, clamp, place, scaleOf, valueAt } from './knobs'
 import type { EditorKnob, EditorProps } from './parts/Editor.vue'
 import type { PlotFlag } from './parts/Plot.vue'
 import type { Rack } from './rack'
 import type { Unit } from './types'
 
-export type OpenRack = Pick<Rack, 'desk' | 'marks' | 'played' | 'band' | 'known' | 'turn' | 'original' | 'fix' | 'flip' | 'out'>
+export type OpenRack = Pick<Rack, 'desk' | 'marks' | 'played' | 'band' | 'known' | 'original'>
 /** Where the song is, in seconds, and how to go elsewhere. */
 export type Clock = { time: () => number; seek: (t: number) => void }
 /** An editor without what it says about its block. */
 export type Body = Omit<EditorProps, 'info'>
 
-export const gained = (v: number) => `${v > 0.05 ? '+' : ''}${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)} dB`
-const sent = (v: number) => (v <= SILENT + 0.2 ? 'off' : gained(v))
-export const hertz = (f: number) => (Math.round(f) < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(2)} kHz`)
-
-/** What each knob is called and how its value reads, in the words of the new look. */
-const WORDS: Record<KnobId, [string, (v: number) => string]> = {
-  freq: ['frequency', hertz],
-  gain: ['gain', gained],
-  threshold: ['threshold', gained],
-  ratio: ['ratio', (v) => `${v.toFixed(1)}:1`],
-  decay: ['decay', (v) => `${v.toFixed(2)} s`],
-  send: ['send', sent],
-  high_cut: ['high cut', hertz],
-  low_cut: ['low cut', hertz],
-  width: ['width', (v) => `${Math.round(100 * v)} %`],
-  ms: ['time', (v) => `${Math.round(v)} ms`],
-  echo: ['send', sent],
-  feedback: ['feedback', (v) => `${percent(v)} %`],
-  level: ['volume', gained],
+export type Hold = {
+  /** Something was turned, which leaves the knobs at `desk`. `typed` says the same after the block's name, and is nothing where a turn is given back. */
+  turn: (desk: Desk, typed: string | null) => void
+  /** Opens the line on this, with the number from `from` to `to` picked out. Without it, nothing is typed. */
+  type?: (typed: string, number: readonly [from: number, to: number]) => void
 }
 
-export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock) {
+/**
+ * Where the number of `word` stands in a line that has `word` at `from`. `off` and `on` stand for one. Hz and kHz go
+ * with it, or `800` or `8k` typed over `5.00 kHz` would be read as that many kHz.
+ */
+export function numberAt(word: string, from: number): [number, number] {
+  const found = /[+-]?\d+(\.\d+)?( k?Hz)?|off|on/.exec(word)
+  const start = from + (found?.index ?? 0)
+  return [start, start + (found?.[0].length ?? 0)]
+}
+
+/** A knob of a block that isn't a band. */
+export type Turnable = keyof typeof TYPED
+
+/**
+ * A hand turns more finely than a number reads, and what is typed is what reads. So what was turned to is kept for as
+ * long as it reads the same as the desk. Without it, small turns of a wheel or an arrow would add up to nothing.
+ */
+function createKept() {
+  const kept = reactive(new Map<string, number>())
+  return {
+    keep: (key: string, v: number) => void kept.set(key, v),
+    of(key: string, desk: number, show: (v: number) => string): number {
+      const v = kept.get(key)
+      return v !== undefined && show(v) === show(desk) ? v : desk
+    },
+  }
+}
+
+export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock, { turn, type }: Hold) {
   /** The knobs as they were when something in the picture was taken hold of, and where that stood. */
   let grabbed: { desk: Desk; at: [number, number] } | null = null
 
-  const turn = (desk: Desk) => rack.turn(desk, unit())
-  const read = (id: KnobId) => KNOBS[id].get(rack.desk.value, rack.band.value)
-  const scale = (id: KnobId) => scaleOf(id, KNOBS[id].get(rack.marks.value, rack.band.value))
-  const write = (id: KnobId, v: number) => turn(KNOBS[id].set(rack.desk.value, v, rack.band.value))
+  const kept = createKept()
 
-  function knob(id: KnobId): EditorKnob {
-    const [label, show] = WORDS[id]
+  const read = (id: Turnable) => KNOBS[id].get(rack.desk.value, rack.band.value)
+  /** Where the hand has it. */
+  const held = (id: Turnable) => kept.of(id, read(id), TYPED[id].show)
+  const scale = (id: Turnable) => scaleOf(id, KNOBS[id].get(rack.marks.value, rack.band.value))
+
+  function write(id: Turnable, v: number) {
+    const [{ name, show }, { lo, hi }] = [TYPED[id], scale(id)]
+    // What meek would take can be further than the knob goes.
+    const next = clamp(v, lo, hi)
+    kept.keep(id, next)
+    turn(KNOBS[id].set(rack.desk.value, next, rack.band.value), `${name} ${show(next)}`)
+  }
+
+  function knob(id: Turnable): EditorKnob {
+    const { name, show } = TYPED[id]
     const mark = KNOBS[id].get(rack.marks.value, rack.band.value)
     const known = rack.known(unit())
+    const text = show(read(id))
     return {
       key: id,
-      label,
-      modelValue: place(scale(id), read(id)),
-      text: show(read(id)),
+      label: name,
+      modelValue: place(scale(id), held(id)),
+      text,
       target: known ? place(scale(id), mark) : null,
       targetText: known ? show(mark) : undefined,
+      // The page scrolls under a thumb, so only sideways turns.
+      isScrolling: true,
       'onUpdate:modelValue': (at) => write(id, valueAt(scale(id), at)),
       onTake: () => {
         if (known) write(id, mark)
       },
+      ...(type ? { onType: () => type(`${name} ${text}`, numberAt(text, name.length + 1)) } : {}),
     }
   }
 
@@ -65,15 +94,21 @@ export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock) {
     rack,
     clock,
     turn,
+    type,
+    kept,
     read,
+    turned: held,
     scale,
     write,
-    knobs: () => KNOBS_OF[unit()].map(knob),
+    knobs: () => {
+      const one = unit()
+      return one === 'eq' ? [] : KNOBS_IN[one].map(knob)
+    },
     /** Keeps what is there before a drag, so that it can be given back. */
     grab: (at: [number, number]) => (grabbed = { desk: rack.desk.value, at }),
     held: () => grabbed?.at ?? null,
     giveBack: () => {
-      if (grabbed) turn(grabbed.desk)
+      if (grabbed) turn(grabbed.desk, null)
     },
   }
 }
@@ -81,12 +116,12 @@ export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock) {
 export type Hands = ReturnType<typeof handsOn>
 
 /** Something of a picture that is dragged one way to turn a knob. `at` says where it stands for a value. */
-export type Flag = { knob: KnobId; way: 'up' | 'across'; at: (v: number) => number; value: (at: number) => number }
+export type Flag = { knob: Turnable; way: 'up' | 'across'; at: (v: number) => number; value: (at: number) => number }
 
 /** A picture's flags, and what dragging one or the arrows on it do. */
 export function flagged(hands: Hands, flags: Flag[]) {
-  const { read, scale, write } = hands
-  const show = ({ knob: id, at }: Flag): PlotFlag => ({ name: id, label: WORDS[id][0], text: WORDS[id][1](read(id)), at: at(read(id)) })
+  const { read, turned, scale, write } = hands
+  const show = ({ knob: id, at }: Flag): PlotFlag => ({ name: id, label: TYPED[id].name, text: TYPED[id].show(read(id)), at: at(read(id)) })
   const find = (name: string) => flags.find((flag) => flag.knob === name)
   return {
     levels: flags.filter(({ way }) => way === 'up').map(show),
@@ -104,7 +139,7 @@ export function flagged(hands: Hands, flags: Flag[]) {
     onCancel: hands.giveBack,
     onStep: (name: string, right: number, up: number) => {
       const flag = find(name)
-      if (flag) write(flag.knob, valueAt(scale(flag.knob), place(scale(flag.knob), read(flag.knob)) + 0.02 * (right + up)))
+      if (flag) write(flag.knob, valueAt(scale(flag.knob), place(scale(flag.knob), turned(flag.knob)) + 0.02 * (right + up)))
     },
   }
 }

@@ -1,9 +1,21 @@
 [
   {
+    "name": "a refused file of a new song is said on its own row",
+    "file": "ui/src/adding.ts",
+    "old": "isSlot(refused?.file) ? refused.file : at",
+    "new": "at"
+  },
+  {
+    "name": "a file dropped beside the rows waits to be checked",
+    "file": "ui/src/AddPane.vue",
+    "old": "    props.adding.hold(file)\n    return",
+    "new": "    props.adding.hold(file)\n    void props.adding.start()\n    return"
+  },
+  {
     "name": "a name that replaces a song says so",
     "file": "ui/src/parts/NewSong.vue",
-    "old": "props.existing?.includes(typed.value.trim())",
-    "new": "false"
+    "old": "const old = there(typed.value.trim())",
+    "new": "const old = there('')"
   },
   {
     "name": "what is wrong with a file is said where it was dropped",
@@ -978,10 +990,28 @@
     "new": "if (event.type === 'pointercancel' && isAcross !== null) return"
   },
   {
+    "name": "a drag in the open block is one step",
+    "file": "ui/src/open-page.ts",
+    "old": "line.act(name(), typed, hold.goesOn())",
+    "new": "line.act(name(), typed)"
+  },
+  {
+    "name": "nothing turns behind an open pane",
+    "file": "ui/src/open-page.ts",
+    "old": " && !around.isCovered()",
+    "new": ""
+  },
+  {
     "name": "the mixer asks in the words of the DAW that is picked",
     "file": "ui/src/parts/Mixer.vue",
     "old": "PANELS[daw.value][unit](props.desk, band)",
     "new": "PANELS.reaper[unit](props.desk, band)"
+  },
+  {
+    "name": "the mixer on the page shows what you hear, not where meek would take it",
+    "file": "ui/src/MixerPane.vue",
+    "old": ":desk=\"rack.desk.value\"",
+    "new": ":desk=\"rack.marks.value\""
   },
   {
     "name": "a part that is off asks for a change in your project",

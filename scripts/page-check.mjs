@@ -12,6 +12,8 @@ if (!pictures) throw new Error('say which folder was built, and where the pictur
 mkdirSync(pictures, { recursive: true })
 
 const WIDTHS = [1440, 1080, 820, 375, 320]
+/** The open block has a picture too. */
+const CLOSE_UP = '.big .plot'
 const site = await openSite(built)
 const song = JSON.parse(readFileSync(join(built, 'demo/song.json'), 'utf8'))
 /** Opens the page with something else in the song's file. */
@@ -97,12 +99,12 @@ async function goAnywhere(here) {
   // The first part with singing in it, and what the close-up shows of it.
   const [from, to] = song.sections.find(([start, end]) => song.phrases[0][1] > start && song.phrases[0][1] < end)
   await pressAt(page, '.wave', (from + to) / 2 / song.duration)
-  await pressAt(page, '.plot', 0.25)
+  await pressAt(page, CLOSE_UP, 0.25)
   expect(near(await clockOf(page), from + (to - from) / 4), `a press in the close-up of ${from} to ${to} s goes to ${await clockOf(page)} s`)
-  expect(near(await headIn(page, '.plot'), 0.25, 0.01), 'the playhead in the close-up is not where the song is')
+  expect(near(await headIn(page, CLOSE_UP), 0.25, 0.01), 'the playhead in the close-up is not where the song is')
   // While it plays, the song goes on by itself between two moves of the mouse. The sound takes 60 ms to start.
   await start(here, 'after a press, the song')
-  await dragOut(page, '.plot', 150)
+  await dragOut(page, CLOSE_UP, 150)
   await page.keyboard.press(' ')
   expect((await clockOf(page)) < to + 1, `a drag over the edge of ${from} to ${to} s runs on to ${await clockOf(page)} s while the song plays`)
   const old = await page.getByRole('link', { name: 'today’s page' }).evaluate((link) => link.href)
@@ -117,7 +119,7 @@ async function repeatPart({ page, expect }) {
   await parts.nth(at).click()
   expect(await isOn(parts.nth(at)), 'a part that was pressed is not marked')
   expect(near(await clockOf(page), from), `the part at ${from} s starts at ${await clockOf(page)} s`)
-  await dragOut(page, '.plot')
+  await dragOut(page, CLOSE_UP)
   const dragged = await clockOf(page)
   expect(dragged > to - 1 && dragged < to && (await isOn(parts.nth(at))), `a drag over the edge of the part from ${from} to ${to} s ends at ${dragged} s`)
   await pressAt(page, '.wave', (to - 0.4) / song.duration)
@@ -129,7 +131,7 @@ async function repeatPart({ page, expect }) {
   expect(!(await isOn(parts.nth(at))), 'a part can’t be let go')
   const quiet = song.sections.findIndex(([start, end]) => !song.phrases.some(([first, last]) => Math.min(last, end) - Math.max(first, start) > 0.5))
   await parts.nth(quiet).click()
-  const [shown, name] = [await page.locator('.big .bar').textContent(), await parts.nth(quiet).textContent()]
+  const [shown, name] = [await page.locator('.big .bar [aria-pressed="true"]').textContent(), await parts.nth(quiet).textContent()]
   expect(shown.trim() === `close up: ${name.trim()}`, `while the ${name.trim()} repeats, it shows "${shown.trim()}"`)
   await parts.nth(quiet).click()
 }
@@ -224,6 +226,36 @@ async function openOthers(width) {
   return [...found.flat(), ...(await broken.leave()).filter((what) => !what.includes('500'))]
 }
 
+/** A drag a pixel at a time goes one way and is one step, also with Shift let go halfway. And a pressed frequency takes another one typed over it. */
+async function turnByHand() {
+  const here = await visit(site, { path: 'new.html', width: 1440 })
+  const { page, expect } = here
+  await page.getByRole('button', { name: /^open comp,/ }).click()
+  const knob = page.getByRole('slider', { name: 'comp ratio', exact: true })
+  const reads = async () => Number.parseFloat(await knob.getAttribute('aria-valuetext'))
+  const { x, y, width, height } = await knob.boundingBox()
+  const [from, seen] = [await reads(), []]
+  await page.keyboard.down('Shift')
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 60; i++) {
+    if (i === 30) await page.keyboard.up('Shift')
+    await page.mouse.move(x + width / 2 + i, y + height / 2)
+    seen.push(await reads())
+  }
+  await page.mouse.up()
+  expect(seen.at(-1) > from && seen.every((now, i) => now >= (seen[i - 1] ?? from)), `a drag to the right from ${from} reads ${seen.join(' ')}`)
+  await page.keyboard.press('u')
+  expect((await reads()) === from, `one undo after a drag leaves ${await reads()}, and it was ${from}`)
+  await page.getByRole('button', { name: /^open eq,/ }).click()
+  const frequency = page.getByRole('slider', { name: 'band 1 frequency' })
+  await frequency.click()
+  await page.keyboard.type('800')
+  await page.keyboard.press('Enter')
+  expect((await frequency.getAttribute('aria-valuetext')) === '800 Hz', `800 typed over a pressed frequency leaves ${await frequency.getAttribute('aria-valuetext')}`)
+  return here.leave()
+}
+
 /** Everything again on the last line: on a wide screen, and in the little room that is left at 400 %. */
 async function typeAt(width, height) {
   const here = await typeOn(site, { width, height, song })
@@ -236,7 +268,7 @@ async function typeAt(width, height) {
   return (await here.leave()).filter((what) => !what.includes('status of 500'))
 }
 
-const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), typeAt(1080, 640), typeAt(320, 256)])).flat()
+const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), turnByHand(), typeAt(1080, 640), typeAt(320, 256)])).flat()
 await site.close()
 console.log(wrong.length ? [...new Set(wrong)].join('\n') : `nothing broke at ${WIDTHS.join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

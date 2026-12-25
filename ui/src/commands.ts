@@ -3,7 +3,7 @@ import { dawCommands } from './daw-page'
 import { layoutCommands } from './layouts'
 import type { Command } from './line'
 import { mixing } from './mixing'
-import { type FromList, type Page, choices, firstForBlocks, picks } from './page'
+import { type FromList, type Page, choices, first, firstForBlocks, picks } from './page'
 import { DOTS } from './parts/kept'
 import type { DITHERS } from './parts/screen'
 import { THEMES } from './parts/themes'
@@ -39,7 +39,7 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 export const commandsOf = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
-  ...layoutCommands(page.layouts, () => firstForBlocks(page)),
+  ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))),
   ...looks(page.look), ...addingCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

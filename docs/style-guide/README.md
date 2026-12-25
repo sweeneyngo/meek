@@ -5,7 +5,7 @@
 meek matches a cover vocal to the original's vocal. The screen should feel like equipment that is already running: dark, dense, every number in view, and nothing to read before you can start turning things. People who mix are the audience, so use their terms and their units.
 
 > [!NOTE]
-> This is the look meek's page is being rebuilt to. The page today still has the older one, and [the new one](https://ifuxyl.dev/meek/new.html) grows beside it, one screen at a time. Everything drawn here is a prototype: it runs on a made-up song and makes no sound.
+> This is the look meek's page is being rebuilt to. The page today still has the older one, and [the new one](https://ifuxyl.dev/meek/new.html) grows beside it, one screen at a time, on a phone too. Everything drawn here is a prototype: it runs on a made-up song and makes no sound.
 
 | Page | What is in it |
 |---|---|

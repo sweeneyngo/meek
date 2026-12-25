@@ -19,8 +19,7 @@ export const part: Part = {
 import { type Press, drag } from './drag'
 import Pane from './Pane.vue'
 
-/** `isColumn` is for a narrow screen: each pane is as high as it needs to be, and there is nothing to drag. */
-defineProps<{ rows: readonly Row[]; isColumn?: boolean }>()
+defineProps<{ rows: readonly Row[] }>()
 /** `at` is how much of the two panes beside an edge the first one gets, from 0 to 1. */
 const emit = defineEmits<{ pull: [edge: Edge, at: number] }>()
 
@@ -58,8 +57,8 @@ const partOf = (first: Shared, second: Shared | undefined) => Math.round((100 * 
 </script>
 
 <template>
-  <div class="layout" :class="{ column: isColumn }">
-    <div v-for="(row, i) in rows" :key="i" class="row" :style="{ flex: row.height && !isColumn ? `0 0 ${row.height}` : '1 1 0' }">
+  <div class="layout">
+    <div v-for="(row, i) in rows" :key="i" class="row" :style="{ flex: row.height ? `0 0 ${row.height}` : '1 1 0' }">
       <template v-for="(column, j) in row.columns" :key="j">
         <div class="panes" :style="{ flex: `${column.share} 1 0` }">
           <template v-for="(pane, k) in column.panes" :key="k">
@@ -67,7 +66,7 @@ const partOf = (first: Shared, second: Shared | undefined) => Math.round((100 * 
               <slot :pane="pane.name"><Pane :title="pane.name" /></slot>
             </div>
             <div
-              v-if="!isColumn && k < column.panes.length - 1"
+              v-if="k < column.panes.length - 1"
               class="edge down"
               role="separator"
               tabindex="0"
@@ -80,7 +79,7 @@ const partOf = (first: Shared, second: Shared | undefined) => Math.round((100 * 
           </template>
         </div>
         <div
-          v-if="!isColumn && j < row.columns.length - 1"
+          v-if="j < row.columns.length - 1"
           class="edge across"
           role="separator"
           tabindex="0"
@@ -119,23 +118,11 @@ const partOf = (first: Shared, second: Shared | undefined) => Math.round((100 * 
   flex: 1;
   min-height: 0;
 }
-.column {
-  min-height: 0;
-}
-.column .row,
-.column .panes,
-.column .place {
-  flex: none !important;
-}
-.column .row,
-.column .panes {
-  display: block;
-}
 /* Lower than this, only its title would be left, and narrower its text would stand over the next pane. */
-.layout:not(.column) .panes {
+.panes {
   min-width: 180px;
 }
-.layout:not(.column) .place {
+.place {
   min-height: 84px;
 }
 /* It is the gap between two panes, and all of that can be taken. */

@@ -39,8 +39,7 @@ async function thingsToPress(page) {
     ...drawn.flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
     { name: 'the title of a pane', press: () => page.locator('[data-pane="close up"], [data-pane="in your DAW"]').locator('.bar select').first().selectOption('console') },
-    // There is one layout on a narrow screen.
-    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', ...(page.viewportSize().width < 1080 ? [] : ['2', '3', '4'])].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
+    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', '2', '3', '4'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
 }
 
@@ -101,7 +100,6 @@ async function matchAll({ page, expect, look }) {
 
 /** What review suggests can be left or taken, one block at a time. */
 async function review({ page, expect, look }) {
-  if (page.viewportSize().width < 1080) return
   await restAll(page, RESTS[0])
   await type(page, 'layout review')
   const cards = page.locator('.suggestion')

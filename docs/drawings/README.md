@@ -29,11 +29,11 @@ These stay in [the style guide's pictures](../style-guide/pictures), because onl
 |---|---|
 | `layout-bench`, `layout-focus`, `layout-review`, `layout-console` | [those layouts](https://github.com/sweeneyngo/meek/issues/39) |
 | `layout-library`, `layout-look` | those two layouts |
-| `phone-path`, `phone-words`, `phone-page`, `phone-mix`, `phone-block`, `phone-add`, `phone-small`, `phone-lying`, `phone-typing` | [the new page on a phone](https://github.com/sweeneyngo/meek/issues/40) |
-| `Top`, `OpenBlock`, `InHand`, `Path`, `Deck` | these parts of the phone |
+| `phone-path`, `phone-words`, `phone-page`, `phone-mix`, `phone-block`, `phone-add`, `phone-small`, `phone-lying`, `phone-typing` | a phone in `pictures.mjs`. [The new page](https://ifuxyl.dev/meek/new.html) has one now |
+| `Top`, `OpenBlock`, `InHand`, `Path`, `Deck` | a few lines each. The parts are there now |
 | `ColorRow`, `Lamps`, `Layout`, `LayoutMap`, `Flash`, `Stepper`, `Meter`, `Split`, `Pipe`, `BlockTile`, `Suggestion`, `Rows`, `Listing`, `Pairs`, `Heat`, `Log` | these parts |
 | `Pane` | its list of kinds and its buttons, with [the layouts](https://github.com/sweeneyngo/meek/issues/39) |
-| `Menu` | actions in two columns, for [a phone](https://github.com/sweeneyngo/meek/issues/40) |
+| `Menu` | actions in two columns. `Top` has a list of its own for that |
 | `Words` | several words chosen at once |
 | `Chain` | adding a block with `+` and dragging one, in [the work on your own chain](https://github.com/sweeneyngo/meek/milestone/10) |
 | `Steps` | lanes, a split and adding a block, in that work |

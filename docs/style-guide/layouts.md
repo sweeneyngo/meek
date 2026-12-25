@@ -95,6 +95,8 @@ Changing colors and faces on the screen you work with.
 
 One pane at a time, and the chain is the way from one to the next. [How does meek work on a phone?](../decisions/phone.md) shows the two other ways that were drawn. `index.html?screen=phone` opens this one, on a phone or in a small window.
 
+[The new page](https://ifuxyl.dev/meek/new.html) is built this way. It still goes without what it can't do on a wide screen either: `takes`, `save as a take`, adding, moving, copying, removing and locking a block, the tempo, and what counts towards the score. There is no score yet, so how many readings are off stands in its place.
+
 <img src="pictures/phone-path.png" alt="Five phones side by side: adding a vocal, the chain as rows, one open compressor with its knobs, the readings, and the song. Along the bottom of each runs the chain as one line of text, then the song, then the last line.">
 
 From top to bottom:
@@ -160,7 +162,8 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | A picture too narrow for the last word of its legend or its axis | that word goes |
 | A picture too low for its legend above the flag of a time | the legend goes |
 | A knob without room for its target and its time in ms | the target goes. It stands beside the number in hand too |
-| A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay |
+| A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay. With less than 289px left, the title and the help go too, and lying down the picture and the knob stand side by side |
+| The song on a small phone | its wave gets lower, to 86px with the names of its parts. Lying down, what can be done with it stands beside it |
 | Smaller than 320 by 430, or than 560 by 270 lying down | it scrolls |
 
 A number never goes. One that has no room is one press away.

@@ -32,9 +32,13 @@ defineEmits<{ 'update:modelValue': [name: string]; flip: [name: string] }>()
   flex-direction: column;
   gap: var(--space-8);
   padding: var(--space-8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+/* The rows share the room there is. Without enough of it, they scroll. */
 .steps > * {
-  flex: none;
+  flex: 1 0 60px;
+  max-height: 96px;
   height: auto;
 }
 </style>

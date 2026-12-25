@@ -130,12 +130,15 @@ export async function goInAndOut({ page, expect }) {
   // This one is so wide that the 5 slides away from under the mouse when it comes off too early.
   await page.keyboard.press('f')
   await page.keyboard.type('sharp')
-  await page.evaluate(() => document.fonts.ready)
+  // Until its file is there the page looks as if in another one, and all of it moves when that comes, away from under the mouse.
+  await page.waitForFunction(() => document.fonts.check(`16px ${getComputedStyle(document.documentElement).fontFamily.split(',')[0]}`))
   await nextFrame(page)
   expect((await font()) !== own, 'a typeface is lit, and the page doesn’t show it')
   const five = page.getByRole('button', { name: '5', exact: true })
   await five.click({ delay: 100 })
   expect((await isOn(five)) && (await said(page)) === 'dots 5', `a press beside the open line says "${await said(page)}"`)
+  // It closes a moment after the press.
+  await fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => {})
   expect(!(await isOpen(page)) && (await font()) === own, 'after a press beside the line it is still open, or the typeface that was only tried on stays')
 
   await page.locator('.docked .last').click()

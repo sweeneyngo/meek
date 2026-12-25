@@ -7,7 +7,7 @@ const wordy = (shift: number) => ({ from }: { from: number }) => {
   const word = Math.floor(from * 96) + shift
   return word % 8 === 7 ? 0 : 0.5 + 0.3 * Math.sin(word * 1.7) * Math.cos(word * 0.6) + 0.12 * Math.sin(from * 900)
 }
-const DRAWN: Voices = { original: wordy(0), you: wordy(2) }
+export const DRAWN: Voices = { original: wordy(0), you: wordy(2) }
 
 export const part: Part = {
   about: 'The whole song on one strip: the original above the line, you below it. Press a part to repeat it, or the wave to go there.',
@@ -40,6 +40,8 @@ const props = defineProps<{
   ear: keyof Voices
   /** Where the song is, from 0 to 1. */
   head: number
+  /** For a thumb: most parts are narrower than one, so their names are only there to read. */
+  isThumb?: boolean
 }>()
 const emit = defineEmits<{ seek: [at: number] }>()
 /** The part that repeats. */
@@ -53,7 +55,10 @@ const across = ({ from, to }: Stretch) => ({ left: `${100 * from}%`, width: `${1
 
 <template>
   <div class="song">
-    <div class="parts" role="group" aria-label="Repeat a part">
+    <div v-if="isThumb" class="parts" aria-hidden="true">
+      <span v-for="item in items" :key="item.name" :class="{ on: picked === item.name }" :style="across(item)">{{ item.name }}</span>
+    </div>
+    <div v-else class="parts" role="group" aria-label="Repeat a part">
       <button v-for="item in items" :key="item.name" type="button" :style="across(item)" :title="item.name" :aria-pressed="picked === item.name" @click="picked = picked === item.name ? undefined : item.name">
         {{ item.name }}
       </button>
@@ -78,7 +83,7 @@ const across = ({ from, to }: Stretch) => ({ left: `${100 * from}%`, width: `${1
   position: relative;
   height: 22px;
 }
-.parts button {
+.parts :is(button, span) {
   position: absolute;
   height: 22px;
   padding: 0 var(--space-6);
@@ -88,7 +93,11 @@ const across = ({ from, to }: Stretch) => ({ left: `${100 * from}%`, width: `${1
   text-align: left;
   text-overflow: ellipsis;
 }
-.parts button[aria-pressed='true'] {
+.parts span {
+  line-height: 22px;
+  white-space: nowrap;
+}
+.parts :is(button[aria-pressed='true'], .on) {
   background: var(--ink);
   color: var(--bg);
 }

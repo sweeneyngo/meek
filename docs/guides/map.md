@@ -24,7 +24,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, shows your chain, the readings and your settings as a mixer, matches them, and goes through what meek would change. Its panes come in four layouts, and everything on it can be typed.
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, shows your chain, the readings and your settings as a mixer, matches them, and goes through what meek would change. Its panes come in four layouts, a phone shows one of them at a time, and everything on it can be typed.
 
 ## What each file does
 
@@ -36,6 +36,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Workbench](../../ui/src/Workbench.vue) | the page in the new look |
 | [AddPane](../../ui/src/AddPane.vue) | on that page: the songs, a new one and your vocal, and where a dropped file goes |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
+| [phone](../../ui/src/phone.ts) | that page on a narrow screen: where you are, how you get to every other place, and what can be done there |
+| [PhonePane](../../ui/src/PhonePane.vue) | on a narrow screen: the one pane that is open |
 | [commands](../../ui/src/commands.ts) | everything you can do on that page: to press, to type, and by key |
 | [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match` and the way back |
@@ -73,6 +75,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Chain](../../ui/src/parts/Chain.vue) | every block in the order the sound takes |
 | [Steps](../../ui/src/parts/Steps.vue) | the same from top to bottom, for a narrow screen |
 | [Pipe](../../ui/src/parts/Pipe.vue) | the chain as one line of text |
+| [Top](../../ui/src/parts/Top.vue) | the first line of a phone: what is open, and a list of what can be done with it |
+| [Path](../../ui/src/parts/Path.vue) | the chain as places to go, along the bottom of a phone |
+| [Deck](../../ui/src/parts/Deck.vue) | play, the song in small, and whose voice you hear |
 | [Block](../../ui/src/parts/Block.vue) | one block: its picture, its word, its main setting and its switch |
 | [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
 | [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
@@ -89,6 +94,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Band](../../ui/src/parts/Band.vue) | one band of an EQ: its kind and its three numbers |
 | [BlockInfo](../../ui/src/parts/BlockInfo.vue) | what a block is, and what you can do with it |
 | [Editor](../../ui/src/parts/Editor.vue) | a block, open: its picture, and under it every knob it has |
+| [OpenBlock](../../ui/src/parts/OpenBlock.vue) | a block, open on a phone: all of it fits, and nothing in it scrolls |
+| [InHand](../../ui/src/parts/InHand.vue) | the knob a thumb has hold of, with its number above the thumb |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Readings](../../ui/src/parts/Readings.vue) | the twelve readings in rows, yours beside the original's |
@@ -133,7 +140,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [open-page](../../ui/src/open-page.ts) | the open block on the new page: what is done in it is typed into the line, and a drag is one step |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer on the new page |
 | [daw-page](../../ui/src/daw-page.ts) | which DAW you mix in there |
-| [layouts](../../ui/src/layouts.ts) | which pane stands where on that page: the four layouts, what was dragged or turned in them, and one column on a narrow screen |
+| [layouts](../../ui/src/layouts.ts) | which pane stands where on that page: the four layouts, what was dragged or turned in them, and the one pane of a narrow screen |
+| [trail](../../ui/src/trail.ts) | the way back on a phone, through the places you came by |
 | [review](../../ui/src/review.ts) | what meek would change, best first, and what you keep |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | the same as cards, with take it or keep mine |
 | [record](../../ui/src/record.ts) | every command and what came of it |

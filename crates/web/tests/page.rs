@@ -6,6 +6,7 @@
 mod common;
 
 use common::{SONG, scale};
+use meek_core::chain::{Block, Chain, Does};
 use meek_core::features::track;
 use meek_core::mixer::{Checked, Comp, Rig, Settings, impulse};
 use meek_core::recipe::Unit;
@@ -74,10 +75,11 @@ fn the_page_gets_meeks_own_answers() {
     let frames = played["frames"].as_u64().expect("frames") as usize;
     let (gain, rest) = curves.split_at(curves.len() - 3 * frames);
     let take = rig.play(&bare);
+    let meter = &take.meters[0];
     assert_eq!(gain.len(), take.gain.len());
     assert_eq!(
         rest[frames..],
-        [take.heard, take.reduction].concat(),
+        [&meter.heard[..], &meter.reduction].concat(),
         "yours, then what the compressor hears, then what it takes off"
     );
     assert!(
@@ -94,19 +96,89 @@ fn the_page_gets_meeks_own_answers() {
         ..Settings::default()
     };
     let curves = question(&json!({ "ask": "play", "settings": squeezed })).expect("play").1;
-    let taken = rig.play(&squeezed).reduction;
+    let taken = rig.play(&squeezed).meters.remove(0).reduction;
     assert!(taken.iter().any(|&g| g < -3.0), "the compressor hardly worked");
     assert_eq!(curves[curves.len() - frames..], taken, "what the compressor takes off");
 
     let solved = question(&json!({ "ask": "solve", "settings": bare, "unit": "level" }))
         .expect("solve")
         .0;
-    assert_eq!(solved, as_text(&rig.solve(&bare, Unit::Level).expect("solve")));
+    let five = Chain::from(&bare);
+    let level = rig.solve(&five, Unit::Level.id(), None).expect("solve");
+    assert_eq!(solved, as_text(&Settings::from(five.with(level))));
+
+    // Any other chain goes the same ways, and says whose curves are whose.
+    let block = |id: u32, comp: Option<Comp>| Block {
+        id,
+        on: true,
+        lock: false,
+        own: Vec::new(),
+        does: comp.map_or_else(|| Does::Eq { bands: Vec::new() }, Does::Comp),
+    };
+    let mut chain = Chain::from(&squeezed);
+    chain.steps.extend([block(6, None), block(7, squeezed.comp.clone())]);
+    let (about, curves) = question(&json!({ "ask": "play", "chain": chain })).expect("play");
+    let take = rig.play(&chain);
+    assert_eq!(about["comps"], json!([2, 7]));
+    assert_eq!(about["rests"], json!([1, 6, 3, 4, 5]), "all but the two compressors");
+    let last = &take.meters[1];
+    assert_eq!(curves[curves.len() - 2 * frames..], [&last.heard[..], &last.reduction].concat());
+    let solved = question(&json!({ "ask": "solve", "chain": chain, "id": 7 })).expect("solve").0;
+    assert_eq!(solved, as_text(&rig.solve(&chain, 7, None).expect("solve")));
+    let solved = question(&json!({ "ask": "solve", "chain": chain, "kind": "comp" }))
+        .expect("solve")
+        .0;
+    assert_eq!(solved, as_text(&rig.solve_open(&chain, Unit::Comp, None).expect("solve")));
+    let matched = question(&json!({ "ask": "recipe", "chain": chain })).expect("recipe").0;
+    assert_eq!(matched, as_text(&rig.matched(&chain, None).expect("matched")));
+    let mut twice = chain.clone();
+    twice.steps.push(block(7, None));
+
+    // What doesn't fit together is refused, and meek says what would.
+    let refused = [
+        (json!({ "ask": "play", "chain": twice }), "two blocks have the same id"),
+        (json!({ "ask": "play" }), "`settings` or a `chain`"),
+        (json!({ "ask": "play", "settings": bare, "chain": chain }), "not about both"),
+        (json!({ "ask": "recipe", "part": "Verse" }), "only a `chain`"),
+        (json!({ "ask": "solve", "settings": bare }), "which `unit`"),
+        (
+            json!({ "ask": "solve", "settings": bare, "unit": "eq", "part": "Verse" }),
+            "nothing else",
+        ),
+        (json!({ "ask": "solve", "chain": chain }), "by its `id`, or a `kind`"),
+        (json!({ "ask": "solve", "chain": chain, "id": 7, "kind": "comp" }), "not both"),
+        (json!({ "ask": "sing" }), "sing"),
+    ];
+    for (asked, said) in refused {
+        let why = question(&asked).expect_err(said);
+        assert!(why.contains(said), "{asked}: {why}");
+    }
+    // One wrong letter, and a knob would count as one at rest.
+    let wrong = [
+        ("/steps/0/set", "bnads"),
+        ("/steps/1/set", "treshold"),
+        ("/sends/0/set", "sned"),
+        ("/sends/1/set", "levle"),
+        ("/fader/set", "moevs"),
+        ("/fader", "lokc"),
+    ];
+    for (at, name) in wrong {
+        let mut chain = as_text(&chain);
+        chain.pointer_mut(at).expect("a place for it")[name] = json!(1);
+        let why = question(&json!({ "ask": "play", "chain": chain })).expect_err(name);
+        assert!(why.contains(name), "{name}: {why}");
+    }
+    let band = json!([{ "kind": "bell", "freq": 500.0, "gain": 3.0, "bw": 1.0, "wdith": 2.0 }]);
+    for (at, value, name) in [("eq", band, "wdith"), ("dealy", json!(null), "dealy")] {
+        let mut five = as_text(&bare);
+        five[at] = value;
+        let why = question(&json!({ "ask": "play", "settings": five })).expect_err(name);
+        assert!(why.contains(name), "{name}: {why}");
+    }
 
     let room = json!({ "decay": 1.0, "send": -10.0, "high_cut": 6000.0, "low_cut": 200.0, "width": 1.0 });
     let sides = question(&json!({ "ask": "impulse", "room": room })).expect("impulse").1;
     assert_eq!(sides, impulse(&serde_json::from_value(room).expect("room")).concat());
 
-    assert!(question(&json!({ "ask": "sing" })).is_err());
     assert_eq!(question(&json!({ "ask": "recipe" })).expect("still open").0, recipe);
 }

@@ -62,7 +62,7 @@ crates/core/src/unheard.rs	|| p.space.tail_early <= FLOOR	|| false	a song withou
 crates/cli/src/serve.rs	if held(original, 0.0, 1.0).is_ok() {	if false {	a misshapen check is not a damaged song
 crates/cli/src/serve.rs	Connection: close".to_string()	X-Connection: close".to_string()	every answer closes its connection
 crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
-crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(vec![0f32; take.reduction.len()]);	what the compressor takes off
+crates/web/src/lib.rs	curves.extend(meter.reduction);	curves.extend(vec![0f32; meter.reduction.len()]);	what the compressor takes off
 crates/core/src/features.rs	let there = |s: &[usize; 3]| level(v, s) > floor &&	let there = |s: &[usize; 3]| true || level(v, s) > floor &&	only what is sung is measured
 crates/core/src/compare.rs	is_none_or(|&sung| sung)	is_none_or(|_| true)	which lines are missing goes by the sung ones
 crates/core/src/space.rs	early.push(if ring > least {	early.push(if ring > 0.0 {	the noise of a room is not its reverb
@@ -70,8 +70,8 @@ crates/core/src/space.rs	} else if db(least) - level < NO_TAIL {	} else if true 
 crates/core/src/space.rs	pymax(stop_db, db(hiss) + 6.0)	stop_db	a tail ends where the noise begins
 crates/core/src/recipe.rs	                if dry {	                if false {	a reverb's tone without the noise
 crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE) as i32;	let times = 8;	an echo repeats until it has faded
-crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::min);	what the compressor hears
-crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ride.reduction.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
+crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::min);	what the compressor hears
+crates/core/src/mixer.rs	stage.cut.get(j).copied()).fold(0.0, f32::min);	stage.cut.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
@@ -104,6 +104,11 @@ crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_G
 crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).max(USUAL.decay)	a doubled voice of yours does not make the reverb endless
 crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Default::default(),	the page knows how much music is left in your voice
 crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens
+crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1.0; NB], &[1.0; NB]);	a compressor hears the EQs before it
+crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
+crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10()	10.0 * (10f64.powf(*sum / 10.0) + 10f64.powf(level / 10.0)).log10()	two echoes of one time are one sound
+crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
+crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has room for what an encoder leaves
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice

@@ -278,6 +278,12 @@ canvas {
   background: var(--ink);
   pointer-events: none;
 }
+/* It stands between two pixels and a browser scrolls by whole ones: the margin brings all of it into view. */
+.point,
+.level,
+.time {
+  scroll-margin: var(--space-8);
+}
 /* What is dragged stays inside the picture, also at the end of its range. */
 .point,
 .level {

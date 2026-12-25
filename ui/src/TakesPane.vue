@@ -9,9 +9,9 @@ const emit = defineEmits<{ act: [verb: string, value: string] }>()
 const shown = computed(() => props.takes.shown.value)
 const last = computed(() => props.takes.list.value.at(-1))
 
-/** `25 dec, 14:02`, by your own clock. */
-const when = (time: string) => new Date(time).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toLowerCase()
-const rows = computed(() => props.takes.list.value.toReversed().map(({ n, time, off, since }) => ({ name: `take ${n}`, about: `${since}, ${when(time)}`, value: `${off} off` })))
+/** `25 dec, 14:02`, by your own clock. Where a row is narrow it goes to the next line in one piece. */
+const when = (time: string) => new Date(time).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toLowerCase().replaceAll(' ', '\u00a0')
+const rows = computed(() => props.takes.list.value.toReversed().map(({ n, time, off, since }) => ({ name: `take ${n}`, about: [since, when(time)].filter(Boolean).join(', '), value: `${off} off` })))
 const pick = (name: string) => emit('act', 'take', name.replace('take ', ''))
 </script>
 

@@ -67,10 +67,9 @@ button {
   padding: var(--space-4) var(--space-8);
   text-align: left;
 }
+/* No button breaks its words by itself. This line may be long, and none of it may be lost. */
 .about {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   color: var(--dim);
 }
 [aria-pressed='true'] {

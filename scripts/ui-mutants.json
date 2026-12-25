@@ -976,5 +976,11 @@
     "file": "ui/src/parts/Mixer.vue",
     "old": "PANELS[daw.value][unit](props.desk, band)",
     "new": "PANELS.reaper[unit](props.desk, band)"
+  },
+  {
+    "name": "the mixer on the page shows what you hear, not where meek would take it",
+    "file": "ui/src/MixerPane.vue",
+    "old": ":desk=\"rack.desk.value\"",
+    "new": ":desk=\"rack.marks.value\""
   }
 ]

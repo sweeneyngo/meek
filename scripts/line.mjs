@@ -47,8 +47,8 @@ export const differs = (a, b) => Object.keys(a).filter((what) => a[what] !== b[w
 
 /** Two states of the page that have nothing in common. */
 export const RESTS = [
-  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', place: ['stop', 'repeat off', 'go 3'] },
-  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', place: ['stop', 'go 0', 'repeat chorus.1'] },
+  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', show: 'close up', daw: 'REAPER', place: ['stop', 'repeat off', 'go 3'] },
+  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', show: 'in your DAW', daw: 'REAPER', place: ['stop', 'go 0', 'repeat chorus.1'] },
 ]
 /** Takes the page back to one of them after a command: the choice it made, or the place in the song. A new song has a new place. */
 export async function rest(page, { place, block, ...choices }, line) {

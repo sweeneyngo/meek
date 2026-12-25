@@ -9,7 +9,8 @@ const NAMES = ['Demo song', 'Night train (TV size)', 'スノハレ', 'theme ambe
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
   // A match takes a while, so it has a visit of its own.
-  const buttons = page.locator('button:not(.last):visible').filter({ hasNotText: /match$|^match/ })
+  // In the pane that can be a mixer, what is already picked or open does nothing when pressed again.
+  const buttons = page.locator('button:not(.last, .big [aria-pressed="true"], .big [aria-current]):visible').filter({ hasNotText: /match$|^match/ })
   const namesNow = () => buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
   const names = await namesNow()
   /** By its name, and which one of that name it is: meek may find something more to set meanwhile, and that adds a button. */
@@ -28,9 +29,11 @@ async function thingsToPress(page) {
     const { x, y, width, height } = await page.locator(picture).boundingBox()
     await page.mouse.click(x + width * along, y + height / 2)
   }
+  // The close up makes way for the mixer, and then it is not there to be pressed.
+  const drawn = (await page.locator('.big .plot').count()) > 0 ? ['.wave', '.big .plot'] : ['.wave']
   return [
     ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => pressButton(name, i) })),
-    ...['.wave', '.plot'].flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
+    ...drawn.flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
     ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]

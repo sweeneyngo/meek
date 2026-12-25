@@ -24,7 +24,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls Close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, shows your chain and the readings, and matches them, and everything on it can be typed.
+The new look is being built beside the page. [The parts page](https://ifuxyl.dev/meek/parts/) shows every part of it, and [the new page](https://ifuxyl.dev/meek/new.html) is put together from them, one screen at a time. So far it plays the song, shows your chain, the readings and your settings as a mixer, and matches them, and everything on it can be typed.
 
 ## What each file does
 
@@ -117,6 +117,8 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | each unit as a block: its name, what can be typed for it, and its main setting |
 | [open-page](../../ui/src/open-page.ts) | the open block on the new page: what is done in it is typed into the line, and a drag is one step |
+| [MixerPane](../../ui/src/MixerPane.vue) | the pane of the close up on the new page, which can show your settings as a mixer |
+| [daw-page](../../ui/src/daw-page.ts) | which DAW you mix in and what that pane shows, as commands |
 | [open](../../ui/src/open.ts) | the rack as one open block shows it |
 | [open-hands](../../ui/src/open-hands.ts) | the knobs and flags every open block turns the same way |
 | [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |

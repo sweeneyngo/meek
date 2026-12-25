@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
+import { type DawPage, dawCommands } from './daw-page'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
 import { DOTS, type keptLook } from './parts/kept'
@@ -20,6 +21,7 @@ type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'
   parts: Ref<readonly SongPart[]>
   /** The rack of the open song. */
   opened: Ref<Opened>
+  daw: DawPage
   /** Goes to another song, and to the page of today. */
   goTo: (song: string) => void
   leave: () => void
@@ -330,7 +332,7 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 export const commandsOf = (page: Page): Command[] => [
   ...playing(page),
   ...hearing(page),
-  ...mixing(page),
+  ...mixing(page), ...dawCommands(page.daw, () => firstForBlocks(page)),
   ...looks(page.look),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

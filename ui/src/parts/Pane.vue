@@ -19,7 +19,7 @@ defineProps<{
 
 <template>
   <section class="pane" :aria-label="title">
-    <div class="bar">{{ title }}</div>
+    <div class="bar"><slot name="bar">{{ title }}</slot></div>
     <div class="body" :class="{ full: isFull }"><slot /></div>
   </section>
 </template>

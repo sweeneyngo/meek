@@ -129,7 +129,7 @@ async function repeatPart({ page, expect }) {
   expect(!(await isOn(parts.nth(at))), 'a part can’t be let go')
   const quiet = song.sections.findIndex(([start, end]) => !song.phrases.some(([first, last]) => Math.min(last, end) - Math.max(first, start) > 0.5))
   await parts.nth(quiet).click()
-  const [shown, name] = [await page.locator('.big .bar').textContent(), await parts.nth(quiet).textContent()]
+  const [shown, name] = [await page.locator('.big .bar [aria-pressed="true"]').textContent(), await parts.nth(quiet).textContent()]
   expect(shown.trim() === `close up: ${name.trim()}`, `while the ${name.trim()} repeats, it shows "${shown.trim()}"`)
   await parts.nth(quiet).click()
 }

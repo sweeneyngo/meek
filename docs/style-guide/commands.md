@@ -48,6 +48,8 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
 | `song <name>` | open another song |
 | `hear <what>` | original, you or dry |
+| `show <what>` | close up, or in your DAW: your settings as a mixer, where the close up was |
+| `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
 | `font <name>` | a pair of faces, for titles and for text |

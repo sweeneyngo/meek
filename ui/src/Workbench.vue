@@ -4,9 +4,11 @@ import { addressOf, followAddress, goToSong } from './address'
 import { api } from './api'
 import { BLOCKS } from './blocks'
 import { commandsOf } from './commands'
+import { IN_DAW, createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { createLine } from './line'
+import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
 import Button from './parts/Button.vue'
 import Chain from './parts/Chain.vue'
@@ -63,9 +65,10 @@ const voices = computed(() => voicesOf(song.value?.envelope ?? { orig: [], yours
 const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
 const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
+const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ songs, selected, view, sound, look, parts, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  commandsOf({ songs, selected, view, sound, look, parts, daw, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
   () => ready.value?.undo.begin() ?? (() => undefined),
 )
 const { act, control, keys } = line
@@ -103,6 +106,14 @@ async function openBlock(name: string) {
   act(name)
   await nextTick()
   if (isNarrow.value) place.value?.scrollIntoView({ block: 'nearest' })
+}
+
+/** On a narrow screen the mixer is far below the chain, so this goes there too. */
+const mixer = ref<InstanceType<typeof MixerPane> | null>(null)
+async function showInDaw() {
+  act('show', IN_DAW)
+  await nextTick()
+  mixer.value?.$el.scrollIntoView({ block: 'start' })
 }
 
 /** The few keys that are worth a hint, in this order. The guide has them all. */
@@ -172,6 +183,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
         <p v-else-if="stale" class="oops note">! {{ stale }} Drop it once more on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
         <p v-else class="note" role="status">listening to your vocal</p>
+        <Button v-if="ready" class="thumb to-daw" :text="IN_DAW" @click="showInDaw" />
       </Pane>
       <div class="middle">
         <div v-if="editor" ref="place" class="place" v-bind="editor.hold.heard">
@@ -182,9 +194,9 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
           </Pane>
         </div>
         <Pane v-if="ready" class="against" title="against the original" is-full><Readings :rows="against" /></Pane>
-        <Pane class="big" :title="`close up: ${piece.name}`" is-full>
+        <MixerPane ref="mixer" class="big" :rack="ready?.rack" :view="daw" :close-up="`close up: ${piece.name}`" @act="act" @listen="songClock.seek">
           <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
-        </Pane>
+        </MixerPane>
       </div>
       <Pane title="song" is-full>
         <SongStrip v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
@@ -285,7 +297,8 @@ main {
   position: absolute;
   inset: calc(50% - 22px) 0;
 }
-.narrow {
+.narrow,
+.to-daw {
   margin-inline: var(--space-10);
 }
 /* From here on the editor shows the block's name, with `match` under it. */
@@ -320,6 +333,19 @@ main {
   }
   .thumb::after {
     content: none;
+  }
+  .to-daw {
+    display: none;
+  }
+  /* The mixer needs most of the width for a plug-in to stand beside its strips, so what you read steps aside. */
+  .middle:has(.mixing) {
+    grid-template-columns: minmax(432px, 1fr) minmax(584px, 2fr);
+  }
+  .middle:has(.mixing) .against {
+    display: none;
+  }
+  .middle .big.mixing {
+    grid-area: 1 / 2 / span 2;
   }
 }
 .bottom {

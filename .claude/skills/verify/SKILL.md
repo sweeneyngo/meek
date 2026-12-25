@@ -34,6 +34,14 @@ target/release/meek check demo --vocal target/demo/vocal.wav
 
 `voice.wav` is the original's own voice, so no line of its report may ask for a change. `vocal.wav` is too quiet, dry, mono and without the original's delay, and its report has to say all four. Compare both reports with the ones from `master`. Every difference has to be one you meant.
 
+After a change in what core hears, also run this. About two minutes and 7 GB of memory. It needs `unzip` and an ffmpeg that can write mp3s, and fetches 67 MB the first time.
+
+```sh
+./scripts/recordings.sh               # 27 singers over a real song, against the table in trust.md
+```
+
+If a line fails, say which, with its numbers. `./scripts/recordings.sh set` makes the new numbers the limits, so it is only for a change that is meant to move them.
+
 ## The command and the server: `crates/cli`
 
 With the same `MEEK_HOME` and its demo song:

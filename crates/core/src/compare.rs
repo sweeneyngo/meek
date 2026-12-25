@@ -6,7 +6,7 @@ use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
 use crate::sections::Section;
-use crate::space::{ECHO_RESTS, FLOOR, Space, note_name};
+use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
 
 const SECTION_MIN: f64 = 1.0;
@@ -242,6 +242,13 @@ enum Why {
     BothDry,
     Dry,
     Echoing,
+    Repeats,
+}
+
+/// Whether an echo fills the rests whose time can't be read. With enough rests it would have been found, so what is narrower
+/// than the voice then is a narrow reverb.
+pub(crate) fn repeats_fill(p: &Profile) -> bool {
+    p.rests < ECHO_RESTS && p.space.delay.is_nan() && echoing(p.space.tail_early, p.space.tail_width, p.width)
 }
 
 fn state(key: &str, r: &Profile, u: &Profile) -> Why {
@@ -252,6 +259,10 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
         } else {
             Why::Fine
         };
+    }
+    // Such lines have the echoes in them, so their syllables seem to swing far more than they do.
+    if (key == "micro" || key.starts_with("tail")) && repeats_fill(r) {
+        return Why::Repeats;
     }
     if !key.starts_with("tail") {
         return Why::Fine;
@@ -291,6 +302,7 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
         }
         Why::Dry => return (Status::Unknown, "n/a until there's a tail".into()),
         Why::Echoing => return (Status::Unknown, "can't measure (the echoes hide how the reverb fades)".into()),
+        Why::Repeats => return (Status::Unknown, "can't measure (an echo seems to fill the rests)".into()),
         Why::Mono => {
             return (
                 Status::Fix,
@@ -407,6 +419,10 @@ fn delay(r: &Profile, u: &Profile) -> Delay {
     let music = r.bleed > NO_BLEED && (rs.delay_feedback > -MUSIC_FALL || (crowded && !falls));
     let mut off = None;
     let (status, advice) = match (&orig, &yours) {
+        (None, _) if repeats_fill(r) => (
+            Status::Unknown,
+            "an echo seems to fill the original's rests, but its time can't be read; set the delay by ear".into(),
+        ),
         (None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS => (
             Status::Unknown,
             "can't measure (too few clean phrase gaps); set the delay by ear".into(),

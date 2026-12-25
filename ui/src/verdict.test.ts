@@ -66,6 +66,8 @@ describe('verdict', () => {
     const space = r.space.map((x) => (x.key === 'tail_early' ? { ...x, diff: null, status: 'unknown' as const } : x))
     expect(judge({ ...r, space }, 'room')).toEqual({ status: 'unknown', word: 'By ear' })
     expect(word('delay', report({}, { delay: { orig: null, yours: null, status: 'unknown', advice: '' } }))).toBe('By ear')
+    const dynamics = r.dynamics.map((x) => (x.key === 'micro' ? { ...x, status: 'unknown' as const } : x))
+    expect(judge({ ...r, dynamics }, 'comp')).toEqual({ status: 'unknown', word: 'By ear' })
   })
 
   it('compares the delays', () => {

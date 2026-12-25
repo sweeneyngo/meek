@@ -507,9 +507,9 @@ What else a block can say, and the color of each word:
 | Word | When | Color |
 |---|---|---|
 | any of the above | something is off | `you` |
-| `match` | nothing is off. `comp` and `fader` also say it when meek can't tell | `ink` |
+| `match` | nothing is off. `fader` also says it when meek can't tell | `ink` |
 | `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
-| `by ear` | meek can't tell, because music or noise hides what it would go by. Today that can happen to `eq`, `verb` and `echo`. The knobs have no targets then | `dim` |
+| `by ear` | meek can't tell, because music, noise or an echo hides what it would go by. Today that can happen to `eq`, `comp`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |
 
 ### OpenBlock

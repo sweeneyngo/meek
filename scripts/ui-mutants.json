@@ -6,6 +6,12 @@
     "new": "at"
   },
   {
+    "name": "a file dropped beside the rows waits to be checked",
+    "file": "ui/src/AddPane.vue",
+    "old": "    props.adding.hold(file)\n    return",
+    "new": "    props.adding.hold(file)\n    void props.adding.start()\n    return"
+  },
+  {
     "name": "a name that replaces a song says so",
     "file": "ui/src/parts/NewSong.vue",
     "old": "const old = there(typed.value.trim())",

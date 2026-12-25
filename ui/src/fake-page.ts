@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
-import type { Adding } from './adding'
+import type { Adding, AddingState } from './adding'
 import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
@@ -23,10 +23,11 @@ const nothing = () => undefined
 
 type Given = Parameters<typeof createCare>[0]
 /** What meek does about the songs. A test that asks for it puts its own in. */
-const meekOf = (): Pick<Given, 'api'> & Pick<Given['session'], 'refreshList' | 'open'> => ({
+const meekOf = (): Pick<Given, 'api'> & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
   api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked },
   refreshList: unasked,
   open: unasked,
+  retell: nothing,
 })
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
@@ -45,17 +46,17 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const daw = createDawPage()
   const layouts = createLayouts(ref(false))
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
-  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing }
+  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref('') }
   const bin = ref<Bin>({ deleted: [], folder: 'deleted' })
   const meek = meekOf()
   const care = createCare({
     api: meek.api,
-    session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: nothing },
-    adding: { shown: adding.shown, open: adding.open, phase: ref({ kind: 'idle' }), reading: ref('') },
+    session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: (one) => meek.retell(one) },
+    adding,
     sound, listen: nothing, moved: nothing, goTo,
   })
   const commands = commandsOf({ adding, care, takes: createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null))), opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
-  const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))
+  const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))
   function type(text: string) {
     line.open(text)
     line.press({ key: 'Enter', shiftKey: false, repeat: false, isComposing: false, keyCode: 13 })

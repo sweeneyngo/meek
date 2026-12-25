@@ -75,6 +75,42 @@ fn settle(dir: &Path) -> Result<(), Refused> {
     Ok(())
 }
 
+/// An upload for a song that isn't there leaves a folder with no saved original in it, which no list shows.
+fn is_leftover(dir: &Path) -> bool {
+    !dir.join("reference.json").exists()
+        && fs::read_dir(dir).is_ok_and(|all| {
+            // A folder of an older version's nested names holds songs, and is not to be moved.
+            all.flatten()
+                .all(|e| e.file_name() == "files" || e.file_type().is_ok_and(|t| t.is_file()))
+        })
+}
+
+/// Puts a leftover that is in the way of this name among the deleted, so that nothing is lost and the name is free.
+fn make_way(name: &str) -> Result<(), Refused> {
+    let Some(there) = store::there(name) else {
+        return Ok(());
+    };
+    let dir = store::song_dir(&there).map_err(|e| (400, e))?;
+    if is_leftover(&dir) {
+        put_away(&dir, &there)?;
+    }
+    Ok(())
+}
+
+/// Moves a song's folder into one of its own in `deleted`.
+fn put_away(from: &Path, name: &str) -> Result<(), Refused> {
+    let mut at = now();
+    let bin = loop {
+        let bin = folder().join(format!("at-{at}"));
+        if !bin.exists() {
+            break bin;
+        }
+        at += 1;
+    };
+    fs::create_dir_all(&bin).map_err(failed)?;
+    fs::rename(from, bin.join(name)).map_err(failed)
+}
+
 /// The folder moves in one step, so the song is under its old name or its new one, never half of each.
 pub fn rename(name: &str, to: &str) -> Result<(), Refused> {
     let from = folder_of(name)?;
@@ -85,6 +121,7 @@ pub fn rename(name: &str, to: &str) -> Result<(), Refused> {
             format!("'{to}' can't be a song's name: pick one without '/', and without a dot or a space at its ends"),
         ));
     }
+    make_way(to)?;
     if let Some(taken) = store::there(to).filter(|taken| taken != name) {
         return Err((409, format!("you already have a song called '{taken}': pick another name")));
     }
@@ -122,17 +159,7 @@ pub fn empty() {
 
 pub fn delete(name: &str) -> Result<(), Refused> {
     let from = folder_of(name)?;
-    settle(&from)?;
-    let mut at = now();
-    let bin = loop {
-        let bin = folder().join(format!("at-{at}"));
-        if !bin.exists() {
-            break bin;
-        }
-        at += 1;
-    };
-    fs::create_dir_all(&bin).map_err(failed)?;
-    fs::rename(from, bin.join(name)).map_err(failed)?;
+    put_away(&from, name)?;
     empty();
     Ok(())
 }
@@ -140,7 +167,8 @@ pub fn delete(name: &str) -> Result<(), Refused> {
 pub struct Deleted {
     pub name: String,
     pub days_left: u64,
-    at: u64,
+    /// When it was deleted, which tells two of one name apart.
+    pub at: u64,
     bin: PathBuf,
 }
 
@@ -151,6 +179,8 @@ pub fn deleted() -> Vec<Deleted> {
         .filter_map(|(at, bin)| {
             // The page says where this folder is, and a file browser leaves files of its own where you have looked.
             let song = fs::read_dir(&bin).ok()?.flatten().find(|e| e.path().is_dir())?;
+            // A leftover that made way waits its 30 days like the rest, and is no song to bring back.
+            song.path().join("reference.json").exists().then_some(())?;
             let name = song.file_name().into_string().ok()?;
             let days_left = (at + KEPT).saturating_sub(now()).div_ceil(86_400);
             Some(Deleted { name, days_left, at, bin })
@@ -160,13 +190,15 @@ pub fn deleted() -> Vec<Deleted> {
     all
 }
 
-/// Brings back the song of that name that was deleted last, and answers with its name.
-pub fn restore(name: &str) -> Result<String, Refused> {
-    let all = deleted();
+/// Brings back a deleted song of that name, and answers with its name. Without `at`, the one deleted last.
+pub fn restore(name: &str, at: Option<u64>) -> Result<String, Refused> {
+    let mut all = deleted();
+    all.retain(|one| at.is_none_or(|at| one.at == at));
     let exact = all.iter().find(|one| one.name == name);
     let found = exact
         .or_else(|| all.iter().find(|one| one.name.to_lowercase() == name.to_lowercase()))
         .ok_or_else(|| (404, format!("there is no deleted song called '{name}'")))?;
+    make_way(&found.name)?;
     if let Some(taken) = store::there(&found.name) {
         return Err((409, format!("you already have a song called '{taken}': rename that one first")));
     }

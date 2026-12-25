@@ -100,7 +100,7 @@ const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
   commandsOf({ adding, care, takes, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
-  () => ready.value?.undo.begin() ?? (() => undefined),
+  care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
 const opened = control('song')
@@ -143,10 +143,11 @@ const missing = computed(() => {
   return song.value?.envelope.yours === null ? { text: 'Your vocal isn’t in this song yet.', press: 'add it' } : null
 })
 const off = computed(() => against.value.filter(({ status }) => status === 'fix').length)
-/** An answer stays until the next press beside it. */
+/** An answer stays until the next press beside it, or the next key. */
 function hush({ target }: Event) {
   if (target instanceof Element && !target.closest('.docked')) phone.hush()
 }
+const onAnyKey = (e: KeyboardEvent) => e.repeat || hush(e)
 
 /** Where everything stands. Without blocks there is only the song, and what to do about the vocal. */
 const rows = computed(() => {
@@ -204,6 +205,7 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('pointerup', letUp)
   window.addEventListener('pointercancel', lost)
   wideEnough.addEventListener('change', turned)
@@ -211,6 +213,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onAnyKey, true)
   window.removeEventListener('pointerup', letUp)
   window.removeEventListener('pointercancel', lost)
   load(null)
@@ -221,7 +224,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 <template>
   <!-- On a narrow screen this is a phone. Where a song or a vocal is added and the last line are the same ones for both, so turning a tablet loses no file that was picked. -->
   <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
-    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.back">
+    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
         <Button :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
@@ -288,14 +291,14 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </Layout>
     </main>
     <PhonePane
-      v-else-if="song && !adding.shown.value"
+      v-else-if="(song || place === 'look') && !adding.shown.value"
       :at="place"
       :line="line"
       :opened="rackOf"
       :editor="editor"
       :against="against"
       :daw="daw"
-      :song="song.name"
+      :song="song?.name ?? ''"
       :parts="parts"
       :voices="voices"
       :head="head"
@@ -317,7 +320,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         :head="head"
         :is-open="place === 'song'"
         @play="act(playing ? 'stop' : 'play')"
-        @open="place === 'song' ? phone.back() : act('show', 'song')"
+        @open="place === 'song' ? phone.close() : act('show', 'song')"
         @update:ear="(to) => act('hear', to)"
       />
     </template>

@@ -31,10 +31,10 @@ export function createAddress({ songs, selected, view, open }: Pick<Session, 'so
     const name = named()
     const now = latest(name)
     const next = now ?? songs.value[0]?.name ?? null
-    if (now !== name) {
-      write(next)
-      if (next === selected.value && view.value.kind !== 'failed') return
-    }
+    // Another song may be the first one by the time someone comes back to this address.
+    if (next !== name) write(next)
+    // The open song under its new name stays as it is.
+    if (now !== name && next === selected.value && view.value.kind !== 'failed') return
     void open(next)
   }
 

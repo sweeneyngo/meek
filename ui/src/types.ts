@@ -101,7 +101,7 @@ export type Song = {
 }
 
 /** The deleted songs, each with the days it has left, and where they are. */
-export type Bin = { deleted: { name: string; days: number }[]; folder: string }
+export type Bin = { deleted: { name: string; days: number; at?: number }[]; folder: string }
 
 /** What the original's files keep from meek, in a few words and in full, as the server says it. */
 export type Unheard = { short: string; full: string }

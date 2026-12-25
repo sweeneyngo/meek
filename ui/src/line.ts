@@ -25,6 +25,8 @@ export type Command = {
   alone?: string
   /** It takes a name that is on no list, so two spaces end it, and what came of it is only there to be read. */
   cuts?: boolean
+  /** It can't be done by halves, so all that is typed is the name: a part of it may name something else. */
+  whole?: boolean
   /** With this after it, it changes the sound, so there has to be a way back. */
   isStep?: (value: string) => boolean
   /** Runs before that way back is noted, for what has to come to its end first. */
@@ -62,6 +64,8 @@ function split(text: string): { verb: string; value: string | null } {
 /** How well a name fits: to the letter, in other letters, from its start, somewhere in it, or not at all. */
 function rank(name: string, typed: string): number {
   if (name === typed) return 0
+  // Capitals aside and nothing else, so that `night train` is not `Night  train`.
+  if (name.toLowerCase() === typed.toLowerCase()) return 0.5
   const [all, some] = [plain(name), plain(typed)]
   if (all === some) return 1
   if (all.startsWith(some)) return 2
@@ -85,16 +89,21 @@ function isResult({ takes, alone }: Command, choices: readonly Choice[], typed: 
   return takes === undefined || (alone !== undefined && bestFirst(choices, ({ name }) => name, first).length === 0)
 }
 
-/** What a typed value stands for: a name on the list, or else the value itself. What came of a command stands after two spaces, and is only there to be read. */
-function meaning(command: Command, typed: string): string {
-  const choices = command.choices?.() ?? []
-  const whole = named(choices, typed)
-  if (whole) return whole.name
+/** What came of a command stands after two spaces, and is only there to be read. So a name ends there too. */
+function fromStart(command: Command, choices: readonly Choice[], typed: string): string {
   if (isResult(command, choices, typed)) return ''
   const first = typed.trimStart().replace(/\s{2,}.*/s, '')
   const before = named(choices, first)
   if (before && before.takes === undefined) return before.name
   return tidy(command.cuts === true ? first : typed)
+}
+
+/** What a typed value stands for: a name on the list, or else the value itself. */
+function meaning(command: Command, typed: string): string {
+  const choices = command.choices?.() ?? []
+  const whole = named(choices, typed)
+  if (whole) return whole.name
+  return command.whole === true ? tidy(typed) : fromStart(command, choices, typed)
 }
 
 /** One row, or two for a verb that works with and without something after it. */
@@ -192,16 +201,8 @@ function createRunner(commands: readonly Command[], begin: Begin) {
   }
   const find = (verb: string) => commands.find((one) => one.verb === verb)
 
-  /** While a knob is being dragged, everything after its first move `goesOn`: all of it is one step. */
-  function act(verb: string, typed = '', goesOn = false) {
-    const command = find(verb)
-    if (!command) {
-      const works = listed(commands.map((one) => one.verb))
-      record.add(`${verb} ${typed}`.trim(), works)
-      refuse('commands', works)
-      return
-    }
-    const value = meaning(command, typed)
+  function exec(command: Command, value: string, goesOn = false) {
+    const { verb } = command
     const isStep = !goesOn && command.isStep?.(value) === true
     const forget = isStep ? step(command, value) : () => undefined
     const answer = answerOf(command, value)
@@ -211,6 +212,24 @@ function createRunner(commands: readonly Command[], begin: Begin) {
     tell(verb, text, answer)
   }
 
+  /** While a knob is being dragged, everything after its first move `goesOn`: all of it is one step. */
+  function act(verb: string, typed = '', goesOn = false) {
+    const command = find(verb)
+    if (command) {
+      exec(command, meaning(command, typed), goesOn)
+      return
+    }
+    const works = listed(commands.map((one) => one.verb))
+    record.add(`${verb} ${typed}`.trim(), works)
+    refuse('commands', works)
+  }
+
+  /** For a button that holds the very thing it means: the value is taken as it is, and `run` may know more than the words say. */
+  function give(verb: string, value: string, run?: Command['run']) {
+    const command = find(verb)
+    if (command) exec(run ? { ...command, run } : command, value)
+  }
+
   /** What a control on the page needs: what there is, what is in use, and picking another. */
   function control(verb: string) {
     const command = find(verb)
@@ -218,7 +237,7 @@ function createRunner(commands: readonly Command[], begin: Begin) {
     const pick = { 'onUpdate:modelValue': (name = OFF) => act(verb, name) }
     return computed(() => ({ ...pick, items: items.value, modelValue: command?.now?.() }))
   }
-  return { said, record: record.entries, act, control }
+  return { said, record: record.entries, act, give, control }
 }
 
 const ARROWS = new Map([['ArrowDown', 1], ['ArrowUp', -1]])
@@ -232,7 +251,7 @@ const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escap
 
 /** The last line of the screen: what was done, what is typed and what fits. */
 export function createLine(commands: readonly Command[], begin: Begin = () => () => undefined) {
-  const { said, record, act, control } = createRunner(commands, begin)
+  const { said, record, act, give, control } = createRunner(commands, begin)
   /** What stands in the line while it is open. */
   const typed = ref<string | null>(null)
   /** The part of it that is picked out, so that typing takes its place. */
@@ -305,7 +324,7 @@ export function createLine(commands: readonly Command[], begin: Begin = () => ()
     return true
   }
 
-  return { typed, picked, said, record, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
+  return { typed, picked, said, record, hints, lit, open, close, light, take, hold, press, act, give, control, keys: keysOf(commands, { act, open }) }
 }
 
 /** The keys that work right now, and what each one does. */

@@ -33,6 +33,10 @@ const LITTLE = {
   look: 'colors, typefaces and dots',
 }
 export type LittlePane = keyof typeof LITTLE
+/** These need a vocal that is mixed. */
+export const isMixed = (name: string) => ['block', 'against the original', IN_DAW].includes(name)
+/** Where a narrow screen calls a pane by a shorter name, that can be typed too. */
+const SHORT: Partial<Record<string, LittlePane>> = { readings: 'against the original' }
 export const isLittle = (name: string): name is LittlePane => Object.hasOwn(LITTLE, name)
 
 /** A pane with its share of its column, and a column with its share of its row. Without a share, it goes by what the pane shows. */
@@ -179,16 +183,27 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
 }
 export type Layouts = ReturnType<typeof createLayouts>
 
-/** `needs` says what to do first while there are no blocks to lay out. */
-export function layoutCommands({ name, panes, open, isNarrow, pick, show, goTo }: Layouts, needs: () => string | undefined): Command[] {
-  const needsRoom = () => needs() ?? (isNarrow.value ? 'a window of 1080 pixels or wider. Here, type show and a pane' : undefined)
-  const abouts = () => Object.entries(isNarrow.value ? LITTLE : PANES).map(([one, about]) => ({ name: one, about }))
+/** `needsBlocks` says what to do first while there are no blocks to lay out, and `needsSong` while there is no song. */
+export function layoutCommands({ name, panes, open, isNarrow, pick, show, goTo }: Layouts, needsBlocks: () => string | undefined, needsSong: () => string | undefined): Command[] {
+  /** One pane alone may need less. */
+  const needs = () => (isNarrow.value ? undefined : needsBlocks())
+  function needsFor(what: string) {
+    if (isMixed(what)) return needsBlocks()
+    return what === 'song' ? needsSong() : undefined
+  }
+  const needsRoom = () => needsBlocks() ?? (isNarrow.value ? 'a window of 1080 pixels or wider. Here, type show and a pane' : undefined)
+  const abouts = () =>
+    Object.entries(isNarrow.value ? LITTLE : PANES)
+      .filter(([one]) => !isNarrow.value || needsFor(one) === undefined)
+      .map(([one, about]) => ({ name: one, about }))
   const shown = () => abouts().map((one) => one.name)
   /** On a narrow screen there is no other pane to take the place of. */
-  function alone(what: string, instead: string | undefined) {
+  function alone(typed: string, instead: string | undefined) {
+    const what = SHORT[typed.toLowerCase()] ?? typed
     if (!isLittle(what) || instead !== undefined) return listed(shown())
-    goTo(what)
-    return undefined
+    const first = needsFor(what)
+    if (first === undefined) goTo(what)
+    return first
   }
   return [
     {

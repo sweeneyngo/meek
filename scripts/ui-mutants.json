@@ -1040,8 +1040,8 @@
   {
     "name": "a deleted song comes back by undo",
     "file": "ui/src/mixing.ts",
-    "old": "return name === null ? nothing : page.care.restore(name)",
-    "new": "return nothing"
+    "old": "if (name !== null) return page.care.restore(name)\n",
+    "new": "\n"
   },
   {
     "name": "what you turned stays when a song's parts change",
@@ -1060,5 +1060,17 @@
     "file": "ui/src/takes.ts",
     "old": ".filter(([a, b]) => a.status !== 'unknown' && b.status !== 'unknown')",
     "new": ".filter(() => true)"
+  },
+  {
+    "name": "who went to another song during a rename stays there",
+    "file": "ui/src/care.ts",
+    "old": "if (selected.value === from) retell(song)",
+    "new": "retell(song)"
+  },
+  {
+    "name": "a part of a typed name never deletes another song",
+    "file": "ui/src/care.ts",
+    "old": "      whole: true,\n",
+    "new": ""
   }
 ]

@@ -43,8 +43,10 @@ function createEdits(given: Given, keepList: () => () => Promise<void>) {
     given.moved(from, to)
     // Whoever has gone to another song meanwhile stays there.
     if (selected.value === from) {
-      if (view.value.kind === 'song') retell(await api.song(to))
-      else await session.open(to)
+      if (view.value.kind === 'song') {
+        const song = await api.song(to)
+        if (selected.value === from) retell(song)
+      } else await session.open(to)
     }
     await reopen()
     return `rename ${to}  it was ${from}`
@@ -111,9 +113,9 @@ function createChanges(given: Given) {
     return `delete ${name}  undo brings it back. Kept 30 days in ${bin.value.folder}`
   }
 
-  async function restore(name: string) {
+  async function restore(name: string, at?: number) {
     const reopen = keepList()
-    const back = (await api.restore(name)).name
+    const back = (await api.restore(name, at)).name
     if (gone.value?.toLowerCase() === back.toLowerCase()) gone.value = null
     await refreshList()
     given.goTo(back)
@@ -168,17 +170,26 @@ export function createCare(given: Given) {
     return atWork(name) ?? attempt('delete', () => changes.remove(name))
   }
 
-  function restore(typed: string) {
+  /** `at` picks one of two deleted songs of a name. */
+  function restore(typed: string, at?: number) {
     const all = bin.value.deleted.map((one) => one.name)
     // One that was deleted just now is there before the list says so.
     const name = songThere(all, typed) ?? (typed === changes.gone.value ? typed : undefined)
     if (name === undefined) return all.length > 0 ? `deleted: ${listed(all)}` : 'nothing is deleted'
     const taken = songThere(names(), name)
     if (taken !== undefined) return `you already have ${taken}. Rename that one first`
-    return attempt('restore', () => changes.restore(name))
+    return attempt('restore', () => changes.restore(name, at))
   }
 
-  return { demo, gone: changes.gone, wrong: changes.wrong, bin, selected, openName, song, wrongName, rename, parts, remove, restore }
+  /** A step on the sound comes after the delete, so `undo` is for that step again. */
+  const stepping =
+    <T>(begin: () => T) =>
+    () => {
+      changes.gone.value = null
+      return begin()
+    }
+
+  return { demo, stepping, gone: changes.gone, wrong: changes.wrong, bin, names, selected, openName, song, wrongName, rename, parts, remove, restore }
 }
 
 export type Care = ReturnType<typeof createCare>
@@ -189,7 +200,16 @@ export function careCommands({ care }: { care: Care }): Command[] {
   return [
     { verb: 'rename', takes: '<name>', cuts: true, about: 'give the open song another name', needs, run: care.rename },
     { verb: 'parts', takes: '<0:00 intro, …>', about: 'name the open song’s parts, or: parts again', needs, run: care.parts },
-    { verb: 'delete', takes: '<name>', cuts: true, about: 'delete a song. It is kept for 30 days', needs, run: care.remove },
+    {
+      verb: 'delete',
+      takes: '<name>',
+      about: 'delete a song. It is kept for 30 days',
+      needs,
+      whole: true,
+      // Picked from the songs there are, so that two spaces in a name don't end it.
+      choices: () => care.names().map((name) => ({ name, about: name === care.openName.value ? 'the open one' : '' })),
+      run: care.remove,
+    },
     {
       verb: 'restore',
       takes: '<name>',

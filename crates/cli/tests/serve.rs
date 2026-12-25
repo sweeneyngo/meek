@@ -902,12 +902,18 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
     for folder in ["songs/Two", "deleted/at-1/Old", "deleted/mine"] {
         std::fs::create_dir_all(home.join(folder)).expect("folder");
     }
+    let two = |which: &str| {
+        std::fs::create_dir_all(home.join("songs/Two")).expect("folder");
+        std::fs::write(home.join("songs/Two/reference.json"), which).expect("saved");
+    };
+    two("first");
     let server = Server::start(&home);
     assert!(!home.join("deleted/at-1").exists(), "30 days are over");
-    for (role, file) in [("full", &t.full), ("inst", &t.inst), ("yours", &t.vocal)] {
+    for (role, file) in [("full", &t.full), ("inst", &t.inst)] {
         server.put_file(&format!("/api/songs/one/files/{role}?ext=wav"), file);
     }
     server.post("/api/songs/one/reference", r#"{"sections":"0:00 Verse"}"#);
+    server.put_file("/api/songs/one/files/yours?ext=wav", &t.vocal);
     assert_eq!(server.post("/api/songs/one/check", r#"{"source":"vocal"}"#).status, 200);
     let sound = |name: &str| server.get(&format!("/api/songs/{name}/audio/original")).body.len() as u64;
     let whole = std::fs::metadata(&t.full).expect("original").len();
@@ -980,13 +986,28 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
     );
     assert!(home.join("deleted/mine").is_dir());
 
+    // A vocal for it, as from a tab that still has it open, is refused. A folder that an upload left anyway makes way.
+    let late = server.put_file("/api/songs/Night%20train/files/yours?ext=wav", &t.vocal);
+    assert_eq!(late.status, 404);
+    server.put_file("/api/songs/Night%20train/files/full?ext=wav", &t.full);
     assert_eq!(
         server.post("/api/deleted/night%20train/restore", "{}").json()["name"],
         "Night train"
     );
     assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 404);
-    let left = server.get("/api/songs").json()["deleted"].as_array().map_or(0, Vec::len);
-    assert_eq!(left, 1, "only Two still waits");
+    // Of two deleted songs of one name, the one that is asked for comes back.
+    two("second");
+    assert_eq!(server.send("DELETE", "/api/songs/Two", &[], b"").status, 200);
+    let waits = server.get("/api/songs").json()["deleted"].clone();
+    assert_eq!(
+        waits.as_array().map(Vec::len),
+        Some(2),
+        "the folder that made way is no song: {waits}"
+    );
+    let older = format!(r#"{{"at":{}}}"#, waits[1]["at"]);
+    assert_eq!(server.post("/api/deleted/Two/restore", &older).status, 200);
+    let back_as = std::fs::read_to_string(home.join("songs/Two/reference.json")).expect("saved");
+    assert_eq!(back_as, "first");
     let back = server.get("/api/songs/Night%20train").json();
     assert_eq!(named(&back["sections"], 2), ["intro", "hook"]);
     assert_eq!(sound("Night%20train"), whole);

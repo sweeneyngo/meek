@@ -261,7 +261,7 @@ fn songs() -> Answer {
     }
     let deleted: Vec<Value> = care::deleted()
         .iter()
-        .map(|one| json!({ "name": one.name, "days": one.days_left }))
+        .map(|one| json!({ "name": one.name, "days": one.days_left, "at": one.at }))
         .collect();
     ok_json(&json!({ "songs": list, "house": n, "deleted": deleted, "folder": shown_path(&care::folder()) }))
 }
@@ -422,6 +422,10 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
         .filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))
         .ok_or((400, "pass ?ext= with the file's extension".to_string()))?;
     let _guard = work();
+    // A vocal is for a song there is. One for a song that was deleted would leave a folder in its way.
+    if role == "yours" && !store::song_dir(name).map_err(bad(400))?.join("reference.json").exists() {
+        return Err((404, format!("there is no song called '{name}'")));
+    }
     let dir = files_dir(name).map_err(bad(400))?;
     fs::create_dir_all(&dir).map_err(|e| (500, e.to_string()))?;
     let n = uploads(name, role).into_iter().map(|(n, _)| n).max().map_or(1, |n| n + 1);
@@ -452,6 +456,11 @@ struct ReferenceBody {
 #[derive(Deserialize)]
 struct NameBody {
     to: String,
+}
+
+#[derive(Deserialize)]
+struct RestoreBody {
+    at: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -554,9 +563,10 @@ fn delete(name: &str) -> Answer {
     ok_json(&json!({ "name": name }))
 }
 
-fn restore(name: &str) -> Answer {
+fn restore(name: &str, body: &mut dyn Read) -> Answer {
+    let req: RestoreBody = read_json(body)?;
     let _guard = work();
-    ok_json(&json!({ "name": care::restore(name)? }))
+    ok_json(&json!({ "name": care::restore(name, req.at)? }))
 }
 
 fn asset(path: &str) -> Answer {
@@ -612,7 +622,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Post, ["api", "songs", name, "name"]) => rename(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
         (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),
-        (Method::Post, ["api", "deleted", name, "restore"]) => restore(name),
+        (Method::Post, ["api", "deleted", name, "restore"]) => restore(name, req.as_reader()),
         (_, ["api", ..]) => Err((404, format!("no route for {method} {path}"))),
         (Method::Get, _) => asset(path),
         _ => Err((405, format!("{method} isn't allowed here"))),

@@ -13,7 +13,7 @@ import SongCare from './SongCare.vue'
 import type { Takes } from './takes'
 import TakesPane from './TakesPane.vue'
 
-const props = defineProps<{ adding: AddingState; care: Care; takes: Takes; line: Pick<Line, 'act' | 'typed'> }>()
+const props = defineProps<{ adding: AddingState; care: Care; takes: Takes; line: Pick<Line, 'act' | 'give' | 'typed'> }>()
 
 const shown = computed(() => props.adding.shown.value)
 const songs = computed(() => props.adding.songs.value)
@@ -155,6 +155,8 @@ onBeforeUnmount(() => {
     <!-- It stays while you look elsewhere, with the files you picked. -->
     <Pane v-if="adding.demo === undefined" v-show="shown === 'new'" title="new song" :is-closable="isClosable" @close="adding.close()">
       <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" />
+      <!-- With no song there is no list of them, and this is all there is to see. -->
+      <SongCare v-if="songs.length === 0 && care.bin.value.deleted.length > 0" :care="care" :line="line" />
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />

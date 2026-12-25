@@ -130,6 +130,9 @@ jobs:
         if: matrix.half == 'page'
       - run: node scripts/page-check.mjs ui/dist target/pictures/page
         if: ${{ !cancelled() && steps.built.outcome == 'success' && matrix.half == 'page' }}
+      # From an empty meek to a match by thumb. The page that people run, because the demo can't add a song.
+      - run: pnpm -C ui exec vite build --outDir ../target/page && node scripts/thumb.mjs target/page ui/public/demo target/pictures/phone
+        if: ${{ !cancelled() && steps.built.outcome == 'success' && matrix.half == 'page' }}
       - run: node docs/guides/check.mjs ui/dist target/pictures/guides
         if: ${{ !cancelled() && steps.built.outcome == 'success' && matrix.half == 'guides' }}
       - run: node docs/guides/trust.mjs ui/dist

@@ -486,6 +486,11 @@ impl Rig {
         Ok(self.compare(&self.measure(&self.play(s))?))
     }
 
+    /// A report without what only one part has: no setting changes that, and it takes the longest.
+    pub(crate) fn whole(&self, s: &Settings) -> Result<Report, String> {
+        Ok(self.compare(&self.read(&self.play(s))?))
+    }
+
     pub(crate) fn evenness(&self, s: &Settings) -> f64 {
         let eq = equalise(&s.eq);
         let ride = self.ride(s, &eq);

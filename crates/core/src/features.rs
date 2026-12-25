@@ -506,10 +506,10 @@ impl Heard {
 }
 
 impl Profile {
-    /// This voice, read over only the lines that count, as `measure` would read them. All of it if they all do, or if an older
+    /// This voice, read over only the lines that count, as `measure` would read them. As it is if it was already, or if an older
     /// version measured it and kept no lines.
     pub fn over(&self, counts: &[bool]) -> Profile {
-        if self.lines.len() != counts.len() || !counts.contains(&true) || !counts.contains(&false) {
+        if self.lines.len() != counts.len() || !counts.contains(&true) || self.sung == counts {
             return self.clone();
         }
         Profile {

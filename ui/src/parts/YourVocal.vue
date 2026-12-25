@@ -1,0 +1,96 @@
+<script lang="ts">
+import type { CheckPhase } from '../session'
+import type { Source } from '../types'
+import { type Part, readChoices, writeChoices } from './part'
+
+const LABELS: Record<Source, string> = { vocal: 'only my vocal', mix: 'my whole mix' }
+const SOURCES: readonly Source[] = ['vocal', 'mix']
+const WORKS = 'yourvocal night-train: [only my vocal], my whole mix'
+
+export const part: Part = {
+  about: 'Where your vocal goes in, on its own or as your whole mix.',
+  start: `${WORKS}\nyourvocal night-train: only my vocal, [my whole mix] ! Your render has no voice where the original sings. Is it the right file?`,
+  read(rest) {
+    const [choices = '', ...wrong] = rest.split(' ! ')
+    const read = readChoices(choices)
+    const picked = SOURCES.find((source) => LABELS[source] === read?.items.find(({ isOn }) => isOn)?.name)
+    if (!read || !picked) return WORKS
+    const message = wrong.join(' ! ')
+    return { song: read.label, items: SOURCES, modelValue: picked, phase: message === '' ? { kind: 'idle' } : { kind: 'failed', message } }
+  },
+  write(rest, picked) {
+    const [choices = '', ...wrong] = rest.split(' ! ')
+    const source = SOURCES.find((one) => one === picked)
+    return source ? [writeChoices(choices, LABELS[source]), ...wrong].join(' ! ') : rest
+  },
+  isWide: true,
+}
+</script>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import FileDrop from './FileDrop.vue'
+import Words from './Words.vue'
+
+const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined }>(), {
+  items: () => SOURCES,
+  phase: undefined,
+})
+const emit = defineEmits<{ pick: [file: File, source: Source] }>()
+/** What you are dropping. */
+const source = defineModel<Source>({ default: 'vocal' })
+
+const file = ref<string>()
+watch(
+  () => props.song,
+  () => (file.value = undefined),
+)
+const isBusy = computed(() => props.phase?.kind === 'uploading' || props.phase?.kind === 'measuring')
+const DOING = { uploading: 'reading it', measuring: 'listening to it', idle: '', done: '', failed: '' }
+const doing = computed(() => DOING[props.phase?.kind ?? 'idle'])
+
+function pick(picked: File) {
+  file.value = picked.name
+  emit('pick', picked, source.value)
+}
+/** A drop anywhere on the part counts, also beside the button. */
+function drop(e: DragEvent) {
+  const picked = e.dataTransfer?.files[0]
+  if (picked && !isBusy.value) pick(picked)
+}
+</script>
+
+<template>
+  <div class="your-vocal" @dragover.prevent @drop.prevent="drop">
+    <p v-if="file">{{ file }}<span class="about">, from the start of the song</span></p>
+    <p v-else>{{ source === 'mix' ? 'Your whole mix of' : 'Your vocal for' }} {{ song }}, rendered from the start of the song.</p>
+    <Words label="it is" :items="items.map((one) => LABELS[one])" :model-value="LABELS[source]" @update:model-value="(label) => !isBusy && (source = items.find((one) => LABELS[one] === label) ?? source)" />
+    <p class="about" role="status">{{ doing }}</p>
+    <!-- It takes its own drops, and they stop there. -->
+    <FileDrop name="your vocal or your whole mix" :file="file" :wrong="phase?.kind === 'failed' ? phase.message : undefined" :is-busy="isBusy" is-main @pick="pick" @drop.stop />
+  </div>
+</template>
+
+<style scoped>
+.your-vocal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+p {
+  overflow-wrap: anywhere;
+}
+/* Out of the way, and still there for a screen reader to hear what comes. */
+p:empty {
+  position: absolute;
+}
+.about {
+  color: var(--dim);
+}
+@media (hover: none), (max-width: 560px) {
+  .your-vocal :deep(.words button) {
+    min-height: 44px;
+  }
+}
+</style>

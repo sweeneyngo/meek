@@ -69,6 +69,10 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [FileDrop](../../ui/src/parts/FileDrop.vue) | a place to drop or pick one file, which says what is wrong with it |
+| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts |
+| [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
+| [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |

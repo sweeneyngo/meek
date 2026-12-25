@@ -1,5 +1,11 @@
 [
   {
+    "name": "what is wrong with a file is said where it was dropped",
+    "file": "ui/src/parts/NewSong.vue",
+    "old": "(failed.value?.file === slot ? failed.value.message : missing.value[slot])",
+    "new": "(failed.value ? failed.value.message : missing.value[slot])"
+  },
+  {
     "name": "picking a song stops the old one",
     "file": "ui/src/session.ts",
     "old": "    player.load(null)\n    if (name === null) {",

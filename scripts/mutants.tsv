@@ -113,6 +113,7 @@ crates/cli/src/care.rs	.find(|e| e.path().is_dir())?;	.find(|e| e.path().is_file
 crates/cli/src/store.rs	loose.into_iter().chain(newest).chain(kept)	newest.into_iter().chain(kept)	the check made before meek kept takes is lost
 crates/cli/src/store.rs	take.time == last.time && take.envelope == last.envelope	false	a last check that is a take already is kept twice
 crates/cli/src/store.rs	last.inst.or_else(|| stamp_here(dir))	last.inst	an older check is shown against an off-vocal it never had
+crates/cli/src/store.rs	Err(e) => return Err(cant(e)),	Err(_) => Vec::new(),	a folder of takes that can't be listed is taken for an empty one
 crates/cli/src/serve.rs	.filter(|(_, check)| same_music(check) && same_lines(check))	.filter(|(_, check)| same_lines(check))	a take against another off-vocal is shown beside the rest
 crates/cli/src/serve.rs	.take(TAKES)	.take(TAKES + 1)	more than the last 12 takes are shown
 crates/cli/src/care.rs	make_way(&found.name)?;	let _ = &found.name;	a folder that an upload left keeps a deleted song from coming back

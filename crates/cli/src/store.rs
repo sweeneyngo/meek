@@ -215,9 +215,14 @@ pub fn takes(name: &str) -> impl Iterator<Item = (u32, Check)> {
 fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
     let takes = dir.join("takes");
     fs::create_dir_all(&takes).map_err(|e| cant_save(&takes, e))?;
-    let mut n = numbered(&takes)?.last().map_or(1, |n| n + 1);
+    let file = |n: u32| takes.join(format!("{n}.json"));
+    let after = |n: u32| {
+        n.checked_add(1)
+            .ok_or_else(|| format!("can't keep this check: no number comes after {}", file(n).display()))
+    };
+    let mut n = after(numbered(&takes)?.last().copied().unwrap_or(0))?;
     loop {
-        let path = takes.join(format!("{n}.json"));
+        let path = file(n);
         match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(_) => {
                 return match write(&path, text) {
@@ -228,7 +233,7 @@ fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
                     }
                 };
             }
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => n = after(n)?,
             Err(e) => return Err(cant_save(&path, e)),
         }
     }

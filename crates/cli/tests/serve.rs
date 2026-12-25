@@ -870,10 +870,27 @@ fn the_takes_shown_are_the_last_twelve_that_can_be_set_beside_each_other() {
     assert_eq!(other.status, 200, "{}", error(&other));
     assert_eq!(shown(&other.json()), [0; 0], "they were held against the music before");
 
+    let folder = home.join("songs/y/takes");
+    let kept = || std::fs::read_dir(&folder).expect("takes").count();
+    // A folder of takes that can't be listed is not an empty one, and after the highest number there is none.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let listed = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).expect("mode");
+        listed(0o300);
+        let refused = checked(&server, "y", &t.vocal, "vocal");
+        listed(0o700);
+        assert_eq!((refused.status, kept()), (422, 16), "{}", error(&refused));
+    }
+    put("y/takes/4294967295.json", &|_| ());
+    let refused = error(&checked(&server, "y", &t.vocal, "vocal"));
+    assert!(refused.contains("no number comes after"), "{refused}");
+    std::fs::remove_file(folder.join("4294967295.json")).expect("the highest");
+
     // A check that can't be saved is no take. A folder in the place of its file stands for a disk that says no.
     std::fs::create_dir_all(home.join("songs/y/check.json")).expect("in the way");
     assert_eq!(checked(&server, "y", &t.vocal, "vocal").status, 422);
-    assert_eq!(std::fs::read_dir(home.join("songs/y/takes")).expect("takes").count(), 16);
+    assert_eq!(kept(), 16);
 }
 
 #[test]

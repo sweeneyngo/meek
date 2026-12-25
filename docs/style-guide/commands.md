@@ -29,6 +29,8 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
 | `match` | fit every unlocked block to the original |
 | `match <block>` | fit just that block |
+| `<block>` | open it |
+| `<block> <setting>` | set it. A setting is its name and the value: `comp.1 ratio 3`, `verb pre-delay 1/64` |
 | `add <block>` | put a block at the end, or: add comp after eq |
 | `rm <block>` | take a block out |
 | `mv <block> <place>` | move a block |
@@ -58,9 +60,10 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `save <name>` | keep this chain as a take |
 | `take 2` | go back to a take |
 | `undo` | one step back |
+| `redo` | one step on again |
 | `today` | today’s page, for as long as it can do more |
 
-A setting is the block, the control and the value: `comp.1 ratio 3`, `verb pre-delay 1/64`, `eq.1 + bell 3.2k +2 q1.1`.
+To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. The answer to a setting can be typed too, because what stands after the arrow is what counts: `comp.1  ratio 4.0:1 → 3.0:1`.
 
 ## Adding one
 

@@ -2,7 +2,7 @@ import { computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
 import { BYPASS, type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
 import { type Glide, animate, between, still } from './glide'
-import type { Report, Room, Settings, Unit } from './types'
+import type { Move, Report, Room, Settings, Unit } from './types'
 import { type Verdict, inRender, judge, tips } from './verdict'
 
 /** Where the rack's settings go to be heard. */
@@ -37,6 +37,17 @@ async function trim(brain: Brain, recipe: Settings, fine: Unit[]): Promise<Setti
 const hasDelay = (r: Report) => r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
 
+/** Everything that can be changed in a rack: the knobs, which units are out and which were touched, and the volume moves in use. */
+export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit>; moves: Move[] }
+
+/** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
+const setBy = ({ desk, out, live, moves }: Setup) =>
+  UNITS.map((u) => {
+    const knobs = u === 'level' ? [desk.level, desk.riding && moves] : desk[u]
+    return [out.has(u), live.has(u) && knobs]
+  })
+export const isSame = (a: Setup, b: Setup) => same(setBy(a), setBy(b))
+
 export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }
 
 /**
@@ -69,8 +80,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   const desk = shallowRef(start)
   const marks = shallowRef(target)
-  const live = shallowRef(new Set(fine))
-  const out = shallowRef(new Set<Unit>())
+  const live = shallowRef<ReadonlySet<Unit>>(new Set(fine))
+  const out = shallowRef<ReadonlySet<Unit>>(new Set())
   const verdicts = shallowRef(opened())
   const open = ref<Unit>(opening())
   const band = ref(0)
@@ -248,6 +259,20 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     stopGlide = glide((at) => (at < 1 ? change(between(from, to, unit, at), unit) : arrive({ unit, to })))
   }
 
+  const now = (): Setup => ({ desk: desk.value, out: out.value, live: live.value, moves: moves.value })
+
+  /** Puts everything where it was. */
+  function go(to: Setup) {
+    take()
+    times.value = {}
+    out.value = to.out
+    live.value = to.live
+    moves.value = to.moves
+    put(to.desk)
+    void refresh()
+    void aim(open.value)
+  }
+
   function reset() {
     take()
     aims += 1
@@ -291,6 +316,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     flip,
     fix,
     reset,
+    now,
+    go,
     /** Stops a knob that is still turning by itself. */
     close: () => void take(),
   }

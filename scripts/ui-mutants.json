@@ -788,7 +788,7 @@
   {
     "name": "a key that needs a name opens the line",
     "file": "ui/src/line.ts",
-    "old": "(takes !== undefined && !value ? open(`${verb} `) : act(verb, value?.()))",
+    "old": "(takes !== undefined && alone === undefined && !value ? open(`${verb} `) : act(verb, value?.()))",
     "new": "act(verb, value?.())"
   },
   {
@@ -940,5 +940,11 @@
     "file": "ui/src/line.ts",
     "old": "Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1)",
     "new": "moved.value ?? bestOf(hints.value, typed.value ?? '')"
+  },
+  {
+    "name": "every change to the sound can be undone",
+    "file": "ui/src/line.ts",
+    "old": "    if (command.isStep === true && !goesOn) begin()\n",
+    "new": ""
   }
 ]

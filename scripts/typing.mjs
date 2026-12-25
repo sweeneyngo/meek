@@ -9,7 +9,7 @@ const NAMES = ['Demo song', 'Night train (TV size)', 'スノハレ', 'theme ambe
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
   const buttons = page.locator('button:not(.last):visible')
-  const names = await buttons.allTextContents()
+  const names = await buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
   const lists = ['Song', 'Theme', 'Typefaces'].map(async (label) => {
     const list = page.getByLabel(label, { exact: true })
     const all = await list.locator('option').allTextContents()
@@ -24,17 +24,19 @@ async function thingsToPress(page) {
     ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => buttons.nth(i).click() })),
     ...['.wave', '.plot'].flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
-    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
+    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
 }
 
 /** Presses everything, reads the line that leaves, and types that line. The page has to end up the same both times. */
 async function typeEverything({ page, expect }) {
-  const [all, works, opens] = [await thingsToPress(page), new Set(), new Set()]
+  const [all, works, opens] = [new Set(), new Set(), new Set()]
   for (const to of RESTS) {
     await restAll(page, to)
     const before = await stateOf(page)
-    for (const { name, press } of all) {
+    // Each of the two has another block open, with other things to set.
+    for (const { name, press } of await thingsToPress(page)) {
+      all.add(name)
       await press()
       if (await isOpen(page)) {
         opens.add(name)
@@ -43,20 +45,20 @@ async function typeEverything({ page, expect }) {
       }
       await settled(page)
       const [line, pressed] = [await said(page), await stateOf(page)]
-      const verb = line.split(' ', 1)[0]
       if (differs(before, pressed).length > 0) works.add(name)
-      await rest(page, to, verb)
+      await rest(page, to, line)
       expect(differs(before, await stateOf(page)).length === 0, `${name} says "${line}", and changes more than that: its ${differs(before, await stateOf(page)).join(' and ')}`)
-      await type(page, line)
+      // What came of a step back stands after two spaces, and isn't typed.
+      await type(page, line.replace(/^undo  .*/, 'undo'))
       const other = differs(pressed, await stateOf(page))
       expect(other.length === 0, `typing "${line}" is not the same as ${name}: another ${other.join(' and ')}`)
       expect((await said(page)) === line, `typing "${line}" says "${await said(page)}"`)
-      await rest(page, to, verb)
+      await rest(page, to, line)
     }
   }
-  const idle = all.map(({ name }) => name).filter((name) => !works.has(name) && !opens.has(name))
-  expect(all.length > 30 && idle.length === 0, `of ${all.length} things to press, these do nothing: ${idle.join(', ')}`)
-  expect([...opens].every((name) => /"(t theme|f font|\/ command)"/.test(name)), `the line opens for ${[...opens].join(', ')}`)
+  const idle = [...all].filter((name) => !works.has(name) && !opens.has(name))
+  expect(all.size > 40 && idle.length === 0, `of ${all.size} things to press, these do nothing: ${idle.join(', ')}`)
+  expect([...opens].every((name) => /"(t theme|\/ command|(1|threshold|ratio|decay|send|high-cut|low-cut|width|time|feedback|level|moves) .+)"/.test(name)), `the line opens for ${[...opens].join(', ')}`)
 }
 
 /** What is refused changes nothing and says what works, and that does work. */

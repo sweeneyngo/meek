@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
-export type Choice = { name: string; about: string }
+/** Something to pick after a verb. With `takes`, that isn't all yet: `ratio` still needs a number. */
+export type Choice = { name: string; about: string; takes?: string }
 
 /** A key that stands for a command. The last line shows it by its name, with a few words. */
 type Key = {
@@ -19,6 +20,10 @@ export type Command = {
   /** What comes after the verb, the way the list shows it: `<name>`. */
   takes?: string
   about: string
+  /** What it does when nothing comes after it, for a verb that works both ways: `match` and `match <block>`. */
+  alone?: string
+  /** It changes the sound, so there has to be a way back. */
+  isStep?: boolean
   /** What there is to pick from right now, and which one is in use. */
   choices?: () => readonly Choice[]
   now?: () => string | undefined
@@ -26,8 +31,8 @@ export type Command = {
   try?: (name: string) => () => void
   /** What has to be done first, for as long as this can't work. */
   needs?: () => string | undefined
-  /** Does it. When it can't, it answers with what works instead. */
-  run: (value: string) => string | void
+  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. */
+  run: (value: string) => string | { done: string } | void
   keys?: readonly Key[]
 }
 
@@ -66,20 +71,35 @@ function meaning({ choices }: Command, typed: string): string {
   return best && rank(best.name, typed) < 2 ? best.name : tidy(typed)
 }
 
-function rowOf(command: Command): Hint {
-  const { verb, takes, about } = command
-  return takes === undefined ? { command, text: verb, about, fills: verb, value: '' } : { command, text: `${verb} ${takes}`, about, fills: `${verb} `, value: null }
+/** One row, or two for a verb that works with and without something after it. */
+function rowsOf(command: Command): Hint[] {
+  const { verb, takes, about, alone } = command
+  const bare = (says: string): Hint => ({ command, text: verb, about: says, fills: verb, value: '' })
+  if (takes === undefined) return [bare(about)]
+  const more: Hint = { command, text: `${verb} ${takes}`, about, fills: `${verb} `, value: null }
+  return alone === undefined ? [more] : [bare(alone), more]
+}
+
+/** What there is to pick from. Once the number of a setting is being typed, only the help for that. */
+function picksFor(command: Command, choices: readonly Choice[], typed: string): Hint[] {
+  const row = ({ name, about, takes }: Choice): Hint => {
+    const text = `${command.verb} ${name}`
+    return takes === undefined ? { command, text, about, fills: text, value: name } : { command, text: `${text} ${takes}`, about, fills: `${text} `, value: null }
+  }
+  const { verb: first, value: rest } = split(typed)
+  const begun = choices.find(({ name, takes }) => takes !== undefined && rest !== null && plain(name) === first)
+  return begun ? [{ ...row(begun), fills: null }] : bestFirst(choices, ({ name }) => name, typed).map(row)
 }
 
 /** What fits a line that is still being typed. */
 function hintsFor(commands: readonly Command[], text: string): Hint[] {
   const { verb, value } = split(text)
-  if (value === null) return bestFirst(commands.filter((one) => one.verb.startsWith(verb)), (one) => one.verb, verb).map(rowOf)
+  if (value === null) return bestFirst(commands.filter((one) => one.verb.startsWith(verb)), (one) => one.verb, verb).flatMap(rowsOf)
   const command = commands.find((one) => one.verb === verb)
   if (!command) return []
-  if (command.takes === undefined) return plain(value) === '' ? [rowOf(command)] : []
-  if (!command.choices) return [{ ...rowOf(command), fills: null }]
-  return bestFirst(command.choices(), ({ name }) => name, value).map(({ name, about }) => ({ command, text: `${verb} ${name}`, about, fills: `${verb} ${name}`, value: name }))
+  if (command.takes === undefined) return plain(value) === '' ? rowsOf(command) : []
+  if (command.choices) return picksFor(command, command.choices(), value)
+  return rowsOf(command).slice(-1).map((row) => ({ ...row, fills: null }))
 }
 
 /** The row that Enter takes: the one in use as long as nothing comes after the verb, else the best fit. An empty line has none. */
@@ -101,30 +121,34 @@ export function listed(names: readonly string[]): string {
   return left > 0 ? `${fits.join(', ')} and ${left} more` : fits.join(', ')
 }
 
-/** What works instead, when a command can't do what it is given. */
-function refusal({ needs, takes, run }: Command, value: string): string | void {
+/** Does it, or says what works instead. */
+function answerOf({ needs, takes, run }: Command, value: string): ReturnType<Command['run']> {
   const first = needs?.()
   if (first !== undefined) return first
   return takes === undefined && value !== '' ? 'nothing comes after it' : run(value)
 }
 
-/** Runs commands, whoever asks for them, and writes each one down the way it can be typed. */
-function createRunner(commands: readonly Command[]) {
+/** Runs commands, whoever asks for them, and writes each one down the way it can be typed. `begin` runs before every step that can be undone. */
+function createRunner(commands: readonly Command[], begin: () => void) {
   /** What was done last. Or what works, after a command that was refused. */
   const said = ref({ text: '', isWrong: false })
   const refuse = (what: string, works: string) => (said.value = { text: `${what}: ${works}`, isWrong: true })
+  function tell(verb: string, value: string, answer: ReturnType<Command['run']>) {
+    if (typeof answer === 'string') refuse(verb, answer)
+    else said.value = { text: answer?.done ?? (value === '' ? verb : `${verb} ${value}`), isWrong: false }
+  }
   const find = (verb: string) => commands.find((one) => one.verb === verb)
 
-  function act(verb: string, typed = '') {
+  /** While a knob is being dragged, everything after its first move `goesOn`: all of it is one step. */
+  function act(verb: string, typed = '', goesOn = false) {
     const command = find(verb)
     if (!command) {
       refuse('commands', listed(commands.map((one) => one.verb)))
       return
     }
     const value = meaning(command, typed)
-    const works = refusal(command, value)
-    if (works === undefined) said.value = { text: value === '' ? verb : `${verb} ${value}`, isWrong: false }
-    else refuse(verb, works)
+    if (command.isStep === true && !goesOn) begin()
+    tell(verb, value, answerOf(command, value))
   }
 
   /** What a control on the page needs: what there is, what is in use, and picking another. */
@@ -147,8 +171,8 @@ const isHeld = ({ key, repeat }: Pressed) => key === 'Enter' && repeat
 const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escape' || (key === 'Backspace' && text === '' && !repeat)
 
 /** The last line of the screen: what was done, what is typed and what fits. */
-export function createLine(commands: readonly Command[]) {
-  const { said, act, control } = createRunner(commands)
+export function createLine(commands: readonly Command[], begin: () => void = () => undefined) {
+  const { said, act, control } = createRunner(commands, begin)
   /** What stands in the line while it is open. */
   const typed = ref<string | null>(null)
   /** The row you moved to. Until then it is the best one. */
@@ -224,10 +248,10 @@ export function createLine(commands: readonly Command[]) {
 /** The keys that work right now, and what each one does. */
 function keysOf(commands: readonly Command[], { act, open }: { act: (verb: string, value?: string) => void; open: (text?: string) => void }) {
   return computed(() => [
-    ...commands.flatMap(({ verb, takes, keys = [] }) =>
+    ...commands.flatMap(({ verb, takes, alone, keys = [] }) =>
       keys
         .filter(({ isOn }) => isOn?.() ?? true)
-        .map(({ key, name, text, value }) => ({ key, name, text, press: () => (takes !== undefined && !value ? open(`${verb} `) : act(verb, value?.())) })),
+        .map(({ key, name, text, value }) => ({ key, name, text, press: () => (takes !== undefined && alone === undefined && !value ? open(`${verb} `) : act(verb, value?.())) })),
     ),
     { key: '/', name: '/', text: 'command', press: () => open() },
   ])

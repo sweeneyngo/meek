@@ -855,6 +855,7 @@ fn the_takes_shown_are_the_last_twelve_that_can_be_set_beside_each_other() {
     assert_eq!((&same["check"], shown(&same)), (&Value::Null, last_twelve.to_vec()));
 
     // A meek that kept no takes leaves a last check that is in none of them, and doesn't say which off-vocal it had.
+    // It was the one the song has now, so it goes with the others when that is replaced.
     put("y/check.json", &|older| {
         older["time"] = "2026-01-01T00:00:00Z".into();
         older.as_object_mut().expect("a check").remove("inst");
@@ -867,7 +868,7 @@ fn the_takes_shown_are_the_last_twelve_that_can_be_set_beside_each_other() {
     wav(&quieter.1, &scale(&SONG.inst, -3.0));
     let other = measured(&server, "y", &[("full", &quieter.0), ("inst", &quieter.1)]);
     assert_eq!(other.status, 200, "{}", error(&other));
-    assert_eq!(shown(&other.json()), [16], "only the one that can't tell is still shown");
+    assert_eq!(shown(&other.json()), [0; 0], "they were held against the music before");
 
     // A check that can't be saved is no take. A folder in the place of its file stands for a disk that says no.
     std::fs::create_dir_all(home.join("songs/y/check.json")).expect("in the way");

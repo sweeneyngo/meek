@@ -82,7 +82,8 @@ function only(words: readonly string[], unit: string, was: number, { lo, hi }: {
 }
 
 export const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf']
-/** What a Q that is typed can be. */
+/** What can be typed for a band. meek's lowest one is under what the knob reaches. */
+const FREQ = { lo: 79, hi: KNOBS.freq.scale.hi }
 const Q = { lo: 0.1, hi: 20 }
 
 /** What each number of a band reads as, in the order it is typed. Only a bell has a Q, and only a shelf says its kind. */
@@ -112,7 +113,7 @@ function wordsOf(text: string) {
 /** A band with what is typed in it. What isn't typed stays as it `was`. */
 function readBand(text: string, was: Band): Band | null {
   const typed = wordsOf(text)
-  const f = only(typed.hz, 'hz', was.freq, KNOBS.freq.scale)
+  const f = only(typed.hz, 'hz', was.freq, FREQ)
   const g = only(typed.db, 'db', was.gain, KNOBS.gain.scale)
   const width = only(typed.q, '', 1, Q)
   if (typed.isEmpty || f === null || g === null || width === null) return null
@@ -124,11 +125,11 @@ function readBand(text: string, was: Band): Band | null {
 
 /** `3.2k +2 q1.1` moves a band there. Any of the three, or a kind, only does that one. */
 function band(i: number): Setting {
-  const { freq, gain } = KNOBS
+  const { gain } = KNOBS
   return {
     name: String(i + 1),
     takes: '<Hz> <dB>',
-    range: `such as 3.2k +2 q1.1, from ${hz(freq.scale.lo)} to ${hz(freq.scale.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}`,
+    range: `such as 3.2k +2 q1.1, from ${hz(FREQ.lo)} to ${hz(FREQ.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}`,
     show: ({ eq }) => (eq[i] ? shownBand(eq[i]) : ''),
     read(text, d) {
       const was = d.eq[i]
@@ -188,9 +189,15 @@ export function settingsOf(unit: Unit, desk: Desk, goal: Desk): Setting[] {
 }
 
 const bandsIn = (desk: Desk) => settingsFrom((u) => (u === 'eq' ? desk : null), []).eq.length
+const counted = (bands: number) => (bands === 1 ? '1 band' : `${bands} bands`)
+/** From how many bands to how many. A flat one counts for nothing on the block, so then it is how many there are. */
+function countsFrom(a: Desk, b: Desk): string {
+  const [was, is] = [MAIN.eq(a), MAIN.eq(b)]
+  return was === is ? `${counted(a.eq.length)} → ${counted(b.eq.length)}` : `${was} → ${is}`
+}
 /** The one setting people ask about first. */
 export const MAIN: Record<Unit, (d: Desk) => string> = {
-  eq: (d) => (bandsIn(d) === 1 ? '1 band' : `${bandsIn(d)} bands`),
+  eq: (d) => counted(bandsIn(d)),
   comp: (d) => TYPED.ratio.show(d.comp.ratio),
   room: (d) => TYPED.decay.show(d.room.decay),
   delay: (d) => TYPED.ms.show(d.delay.ms),
@@ -214,7 +221,7 @@ export function changesFrom(a: Setup, b: Setup): string[] {
     const { name } = BLOCKS[unit]
     const power = a.out.has(unit) === b.out.has(unit) ? [] : [`${name} ${b.out.has(unit) ? 'off' : 'on'}`]
     if (!isTouched(unit)) return power
-    if (unit === 'eq' && a.desk.eq.length !== b.desk.eq.length) return [...power, `${name} ${MAIN.eq(a.desk)} → ${MAIN.eq(b.desk)}`]
+    if (unit === 'eq' && a.desk.eq.length !== b.desk.eq.length) return [...power, `${name} ${countsFrom(a.desk, b.desk)}`]
     const moved = settingsOf(unit, b.desk, a.desk).map((one) => ({ one: one.name, was: one.show(a.desk), is: one.show(b.desk) }))
     return [...power, ...moved.filter(({ was, is }) => was !== is).map(({ one, was, is }) => `${name} ${one} ${was} → ${is}`)]
   })

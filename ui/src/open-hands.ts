@@ -48,7 +48,8 @@ export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock, { turn, 
 
   function write(id: Turnable, v: number) {
     const [{ name, show }, now, { lo, hi }] = [TYPED[id], read(id), scale(id)]
-    const next = showing(v, now, (Math.sign(v - now) * (hi - lo)) / 500, { lo, hi, show })
+    // What meek would take can be further than the knob goes.
+    const next = showing(clamp(v, lo, hi), now, (Math.sign(v - now) * (hi - lo)) / 500, { lo, hi, show })
     turn(KNOBS[id].set(rack.desk.value, next, rack.band.value), `${name} ${show(next)}`)
   }
 

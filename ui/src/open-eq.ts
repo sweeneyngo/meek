@@ -4,10 +4,10 @@ import { KINDS, bandWords, db, hz, shownBand } from './blocks'
 import { q, widthOf } from './daw'
 import { BANDS } from './graph'
 import { KNOBS, clamp, place, valueAt } from './knobs'
-import { type Body, type Hands, numberAt } from './open-hands'
+import { type Body, type Hands, numberAt, stepped } from './open-hands'
 import type { BandWhat } from './parts/Band.vue'
 import * as curves from './parts/curves'
-import type { EditorBand } from './parts/Editor.vue'
+import type { EditorBand, EditorKnob } from './parts/Editor.vue'
 import type { PlotPoint } from './parts/Plot.vue'
 import { across, freqAt } from './pictures'
 import type { Band } from './types'
@@ -123,6 +123,28 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
   }
 }
 
+const DIALS = [['freq', 'frequency'], ['gain', 'gain'], ['q', 'q']] as const
+
+/** The same band as knobs, for a phone. A shelf has no width to turn. */
+function dialsOf(bands: Bands, one: EditorBand, i: number, goal: Band | undefined): EditorKnob[] {
+  return DIALS.flatMap(([what, label]) => {
+    const [number, { scale, get, show }] = [one[what], NUMBERS[what]]
+    if (!number) return []
+    return {
+      key: what,
+      label,
+      modelValue: number.at,
+      text: number.text,
+      target: goal ? place(scale, get(goal)) : null,
+      targetText: goal ? show(get(goal)) : undefined,
+      'onUpdate:modelValue': (at) => bands.set(i, what, valueAt(scale, at)),
+      onTake: () => one.onTake(what),
+      onStep: (by) => bands.set(i, what, valueAt(scale, stepped(number.at, by, { scale, show }))),
+      onType: () => one.onType?.(what),
+    }
+  })
+}
+
 function points(eq: readonly Band[], chosen: number): PlotPoint[] {
   return eq.map(({ freq, gain }, i) => {
     const said = `${hz(freq)}, ${db(gain)}`
@@ -185,6 +207,8 @@ export function bandsBlock(hands: Hands): () => Body {
     const paired = pairs(eq, rack.marks.value.eq)
     // A band that meek has none for, it would leave flat.
     const goals = rack.known('eq') ? eq.map((one, i) => paired[i] ?? { ...one, gain: 0 }) : []
+    const cards = eq.map((one, i) => card(hands, bands, { one, i, goal: goals[i] }))
+    const chosen = cards[rack.band.value]
     return {
       plot: {
         paint: paint.value,
@@ -195,7 +219,8 @@ export function bandsBlock(hands: Hands): () => Body {
         points: points(eq, rack.band.value),
         ...handlers,
       },
-      bands: eq.map((one, i) => card(hands, bands, { one, i, goal: goals[i] })),
+      bands: cards,
+      dials: chosen ? dialsOf(bands, chosen, rack.band.value, goals[rack.band.value]) : [],
       adds: eq.length < BANDS ? adding(hands, bands, paired) : [],
     }
   }

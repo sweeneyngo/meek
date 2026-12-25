@@ -1,3 +1,4 @@
+import { readOnly } from './api'
 import { q, widthOf } from './daw'
 import { type Desk, SILENT, UNITS, isDoing } from './desk'
 import { signed } from './format'
@@ -6,6 +7,7 @@ import { listed } from './line'
 import { BANDS } from './graph'
 import type { Rack, Setup } from './rack'
 import type { Band, Unit } from './types'
+import { redo } from './verdict'
 
 /** What each unit is called as a block: the word you type for it, and the Japanese one for the same thing. */
 export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
@@ -15,6 +17,9 @@ export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
   delay: { name: 'echo', jp: '遅延' },
   level: { name: 'fader', jp: '音量' },
 }
+
+/** Its name in full. */
+export const TITLES: Record<Unit, string> = { eq: 'EQ', comp: 'Compressor', room: 'Reverb', delay: 'Delay', level: 'Level' }
 
 /** One thing to set in a block, the way it is typed. */
 export type Setting = {
@@ -237,13 +242,14 @@ export function changesFrom(a: Setup, b: Setup, units: readonly Unit[] = UNITS):
   })
 }
 
+/** What only you can put right, in your project: your vocal already has too much of it, or only one part is off. */
+export const forYou = ({ stuck, words }: Pick<Rack, 'stuck' | 'words'>, unit: Unit) => (stuck(unit) ? redo(unit, words.value[unit], !readOnly) : undefined)
+
 /** Why a match wouldn't set a block, and what to do instead. */
-export function whyNot({ out, known, words }: Rack, unit: Unit): string {
+export function whyNot(rack: Rack, unit: Unit): string {
   const { name } = BLOCKS[unit]
-  if (out.value.has(unit)) return `${name} is off, so switch it on first`
-  const { song, ask } = words.value[unit]
-  if (song && ask !== undefined) return ask
-  return known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`
+  if (rack.out.value.has(unit)) return `${name} is off, so switch it on first`
+  return forYou(rack, unit) ?? (rack.known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`)
 }
 
 /** What a match has changed, and which of its blocks are left to you. The first word is no block, or the line could not be typed again. */

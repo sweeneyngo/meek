@@ -9,7 +9,6 @@ export default defineConfig({
   plugins: [vue(), licenses()],
   // The logo is outside of this folder.
   server: { fs: { allow: ['.', '../docs/logo'] }, proxy: { '/api': { target: meek, changeOrigin: true, headers: { origin: meek } } } },
-  // The page as it is, and the one it is being rebuilt to.
-  build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'new.html'] } },
+  build: { target: 'es2022' },
   worker: { format: 'es' },
 })

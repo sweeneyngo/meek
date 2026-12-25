@@ -7,7 +7,7 @@ import { cut, loudnessIn, picture, spread } from './sound.mjs'
 import { inTicks, partsOf, plain, read, report, staleNumbers } from './words.mjs'
 
 const GROUPS = ['While someone sings', 'After a line']
-const FIELDS = ['Exactly', 'Close enough', 'Lamp', 'Tip', 'Turns', 'Stays quiet', 'In the code']
+const FIELDS = ['Exactly', 'Close enough', 'Word', 'Tip', 'Turns', 'Stays quiet', 'In the code']
 const FIELD = /^- \*\*([^*:]+):\*\* (.+)$/
 
 /** One reading: what it listens to, and each of its fields by name. */
@@ -22,12 +22,12 @@ function reading({ name, blocks: [listens, fields = '', ...more] }, group) {
     listens: plain(listens),
     exactly: plain(said.Exactly ?? ''),
     close: plain(said['Close enough'] ?? ''),
-    lamp: inTicks(said.Lamp ?? ''),
+    word: inTicks(said.Word ?? ''),
     tip: inTicks(said.Tip ?? '')[0] ?? null,
     turns: plain(said.Turns ?? ''),
     quiet: said['Stays quiet'] ? plain(said['Stays quiet']) : null,
     keys: inTicks(said['In the code'] ?? ''),
-    missing: FIELDS.filter((field) => !said[field] && !['Lamp', 'Tip', 'Stays quiet'].includes(field)),
+    missing: FIELDS.filter((field) => !said[field] && !['Word', 'Tip', 'Stays quiet'].includes(field)),
     strange: Object.keys(said).filter((field) => !FIELDS.includes(field)),
   }
 }
@@ -88,7 +88,7 @@ function offBy(key) {
 
 const UNITS = ['eq', 'comp', 'room', 'delay', 'level']
 
-/** Every word the lamps say when only this reading is off, and the tips that come with it. */
+/** Every word the blocks say when only this reading is off, and the tips that come with it. */
 function saidFor({ judge, tips }, key) {
   const reports = offBy(key)
   const verdicts = reports.flatMap((one) => UNITS.map((unit) => judge(one, unit)))
@@ -161,7 +161,7 @@ const REPEATED = [
 const same = (a, b) => a.length === b.length && a.every((one) => b.includes(one))
 
 function gapsIn(one, { verdict, rows, roomOf }) {
-  const { name, unread, missing, strange, keys, lamp, tip, close } = one
+  const { name, unread, missing, strange, keys, word, tip, close } = one
   const said = keys.filter((key) => rows.includes(key)).map((key) => saidFor(verdict, key))
   const words = [...new Set(said.flatMap((each) => [...each.words]))]
   const room = /^([\d.]+) (?:dB|s)$/.exec(close ?? '')
@@ -172,9 +172,9 @@ function gapsIn(one, { verdict, rows, roomOf }) {
     ...strange.map((field) => `says "${field}", which no other reading does`),
     ...keys.filter((key) => !rows.includes(key)).map((key) => `is called ${key}, which core has no row for`),
     ...off.map((key) => `says ${close} is close enough, and core says ${roomOf(key)}`),
-    ...(same(lamp, words)
+    ...(same(word, words)
       ? []
-      : [`says the lamp reads ${lamp.join(', ') || 'nothing'}, and it reads ${words.join(', ') || 'nothing'}`]),
+      : [`says the block's word is ${word.join(', ') || 'nothing'}, and it reads ${words.join(', ') || 'nothing'}`]),
     ...(tip && !said.some((each) => each.tips.some((text) => text.startsWith(tip)))
       ? [`has a tip the page doesn't give: ${tip}`]
       : []),
@@ -326,8 +326,8 @@ function momentsIn(voice, curve, { music, looks, spans, window: [from, to] }) {
   return { presence: near(over[0], (value) => value <= buried), esses: near(over[1], (value) => value >= sharp) }
 }
 
-/** What meek says about a report when it looks at one reading only: a lamp's word, or else core's advice. */
-function saysAbout({ judge }, { name, keys, lamp }, { report }) {
+/** What meek says about a report when it looks at one reading only: a block's word, or else core's advice. */
+function saysAbout({ judge }, { name, keys, word }, { report }) {
   const only = (rows) => rows.filter(({ key }) => keys.includes(key))
   const [dynamics, space] = [only(report.dynamics), only(report.space)]
   const unsure = [...dynamics, ...space].find(({ status }) => status === 'unknown')
@@ -337,7 +337,7 @@ function saysAbout({ judge }, { name, keys, lamp }, { report }) {
   if (name === 'tone') alone.tone = report.tone
   if (name === 'delay') alone.delay = report.delay
   const off = UNITS.map((unit) => judge(alone, unit)).find(({ status }) => status === 'fix')
-  if (lamp.length) return { word: off?.word ?? 'Match', advice: null }
+  if (word.length) return { word: off?.word ?? 'Match', advice: null }
   return { word: null, advice: dynamics[0].advice }
 }
 
@@ -452,6 +452,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { readings, wrong } = await readReadings()
   report(
     wrong,
-    `the readings fit: ${readings.length} of them, with ${readings.flatMap(({ lamp }) => lamp).length} words for the lamps, and ${REPEATED.length} numbers`,
+    `the readings fit: ${readings.length} of them, with ${readings.flatMap(({ word }) => word).length} words for the blocks, and ${REPEATED.length} numbers`,
   )
 }

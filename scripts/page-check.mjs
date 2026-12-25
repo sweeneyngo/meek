@@ -1,23 +1,27 @@
-// Opens the page in the new look in Chrome, plays the song, presses everything, types all of it too, and says what broke. Keeps pictures of it.
+// Opens the page in Chrome, plays the song, presses everything, types all of it too, and says what broke. Keeps pictures of it.
 //   node scripts/page-check.mjs <folder with the built site> <folder for pictures>
 // Needs Chrome, and the demo song in the built site.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openSite } from './chrome.mjs'
 import { isOn, nextFrame, tabThrough, visit } from './looks.mjs'
+import { PHONES, lookAround, onPhone, walkByThumb } from './thumb.mjs'
 import { typeOn } from './typing.mjs'
 
 const [, , built, pictures] = process.argv
 if (!pictures) throw new Error('say which folder was built, and where the pictures go')
 mkdirSync(pictures, { recursive: true })
 
-const WIDTHS = [1440, 1080, 820, 375, 320]
+const WIDTHS = [1440, 1080]
 /** The open block has a picture too. */
 const CLOSE_UP = '[data-pane="close up"] .plot'
 const site = await openSite(built)
 const song = JSON.parse(readFileSync(join(built, 'demo/song.json'), 'utf8'))
 /** Opens the page with something else in the song's file. */
-const withSong = (width, answer) => visit(site, { path: 'new.html', width, before: (page) => page.route('**/demo/song.json', (route) => route.fulfill(answer)) })
+const withSong = (width, answer) => {
+  const before = (page) => page.route('**/demo/song.json', (route) => route.fulfill(answer))
+  return width < 1080 ? onPhone(site, { width, height: 568, before }) : visit(site, { width, before })
+}
 
 /** The clock in the header, in seconds. */
 const clockOf = async (page) => {
@@ -36,7 +40,7 @@ async function start({ page, expect }, what) {
     expect(false, `${what} doesn't play from ${from} s: the header says "${shown}", the last line "${said}", the sound is ${sound}, and the keyboard is on ${focus}`)
   })
 }
-/** Where a picture is, once it has been scrolled to: on a phone, the song is further down than the window goes. */
+/** Where a picture is, once it has been scrolled to. */
 async function boxOf(page, picture) {
   const found = page.locator(picture)
   await found.evaluate((one) => one.scrollIntoView({ block: 'center' }))
@@ -112,8 +116,6 @@ async function goAnywhere(here) {
   await dragOut(page, CLOSE_UP, 150)
   await page.keyboard.press(' ')
   expect((await clockOf(page)) < to + 1, `a drag over the edge of ${from} to ${to} s runs on to ${await clockOf(page)} s while the song plays`)
-  const old = await page.getByRole('link', { name: 'today’s page' }).evaluate((link) => link.href)
-  expect(old === `${site.address}#/song/${encodeURIComponent(song.name)}`, `the way to today's page leads to ${old}`)
 }
 
 async function repeatPart({ page, expect }) {
@@ -223,7 +225,7 @@ async function goByKeyboard(here) {
 }
 
 async function walk(width) {
-  const here = await visit(site, { path: 'new.html', width })
+  const here = await visit(site, { width })
   await here.look('at first')
   here.expect((await here.page.title()) === `${song.name} · meek`, `the tab says "${await here.page.title()}"`)
   await play(here)
@@ -232,9 +234,23 @@ async function walk(width) {
   await repeatPart(here)
   await wearEverything(here)
   await comeBack(here)
-  if (width >= 1080) await arrange(here)
+  await arrange(here)
   await goByKeyboard(here)
   return here.leave()
+}
+
+/** All of it by thumb on a phone, and a look at every pane on a smaller and a larger one. */
+async function carry([width, height]) {
+  const here = await onPhone(site, { width, height, ...(width === 375 && { pictures }) })
+  if (width === 375) await walkByThumb(here, { width, height })
+  else await lookAround(here, { width }).catch((error) => here.expect(false, `a look around: ${error.message}`))
+  return here.leave()
+}
+async function playOnPhone({ page, expect }, what) {
+  const clock = page.locator('.deck .clock')
+  const from = await clock.innerText()
+  await page.locator('.deck').getByRole('button', { name: 'play' }).tap()
+  await page.waitForFunction((was) => /\d\.\d/.test(document.querySelector('.deck .clock').innerText) && document.querySelector('.deck .clock').innerText !== was, from, { timeout: 10000 }).catch(() => expect(false, `${what} doesn't play from ${from} on a phone`))
 }
 
 /** What other songs are like: a long name, many parts, no parts, no vocal yet, and one that can't be read. */
@@ -247,7 +263,8 @@ async function openOthers(width) {
       const here = await withSong(width, { json })
       await here.look(name)
       here.expect((await here.page.getByText('Your vocal isn’t in this song yet').count()) === (name === 'unsung' ? 1 : 0), `${name}: the word about a missing vocal is wrong`)
-      await start(here, name)
+      if (width < 1080) await playOnPhone(here, name)
+      else await start(here, name)
       return here.leave()
     }),
   )
@@ -259,7 +276,7 @@ async function openOthers(width) {
 
 /** A drag a pixel at a time goes one way and is one step, also with Shift let go halfway. And a pressed frequency takes another one typed over it. */
 async function turnByHand() {
-  const here = await visit(site, { path: 'new.html', width: 1440 })
+  const here = await visit(site, { width: 1440 })
   const { page, expect } = here
   await page.getByRole('button', { name: /^open comp,/ }).click()
   const knob = page.getByRole('slider', { name: 'comp ratio', exact: true })
@@ -287,7 +304,17 @@ async function turnByHand() {
   return here.leave()
 }
 
-/** Everything again on the last line: on a wide screen, and in the little room that is left at 400 %. */
+/** The page was at new.html once, and links to a song there still get to it. */
+async function followAnOldLink() {
+  const here = await visit(site, { width: 1440 })
+  const to = `#/song/${encodeURIComponent(song.name)}`
+  await here.page.goto(`${site.address}new.html${to}`, { waitUntil: 'commit' })
+  await here.page.waitForURL(site.address + to, { timeout: 10000 }).catch(() => here.expect(false, `an old link ends at ${here.page.url()}`))
+  await here.page.getByRole('button', { name: 'play', exact: true }).waitFor({ timeout: 10000 }).catch(() => here.expect(false, 'an old link opens no song'))
+  return here.leave()
+}
+
+/** Everything again on the last line. */
 async function typeAt(width, height) {
   const here = await typeOn(site, { width, height, song })
   await goByKeyboard(here)
@@ -299,7 +326,7 @@ async function typeAt(width, height) {
   return (await here.leave()).filter((what) => !what.includes('status of 500'))
 }
 
-const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), turnByHand(), typeAt(1080, 640), typeAt(320, 256)])).flat()
+const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), ...PHONES.map(carry), turnByHand(), followAnOldLink(), typeAt(1080, 640)])).flat()
 await site.close()
-console.log(wrong.length ? [...new Set(wrong)].join('\n') : `nothing broke at ${WIDTHS.join(', ')}px`)
+console.log(wrong.length ? [...new Set(wrong)].join('\n') : `nothing broke at ${[...WIDTHS, ...PHONES.map(([width]) => width)].join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

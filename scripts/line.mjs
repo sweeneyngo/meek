@@ -1,4 +1,4 @@
-// The last line of the page in the new look, for typing.mjs: how to type on it and read it, and what it does whatever is typed.
+// The last line of the page, for typing.mjs: how to type on it and read it, and what it does whatever is typed.
 import { isOn, nextFrame } from './looks.mjs'
 
 const fieldOf = (page) => page.getByRole('combobox', { name: 'Command', exact: true })
@@ -82,7 +82,9 @@ export async function useTheList({ page, expect, look }) {
   await type(page, 'open sesame')
   // A command that works with and without something after it has two rows: every block, match and vocal.
   // What is said starts with a word of its own, which stands for match here.
-  const all = (await said(page)).split(', ').length + (await page.locator('.block').count()) + 1
+  // A list too long for the line ends in how many more there are.
+  const words = await said(page)
+  const all = words.split(', ').length + Number(/ and (\d+) more$/.exec(words)?.[1] ?? 0) + (await page.locator('.block').count()) + 1
   await page.locator('.wave').focus()
   await page.keyboard.press('/')
   expect((await typed(page)) === '' && (await focus()) !== 'wave', '/ does not open the line')
@@ -130,12 +132,15 @@ export async function goInAndOut({ page, expect }) {
   // This one is so wide that the 5 slides away from under the mouse when it comes off too early.
   await page.keyboard.press('f')
   await page.keyboard.type('sharp')
-  await page.evaluate(() => document.fonts.ready)
+  // Until its file is there the page looks as if in another one, and all of it moves when that comes, away from under the mouse.
+  await page.waitForFunction(() => document.fonts.check(`16px ${getComputedStyle(document.documentElement).fontFamily.split(',')[0]}`))
   await nextFrame(page)
   expect((await font()) !== own, 'a typeface is lit, and the page doesn’t show it')
   const five = page.getByRole('button', { name: '5', exact: true })
   await five.click({ delay: 100 })
   expect((await isOn(five)) && (await said(page)) === 'dots 5', `a press beside the open line says "${await said(page)}"`)
+  // It closes a moment after the press.
+  await fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => {})
   expect(!(await isOpen(page)) && (await font()) === own, 'after a press beside the line it is still open, or the typeface that was only tried on stays')
 
   await page.locator('.docked .last').click()

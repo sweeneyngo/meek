@@ -8,7 +8,8 @@ import type { KnobProps } from './Knob.vue'
 import type { Part } from './part'
 import type { PlotProps } from './Plot.vue'
 
-export type EditorKnob = KnobProps & { key: string; 'onUpdate:modelValue': (at: number) => void; onTake: () => void }
+/** `onStep` goes one step down or up, for the two buttons a phone has for that. */
+export type EditorKnob = KnobProps & { key: string; 'onUpdate:modelValue': (at: number) => void; onTake: () => void; onStep: (by: 1 | -1) => void }
 export type EditorBand = BandProps & {
   key: number
   'onUpdate:modelValue': (kind: string) => void
@@ -41,6 +42,8 @@ export type EditorProps = {
   knobs?: EditorKnob[] | undefined
   /** An EQ has these in place of knobs. */
   bands?: EditorBand[] | undefined
+  /** The numbers of the chosen band as knobs, for a phone. */
+  dials?: EditorKnob[] | undefined
   adds?: { name: string; onPick: () => void }[] | undefined
 }
 
@@ -94,7 +97,7 @@ watch(
     <div ref="controls" class="bottom">
       <Words v-if="styles" v-bind="styles" />
       <div v-if="knobs" class="row">
-        <Knob v-for="{ key, ...knob } in knobs" :key="key" v-bind="knob" :name="info.name" />
+        <Knob v-for="{ key, onStep, ...knob } in knobs" :key="key" v-bind="knob" :name="info.name" />
       </div>
       <div v-if="bands" class="row">
         <Band v-for="{ key, ...band } in bands" :key="key" v-bind="band" />

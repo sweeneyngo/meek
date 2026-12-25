@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BYPASS } from './desk'
 import { installAudio } from './fake-audio'
 import { type Change, harness, measured, settle } from './fake-brain'
 import { page } from './fake-page'
+import { report } from './fixtures'
 import type { Glide } from './glide'
+import { openOnPage } from './open-page'
 import { chainOf } from './parts/stamps'
 import { isSame } from './rack'
 import type { Settings } from './types'
@@ -61,6 +64,29 @@ describe('the chain', () => {
     type('comp  ratio 3.0:1 → 2.0:1')
     expect((await says())[1], 'an answer can be typed too').toBe('comp 2.0:1 match')
     expect(type('redo')).toBe('! redo: nothing was undone just now')
+    const turned = await all()
+    expect(type('reset')).toBe('reset  eq 1 high shelf 6.00 kHz +5.0 dB → high shelf 5.00 kHz 0.0 dB, comp threshold -24.0 dB → 0.0 dB, comp ratio 2.0:1 → 4.0:1')
+    expect(await all()).toEqual(first)
+    expect(type('reset')).toBe('! reset: nothing was changed yet')
+    type('undo')
+    expect(await all(), 'a reset is one step').toEqual(turned)
+    type('reset')
+    type('comp ratio 3')
+    type('comp ratio 4')
+    expect(type('reset'), 'where every knob reads as it did, there is nothing to list').toBe('reset')
+  })
+
+  it('says what to change in your project when nothing here can help', async () => {
+    const wet = (s: Settings) => report({ tail_early: 8, level: s.level - 4 })
+    const { type, line, rack, review } = await mix(undefined, { goal: { ...BYPASS, level: 4 }, measure: wet })
+    const asks = 'Turn the reverb in your project down about 8 dB, then drop a new render.'
+    expect(type('match verb')).toBe(`! match: ${asks}`)
+    expect(review.yours.value).toEqual([{ name: 'verb', text: asks }])
+    const undo = createUndo({ now: rack.now, go: rack.go, isSame })
+    const { forYou } = openOnPage({ rack, undo }, line, { time: () => 0, seek: () => undefined, isCovered: () => false })
+    expect(forYou.value, 'the open fader can still be set here').toBeUndefined()
+    type('verb')
+    expect(forYou.value).toBe(asks)
   })
 
   it('sets one block after another until you stop it, and undo brings everything back', async () => {
@@ -115,7 +141,10 @@ describe('the chain', () => {
     expect(await all(), 'each match was one step').toEqual(first)
 
     press()
-    expect([type('undo'), rack.matching.value, await all()], 'before a knob moves, there is only a match to stop').toEqual(['undo  match stopped', null, first])
+    for (const back of ['undo', 'reset']) {
+      if (!rack.matching.value) press()
+      expect([type(back), rack.matching.value, await all()], 'before a knob moves, there is only a match to stop').toEqual([`${back}  match stopped`, null, first])
+    }
     press()
     await run()
     expect(line.said.value.text, 'all of it once more').toMatch(/^match  set eq 1 .*, comp threshold 0\.0 dB → -24\.0 dB, verb send .*, verb is still too wet, set echo by ear$/)
@@ -125,6 +154,11 @@ describe('the chain', () => {
       await settle()
       expect([type(hand).startsWith('!'), rack.matching.value], hand).toEqual([false, null])
     }
+    const before = turns.length
+    press()
+    type('comp ratio 2')
+    await settle()
+    expect([turns.length, rack.matching.value], 'a hand that is quicker leaves nothing to begin').toEqual([before, null])
     press()
     await settle()
     const refused = type('hear them')

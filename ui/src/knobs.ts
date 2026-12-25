@@ -23,8 +23,6 @@ export type Scale = { lo: number; hi: number; log?: boolean }
 export type Knob = {
   name: string
   scale: Scale
-  /** Smaller knobs are set once and left alone. */
-  small?: boolean
   show: (v: number) => string
   get: (d: Desk, band: number) => number
   set: (d: Desk, v: number, band: number) => Desk
@@ -87,7 +85,6 @@ export const KNOBS: Record<KnobId, Knob> = {
   high_cut: {
     name: 'High cut',
     scale: { lo: 1000, hi: 20000, log: true },
-    small: true,
     show: hz,
     get: (d) => d.room.high_cut,
     set: (d, high_cut) => ({ ...d, room: { ...d.room, high_cut } }),
@@ -95,7 +92,6 @@ export const KNOBS: Record<KnobId, Knob> = {
   low_cut: {
     name: 'Low cut',
     scale: { lo: 20, hi: 1000, log: true },
-    small: true,
     show: hz,
     get: (d) => d.room.low_cut,
     set: (d, low_cut) => ({ ...d, room: { ...d.room, low_cut } }),
@@ -103,7 +99,6 @@ export const KNOBS: Record<KnobId, Knob> = {
   width: {
     name: 'Width',
     scale: { lo: 0, hi: 1 },
-    small: true,
     show: (v) => `${num(100 * v, 0)}%`,
     get: (d) => d.room.width,
     set: (d, width) => ({ ...d, room: { ...d.room, width } }),

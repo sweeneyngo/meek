@@ -6,7 +6,7 @@ Decided on 24 December 2026.
 
 <img src="../style-guide/pictures/phone-path.png" alt="The picked way, on five phones: adding a vocal, the chain, one open compressor with its knobs, the readings, and the song. The chain runs along the bottom of each as one line of text, with the place you are at in white.">
 
-This is a drawing with a made-up song, and none of it is built yet. To try it, open `docs/style-guide/prototype/index.html?screen=phone` from a clone of this repo. Until meek [works without an install](order.md), a real phone can only open the demo song.
+These are drawings with a made-up song. The picked one is built: open [meek](https://ifuxyl.dev/meek/) on a phone or in a small window. To try the drawing, open `docs/style-guide/prototype/index.html?screen=phone` from a clone of this repo. Until meek [works without an install](order.md), a real phone can only open the demo song.
 
 ## Options
 

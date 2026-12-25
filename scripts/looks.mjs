@@ -1,4 +1,4 @@
-// What a page in the new look has to get right whatever is on it, for the checks that open one in Chrome.
+// What a page has to get right whatever is on it, for the checks that open one in Chrome.
 
 /* ---------- what can be wrong, whatever was picked. These run in the page. ---------- */
 const looksWrong = () => {
@@ -70,9 +70,9 @@ const notLoaded = () => {
 }
 
 /** Opens a page at a width and writes down whatever goes wrong on it, until you `leave`. */
-export async function visit({ address, chrome }, { path = '', width, height = 900, before = () => {} }) {
+export async function visit({ address, chrome }, { path = '', width, height = 900, before = () => {}, isPhone = false }) {
   const wrong = new Set()
-  const context = await chrome.newContext({ viewport: { width, height }, reducedMotion: 'reduce' })
+  const context = await chrome.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(isPhone && { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }) })
   // What is copied is only noted down, so that the clipboard of whoever runs this stays as it is.
   await context.addInitScript(() => {
     navigator.clipboard.writeText = async (text) => void (window.copied = text)
@@ -130,12 +130,13 @@ export async function tabThrough({ page, expect }, key) {
       one.after(rest)
       const edge = one.matches('textarea') && getComputedStyle(rest).borderColor !== css.borderColor
       rest.remove()
-      const { top, bottom } = one.getBoundingClientRect()
+      const { top, bottom, left } = one.getBoundingClientRect()
       const [header, line] = [document.querySelector('header'), document.querySelector('.docked')]
       const { top: over, bottom: under } = header.getBoundingClientRect()
       // A copy to try has a label above the header.
       const free = header.contains(one) || bottom <= over ? 0 : under
-      const end = !line || line.contains(one) ? innerHeight : line.getBoundingClientRect().top
+      // What stands beside the line isn't under it.
+      const end = !line || line.contains(one) || left >= line.getBoundingClientRect().right ? innerHeight : line.getBoundingClientRect().top
       // In a field, the browser only sees to it that the line you are on is in view: 19px, and what is over it.
       const isCovered = Math.min(bottom, end) - Math.max(top, free) < Math.min(bottom - top, one.matches('textarea') ? 28 : Infinity)
       // A number that stays with it, also when a list before it closes.

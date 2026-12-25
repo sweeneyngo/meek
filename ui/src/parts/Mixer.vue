@@ -42,10 +42,9 @@ export const part: Part = {
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { BLOCKS } from '../blocks'
+import { BLOCKS, TITLES } from '../blocks'
 import { type Control, PANELS, TRACKS } from '../daw'
 import { type Desk, UNITS } from '../desk'
-import { FACES } from '../faces'
 import { clock } from '../format'
 import { KNOBS, place } from '../knobs'
 import { useSize } from '../size'
@@ -92,7 +91,7 @@ function pick(label: string | undefined) {
 }
 
 const said = ({ value, rough }: Control) => `${rough ? '≈ ' : ''}${value}`
-const kind = (unit: Unit) => FACES[unit].name.toLowerCase()
+const kind = (unit: Unit) => TITLES[unit].toLowerCase()
 
 /** A unit's plug-in, with its controls once for each band of an EQ. */
 function plugin(unit: Unit) {

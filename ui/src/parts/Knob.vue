@@ -21,6 +21,12 @@ export type KnobProps = {
   onType?: (() => void) | undefined
 }
 
+/** Closer than this to where meek would put it, there is nothing to take. */
+const NEAR = 0.012
+/** Whether meek would put it somewhere else. */
+export const isFar = ({ target, modelValue, targetText, text }: Pick<KnobProps, 'target' | 'modelValue' | 'targetText' | 'text'>) =>
+  typeof target === 'number' && Math.abs(target - modelValue) > NEAR && targetText !== text
+
 /** `threshold -14.0 dB -48..0 meek -24.6`, and `thumb` at the end for one that a thumb takes as a whole. */
 const LINE = /^(?<label>.+?) (?<value>[+-]?\d+(?:\.\d+)?)(?: (?<unit>\S+))? (?<lo>-?\d+(?:\.\d+)?)\.\.(?<hi>-?\d+(?:\.\d+)?)(?: meek (?<meek>[+-]?\d+(?:\.\d+)?))?(?<thumb> thumb)?$/
 
@@ -81,12 +87,7 @@ const emit = defineEmits<{
   hold: []
 }>()
 
-/** Closer than this to where meek would put it, there is nothing to take. */
-const NEAR = 0.012
-const far = computed(() => {
-  const { target, modelValue, targetText, text } = props
-  return typeof target === 'number' && Math.abs(target - modelValue) > NEAR && targetText !== text
-})
+const far = computed(() => isFar(props))
 const rings = computed(() => dial(props.modelValue, far.value ? (props.target ?? null) : null))
 const hint = computed(() => (far.value ? `meek would pick ${props.targetText ?? ''}` : undefined))
 const called = computed(() => [props.name, props.label].filter(Boolean).join(' '))

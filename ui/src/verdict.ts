@@ -2,7 +2,7 @@ import { num } from './format'
 import type { Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
 
 /**
- * How one unit compares with the original: a word for its lamp. `near` is off by little. `ask` is what to do in the
+ * How one unit compares with the original: one word for it. `near` is off by little. `ask` is what to do in the
  * project when nothing here can help. `song` is there when only one part is off, and says how the whole song compares.
  */
 export type Verdict = { status: Status; word: string; near?: boolean; ask?: string; song?: Verdict }
@@ -113,7 +113,7 @@ const OWN: Record<Unit, string> = { eq: 'EQ', comp: 'compressor', room: 'reverb'
 /** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */
 const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
 
-/** A word for a lamp, as a difference between two voices: a singer may be brighter in one part on purpose. */
+/** A block's word, as a difference between two voices: a singer may be brighter in one part on purpose. */
 const THAN: Record<string, string> = {
   Dull: 'duller',
   Harsh: 'harsher',
@@ -133,7 +133,7 @@ const THAN: Record<string, string> = {
   'Too wide': 'wider',
 }
 
-/** What is off in a part, in the word its lamp would have if the whole song was. */
+/** What is off in a part, in the word its block would have if the whole song was. */
 function wordOf({ key, diff, fit }: Odd): string {
   if (fit) return region(fit)
   const [under, over] = TAILS.find(([tail]) => tail === key)?.[1] ?? ['Squashed', 'Uneven']
@@ -189,7 +189,7 @@ export function judge(r: Report, unit: Unit): Verdict {
 /** What a unit says about the song as a whole, which is all that its knobs can change. */
 export const inSong = (v: Verdict): Verdict => v.song ?? v
 
-/** What stands on the lamp. A part has to wait while the unit still `helps` the whole song. */
+/** What stands on the block. A part has to wait while the unit still `helps` the whole song. */
 export const shown = (v: Verdict, helps: boolean): Verdict => (helps ? inSong(v) : v)
 
 /** What a unit is there to add. Anything else a unit can be is too much, or the wrong kind. */

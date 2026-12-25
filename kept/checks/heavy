@@ -1,0 +1,12 @@
+#!/bin/bash
+# Two lanes for this machine's four cores, because several agents share them. One command runs in each lane at a time.
+#   heavy <command...>            waits for its turn, then runs the command
+#   heavy bash -c 'a && b'        the same for more than one
+# Checks in Chrome mostly wait for the page, so they have a lane of their own and go first when both lanes are busy.
+# Everything else (cargo, trials, demo.sh, make.mjs, the breaks) fills all cores and shares the other lane.
+# A lane is let go when the command ends, not when something it left running does.
+S=@HERE@
+if [[ "$*" =~ (cargo|wasm\.sh|demo\.sh|make\.mjs|mutants|target/release) || ! "$*" =~ \.mjs ]]; then
+  exec flock -o -w 3000 $S/heavy.lock nice -n 10 "$@"
+fi
+exec flock -o -w 3000 $S/chrome.lock "$@"

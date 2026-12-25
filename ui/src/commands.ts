@@ -41,5 +41,4 @@ export const commandsOf = (page: Page): Command[] => [
   ...mixing(page), ...dawCommands(page.daw),
   ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))),
   ...looks(page.look), ...addingCommands(page),
-  { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

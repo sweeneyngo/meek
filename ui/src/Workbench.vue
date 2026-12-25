@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
-import { addressOf, followAddress, goToSong } from './address'
+import { followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
 import { commandsOf } from './commands'
@@ -68,8 +68,6 @@ const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : nul
 /** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
 const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
 const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
-/** Adding a song, the knobs and everything else that isn't here yet. */
-const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
 
 const length = computed(() => song.value?.duration ?? 1)
 const head = computed(() => time.value / length.value)
@@ -94,7 +92,7 @@ const review = createReview(rackOf, computed(() => isThere('suggestions') && !ad
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  commandsOf({ adding, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
   () => ready.value?.undo.begin() ?? (() => undefined),
 )
 const { act, control, keys } = line
@@ -249,10 +247,9 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="music" label="music" />
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
-      <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
-      <a v-if="readOnly" :href="GUIDE">Get meek</a>
+      <a v-if="readOnly" class="aside" :href="GUIDE">Get meek</a>
       <template v-else>
-        <Button text="songs" @click="act('songs')" />
+        <Button class="aside" text="songs" @click="act('songs')" />
         <Button text="vocal" @click="act('vocal')" />
       </template>
       <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
@@ -352,17 +349,13 @@ header,
   gap: var(--space-8);
 }
 .look,
-.toolbar a {
+.aside {
   margin-left: auto;
 }
 .toolbar {
   padding: 1px 0;
   border: solid var(--line);
   border-width: var(--edge) 0;
-}
-/* Only the first link is pushed to the end. */
-.toolbar a ~ a {
-  margin-left: 0;
 }
 a {
   color: var(--ink);

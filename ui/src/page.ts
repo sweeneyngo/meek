@@ -24,9 +24,8 @@ export type Page = Pick<Session, 'songs' | 'selected' | 'view'> & {
   parts: Ref<readonly SongPart[]>
   /** The rack of the open song. */
   opened: Ref<Opened>
-  /** Goes to another song, and to the page of today. */
+  /** Goes to another song. */
   goTo: (song: string) => void
-  leave: () => void
 }
 
 export type FromList = Omit<Command, 'run' | 'alone'> & { choices: () => readonly Choice[] }

@@ -32,7 +32,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const layouts = createLayouts(ref(false))
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
   const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what) }
-  const commands = commandsOf({ adding, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const commands = commandsOf({ adding, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))
   function type(text: string) {
     line.open(text)

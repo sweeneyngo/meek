@@ -1,4 +1,4 @@
-/* The new page on a narrow screen: what stands where, and what every part needs for a thumb. What a thumb presses is 44px high and wide, and what is drawn of it stays as high as anywhere else. */
+/* The page on a narrow screen: what stands where, and what every part needs for a thumb. What a thumb presses is 44px high and wide, and what is drawn of it stays as high as anywhere else. */
 .phone {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));

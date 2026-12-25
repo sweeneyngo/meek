@@ -147,8 +147,8 @@ describe('without a song', () => {
     expect(new Set(says({ kind: 'loading' }).map((said) => said.replace(/^! \w+/, '')))).toEqual(new Set([': wait for the song to load']))
     expect(says({ kind: 'failed', message: 'its file is damaged' })[0]).toBe('! play: open another song, or add one with new song')
     const { type, went, state } = page({ kind: 'empty' })
-    expect(['theme ice', 'hear original', 'song スノハレ', 'today'].map(type)).toEqual(['theme ice', 'hear original', 'song スノハレ', 'today'])
-    expect([went.value, state().ear]).toEqual([['スノハレ', 'today'], 'original'])
+    expect(['theme ice', 'hear original', 'song スノハレ'].map(type)).toEqual(['theme ice', 'hear original', 'song スノハレ'])
+    expect([went.value, state().ear]).toEqual([['スノハレ'], 'original'])
   })
 
   it('or without any, whatever is refused still says what works', () => {

@@ -73,7 +73,7 @@ Changing colors and faces on the screen you work with.
 
 - Lead with the pane the work happens in, and give it the most room. Five of the six layouts keep the open block in view.
 - Keep the chain or the pipe in view whenever there is room. When neither is there, the header shows the blocks as small squares.
-- Give the chain 128 to 152px and the song 86 to 112px of height. Everything between shares what is left.
+- Give the chain 144 to 168px and the song 86 to 112px of height. Everything between shares what is left.
 - Put what you read (`against the original`, `takes`) to the right of what you turn.
 - Keep to three or four panes between the strips. Five is the most that stays readable at 1440 by 780.
 

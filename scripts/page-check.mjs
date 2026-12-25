@@ -29,9 +29,15 @@ async function start({ page, expect }, what) {
   const runs = page.waitForFunction((was) => /\d\.\d/.test(document.querySelector('.transport').innerText) && !document.querySelector('.transport').innerText.includes(`:${was}`), from, { timeout: 10000 })
   await runs.catch(() => expect(false, `${what} doesn't play`))
 }
+/** Where a picture is, once it has been scrolled to: on a phone, the song is further down than the window goes. */
+async function boxOf(page, picture) {
+  const found = page.locator(picture)
+  await found.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+  return found.boundingBox()
+}
 /** Presses in the middle of a picture, and drags out over its right edge a little at a time. */
 async function dragOut(page, picture, pause = 0) {
-  const { x, y, width, height } = await page.locator(picture).boundingBox()
+  const { x, y, width, height } = await boxOf(page, picture)
   await page.mouse.move(x + width / 2, y + height / 2)
   await page.mouse.down()
   for (let i = 1; i <= 8; i++) {
@@ -42,7 +48,7 @@ async function dragOut(page, picture, pause = 0) {
 }
 /** Presses in a picture, this far along it. */
 async function pressAt(page, picture, along) {
-  const { x, y, width, height } = await page.locator(picture).boundingBox()
+  const { x, y, width, height } = await boxOf(page, picture)
   await page.mouse.click(x + width * along, y + height / 2)
 }
 const near = (a, b, room = 0.3) => Math.abs(a - b) <= room
@@ -123,7 +129,7 @@ async function repeatPart({ page, expect }) {
   expect(!(await isOn(parts.nth(at))), 'a part can’t be let go')
   const quiet = song.sections.findIndex(([start, end]) => !song.phrases.some(([first, last]) => Math.min(last, end) - Math.max(first, start) > 0.5))
   await parts.nth(quiet).click()
-  const [shown, name] = [await page.locator('.pane .bar').first().textContent(), await parts.nth(quiet).textContent()]
+  const [shown, name] = [await page.locator('.big .bar').textContent(), await parts.nth(quiet).textContent()]
   expect(shown.trim() === `close up: ${name.trim()}`, `while the ${name.trim()} repeats, it shows "${shown.trim()}"`)
   await parts.nth(quiet).click()
 }

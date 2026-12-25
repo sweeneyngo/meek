@@ -189,6 +189,7 @@ export interface BlockProps {
   name: string
   jp?: string
   /** The main setting, short. */ value: string
+  /** How it compares with the original, or `match`, `close`, `by ear` or `off`. */ word?: string
   paint?: Paint
   on?: boolean
   chosen?: boolean

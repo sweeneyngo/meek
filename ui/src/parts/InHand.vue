@@ -28,7 +28,7 @@ const emit = defineEmits<{ step: [by: 1 | -1]; type: []; take: [] }>()
 </script>
 
 <template>
-  <div class="hand" role="group" :aria-label="`${label}, in hand`">
+  <div class="in-hand" role="group" :aria-label="`${label}, in hand`">
     <button type="button" :aria-label="`${label}, a little less`" @click="emit('step', -1)">-</button>
     <button type="button" class="value" :aria-label="`Type a value for ${label}, now ${text}`" @click="emit('type')"><span class="label">{{ label }}</span><span class="number">{{ text }}</span></button>
     <button type="button" :aria-label="`${label}, a little more`" @click="emit('step', 1)">+</button>
@@ -38,7 +38,7 @@ const emit = defineEmits<{ step: [by: 1 | -1]; type: []; take: [] }>()
 </template>
 
 <style scoped>
-.hand {
+.in-hand {
   flex: none;
   min-width: 0;
   height: 44px;

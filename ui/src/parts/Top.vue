@@ -150,6 +150,9 @@ button:focus-visible {
   gap: var(--space-8);
   padding: 0 var(--space-8);
 }
+.end:empty {
+  display: none;
+}
 .behind {
   position: fixed;
   inset: 0;

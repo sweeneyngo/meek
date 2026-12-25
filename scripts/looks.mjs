@@ -70,9 +70,9 @@ const notLoaded = () => {
 }
 
 /** Opens a page at a width and writes down whatever goes wrong on it, until you `leave`. */
-export async function visit({ address, chrome }, { path = '', width, height = 900, before = () => {} }) {
+export async function visit({ address, chrome }, { path = '', width, height = 900, before = () => {}, isPhone = false }) {
   const wrong = new Set()
-  const context = await chrome.newContext({ viewport: { width, height }, reducedMotion: 'reduce' })
+  const context = await chrome.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(isPhone && { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }) })
   // What is copied is only noted down, so that the clipboard of whoever runs this stays as it is.
   await context.addInitScript(() => {
     navigator.clipboard.writeText = async (text) => void (window.copied = text)

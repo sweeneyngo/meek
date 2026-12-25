@@ -268,6 +268,7 @@ const pickBand = (n: string) => props.bands?.find((one) => String(one.n) === n)?
 }
 .dials :deep(:is(.value, .target)) {
   min-height: 17px;
+  padding: 0;
 }
 .lies {
   flex-direction: row;

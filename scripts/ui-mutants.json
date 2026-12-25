@@ -1062,10 +1062,10 @@
     "new": ""
   },
   {
-    "name": "a reading meek can't tell is not counted as closer",
+    "name": "a take that is no longer there is not another one that starts the same",
     "file": "ui/src/takes.ts",
-    "old": ".filter(([a, b]) => a.status !== 'unknown' && b.status !== 'unknown')",
-    "new": ".filter(() => true)"
+    "old": "      whole: true,\n",
+    "new": ""
   },
   {
     "name": "who went to another song during a rename stays there",

@@ -38,7 +38,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | what meek would change as cards, with take it or keep mine, and what only you can change |
-| [TakesPane](../../ui/src/TakesPane.vue) | those checks as rows, and what was off in the one you look at |
+| [TakesPane](../../ui/src/TakesPane.vue) | those checks as rows, and what was off in the one you open, right under its row |
 | [commands](../../ui/src/commands.ts) | everything you can do on the page: to press, to type, and by key |
 | [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |

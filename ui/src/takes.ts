@@ -1,7 +1,7 @@
 /** The checks there have been of one song: how much each was off, by how much, and whether that is closer than the one before. To look at only, so your last check stays what your blocks are set by. */
-import { type Ref, computed, shallowRef } from 'vue'
-import { type Command, listed } from './line'
-import type { Page } from './page'
+import { type Ref, computed, ref, shallowRef } from 'vue'
+import { type Command, OFF, listed } from './line'
+import { type Page, first } from './page'
 import { type Reading, readings } from './readings'
 import type { Song, Take } from './types'
 
@@ -21,15 +21,12 @@ function far({ status, apart, sticks, yours, theirs, unit }: Reading): string {
 
 const offIn = (all: readonly Reading[]) => all.filter(({ status }) => status === 'fix').length
 
-/** A reading meek can't tell in one of the two is neither closer nor further, so it isn't counted. */
+/** The plain difference of the two numbers at the end of the rows, so that it always adds up. A reading that was off and that meek can't tell now may only look closer, so that is said. */
 function since(now: readonly Reading[], before: readonly Reading[], n: number): string {
-  const pairs = now.map((one, i) => [one, before[i] ?? one] as const)
-  const told = pairs.filter(([a, b]) => a.status !== 'unknown' && b.status !== 'unknown')
-  const more = offIn(told.map(([a]) => a)) - offIn(told.map(([, b]) => b))
-  const said = more === 0 ? `as many off as take ${n}` : `${Math.abs(more)} ${more < 0 ? 'fewer' : 'more'} off than take ${n}`
-  // The two rows count everything that is off, so where one of those is left out here, say so.
-  const unsure = pairs.filter((pair) => !told.includes(pair) && offIn(pair) > 0).length
-  return unsure > 0 ? `${said}, not counting ${unsure} by ear` : said
+  const more = offIn(now) - offIn(before)
+  const said = more === 0 ? `as many as take ${n}` : `${Math.abs(more)} ${more < 0 ? 'fewer' : 'more'} than take ${n}`
+  const unsure = now.filter((one, i) => one.status === 'unknown' && before[i]?.status === 'fix').length
+  return unsure > 0 ? `${said}, ${unsure} by ear` : said
 }
 
 /** What is off now, and what was off the check before. */
@@ -54,43 +51,64 @@ function looked(takes: readonly Take[]): Looked[] {
 }
 
 /** How one check did, in a line. */
-export const summed = ({ off, since: change }: Looked) => [`${off} off`, change].filter(Boolean).join(', ')
+const summed = ({ off, since: change }: Looked) => [`${off} off`, change].filter(Boolean).join(', ')
 
 /** The demo has its one check and no list of them. */
 const takesOf = ({ takes, check, report }: Song): readonly Take[] => takes ?? (check && report ? [{ n: 1, time: check.time, report }] : [])
 
 export function createTakes(song: Readonly<Ref<Song | null>>) {
-  /** Which one you look at, of the song as it was then. A new check or other parts bring you back to the last. */
+  /** Which one is open, of the song as it was then. A new check or other parts close it. */
   const picked = shallowRef<{ of: Song; n: number } | null>(null)
+  /** Counts the times one was opened, for the page to bring it into view. */
+  const looks = ref(0)
   /** Oldest first. */
   const list = computed(() => (song.value ? looked(takesOf(song.value)) : []))
-  const shown = computed(() => list.value.find(({ n }) => picked.value?.of === song.value && picked.value.n === n) ?? list.value.at(-1))
+  const shown = computed(() => list.value.find(({ n }) => picked.value?.of === song.value && picked.value.n === n))
   function look(n: number) {
-    if (song.value) picked.value = { of: song.value, n }
+    if (!song.value) return
+    picked.value = { of: song.value, n }
+    looks.value += 1
   }
-  return { list, shown, look }
+  const close = () => void (picked.value = null)
+  return { list, shown, looks, look, close }
 }
 export type Takes = ReturnType<typeof createTakes>
 
-export function takeCommands({ takes, layouts, adding, opened }: Page): Command[] {
-  const about = () => takes.list.value.map((one) => ({ name: String(one.n), about: summed(one) }))
+export function takeCommands(page: Page): Command[] {
+  const { takes, layouts, adding, opened, view } = page
+  function choices() {
+    const all = takes.list.value.map((one) => ({ name: String(one.n), about: summed(one) }))
+    return all.length > 0 ? [{ name: OFF, about: 'close the one that is open' }, ...all] : []
+  }
+  function needs() {
+    if (view.value.kind !== 'song') return first(page)
+    return takes.list.value.length > 0 ? undefined : 'a check first: drop your vocal'
+  }
   return [
     {
       verb: 'take',
       takes: '<n>',
-      about: 'how close an earlier check came. your last one stays',
-      needs: () => (takes.list.value.length > 0 ? undefined : 'a check first: drop your vocal'),
-      choices: about,
-      now: () => takes.shown.value && String(takes.shown.value.n),
+      about: 'what was off in an earlier check, or: take off',
+      needs,
+      // Only the last ones are there, and `take 1` is none of them once they start at 4. It is not take 10 either.
+      whole: true,
+      choices,
+      now: () => (takes.shown.value ? String(takes.shown.value.n) : OFF),
       run(value) {
-        const found = takes.list.value.find(({ n }) => String(n) === value)
+        // A line that a press left has what came of it after two spaces.
+        const [name] = value.split(/\s{2,}/, 1)
+        if (name === OFF) return takes.close()
+        const found = takes.list.value.find(({ n }) => String(n) === name)
         if (!found) return `there is take ${listed(takes.list.value.map(({ n }) => String(n)))}`
         takes.look(found.n)
-        // Where there is no pane of them, they stand under your vocal. A layout with one draws it only with the blocks, which take a check.
-        if (opened.value.kind === 'ready' && layouts.panes.value.includes('takes')) adding.close()
-        // Opened again, the pane would take the focus off the row you just pressed.
-        else if (adding.shown.value !== 'vocal') adding.open('vocal')
-        return { done: `take ${found.n}  ${summed(found)}` }
+        // Your vocal has them under it, so that stays as it is. Opened again, it would take the focus off the row you pressed.
+        if (adding.shown.value !== 'vocal') {
+          // A layout with a pane of them draws it only with the blocks, which take a check.
+          if (opened.value.kind === 'ready' && layouts.panes.value.includes('takes')) adding.close()
+          else adding.open('vocal')
+        }
+        // Any longer and the line would take a second row, and the page move under the pointer.
+        return { done: `take ${found.n}  ${found.off} off` }
       },
     },
   ]

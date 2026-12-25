@@ -258,4 +258,8 @@ it('a damaged song and a damaged check each say what to do, and doing it puts th
   const demo = createLine(addingCommands({ view: page.session.view, adding: createAdding({ api: meek.server, session: page.session, goTo: () => {}, demo: 'read only' }) }))
   demo.act('new', 'song x')
   expect(demo.said.value.text).toBe('new: read only')
+  // Its one check can be looked at there, and nothing asks for a file.
+  const shown = ref<Song | null>(blank('demo', { report: report({ level: 2 }) }))
+  const read = mounted(AddPane, { adding: { ...page.adding, demo: 'read only', shown: ref('vocal'), song: shown }, care: {}, takes: createTakes(shown), line: demo })
+  expect(read.text()).toMatch(/^vocal × as dropped, before your blocks take 1 the first, .* 1 off$/)
 })

@@ -117,11 +117,16 @@ function escape(e: KeyboardEvent) {
   if (e.key === 'Escape' && !e.defaultPrevented && props.line.typed.value === null && shown.value) props.adding.close()
 }
 
-/** The focus goes to what was opened. The line gives it back to where it was first, so this comes after. */
+/** The focus goes to what was opened, and on a phone that starts at its top again. The line gives the focus back to where it was first, so this comes after. */
 const root = useTemplateRef<HTMLElement>('root')
+function start() {
+  if (!root.value) return
+  root.value.scrollTop = 0
+  root.value.focus()
+}
 watch(
   () => props.adding.opens.value,
-  () => setTimeout(() => root.value?.focus()),
+  () => setTimeout(start),
 )
 
 onMounted(() => {
@@ -159,8 +164,9 @@ onBeforeUnmount(() => {
       <SongCare v-if="songs.length === 0 && care.bin.value.deleted.length > 0" :care="care" :line="line" />
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
-      <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
-      <p v-else role="status">loading</p>
+      <!-- The demo takes no file. It has its one check to look at. -->
+      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
+      <p v-else-if="!song" role="status">loading</p>
       <!-- Also with no last check: measuring the original again clears that one and keeps these. -->
       <TakesPane v-if="takes.list.value.length > 0" :takes="takes" @act="line.act" />
     </Pane>
@@ -182,6 +188,10 @@ onBeforeUnmount(() => {
 /* It has the song's place. */
 .open {
   flex: 1;
+}
+/* The last line lies over the end of the page, so a take that comes into view stops above it. */
+.adding :deep(.takes li) {
+  scroll-margin-bottom: 72px;
 }
 /* It is focused for the keyboard to start here, and is no control, so no ring goes round the page. */
 .adding:focus {

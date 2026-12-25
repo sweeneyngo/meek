@@ -182,6 +182,19 @@ watch(layouts.rows, async () => {
   if (document.activeElement === document.body) controlsLike(pane, active)[at]?.focus({ preventScroll: true })
 })
 
+/** A take that is opened comes into view with what was off in it. Where that is higher than its pane, its row comes first. */
+function bringTake() {
+  document.querySelectorAll('.takes [aria-pressed="true"]').forEach((row) => {
+    row.parentElement?.scrollIntoView({ block: 'nearest' })
+    row.scrollIntoView({ block: 'nearest' })
+  })
+}
+// What was opened for it gets the focus a moment later, which scrolls too, so this comes after that.
+watch(takes.looks, async () => {
+  await nextTick()
+  setTimeout(bringTake)
+})
+
 /** The few keys that are worth a hint, in this order. The guide has them all. */
 const HINTED = ['m', ' ', 'a', '[', ']', 'b', 'u', 't', '/']
 const hints = computed(() => HINTED.filter((key) => ready.value || !'bu'.includes(key)).flatMap((name) => keys.value.filter(({ key }) => key === name)))

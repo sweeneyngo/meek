@@ -25,6 +25,8 @@ export const part: Part = {
 
 <script setup lang="ts">
 defineProps<{ label?: string; items: readonly Row[] }>()
+/** What goes inside stands under the chosen row. */
+defineSlots<{ default?: () => unknown }>()
 /** `pick` is said for every press, also on the row that is chosen. */
 const emit = defineEmits<{ pick: [name: string] }>()
 const chosen = defineModel<string | undefined>()
@@ -41,6 +43,7 @@ function press(name: string) {
       <button type="button" :aria-pressed="chosen === row.name" @click="press(row.name)">
         <span>{{ row.name }}</span><span class="about">{{ row.about }}</span><span>{{ row.value }}</span>
       </button>
+      <div v-if="chosen === row.name && $slots.default" class="under"><slot /></div>
     </li>
   </ul>
 </template>
@@ -59,6 +62,12 @@ button {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
+}
+/* It has columns of its own. */
+.under {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: var(--space-4) 0 var(--space-8);
 }
 button {
   gap: 0 var(--space-10);

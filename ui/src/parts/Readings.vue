@@ -81,13 +81,13 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
 </template>
 
 <style scoped>
-/* It is measured for how it lays out its rows, so it says itself how high one column of them is. */
+/* It lays out its rows by its own size, so it says itself how high one column of them is. */
 .readings {
-  flex: 1;
+  flex: 1 1 auto;
+  height: calc(13 * var(--text-line) + var(--space-8));
   min-width: 0;
   min-height: 0;
   container: readings / size;
-  contain-intrinsic-height: calc(13 * var(--text-line));
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -186,15 +186,28 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
 .ok .lean span {
   background: var(--ink);
 }
+/* Its words wrap inside, or the sentence would stick out of the page unseen. */
 .aloud {
+  white-space: normal;
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* Narrower than its numbers and a bar of some length, the room around the bar goes first. */
+@container readings (max-width: 32ch) {
+  .head,
+  .row {
+    padding: 0;
+  }
+  .between {
+    min-width: 0;
+    margin: 0 2px;
+  }
+}
 /* Wide, and too low for one column: two of them, each under its own heading. */
-@container readings (min-width: 600px) and (max-height: 246px) {
+@container readings (min-width: 600px) and (max-height: 240px) {
   .heads {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--space-16);

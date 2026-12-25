@@ -478,6 +478,8 @@ fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() 
     assert_eq!(songs.status, 200, "{}", error(&songs));
     let songs = songs.json();
     assert_eq!(listed(&songs, "good")["damaged"], Value::Null);
+    // A Mac takes GOOD and good for one folder, so meek does too, wherever it runs.
+    assert_eq!(server.get("/api/songs/GOOD").json()["name"], "good");
     let wrong = |said: &Value, what: &str, why: &str| said["what"] == what && said["why"].as_str().is_some_and(|w| w.contains(why));
     for (name, what, why) in [
         ("song", "song", "reference.json"),

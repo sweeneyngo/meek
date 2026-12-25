@@ -517,4 +517,8 @@ main {
 .workbench > :not(.bottom) :deep(:focus) {
   scroll-margin-bottom: 72px;
 }
+/* A pane of takes scrolls by itself, above the line. It is so low that with the room for the line a row would lose its own top. */
+.filled [data-pane] :deep(.takes :focus) {
+  scroll-margin-bottom: 0;
+}
 </style>

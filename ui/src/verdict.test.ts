@@ -108,6 +108,8 @@ describe('verdict', () => {
     expect(tips(echo('dotted 1/8 at 120 BPM')).delay).toEqual(['Synced to the song: dotted 1/8 at 120 BPM.'])
     expect(tips(echo('free time (0.46 beats at 120 BPM)')).delay).toEqual([])
     expect(tips(report()).delay).toEqual([])
+    const music = echo('1/8 at 120 BPM')
+    expect(tips({ ...music, delay: { ...music.delay, status: 'unknown' } }).delay, 'it may be the music').toEqual([])
   })
 
   it('gives a low cut that leaves your lowest note alone', () => {

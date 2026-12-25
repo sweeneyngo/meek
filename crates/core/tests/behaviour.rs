@@ -561,6 +561,12 @@ fn a_delay_is_only_judged_where_the_rests_show_one() {
     );
     assert_eq!(said(&covered, &s.reference).status, Status::Unknown);
     assert_eq!(said(&s.reference, &s.reference).status, Status::Ok);
+    // Two rests are too few to say that there is none.
+    let short = Profile {
+        rests: 2,
+        ..s.reference.clone()
+    };
+    assert_eq!(said(&short, &s.reference).status, Status::Unknown);
     // Rests that are mostly music: a real echo falls in them, and the music doesn't.
     let with = |ms: f64, level: f64, feedback: f64| {
         let mut p = s.reference.clone();
@@ -569,8 +575,20 @@ fn a_delay_is_only_judged_where_the_rests_show_one() {
         p
     };
     let orig = with(380.0, -10.0, -12.0);
-    assert_eq!(said(&with(380.0, -10.0, -3.0), &s.reference).status, Status::Unknown);
     assert_eq!(said(&orig, &s.reference).status, Status::Fix);
+    for feedback in [-3.0, f64::NAN] {
+        let mut flat = with(380.0, -10.0, feedback);
+        assert_eq!(said(&flat, &s.reference).status, Status::Unknown, "{feedback} dB a repeat");
+        // The singer's own track has no music in it.
+        flat.bleed = -120.0;
+        assert_eq!(said(&flat, &s.reference).status, Status::Fix, "{feedback} dB a repeat");
+    }
+    // What doesn't fall at all is music, however much room there seems to be. What falls slowly may be an echo then.
+    for (feedback, status) in [(-0.5, Status::Unknown), (-3.0, Status::Fix)] {
+        let mut roomy = with(240.0, -12.0, feedback);
+        roomy.space.tail_floor = -30.0;
+        assert_eq!(said(&roomy, &s.reference).status, status, "{feedback} dB a repeat");
+    }
     // What is furthest over its own limit is what is off.
     for (yours, off) in [
         (with(370.0, -22.0, -12.0), Some("level")),

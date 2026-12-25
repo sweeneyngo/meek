@@ -637,6 +637,8 @@ function useTrail({ first, isOpen, keeps, onVisit }) {
         let is = history.state?.n ?? 0
         moving.current = is > deep
         if (is > deep) history.go(deep - is)
+        /* a new step in the browser takes away those that forward led to, so they go here too */
+        if (is < deep && places.length > n + 1) setTrail({ places: places.slice(0, n + 1), n })
         while (is < deep) history.pushState({ n: ++is }, '')
       },
       moved = () => (moving.current ? follow() : visit(Math.min(history.state?.n ?? 0, places.length - 1)))
@@ -678,6 +680,7 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
       keeps,
       onVisit({ id = app.state.sel }) {
         setListed(false)
+        setAsked(null)
         app.setState({ cmd: null, ...(id !== app.state.sel && { sel: id, band: 0 }) })
       },
     }),
@@ -715,6 +718,10 @@ function usePhone({ place = 'chain', vocal = 'there', open, type, keeps, ...star
     if (type != null) app.prefill(type)
     return () => clearTimeout(wait.current)
   }, [])
+  /* an answer is there until the next press, and pressing the answer itself opens the line */
+  useEffect(() => {
+    if (v.cmdOpen) setAsked(null)
+  }, [v.cmdOpen])
   /* what `remove`, `undo` or another take took away can be neither open nor chosen */
   useLayoutEffect(() => {
     const { sel, band } = app.state,

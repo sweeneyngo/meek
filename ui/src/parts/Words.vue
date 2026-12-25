@@ -14,14 +14,15 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-defineProps<{ label: string; items: readonly string[] }>()
-const picked = defineModel<string | undefined>()
+defineProps<{ label: string; items: readonly string[]; modelValue?: string | undefined }>()
+/** Also when it is the chosen one that is pressed: whoever listens may write it down. */
+defineEmits<{ 'update:modelValue': [picked: string] }>()
 </script>
 
 <template>
   <div class="words" role="group" :aria-label="label">
     <span class="label">{{ label }}</span>
-    <button v-for="item in items" :key="item" type="button" :aria-pressed="picked === item" @click="picked = item">{{ item }}</button>
+    <button v-for="item in items" :key="item" type="button" :aria-pressed="modelValue === item" @click="$emit('update:modelValue', item)">{{ item }}</button>
   </div>
 </template>
 

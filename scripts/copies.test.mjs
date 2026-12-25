@@ -67,11 +67,18 @@ test('every page of a copy says which pull request it is, and at which commit', 
   label(to, 27, '1a2b3c4d5e')
   for (const page of ['index.html', 'guides/index.html']) {
     assert.equal(numberOn(read(to, page)), 27)
-    assert.match(read(to, page), />copy of #27 at 1a2b3c4<\/a><\/body>/)
+    assert.match(read(to, page), />copy of #27 at 1a2b3c4<\/a><main>/)
     assert.match(read(to, page), /<meta name="robots" content="noindex" \/><\/head>/)
   }
   assert.equal(numberOn(PAGE), 0)
   assert.throws(() => labelled('<p>meek</p>', 27, '1a2b3c4d5e'), /no room/)
+})
+
+test('the label covers nothing: it comes before the page, in a line of its own', () => {
+  const page = labelled(PAGE.replace('<body>', '<body class="mk">'), 27, '1a2b3c4d5e')
+  const [, style] = /<body class="mk"><a id="copy-of" [^>]*style="([^"]*)"/.exec(page)
+  assert.match(style, /^display:block;/)
+  assert.doesNotMatch(style, /position|z-index|margin|float/)
 })
 
 test('the newest master that passed goes to the top', () => {

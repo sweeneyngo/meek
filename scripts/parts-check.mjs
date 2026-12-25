@@ -77,6 +77,37 @@ async function goByKeyboard(here) {
   const back = await tabThrough(here, 'Shift+Tab')
   expect(back >= all - 1, `backwards, the keyboard gets to ${back} places, and there are ${all}`)
 }
+
+/** A command line can be drawn open, to pick from. It leaves the keyboard to whoever is typing, and closes once someone was in it. */
+async function drawAnOpenLine({ page, expect, look }) {
+  const [lines, board, tile] = [page.locator('#draw textarea'), page.locator('#draw'), page.locator('#themes button').first()]
+  const [field, rows] = [board.getByRole('combobox'), board.getByRole('option')]
+  const [above, text, top] = ['picture words\n'.repeat(10), 'commandline theme: ice cold glass, [amber] one amber tube', () => page.evaluate(() => scrollY)]
+  await page.evaluate(() => scrollTo(0, 0))
+  await lines.fill(above)
+  const before = await top()
+  await lines.pressSequentially(text)
+  expect((await lines.inputValue()) === above + text, `a line that is drawn open takes the keyboard after "${(await lines.inputValue()).slice(above.length)}"`)
+  expect((await top()) === before, `typing a line that is drawn further down scrolls the page from ${before} to ${await top()}`)
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Backspace')
+  await page.keyboard.up('Backspace')
+  expect((await lines.inputValue()) === above + text.slice(0, -5), `Backspace, held down, leaves "${(await lines.inputValue()).slice(above.length)}"`)
+  await tile.click()
+  await nextFrame(page)
+  expect((await rows.count()) === 2, `after a press beside it, a line that is drawn open lists ${await rows.count()} of 2`)
+  await look('a line that is drawn open')
+  await field.focus()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  const said = board.getByRole('button', { name: 'Type a command, theme ice', exact: true })
+  expect((await said.count()) === 1 && (await isFocused(said)), 'a pick in a drawn line does not show, or the focus is lost')
+  await said.click()
+  expect((await field.count()) === 1 && (await isFocused(field)), 'a drawn line does not open')
+  await tile.click()
+  await field.waitFor({ state: 'detached', timeout: 2000 }).catch(() => expect(false, 'a drawn line stays open after a press beside it'))
+}
+const isFocused = (one) => one.evaluate((element) => element === document.activeElement)
+
 /** Typing draws at once, a line that is wrong says so, and all of it is still there after a reload. */
 async function typeAndComeBack({ page, expect, look }) {
   const [lines, board] = [page.locator('#draw textarea'), page.locator('#draw')]
@@ -115,6 +146,7 @@ async function walk(width) {
   await pickEverything(here)
   await here.look('after every pick')
   await goByKeyboard(here)
+  await drawAnOpenLine(here).catch((error) => here.expect(false, `a line that is drawn open: ${error.message}`))
   await typeAndComeBack(here)
   await here.page.screenshot({ path: join(pictures, `parts-paper-${width}.png`), fullPage: true })
   return here.leave()

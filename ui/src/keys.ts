@@ -10,6 +10,15 @@ export function left({ target }: Pick<Event, 'target'>) {
   if (target === clicked && document.activeElement !== target) clicked = null
 }
 
+/** Notes where the focus is, for whoever takes it for a while. What this answers with gives it back. */
+export function lendFocus(): () => void {
+  const [owner, mouse] = [document.activeElement, clicked]
+  return () => {
+    if (owner instanceof HTMLElement) owner.focus({ preventScroll: true })
+    clicked = mouse
+  }
+}
+
 /** Whether the control that has the focus needs a key for itself: a knob its arrows, a button the space bar. */
 export function taken({ key, target, metaKey, ctrlKey, altKey }: Pick<KeyboardEvent, 'key' | 'target' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
   if (metaKey || ctrlKey || altKey) return true

@@ -39,6 +39,11 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `part <name>` | match the song, the verses or the choruses |
 | `close <how>` | loose, close or exact |
 | `bpm 128` | set the tempo |
+| `play` | play the song |
+| `stop` | stop it |
+| `go <time>` | to a time such as 0:25. Or from where it is: go +5, go -5 |
+| `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
+| `song <name>` | open another song |
 | `hear <what>` | original, you or dry |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
@@ -52,13 +57,14 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `save <name>` | keep this chain as a take |
 | `take 2` | go back to a take |
 | `undo` | one step back |
+| `today` | today’s page, for as long as it can do more |
 
 A setting is the block, the control and the value: `comp.1 ratio 3`, `verb pre-delay 1/64`, `eq.1 + bell 3.2k +2 q1.1`.
 
 ## Adding one
 
 - Start with a verb a mixer would say. Two words at most before the value.
-- When it picks from a list, show the list while typing, and try each one on the screen as it is passed.
+- When it picks from a list, show the list while typing. Try each look on the screen as it is passed. What is heard waits for Enter.
 - Give it a result line that says what changed: `comp.1  ratio 4.0:1 → 3.0:1`.
 - When it is refused, answer with what works.
 - Give it a single key only when it is used many times in a song.

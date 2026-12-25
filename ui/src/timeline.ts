@@ -1,15 +1,16 @@
 import { clock } from './format'
+import { OFF } from './line'
 import type { Song } from './types'
 
 /** Something in a song with a name. It goes from 0 at the song's start to 1 at its end. */
 export type SongPart = { name: string; from: number; to: number }
 
-/** A song's parts. Several of a kind get a number, as blocks do: `chorus.1` and `chorus.2`. */
+/** A song's parts. Several of a kind get a number, as blocks do: `chorus.1` and `chorus.2`. So does one that is called `off`. */
 export function partsOf({ sections, duration }: Pick<Song, 'sections' | 'duration'>): SongPart[] {
   const names = sections.map(([, , name]) => name.toLowerCase())
   return sections.map(([from, to], i) => {
     const name = names[i] ?? ''
-    const isOne = names.filter((other) => other === name).length === 1
+    const isOne = name !== OFF && names.filter((other) => other === name).length === 1
     const nth = names.slice(0, i + 1).filter((other) => other === name).length
     return { name: isOne ? name : `${name}.${nth}`, from: from / duration, to: to / duration }
   })
@@ -39,6 +40,12 @@ export function piecesOf({ sections, duration, phrases }: Pick<Song, 'sections' 
 /** The piece you are in. While nobody sings it is the next one with singing, unless you repeat the part you are in. After the last one it stays. */
 export function pieceAt(at: number, pieces: readonly Piece[], isRepeating = false): SongPart {
   return pieces.find(({ to, isSung }) => to > at && (isSung || isRepeating)) ?? pieces.findLast(({ isSung }) => isSung) ?? WHOLE
+}
+
+/** The nearest time a command can name between two others, in seconds. It is just short of the second one, where something else begins. */
+export function within(t: number, [from, to]: readonly [number, number]): number {
+  const [first, last] = [Math.ceil(from * 100), Math.ceil(to * 100 - 1e-6) - 1]
+  return Math.max(first, Math.min(last, Math.round(t * 100))) / 100
 }
 
 /** Times to write along a piece of the song, eight at most. */

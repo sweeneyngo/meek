@@ -26,6 +26,19 @@ export function running(t: number): string {
   return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`
 }
 
+/** A time as a command has it: to a hundredth of a second, and no longer than it needs to be. `0:25`, `0:25.2`, `0:25.25`. */
+export function stamp(t: number): string {
+  const hundredths = Math.round(Math.max(0, t) * 100)
+  const [whole = '', rest] = String((hundredths % 6000) / 100).split('.')
+  return `${Math.floor(hundredths / 6000)}:${whole.padStart(2, '0')}${rest === undefined ? '' : `.${rest}`}`
+}
+
+/** Reads what `stamp` writes, or just a number of seconds. */
+export function readTime(text: string): number | null {
+  const [, minutes = '0', seconds] = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(text) ?? []
+  return seconds === undefined ? null : Math.round((Number(minutes) * 60 + Number(seconds)) * 100) / 100
+}
+
 export function hz(f: number): string {
   if (f < 1000) return `${Math.round(f)} Hz`
   return `${f >= 10000 ? Math.round(f / 1000) : Math.round(f / 100) / 10} kHz`

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { partsOf, pieceAt, piecesOf, timesOf } from './timeline'
+import { stamp } from './format'
+import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
 import type { Song } from './types'
 
 const sections: Song['sections'] = [
@@ -19,6 +20,22 @@ describe('the parts of a song', () => {
   it('have a name each, with a number where there are several of a kind', () => {
     expect(names(partsOf(song))).toEqual(['intro', 'verse', 'chorus.1', 'break', 'chorus.2', 'outro'])
     expect(partsOf(song)[2]).toEqual({ name: 'chorus.1', from: 0.3, to: 0.5 })
+  })
+
+  it('are never called off, which is how a part is let go', () => {
+    expect(names(partsOf({ sections: [[0, 5, 'Off', null], [5, 10, 'Verse', null]], duration: 10 }))).toEqual(['off.1', 'verse'])
+  })
+})
+
+describe('a press on a picture', () => {
+  it('goes to a time that a command can name, and never past its edges', () => {
+    expect([3.33333, 0, -4].map((t) => within(t, [0, 10]))).toEqual([3.33, 0, 0])
+    expect([10, 12, 9.999].map((t) => within(t, [0, 10]))).toEqual([9.99, 9.99, 9.99])
+    for (const edge of [25.2, 25.204, 25.206, 47.123456]) {
+      const [before, after] = [within(edge, [0, edge]), within(edge, [edge, 60])]
+      expect(before < edge && after >= edge, String(edge)).toBe(true)
+      expect([before, after].map(stamp)).toEqual([before, after].map((t) => `0:${t}`))
+    }
   })
 })
 

@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { addressOf, goToSong } from './address'
+import { song, tick } from './fixtures'
+import { createSession } from './session'
+
+afterEach(() => void vi.unstubAllGlobals())
+
+const refuse = () => Promise.reject<never>(new Error('not here'))
+
+/** A page whose address leads to a song. Like a browser, it only says that the address changed when it did. */
+function page() {
+  const asked: string[] = []
+  const loaded: (string | null)[] = []
+  const damaged = new Set<string>()
+  const songOf = async (name: string) => {
+    asked.push(name)
+    if (damaged.has(name)) throw new Error('its file is damaged')
+    return song(name)
+  }
+  const session = createSession({ songs: refuse, song: songOf, upload: refuse, check: refuse }, { load: (one) => loaded.push(one?.name ?? null) })
+  let hash = ''
+  vi.stubGlobal('location', {
+    get hash() {
+      return hash
+    },
+    set hash(to: string) {
+      if (to === hash) return
+      hash = to
+      void session.open(decodeURIComponent(to.slice('#/song/'.length)))
+    },
+  })
+  /** What the page shows a moment later, and its address. */
+  async function goTo(name: string) {
+    goToSong(name, session)
+    await tick()
+    return [session.view.value.kind, session.selected.value, location.hash]
+  }
+  return { session, asked, loaded, damaged, goTo }
+}
+
+describe('going to a song', () => {
+  it('leaves the one that is open as it is, also when its address isn’t there', async () => {
+    const { session, asked, loaded, goTo } = page()
+    await session.open('Night train')
+    expect(await goTo('Night train')).toEqual(['song', 'Night train', ''])
+    await goTo('スノハレ')
+    expect(await goTo('スノハレ')).toEqual(['song', 'スノハレ', addressOf('スノハレ')])
+    expect([asked, loaded], 'each is asked for once, and none of them stops').toEqual([['Night train', 'スノハレ'], [null, 'Night train', null, 'スノハレ']])
+  })
+
+  it('waits for one that is still on its way', async () => {
+    const { session, asked, goTo } = page()
+    void session.open('Night train')
+    expect(await goTo('Night train')).toEqual(['song', 'Night train', ''])
+    expect(asked).toEqual(['Night train'])
+  })
+
+  it('asks again for one that failed', async () => {
+    const { session, asked, damaged, goTo } = page()
+    damaged.add('Night train').add('スノハレ')
+    await session.open('Night train')
+    expect(await goTo('スノハレ')).toEqual(['failed', 'スノハレ', addressOf('スノハレ')])
+    damaged.clear()
+    expect(await goTo('スノハレ'), 'with its address there already').toEqual(['song', 'スノハレ', addressOf('スノハレ')])
+    damaged.add('Night train')
+    await session.open('Night train')
+    damaged.clear()
+    expect(await goTo('Night train'), 'and without').toEqual(['song', 'Night train', addressOf('Night train')])
+    expect(asked).toEqual(['Night train', 'スノハレ', 'スノハレ', 'Night train', 'Night train'])
+  })
+})

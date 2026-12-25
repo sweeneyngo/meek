@@ -1,4 +1,4 @@
-import { type Ref, ref, watch, watchEffect } from 'vue'
+import { type Ref, computed, ref, watch, watchEffect } from 'vue'
 import { DITHERS, type Dither } from './screen'
 import { themeOf } from './themes'
 import { pairOf } from './typefaces'
@@ -32,9 +32,12 @@ export function keptLook() {
   const faces = kept('meek faces', FIRST.faces, (name) => pairOf(name) !== undefined)
   const dither = kept('meek dither', 'bayer', isDither)
   const dots = kept('meek dots', '3', (size) => DOTS.includes(size))
-  wear(() => ({ theme: theme.value, dither: isDither(dither.value) ? dither.value : undefined, dots: Number(dots.value) }))
+  /** What is only tried on, over what is kept. */
+  const tried = ref<{ theme?: string; faces?: string; dither?: string; dots?: string }>({})
+  const worn = computed(() => ({ theme: theme.value, faces: faces.value, dither: dither.value, dots: dots.value, ...tried.value }))
+  wear(() => ({ theme: worn.value.theme, dither: isDither(worn.value.dither) ? worn.value.dither : undefined, dots: Number(worn.value.dots) }))
   watchEffect(() => {
-    for (const [name, value] of Object.entries(cssOf({ theme: theme.value, faces: faces.value }))) document.documentElement.style.setProperty(name, value)
+    for (const [name, value] of Object.entries(cssOf({ theme: worn.value.theme, faces: worn.value.faces }))) document.documentElement.style.setProperty(name, value)
   })
-  return { theme, faces, dither, dots }
+  return { theme, faces, dither, dots, tried }
 }

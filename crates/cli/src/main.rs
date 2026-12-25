@@ -258,6 +258,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         corr,
         envelope: store::envelope(&vt.k),
         profile: prof,
+        inst: Some(store::stamp(&it.k)),
     };
     let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     keep(song, "vocal.wav", &vocal)?;

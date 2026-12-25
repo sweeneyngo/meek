@@ -38,6 +38,8 @@ pub struct Check {
     pub corr: f64,
     pub envelope: Vec<f32>,
     pub profile: Profile,
+    /// The `stamp` of the off-vocal it was held against. A check from before there was one has none.
+    pub inst: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -147,6 +149,13 @@ pub fn load_check(name: &str) -> Result<Option<Check>, String> {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(broken(&e)),
     }
+}
+
+/// Tells one off-vocal from another by its loudness. The sum is FNV-1a, written out here because it is saved, and Rust's
+/// own may change from one version to the next.
+pub fn stamp(k: &[f32]) -> u64 {
+    let bytes = k.iter().flat_map(|x| x.to_le_bytes());
+    bytes.fold(0xcbf2_9ce4_8422_2325, |sum, b| (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// No more files than this are read to find the takes that can be shown.

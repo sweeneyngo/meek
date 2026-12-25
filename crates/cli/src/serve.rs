@@ -188,15 +188,17 @@ fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&H
 /// This many of a song's last checks are held against its original for the page.
 const TAKES: usize = 12;
 
-/// The last checks, oldest first, to see whether each came closer. One made over other lines of the original can't be
-/// set beside the rest, which happens when another original is measured under the same name.
-fn takes(name: &str, original: &Profile, house: Option<&House>, n: usize) -> Vec<Value> {
+/// The last checks, oldest first, to see whether each came closer. One made over other lines of the original, or against
+/// another off-vocal, can't be set beside the rest. That happens when other files are measured under the same name.
+fn takes(name: &str, original: &Profile, inst: &Track, house: Option<&House>, n: usize) -> Vec<Value> {
+    let stamp = store::stamp(&inst.k);
+    let same_music = |check: &store::Check| check.inst.is_none_or(|made_with| made_with == stamp);
     let same_lines = |check: &store::Check| {
         let mut both = check.profile.phrases.iter().zip(&original.phrases);
         check.profile.phrases.len() == original.phrases.len() && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
     };
     let mut last: Vec<Value> = store::takes(name)
-        .filter(|(_, check)| same_lines(check))
+        .filter(|(_, check)| same_music(check) && same_lines(check))
         .filter_map(|(no, check)| {
             let report = report(name, original, &check, house, n).ok()?;
             Some(json!({ "n": no, "time": check.time, "report": report }))
@@ -324,7 +326,7 @@ fn detail(name: &str) -> Answer {
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
         })),
         "report": report,
-        "takes": takes(name, &stored.profile, house.as_ref(), n),
+        "takes": takes(name, &stored.profile, &inst, house.as_ref(), n),
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,
         "unheard": unheard_in(&stored.profile),

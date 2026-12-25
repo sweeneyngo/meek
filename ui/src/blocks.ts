@@ -147,12 +147,16 @@ export function whyNot({ out, known }: Rack, unit: Unit): string {
   return known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`
 }
 
-/** What a match has changed, and which blocks are still off. The first word is no block, or the line could not be typed again. */
-export function cameOf(before: Setup, { now, units, words, out }: Rack, isStopped = false): string {
+/** What a match has changed, and which of its blocks are left to you. The first word is no block, or the line could not be typed again. */
+export function cameOf(before: Setup, { now, units, words, out, known }: Rack, { one, isStopped }: { one?: Unit | undefined; isStopped: boolean }): string {
   const changes = changesFrom(before, now())
   const set = changes.length > 0 ? `set ${listed(changes)}` : 'nothing left to set'
   if (isStopped) return changes.length > 0 ? `stopped, ${set}` : 'stopped'
-  const isOff = (unit: Unit) => !out.value.has(unit) && words.value[unit].status === 'fix'
-  const left = units.filter(isOff).map((unit) => `${BLOCKS[unit].name} is still ${words.value[unit].word.toLowerCase()}`)
+  const left = units
+    .filter((unit) => !out.value.has(unit) && (one ?? unit) === unit)
+    .flatMap((unit) => {
+      if (!known(unit)) return [`set ${BLOCKS[unit].name} by ear`]
+      return words.value[unit].status === 'fix' ? [`${BLOCKS[unit].name} is still ${words.value[unit].word.toLowerCase()}`] : []
+    })
   return [set, ...left].join(', ')
 }

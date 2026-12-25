@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installAudio } from './fake-audio'
-import { harness, settle } from './fake-brain'
+import { type Change, harness, measured, settle } from './fake-brain'
 import { page } from './fake-page'
 import type { Glide } from './glide'
 import { chainOf } from './parts/stamps'
 import { isSame } from './rack'
+import type { Settings } from './types'
 import { createUndo } from './undo'
 
 beforeEach(() => void installAudio(60))
 afterEach(() => void vi.unstubAllGlobals())
 
 describe('the chain', () => {
-  async function mix(glide?: Glide) {
-    const { rack: open, sent } = harness()
+  async function mix(glide?: Glide, change?: Change) {
+    const { rack: open, sent } = harness(change)
     const rack = await open(glide)
     const here = page(undefined, undefined, undefined, { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) })
     /** What the blocks say, once meek has listened again. */
@@ -63,11 +64,25 @@ describe('the chain', () => {
   })
 
   it('sets one block after another until you stop it, and undo brings everything back', async () => {
+    /** The reverb gets too wet, and nobody can tell what the echo does. */
+    const stubborn = (s: Settings) => {
+      const r = measured(s)
+      const wet = { diff: 9, yours: 9, status: 'fix' as const }
+      return { ...r, delay: { ...r.delay, status: 'unknown' as const }, space: r.space.map((x) => (x.key === 'tail_early' && s.room ? { ...x, ...wet } : x)) }
+    }
     const turns: ((at: number) => void)[] = []
     const { type, line, rack, all, sound } = await mix((step) => {
       turns.push(step)
       return () => undefined
-    })
+    }, { measure: stubborn })
+    /** Lets every knob turn to its end. */
+    const run = async () => {
+      while (rack.matching.value) {
+        await settle()
+        turns.shift()?.(1)
+      }
+      await settle()
+    }
     const press = () => line.keys.value.find(({ key }) => key === 'm')?.press()
     const first = await all()
     type('match')
@@ -79,9 +94,10 @@ describe('the chain', () => {
     await settle()
     expect([line.keys.value[0]?.text, turns.length, rack.matching.value !== null]).toEqual(['play', 0, true])
     press()
+    expect(rack.matching.value).toBeNull()
     expect(line.said.value.text).toBe('match  stopped, set eq 1 5.00 kHz 0.0 dB → 5.00 kHz +5.0 dB, comp threshold 0.0 dB → -12.0 dB')
     const stopped = await all()
-    expect([stopped[0], turns.length, sound.playing.value], 'and nothing goes on').toEqual([['eq 1 band match', 'comp 4.0:1 match', 'verb 1.40 s dry', 'echo 400 ms missing', 'fader 0.0 dB too quiet'], 0, false])
+    expect([stopped[0], turns.length, sound.playing.value], 'and nothing goes on').toEqual([['eq 1 band match', 'comp 4.0:1 match', 'verb 1.40 s dry', 'echo 400 ms by ear', 'fader 0.0 dB too quiet'], 0, false])
     type('undo')
     expect(await all()).toEqual(first)
     type('redo')
@@ -89,16 +105,38 @@ describe('the chain', () => {
 
     type('bypass echo')
     press()
-    while (rack.matching.value) {
-      await settle()
-      turns.shift()?.(1)
-    }
     await settle()
-    expect(line.said.value.text).toMatch(/^match  set verb send off → -11\.0 dB, fader/)
-    expect((await all())[0]).toEqual(['eq 1 band match', 'comp 4.0:1 match', 'verb 1.40 s match', 'echo 400 ms off', 'fader +4.0 dB match'])
+    expect(type('music off'), 'you can listen meanwhile').toBe('music off')
+    await run()
+    expect(line.said.value.text).toBe('match  set verb send off → -11.0 dB, fader level 0.0 dB → +4.0 dB, fader moves off → on, verb is still too wet')
+    expect((await all())[0]).toEqual(['eq 1 band match', 'comp 4.0:1 match', 'verb 1.40 s too wet', 'echo 400 ms off', 'fader +4.0 dB match'])
     expect(type('match echo')).toBe('! match: echo is off, so switch it on first')
     for (let i = 0; i < 3; i++) type('undo')
     expect(await all(), 'each match was one step').toEqual(first)
+
+    press()
+    expect([type('undo'), rack.matching.value, await all()], 'before a knob moves, there is only a match to stop').toEqual(['undo  match stopped', null, first])
+    press()
+    await run()
+    expect(line.said.value.text, 'all of it once more').toMatch(/^match  set eq 1 .*, comp threshold 0\.0 dB → -24\.0 dB, verb send .*, verb is still too wet, set echo by ear$/)
+    type('undo')
+    for (const hand of ['comp ratio 3', 'bypass verb']) {
+      press()
+      await settle()
+      expect([type(hand).startsWith('!'), rack.matching.value], hand).toEqual([false, null])
+    }
+    press()
+    await settle()
+    const refused = type('hear them')
+    await run()
+    expect([line.said.value.isWrong, line.said.value.text], 'a refusal stays to be read').toEqual([true, refused.slice(2)])
+    type('undo')
+    await settle()
+    type('match eq')
+    await settle()
+    rack.close()
+    await settle()
+    expect(line.said.value.text, 'on another song it has nothing to tell').toBe('match eq')
   })
 
   it('opens the block that is asked for, and says what works', async () => {

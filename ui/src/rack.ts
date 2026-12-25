@@ -201,7 +201,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** Every state a unit has been set in: there it can't do any better. */
   const settled = shallowRef(new Set<string>())
-  const state = (u: Unit) => `${u} ${JSON.stringify(u === 'level' ? heard() : without(judged(), 'level'))}`
+  const state = (u: Unit) => `${u} ${live.value.has(u)} ${JSON.stringify(u === 'level' ? heard() : without(judged(), 'level'))}`
   /** How often each unit was set since you last turned something. Two that upset each other would go on for ever. */
   const times = shallowRef<Partial<Record<Unit, number>>>({})
   const tired = (u: Unit) => u !== 'level' && (times.value[u] ?? 0) >= TRIES
@@ -285,20 +285,23 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** Whether a match would set this unit. One that is out stays out. */
   const fits = (unit: Unit) => !out.value.has(unit) && helps(unit)
 
-  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It ends early when someone takes the knobs. */
-  async function match(only?: Unit) {
+  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
+  async function match(only?: Unit): Promise<boolean> {
     take()
     const mine = { only }
     matching.value = mine
+    await measuring
     for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
       const turn = await fix(next)
       await turn?.end
       await measuring
-      if (matching.value !== mine) return
+      if (matching.value !== mine) return false
       if (!turn) break
     }
+    if (matching.value !== mine) return false
     matching.value = null
     void aim(open.value)
+    return true
   }
 
   const now = (): Setup => ({ desk: desk.value, out: out.value, live: live.value, moves: moves.value })

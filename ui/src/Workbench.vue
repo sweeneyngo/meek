@@ -159,7 +159,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
       <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
-      <Button v-if="ready" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="ready" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <main v-if="song">
@@ -176,7 +176,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             <button v-for="one in open.settings" :key="one.name" type="button" class="setting" @click="line.open(`${open.name} ${one.name} `)">
               <span>{{ one.name }}</span> <span>{{ one.value }}</span>
             </button>
-            <Button :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${open.name}`" @click="act('match', open.name)" />
+            <Button class="thumb" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${open.name}`" @click="act('match', open.name)" />
           </Pane>
         </div>
         <Pane v-if="ready" class="against" title="against the original" is-full><Readings :rows="against" /></Pane>
@@ -274,6 +274,16 @@ main {
 .kind {
   color: var(--dim);
 }
+/* Drawn as high as any button, with room for a thumb around it. */
+.thumb {
+  position: relative;
+  margin: 8px 0;
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
 .setting {
   width: 100%;
   min-height: 44px;
@@ -299,6 +309,12 @@ main {
   .against {
     order: 0;
     flex: 0 0 348px;
+  }
+  .thumb {
+    margin: 0;
+  }
+  .thumb::after {
+    content: none;
   }
   .setting {
     min-height: var(--control);

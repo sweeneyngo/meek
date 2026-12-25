@@ -950,13 +950,13 @@
   {
     "name": "every change to the sound can be undone",
     "file": "ui/src/line.ts",
-    "old": "isStep ? begin() : () => undefined",
+    "old": "isStep ? step() : () => undefined",
     "new": "() => undefined"
   },
   {
     "name": "a match that was stopped goes no further",
     "file": "ui/src/rack.ts",
-    "old": "      if (matching.value !== mine) return\n",
+    "old": "      if (matching.value !== mine) return false\n",
     "new": ""
   },
   {

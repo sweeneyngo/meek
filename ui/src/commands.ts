@@ -7,7 +7,7 @@ import { DOTS, type keptLook } from './parts/kept'
 import type { DITHERS } from './parts/screen'
 import { THEMES } from './parts/themes'
 import { PAIRS } from './parts/typefaces'
-import type { Rack, Setup } from './rack'
+import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
 import type { createSession } from './session'
 import type { Sound } from './sound'
@@ -223,6 +223,11 @@ function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 're
       if (page.opened.value.kind !== 'ready') return undefined
       const { rack, undo } = page.opened.value
       const before = rack.now()
+      if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) {
+        // The match is the last step, and no knob has moved yet.
+        rack.stop()
+        return { done: 'undo  match stopped' }
+      }
       if (!undo[verb]()) return nothing
       return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
     },
@@ -242,7 +247,7 @@ function match(page: Page): Command {
     if (unit && !now.fits(unit)) return whyNot(now, unit)
     const from = now.now()
     before = from
-    return { done: now.match(unit).then(() => `${says}  ${cameOf(from, now)}`) }
+    return { done: now.match(unit).then((isDone) => (isDone ? `${says}  ${cameOf(from, now, { one: unit, isStopped: false })}` : null)) }
   }
 
   function run(now: Rack, value: string): ReturnType<Command['run']> {
@@ -252,7 +257,7 @@ function match(page: Page): Command {
     const running = now.matching.value
     if (!running || !before || (unit ?? running.only) !== running.only) return start(now, unit, says)
     now.stop()
-    return { done: `${says}  ${cameOf(before, now, true)}` }
+    return { done: `${says}  ${cameOf(before, now, { isStopped: true })}` }
   }
 
   return {

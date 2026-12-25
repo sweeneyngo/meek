@@ -37,6 +37,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [AddPane](../../ui/src/AddPane.vue) | on that page: the songs, a new one and your vocal, and where a dropped file goes |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
 | [commands](../../ui/src/commands.ts) | everything you can do on that page: to press, to type, and by key |
+| [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
+| [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match` and the way back |
+| [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [RackView](../../ui/src/components/RackView.vue) | the rack, its big button, and the DAW panel beside it |
 | [RackUnit](../../ui/src/components/RackUnit.vue) | one unit: its name, its lamp, its word |
 | [UnitControls](../../ui/src/components/UnitControls.vue) | the knobs of the open unit |
@@ -331,12 +334,12 @@ Songs measured by an older meek have to keep opening, or say what to do instead.
 ### a key
 
 1. [App](../../ui/src/App.vue) `KEYS` what each key does
-2. [commands](../../ui/src/commands.ts) `keys` the same in the new look, beside the command it stands for. The last line shows them too.
+2. [playing](../../ui/src/playing.ts) [mixing](../../ui/src/mixing.ts) `keys` the same in the new look, beside the command it stands for. The last line shows them too.
 3. [keys](../../ui/src/keys.ts) `taken` when the control you are on needs that key itself
 
 ### a command in the new look
 
-1. [commands](../../ui/src/commands.ts) `commandsOf` its verb, what there is to pick from, its key, and what it says when it can't
+1. [commands](../../ui/src/commands.ts) `commandsOf` its verb, what there is to pick from, its key, and what it says when it can't. Those for the song are in [playing](../../ui/src/playing.ts), and those for the blocks in [mixing](../../ui/src/mixing.ts)
 2. [Workbench](../../ui/src/Workbench.vue) `control` `act` the button or the list that runs it
 3. [line](../../ui/src/line.ts) `hintsFor` `answerOf` `press` how every line is read. A new command needs nothing here.
 

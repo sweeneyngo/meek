@@ -805,7 +805,7 @@
   },
   {
     "name": "without any song, a refusal says how to get one",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "songs.value.length > 0 ? undefined :",
     "new": "songs.value.length >= 0 ? undefined :"
   },
@@ -829,19 +829,19 @@
   },
   {
     "name": "a name that isn't on the list is refused",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/page.ts",
     "old": "if (!names.includes(name)) return",
     "new": "if (names.length === 0) return"
   },
   {
     "name": "a time past the end is refused",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "return t <= length() ? t : null",
     "new": "return t"
   },
   {
     "name": "play goes on playing",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "(sound.playing.value ? undefined : void sound.play())",
     "new": "void sound.play()"
   },
@@ -949,19 +949,19 @@
   },
   {
     "name": "a list of songs that never came is not an empty one",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/page.ts",
     "old": "view.value.kind === 'failed' && selected.value === null ? 'reload this page' : ",
     "new": ""
   },
   {
     "name": "a goes back and forth",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "value: () => (sound.ear.value === 'you' ? 'original' : 'you')",
     "new": "value: () => 'original'"
   },
   {
     "name": "v goes back and forth",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "value: () => (sound.alone.value ? 'on' : 'off')",
     "new": "value: () => 'off'"
   },

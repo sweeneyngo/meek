@@ -1,0 +1,104 @@
+/** The commands for the song: play it, go somewhere in it, and what you hear of it. */
+import { clock, readTime } from './format'
+import { type Command, OFF } from './line'
+import { type Page, choices, first, picks } from './page'
+
+const EARS = choices({ original: 'the original song', you: 'your vocal on the off-vocal' })
+const MUSIC = choices({ on: 'a voice in the music', off: 'a voice alone' })
+
+export function playing(page: Page): Command[] {
+  const { view, sound, parts } = page
+  const needs = () => (view.value.kind === 'song' ? undefined : first(page))
+  const length = () => (view.value.kind === 'song' ? view.value.song.duration : 0)
+
+  /** `0:25` is a place in the song. `+5` and `-5` go from where it is now. */
+  function placeOf(value: string): number | null {
+    const [, sign, rest = ''] = /^([-−+]?) ?(.*)$/.exec(value) ?? []
+    const t = readTime(rest)
+    if (t === null) return null
+    if (sign === '') return t <= length() ? t : null
+    return sound.time.value + (sign === '+' ? t : -t)
+  }
+
+  return [
+    {
+      verb: 'play',
+      about: 'play the song',
+      needs,
+      run: () => (sound.playing.value ? undefined : void sound.play()),
+      keys: [{ key: ' ', name: 'space', text: 'play', isOn: () => !sound.playing.value }],
+    },
+    {
+      verb: 'stop',
+      about: 'stop it',
+      needs,
+      run: () => sound.pause(),
+      keys: [{ key: ' ', name: 'space', text: 'stop', isOn: () => sound.playing.value }],
+    },
+    {
+      verb: 'go',
+      takes: '<time>',
+      about: 'a time such as 0:25, or +5 and -5',
+      needs,
+      run(value) {
+        const to = placeOf(value)
+        if (to === null) return `0:00 to ${clock(Math.floor(length()))}, or +5 and -5`
+        sound.seek(to)
+      },
+      keys: [
+        { key: 'ArrowLeft', name: '←', text: '5 s back', value: () => '-5' },
+        { key: 'ArrowRight', name: '→', text: '5 s on', value: () => '+5' },
+      ],
+    },
+    picks(
+      {
+        verb: 'repeat',
+        takes: '<part>',
+        about: 'a part over and over, or: repeat off',
+        needs,
+        choices: () => [{ name: OFF, about: 'let the song go on' }, ...parts.value.map(({ name, from, to }) => ({ name, about: `${clock(from * length())} to ${clock(to * length())}` }))],
+        now: () => parts.value.find(({ from }) => from * length() === sound.loop.value?.[0])?.name ?? OFF,
+      },
+      (name) => {
+        const part = parts.value.find((one) => one.name === name)
+        sound.repeat(part ? [part.from * length(), part.to * length()] : null)
+      },
+    ),
+  ]
+}
+
+export const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
+  picks(
+    {
+      verb: 'hear',
+      takes: '<what>',
+      about: 'original or you',
+      choices: () => EARS,
+      now: () => sound.ear.value,
+      keys: [{ key: 'a', name: 'a', text: 'original / you', value: () => (sound.ear.value === 'you' ? 'original' : 'you') }],
+    },
+    (name) => sound.hear(name === 'you' ? 'you' : 'original'),
+  ),
+  picks(
+    {
+      verb: 'music',
+      takes: '<on>',
+      about: 'the music on or off, to hear a voice alone',
+      choices: () => MUSIC,
+      now: () => (sound.alone.value ? 'off' : 'on'),
+      keys: [{ key: 'v', name: 'v', text: 'voice only', value: () => (sound.alone.value ? 'on' : 'off') }],
+    },
+    (name) => sound.solo(name === 'off'),
+  ),
+  picks(
+    {
+      verb: 'song',
+      takes: '<name>',
+      about: 'open another song',
+      needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
+      choices: () => songs.value.map(({ name, damaged }) => ({ name, about: damaged ? 'damaged' : '' })),
+      now: () => selected.value ?? undefined,
+    },
+    goTo,
+  ),
+]

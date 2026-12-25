@@ -2,7 +2,7 @@
 
 A layout is rows of columns of panes. The person can drag the edges, turn a pane into any other kind, open one beside or below it, and close it. The six layouts are starting points for one kind of work each. [On a phone](#on-a-phone) there is one pane at a time.
 
-`bench`, `focus`, `review` and `console` are on [meek's page](https://ifuxyl.dev/meek/). `library` and `look` aren't there yet, and neither is opening a pane beside another or closing one. Of the panes, `routes`, `takes`, `patch file`, `your songs`, `blocks`, `block file`, `color` and `type` come later. Until then the close up stands where `routes` will be in `bench`, and `review` goes without `takes`.
+`bench`, `focus`, `review` and `console` are on [meek's page](https://ifuxyl.dev/meek/). `library` and `look` aren't there yet, and neither is opening a pane beside another or closing one. Of the panes, `routes`, `patch file`, `your songs`, `blocks`, `block file`, `color` and `type` come later. Until then the close up stands where `routes` will be in `bench`, and `takes` shows how close each check came, without a way back to it.
 
 | Layout | For | Panes, row by row |
 |---|---|---|
@@ -95,7 +95,7 @@ Changing colors and faces on the screen you work with.
 
 One pane at a time, and the chain is the way from one to the next. [How does meek work on a phone?](../decisions/phone.md) shows the two other ways that were drawn. `index.html?screen=phone` opens this one, on a phone or in a small window.
 
-[meek's page](https://ifuxyl.dev/meek/) is built this way. It still goes without what it can't do on a wide screen either: `takes`, `save as a take`, adding, moving, copying, removing and locking a block, the tempo, and what counts towards the score. There is no score yet, so how many readings are off stands in its place.
+[meek's page](https://ifuxyl.dev/meek/) is built this way. It still goes without what it can't do on a wide screen either: `save as a take`, adding, moving, copying, removing and locking a block, the tempo, and what counts towards the score. There is no score yet, so how many readings are off stands in its place.
 
 <img src="pictures/phone-path.png" alt="Five phones side by side: adding a vocal, the chain as rows, one open compressor with its knobs, the readings, and the song. Along the bottom of each runs the chain as one line of text, then the song, then the last line.">
 

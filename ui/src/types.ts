@@ -80,6 +80,9 @@ export type CheckInfo = { time: string; input: string; source: Source; lag_ms: n
 /** What the server can't read: the whole song, or only its last check. `why` names the file. */
 export type Damaged = { what: 'song' | 'check'; why: string }
 
+/** One check as it was, held against the original as it is now. */
+export type Take = { n: number; time: string; report: Report }
+
 export type Song = {
   name: string
   duration: number
@@ -91,6 +94,8 @@ export type Song = {
   rig: boolean
   check: CheckInfo | null
   report: Report | null
+  /** The last checks, oldest first. */
+  takes?: Take[]
   damaged?: Damaged | null
   unheard?: Unheard | null
 }

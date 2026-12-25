@@ -10,6 +10,7 @@ import type { Opened } from './racks'
 import { createReview } from './review'
 import type { View } from './session'
 import { createSound } from './sound'
+import { createTakes } from './takes'
 import type { Bin, SongSummary } from './types'
 import { partsOf } from './timeline'
 
@@ -56,7 +57,8 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     adding,
     sound, listen: nothing, moved: nothing, goTo: goToLater,
   })
-  const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
+  const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
+  const commands = commandsOf({ adding, care, takes, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))
   function type(text: string) {
     line.open(text)
@@ -68,5 +70,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, daw, layouts, review }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review }
 }

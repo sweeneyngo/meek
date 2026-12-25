@@ -1062,6 +1062,12 @@
     "new": ""
   },
   {
+    "name": "a take that is no longer there is not another one that starts the same",
+    "file": "ui/src/takes.ts",
+    "old": "      whole: true,\n",
+    "new": ""
+  },
+  {
     "name": "who went to another song during a rename stays there",
     "file": "ui/src/care.ts",
     "old": "if (selected.value === from) retell(song)",

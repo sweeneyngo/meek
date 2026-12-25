@@ -389,7 +389,8 @@ What meek would change in one block, with each value before and after, and how m
 A short table where every row is a button: a name, a line about it, and one number at the end.
 
 - Used for the four routes and for past takes. `first` is the width of the name, `tight` is for a list under a picture.
-- The line in the middle is cut off when there is no room. Put what matters in the name and the number.
+- The line in the middle goes on below when there is no room. Put what matters in the name and the number.
+- What goes inside stands right under the chosen row, like the table of what was off in a take. A press on that row closes it.
 
 ### Listing
 

@@ -38,6 +38,8 @@ pub struct Check {
     pub corr: f64,
     pub envelope: Vec<f32>,
     pub profile: Profile,
+    /// The `stamp` of the off-vocal it was held against. An older meek's check has none until it is kept as a take.
+    pub inst: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,9 +99,7 @@ pub fn replace<T, E: From<String>>(path: &Path, fill: impl FnOnce(&Path) -> Resu
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_file_name(format!(".tmp-{}-{n}-{file}", std::process::id()));
     let done = fill(&tmp).and_then(|out| {
-        sync(&tmp)
-            .and_then(|()| fs::rename(&tmp, path))
-            .map_err(|e| format!("can't save {}: {e}", path.display()))?;
+        sync(&tmp).and_then(|()| fs::rename(&tmp, path)).map_err(|e| cant_save(path, e))?;
         Ok(out)
     });
     if done.is_err() {
@@ -113,7 +113,11 @@ fn sync(path: &Path) -> std::io::Result<()> {
 }
 
 pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<(), String> {
-    replace(path, |tmp| fs::write(tmp, data).map_err(io))
+    replace(path, |tmp| fs::write(tmp, data).map_err(|e| cant_save(path, e)))
+}
+
+fn cant_save(path: &Path, why: impl std::fmt::Display) -> String {
+    format!("can't save {}: {why}", path.display())
 }
 
 fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
@@ -147,6 +151,107 @@ pub fn load_check(name: &str) -> Result<Option<Check>, String> {
     }
 }
 
+/// Tells one off-vocal from another by its loudness. The sum is FNV-1a, written out here because it is saved, and Rust's
+/// own may change from one version to the next.
+pub fn stamp(k: &[f32]) -> u64 {
+    let bytes = k.iter().flat_map(|x| x.to_le_bytes());
+    bytes.fold(0xcbf2_9ce4_8422_2325, |sum, b| (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// No more files than this are read to find the takes that can be shown.
+const READ: usize = 48;
+
+/// The last check is looked for in this many takes. Two checks at the same moment can leave it in one before the newest.
+const NEWEST: usize = 4;
+
+/// The numbers of the checks kept whole in `takes/`, in order. A folder that can't be read is not an empty one.
+fn numbered(takes: &Path) -> Result<Vec<u32>, String> {
+    let cant = |e| format!("can't read {}: {e}", takes.display());
+    let entries = match fs::read_dir(takes) {
+        Ok(entries) => entries.collect::<Result<Vec<_>, _>>().map_err(cant)?,
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(cant(e)),
+    };
+    let mut all: Vec<u32> = entries
+        .iter()
+        .filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok())
+        .collect();
+    all.sort_unstable();
+    Ok(all)
+}
+
+/// The takes with these numbers, the newest first. One that can't be read is left out.
+fn kept(takes: PathBuf, all: Vec<u32>) -> impl Iterator<Item = (u32, Check)> {
+    all.into_iter().rev().take(READ).filter_map(move |n| {
+        let text = fs::read(takes.join(format!("{n}.json"))).ok()?;
+        Some((n, serde_json::from_slice(&text).ok()?))
+    })
+}
+
+/// The last check, if it is in none of the newest takes: a meek that kept no takes made it, or its take can't be read.
+/// Renaming a song writes `check.json` anew, so the bytes of the two can differ.
+fn loose(dir: &Path, newest: &[(u32, Check)]) -> Option<Check> {
+    let text = fs::read(dir.join("check.json")).ok()?;
+    let last: Check = serde_json::from_slice(&text).ok()?;
+    let is_last = |take: &Check| take.time == last.time && take.envelope == last.envelope;
+    (!newest.iter().any(|(_, take)| is_last(take))).then_some(last)
+}
+
+/// The checks of a song, the newest first, each with its number. A last check that no take holds comes first, with the
+/// number it will be kept under.
+pub fn takes(name: &str) -> impl Iterator<Item = (u32, Check)> {
+    let found = song_dir(name).and_then(|dir| Ok((numbered(&dir.join("takes"))?, dir)));
+    found.into_iter().flat_map(|(all, dir)| {
+        let next = all.last().map_or(1, |n| n.saturating_add(1));
+        let mut kept = kept(dir.join("takes"), all);
+        let newest: Vec<_> = kept.by_ref().take(NEWEST).collect();
+        let loose = loose(&dir, &newest).map(|check| (next, check));
+        loose.into_iter().chain(newest).chain(kept)
+    })
+}
+
+/// Adds a take and says where. Another meek may be adding one at the same moment, so the number is claimed with an
+/// empty file first, and one that is there is never written over.
+fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
+    let takes = dir.join("takes");
+    fs::create_dir_all(&takes).map_err(|e| cant_save(&takes, e))?;
+    let file = |n: u32| takes.join(format!("{n}.json"));
+    let after = |n: u32| {
+        n.checked_add(1)
+            .ok_or_else(|| format!("can't keep this check: no number comes after {}", file(n).display()))
+    };
+    let mut n = after(numbered(&takes)?.last().copied().unwrap_or(0))?;
+    loop {
+        let path = file(n);
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => {
+                return match write(&path, text) {
+                    Ok(()) => Ok(path),
+                    Err(e) => {
+                        let _ = fs::remove_file(&path);
+                        Err(e)
+                    }
+                };
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => n = after(n)?,
+            Err(e) => return Err(cant_save(&path, e)),
+        }
+    }
+}
+
+/// Makes a take of the last check if there is none, before something replaces or removes it. An older meek didn't say
+/// which off-vocal it had, but that one is still here: measuring another removes the last check.
+fn keep_last(dir: &Path) -> Result<(), String> {
+    let takes = dir.join("takes");
+    let all = numbered(&takes)?;
+    let newest: Vec<_> = kept(takes, all).take(NEWEST).collect();
+    if let Some(mut last) = loose(dir, &newest) {
+        last.inst = last.inst.or_else(|| stamp_here(dir));
+        add_take(dir, &serde_json::to_string(&last).map_err(io)?)?;
+    }
+    Ok(())
+}
+
 /// One entry per check. A line cut short by a crash is left out.
 pub fn history(name: &str) -> Result<Vec<Value>, String> {
     let text = fs::read(song_dir(name)?.join("checks.jsonl")).unwrap_or_default();
@@ -163,6 +268,7 @@ fn io(e: impl std::fmt::Display) -> String {
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
     let dir = song_dir(name)?;
     fs::create_dir_all(&dir).map_err(io)?;
+    keep_last(&dir)?;
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
     let mut bytes = MAGIC.to_vec();
     let mut put = |v: &[f32]| {
@@ -217,6 +323,20 @@ fn layout(f: &mut (impl Read + Seek)) -> Result<[(usize, usize); 6], String> {
     Ok(arrays)
 }
 
+/// The `stamp` of the off-vocal the song has now, if it can be read.
+fn stamp_here(dir: &Path) -> Option<u64> {
+    let bytes = fs::read(dir.join("tracks.bin")).ok()?;
+    let [k, ..] = layout(&mut Cursor::new(&bytes)).ok()?;
+    Some(stamp(&floats(&bytes, k)))
+}
+
+fn floats(bytes: &[u8], (at, n): (usize, usize)) -> Vec<f32> {
+    bytes[at..at + 4 * n]
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect()
+}
+
 pub fn load_stored(name: &str) -> Result<Stored, String> {
     let dir = song_dir(name)?;
     let text = fs::read_to_string(dir.join("reference.json")).map_err(|e| match e.kind() {
@@ -238,12 +358,8 @@ pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {
     let stored = load_stored(name)?;
     let broken = |why: String| damaged(name, "tracks.bin", why);
     let bytes = fs::read(song_dir(name)?.join("tracks.bin")).map_err(|e| broken(io(e)))?;
-    let [k, bands, mid, side, f0, ref_k] = layout(&mut Cursor::new(&bytes)).map_err(broken)?.map(|(at, n)| {
-        bytes[at..at + 4 * n]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect::<Vec<f32>>()
-    });
+    let arrays = layout(&mut Cursor::new(&bytes)).map_err(broken)?;
+    let [k, bands, mid, side, f0, ref_k] = arrays.map(|array| floats(&bytes, array));
     let bands = bands.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
     let track = Track {
         k,
@@ -292,7 +408,7 @@ pub fn house() -> (Option<House>, usize) {
     (Some(house), refs.len())
 }
 
-fn utc_now() -> String {
+pub fn utc_now() -> String {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let z = days + 719_468;
@@ -312,29 +428,19 @@ fn utc_now() -> String {
     )
 }
 
-pub fn save_check(
-    name: &str,
-    input: &str,
-    source: Source,
-    lag_ms: f64,
-    corr: f64,
-    envelope: Vec<f32>,
-    prof: Profile,
-) -> Result<(), String> {
-    let check = Check {
-        time: utc_now(),
-        input: input.to_string(),
-        source,
-        lag_ms,
-        corr,
-        envelope,
-        profile: prof,
-    };
+pub fn save_check(name: &str, check: &Check) -> Result<(), String> {
     let dir = song_dir(name)?;
-    write(&dir.join("check.json"), serde_json::to_string(&check).map_err(io)?)?;
+    keep_last(&dir)?;
+    let text = serde_json::to_string(check).map_err(io)?;
+    let take = add_take(&dir, &text)?;
+    if let Err(e) = write(&dir.join("check.json"), text) {
+        // The person is told that this check failed, so it can't stand among the takes.
+        let _ = fs::remove_file(take);
+        return Err(e);
+    }
     let mut entry = Map::new();
     entry.insert("time".into(), Value::from(check.time.clone()));
-    entry.insert("input".into(), Value::from(input));
+    entry.insert("input".into(), Value::from(check.input.clone()));
     let prof = &check.profile;
     for key in SCALARS {
         entry.insert(

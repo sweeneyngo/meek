@@ -250,11 +250,20 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         lag_ms,
         corr,
     };
-    let envelope = store::envelope(&vt.k);
+    let made = store::Check {
+        time: store::utc_now(),
+        input,
+        source,
+        lag_ms,
+        corr,
+        envelope: store::envelope(&vt.k),
+        profile: prof,
+        inst: Some(store::stamp(&it.k)),
+    };
     let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     keep(song, "vocal.wav", &vocal)?;
     store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
-    store::save_check(song, &input, source, lag_ms, corr, envelope, prof)?;
+    store::save_check(song, &made)?;
     Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
 }
 

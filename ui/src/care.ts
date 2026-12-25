@@ -119,7 +119,7 @@ function createChanges(given: Given) {
   const wrong = ref('')
   watch([selected, adding.shown], () => (wrong.value = ''))
 
-  /** What is under way. Two quick presses on a button are one. */
+  /** What was asked for a moment ago. Two quick presses on a button are one, and a later one asks again, in case no answer comes. */
   const under = new Map<string, Promise<string | null>>()
 
   /** Does it. If that fails, the page says why, and the line that it didn't. */
@@ -130,6 +130,7 @@ function createChanges(given: Given) {
       return `${verb}: not done`
     }).finally(() => under.delete(key))
     under.set(key, done)
+    setTimeout(() => under.delete(key), 1000)
     wrong.value = ''
     return { done }
   }
@@ -209,14 +210,14 @@ export function createCare(given: Given) {
   function rename(to: string) {
     const from = openName.value
     if (from === undefined) return 'open a song first'
-    return wrongName(to) ?? atWork(from) ?? attempt('rename', to, () => changes.rename(from, to))
+    return wrongName(to) ?? atWork(from) ?? attempt('rename', `${from} to ${to}`, () => changes.rename(from, to))
   }
 
   function parts(typed: string) {
     const name = song.value?.name
     if (name === undefined) return 'open a song first'
     if (typed === '') return '0:00 intro, 0:14 verse. Or parts again, and meek finds them'
-    return atWork(name) ?? attempt('parts', typed, () => changes.setParts(name, typed === 'again' ? '' : typed))
+    return atWork(name) ?? attempt('parts', `${name} ${typed}`, () => changes.setParts(name, typed === 'again' ? '' : typed))
   }
 
   function remove(typed: string) {

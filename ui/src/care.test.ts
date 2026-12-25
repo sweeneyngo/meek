@@ -73,6 +73,10 @@ it('means exactly the song it is asked for, and leaves you where you went', asyn
       await renamed
       return { name: to }
     },
+    parts: async (name: string) => {
+      calls.push(`parts of ${name}`)
+      return song(name)
+    },
     remove: async (name: string) => {
       calls.push(`delete ${name}`)
       there.delete(name)
@@ -120,6 +124,11 @@ it('means exactly the song it is asked for, and leaves you where you went', asyn
   // A turned knob comes after the delete, so `undo` is for the knob again. Two quick presses are one.
   await run(() => [p.line.give('delete', 'Kite'), p.line.give('delete', 'Kite')])
   expect(last(2)).toEqual(['restore Harbour', 'delete Kite'])
+  // The same for another song is not the same.
+  const was = [p.view.value, p.selected.value] as const
+  await run(() => [p.care.parts('again'), (p.view.value = { kind: 'song', song: song('Night') }), p.care.parts('again')])
+  expect(last(2)).toEqual(['parts of Night train', 'parts of Night'])
+  ;[p.view.value, p.selected.value] = was
   expect(p.type('fader lvel -6')).toMatch(/^! /)
   await run(() => p.type('undo'))
   expect(last(1)).toEqual(['restore Kite'])

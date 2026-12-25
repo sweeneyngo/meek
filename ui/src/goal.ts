@@ -2,7 +2,7 @@
 import type { Brain } from './brain'
 import { BYPASS, UNITS, uses, without } from './desk'
 import type { Report, Settings, Unit } from './types'
-import { type Verdict, judge } from './verdict'
+import { type Verdict, inSong, judge } from './verdict'
 
 /** Core writes its settings in another order than the page does, and that is no difference. */
 const inOrder = (_: string, value: unknown): unknown =>
@@ -40,17 +40,17 @@ export async function firstHeard(brain: Brain, rig: ArrayBuffer) {
   const original = await brain.open(rig)
   const recipe = await brain.recipe()
   const after = (await brain.play(recipe)).report
-  const bare = await brain.play(BYPASS)
+  const bare = await brain.play(BYPASS, true)
   const own = each((u) => judge(bare.report, u))
   /** Your render with only its tone put right. What is still too much then was too much before it came here. */
   const toned = (await brain.play({ ...BYPASS, eq: recipe.eq })).report
-  const render = each((u) => judge(toned, u))
+  const render = each((u) => inSong(judge(toned, u)))
   /** Echoes fill the rests of a dry voice too, but it stays dry until it gets a reverb. */
   const say: Say = (r, u, s) => {
     const now = judge(r, u)
-    return now.status === 'fix' && own[u].word === 'Dry' && !uses(s, u) ? own[u] : now
+    return now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now
   }
   const first = await firstWords(brain, recipe, say)
-  const fine = UNITS.filter((u) => first[u].status === 'ok')
+  const fine = UNITS.filter((u) => inSong(first[u]).status === 'ok')
   return { original, after, bare, own, render, say, first, fine, goal: await trim(brain, recipe, fine) }
 }

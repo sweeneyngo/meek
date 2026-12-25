@@ -19,7 +19,8 @@ export type Brain = {
   open: (rig: ArrayBuffer) => Promise<Float32Array>
   recipe: () => Promise<Settings>
   solve: (settings: Settings, unit: Unit) => Promise<Settings>
-  play: (settings: Settings) => Promise<Played>
+  /** `whole` leaves out what only one part of the song has, which takes the longest. */
+  play: (settings: Settings, whole?: boolean) => Promise<Played>
   impulse: (room: Room) => Promise<Impulse>
   close: () => void
 }
@@ -62,8 +63,8 @@ export function createBrain(): Brain {
     open: async (rig) => (await send({ open: rig })).floats,
     recipe: async () => settings(await ask({ ask: 'recipe' })),
     solve: async (s, unit) => settings(await ask({ ask: 'solve', settings: s, unit })),
-    play: async (s) => {
-      const { value, floats } = await ask({ ask: 'play', settings: s })
+    play: async (s, whole = false) => {
+      const { value, floats } = await ask({ ask: 'play', settings: s, whole })
       const { report, tone, frames } = value as { report: Report; tone: Played['tone']; frames: number }
       const ms = floats.length - 3 * frames
       const curve = (i: number) => floats.subarray(ms + i * frames, ms + (i + 1) * frames)

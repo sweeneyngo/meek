@@ -244,10 +244,7 @@ impl Rig {
         let there = sung(v, i, &r.spans, self.checked.bleed);
         let offs: Vec<f64> = r.spans.iter().zip(&r.phrases).map(|(s, p)| offset(v, i, s) - p[2]).collect();
         self.counts = counted(&offs, &there);
-        self.reference = Profile {
-            lines: Vec::new(),
-            ..r.over(&self.counts)
-        };
+        self.reference = r.over(&self.counts).into_owned();
         self.sung = there;
         self
     }
@@ -462,7 +459,13 @@ impl Rig {
         }
     }
 
+    /// Your voice after some settings, line by line too.
     pub fn measure(&self, take: &Take) -> Result<Profile, String> {
+        Ok(self.read(take)?.with_lines(&take.track, &self.inst))
+    }
+
+    /// The same without its lines, for whoever only goes by all of them together. It takes about half as long.
+    pub fn read(&self, take: &Take) -> Result<Profile, String> {
         let c = &self.checked;
         let lines = (self.reference.spans.clone(), self.counts.clone());
         let read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(lines))?;
@@ -485,6 +488,11 @@ impl Rig {
 
     pub fn report(&self, s: &Settings) -> Result<Report, String> {
         Ok(self.compare(&self.measure(&self.play(s))?))
+    }
+
+    /// A report without what only one part has: no setting changes that, and it takes the longest.
+    pub(crate) fn whole(&self, s: &Settings) -> Result<Report, String> {
+        Ok(self.compare(&self.read(&self.play(s))?))
     }
 
     pub(crate) fn evenness(&self, s: &Settings) -> f64 {

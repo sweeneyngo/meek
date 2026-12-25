@@ -123,10 +123,15 @@ wear(() => ({ dots: Math.max(2, around.value.dots - 1) }))
   container-type: inline-size;
 }
 .word {
-  display: block;
   min-height: var(--text-line);
   padding: 0 var(--space-6);
   white-space: normal;
+  /* A part of a song may have a name of any length. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .foot {
   display: flex;

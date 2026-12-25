@@ -47,7 +47,7 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 | doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Too narrow |
 | wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.7 dB | reverb Too narrow |
 | echo on last words | `eq \| comp > verb > echo on the end of a line` | 14.7 dB | 3.4 dB | compressor Uneven, reverb Too muddy |
-| loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 10.1 dB | reverb Too thin |
+| loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 10.1 dB | reverb Too thin, delay By ear |
 | phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | all Match |
 | an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
 

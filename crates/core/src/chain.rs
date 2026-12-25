@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::compare::Band;
+use crate::compare::{Band, Kind};
 use crate::mixer::{Comp, Repeats, Room, SILENT, Settings};
 use crate::recipe::{UNITS, Unit};
 
@@ -81,11 +81,14 @@ impl Does {
     /// Whether it changes nothing that anyone could hear. The page goes by the same limits, in `desk.ts`.
     pub fn rests(&self) -> bool {
         match self {
-            Does::Eq { bands } => bands.iter().all(|b| b.gain.abs() < 0.05),
+            // Every kind of band by its name, so that a new one doesn't build before somebody says when it is flat.
+            Does::Eq { bands } => bands.iter().all(|b| match b.kind {
+                Kind::Bell | Kind::LowShelf | Kind::HighShelf => b.gain.abs() < 0.05,
+            }),
             Does::Comp(c) => c.threshold >= -0.1 || c.ratio <= 1.02,
             Does::Verb(room) => room.send <= SILENT + 0.2,
             Does::Echo(d) => d.level <= SILENT + 0.2,
-            Does::Fader(_) => false,
+            Does::Fader(f) => f.level == 0.0 && f.moves.is_empty(),
         }
     }
 

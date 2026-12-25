@@ -476,6 +476,43 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
     assert_eq!(working(&matched(&turned)), working(&matched(&Chain::usual())));
 }
 
+/// The page counts the same blocks as off, in `desk.ts`.
+#[test]
+fn a_block_rests_where_the_page_counts_it_as_off() {
+    let eq = |gain: f64| Does::Eq {
+        bands: vec![band(Kind::Bell, 500.0, 0.0), band(Kind::HighShelf, 5000.0, gain)],
+    };
+    let comp = |threshold: f64, ratio: f64| Does::Comp(Comp { threshold, ratio });
+    let verb = |send: f64| {
+        let usual = Room::default();
+        Does::Verb(Room { send, ..usual })
+    };
+    let fader = |level: f64, moves: &[[f64; 3]]| {
+        let moves = moves.to_vec();
+        Does::Fader(Fader { level, moves })
+    };
+    let rest = [
+        eq(-0.04),
+        comp(-0.1, 4.0),
+        comp(-30.0, 1.02),
+        verb(-39.81),
+        echo_of(350.0, -39.81, -8.0),
+        fader(0.0, &[]),
+    ];
+    let work = [
+        eq(-0.06),
+        comp(-0.11, 1.03),
+        verb(-39.79),
+        echo_of(350.0, -39.79, -8.0),
+        fader(0.1, &[]),
+        fader(0.0, &[[1.0, 2.0, 3.0]]),
+    ];
+    assert_eq!(
+        rest.iter().chain(&work).map(Does::rests).collect::<Vec<_>>(),
+        [[true; 6], [false; 6]].concat()
+    );
+}
+
 #[test]
 fn a_really_applied_recipe_leaves_nothing_to_fix() {
     let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);

@@ -55,7 +55,7 @@ Before and after say how far the two mixes are apart once both are equally loud:
 
 - **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp end about as close as the textbook chain.
 - **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The lamps can miss it. Not close, although every lamp says `Match`: phone voice in the verse.
-- **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear.
+- **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear. What gives such an echo away is that it is narrower than the voice. A voice in plain mono, without any width, still gets a reverb about as loud as itself. If you see a reverb near 0 dB, mix that song by ear.
 
 ## Where to use your ears
 

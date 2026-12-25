@@ -542,6 +542,8 @@ impl Profile {
         Profile {
             tempo: self.tempo,
             sections: self.sections.clone(),
+            // A whole song without a delay has none in a few of its rests either.
+            rests: if self.space.delay.is_nan() { self.rests } else { rests.len() },
             ..heard.read(self.spans.clone(), counts.to_vec(), bleed, |_| echo_over(self.space.delay, &echoes))
         }
     }

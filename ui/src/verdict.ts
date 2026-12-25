@@ -110,24 +110,63 @@ const JUDGES: Record<Unit, (r: Report) => Verdict> = { eq, comp, room, delay, le
 const HEARS: Record<Unit, string[]> = { eq: ['tone'], comp: ['micro'], room: TAILS.map(([key]) => key), delay: ['delay'], level: [] }
 const OWN: Record<Unit, string> = { eq: 'EQ', comp: 'compressor', room: 'reverb', delay: 'delay', level: 'level' }
 
-/** A part as you named it. `Verse` takes a `the`, and `Verse 1` and `A` don't. */
-const called = (part: string) => (/\d|^.$/u.test(part) ? part : `the ${part}`)
+/** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */
+const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
+
+/** A word for a lamp, as a difference between two voices: a singer may be brighter in one part on purpose. */
+const THAN: Record<string, string> = {
+  Dull: 'duller',
+  Harsh: 'harsher',
+  Hollow: 'more hollow',
+  Honky: 'more honky',
+  Thin: 'thinner',
+  Muddy: 'muddier',
+  Squashed: 'more squashed',
+  Uneven: 'less even',
+  'Too short': 'shorter',
+  'Too long': 'longer',
+  'Too dark': 'darker',
+  'Too bright': 'brighter',
+  'Too thin': 'thinner',
+  'Too muddy': 'muddier',
+  'Too narrow': 'narrower',
+  'Too wide': 'wider',
+}
 
 /** What is off in a part, in the word its lamp would have if the whole song was. */
-function wordOf({ key, diff, fit, delay: echo }: Odd): string {
+function wordOf({ key, diff, fit }: Odd): string {
   if (fit) return region(fit)
-  if (echo) return delay({ delay: echo }).word
   const [under, over] = TAILS.find(([tail]) => tail === key)?.[1] ?? ['Squashed', 'Uneven']
   return (diff ?? 0) < 0 ? under : over
 }
 
+/** How a delay differs in a part, and what would change that. Either may be the only one that has one. */
+function delayIn(part: string, { orig, yours: mine }: Delay): [string, string] {
+  if (orig === null) return [`In ${part} the original has no delay, and yours has`, 'switch yours off there']
+  if (mine === null) return [`In ${part} the original has a delay, and yours has none`, 'add one there']
+  return [`In ${part} your delay is not the original's`, 'give that part its own delay']
+}
+
+/** How a part's reverb or voice differs, and what would change that. */
+function roomIn(part: string, key: string, by: number, than: string): [string, string] {
+  if (key === 'tail_early') return [`In ${part} your reverb is about ${num(Math.abs(by), 0)} dB ${by < 0 ? 'quieter' : 'louder'} than the original's`, `turn it ${by < 0 ? 'up' : 'down'} there`]
+  if (key === 'width') return [`In ${part} your voice is ${than} than the original's`, by < 0 ? 'add doubles or a wider reverb there' : 'use fewer doubles or less reverb there']
+  return [`In ${part} your reverb is ${than} than the original's`, 'give that part its own reverb']
+}
+
+/** How one part differs, and what would change that. */
+function differs(unit: Unit, odd: Odd): [string, string] {
+  const part = called(odd.part)
+  if (odd.delay) return delayIn(part, odd.delay)
+  const than = THAN[wordOf(odd)] ?? 'different'
+  if (unit === 'room') return roomIn(part, odd.key, odd.diff ?? 0, than)
+  return [`In ${part} your voice is ${than} than the original's`, `give that part its own ${OWN[unit]}`]
+}
+
 /** What to do about one part in the project: a unit here is set once for the whole song. */
 function askPart(unit: Unit, odd: Odd): string {
-  const part = called(odd.part)
-  const by = odd.diff ?? 0
-  if (odd.key === 'tail_early') return `Turn the reverb in your project ${by < 0 ? 'up' : 'down'} about ${num(Math.abs(by), 0)} dB in ${part}`
-  const what = unit === 'delay' || odd.key.startsWith('tail') ? OWN[unit] : 'voice'
-  return `In ${part} your ${what} is ${wordOf(odd).toLowerCase()}. Give that part its own ${OWN[unit]} in your project`
+  const [how, change] = differs(unit, odd)
+  return `${how}. If that isn't on purpose, ${change} in your project`
 }
 
 /** Whether the whole song's reverb is clearly off in something else than these parts. */

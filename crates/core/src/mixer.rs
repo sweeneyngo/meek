@@ -244,7 +244,7 @@ impl Rig {
         let there = sung(v, i, &r.spans, self.checked.bleed);
         let offs: Vec<f64> = r.spans.iter().zip(&r.phrases).map(|(s, p)| offset(v, i, s) - p[2]).collect();
         self.counts = counted(&offs, &there);
-        self.reference = r.over(&self.counts);
+        self.reference = r.over(&self.counts).into_owned();
         self.sung = there;
         self
     }
@@ -464,8 +464,8 @@ impl Rig {
         Ok(self.read(take)?.with_lines(&take.track, &self.inst))
     }
 
-    /// The same without its lines, for a recipe, which only goes by all of them together.
-    pub(crate) fn read(&self, take: &Take) -> Result<Profile, String> {
+    /// The same without its lines, for whoever only goes by all of them together. It takes about half as long.
+    pub fn read(&self, take: &Take) -> Result<Profile, String> {
         let c = &self.checked;
         let lines = (self.reference.spans.clone(), self.counts.clone());
         let read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(lines))?;

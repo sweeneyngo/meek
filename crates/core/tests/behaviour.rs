@@ -903,10 +903,16 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
     let dull = plain(&shelf(&dry, -6.0));
     // Quieter than this it wouldn't count as sung where it should be.
     let [soft, faint] = [-12.0, -25.0].map(|by| song(&|x| plain(&scale(x, by)), &plain));
-    let said = |original: &Audio, yours: &Audio| {
+    let two = format!("0:00 Verse, 0:{half:.1} Chorus");
+    // The same two choruses with a name each, and two lines between them.
+    let at = |line: usize| lines[line].0 - 0.5;
+    let four = format!("0:00 Verse, 0:{:.1} Chorus 1, 0:{:.1} Verse, 0:{:.1} Chorus 2", at(3), at(6), at(8));
+    let chorus = |t: f64| (at(3)..at(6)).contains(&t) || t >= at(8);
+    let doubles = mix(&doubled(&sing(&chorus), -5.0), &plain(&sing(&|t| !chorus(t))));
+    let said = &|original: &Audio, yours: &Audio, parts: &str| {
         let stem = track(original, true);
         let mut r = profile(&stem, &it, -120.0, None, None).expect("the original");
-        r.sections = parse(&format!("0:00 Verse, 0:{half:.1} Chorus"), &it).expect("parts");
+        r.sections = parse(parts, &it).expect("parts");
         let v = track(yours, true);
         let u = profile(&v, &it, -120.0, None, Some(r.spans.clone())).expect("yours");
         let names = |x: &Report| x.odd.iter().map(|x| format!("{} {}", x.part, x.key)).collect::<Vec<_>>();
@@ -920,22 +926,29 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         let rig = Rig::new(yours, v, it.clone(), stem.k, r, checked).to_bytes().expect("bytes");
         let page = Rig::from_bytes(&rig).expect("rig").report(&Settings::default()).expect("the page");
         assert_eq!(names(&check), names(&page));
-        assert_eq!(names(&check).is_empty(), !render("", &check).contains("Off in only one part"));
+        assert_eq!(names(&check).is_empty(), !render("", &check).contains("in only one part"));
         names(&check)
     };
     let wet = song(&|x| room(x, -24.0), &|x| room(x, -7.0));
-    let cases: [(&str, &Audio, &Audio, &[&str]); 8] = [
-        ("a phone voice in the verse", &phoned, &all, &["Verse tone"]),
-        ("a doubled chorus", &song(&plain, &|x| doubled(x, -5.0)), &all, &["Chorus width"]),
-        ("a wet chorus", &wet, &all, &["Verse width", "Verse tail_early"]),
-        ("a phone voice in a verse you haven't sung", &phoned, &begun, &[]),
-        ("one doubled line", &odd_line, &all, &[]),
-        ("less treble all through", &all, &dull, &[]),
-        ("a verse 12 dB too quiet", &all, &soft, &[]),
-        ("a verse 25 dB too quiet", &all, &faint, &[]),
+    let cases: [(&str, &str, &Audio, &Audio, &[&str]); 9] = [
+        ("a phone voice in the verse", &two, &phoned, &all, &["Verse tone"]),
+        (
+            "a doubled chorus",
+            &two,
+            &song(&plain, &|x| doubled(x, -5.0)),
+            &all,
+            &["Chorus width"],
+        ),
+        ("a wet chorus", &two, &wet, &all, &["Verse width", "Verse tail_early"]),
+        ("a phone voice in a verse you haven't sung", &two, &phoned, &begun, &[]),
+        ("one doubled line", &two, &odd_line, &all, &[]),
+        ("less treble all through", &two, &all, &dull, &[]),
+        ("two doubled choruses", &four, &doubles, &all, &["Chorus 2 width", "Chorus 1 width"]),
+        ("a verse 12 dB too quiet", &two, &all, &soft, &[]),
+        ("a verse 25 dB too quiet", &two, &all, &faint, &[]),
     ];
     std::thread::scope(|scope| {
-        let found = cases.map(|(what, original, yours, odd)| (what, odd, scope.spawn(|| said(original, yours))));
+        let found = cases.map(|(what, parts, original, yours, odd)| (what, odd, scope.spawn(move || said(original, yours, parts))));
         for (what, odd, found) in found {
             assert_eq!(found.join().expect("a report"), odd, "{what}");
         }

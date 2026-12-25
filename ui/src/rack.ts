@@ -59,7 +59,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const original = await brain.open(rig)
   const recipe = await brain.recipe()
   const after = (await brain.play(recipe)).report
-  const bare = await brain.play(BYPASS)
+  const bare = await brain.play(BYPASS, true)
   const own = each((u) => judge(bare.report, u))
   /** Your render with only its tone put right. What is still too much then was too much before it came here. */
   const toned = (await brain.play({ ...BYPASS, eq: recipe.eq })).report
@@ -140,7 +140,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   async function measure() {
     answered = asked
     const [now, all] = [heard(), judged()]
-    const mine = await brain.play(now)
+    const mine = await brain.play(now, !same(now, all))
     played.value = mine
     sink.curve(mine.gain)
     const { report } = same(now, all) ? mine : await brain.play(all)

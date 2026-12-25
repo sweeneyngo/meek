@@ -95,12 +95,21 @@ describe('verdict', () => {
     expect(said(report({}, { odd: [wide, wet] }))).toEqual(['Not in the Verse', 'Match'])
     expect(said(report({ width: 5 }, { odd: [wide] })), 'the song is off because the verse is').toEqual(['Not in the Verse', 'Too wide'])
     expect(said(report({ tail_rt60: 9 }, { odd: [wide] })), 'all of the song needs something else first').toEqual(['Too long', 'Too long'])
-    expect(said(report({}, { odd: [odd('Verse 1', 'micro', 4)] }), 'comp')[0]).toBe('Not in Verse 1')
     expect(said(report({}, { odd: [wet] }), 'comp')[0]).toBe('Match')
     const fit = { top_hz: 16000, before: 9, after: 2, bands: [], by_band: [[8000, 9]] satisfies [number, number][] }
     const asks = (unit: Unit, ...parts: Odd[]) => redo(unit, judge(report({}, { odd: parts }), unit), true)
-    expect(asks('room', wide, wet)).toBe('Turn the reverb in your project down about 15 dB in the Verse, then drop a new render.')
-    expect(asks('eq', { ...odd('Verse', 'tone', -12), fit })).toBe('In the Verse your voice is harsh. Give that part its own EQ in your project, then drop a new render.')
+    expect(asks('room', wide, wet)).toBe("In the Verse your reverb is about 15 dB louder than the original's. If that isn't on purpose, turn it down there in your project, then drop a new render.")
+    expect(asks('eq', { ...odd('Verse', 'tone', -12), fit })).toBe("In the Verse your voice is harsher than the original's. If that isn't on purpose, give that part its own EQ in your project, then drop a new render.")
+    const echo = { ms: 400, note: '1/4', level: -16, feedback: -6 }
+    const only = { ...odd('Verse', 'delay', 0), delay: { orig: null, yours: echo, status: 'fix' as const, advice: '' } }
+    expect(asks('delay', only), 'the original only has one in its chorus').toContain('the original has no delay, and yours has. If that isn\'t on purpose, switch yours off there')
+    expect(['Pre-Chorus', 'The Drop', 'サビ', 'A', 'Verse 1'].map((name) => said(report({}, { odd: [odd(name, 'width', 9)] }))[0])).toEqual([
+      'Not in the Pre-Chorus',
+      'Not in The Drop',
+      'Not in サビ',
+      'Not in A',
+      'Not in Verse 1',
+    ])
   })
 
   it('only holds against your render what it had too much of to begin with', () => {

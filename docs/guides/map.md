@@ -279,7 +279,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 2. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
 3. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
 4. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
-5. [verdict](../../ui/src/verdict.ts) `called` `askPart` how a lamp names that part, and what to do there
+5. [verdict](../../ui/src/verdict.ts) `called` `THAN` `differs` how a lamp names that part, how it differs, and what would change that
 
 ### a knob
 

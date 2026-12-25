@@ -1,8 +1,11 @@
 //! What is off in only one part of the song. Every unit is set once for the whole song, so nothing there can put it right.
 
+use std::cell::OnceCell;
+
 use serde::Serialize;
 
-use crate::compare::{Delay, Fit, Row, Status, WORTH, delay, measured, tone};
+use crate::compare::{Band, Delay, Fit, Row, Status, WORTH, delay, fit_eq, measured, tone};
+use crate::dsp::{NB, T};
 use crate::features::Profile;
 
 /// How often what counts as the same a part has to be off by. Its few lines are less sure than a whole song, and half of this
@@ -11,7 +14,8 @@ const CLEARLY: f64 = 2.0;
 /// The same for a tone, as the gain of its largest EQ band in dB.
 const TONE_CLEARLY: f64 = 3.0;
 
-/// One reading that is off in one part of the song, and not in the rest of it.
+/// One reading that is off in one part of the song, and not in the rest of it. It may be a mix that changes there, or a singer
+/// who does, and nobody can tell those apart by the numbers.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Odd {
     /// The part's name. All parts with the same name are one.
@@ -20,9 +24,6 @@ pub struct Odd {
     pub label: &'static str,
     /// How far off yours is there.
     pub diff: f64,
-    /// How many times what counts as the same that is.
-    #[serde(skip)]
-    pub by: f64,
     pub advice: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fit: Option<Fit>,
@@ -30,11 +31,12 @@ pub struct Odd {
     pub delay: Option<Delay>,
 }
 
-/// Everything a lamp goes by, over some lines. The level isn't here: it has its own row for each part, and moves with them.
+/// Both voices over some lines, for everything a lamp goes by. The level isn't here: it has its own row for each part, and
+/// moves with them.
 struct Heard {
-    rows: Vec<Row>,
-    fit: Option<Fit>,
-    delay: Delay,
+    r: Profile,
+    u: Profile,
+    fit: OnceCell<Option<Fit>>,
 }
 
 const ROWS: [(&str, &str); 7] = [
@@ -47,64 +49,114 @@ const ROWS: [(&str, &str); 7] = [
     ("width", "Vocal width"),
 ];
 
-fn hear(r: &Profile, u: &Profile, lines: &[bool]) -> Heard {
-    let (r, u) = (r.some(lines), u.some(lines));
-    Heard {
-        rows: ROWS
-            .iter()
-            .map(|&(key, label)| measured(key, label, [r.get(key), u.get(key)], None, (&r, &u)))
-            .collect(),
-        fit: tone(&r, &u, WORTH).fit,
-        delay: delay(&r, &u),
-    }
+/// The gain of the band that does the most, with its sign.
+fn largest(bands: &[Band]) -> f64 {
+    let gains = bands.iter().map(|b| b.gain);
+    gains.fold(0.0, |most: f64, x| if x.abs() > most.abs() { x } else { most })
 }
 
-/// How far off a reading is, and which way. Nothing where it is close enough, or where nobody can tell.
-fn off(x: &Heard, key: &str) -> Option<f64> {
-    match key {
-        "tone" => x.fit.as_ref().filter(|f| !f.bands.is_empty()).map(|f| {
-            let gains = f.bands.iter().map(|b| b.gain);
-            gains.fold(0.0, |most: f64, x| if x.abs() > most.abs() { x } else { most })
-        }),
-        "delay" => (x.delay.status == Status::Fix).then_some(1.0),
-        _ => x.rows.iter().find(|r| r.key == key && r.status == Status::Fix).map(|r| r.diff),
-    }
+/// Two tones band by band, where both have one.
+fn both(a: &Fit, b: &Fit) -> Vec<[f64; 3]> {
+    let there = |x: &[f64; 2]| Some([x[0], x[1], b.by_band.iter().find(|y| y[0] == x[0])?[1]]);
+    a.by_band.iter().filter_map(there).collect()
 }
 
-/// Whether two readings are off the same way. Then the song is off, and not one of its parts.
-fn alike(a: &Heard, b: &Heard, key: &str) -> bool {
-    match (off(a, key), off(b, key)) {
-        (Some(_), Some(_)) if key == "tone" => {
-            let shape = |x: &Heard| x.fit.as_ref().map_or_else(Vec::new, |f| f.by_band.clone());
-            let (a, b) = (shape(a), shape(b));
-            let both = a.iter().filter_map(|x| Some(x[1] * b.iter().find(|y| y[0] == x[0])?[1]));
-            both.sum::<f64>() > 0.0
+impl Heard {
+    fn of(r: Profile, u: Profile) -> Heard {
+        let fit = OnceCell::new();
+        Heard { r, u, fit }
+    }
+
+    fn row(&self, key: &str) -> Option<Row> {
+        let &(key, label) = ROWS.iter().find(|x| x.0 == key)?;
+        let row = measured(key, label, [self.r.get(key), self.u.get(key)], None, (&self.r, &self.u));
+        (row.status != Status::Unknown).then_some(row)
+    }
+
+    fn fit(&self) -> Option<&Fit> {
+        self.fit.get_or_init(|| tone(&self.r, &self.u, WORTH).fit).as_ref()
+    }
+
+    fn delay(&self) -> Option<Delay> {
+        Some(delay(&self.r, &self.u)).filter(|d| d.status == Status::Fix)
+    }
+
+    /// How far off a reading is, as many times as what counts as the same, and which way. Nothing where it is close enough,
+    /// or where nobody can tell.
+    fn off(&self, key: &str) -> Option<f64> {
+        match key {
+            "tone" => self
+                .fit()
+                .filter(|f| !f.bands.is_empty())
+                .map(|f| CLEARLY * largest(&f.bands) / TONE_CLEARLY),
+            "delay" => self.delay().map(|d| d.far()),
+            _ => self.row(key).filter(|r| r.status == Status::Fix).map(|r| r.diff / r.tol),
         }
-        (Some(a), Some(b)) => a.signum() == b.signum(),
-        _ => false,
+    }
+
+    /// How far off a reading is from where the `rest` of the song has it. A match puts the song in the middle, and then
+    /// neither may be far off by itself.
+    fn from(&self, rest: &Heard, key: &str) -> f64 {
+        let far = match key {
+            "tone" => self.fit().zip(rest.fit()).map(|(a, b)| {
+                let bands = both(a, b);
+                let at = |hz: f64| T.centers.iter().position(|c| *c == hz);
+                let (mut target, mut mask) = ([0.0; NB], [false; NB]);
+                for (band, a, b) in bands.iter().filter_map(|x| Some((at(x[0])?, x[1], x[2]))) {
+                    (target[band], mask[band]) = (b - a, true);
+                }
+                let lowest = bands.first().map_or(0.0, |x| x[0]);
+                CLEARLY * largest(&fit_eq(&target, &mask, lowest, WORTH).0) / TONE_CLEARLY
+            }),
+            "delay" => None,
+            _ => self.row(key).zip(rest.row(key)).map(|(a, b)| (a.diff - b.diff) / a.tol),
+        };
+        far.filter(|x| x.is_finite()).unwrap_or(0.0)
+    }
+
+    /// The larger of the two, as long as the rest isn't further off: then the rest is what is odd.
+    fn far(&self, rest: &Heard, key: &str) -> f64 {
+        let [own, others] = [self, rest].map(|x| x.off(key).unwrap_or(0.0).abs());
+        if own < others { own } else { own.max(self.from(rest, key).abs()) }
+    }
+
+    /// Whether `other` differs from the original the same way.
+    fn same_way(&self, other: &Heard, key: &str) -> bool {
+        match key {
+            "tone" => {
+                let shapes = self.fit().zip(other.fit()).map(|(a, b)| both(a, b));
+                shapes.is_some_and(|x| x.iter().map(|x| x[1] * x[2]).sum::<f64>() > 0.0)
+            }
+            "delay" => {
+                let kind = |x: &Heard| x.delay().map(|d| (d.orig.is_some(), d.yours.is_some()));
+                kind(self) == kind(other)
+            }
+            _ => self
+                .row(key)
+                .zip(other.row(key))
+                .is_some_and(|(a, b)| a.diff.signum() == b.diff.signum()),
+        }
+    }
+
+    /// Whether `other` is off the same way, and at least half as far. Then this isn't what one part has.
+    fn shares(&self, other: &Heard, key: &str) -> bool {
+        let far = self.off(key).zip(other.off(key));
+        far.is_some_and(|(a, b)| key == "delay" || 2.0 * b.abs() >= a.abs()) && self.same_way(other, key)
     }
 }
 
-/// How many times what counts as the same a reading is off by, if that is clear.
-fn clearly(x: &Heard, key: &str) -> Option<f64> {
-    let far = match key {
-        "tone" => CLEARLY * off(x, key)?.abs() / TONE_CLEARLY,
-        "delay" => off(x, key).map(|_| x.delay.far())?,
-        _ => x
-            .rows
-            .iter()
-            .find(|r| r.key == key && r.status == Status::Fix)
-            .map(|r| (r.diff / r.tol).abs())?,
-    };
-    (far >= CLEARLY).then_some(far)
+fn count(lines: &[bool]) -> usize {
+    lines.iter().filter(|line| **line).count()
 }
 
-/// What is off in only one part, the furthest first. `counts` are the lines that you sing. A part counts as off if it still
-/// is without any one of its lines, so a part of one line never does.
+/// What is off in only one part, the furthest first. `counts` are the lines that you sing. A part is held against the rest of
+/// the song, without the parts that share what it has. It counts as off if it still is without any one of its lines, so a part
+/// of one line never does, and neither does anything if only one line is left to hold it against.
 pub fn odd(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
     if r.lines.len() != counts.len() || u.lines.len() != counts.len() {
         return Vec::new();
     }
+    let hear = |lines: &[bool]| Heard::of(r.glance(lines, &r.basis(lines)), u.glance(lines, &u.basis(lines)));
     let mut names: Vec<&str> = r.sections.iter().map(|s| s.2.as_str()).collect();
     names.sort_unstable();
     names.dedup();
@@ -112,50 +164,66 @@ pub fn odd(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
         let middle = f64::midpoint(r.phrases[p][0], r.phrases[p][1]);
         r.sections.iter().any(|s| s.2 == name && s.0 <= middle && middle < s.1)
     };
-    let mut found: Vec<Odd> = names
+    let lines = |name: &str| -> Vec<bool> { (0..counts.len()).map(|p| counts[p] && within(p, name)).collect() };
+    let sung = names
         .iter()
-        .flat_map(|name| {
-            let lines = |inside: bool| -> Vec<bool> { (0..counts.len()).map(|p| counts[p] && within(p, name) == inside).collect() };
-            let (here, others) = (lines(true), lines(false));
-            let count = here.iter().filter(|x| **x).count();
-            if count < 2 || !others.contains(&true) {
-                return Vec::new();
+        .map(|name| (*name, lines(name)))
+        .filter(|(_, here)| here.contains(&true));
+    let parts: Vec<(&str, Vec<bool>, Heard)> = sung.map(|(name, here)| (name, here.clone(), hear(&here))).collect();
+    let mut found = Vec::new();
+    for (name, here, part) in parts.iter().filter(|(_, here, _)| count(here) > 1) {
+        let basis = OnceCell::new();
+        for key in ROWS.iter().map(|x| x.0).chain(["tone", "delay"]) {
+            let Some(own) = part.off(key) else { continue };
+            let others = parts.iter().filter(|(other, _, heard)| other != name && !part.shares(heard, key));
+            let mut rest = vec![false; counts.len()];
+            for (_, lines, _) in others {
+                rest.iter_mut().zip(lines).for_each(|(rest, line)| *rest |= line);
             }
-            let (part, rest) = (hear(r, u, &here), hear(r, u, &others));
-            let mut without: Option<Vec<Heard>> = None;
-            let keys = ROWS.iter().map(|x| x.0).chain(["tone", "delay"]);
-            keys.filter_map(|key| {
-                let by = clearly(&part, key).filter(|_| !alike(&part, &rest, key))?;
-                let without = without.get_or_insert_with(|| {
-                    let one = |p: usize| hear(r, u, &(0..here.len()).map(|q| here[q] && q != p).collect::<Vec<_>>());
-                    (0..here.len()).filter(|&p| here[p]).map(one).collect()
-                });
-                without.iter().all(|x| alike(&part, x, key)).then(|| Odd::of(name, key, by, &part))
-            })
-            .collect()
-        })
-        .collect();
-    found.sort_by(|a, b| b.by.total_cmp(&a.by));
-    found
+            if count(&rest) < 2 {
+                continue;
+            }
+            let rest = hear(&rest);
+            if part.far(&rest, key) < CLEARLY {
+                continue;
+            }
+            let (of_r, of_u) = basis.get_or_init(|| (r.basis(here), u.basis(here)));
+            let still = |p: usize| {
+                let left: Vec<bool> = (0..here.len()).map(|q| here[q] && q != p).collect();
+                let without = Heard::of(r.glance(&left, of_r), u.glance(&left, of_u));
+                without.far(&rest, key) >= CLEARLY / 2.0 && part.same_way(&without, key)
+            };
+            // The first line that settles it is enough.
+            if (0..here.len()).filter(|&p| here[p]).all(still) {
+                found.push((own.abs(), Odd::of(name, key, part)));
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.into_iter().map(|(_, odd)| odd).collect()
 }
 
 impl Odd {
-    fn of(part: &str, key: &'static str, by: f64, heard: &Heard) -> Odd {
-        let row = heard.rows.iter().find(|r| r.key == key);
-        let (label, advice) = match (key, row) {
-            ("tone", _) => ("Tone", heard.fit.as_ref().map_or_else(String::new, Fit::asks)),
-            (_, Some(row)) => (row.label, row.advice.clone()),
-            _ => ("Delay", heard.delay.advice.clone()),
+    fn of(part: &str, key: &'static str, heard: &Heard) -> Odd {
+        let (fit, delay) = (
+            heard.fit().filter(|_| key == "tone").cloned(),
+            heard.delay().filter(|_| key == "delay"),
+        );
+        let (label, diff, advice) = match (&fit, &delay, heard.row(key)) {
+            (Some(fit), ..) => ("Tone", largest(&fit.bands), fit.asks()),
+            (_, Some(delay), _) if delay.orig.is_none() => ("Delay", f64::NAN, format!("{}: switch it off there", delay.advice)),
+            (_, Some(delay), _) => ("Delay", f64::NAN, delay.advice.clone()),
+            (.., Some(row)) => (row.label, row.diff, row.advice),
+            _ => ("", f64::NAN, String::new()),
         };
         Odd {
             part: part.to_string(),
             key,
             label,
-            diff: off(heard, key).unwrap_or(f64::NAN),
-            by,
+            diff,
             advice,
-            fit: heard.fit.clone().filter(|_| key == "tone"),
-            delay: (key == "delay").then(|| heard.delay.clone()),
+            fit,
+            delay,
         }
     }
 }

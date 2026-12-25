@@ -940,5 +940,11 @@
     "file": "ui/src/line.ts",
     "old": "Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1)",
     "new": "moved.value ?? bestOf(hints.value, typed.value ?? '')"
+  },
+  {
+    "name": "the mixer asks in the words of the DAW that is picked",
+    "file": "ui/src/parts/Mixer.vue",
+    "old": "PANELS[daw.value][unit](props.desk, band)",
+    "new": "PANELS.reaper[unit](props.desk, band)"
   }
 ]

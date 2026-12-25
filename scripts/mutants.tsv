@@ -25,6 +25,7 @@ crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change
 crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
 crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
+crates/core/src/align.rs	const AS_GOOD: f64 = 0.8;	const AS_GOOD: f64 = 1.1;	a take that fits two places is not placed by guess
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
 crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
 crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http://{l}")))	.is_none_or(|_| true)	refuse cross-site writes

@@ -6,7 +6,7 @@ use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
 use crate::sections::Section;
-use crate::space::{FLOOR, Space, echoing, note_name};
+use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
 
 const SECTION_MIN: f64 = 1.0;
@@ -20,6 +20,8 @@ pub(crate) const TAIL_ROOM: f64 = 16.0;
 const REVERB_ROOM: f64 = 6.0;
 /// What is left of the music hardly falls from one repeat to the next, and most echoes fall by more than this.
 const ECHO_FALL: f64 = 6.0;
+/// Music alone stays as loud from one beat to the next. No echo falls by as little as this.
+const MUSIC_FALL: f64 = 1.0;
 const SIGNAL_RANGE: f64 = 60.0;
 const SHELVES: [(Kind, &[f64]); 2] = [
     (Kind::LowShelf, &[200.0, 300.0, 400.0]),
@@ -410,26 +412,30 @@ pub struct Delay {
 fn delay(r: &Profile, u: &Profile) -> Delay {
     let (rs, us) = (&r.space, &u.space);
     let (orig, yours) = (Echo::of(rs, r.tempo), Echo::of(us, r.tempo));
-    // Without a clean rest there is no number for the tail, and nothing is over that.
-    let clear = |room: f64| rs.tail_early >= rs.tail_floor + room;
+    // Either may have no number: the tail without a clean rest, and the fall where the rests are too short for two repeats.
+    let crowded = rs.tail_early.is_nan() || rs.tail_early < rs.tail_floor + REVERB_ROOM;
+    let falls = rs.delay_feedback <= -ECHO_FALL;
+    let music = r.bleed > NO_BLEED && (rs.delay_feedback > -MUSIC_FALL || (crowded && !falls));
     let mut off = None;
     let (status, advice) = match (&orig, &yours) {
-        (None, _) if !clear(TAIL_ROOM) => (
-            Status::Unknown,
-            format!(
-                "the original's rests are within {TAIL_ROOM:.0} dB of the bleed or noise, too close to hear echoes in; set the delay by ear"
-            ),
-        ),
         (None, _) if repeats_fill(r) => (
             Status::Unknown,
             "an echo seems to fill the original's rests, but its time can't be read; set the delay by ear".into(),
+        ),
+        (None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS => (
+            Status::Unknown,
+            "can't measure (too few clean phrase gaps); set the delay by ear".into(),
+        ),
+        (None, _) if rs.tail_early < rs.tail_floor + TAIL_ROOM => (
+            Status::Unknown,
+            format!("the original's tail is within {TAIL_ROOM:.0} dB of the bleed, too close to hear echoes in; set the delay by ear"),
         ),
         (None, None) => (Status::Ok, "neither has audible echoes in the phrase gaps: ok".into()),
         (None, Some(y)) => (
             Status::Fix,
             format!("the original has no audible echoes; yours echoes {}", y.describe()),
         ),
-        (Some(_), _) if r.bleed > NO_BLEED && !clear(REVERB_ROOM) && rs.delay_feedback > -ECHO_FALL => (
+        (Some(_), _) if music => (
             Status::Unknown,
             "what repeats in the original's rests may be the music left over; set the delay by ear".into(),
         ),

@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
 use crate::sections::{Section, detect};
-use crate::space::{ECHO_RESTS, FEW_RESTS, FLOOR, Space, echo, echoing, reverb, tempo};
+use crate::space::{ECHO_RESTS, FEW_RESTS, FLOOR, Space, echo, echoing, gaps, reverb, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
 
 #[derive(Clone, Debug, Default)]
@@ -160,6 +160,10 @@ fn no_bleed() -> f64 {
     NO_BLEED
 }
 
+fn enough_rests() -> usize {
+    ECHO_RESTS
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Profile {
     pub spans: Vec<[usize; 3]>,
@@ -191,6 +195,9 @@ pub struct Profile {
     /// What may be left of the music while the voice sings, in dB, where `bleed` has only the quietest seconds.
     #[serde(default = "no_bleed")]
     pub left: f64,
+    /// How many lines have a rest after them that is long enough to hear a reverb or an echo in.
+    #[serde(default = "enough_rests")]
+    pub rests: usize,
     #[serde(deserialize_with = "nan_f64")]
     pub tempo: f64,
     pub sections: Vec<Section>,
@@ -329,7 +336,7 @@ pub fn measure(
     let left: f64 = frames.iter().map(|&t| f64::from(i.k[t]) * away(t)).sum();
     let width = pymax(db(sum_of(&v.side)) - db(sum_of(&v.mid)), FLOOR);
     let tails = reverb(v, i, &voiced, bleed_db, &bleed_bands);
-    let rests = if echoing(tails[0], tails[5], width) {
+    let least = if echoing(tails[0], tails[5], width) {
         FEW_RESTS
     } else {
         ECHO_RESTS
@@ -354,9 +361,10 @@ pub fn measure(
         bleed: bleed_db,
         tempo: f64::NAN,
         sections: Vec::new(),
-        space: Space::measure(tails, echo(v, &voiced, rests)),
+        space: Space::measure(tails, echo(v, &voiced, least)),
         bleed_bands,
         left: db((left / sum_of(&i.k)).max(0.0)),
+        rests: gaps(&voiced, len).len(),
         spans,
         sung,
     })

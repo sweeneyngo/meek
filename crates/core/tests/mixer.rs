@@ -544,12 +544,15 @@ fn a_rig_survives_the_trip_to_the_page() {
     let gap = widest_gap(&there.report(&s).expect("report"), &c.rig.report(&s).expect("report"));
     assert!(gap.1 < 1e-9, "{gap:?}");
     assert_eq!(there.original, c.rig.original);
-    // An older meek's rig says nothing of the music that may be left: not in its words, and it ends before the two guesses,
-    // which are only two lengths here.
+    // An older meek's rig says nothing of the music that may be left, nor how many rests there are: not in its words, and it
+    // ends before the two guesses, which are only two lengths here.
     let (about, sound) = sent[12..sent.len() - 8].split_at(u32::from_le_bytes(sent[8..12].try_into().expect("a size")) as usize);
-    let about = std::str::from_utf8(about).expect("words");
-    let at = about.find("\"left\":").expect("the music that may be left");
-    let words = [&about[..at], about[at..].split_once(',').expect("more after it").1].concat();
+    let words = ["\"left\":", "\"rests\":"]
+        .iter()
+        .fold(String::from_utf8(about.to_vec()).expect("words"), |words, new| {
+            let (before, after) = words.split_once(new).expect("what is new");
+            [before, after.split_once(',').expect("more after it").1].concat()
+        });
     let older = [b"MEEKRIG1", &(words.len() as u32).to_le_bytes()[..], words.as_bytes(), sound].concat();
     assert_eq!(Rig::from_bytes(&older).expect("older rig").targets().expect("targets"), s);
     assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());

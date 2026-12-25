@@ -34,7 +34,7 @@ async function trim(brain: Brain, recipe: Settings, fine: Unit[]): Promise<Setti
   return spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest
 }
 
-const hasDelay = (r: Report) => r.delay.orig !== null || r.delay.yours !== null
+const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
 
 export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }

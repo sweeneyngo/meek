@@ -122,7 +122,7 @@ function moveDelay(louder: number, longer: number) {
           <VuMeter name="dB turned down" label="How much the compressor turns your voice down" :value="taken" :lo="-12" :hi="0" :marks="[-12, -9, -6, -3, 0]" />
         </div>
         <RoomScreen v-else-if="u === 'room'" :report="played.report" :matched="good(u)" @move="moveRoom" />
-        <DelayScreen v-else-if="u === 'delay'" :original="played.report.delay.orig" :yours="desk.delay" :matched="good(u)" @move="moveDelay" />
+        <DelayScreen v-else-if="u === 'delay'" :original="played.report.delay.status === 'unknown' ? null : played.report.delay.orig" :yours="desk.delay" :matched="good(u)" @move="moveDelay" />
         <div v-else class="three">
           <VuMeter name="Original" label="Loudness of the original voice" :value="theirs" :lo="-18" :hi="9" :hot="3" :marks="[-18, -12, -6, 0, 6]" />
           <VuMeter name="You" label="Loudness of your voice" :value="mine" :lo="-18" :hi="9" :hot="3" :marks="[-18, -12, -6, 0, 6]" />

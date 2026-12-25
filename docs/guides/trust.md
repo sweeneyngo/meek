@@ -23,7 +23,7 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. One 320k mp3 in place of a lossless file still reads right here.
 - **A loud master is fine.** Its limiter is still at work as a line ends, so more of the music stays there, and a loud bass can hide the lows of the reverb. meek then says nothing about them. But in a master that was pressed in several bands, it can hear a faint reverb around a dry voice.
-- **With two 320k mp3s the delay is wrong**, and of the reverb only its amount can be read. **With a video's sound or two 128k mp3s** meek can't tell either of them.
+- **With two 320k mp3s the delay is wrong**, and of the reverb only its amount can be read. **With a video's sound or two 128k mp3s** meek can't tell either of them in this song. In others it can still find a delay that is wrong, or miss one.
 - **With 128k mp3s** even the voice itself can read wrong. Here it doesn't, but in 100 other made-up mixes meek was wrong about how wide the voice is in 71.
 
 `meek reference` prints the music left over as `bleed`.

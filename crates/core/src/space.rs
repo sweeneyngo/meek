@@ -250,8 +250,8 @@ fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize, least: 
 
 /// How much narrower than the voice the rests are, in dB, when an echo fills them.
 const ECHO_NARROWER: f64 = 6.0;
-/// So many rests have to show an echo. A loud one joins the lines, and leaves few of them. So two are enough where
-/// something else says that there is one.
+/// So many rests have to show an echo, and with fewer nobody can say that there is none. But a loud one joins the lines, and
+/// leaves few of them. So two are enough where something else says that there is one.
 pub const ECHO_RESTS: usize = 3;
 pub const FEW_RESTS: usize = 2;
 

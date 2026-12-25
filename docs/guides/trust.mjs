@@ -231,6 +231,7 @@ const REPEATED = [
   ['at least # dB over the music left over', COMPARE, 'const REVERB_ROOM: f64 = #'],
   ['Its decay, its tone and its width take # dB', COMPARE, 'const TAIL_ROOM: f64 = #'],
   ['A band of the tone takes # dB', COMPARE, re`p\.band_snr\[b\] - left\(b\) >= #`],
+  ['they have to fall by at least # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
   ['Over # s meek finds none', SPACE, re`\(frames\(0\.06\)\.\.frames\(#\)\)`],
 ]
 

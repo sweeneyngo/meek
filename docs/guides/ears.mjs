@@ -142,6 +142,8 @@ const REPEATED = [
   ['#p % in time', COMPARE, 'const DELAY_TIME_TOL: f64 = #'],
   ['# dB in amount', COMPARE, 'const DELAY_LEVEL_TOL: f64 = #'],
   ['# dB in feedback', COMPARE, 'const DELAY_FEEDBACK_TOL: f64 = #'],
+  ['the repeats fall by less than # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
+  ['or they fall by less than # dB each', COMPARE, 'const MUSIC_FALL: f64 = #'],
   ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
 ]
 /* ---------- do they agree? ---------- */

@@ -275,6 +275,114 @@ fn a_prediction_is_what_a_real_render_measures() {
     });
 }
 
+/// How the recipe reads, in the steps its numbers have on the screen.
+fn recipe_of(s: &Settings) -> String {
+    let bands = s.eq.iter().map(|b| format!("{} {:.0} Hz {:+.1}, ", b.kind.name(), b.freq, b.gain));
+    let comp = s.comp.iter().map(|c| format!("comp {:.1} dB {:.0}:1, ", c.threshold, c.ratio));
+    let room = s.room.iter().map(|r| {
+        let (send, high, low, width) = (r.send, r.high_cut, r.low_cut, 100.0 * r.width);
+        format!("verb {:.2} s {send:.1} dB {high:.0} to {low:.0} Hz {width:.0} %, ", r.decay)
+    });
+    let delay = s
+        .delay
+        .iter()
+        .map(|d| format!("echo {:.0} ms {:.1} dB {:.1} dB, ", d.ms, d.level, d.feedback));
+    let moves = s.moves.iter().map(|m| format!(", {:.0} to {:.0} s {:+.1}", m[0], m[1], m[2]));
+    let before: String = bands.chain(comp).chain(room).chain(delay).collect();
+    before + &format!("fader {:+.1}", s.level) + &moves.collect::<String>()
+}
+
+/// Every reading of a vocal through some settings, then how far its gain goes down at most and on average, all in dB, s or ms.
+fn readings_of(rig: &Rig, s: &Settings) -> Vec<f64> {
+    let r = rig.report(s).expect("report");
+    let mut out: Vec<f64> = r.dynamics.iter().chain(&r.space).map(|x| x.yours).collect();
+    out.extend(r.delay.yours.iter().flat_map(|e| [e.ms, e.level, e.feedback]));
+    let gain: Vec<f64> = rig.play(s).gain.iter().map(|&g| 2.0 * db(f64::from(g))).collect();
+    out.extend([
+        gain.iter().copied().fold(0.0, f64::min),
+        gain.iter().sum::<f64>() / gain.len() as f64,
+    ]);
+    out
+}
+
+/// The page, the program and every saved song count on these five as they are. The numbers are from before a chain could have
+/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees.
+#[test]
+fn the_five_blocks_read_as_they_did() {
+    let uneven = |x: &Audio| ride(&scale(x, -4.0), &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
+    let wet = |x: &Audio| both_sends(&squash(x, 12.0, 4.0), 1.4);
+    let all = |c: &Case| Settings {
+        eq: vec![band(Kind::HighShelf, 5000.0, 5.0), band(Kind::Bell, 700.0, -3.0)],
+        comp: Some(Comp {
+            threshold: loud(&c.vocal) - 14.0,
+            ratio: 4.0,
+        }),
+        room: Some(Room {
+            decay: 1.4,
+            send: -12.0,
+            high_cut: 6500.0,
+            low_cut: 200.0,
+            width: 0.7,
+        }),
+        delay: Some(Repeats {
+            ms: 380.0,
+            level: -12.0,
+            feedback: -7.0,
+        }),
+        level: 2.0,
+        moves: vec![[10.0, 25.0, 3.0]],
+    };
+    // Untouched, with the recipe, then with all five on.
+    let none = f64::NAN;
+    let first = (
+        "bell 16000 Hz +4.0, comp -35.5 dB 2:1, verb 1.25 s -11.0 dB 5900 to 20 Hz 100 %, fader +6.3, 0 to 18 s +1.5, 29 to 33 s -2.0",
+        [
+            vec![
+                -5.5576, 3.3742, 2.8769, -6.2685, -7.1519, -60.0, none, none, none, -60.0, -60.0, 0.0, 0.0,
+            ],
+            vec![
+                -5.0088, 1.1572, 1.5633, -3.9730, -9.1091, -22.0057, 1.2496, -3.0835, 0.4629, 0.0, -14.5986, -11.9621, -3.7825,
+            ],
+            vec![
+                -7.2711, 2.8216, 1.3030, -6.3233, -8.3651, -10.9861, 3.2500, 0.0381, 0.0651, -17.6446, -18.6862, 380.0, -11.9969, -7.3818,
+                -8.7072, -1.7855,
+            ],
+        ],
+    );
+    let second = (
+        "verb 1.30 s -11.0 dB 7000 to 200 Hz 100 %, echo 500 ms -17.5 dB -18.0 dB, fader -5.8",
+        [
+            vec![
+                -1.4088, 1.2988, 2.8862, -0.3181, -6.6832, -60.0, none, none, none, -60.0, -60.0, 0.0, 0.0,
+            ],
+            vec![
+                -6.8819, 1.3169, 2.7341, -18.1910, -12.3525, -19.2675, 1.7894, 0.1228, -0.0670, -15.5079, -15.3397, 500.0, -17.9765,
+                -18.2235, 0.0, 0.0,
+            ],
+            vec![
+                -3.6749, 4.0434, 3.7829, -9.8352, -3.5924, -16.7402, 3.8010, 0.1867, 0.0937, -21.8891, -18.5208, 380.0, -11.9450, -7.1091,
+                -6.1164, -2.1918,
+            ],
+        ],
+    );
+    let look = |c: Case, (words, numbers): (&str, [Vec<f64>; 3])| {
+        let recipe = c.rig.targets().expect("targets");
+        assert_eq!(recipe_of(&recipe), words);
+        for (s, before) in [Settings::default(), recipe, all(&c)].iter().zip(numbers) {
+            let now = readings_of(&c.rig, s);
+            let same = |(a, b): (&f64, &f64)| (a - b).abs() < 0.001 || (a.is_nan() && b.is_nan());
+            assert!(
+                now.len() == before.len() && now.iter().zip(&before).all(same),
+                "{s:?}\n{now:.4?} and it was\n{before:.4?}"
+            );
+        }
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| look(case(9, release, uneven), first));
+        look(case_with_stem(21, wet), second);
+    });
+}
+
 #[test]
 fn a_really_applied_recipe_leaves_nothing_to_fix() {
     let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);

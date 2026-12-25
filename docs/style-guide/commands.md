@@ -40,7 +40,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `lock <block>` | meek leaves it alone |
 | `keep <block>` | stop suggesting anything for it until you turn it. `match` still sets it |
 | `split <block>` | run it beside the dry voice |
-| `eq 2 3.2k +2 q1.1` | set band 2 of an EQ: its frequency, gain and width. A cut or a notch has no gain |
+| `eq 2 3.2k +2 q1.1` | set band 2 of an EQ: its frequency, gain and width. Or of another kind: `eq 2 low cut 80`. A cut has no gain and no width, and a notch no gain |
 | `route <name>` | start from another kind of chain |
 | `part <name>` | match the song, the verses or the choruses |
 | `close <how>` | loose, close or exact |
@@ -76,7 +76,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `delete <name>` | delete a song. Its folder moves to `deleted` in meek’s home, which is emptied after 30 days |
 | `restore <name>` | bring a deleted song back. Right after deleting, so does `undo` |
 
-To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. To take one out: `eq.1 - 2`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
+To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1` or `eq.1 + low cut 80`. To take one out: `eq.1 - 2`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
 
 ## Adding one
 

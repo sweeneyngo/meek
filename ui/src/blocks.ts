@@ -1,6 +1,6 @@
 import { readOnly } from './api'
 import { q, widthOf } from './daw'
-import { type Desk, SILENT, UNITS, isDoing } from './desk'
+import { type Desk, SILENT, UNITS, clean, cuts, isDoing } from './desk'
 import { signed } from './format'
 import { KNOBS, type KnobId, clamp, percent, scaleOf } from './knobs'
 import { listed } from './line'
@@ -86,48 +86,51 @@ function only(words: readonly string[], unit: string, was: number, { lo, hi }: {
   return more.length === 0 && n !== null && n >= lo && n <= hi ? n : null
 }
 
-export const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf']
+export const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf', 'low cut', 'high cut']
 /** What can be typed for a band. meek's lowest one is under what the knob reaches. */
 const FREQ = { lo: 79, hi: KNOBS.freq.scale.hi }
 const Q = { lo: 0.1, hi: 20 }
 
-/** What each number of a band reads as, in the order it is typed. Only a bell has a Q, and only a shelf says its kind. */
-export const bandWords = ({ kind, freq, gain, bw }: Band) => ({
-  kind: kind === 'bell' ? '' : kind,
-  freq: hz(freq),
-  gain: db(gain),
-  q: kind === 'bell' ? `q${q({ kind, freq, gain, bw }, 1).toFixed(2)}` : '',
+/** Every band has a frequency. A cut has no gain, and only a bell has a Q. */
+export const has = ({ kind }: Pick<Band, 'kind'>, what: 'freq' | 'gain' | 'q') => what === 'freq' || (what === 'gain' ? !cuts(kind) : kind === 'bell')
+
+/** What each number of a band reads as, in the order it is typed. A bell doesn't say its kind. */
+export const bandWords = (b: Band) => ({
+  kind: b.kind === 'bell' ? '' : b.kind,
+  freq: hz(b.freq),
+  gain: has(b, 'gain') ? db(b.gain) : '',
+  q: has(b, 'q') ? `q${q(b, 1).toFixed(2)}` : '',
 })
 export const shownBand = (b: Band) => Object.values(bandWords(b)).filter(Boolean).join(' ')
 
 const isWidth = (word: string) => word.startsWith('q')
 
-/** The kind a band's text names, and the numbers in it. */
-function wordsOf(text: string) {
-  const named = ['bell', ...KINDS.slice(1)].find((one) => text.includes(one))
+/** The kind a band `was` or is to be, and the numbers typed for it. The reverb's cuts are typed `low-cut`, so a band's can be too. */
+function wordsOf(typed: string, was: Band['kind']) {
+  const text = typed.replace(/\b(low|high)-cut\b/, '$1 cut')
+  const named = KINDS.find((one) => text.includes(one))
   const words = text.replace(named ?? '', '').replace(/ (?=k?hz|db)/g, '').replace(/\bq /, 'q').split(' ').filter(Boolean)
-  const isShelf = named !== undefined && named !== 'bell'
+  const [gains, widths] = [words.filter(isGain), words.filter(isWidth)]
+  // Only a bell is typed with a Q.
+  const kind = named ?? (widths.length > 0 ? 'bell' : was)
   return {
-    /** Nothing to set, or a Q for a shelf, which has none. */
-    isWrong: (words.length === 0 && named === undefined) || (isShelf && words.some(isWidth)),
-    kind: KINDS.find((one) => one === named),
+    isNothing: words.length === 0 && named === undefined,
+    kind,
     hz: words.filter((word) => !isGain(word) && !isWidth(word)),
-    db: words.filter(isGain),
-    q: words.filter(isWidth).map((word) => word.slice(1)),
+    gain: gains,
+    q: widths.map((word) => word.slice(1)),
   }
 }
 
 /** A band with what is typed in it. What isn't typed stays as it `was`. */
 function readBand(text: string, was: Band): Band | null {
-  const typed = wordsOf(text)
+  const typed = wordsOf(text, was.kind)
   const f = only(typed.hz, 'hz', was.freq, FREQ)
-  const g = only(typed.db, 'db', was.gain, KNOBS.gain.scale)
+  const g = only(typed.gain, 'db', was.gain, KNOBS.gain.scale)
   const width = only(typed.q, '', 1, Q)
-  if (typed.isWrong || f === null || g === null || width === null) return null
-  // Only a bell is typed with a Q.
-  const isBell = typed.q.length > 0
-  const next: Band = { ...was, kind: typed.kind ?? (isBell ? 'bell' : was.kind), freq: f, gain: g }
-  return isBell ? { ...next, bw: widthOf(width, f) } : next
+  const isTooMuch = (['gain', 'q'] as const).some((what) => typed[what].length > 0 && !has(typed, what))
+  if (typed.isNothing || isTooMuch || f === null || g === null || width === null) return null
+  return clean({ ...was, kind: typed.kind, freq: f, gain: g, bw: typed.q.length > 0 ? widthOf(width, f) : was.bw })
 }
 
 /** `3.2k +2 q1.1` moves a band there. Any of the three, or a kind, only does that one. */
@@ -136,7 +139,7 @@ function band(i: number): Setting {
   return {
     name: String(i + 1),
     takes: '<Hz> <dB>',
-    range: `such as 3.2k +2 q1.1, from ${hz(FREQ.lo)} to ${hz(FREQ.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}. Only a bell has a q`,
+    range: `such as 3.2k +2 q1.1 or low cut 80, from ${hz(FREQ.lo)} to ${hz(FREQ.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}. Only a bell has a q, and a cut has no gain`,
     show: ({ eq }) => (eq[i] ? shownBand(eq[i]) : ''),
     read(text, d) {
       const was = d.eq[i]
@@ -150,7 +153,7 @@ function band(i: number): Setting {
 const ADD: Setting = {
   name: '+',
   takes: '<band>',
-  range: `such as + bell 3.2k +2 q1.1, up to ${BANDS} bands`,
+  range: `such as + bell 3.2k +2 q1.1 or + low cut 80, up to ${BANDS} bands`,
   show: () => '',
   read(text, d) {
     const next = d.eq.length < BANDS ? readBand(text, { kind: 'bell', freq: Number.NaN, gain: 0, bw: 1 }) : null

@@ -108,11 +108,12 @@ function take() {
   hand.value?.onTake()
 }
 
-/** What meek would add first, then a band of your own. Its kind can be picked once it is there. */
+/** What meek would add first, then a band of your own, whose kind can be picked once it is there. A cut starts elsewhere, so both have a button. */
 const adds = computed(() => {
-  const meek = (props.adds ?? []).filter(({ name }) => name.startsWith('→'))
-  const own = (props.adds ?? []).find(({ name }) => name.startsWith('+'))
-  return [...meek, ...(own ? [{ ...own, name: '+ band' }] : [])]
+  const given = props.adds ?? []
+  const meek = given.filter(({ name }) => name.startsWith('→'))
+  const [own] = given.filter(({ name }) => name.startsWith('+'))
+  return [...meek, ...(own ? [{ ...own, name: '+ band' }] : []), ...given.filter(({ name }) => /^\+ .* cut$/.test(name))]
 })
 const numbers = computed(() => (props.bands ?? []).map(({ n }) => String(n)))
 /** What the chosen band is, and a way to be rid of it. Where that stands depends on the room. */
@@ -136,7 +137,7 @@ const pickBand = (n: string) => props.bands?.find((one) => String(one.n) === n)?
         <Words v-if="styles" v-bind="styles" />
         <template v-if="bands">
           <Words class="quiet" label="band" :items="numbers" :model-value="String(band?.n)" @update:model-value="pickBand" />
-          <Button v-for="add in adds" :key="add.name" :class="{ meek: add.name.startsWith('→') }" kind="bare" :text="add.name" @click="add.onPick()" />
+          <Button v-for="add in adds" :key="add.key" :class="{ meek: add.name.startsWith('→') }" kind="bare" :text="add.name" @click="add.onPick()" />
         </template>
         <OfBand v-if="fits.isTight" />
         <Button v-if="hasMore" class="end" kind="bare" :text="isLast ? 'back' : 'more'" @click="turnPage" />

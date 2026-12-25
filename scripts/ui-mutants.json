@@ -252,6 +252,12 @@
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
   {
+    "name": "a cut goes nowhere but to meek's own cut",
+    "file": "ui/src/open-eq.ts",
+    "old": "has(goal, what) && (goal.kind === one.kind || !cuts(one.kind))",
+    "new": "has(goal, what)"
+  },
+  {
     "name": "one unit at a time",
     "file": "ui/src/desk.ts",
     "old": "return { ...d, [unit]: to[unit] }",
@@ -338,8 +344,8 @@
   {
     "name": "no band past the last",
     "file": "ui/src/rack.ts",
-    "old": "    band.value = Math.min(band.value, next.eq.length - 1)\n",
-    "new": ""
+    "old": "place < 0 ? Math.min(at, now.length - 1) : place",
+    "new": "place < 0 ? at : place"
   },
   {
     "name": "the level makes up for a unit left out",

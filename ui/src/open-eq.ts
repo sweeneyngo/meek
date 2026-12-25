@@ -1,11 +1,12 @@
 /** An EQ's editor: its bands on the picture and in their cards. */
 import { computed } from 'vue'
-import { KINDS, bandWords, db, hz, shownBand } from './blocks'
+import { KINDS, bandWords, db, has, hz, shownBand } from './blocks'
 import { q, widthOf } from './daw'
+import { clean, cuts, flat, isDoing } from './desk'
 import { BANDS } from './graph'
 import { KNOBS, clamp, place, valueAt } from './knobs'
 import { type Body, type Hands, numberAt, stepped } from './open-hands'
-import type { BandWhat } from './parts/Band.vue'
+import type { BandNumber, BandWhat } from './parts/Band.vue'
 import * as curves from './parts/curves'
 import type { EditorBand, EditorKnob } from './parts/Editor.vue'
 import type { PlotPoint } from './parts/Plot.vue'
@@ -13,7 +14,7 @@ import { across, freqAt } from './pictures'
 import type { Band } from './types'
 
 /** meek's bands that do something. */
-const doing = (bands: readonly Band[]) => bands.filter((b) => Math.abs(b.gain) >= 0.05)
+const doing = (bands: readonly Band[]) => bands.filter(isDoing)
 
 /** A bell keeps its Q where it goes, so its width in octaves follows. */
 const movedTo = (b: Band, freq: number): Band => ({ ...b, freq, bw: b.kind === 'bell' ? widthOf(q(b, 1), freq) : b.bw })
@@ -41,6 +42,15 @@ const NUMBERS: Record<BandWhat, Setting> = {
 }
 const inside = (what: BandWhat, v: number) => clamp(v, NUMBERS[what].scale.lo, NUMBERS[what].scale.hi)
 
+/** A band of meek's kind. A cut comes with its corner: where another band stood, it could take most of the voice away. */
+const ofKind = (b: Band, meek: Band): Band => (cuts(meek.kind) ? meek : { ...b, kind: meek.kind })
+
+/** Where meek would have a number of a band. A cut only goes to where meek has the same cut, or it could take the whole voice away. */
+function goalOf(one: Band, goal: Band | undefined, what: BandWhat): number | undefined {
+  const isMeant = goal !== undefined && has(goal, what) && (goal.kind === one.kind || !cuts(one.kind))
+  return isMeant ? NUMBERS[what].get(goal) : undefined
+}
+
 /** What can be done to the bands, whether by their squares or by their cards. */
 function bandsOf({ rack, turn, kept }: Hands) {
   const at = (i: number) => rack.desk.value.eq[i]
@@ -56,7 +66,7 @@ function bandsOf({ rack, turn, kept }: Hands) {
     const was = at(i)
     if (!was) return
     rack.band.value = i
-    const next = to(was)
+    const next = clean(to(was))
     put(rack.desk.value.eq.map((band, j) => (i === j ? next : band)), `${i + 1} ${shownBand(next)}`)
   }
   return {
@@ -88,9 +98,10 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
     type?.(typed, numberAt(words[what], typed.indexOf(words[what], String(i + 1).length)))
   }
   const where = (what: BandWhat) => place(NUMBERS[what].scale, bands.turned(i, what, one))
-  const number = (what: BandWhat) => {
+  function number(what: BandWhat): BandNumber {
     const { get, show } = NUMBERS[what]
-    const [text, target] = [show(get(one)), goal ? show(get(goal)) : undefined]
+    const [text, meek] = [show(get(one)), goalOf(one, goal, what)]
+    const target = meek === undefined ? undefined : show(meek)
     return { at: where(what), text, target: target === text ? undefined : target }
   }
   return {
@@ -99,8 +110,8 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
     modelValue: one.kind,
     items: KINDS,
     freq: number('freq'),
-    q: one.kind === 'bell' ? number('q') : null,
-    gain: number('gain'),
+    q: has(one, 'q') ? number('q') : null,
+    gain: has(one, 'gain') ? number('gain') : null,
     isChosen: rack.band.value === i,
     kindTarget: goal && goal.kind !== one.kind ? goal.kind : undefined,
     onDrop: rack.desk.value.eq.length > 1 ? () => bands.drop(i) : undefined,
@@ -118,25 +129,27 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
       if (now) bands.set(i, what, NUMBERS[what].step(bands.turned(i, what, now), by))
     },
     onTake: (what) => {
-      if (goal) bands.change(i, (b) => (what === 'kind' ? { ...b, kind: goal.kind } : NUMBERS[what].set(b, NUMBERS[what].get(goal))))
+      if (goal) bands.change(i, (b) => (what === 'kind' ? ofKind(b, goal) : NUMBERS[what].set(b, NUMBERS[what].get(goal))))
     },
   }
 }
 
 const DIALS = [['freq', 'frequency'], ['gain', 'gain'], ['q', 'q']] as const
 
-/** The same band as knobs, for a phone. A shelf has no width to turn. */
+/** The same band as knobs, for a phone. Only what it has can be turned. */
 function dialsOf(bands: Bands, one: EditorBand, i: number, goal: Band | undefined): EditorKnob[] {
+  const band = bands.at(i)
   return DIALS.flatMap(([what, label]) => {
-    const [number, { scale, get, show }] = [one[what], NUMBERS[what]]
+    const [number, { scale, show }] = [one[what], NUMBERS[what]]
     if (!number) return []
+    const meek = band && goalOf(band, goal, what)
     return {
       key: what,
       label,
       modelValue: number.at,
       text: number.text,
-      target: goal ? place(scale, get(goal)) : null,
-      targetText: goal ? show(get(goal)) : undefined,
+      target: meek === undefined ? null : place(scale, meek),
+      targetText: meek === undefined ? undefined : show(meek),
       'onUpdate:modelValue': (at) => bands.set(i, what, valueAt(scale, at)),
       onTake: () => one.onTake(what),
       onStep: (by) => bands.set(i, what, valueAt(scale, stepped(number.at, by, { scale, show }))),
@@ -146,8 +159,9 @@ function dialsOf(bands: Bands, one: EditorBand, i: number, goal: Band | undefine
 }
 
 function points(eq: readonly Band[], chosen: number): PlotPoint[] {
-  return eq.map(({ freq, gain }, i) => {
-    const said = `${hz(freq)}, ${db(gain)}`
+  return eq.map((one, i) => {
+    const { freq, gain } = one
+    const said = cuts(one.kind) ? shownBand(one) : `${hz(freq)}, ${db(gain)}`
     return { n: i + 1, x: across(freq, 1), y: curves.gainUp(gain), label: `band ${i + 1}, ${said}`, tip: said, isChosen: chosen === i }
   })
 }
@@ -186,10 +200,15 @@ function squares(hands: Hands, bands: Bands) {
 /** The buttons after the cards: meek's bands that nothing here stands for, then a new one of each kind. */
 function adding(hands: Hands, bands: Bands, paired: readonly (Band | undefined)[]) {
   const missing = hands.rack.known('eq') ? doing(hands.rack.marks.value.eq).filter((m) => !paired.includes(m)) : []
-  const fresh = [['bell', 1000], ['low shelf', 150], ['high shelf', 8000]] as const
+  // The cuts start where they take little.
+  const fresh = [['bell', 1000], ['low shelf', 150], ['high shelf', 8000], ['low cut', 80], ['high cut', 16000]] as const
   return [
-    ...missing.map((m) => ({ name: `→ ${db(m.gain)} at ${hz(m.freq)}`, onPick: () => bands.add(m) })),
-    ...fresh.map(([kind, freq]) => ({ name: `+ ${kind}`, onPick: () => bands.add({ kind, freq, gain: 0, bw: 1 }) })),
+    ...missing.map((m, i) => {
+      const name = `→ ${cuts(m.kind) ? m.kind : db(m.gain)} at ${hz(m.freq)}`
+      // Two that are missing can read alike.
+      return { key: `${i} ${name}`, name, onPick: () => bands.add(m) }
+    }),
+    ...fresh.map(([kind, freq]) => ({ key: kind, name: `+ ${kind}`, onPick: () => bands.add({ kind, freq, gain: 0, bw: 1 }) })),
   ]
 }
 
@@ -206,7 +225,7 @@ export function bandsBlock(hands: Hands): () => Body {
     const { eq } = rack.desk.value
     const paired = pairs(eq, rack.marks.value.eq)
     // A band that meek has none for, it would leave flat.
-    const goals = rack.known('eq') ? eq.map((one, i) => paired[i] ?? { ...one, gain: 0 }) : []
+    const goals = rack.known('eq') ? eq.map((one, i) => paired[i] ?? flat(one)) : []
     const cards = eq.map((one, i) => card(hands, bands, { one, i, goal: goals[i] }))
     const chosen = cards[rack.band.value]
     return {

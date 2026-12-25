@@ -108,13 +108,19 @@ describe('rack', () => {
     expect(rack.now().moves, 'back at the start, they are those that fit there').toEqual(GOAL.moves)
   })
 
-  it('never leaves you on an EQ band that is no longer there', async () => {
+  it('keeps you on the EQ band you chose, or on one that is there', async () => {
     const two = { ...GOAL, eq: [...GOAL.eq, { kind: 'bell' as const, freq: 300, gain: -4, bw: 1 }] }
     const rack = await harness({ goal: two, solve: async (s) => ({ ...s, eq: GOAL.eq }) }).rack()
     rack.band.value = 1
     rack.turn(KNOBS.ratio.set({ ...rack.desk.value, comp: { threshold: -30, ratio: 2 } }, 6, 0), 'comp')
     await rack.fix('eq')
     expect([rack.desk.value.eq.length, rack.band.value]).toEqual([1, 0])
+    const cut = { kind: 'low cut' as const, freq: 80, gain: 0, bw: 1 }
+    const chosen = [[...GOAL.eq, cut], [cut], [...GOAL.eq, cut]].map((eq) => {
+      rack.turn({ ...rack.desk.value, eq }, 'eq')
+      return rack.band.value
+    })
+    expect(chosen, 'one that comes is chosen, stays so when the one ahead of it goes, and so is that one when it is back').toEqual([1, 0, 0])
   })
 
   it('takes a unit out and puts it back where it was', async () => {

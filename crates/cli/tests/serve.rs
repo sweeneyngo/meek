@@ -291,6 +291,42 @@ fn a_render_without_a_voice_in_it_is_refused() {
     }
 }
 
+#[test]
+fn a_short_take_that_could_go_in_two_places_is_refused() {
+    let dir = scratch("short");
+    let (full, inst) = (dir.join("full.wav"), dir.join("inst.wav"));
+    wav(&full, &mix(&SONG.inst, &SONG.vocal));
+    wav(&inst, &SONG.inst);
+    let server = Server::start(&dir.join("home"));
+    assert_eq!(measured(&server, "T", &[("full", &full), ("inst", &inst)]).status, 200);
+
+    // One line cut out of the song. The other lines look much the same.
+    let (from, to) = SONG.phrases[3];
+    let range = ((from - 0.3) * SR as f64) as usize..((to + 0.3) * SR as f64) as usize;
+    let file = dir.join("render.wav");
+    wav(&file, &Audio(SONG.vocal.0.clone().map(|ch| ch[range.clone()].to_vec())));
+    let refused = checked(&server, "T", &file, "vocal");
+    assert_eq!(
+        (refused.status, error(&refused).as_str()),
+        (
+            422,
+            "Your render fits more than one part of the song, so meek can't tell where it belongs. Render it from the start of the song, with more lines if you have them."
+        )
+    );
+
+    // What it says to do works: the same line, rendered from the start of the song.
+    let mut late = SONG.vocal.clone();
+    for ch in &mut late.0 {
+        ch.truncate(range.end);
+        ch[..range.start].fill(0.0);
+    }
+    wav(&file, &late);
+    let placed = checked(&server, "T", &file, "vocal");
+    assert_eq!(placed.status, 200, "{}", error(&placed));
+    let lag = placed.json()["check"]["lag_ms"].as_f64().expect("lag");
+    assert!(lag.abs() < 20.0, "{lag} ms");
+}
+
 /// The highest sample of a 32-bit float WAV.
 fn peak(wav: &[u8]) -> f32 {
     let data = wav.windows(4).position(|w| w == b"data").expect("samples") + 8;

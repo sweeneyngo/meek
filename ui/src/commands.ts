@@ -1,0 +1,171 @@
+import type { Ref } from 'vue'
+import { clock, readTime } from './format'
+import { type Choice, type Command, OFF, listed } from './line'
+import { DOTS, type keptLook } from './parts/kept'
+import type { DITHERS } from './parts/screen'
+import { THEMES } from './parts/themes'
+import { PAIRS } from './parts/typefaces'
+import type { createSession } from './session'
+import type { Sound } from './sound'
+import type { SongPart } from './timeline'
+
+type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & {
+  sound: Sound
+  look: ReturnType<typeof keptLook>
+  parts: Ref<readonly SongPart[]>
+  /** Goes to another song, and to the page of today. */
+  goTo: (song: string) => void
+  leave: () => void
+}
+
+type FromList = Omit<Command, 'run'> & { choices: () => readonly Choice[] }
+
+/** A command that only takes what is on its list. */
+const picks = (command: FromList, set: (name: string) => void): Command => ({
+  ...command,
+  run(name) {
+    const names = command.choices().map((one) => one.name)
+    if (!names.includes(name)) return listed(names)
+    set(name)
+  },
+})
+const choices = (abouts: Record<string, string>) => Object.entries(abouts).map(([name, about]) => ({ name, about }))
+
+const EARS = choices({ original: 'the original song', you: 'your vocal on the off-vocal' })
+const MUSIC = choices({ on: 'a voice in the music', off: 'a voice alone' })
+const WEAVES = choices({ bayer: 'an even weave', dots: 'round dots, like print', lines: 'stripes', noise: 'grain' } satisfies Record<keyof typeof DITHERS, string>)
+const SIZES = ['fine', 'as drawn', 'coarse', 'very coarse']
+
+/** What to do first while no song is open. When the list of songs never came, none was asked for either. */
+function first({ songs, selected, view }: Pick<Page, 'songs' | 'selected' | 'view'>): string {
+  if (view.value.kind === 'loading') return 'wait for the song to load'
+  if (songs.value.length > 0) return 'open another song, or see today’s page'
+  return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song on today’s page'
+}
+
+function playing(page: Page): Command[] {
+  const { view, sound, parts } = page
+  const needs = () => (view.value.kind === 'song' ? undefined : first(page))
+  const length = () => (view.value.kind === 'song' ? view.value.song.duration : 0)
+
+  /** `0:25` is a place in the song. `+5` and `-5` go from where it is now. */
+  function placeOf(value: string): number | null {
+    const [, sign, rest = ''] = /^([-−+]?) ?(.*)$/.exec(value) ?? []
+    const t = readTime(rest)
+    if (t === null) return null
+    if (sign === '') return t <= length() ? t : null
+    return sound.time.value + (sign === '+' ? t : -t)
+  }
+
+  return [
+    {
+      verb: 'play',
+      about: 'play the song',
+      needs,
+      run: () => (sound.playing.value ? undefined : void sound.play()),
+      keys: [{ key: ' ', name: 'space', text: 'play', isOn: () => !sound.playing.value }],
+    },
+    {
+      verb: 'stop',
+      about: 'stop it',
+      needs,
+      run: () => sound.pause(),
+      keys: [{ key: ' ', name: 'space', text: 'stop', isOn: () => sound.playing.value }],
+    },
+    {
+      verb: 'go',
+      takes: '<time>',
+      about: 'a time such as 0:25, or +5 and -5',
+      needs,
+      run(value) {
+        const to = placeOf(value)
+        if (to === null) return `0:00 to ${clock(Math.floor(length()))}, or +5 and -5`
+        sound.seek(to)
+      },
+      keys: [
+        { key: 'ArrowLeft', name: '←', text: '5 s back', value: () => '-5' },
+        { key: 'ArrowRight', name: '→', text: '5 s on', value: () => '+5' },
+      ],
+    },
+    picks(
+      {
+        verb: 'repeat',
+        takes: '<part>',
+        about: 'a part over and over, or: repeat off',
+        needs,
+        choices: () => [{ name: OFF, about: 'let the song go on' }, ...parts.value.map(({ name, from, to }) => ({ name, about: `${clock(from * length())} to ${clock(to * length())}` }))],
+        now: () => parts.value.find(({ from }) => from * length() === sound.loop.value?.[0])?.name ?? OFF,
+      },
+      (name) => {
+        const part = parts.value.find((one) => one.name === name)
+        sound.repeat(part ? [part.from * length(), part.to * length()] : null)
+      },
+    ),
+  ]
+}
+
+const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
+  picks(
+    {
+      verb: 'hear',
+      takes: '<what>',
+      about: 'original or you',
+      choices: () => EARS,
+      now: () => sound.ear.value,
+      keys: [{ key: 'a', name: 'a', text: 'original / you', value: () => (sound.ear.value === 'you' ? 'original' : 'you') }],
+    },
+    (name) => sound.hear(name === 'you' ? 'you' : 'original'),
+  ),
+  picks(
+    {
+      verb: 'music',
+      takes: '<on>',
+      about: 'the music on or off, to hear a voice alone',
+      choices: () => MUSIC,
+      now: () => (sound.alone.value ? 'off' : 'on'),
+      keys: [{ key: 'v', name: 'v', text: 'voice only', value: () => (sound.alone.value ? 'on' : 'off') }],
+    },
+    (name) => sound.solo(name === 'off'),
+  ),
+  picks(
+    {
+      verb: 'song',
+      takes: '<name>',
+      about: 'open another song',
+      needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
+      choices: () => songs.value.map(({ name }) => ({ name, about: '' })),
+      now: () => selected.value ?? undefined,
+    },
+    goTo,
+  ),
+]
+
+function looks({ tried, ...kept }: Page['look']): Command[] {
+  /** One of these is on the screen while you pass it, and kept once you take it. */
+  const worn = (what: keyof typeof kept, command: FromList) =>
+    picks(
+      {
+        ...command,
+        now: () => kept[what].value,
+        try(name) {
+          tried.value = { [what]: name }
+          return () => (tried.value = {})
+        },
+      },
+      (name) => (kept[what].value = name),
+    )
+  return [
+    worn('theme', { verb: 'theme', takes: '<name>', about: 'colors', choices: () => THEMES.map(({ name, mood }) => ({ name, about: mood })), keys: [{ key: 't', name: 't', text: 'theme' }] }),
+    worn('faces', { verb: 'font', takes: '<name>', about: 'a pair of faces, for titles and for text', choices: () => PAIRS.map(({ name, mood }) => ({ name, about: mood })), keys: [{ key: 'f', name: 'f', text: 'font' }] }),
+    worn('dither', { verb: 'dither', takes: '<name>', about: 'what the pictures are woven from', choices: () => WEAVES }),
+    worn('dots', { verb: 'dots', takes: '<2-5>', about: 'how big the dots are', choices: () => DOTS.map((name, i) => ({ name, about: SIZES[i] ?? '' })) }),
+  ]
+}
+
+/** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
+export const commandsOf = (page: Page): Command[] => [
+  ...playing(page),
+  ...hearing(page),
+  ...looks(page.look),
+  { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
+]

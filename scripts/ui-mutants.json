@@ -494,7 +494,7 @@
   {
     "name": "the chosen word is said to be chosen",
     "file": "ui/src/parts/Words.vue",
-    "old": ":aria-pressed=\"picked === item\"",
+    "old": ":aria-pressed=\"modelValue === item\"",
     "new": ":aria-pressed=\"false\""
   },
   {
@@ -682,5 +682,263 @@
     "file": "ui/src/timeline.ts",
     "old": "Math.min(LEAST, (end - start) / 2)",
     "new": "LEAST"
+  },
+  {
+    "name": "wide letters are the same letters",
+    "file": "ui/src/line.ts",
+    "old": "text.normalize('NFKC')",
+    "new": "text"
+  },
+  {
+    "name": "a name that is written to the letter comes first",
+    "file": "ui/src/line.ts",
+    "old": "if (name === typed) return 0",
+    "new": "if (name === typed) return 1"
+  },
+  {
+    "name": "a name that starts that way comes before one that has it inside",
+    "file": "ui/src/line.ts",
+    "old": "if (all.startsWith(some)) return 2",
+    "new": "if (all.startsWith(some)) return 3"
+  },
+  {
+    "name": "the list opens at the one in use",
+    "file": "ui/src/line.ts",
+    "old": "if (value === null || plain(value) !== '') return 0",
+    "new": "if (first.text !== '') return 0"
+  },
+  {
+    "name": "an empty line lights nothing",
+    "file": "ui/src/line.ts",
+    "old": "if (verb === '' || !first",
+    "new": "if (!first"
+  },
+  {
+    "name": "a row that only helps is never lit",
+    "file": "ui/src/line.ts",
+    "old": "|| first.fills === null) return -1",
+    "new": ") return -1"
+  },
+  {
+    "name": "a look that was tried on comes off again",
+    "file": "ui/src/line.ts",
+    "old": "    takeOff?.()\n",
+    "new": ""
+  },
+  {
+    "name": "an Enter that ends a Japanese word is for the word",
+    "file": "ui/src/line.ts",
+    "old": "isComposing || keyCode === 229",
+    "new": "keyCode === 229"
+  },
+  {
+    "name": "the same in Safari",
+    "file": "ui/src/line.ts",
+    "old": "isComposing || keyCode === 229",
+    "new": "isComposing"
+  },
+  {
+    "name": "an Enter that is held down runs nothing",
+    "file": "ui/src/line.ts",
+    "old": " || isHeld(e)",
+    "new": ""
+  },
+  {
+    "name": "a Backspace that is held down closes nothing",
+    "file": "ui/src/line.ts",
+    "old": "text === '' && !repeat",
+    "new": "text === ''"
+  },
+  {
+    "name": "Tab moves on once nothing is left to fill in",
+    "file": "ui/src/line.ts",
+    "old": "    if (fills === typed.value) return false\n",
+    "new": ""
+  },
+  {
+    "name": "Shift and Tab fill nothing in",
+    "file": "ui/src/line.ts",
+    "old": " && !e.shiftKey",
+    "new": ""
+  },
+  {
+    "name": "a command that takes nothing refuses more",
+    "file": "ui/src/line.ts",
+    "old": "takes === undefined && value !== '' ?",
+    "new": "takes === 'nothing' ?"
+  },
+  {
+    "name": "a command says what has to be done first",
+    "file": "ui/src/line.ts",
+    "old": "  if (first !== undefined) return first\n",
+    "new": ""
+  },
+  {
+    "name": "without any song, a refusal says how to get one",
+    "file": "ui/src/commands.ts",
+    "old": "songs.value.length > 0 ? undefined :",
+    "new": "songs.value.length >= 0 ? undefined :"
+  },
+  {
+    "name": "a refusal stays short",
+    "file": "ui/src/line.ts",
+    "old": "<= ROOM)",
+    "new": "<= 100 * ROOM)"
+  },
+  {
+    "name": "a key that needs a name opens the line",
+    "file": "ui/src/line.ts",
+    "old": "(takes !== undefined && !value ? open(`${verb} `) : act(verb, value?.()))",
+    "new": "act(verb, value?.())"
+  },
+  {
+    "name": "letting go is a command too",
+    "file": "ui/src/line.ts",
+    "old": "(name = OFF)",
+    "new": "(name = '')"
+  },
+  {
+    "name": "a name that isn't on the list is refused",
+    "file": "ui/src/commands.ts",
+    "old": "if (!names.includes(name)) return",
+    "new": "if (names.length === 0) return"
+  },
+  {
+    "name": "a time past the end is refused",
+    "file": "ui/src/commands.ts",
+    "old": "return t <= length() ? t : null",
+    "new": "return t"
+  },
+  {
+    "name": "play goes on playing",
+    "file": "ui/src/commands.ts",
+    "old": "(sound.playing.value ? undefined : void sound.play())",
+    "new": "void sound.play()"
+  },
+  {
+    "name": "a look is only tried on",
+    "file": "ui/src/commands.ts",
+    "old": "tried.value = { [what]: name }",
+    "new": "kept[what].value = name"
+  },
+  {
+    "name": "no part is called off",
+    "file": "ui/src/timeline.ts",
+    "old": "name !== OFF && ",
+    "new": ""
+  },
+  {
+    "name": "a press stays in its piece",
+    "file": "ui/src/timeline.ts",
+    "old": "Math.ceil(to * 100 - 1e-6) - 1]",
+    "new": "Math.ceil(to * 100)]"
+  },
+  {
+    "name": "a time reads as it was written",
+    "file": "ui/src/format.ts",
+    "old": "Math.round((Number(minutes) * 60 + Number(seconds)) * 100) / 100",
+    "new": "Number(minutes) * 60 + Number(seconds)"
+  },
+  {
+    "name": "the focus goes back to where it was",
+    "file": "ui/src/keys.ts",
+    "old": "    if (owner instanceof HTMLElement) owner.focus({ preventScroll: true })\n",
+    "new": ""
+  },
+  {
+    "name": "a list you clicked stays without the keys after the line",
+    "file": "ui/src/keys.ts",
+    "old": "    clicked = mouse\n",
+    "new": ""
+  },
+  {
+    "name": "what is tried on is what the page wears",
+    "file": "ui/src/parts/kept.ts",
+    "old": ", ...tried.value }",
+    "new": " }"
+  },
+  {
+    "name": "a refused command is said to be",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": "? 'refused, ' : ''",
+    "new": "? '' : ''"
+  },
+  {
+    "name": "a screen reader hears which row is lit",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": ":aria-activedescendant=\"line.lit.value < 0 ? undefined : `${id}-${line.lit.value}`\"",
+    "new": ":aria-activedescendant=\"undefined\""
+  },
+  {
+    "name": "a line that is drawn open stays the same while it is used",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": "line.typed.value = `${verb} `",
+    "new": "line.open(`${verb} `)"
+  },
+  {
+    "name": "the song that is open is left alone",
+    "file": "ui/src/address.ts",
+    "old": "  if (name === selected.value && view.value.kind !== 'failed') return\n",
+    "new": ""
+  },
+  {
+    "name": "a song that failed can be opened again",
+    "file": "ui/src/address.ts",
+    "old": " && view.value.kind !== 'failed'",
+    "new": ""
+  },
+  {
+    "name": "a song that failed is asked for again though its address is there",
+    "file": "ui/src/address.ts",
+    "old": "  if (location.hash === addressOf(name)) void open(name)\n  else location.hash = addressOf(name)",
+    "new": "  location.hash = addressOf(name)"
+  },
+  {
+    "name": "a key that is held down after it opened or closed the line is for nobody",
+    "file": "ui/src/line.ts",
+    "old": "    return wasOpen !== isOpen\n",
+    "new": "    return false\n"
+  },
+  {
+    "name": "a key that is pressed again counts again",
+    "file": "ui/src/line.ts",
+    "old": "repeat ? (wasOpen ?? isOpen) : isOpen",
+    "new": "wasOpen ?? isOpen"
+  },
+  {
+    "name": "a key that writes the text of a drawn line goes on",
+    "file": "ui/src/line.ts",
+    "old": "(wasOpen ?? isOpen)",
+    "new": "Boolean(wasOpen)"
+  },
+  {
+    "name": "a screen reader hears what to write",
+    "file": "ui/src/parts/CommandLine.vue",
+    "old": "?.about ?? ''",
+    "new": "?.value ?? ''"
+  },
+  {
+    "name": "a list of songs that never came is not an empty one",
+    "file": "ui/src/commands.ts",
+    "old": "view.value.kind === 'failed' && selected.value === null ? 'reload this page' : ",
+    "new": ""
+  },
+  {
+    "name": "a goes back and forth",
+    "file": "ui/src/commands.ts",
+    "old": "value: () => (sound.ear.value === 'you' ? 'original' : 'you')",
+    "new": "value: () => 'original'"
+  },
+  {
+    "name": "v goes back and forth",
+    "file": "ui/src/commands.ts",
+    "old": "value: () => (sound.alone.value ? 'on' : 'off')",
+    "new": "value: () => 'off'"
+  },
+  {
+    "name": "a list that gets shorter keeps a lit row",
+    "file": "ui/src/line.ts",
+    "old": "Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1)",
+    "new": "moved.value ?? bestOf(hints.value, typed.value ?? '')"
   }
 ]

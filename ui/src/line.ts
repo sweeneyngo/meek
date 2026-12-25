@@ -1,0 +1,236 @@
+import { computed, ref } from 'vue'
+
+export type Choice = { name: string; about: string }
+
+/** A key that stands for a command. The last line shows it by its name, with a few words. */
+type Key = {
+  key: string
+  name: string
+  text: string
+  /** What comes after the verb. When the command takes something and this is missing, the line opens to pick it. */
+  value?: () => string
+  /** Whether it stands for this command right now. */
+  isOn?: () => boolean
+}
+
+/** Something you can do on the page. Whatever you press, the keys and the line all run it. */
+export type Command = {
+  verb: string
+  /** What comes after the verb, the way the list shows it: `<name>`. */
+  takes?: string
+  about: string
+  /** What there is to pick from right now, and which one is in use. */
+  choices?: () => readonly Choice[]
+  now?: () => string | undefined
+  /** Shows a choice before it is kept. What this answers with takes it off again. */
+  try?: (name: string) => () => void
+  /** What has to be done first, for as long as this can't work. */
+  needs?: () => string | undefined
+  /** Does it. When it can't, it answers with what works instead. */
+  run: (value: string) => string | void
+  keys?: readonly Key[]
+}
+
+/** What lets go of the one in use, where a name would stand. */
+export const OFF = 'off'
+
+/** A row of the list. Tab puts `fills` into the line. With a `value` it can run, and with neither it only helps. */
+export type Hint = { command: Command; text: string; about: string; fills: string | null; value: string | null }
+
+/** The wide letters of a Japanese keyboard are the same letters, and two spaces are as good as one. */
+const tidy = (text: string) => text.normalize('NFKC').replace(/\s+/g, ' ').trim()
+export const plain = (text: string) => tidy(text).toLowerCase()
+
+/** The verb and what comes after it, which is nothing at all until there is a space. */
+function split(text: string): { verb: string; value: string | null } {
+  const [, verb = '', value] = /^\s*(\S*)(?:\s(.*))?$/s.exec(text) ?? []
+  return { verb: plain(verb), value: value ?? null }
+}
+
+/** How well a name fits: to the letter, in other letters, from its start, somewhere in it, or not at all. */
+function rank(name: string, typed: string): number {
+  if (name === typed) return 0
+  const [all, some] = [plain(name), plain(typed)]
+  if (all === some) return 1
+  if (all.startsWith(some)) return 2
+  return all.includes(some) ? 3 : Infinity
+}
+function bestFirst<T>(all: readonly T[], nameOf: (one: T) => string, typed: string): T[] {
+  const ranked = all.map((one) => ({ one, at: rank(nameOf(one), typed) })).filter(({ at }) => at < Infinity)
+  return ranked.toSorted((a, b) => a.at - b.at).map(({ one }) => one)
+}
+
+/** What a typed value stands for: a name on the list, however it was written, or else the value itself. */
+function meaning({ choices }: Command, typed: string): string {
+  const [best] = bestFirst(choices?.() ?? [], ({ name }) => name, typed)
+  return best && rank(best.name, typed) < 2 ? best.name : tidy(typed)
+}
+
+function rowOf(command: Command): Hint {
+  const { verb, takes, about } = command
+  return takes === undefined ? { command, text: verb, about, fills: verb, value: '' } : { command, text: `${verb} ${takes}`, about, fills: `${verb} `, value: null }
+}
+
+/** What fits a line that is still being typed. */
+function hintsFor(commands: readonly Command[], text: string): Hint[] {
+  const { verb, value } = split(text)
+  if (value === null) return bestFirst(commands.filter((one) => one.verb.startsWith(verb)), (one) => one.verb, verb).map(rowOf)
+  const command = commands.find((one) => one.verb === verb)
+  if (!command) return []
+  if (command.takes === undefined) return plain(value) === '' ? [rowOf(command)] : []
+  if (!command.choices) return [{ ...rowOf(command), fills: null }]
+  return bestFirst(command.choices(), ({ name }) => name, value).map(({ name, about }) => ({ command, text: `${verb} ${name}`, about, fills: `${verb} ${name}`, value: name }))
+}
+
+/** The row that Enter takes: the one in use as long as nothing comes after the verb, else the best fit. An empty line has none. */
+function bestOf(hints: readonly Hint[], text: string): number {
+  const [{ verb, value }, first] = [split(text), hints[0]]
+  if (verb === '' || !first || first.fills === null) return -1
+  if (value === null || plain(value) !== '') return 0
+  const now = first.command.now?.()
+  return hints.findIndex((hint) => hint.value === now)
+}
+
+/** About two lines on a wide screen. */
+const ROOM = 200
+
+/** Names in a row, for as many as there is room. */
+export function listed(names: readonly string[]): string {
+  const fits = names.filter((_, i) => i === 0 || names.slice(0, i + 1).join(', ').length <= ROOM)
+  const left = names.length - fits.length
+  return left > 0 ? `${fits.join(', ')} and ${left} more` : fits.join(', ')
+}
+
+/** What works instead, when a command can't do what it is given. */
+function refusal({ needs, takes, run }: Command, value: string): string | void {
+  const first = needs?.()
+  if (first !== undefined) return first
+  return takes === undefined && value !== '' ? 'nothing comes after it' : run(value)
+}
+
+/** Runs commands, whoever asks for them, and writes each one down the way it can be typed. */
+function createRunner(commands: readonly Command[]) {
+  /** What was done last. Or what works, after a command that was refused. */
+  const said = ref({ text: '', isWrong: false })
+  const refuse = (what: string, works: string) => (said.value = { text: `${what}: ${works}`, isWrong: true })
+  const find = (verb: string) => commands.find((one) => one.verb === verb)
+
+  function act(verb: string, typed = '') {
+    const command = find(verb)
+    if (!command) {
+      refuse('commands', listed(commands.map((one) => one.verb)))
+      return
+    }
+    const value = meaning(command, typed)
+    const works = refusal(command, value)
+    if (works === undefined) said.value = { text: value === '' ? verb : `${verb} ${value}`, isWrong: false }
+    else refuse(verb, works)
+  }
+
+  /** What a control on the page needs: what there is, what is in use, and picking another. */
+  function control(verb: string) {
+    const command = find(verb)
+    const items = computed(() => command?.choices?.().map(({ name }) => name) ?? [])
+    const pick = { 'onUpdate:modelValue': (name = OFF) => act(verb, name) }
+    return computed(() => ({ ...pick, items: items.value, modelValue: command?.now?.() }))
+  }
+  return { said, act, control }
+}
+
+const ARROWS = new Map([['ArrowDown', 1], ['ArrowUp', -1]])
+type Pressed = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'repeat' | 'isComposing' | 'keyCode'>
+/** While someone types Japanese every key is for that, also the Enter at the end of a word. Safari only says so by a number. */
+const isInWord = ({ isComposing, keyCode }: Pressed) => isComposing || keyCode === 229
+/** An Enter that is held down takes one step. What it filled in is there to be read before the next one. */
+const isHeld = ({ key, repeat }: Pressed) => key === 'Enter' && repeat
+/** A Backspace that is held down empties the line and stops there. */
+const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escape' || (key === 'Backspace' && text === '' && !repeat)
+
+/** The last line of the screen: what was done, what is typed and what fits. */
+export function createLine(commands: readonly Command[]) {
+  const { said, act, control } = createRunner(commands)
+  /** What stands in the line while it is open. */
+  const typed = ref<string | null>(null)
+  /** The row you moved to. Until then it is the best one. */
+  const moved = ref<number | null>(null)
+  const hints = computed(() => (typed.value === null ? [] : hintsFor(commands, typed.value)))
+  const lit = computed(() => Math.min(moved.value ?? bestOf(hints.value, typed.value ?? ''), hints.value.length - 1))
+  let takeOff: (() => void) | undefined
+
+  /** Whatever is lit is on the screen already. */
+  function show(text: string | null, row: number | null = null) {
+    typed.value = text
+    moved.value = row
+    takeOff?.()
+    const hint = hints.value[lit.value]
+    takeOff = typeof hint?.value === 'string' ? hint.command.try?.(hint.value) : undefined
+  }
+  const open = (text = '') => show(text)
+  const close = () => show(null)
+
+  function light(at: number) {
+    const row = Math.max(0, Math.min(at, hints.value.length - 1))
+    if (row !== lit.value && typeof hints.value[row]?.fills === 'string') show(typed.value, row)
+  }
+
+  function take({ command, fills, value }: Hint) {
+    if (value !== null) {
+      close()
+      act(command.verb, value)
+    } else if (fills !== null) open(fills)
+  }
+
+  function enter() {
+    const [hint, { verb, value }] = [hints.value[lit.value], split(typed.value ?? '')]
+    if (hint) {
+      take(hint)
+      return
+    }
+    close()
+    if (verb !== '') act(verb, value ?? '')
+  }
+
+  /** Whether there was something to fill in. If not, Tab goes on to the next control. */
+  function fill(): boolean {
+    const fills = hints.value[lit.value]?.fills ?? typed.value
+    if (fills === typed.value) return false
+    show(fills)
+    return true
+  }
+
+  /** Whether the line was open when the key went down that is down now. A line that is drawn from text only comes after that key. */
+  let wasOpen: boolean | undefined
+  /** A key anywhere on the page. It answers whether it has opened or closed the line and is still held down: then the rest of it is for nobody. */
+  function hold({ repeat }: Pick<Pressed, 'repeat'>): boolean {
+    const isOpen = typed.value !== null
+    wasOpen = repeat ? (wasOpen ?? isOpen) : isOpen
+    return wasOpen !== isOpen
+  }
+
+  /** A key in the line. It answers whether that was for the line. */
+  function press(e: Pressed): boolean {
+    const by = ARROWS.get(e.key)
+    if (isInWord(e) || isHeld(e)) return false
+    if (by !== undefined) light(lit.value + by)
+    else if (e.key === 'Enter') enter()
+    else if (closes(e, typed.value)) close()
+    else return e.key === 'Tab' && !e.shiftKey && fill()
+    return true
+  }
+
+  return { typed, said, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
+}
+
+/** The keys that work right now, and what each one does. */
+function keysOf(commands: readonly Command[], { act, open }: { act: (verb: string, value?: string) => void; open: (text?: string) => void }) {
+  return computed(() => [
+    ...commands.flatMap(({ verb, takes, keys = [] }) =>
+      keys
+        .filter(({ isOn }) => isOn?.() ?? true)
+        .map(({ key, name, text, value }) => ({ key, name, text, press: () => (takes !== undefined && !value ? open(`${verb} `) : act(verb, value?.())) })),
+    ),
+    { key: '/', name: '/', text: 'command', press: () => open() },
+  ])
+}
+
+export type Line = ReturnType<typeof createLine>

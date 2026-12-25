@@ -64,6 +64,8 @@ async function fingerOn(page) {
 export async function onPhone(site, { width, height, path = 'new.html', before, pictures }) {
   const here = await visit(site, { path, width, height, before, isPhone: true })
   const { page, expect, look } = here
+  // Whatever isn't there by then won't come.
+  page.setDefaultTimeout(8000)
   const see = async (name) => {
     await nextFrame(page)
     await look(name)
@@ -165,13 +167,14 @@ async function goBack({ page, expect, pick }) {
   // A phone loads the page again by itself when it was away for a while.
   await word(page, 'verb').tap()
   await page.reload({ waitUntil: 'networkidle' })
-  await page.locator('.open-block').waitFor({ timeout: 5000 }).catch(() => {})
+  await page.locator('.open-block').waitFor().catch(() => {})
+  seen.push(await title(page))
   await back()
   await word(page, 'mix').tap()
   await pick('songs')
   await word(page, 'echo').tap()
   await back()
-  expect(seen.slice(3).join() === `comp,${await title(page)}` && (await page.locator('.steps').count()) === 1, `after a reload, and from the songs to a block, the way back goes to ${seen.slice(3).join(', ')}`)
+  expect(seen.slice(3).join() === `verb,comp,${await title(page)}` && (await page.locator('.steps').count()) === 1, `after a reload, and from the songs to a block, the way back goes to ${seen.slice(3).join(', ')}`)
 }
 
 /** The smallest phones: an answer has no line of its own there, some knobs are behind `more`, and the song is as high as it can be. */
@@ -331,7 +334,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const site = isReal ? await chromeAt(meek) : await openSite(meek)
   const size = { width: 375, height: 812 }
   const here = await onPhone(site, { ...size, pictures, ...(!isReal && { before: (page) => pretend(page, files) }) })
-  await addSong(here, files)
+  await addSong(here, files).catch((error) => here.expect(false, `addSong: ${error.message}`))
   await walkByThumb(here, size)
   const wrong = await here.leave()
   await site.close()

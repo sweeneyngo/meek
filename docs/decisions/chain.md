@@ -33,7 +33,7 @@ This is a drawing. The five blocks are what meek has today, one of each kind and
 | a block is locked | leaves its values alone, in every part. You can still turn it yourself. |
 | a block is switched off | leaves it off. Only you switch a block on or off. |
 | a locked block is what is off | says so on the block, as `too wet`, and goes on with the others. Only another unlocked block of its kind can make up for it. |
-| only one part of the song is off | gives a reverb or an echo a value of its own there. For an EQ or a compressor it names the part, as `not in the verse`, and waits for you: `part verse` and then `match` set only that part. |
+| only one part of the song is off | gives a reverb or an echo its own amount, length and tone there. For everything else it names the part, as `not in the verse`, and waits for you: `part verse` and then `match` set only that part. |
 
 ## One chain, with values for each part
 
@@ -58,7 +58,7 @@ The phone voice needs an EQ that can cut, and meek has none yet. With the very c
 
 ## Two picks that can still change
 
-- **Does `match` give a part its own values without asking?** The pick: a reverb and an echo get them, because they can only come from the mix. The reverb in the [prototype](../style-guide/prototype/index.html) does too. The EQ and the compressor wait for `part verse`, because a singer who is brighter in the chorus reads just like a mix that is.
+- **Does `match` give a part its own values without asking?** The pick: a reverb and an echo get their own amount, length and tone, because those can only come from the mix. In the [prototype](../style-guide/prototype/index.html) the reverb gets its amount that way too. Everything else waits for `part verse`. A singer who is brighter in the chorus reads just like a brighter mix, and doubles read like a wider reverb.
 - **Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. Today meek names the part with the phone voice or the doubles, and nothing in it can add them to yours.
 
 ## Picking another one

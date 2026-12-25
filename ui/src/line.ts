@@ -161,6 +161,13 @@ function bestOf(hints: readonly Hint[], text: string): number {
   return value === null || plain(value) !== '' ? 0 : rowInUse(hints)
 }
 
+/** What Tab writes: the row that is lit. Where Enter wants the whole name, a part of one lights none, and Tab makes the name of it. */
+function fillOf(hints: readonly Hint[], lit: number, text: string): string | null {
+  const [first] = hints
+  const isPart = first?.command.whole === true && plain(split(text).value ?? '') !== ''
+  return (hints[lit] ?? (isPart ? first : undefined))?.fills ?? null
+}
+
 /** About two lines on a wide screen. */
 const ROOM = 200
 
@@ -313,7 +320,7 @@ export function createLine(commands: readonly Command[], begin: Begin = () => ()
 
   /** Whether there was something to fill in. If not, Tab goes on to the next control. */
   function fill(): boolean {
-    const fills = hints.value[lit.value]?.fills ?? typed.value
+    const fills = fillOf(hints.value, lit.value, typed.value ?? '') ?? typed.value
     if (fills === typed.value) return false
     show(fills)
     return true

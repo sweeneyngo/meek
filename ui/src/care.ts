@@ -88,8 +88,26 @@ function createGone() {
     if (one) all.value = all.value.toSpliced(at, 1)
     return one
   }
-  const clear = () => (all.value = [])
+  /** Forgets them all, and answers with the way to have them back. */
+  function clear() {
+    const were = all.value
+    all.value = []
+    return () => void (all.value = were)
+  }
   return { last, note, has, take, clear }
+}
+
+/** Goes to a song and waits until it is the open one. The address takes a moment for that, and then the list of songs closes. */
+async function arrive(name: string, { session: { selected }, goTo }: Given) {
+  if (selected.value === name) return
+  const there = new Promise<void>((done) => {
+    const stop = watch(selected, () => {
+      stop()
+      done()
+    })
+  })
+  goTo(name)
+  await there
 }
 
 /** Changes what is kept of the songs, and the page with it. */
@@ -99,7 +117,7 @@ function createChanges(given: Given) {
   const gone = createGone()
   /** What the server said no to, until you do something else. */
   const wrong = ref('')
-  watch(selected, () => (wrong.value = ''))
+  watch([selected, adding.shown], () => (wrong.value = ''))
 
   /** Does it. If that fails, the page says why, and the line that it didn't. */
   function attempt(verb: string, work: () => Promise<string | null>) {
@@ -125,7 +143,7 @@ function createChanges(given: Given) {
     const reopen = keepList()
     const from = selected.value
     await api.remove(name)
-    gone.note({ name, wasOpen: from === name })
+    gone.note({ name, wasOpen: selected.value === name })
     await refreshList()
     const next = songs.value[0]?.name ?? null
     given.moved(name, next)
@@ -150,7 +168,7 @@ function createChanges(given: Given) {
     await refreshList()
     // To it only from nowhere, or when you were on it as it went. And not if you have gone on since you asked.
     const goes = selected.value === from && (from === null || one?.wasOpen === true)
-    if (goes) given.goTo(back)
+    if (goes) await arrive(back, given)
     await reopen(from, goes ? back : from)
     return `restore ${back}`
   }
@@ -217,13 +235,14 @@ export function createCare(given: Given) {
     return attempt('restore', () => changes.restore(name, at))
   }
 
-  /** A step on the sound comes after the delete, so `undo` is for that step again. */
-  const stepping =
-    <T>(begin: () => T) =>
-    () => {
-      changes.gone.clear()
-      return begin()
+  /** A step on the sound comes after the delete, so `undo` is for that step again. Unless it was refused. */
+  const stepping = (begin: () => () => void) => () => {
+    const [bringBack, forget] = [changes.gone.clear(), begin()]
+    return () => {
+      forget()
+      bringBack()
     }
+  }
 
   return { demo, stepping, gone: changes.gone.last, wrong: changes.wrong, bin, names, selected, openName, song, wrongName, rename, parts, remove, restore }
 }

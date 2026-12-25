@@ -41,6 +41,8 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     went.value.push(name)
     selected.value = name
   }
+  /** As the address does it: a moment later. */
+  const goToLater = (name: string) => void setTimeout(goTo, 0, name)
   const opened = shallowRef(mix)
   const daw = createDawPage()
   const layouts = createLayouts(ref(false))
@@ -52,7 +54,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     api: meek.api,
     session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: (one) => meek.retell(one) },
     adding,
-    sound, listen: nothing, moved: nothing, goTo,
+    sound, listen: nothing, moved: nothing, goTo: goToLater,
   })
   const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))

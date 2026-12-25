@@ -97,6 +97,10 @@ it('means exactly the song it is asked for, and leaves you where you went', asyn
   await run(() => p.type('delete ki'))
   await run(() => p.type('delete night train'))
   await run(() => p.type('delete Night  trian'))
+  // Tab makes the name of it, for Enter to take.
+  p.line.open('delete ki')
+  p.line.press({ key: 'Tab', shiftKey: false, repeat: false, isComposing: false, keyCode: 9 })
+  expect([p.line.typed.value, calls]).toEqual(['delete Kite', ['delete Night train']])
   await run(() => p.type('delete Night'))
   await run(() => p.type('delete Night'))
   expect(calls).toEqual(['delete Night train', 'delete Night'])
@@ -105,12 +109,19 @@ it('means exactly the song it is asked for, and leaves you where you went', asyn
   await run(() => p.type('undo'))
   await run(() => p.type('undo'))
   expect([last(2), p.selected.value]).toEqual([['restore Night', 'restore Night train'], 'Harbour'])
-  // It goes back to a song only if you were on it when it went.
+  // It goes back to a song only if you were on it when it went, and the list stays open on the way.
+  p.adding.shown.value = 'songs'
   await run(() => p.type('delete Harbour'))
+  p.went.value = []
   await run(() => p.type('undo'))
-  expect(p.selected.value).toBe('Harbour')
+  expect([p.selected.value, p.went.value]).toEqual(['Harbour', ['Harbour', 'songs']])
+  p.adding.shown.value = null
 
   // A turned knob comes after the delete, so `undo` is for the knob again.
+  await run(() => p.type('delete Kite'))
+  expect(p.type('fader lvel -6')).toMatch(/^! /)
+  await run(() => p.type('undo'))
+  expect(last(1)).toEqual(['restore Kite'])
   await run(() => p.type('delete Kite'))
   expect(p.type('fader level -6')).toMatch(/^fader {2}level/)
   expect(p.type('undo')).toMatch(/^undo {2}fader/)

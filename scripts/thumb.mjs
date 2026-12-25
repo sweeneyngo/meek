@@ -91,8 +91,13 @@ async function turnKnobs({ page, expect, drag, see }) {
   expect(parseFloat(turned) > parseFloat(first), `a thumb that goes up turns the ratio from ${first} to ${turned}`)
   await drag(ratio, 60, 0, 'touchCancel')
   expect((await reads(page, 'ratio')) === turned, `a call that takes the thumb away leaves ${await reads(page, 'ratio')}, and it was ${turned}`)
-  await page.locator('.beside', { hasText: 'undo' }).tap()
-  expect((await reads(page, 'ratio')) === first, `one undo after a thumb leaves ${await reads(page, 'ratio')}, and it was ${first}`)
+  // Low on its range, a hundredth of it is too little to read.
+  await drag(ratio, -200, 0)
+  const lowest = await reads(page, 'ratio')
+  await page.getByRole('button', { name: 'ratio, a little more' }).tap()
+  expect(parseFloat(await reads(page, 'ratio')) > parseFloat(lowest), `one step more than ${lowest} is ${await reads(page, 'ratio')}`)
+  for (let i = 0; i < 3; i++) await page.locator('.beside', { hasText: 'undo' }).tap()
+  expect((await reads(page, 'ratio')) === first, `an undo for each thing a thumb did leaves ${await reads(page, 'ratio')}, and it was ${first}`)
 
   // The demo vocal is too quiet, however it was packed.
   await word(page, 'fader').tap()

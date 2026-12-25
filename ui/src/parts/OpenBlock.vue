@@ -9,7 +9,7 @@ const UNITS: Partial<Record<string, Unit>> = { eq: 'eq', comp: 'comp', verb: 'ro
 
 export const part: Part = {
   about: 'A block, open on a phone: its picture, the knob in hand, and all its knobs. Nothing in it scrolls.',
-  start: 'row\n  openblock verb\n  openblock eq',
+  start: 'row\n  openblock comp\n  openblock verb',
   read(rest) {
     const unit = UNITS[rest]
     if (!unit) return 'openblock comp'
@@ -98,12 +98,9 @@ function turnPage() {
   held.value = null
   page.value = isLast.value ? 0 : page.value + 1
 }
-/** One step is a hundredth of the range. */
 function step(by: 1 | -1) {
-  const knob = hand.value
-  if (!knob) return
-  held.value = knob.key
-  knob['onUpdate:modelValue'](between(knob.modelValue + by / 100, 0, 1))
+  held.value = hand.value?.key ?? null
+  hand.value?.onStep(by)
 }
 /** What was taken stays in hand, or the next knob would slide under the thumb. */
 function take() {
@@ -150,7 +147,7 @@ const pickBand = (n: string) => props.bands?.find((one) => String(one.n) === n)?
     <div class="knobs">
       <div v-if="bands && lies" class="row"><OfBand /></div>
       <div ref="grid" class="dials" :style="{ gridTemplateColumns: `repeat(${fits.across}, minmax(0, 1fr))`, gridAutoRows: `${fits.cell}px` }">
-        <Knob v-for="{ key, ...knob } in shown" :key="key" v-bind="knob" :class="{ held: key === hand?.key }" :name="info.name" is-thumb :is-scrolling="false" @hold="held = key" />
+        <Knob v-for="{ key, onStep, ...knob } in shown" :key="key" v-bind="knob" :class="{ held: key === hand?.key }" :name="info.name" is-thumb :is-scrolling="false" @hold="held = key" />
       </div>
     </div>
     <!-- A hundred digits of the typeface, to measure by. -->

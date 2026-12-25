@@ -4,7 +4,7 @@ import { KINDS, bandWords, db, hz, shownBand } from './blocks'
 import { q, widthOf } from './daw'
 import { BANDS } from './graph'
 import { KNOBS, clamp, place, valueAt } from './knobs'
-import { type Body, type Hands, numberAt } from './open-hands'
+import { type Body, type Hands, numberAt, stepped } from './open-hands'
 import type { BandWhat } from './parts/Band.vue'
 import * as curves from './parts/curves'
 import type { EditorBand, EditorKnob } from './parts/Editor.vue'
@@ -139,6 +139,7 @@ function dialsOf(bands: Bands, one: EditorBand, i: number, goal: Band | undefine
       targetText: goal ? show(get(goal)) : undefined,
       'onUpdate:modelValue': (at) => bands.set(i, what, valueAt(scale, at)),
       onTake: () => one.onTake(what),
+      onStep: (by) => bands.set(i, what, valueAt(scale, stepped(number.at, by, { scale, show }))),
       onType: () => one.onType?.(what),
     }
   })

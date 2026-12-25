@@ -2,7 +2,7 @@
 import { reactive } from 'vue'
 import { KNOBS_IN, TYPED } from './blocks'
 import type { Desk } from './desk'
-import { KNOBS, clamp, place, scaleOf, valueAt } from './knobs'
+import { KNOBS, type Scale, clamp, place, scaleOf, valueAt } from './knobs'
 import type { EditorKnob, EditorProps } from './parts/Editor.vue'
 import type { PlotFlag } from './parts/Plot.vue'
 import type { Rack } from './rack'
@@ -29,6 +29,15 @@ export function numberAt(word: string, from: number): [number, number] {
   const found = /[+-]?\d+(\.\d+)?( k?Hz)?|off|on/.exec(word)
   const start = from + (found?.index ?? 0)
   return [start, start + (found?.[0].length ?? 0)]
+}
+
+/** One step from `at`, for a press on - or +: a hundredth of the range, or as many as it takes until the number reads differently. */
+export function stepped(at: number, by: 1 | -1, { scale, show }: { scale: Scale; show: (v: number) => string }): number {
+  const reads = (to: number) => show(valueAt(scale, to))
+  let next = at
+  do next = clamp(next + by / 100, 0, 1)
+  while (reads(next) === reads(at) && next > 0 && next < 1)
+  return next
 }
 
 /** A knob of a block that isn't a band. */
@@ -86,6 +95,7 @@ export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock, { turn, 
       onTake: () => {
         if (known) write(id, mark)
       },
+      onStep: (by) => write(id, valueAt(scale(id), stepped(place(scale(id), held(id)), by, { scale: scale(id), show }))),
       ...(type ? { onType: () => type(`${name} ${text}`, numberAt(text, name.length + 1)) } : {}),
     }
   }

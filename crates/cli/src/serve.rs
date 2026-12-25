@@ -562,7 +562,10 @@ fn respond(mut req: Request, port: u16) {
     let mut headers = vec![
         format!("Content-Type: {}", reply.kind),
         "Accept-Ranges: bytes".to_string(),
-        "Cache-Control: no-store".to_string(),
+        // tiny_http has a thread for every open connection, and when several come at once, one can be left waiting
+        // until another one closes. Browsers keep theirs for minutes, so each answer asks them not to. tiny_http
+        // drops this header when it stands by itself, so it goes in behind another one.
+        "Cache-Control: no-store\r\nConnection: close".to_string(),
     ];
     if let Some(range) = reply.content_range {
         headers.push(format!("Content-Range: {range}"));

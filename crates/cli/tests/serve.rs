@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::Barrier;
 use std::time::{Duration, Instant};
 
 use common::{SONG, compress, delay, eq, mix, reverb, scale, synth_song};
@@ -153,6 +154,42 @@ fn scratch(name: &str) -> Scratch {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
     Scratch(dir)
+}
+
+/// Asks the way a browser does: several connections at the same moment, each kept until an answer says to close it.
+#[test]
+fn requests_that_come_at_once_are_all_answered() {
+    let dir = scratch("at-once");
+    let server = Server::start(&dir.join("home"));
+    // They share a line in the code, and tiny_http throws away without a word what it can't read.
+    let head = server.get("/api/songs").head;
+    assert!(head.contains("\r\nCache-Control: no-store\r\nConnection: close"), "{head}");
+    let ask = || -> std::io::Result<Option<TcpStream>> {
+        let mut open = TcpStream::connect(("127.0.0.1", server.port))?;
+        open.set_read_timeout(Some(Duration::from_secs(2)))?;
+        write!(open, "GET /api/songs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", server.port)?;
+        let mut head = [0; 1024];
+        let got = open.read(&mut head)?;
+        let head = String::from_utf8_lossy(&head[..got]);
+        if !head.starts_with("HTTP/1.1 200 ") {
+            return Err(std::io::Error::other(format!("an answer of '{head}'")));
+        }
+        Ok((!head.contains("\r\nConnection: close\r\n")).then_some(open))
+    };
+    // Every round asks one time more than there are idle threads from the round before.
+    for at_once in 5..40 {
+        let (start, end) = (Barrier::new(at_once), Barrier::new(at_once));
+        std::thread::scope(|browser| {
+            for _ in 0..at_once {
+                browser.spawn(|| {
+                    start.wait();
+                    let kept = ask();
+                    end.wait();
+                    assert!(kept.is_ok(), "one of {at_once} at once got {:?}", kept.err());
+                });
+            }
+        });
+    }
 }
 
 #[test]

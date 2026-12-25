@@ -38,8 +38,8 @@ describe('rack', () => {
     const eq = [band('high cut', 3170), band('low cut', 600)]
     const missing = (bands: Settings['eq']) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 9, after: 2, bands, by_band: [[200, -5]] } } })
     const shelf = band('high shelf', 5000, -9)
-    const left = (high?: number) => (high === 8000 ? [shelf] : [])
-    const h = harness({ goal: { ...BYPASS, eq }, measure: (s) => missing(s.eq.some(({ kind }) => kind === 'high cut') ? left(s.eq[0]?.freq) : eq) })
+    const left = ([first]: Settings['eq']) => (first && [1300, 3200, 8000].includes(first.freq) ? [shelf] : null)
+    const h = harness({ goal: { ...BYPASS, eq }, measure: (s) => missing(left(s.eq) ?? (s.eq.some(({ kind }) => kind === 'high cut') ? [] : eq)) })
     const rack = await h.rack()
     expect([h.sent, words(rack)[0]]).toEqual([[BYPASS], 'Harsh'])
     await rack.fix('eq')
@@ -52,9 +52,13 @@ describe('rack', () => {
       said.push([words(rack)[0], rack.fits('eq')])
     }
     expect(said, 'core has nothing to say about the lows once the high cut is there').toEqual([['Muddy', true], ['Muddy', true], ['Muddy', true], ['Match', false]])
-    rack.turn({ ...rack.desk.value, eq: [band('high cut', 8000), band('low cut', 600)] }, 'eq')
-    await settle()
-    expect(words(rack)[0], 'a high cut over meek’s leaves too much, though the lows are furthest off').toBe('Harsh')
+    const highs = []
+    for (const bands of [[band('low cut', 1300)], ...[3180, 3200, 8000].map((freq) => [band('high cut', freq), band('low cut', 600)])]) {
+      rack.turn({ ...rack.desk.value, eq: bands }, 'eq')
+      await settle()
+      highs.push(words(rack)[0])
+    }
+    expect(highs, 'without a high cut, or with one over meek’s, too much is left, though the lows are furthest off. If core has nothing to ask for, it is close enough').toEqual(['Harsh', 'Match', 'Harsh', 'Harsh'])
     const never = await harness({ goal: { ...BYPASS, eq }, measure: () => missing(eq) }).rack()
     await never.fix('eq')
     await settle()

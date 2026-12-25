@@ -195,27 +195,29 @@ export const inSong = (v: Verdict): Verdict => v.song ?? v
 /** The corner of the lowest high cut. */
 const highCut = (bands: Band[]) => Math.min(...bands.filter(({ kind }) => kind === 'high cut').map(({ freq }) => freq))
 
-/** Whether your high cut is higher than meek's. Core tries twelve corners an octave, and closer than that is the same one. */
-function isTooHigh(bands: Band[], asked: Band[]): boolean {
-  const corner = highCut(bands)
-  return corner < Infinity && corner > highCut(asked) * 2 ** (1 / 12)
+/** Whether your cuts and shelves on one side take less than half of what meek's cut there takes an octave past it. A bell only digs a hole there. */
+function lacksCut(side: 'low' | 'high', bands: Band[], asked: Band[]): boolean {
+  const cut = asked.find(({ kind }) => kind === `${side} cut`)
+  if (!cut) return false
+  const past = side === 'low' ? cut.freq / 2 : cut.freq * 2
+  return response(bands.filter(({ kind }) => kind.startsWith(side)), past) > response([cut], past) / 2
 }
 
-/** Whether your low cuts and low shelves take less than half of what meek's low cut takes an octave under it. A bell only digs a hole there. */
-function hasLows(bands: Band[], asked: Band[]): boolean {
-  const cut = asked.find(({ kind }) => kind === 'low cut')
-  const low = bands.filter(({ kind }) => kind === 'low cut' || kind === 'low shelf')
-  return cut !== undefined && response(low, cut.freq / 2) > response([cut], cut.freq / 2) / 2
+/** Whether your high cut is higher than meek's, or missing with no high shelf in its place. */
+function hasHighs(bands: Band[], asked: Band[]): boolean {
+  const corner = highCut(bands)
+  return (corner < Infinity && corner > highCut(asked)) || lacksCut('high', bands, asked)
 }
 
 /**
- * What core can't say of the cuts. With a high cut higher than meek's, it may only find the gap under it, and that would
- * read `thin`. And it only finds a low cut beside a missing high one, so with that one set it would call the EQ a match
- * whatever the lows do.
+ * What core can't say of the cuts. With a high cut that is missing or higher than meek's, it may name the lows, and that
+ * would read `thin`. And it only finds a low cut beside a missing high one, so with that one set it would call the EQ a
+ * match whatever the lows do.
  */
 export function withCuts(v: Verdict, bands: Band[], asked: Band[]): Verdict {
-  if (v.status === 'fix' && !v.song && isTooHigh(bands, asked)) return { ...v, word: 'Harsh' }
-  return hasLows(bands, asked) && v.status !== 'unknown' && inSong(v).word !== 'Harsh' ? { status: 'fix', word: 'Muddy' } : v
+  const song = inSong(v)
+  if (song.status === 'fix' && hasHighs(bands, asked)) return { ...song, word: 'Harsh' }
+  return lacksCut('low', bands, asked) && v.status !== 'unknown' && song.word !== 'Harsh' ? { status: 'fix', word: 'Muddy' } : v
 }
 
 /** What stands on the block. A part has to wait while the unit still `helps` the whole song. */

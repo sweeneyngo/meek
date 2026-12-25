@@ -72,25 +72,25 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 
 | At worst | lossless | lossless, loud | mp3 and lossless | two mp3s | room |
 |---|---|---|---|---|---|
-| music left over, dB | -30.8 | -31.7 | -26.8 | -19.1 | 1.2 |
-| lines missed or made up | 0 | 3 | 4 | 14 | 3 |
-| lines that end elsewhere | 0 | 1 | 5 | 20 | 3 |
-| level, dB | 0.0 | 0.0 | 0.0 | 0.2 | 0.1 |
-| swing, dB | 0.3 | 0.2 | 1.0 | **1.8** | 0.2 |
-| evenness, dB | 0.1 | 0.0 | 0.1 | **1.5** | 0.8 |
-| tone, dB | 0.0 | 0.2 | **0.5** | 0.3 | 0.6 |
-| presence, dB | 0.1 | 0.1 | 0.4 | 0.8 | 0.3 |
-| esses, dB | 0.1 | 0.0 | 0.1 | 0.5 | 0.1 |
-| width, dB | 0.1 | 0.1 | 0.4 | 0.9 | 0.1 |
-| reverb, dB | 0.1 | 0.4 | **3.5** | **8.5** | 2.2 |
-| decay, s | 0.14 | 0.23 | - | - | 0.01 |
-| reverb tone, dB | 0.3 | 0.1 | 0.7 | - | 0.7 |
-| reverb width, dB | 1.9 | 2.0 | **4.6** | - | 1.6 |
-| delay, ms | 10 | 0 | 0 | 0 | 10 |
-| its repeats, dB | 0.5 | 0.1 | 0.3 | 1.3 | 0.5 |
-| readings left out, of 48 | 2 | 6 | 10 | 14 | 0 |
+| music left over, dB | -71.0 | -68.0 | -48.1 | -47.5 | 1.2 |
+| lines missed or made up | 0 | 0 | 0 | 2 | 3 |
+| lines that end elsewhere | 0 | 0 | 0 | 0 | 3 |
+| level, dB | 0.0 | 0.0 | 0.0 | 0.0 | 0.1 |
+| swing, dB | 0.0 | 0.2 | 0.2 | 0.3 | 0.2 |
+| evenness, dB | 0.0 | 0.0 | 0.0 | 0.0 | 0.8 |
+| tone, dB | 0.0 | 0.1 | 0.1 | 0.1 | 0.6 |
+| presence, dB | 0.0 | 0.1 | 0.2 | 0.6 | 0.3 |
+| esses, dB | 0.0 | 0.0 | 0.0 | 0.0 | 0.1 |
+| width, dB | 0.0 | 0.1 | 0.1 | 0.2 | 0.1 |
+| reverb, dB | 0.0 | 0.0 | 0.0 | 0.1 | 2.2 |
+| decay, s | 0.01 | 0.01 | 0.20 | - | 0.01 |
+| reverb tone, dB | 0.0 | 0.4 | 0.1 | - | 0.7 |
+| reverb width, dB | 0.4 | 0.5 | 0.3 | - | 1.6 |
+| delay, ms | 0 | 0 | 10 | 0 | 10 |
+| its repeats, dB | 0.0 | 0.0 | 0.2 | 0.0 | 0.5 |
+| readings left out, of 48 | 2 | 2 | 8 | 15 | 0 |
 
-**Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes. A line ends elsewhere if its end is 0.3 s or more off: from there on meek reads the reverb.
+A number in **bold** would be more than what counts as close enough, so meek would change a perfect copy there. Today there is none. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes. A line ends elsewhere if its end is 0.3 s or more off: from there on meek reads the reverb.
 
 - **The mixes:** low voices, middle ones, high ones, and noisy recordings, with about 140 lines in all. Each voice goes through an EQ, a 4:1 compressor and a reverb of 1 to 2.4 s, two of them also through a delay. It is at most 1 dB louder than the music, and at most 4.5 dB softer.
 - **The files:** WAVs with 24 bits, and mp3s with 320k. Only the first column is as it was mixed. The other three went 6 dB hotter into a limiter, as a loud master does, so both kinds with mp3s are loud too.

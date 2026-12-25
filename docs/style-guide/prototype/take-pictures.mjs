@@ -51,14 +51,25 @@ const isDrawn = (name) => existsSync(new URL(`../../drawings/${name}.txt`, impor
 const parts = (await guide.$$eval('.guide-parts > article', (all) => all.map((a) => a.id))).filter((name) => !isDrawn(name))
 for (const name of parts) await keep(name, guide.locator(`#${name} .guide-stage`))
 for (const name of ['Themes', 'Faces']) await keep(name.toLowerCase(), guide.locator(`#group-${name} .guide-grid`))
-const layouts = ['bench', 'focus', 'review', 'console', 'library', 'look'].map(async (layout) => {
-  const name = `layout-${layout}`
+const layouts = ['bench', 'focus', 'review', 'console', 'library', 'look'].map((layout) => ({
+  name: `layout-${layout}`,
+  query: `screen=${layout}`,
+  viewport: { width: 1512, height: 773 },
+}))
+const phones = ['path', 'words', 'page', 'mix', 'block', 'add', 'small', 'lying', 'typing'].map((row) => ({
+  name: `phone-${row}`,
+  query: `phones=${row}`,
+  viewport: { width: 2000, height: 1000 },
+  of: '.guide-phones',
+}))
+const screens = [...layouts, ...phones].map(async ({ name, query, viewport, of }) => {
   if (only.length && !only.includes(name)) return
-  const screen = await open(`${page_}?screen=${layout}`, { viewport: { width: 1512, height: 773 } })
-  await keep(name, screen)
+  const screen = await open(`${page_}?${query}`, { viewport })
+  await keep(name, of ? screen.locator(of) : screen)
   await screen.close()
 })
-await Promise.all(layouts)
+await Promise.all(screens)
 await browser.close()
-console.log(errors.length ? errors.join('\n') : `${only.length || parts.length + 8} pictures, no errors`)
+const count = only.length || parts.length + 2 + screens.length
+console.log(errors.length ? errors.join('\n') : `${count} pictures, no errors`)
 process.exit(errors.length ? 1 : 0)

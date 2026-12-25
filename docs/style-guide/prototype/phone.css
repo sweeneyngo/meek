@@ -1,0 +1,781 @@
+/* meek on a phone. What a thumb presses is 44 px high and wide, and what is drawn of it stays as high as anywhere else. */
+.mk-phone {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --drawn: calc((var(--thumb) - var(--control)) / 2);
+  --last: calc(var(--thumb) + var(--edge));
+  container: phone / size;
+  overflow: auto;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.mk-phone--whole {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100dvh;
+}
+html:has(.mk-phone--whole) {
+  background: var(--bg);
+  overscroll-behavior: none;
+}
+.mk-phone__page {
+  position: relative;
+  height: 100%;
+  min-width: 320px;
+  min-height: calc(430px + var(--safe-top) + var(--safe-bottom));
+  padding: var(--safe-top) var(--safe-side) var(--safe-bottom);
+  display: grid;
+  grid-template:
+    'top end' auto 'middle middle' minmax(0, 1fr)
+    'path path' auto 'deck deck' auto 'last last' var(--last) / minmax(0, 1fr) auto;
+}
+.mk-phone--words .mk-phone__page {
+  grid-template:
+    'top end' auto 'middle middle' minmax(0, 1fr)
+    'deck deck' auto 'path path' auto 'last last' var(--last) / minmax(0, 1fr) auto;
+}
+.mk-middle {
+  grid-area: middle;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* a thumb high, with the ground in the middle of it */
+.mk-phone :is(.mk-button, .mk-words button, .mk-stepper button, .mk-select select, .mk-reading__fix) {
+  min-width: var(--thumb);
+  height: var(--thumb);
+  border: solid transparent;
+  border-width: var(--drawn) 0;
+  background-clip: padding-box;
+}
+.mk-phone .mk-reading__fix {
+  align-self: center;
+}
+.mk-phone :is(.mk-button--plain, .mk-select select) {
+  box-shadow: inset 0 0 0 var(--edge) var(--line);
+}
+.mk-phone .mk-select {
+  flex: none;
+  border: 0;
+}
+.mk-phone .mk-arrow {
+  top: calc(var(--drawn) + 4px);
+}
+.mk-phone .mk-power {
+  flex: 0 0 var(--thumb);
+  height: auto;
+  min-height: var(--thumb);
+}
+.mk-phone .mk-rows button {
+  flex: none;
+  height: var(--thumb);
+  max-height: none;
+  padding: 0;
+}
+.mk-phone .mk-songs button {
+  height: auto;
+  min-height: var(--thumb);
+}
+.mk-songs .mk-rows__about {
+  white-space: normal;
+}
+.mk-phone .mk-theme {
+  height: var(--thumb);
+}
+.mk-phone input {
+  /* under 16 px, iOS zooms into what you type */
+  font-size: max(16px, 1em);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* what stays on the screen */
+.mk-top {
+  grid-area: top;
+  min-width: 0;
+  height: var(--thumb);
+  display: flex;
+  background: var(--bar);
+  color: var(--on-bar);
+}
+/* the word steps aside when the name needs the room */
+.mk-top__what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.mk-top__name {
+  max-width: 100%;
+  min-width: var(--thumb);
+  height: var(--thumb);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+}
+.mk-top__name .mk-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--thumb);
+}
+.mk-top__word {
+  margin-left: auto;
+  line-height: var(--thumb);
+}
+.mk-top__close {
+  width: var(--thumb);
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+}
+.mk-top__end {
+  grid-area: end;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+}
+.mk-top__end .mk-meter__number {
+  text-align: right;
+}
+.mk-phone .mk-pop {
+  left: var(--safe-side);
+  right: var(--safe-side);
+  top: calc(var(--safe-top) + var(--thumb));
+  max-height: calc(100% - var(--safe-top) - var(--thumb));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
+  overflow-y: auto;
+}
+.mk-path {
+  grid-area: path;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  border-top: var(--edge) solid var(--line);
+}
+.mk-path button {
+  flex: 1 0 auto;
+  min-width: var(--thumb);
+  height: var(--thumb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mk-path__mark {
+  flex: 1 0 auto;
+  text-align: center;
+  color: var(--dim);
+}
+.mk-path__word {
+  padding: 0 var(--space-4);
+  line-height: var(--control);
+}
+.mk-path .is-off .mk-path__word {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.mk-path button:disabled {
+  color: var(--dim);
+}
+.mk-phone :where(button:disabled) {
+  cursor: default;
+  box-shadow: none;
+}
+.mk-path [aria-current] .mk-path__word {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-deck {
+  grid-area: deck;
+  min-width: 0;
+  display: flex;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border-top: var(--edge) solid var(--line);
+}
+.mk-deck__song {
+  position: relative;
+  flex: 1;
+  min-width: var(--thumb);
+  height: var(--thumb);
+  overflow: hidden;
+}
+.mk-deck__song .mk-picture {
+  height: 100%;
+}
+/* over the clock, which covers the corner of an outline */
+.mk-deck__song.is-chosen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--edge) solid var(--ink);
+}
+.mk-deck__clock {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0 var(--space-4) var(--edge);
+  background: var(--bg);
+  line-height: 17px;
+}
+.mk-deck__hear {
+  flex: none;
+  height: var(--thumb);
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+}
+.mk-deck__hear span {
+  padding: 0 var(--space-6);
+  line-height: var(--control);
+}
+.mk-deck__hear .is-on {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-last {
+  grid-area: last;
+  min-width: 0;
+  display: flex;
+  padding-left: var(--space-8);
+  border-top: var(--edge) solid var(--line);
+}
+.mk-last .mk-command {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  height: var(--thumb);
+}
+.mk-last :is(.mk-command__last, input) {
+  height: var(--thumb);
+}
+/* what you typed gets its answer, with all the lines that takes, over what is above it until the next press */
+.mk-last.is-answer:not(.is-open) {
+  align-self: end;
+  z-index: 3;
+  background: var(--bg);
+}
+.is-answer:not(.is-open) .mk-command {
+  align-items: baseline;
+}
+.is-answer:not(.is-open) :is(.mk-command, .mk-command__last) {
+  height: auto;
+  min-height: var(--thumb);
+  white-space: normal;
+}
+.is-answer:not(.is-open) .mk-command__last {
+  padding: var(--space-4) 0;
+}
+.mk-last .mk-command__list {
+  bottom: calc(var(--safe-bottom) + var(--thumb) + var(--edge));
+  width: auto;
+  right: 0;
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 2 * var(--thumb) - var(--edge));
+  overflow-y: auto;
+}
+.mk-last .mk-menu__rich {
+  min-height: var(--thumb) !important;
+  white-space: normal;
+}
+.mk-last .mk-menu :is(.mk-menu__rich, .mk-menu__rich span) {
+  display: block;
+}
+/* half of the screen is a keyboard now. Of an open block, the picture and the knob in hand stay */
+.mk-phone__page:is(.is-typing, :has(input:focus)) {
+  min-height: 0;
+}
+.mk-phone__page:is(.is-typing, :has(input:focus)) > :is(.mk-path, .mk-deck, .mk-last:not(.is-open)) {
+  display: none;
+}
+.is-typing > .mk-middle:not(.mk-middle--long) {
+  overflow: hidden;
+}
+.is-typing :is(.mk-open__row, .mk-open__knobs) {
+  display: none;
+}
+@container phone (max-height: 239px) {
+  .is-typing .mk-hand {
+    display: none;
+  }
+}
+.mk-phone .mk-flash span {
+  font-size: 4em;
+}
+.mk-phone .mk-flash {
+  gap: 20px;
+}
+
+.mk-middle > .mk-words {
+  flex: none;
+  padding: 0 var(--space-8);
+}
+
+/* one block, open */
+.mk-open {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-6) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mk-open__top {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mk-open .mk-plot {
+  flex: 1 1 64px;
+  min-height: 64px;
+}
+.mk-open__row {
+  flex: none;
+  height: var(--thumb);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mk-open__row > * {
+  flex: none;
+}
+.mk-open__end {
+  margin-left: auto;
+}
+.mk-open__row .mk-words {
+  flex-wrap: nowrap;
+}
+.mk-hand {
+  flex: none;
+  height: var(--thumb);
+  display: flex;
+  background: var(--low);
+  white-space: nowrap;
+}
+.mk-hand button {
+  flex: none;
+  min-width: var(--thumb);
+  padding: 0 var(--space-8);
+}
+.mk-hand .mk-hand__note {
+  /* `= 469 ms`, also where a digit is narrow: `+` must not slide when that turns into `sync` */
+  min-width: max(9ch, 8ch + 2 * var(--space-4));
+  padding: 0 var(--space-4);
+  color: var(--dim);
+}
+.mk-hand .mk-hand__target {
+  /* `→ -26.6 dB`, with an arrow that some faces draw twice as wide */
+  min-width: calc(9ch + 36px);
+  color: var(--original);
+}
+.mk-hand .mk-hand__note + .mk-hand__target {
+  min-width: calc(7ch + 36px);
+}
+.mk-hand .mk-hand__value {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.mk-hand__value span {
+  display: block;
+  line-height: 15px;
+}
+.mk-hand__value .mk-hand__number {
+  font-size: 1.5em;
+  line-height: 23px;
+}
+.mk-hand--tight .mk-hand__number {
+  font-size: 1em;
+}
+.mk-hand--tight .mk-hand__target {
+  min-width: calc(9ch + 28px);
+  padding: 0 var(--space-4);
+}
+.mk-open__knobs {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mk-dials {
+  flex: none;
+  display: grid;
+  row-gap: var(--space-6);
+}
+.mk-knob--thumb {
+  min-width: 0;
+  max-width: none;
+  line-height: 17px;
+  outline: var(--edge) solid transparent;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.mk-knob--thumb.is-chosen {
+  outline-color: var(--ink);
+}
+.mk-open--flows .mk-plot {
+  flex: none;
+  height: 200px;
+}
+/* a word that would stick out of the picture goes: it wraps to a second line, which is hidden */
+.mk-phone :is(.mk-plot__key, .mk-plot__axis) {
+  height: 1lh;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.mk-phone .mk-plot__key span {
+  white-space: normal;
+}
+.mk-phone .mk-plot__axis {
+  right: 0;
+  padding: 0;
+  background: none;
+}
+.mk-phone .mk-plot__axis::before {
+  content: '';
+  height: 1lh;
+}
+.mk-phone .mk-plot__axis span {
+  margin-right: -6px; /* the space after it may be cut */
+  padding: 0 5px;
+  background: var(--bg);
+}
+/* What you drag on a picture stays inside it, or a thumb would get hold of it in the row beside the picture. `--off-x` and
+ * `--off-y` are how far its value is from the middle of it then. What is drawn goes along as far as it can */
+.mk-phone :is(.mk-point, .mk-plot__level, .mk-lift) {
+  --half: calc(var(--thumb) / 2);
+  --off-y: (var(--y) - clamp(var(--half), var(--y), 100cqh - var(--half)));
+  height: var(--thumb);
+  margin-top: calc(-1 * var(--half) - var(--off-y));
+}
+.mk-phone .mk-point {
+  --off-x: (var(--x) - clamp(var(--half), var(--x), 100cqw - var(--half)));
+  width: var(--thumb);
+  margin-left: calc(-1 * var(--half) - var(--off-x));
+}
+.mk-phone .mk-point span {
+  translate: clamp(-11px, var(--off-x), 11px) clamp(-11px, var(--off-y), 11px);
+}
+.mk-phone .mk-point.is-chosen {
+  z-index: 1;
+}
+.mk-phone .mk-plot__time {
+  top: min(34px, calc(100% - var(--thumb)));
+}
+/* a picture too low for its legend above that flag: the legend goes, and a number under a finger lies over the flag */
+@container plot (max-height: 70px) {
+  .mk-phone .mk-plot__key:has(~ .mk-plot__time) {
+    z-index: 1;
+  }
+  .mk-phone .mk-plot__key:has(.is-original):has(~ .mk-plot__time) {
+    display: none;
+  }
+}
+.mk-phone .mk-plot__level {
+  --drawn-off: round(clamp(-1 * var(--drawn), var(--off-y), var(--drawn)), 1px);
+  border: solid transparent;
+  border-width: calc(var(--drawn) + var(--drawn-off)) 0 calc(var(--drawn) - var(--drawn-off));
+  background-clip: padding-box;
+}
+
+/* the whole mix, and adding to it */
+.mk-steps,
+.mk-against,
+.mk-tracks,
+.mk-form,
+.mk-whole,
+.mk-middle > .mk-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mk-steps,
+.mk-form,
+.mk-whole {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8);
+}
+.mk-steps__lane {
+  padding-left: var(--space-16);
+  border-left: var(--lane-edge) solid var(--bar);
+}
+.mk-steps > div:not(.mk-steps__lane) {
+  flex: 1 0 56px;
+  max-height: 96px;
+  display: flex;
+}
+.mk-steps > div:has(.mk-open) {
+  display: block;
+  flex: none;
+  max-height: none;
+}
+.mk-step {
+  flex: 1;
+  min-height: 56px;
+  display: flex;
+  border: var(--edge) solid var(--bar);
+  outline: var(--edge) solid transparent;
+}
+.mk-step.is-off {
+  border-color: var(--line);
+}
+.mk-step.is-chosen {
+  outline-color: var(--ink);
+}
+.mk-step__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+.mk-step__name {
+  flex: 0 0 84px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding-left: var(--space-6);
+  background: var(--bar);
+  color: var(--on-bar);
+  font: var(--title-weight) var(--title-width) var(--title-size)/1 var(--title-font);
+  text-transform: uppercase;
+}
+.mk-step.is-off .mk-step__name {
+  background: var(--line);
+  color: var(--ink);
+}
+.mk-step .mk-picture {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: calc(100% - 12px);
+  margin: 0 var(--space-8);
+}
+.mk-step__says {
+  flex: 0 0 12ch;
+}
+.mk-step__says span {
+  display: block;
+}
+.mk-against {
+  display: flex;
+  flex-direction: column;
+}
+.mk-against .mk-words {
+  flex: none;
+  padding: 0 var(--space-10);
+}
+.mk-against .mk-readings {
+  flex: 1 0 336px;
+  overflow: visible;
+}
+.mk-against .mk-readings__rows {
+  max-height: 408px;
+}
+.mk-against .mk-reading:has(.mk-reading__fix) {
+  flex-basis: var(--thumb);
+}
+/* as narrow as their numbers, so the bars keep their length */
+.mk-against .mk-c-label {
+  flex-basis: 9ch;
+}
+.mk-against :is(.mk-c-you, .mk-c-original) {
+  flex-basis: 6ch;
+}
+.mk-against .mk-c-unit {
+  flex-basis: 2ch;
+}
+.mk-against .mk-reading__fix {
+  margin: 0 var(--space-6);
+}
+.mk-tracks {
+  padding: var(--space-8) var(--space-12);
+}
+.mk-tracks :is(h2, h3) {
+  margin: var(--space-12) 0 0;
+}
+.mk-tracks h3 {
+  font: inherit;
+}
+.mk-tracks .mk-pairs {
+  padding: 0;
+  overflow: visible;
+}
+.mk-form > * {
+  flex: none;
+}
+.mk-form p {
+  margin: 0;
+}
+.mk-form > .mk-picture {
+  flex: 1 0 96px;
+  min-height: 0;
+  height: 0;
+}
+.mk-form label {
+  display: block;
+}
+.mk-form input {
+  display: block;
+  width: 100%;
+  height: var(--thumb);
+  border-bottom: var(--edge) solid var(--line);
+  outline: none;
+}
+.mk-form__file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.mk-form__file .is-dim {
+  display: block;
+}
+.mk-form .mk-log__lines {
+  padding: 0;
+}
+.mk-middle > .mk-menu {
+  border-width: 0;
+}
+.mk-middle > .mk-menu .mk-menu__rich {
+  white-space: normal;
+}
+.mk-whole .mk-song {
+  flex: 1 0 160px;
+}
+.mk-whole__tempo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mk-phone .mk-song__parts span {
+  position: absolute;
+  height: 22px;
+  padding: 0 var(--space-4);
+  border-left: var(--edge) solid var(--line);
+  color: var(--dim);
+  overflow: hidden;
+}
+.mk-phone .mk-song__parts .is-chosen {
+  background: var(--ink);
+  color: var(--bg);
+}
+.mk-phone .mk-song__wave {
+  container: wave / size;
+}
+.mk-phone .mk-lift i {
+  translate: 0 calc(var(--off-y));
+}
+.mk-phone .mk-lift span {
+  translate: 0 clamp(-5px, var(--off-y), 5px);
+  width: min-content;
+  line-height: 17px;
+  white-space: normal;
+}
+
+/* everything on one long page */
+.mk-middle--long {
+  display: block;
+  overflow-y: auto;
+}
+.mk-middle--long h2 {
+  margin: 0;
+  padding: var(--space-8) var(--space-8) 0;
+}
+.mk-middle--long > section > div {
+  overflow: visible;
+}
+.mk-middle--long .mk-form > .mk-picture {
+  height: 96px;
+}
+.mk-middle--long :is(.mk-knob--thumb, .mk-knob__dial) {
+  touch-action: pan-y;
+}
+
+/* what goes away on a low screen: the last line. When the phone lies down, the chain moves up beside the title, and the
+ * knobs beside the picture */
+@container phone (max-width: 359px) {
+  .mk-path {
+    padding: 0;
+  }
+  .mk-path__word {
+    padding: 0 2px;
+  }
+  .mk-against .mk-readings {
+    padding-inline: var(--space-8);
+  }
+}
+@container phone (max-height: 599px) {
+  .mk-phone__page {
+    --last: auto;
+  }
+  .mk-last:not(.is-open, .is-answer) {
+    display: none;
+  }
+  .mk-last.is-answer:not(.is-open) {
+    grid-area: middle;
+  }
+}
+@container phone (min-width: 560px) and (max-height: 599px) {
+  .mk-phone__page,
+  .mk-phone--words .mk-phone__page {
+    min-height: calc(270px + var(--safe-top) + var(--safe-bottom));
+    grid-template:
+      'top path end' auto 'middle middle middle' minmax(0, 1fr)
+      'deck deck deck' auto 'last last last' var(--last) / auto minmax(0, 1fr) auto;
+  }
+  .mk-path {
+    border-top: 0;
+    justify-content: safe center;
+  }
+  .mk-open:not(.mk-open--flows) {
+    flex-direction: row;
+    gap: var(--space-12);
+  }
+  .mk-open:not(.mk-open--flows) > * {
+    flex: 1 1 0;
+  }
+  .mk-open:not(.mk-open--flows) .mk-open__knobs {
+    justify-content: center;
+  }
+}
+/* the narrowest knob, under a target with an arrow that some faces draw twice as wide */
+@container phone (min-width: 560px) and (max-width: 599px) and (max-height: 599px) {
+  .mk-knob--thumb .is-original {
+    word-spacing: -3px;
+  }
+}
+@media (hover: none) {
+  .mk-phone :where(button, select):hover {
+    box-shadow: none;
+  }
+}
+.mk-phone :where(button, select):active {
+  box-shadow: inset 0 0 0 var(--edge) currentColor;
+}

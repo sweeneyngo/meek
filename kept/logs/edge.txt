@@ -1,0 +1,145 @@
+=== first verse, whole off-vocal
+master (0): s: full aligned +0.0 ms, bleed -180 dB, 4 phrases, vocal +6.3 dB vs inst, voice 110-440 Hz
+        Reverb tone: lows vs mids (dB)                 2.1    -6.7     nan   -8.7  returns are 9 dB thinner below 400 Hz: lower the low-cut on the returns
+        Reverb tail width, side/mid (dB)              -9.6   -22.0     nan  -12.4  reverb tail is narrower than the original's: use stereo/wider returns
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -180 dB, 4 phrases, vocal +6.4 dB vs inst, voice 124-440 Hz
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== the off-vocal stops early
+master (0): s: full aligned -16000.0 ms, bleed -5 dB, 3 phrases, vocal +5.3 dB vs inst, voice 65-444 Hz
+        Level vs inst, after the EQ below              5.3     4.2     nan   -1.1  raise the vocal 1.1 dB
+        Presence 1-5k, worst 10%, level-matched        3.6     6.2     nan   +3.6  pokes out of 1-5 kHz more than the original
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned -16000.0 ms, bleed -5 dB, 6 phrases, vocal +7.9 dB vs inst, voice 73-440 Hz
+        Presence 1-5k, worst 10%, level-matched        6.2     8.6     nan   +2.4  pokes out of 1-5 kHz more than the original
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+          bell         16000 Hz   +1.2 dB  bandwidth 1.0 oct
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== two seconds
+master (0): s: full aligned +0.0 ms, bleed -2 dB, 1 phrases, vocal +9.1 dB vs inst, voice 291-369 Hz
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -3 dB, 1 phrases, vocal +7.1 dB vs inst, voice 291-369 Hz
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== hardly any rests
+master (0): s: full aligned +0.0 ms, bleed -18 dB, 2 phrases, vocal +8.6 dB vs inst, voice 73-436 Hz
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -86 dB, 2 phrases, vocal +8.6 dB vs inst, voice 73-436 Hz
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== very loud
+master (0): s: full aligned +0.0 ms, bleed -22 dB, 10 phrases, vocal +2.4 dB vs inst, voice 110-440 Hz
+        Level vs inst, after the EQ below              2.4     6.3     nan   +3.9  lower the vocal 3.9 dB
+        Esses 5-10k vs inst p99, level-matched        38.2    39.8     nan   -2.4  esses duller than the original: ease the de-esser or add air
+        Reverb level 0.1-0.3 s after phrase (dB)     -14.2   -17.6     nan   -3.4  raise reverb sends ~3 dB
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -99 dB, 12 phrases, vocal +2.4 dB vs inst, voice 110-440 Hz
+        Level vs inst, after the EQ below              2.4     6.3     nan   +3.9  lower the vocal 3.9 dB
+        Esses 5-10k vs inst p99, level-matched        38.2    40.1     nan   -2.1  esses duller than the original: ease the de-esser or add air
+      Delay: original every 370 ms (dotted 1/8 at 120 BPM), first echo -11 dB under the phrase, repeats -7 dB each
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== two 128k mp3s
+master (0): s: full aligned +0.0 ms, bleed -17 dB, 12 phrases, vocal +4.4 dB vs inst, voice 110-440 Hz
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -54 dB, 12 phrases, vocal +4.1 dB vs inst, voice 112-440 Hz
+        Reverb tail width, side/mid (dB)             -15.4   -22.0     nan   -6.6  reverb tail is narrower than the original's: use stereo/wider returns
+      Delay: original every 370 ms (dotted 1/8 at 120 BPM), first echo -13 dB under the phrase, repeats -2 dB each
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== mono
+master (0): s: full aligned +0.0 ms, bleed -22 dB, 12 phrases, vocal +4.4 dB vs inst, voice 110-440 Hz
+        Vocal width while singing, side/mid (dB)     -60.0   -15.6     nan  +44.4  wider than the original: narrow the returns
+      Delay: original every 370 ms (dotted 1/8 at 120 BPM), first echo -10 dB under the phrase, repeats -7 dB each
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -101 dB, 12 phrases, vocal +4.3 dB vs inst, voice 125-440 Hz
+        Reverb tail width, side/mid (dB)             -60.0   -22.0     nan  +38.0  reverb tail is wider than the original's
+        Vocal width while singing, side/mid (dB)     -60.0   -15.6     nan  +44.4  wider than the original: narrow the returns
+      Delay: original every 370 ms (dotted 1/8 at 120 BPM), first echo -10 dB under the phrase, repeats -8 dB each
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== the off-vocal twice
+master (0): s: full aligned +0.0 ms, bleed -178 dB, 1 phrases, vocal -157.7 dB vs inst, voice nan-nan Hz
+        Level vs inst, after the EQ below           -157.7     3.5     nan +161.2  lower the vocal 161.2 dB
+        Presence 1-5k, worst 10%, level-matched     -145.6     3.5     nan  -12.0  buried in 1-5 kHz at its quietest moments: apply the EQ, then duck the in
+        Esses 5-10k vs inst p99, level-matched      -110.3    39.7     nan  -11.2  esses duller than the original: ease the de-esser or add air
+        Vocal width while singing, side/mid (dB)       0.8   -15.6     nan  -16.5  narrower than the original: wider/stereo returns or doubles
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -180 dB, 1 phrases, vocal -157.7 dB vs inst, voice nan-nan Hz
+        Level vs inst, after the EQ below           -157.7     3.5     nan +161.2  lower the vocal 161.2 dB
+        Presence 1-5k, worst 10%, level-matched     -145.6     3.5     nan  -12.0  buried in 1-5 kHz at its quietest moments: apply the EQ, then duck the in
+        Esses 5-10k vs inst p99, level-matched      -110.3    39.7     nan  -11.2  esses duller than the original: ease the de-esser or add air
+        Vocal width while singing, side/mid (dB)       0.0   -15.6     nan  -15.6  narrower than the original: wider/stereo returns or doubles
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== a silent off-vocal
+master (1): no sung phrases found in the vocal
+mine (1): no sung phrases found in the vocal
+=== a silent song
+master (0): s: full aligned +0.0 ms, bleed -180 dB, 1 phrases, vocal -157.7 dB vs inst, voice nan-nan Hz
+        Level vs inst, after the EQ below           -157.7     3.5     nan +161.2  lower the vocal 161.2 dB
+        Presence 1-5k, worst 10%, level-matched     -145.6     3.5     nan  -12.0  buried in 1-5 kHz at its quietest moments: apply the EQ, then duck the in
+        Esses 5-10k vs inst p99, level-matched      -110.3    39.7     nan  -11.2  esses duller than the original: ease the de-esser or add air
+        Vocal width while singing, side/mid (dB)       0.0   -15.6     nan  -15.6  narrower than the original: wider/stereo returns or doubles
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +0.0 ms, bleed -180 dB, 1 phrases, vocal -157.7 dB vs inst, voice nan-nan Hz
+        Level vs inst, after the EQ below           -157.7     3.5     nan +161.2  lower the vocal 161.2 dB
+        Presence 1-5k, worst 10%, level-matched     -145.6     3.5     nan  -12.0  buried in 1-5 kHz at its quietest moments: apply the EQ, then duck the in
+        Esses 5-10k vs inst p99, level-matched      -110.3    39.7     nan  -11.2  esses duller than the original: ease the de-esser or add air
+        Vocal width while singing, side/mid (dB)       0.0   -15.6     nan  -15.6  narrower than the original: wider/stereo returns or doubles
+      Delay: neither has audible echoes in the phrase gaps: ok
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+=== another song's off-vocal
+master (0): s: full aligned +30.0 ms, bleed -10 dB, 22 phrases, vocal +0.1 dB vs inst, voice 63-444 Hz
+        Level vs inst, after the EQ below              1.0    -0.4     nan   -1.4  raise the vocal 1.4 dB
+        Phrase-to-phrase swing (p90-p10)               3.7    12.7     nan   +9.0  phrase levels swing more than the original: ride the phrases below
+        Presence 1-5k, worst 10%, level-matched      -10.5    -7.1     nan   +4.8  pokes out of 1-5 kHz more than the original
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (2 off by >= 1.5 dB):
+mine (0): s: full aligned +30.0 ms, bleed -10 dB, 22 phrases, vocal +0.1 dB vs inst, voice 63-444 Hz
+        Level vs inst, after the EQ below              1.0    -0.4     nan   -1.4  raise the vocal 1.4 dB
+        Phrase-to-phrase swing (p90-p10)               3.7    12.7     nan   +9.0  phrase levels swing more than the original: ride the phrases below
+        Presence 1-5k, worst 10%, level-matched      -10.5    -7.1     nan   +4.8  pokes out of 1-5 kHz more than the original
+      Delay: the original's tail is within 16 dB of the bleed, too close to hear echoes in; set the delay by ear
+      Phrase rides to apply after the level change (2 off by >= 1.5 dB):
+=== words
+master (1): [in#0 @ 0x562445800e00] Error opening input: Invalid data found when processing input
+Error opening input file /tmp/claude-0/s/214367130151/scratchpad/agents/cleaner-original/edge/words.wav.
+Error opening input files: Invalid data found when processing input
+mine (1): [in#0 @ 0x557f7c297e00] Error opening input: Invalid data found when processing input
+Error opening input file /tmp/claude-0/s/214367130151/scratchpad/agents/cleaner-original/edge/words.wav.
+Error opening input files: Invalid data found when processing input
+=== an empty file
+master (1): [in#0 @ 0x558efb2d0e00] Error opening input: Invalid data found when processing input
+Error opening input file /tmp/claude-0/s/214367130151/scratchpad/agents/cleaner-original/edge/empty.wav.
+Error opening input files: Invalid data found when processing input
+mine (1): [in#0 @ 0x563af9405e00] Error opening input: Invalid data found when processing input
+Error opening input file /tmp/claude-0/s/214367130151/scratchpad/agents/cleaner-original/edge/empty.wav.
+Error opening input files: Invalid data found when processing input
+=== a file cut off
+master (0): s: full aligned +16000.0 ms, bleed -180 dB, 1 phrases, vocal -5.3 dB vs inst, voice 62-609 Hz
+        Level vs inst, after the EQ below             -5.3     6.6     nan  +13.8  lower the vocal 13.8 dB
+        Syllable dynamics (p90-p10)                    8.1     6.1     nan   -2.0  more compressed than the original: ease ratio or threshold
+        Reverb level 0.1-0.3 s after phrase (dB)     -60.0     0.7     nan  +60.7  lower reverb sends ~61 dB
+        Reverb tail width, side/mid (dB)             -60.0   -15.7     nan  +44.3  reverb tail is wider than the original's
+        Vocal width while singing, side/mid (dB)     -12.1   -15.8     nan   -3.7  narrower than the original: wider/stereo returns or doubles
+      Delay: neither has audible echoes in the phrase gaps: ok
+          high shelf   10000 Hz   +7.3 dB
+          bell           500 Hz   +7.6 dB  bandwidth 0.5 oct
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):
+mine (0): s: full aligned +16000.0 ms, bleed -180 dB, 1 phrases, vocal -9.2 dB vs inst, voice 62-197 Hz
+        Level vs inst, after the EQ below             -9.2     6.6     nan  +18.2  lower the vocal 18.2 dB
+        Syllable dynamics (p90-p10)                    9.5     6.1     nan   -3.5  more compressed than the original: ease ratio or threshold
+        Reverb level 0.1-0.3 s after phrase (dB)     -60.0     0.7     nan  +60.7  lower reverb sends ~61 dB
+        Reverb tail width, side/mid (dB)             -60.0   -15.7     nan  +44.3  reverb tail is wider than the original's
+        Vocal width while singing, side/mid (dB)      -6.9   -15.8     nan   -8.9  narrower than the original: wider/stereo returns or doubles
+      Delay: neither has audible echoes in the phrase gaps: ok
+          bell           500 Hz   +6.5 dB  bandwidth 0.5 oct
+          high shelf    8000 Hz  +11.5 dB
+      Phrase rides to apply after the level change (0 off by >= 1.5 dB):

@@ -1,0 +1,28 @@
+name: voices
+# Scratch, on this branch only: the lab's trial on real recordings, one song on each machine.
+on:
+  push:
+    branches: [try-cleaner]
+    paths: ['voices.sh', '.github/workflows/voices.yml']
+permissions:
+  contents: read
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        song: [low, middle, high, noisy]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: for n in 1 2 3 4 5 6 7 8; do sudo timeout 120 apt-get update || true; sudo timeout 180 apt-get install -y ffmpeg || true; command -v ffmpeg && break; sleep 20; done; command -v ffmpeg
+      - uses: actions/cache@v4
+        with:
+          path: real-before/target/recordings
+          key: recordings-before-${{ hashFiles('real-after/scripts/recordings.tsv') }}
+      - run: ./real-before/scripts/recordings.sh fetch
+      - run: cd lab && (rustup show active-toolchain || rustup toolchain install) && cargo build --release --bins --locked
+      - run: ./voices.sh ${{ matrix.song }} real-before/target/recordings

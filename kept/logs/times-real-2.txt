@@ -1,0 +1,34 @@
+master reference 11.30 s, 4.6 s of processor, 663384 kB
+master check --vocal 3.77 s, 196168 kB
+master check --mix 5.34 s, 664268 kB
+mine reference 7.00 s, 7.3 s of processor, 656708 kB
+mine check --vocal 2.58 s, 196464 kB
+mine check --mix 6.16 s, 656724 kB
+master reference 5.34 s, 4.8 s of processor, 664580 kB
+master check --vocal 2.98 s, 197028 kB
+master check --mix 4.78 s, 664444 kB
+mine reference 6.10 s, 7.3 s of processor, 657036 kB
+mine check --vocal 2.36 s, 196252 kB
+mine check --mix 5.90 s, 656304 kB
+master reference 5.14 s, 4.6 s of processor, 664268 kB
+master check --vocal 2.33 s, 195932 kB
+master check --mix 5.26 s, 665968 kB
+mine reference 5.81 s, 7.1 s of processor, 655828 kB
+mine check --vocal 2.38 s, 196228 kB
+mine check --mix 5.67 s, 655408 kB
+master reference 4.74 s, 4.8 s of processor, 663540 kB
+master check --vocal 2.51 s, 195836 kB
+master check --mix 4.81 s, 663480 kB
+mine reference 5.67 s, 7.2 s of processor, 656848 kB
+mine check --vocal 2.74 s, 196044 kB
+mine check --mix 6.05 s, 656332 kB
+master reference 5.33 s, 4.6 s of processor, 664324 kB
+master check --vocal 2.54 s, 196244 kB
+master check --mix 5.20 s, 664448 kB
+mine reference 6.58 s, 7.4 s of processor, 658144 kB
+mine check --vocal 2.70 s, 196268 kB
+mine check --mix 6.15 s, 656612 kB
+
+real	3m17.849s
+user	2m17.791s
+sys	1m15.047s

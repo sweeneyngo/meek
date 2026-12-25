@@ -1,0 +1,131 @@
+name: whole
+# Scratch, on this branch only: the checks a pull request goes through, on the copy of the repo in `repo`.
+on:
+  push:
+    branches: [try-cleaner]
+    paths: ['repo/**', '.github/workflows/whole.yml']
+permissions:
+  contents: read
+concurrency:
+  group: whole
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: repo
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: for n in 1 2 3 4 5 6 7 8; do sudo timeout 120 apt-get update || true; sudo timeout 180 apt-get install -y ffmpeg || true; command -v ffmpeg && break; sleep 20; done; command -v ffmpeg
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: repo/ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node docs/guides/map.mjs; node docs/guides/ears.mjs; node docs/guides/trust.mjs; node docs/logo/make.mjs --check; node --test scripts/copies.test.mjs
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/wasm.sh
+      - run: pnpm -C ui lint
+      - run: pnpm -C ui test
+      - run: pnpm -C ui build
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --no-fail-fast
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: for n in 1 2 3 4 5 6 7 8; do sudo timeout 120 apt-get update || true; sudo timeout 180 apt-get install -y ffmpeg || true; command -v ffmpeg && break; sleep 20; done; command -v ffmpeg
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: repo/ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: ./scripts/demo.sh
+      - run: ./scripts/wasm.sh
+      - run: VITE_DEMO=1 pnpm -C ui build
+      - run: pnpm -C ui build:parts
+      - run: cp -r ui/dist-parts ui/dist/parts
+      - run: node docs/guides/make.mjs ui/dist
+        id: built
+      - run: node docs/guides/trust.mjs ui/dist
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node scripts/pictures.mjs ui/dist
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node scripts/page-check.mjs ui/dist target/pictures/page
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+      - run: node docs/guides/check.mjs ui/dist target/pictures/guides
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+  breaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: for n in 1 2 3 4 5 6 7 8; do sudo timeout 120 apt-get update || true; sudo timeout 180 apt-get install -y ffmpeg || true; command -v ffmpeg && break; sleep 20; done; command -v ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: ./scripts/mutants.sh
+        env:
+          JOBS: 1
+          PART: ${{ matrix.part }}/12
+  times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: master
+          path: master-code
+      - run: for n in 1 2 3 4 5 6 7 8; do sudo timeout 120 apt-get update || true; sudo timeout 180 apt-get install -y ffmpeg || true; command -v ffmpeg && break; sleep 20; done; command -v ffmpeg
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: mkdir -p ui/dist ../master-code/ui/dist && ./scripts/demo.sh && cargo build --release -p meek && cd ../master-code && cargo build --release -p meek
+      - run: |
+          mkdir -p four
+          for f in original inst voice; do ffmpeg -v error -y -stream_loop 9 -i target/demo/$f.wav -t 240 -c:a pcm_f32le four/$f.wav; done
+          for f in original inst; do ffmpeg -v error -y -i four/$f.wav -c:a libmp3lame -b:a 320k four/$f.mp3; done
+          cat > timed.py <<'END'
+          import collections, os, resource, statistics, subprocess, tempfile, time
+          took = collections.OrderedDict()
+          def run(name, *command):
+              before = resource.getrusage(resource.RUSAGE_CHILDREN)
+              start = time.time()
+              subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+              wall = time.time() - start
+              after = resource.getrusage(resource.RUSAGE_CHILDREN)
+              took.setdefault(name, []).append((wall, after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime))
+          for turn in range(8):
+              for who, meek in (('master', '../master-code/target/release/meek'), ('now', 'target/release/meek')):
+                  with tempfile.TemporaryDirectory() as home:
+                      os.environ['MEEK_HOME'] = home
+                      run(who + ' reference wav', meek, 'reference', 'four', '--full', 'four/original.wav', '--inst', 'four/inst.wav')
+                      run(who + ' check --vocal', meek, 'check', 'four', '--vocal', 'four/voice.wav')
+                      run(who + ' check --mix', meek, 'check', 'four', '--mix', 'four/original.wav')
+                      run(who + ' reference mp3', meek, 'reference', 'five', '--full', 'four/original.mp3', '--inst', 'four/inst.mp3')
+          for name, runs in took.items():
+              wall, cpu = zip(*runs[1:])
+              print(f'REALTIMES {name:22} {statistics.median(wall):.2f} s ({min(wall):.2f} to {max(wall):.2f}), {statistics.median(cpu):.1f} s of processor, {len(wall)} runs')
+          END
+          python3 timed.py

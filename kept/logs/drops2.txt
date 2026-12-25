@@ -1,0 +1,16 @@
+3 1.9 7: bleed -34 | page:  | without: 
+3 1.9 15: bleed -35 | page:  | without: 
+3 1.78 7: bleed -28 | page:  | without: tail_lows=NaNUnknown but tail_lows=-0.8Ok
+3 1.78 15: bleed -31 | page:  | without: 
+7 1.9 7: bleed -35 | page:  | without: tail_lows=NaNUnknown but tail_lows=0.4Ok
+7 1.9 15: bleed -38 | page:  | without: tail_lows=NaNUnknown but tail_lows=0.4Ok
+7 1.78 7: bleed -28 | page:  | without: tail_lows=NaNUnknown but tail_lows=0.6Ok
+7 1.78 15: bleed -31 | page:  | without: tail_lows=NaNUnknown but tail_lows=0.5Ok
+9 1.9 7: bleed -27 | page:  | without: 
+9 1.9 15: bleed -27 | page:  | without: 
+9 1.78 7: bleed -25 | page:  | without: 
+9 1.78 15: bleed -27 | page:  | without: 
+
+real	2m7.184s
+user	1m18.209s
+sys	0m9.972s

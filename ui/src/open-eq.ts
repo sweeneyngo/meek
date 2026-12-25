@@ -42,8 +42,15 @@ const NUMBERS: Record<BandWhat, Setting> = {
 const inside = (what: BandWhat, v: number) => clamp(v, NUMBERS[what].scale.lo, NUMBERS[what].scale.hi)
 
 /** What can be done to the bands, whether by their squares or by their cards. */
-function bandsOf({ rack, turn }: Hands) {
+function bandsOf({ rack, turn, kept }: Hands) {
   const at = (i: number) => rack.desk.value.eq[i]
+  /** Where the hand has a number of a band, which is finer than it reads. */
+  const turned = (i: number, what: BandWhat, band: Band) => kept.of(`${i}:${what}`, NUMBERS[what].get(band), NUMBERS[what].show)
+  function set(i: number, what: BandWhat, v: number) {
+    const next = inside(what, v)
+    kept.keep(`${i}:${what}`, next)
+    change(i, (band) => NUMBERS[what].set(band, next))
+  }
   const put = (eq: Band[], typed: string) => turn({ ...rack.desk.value, eq }, typed)
   function change(i: number, to: (band: Band) => Band) {
     const was = at(i)
@@ -55,7 +62,8 @@ function bandsOf({ rack, turn }: Hands) {
   return {
     at,
     change,
-    set: (i: number, what: BandWhat, v: number) => change(i, (band) => NUMBERS[what].set(band, inside(what, v))),
+    set,
+    turned,
     drop: (i: number) => {
       if (rack.desk.value.eq.length < 2) return
       rack.band.value = Math.max(0, i - 1)
@@ -79,10 +87,11 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
     const [words, typed] = [bandWords(one), `${i + 1} ${shownBand(one)}`]
     type?.(typed, numberAt(words[what], typed.indexOf(words[what], String(i + 1).length)))
   }
+  const where = (what: BandWhat) => place(NUMBERS[what].scale, bands.turned(i, what, one))
   const number = (what: BandWhat) => {
-    const { scale, get, show } = NUMBERS[what]
+    const { get, show } = NUMBERS[what]
     const [text, target] = [show(get(one)), goal ? show(get(goal)) : undefined]
-    return { at: place(scale, get(one)), text, target: target === text ? undefined : target }
+    return { at: where(what), text, target: target === text ? undefined : target }
   }
   return {
     key: i,
@@ -98,7 +107,7 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
     'onUpdate:modelValue': (picked) => bands.change(i, (b) => ({ ...b, kind: KINDS.find((kind) => kind === picked) ?? b.kind })),
     onPick: () => (rack.band.value = i),
     ...(type ? { onType: typing } : {}),
-    onGrab: (what) => hands.grab([place(NUMBERS[what].scale, NUMBERS[what].get(one)), 0]),
+    onGrab: (what) => hands.grab([where(what), 0]),
     onTurn: (what, travel) => {
       const from = hands.held()?.[0]
       if (from !== undefined) bands.set(i, what, valueAt(NUMBERS[what].scale, from + travel))
@@ -106,7 +115,7 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
     onCancel: hands.giveBack,
     onStep: (what, by) => {
       const now = bands.at(i)
-      if (now) bands.set(i, what, NUMBERS[what].step(NUMBERS[what].get(now), by))
+      if (now) bands.set(i, what, NUMBERS[what].step(bands.turned(i, what, now), by))
     },
     onTake: (what) => {
       if (goal) bands.change(i, (b) => (what === 'kind' ? { ...b, kind: goal.kind } : NUMBERS[what].set(b, NUMBERS[what].get(goal))))
@@ -142,7 +151,7 @@ function squares(hands: Hands, bands: Bands) {
     /** A wheel up makes a bell narrower. */
     onWheel: (name: string, by: number) => {
       const one = bands.at(nth(name))
-      if (one?.kind === 'bell') bands.set(nth(name), 'q', NUMBERS.q.step(NUMBERS.q.get(one), 3 * by))
+      if (one?.kind === 'bell') bands.set(nth(name), 'q', NUMBERS.q.step(bands.turned(nth(name), 'q', one), 3 * by))
     },
     onDrop: (name: string) => bands.drop(nth(name)),
     onAdd: (x: number, y: number) => {

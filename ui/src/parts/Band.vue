@@ -81,8 +81,11 @@ function grab(what: BandWhat, e: PointerEvent) {
   hasMoved = false
   const held = drag(e, {
     move: ({ stepX, isAcross, isFine }) => {
+      const isFirst = !hasMoved
       hasMoved = true
       if (e.pointerType === 'touch' && !isAcross) return
+      // Taken hold of now, not at the press: meek may turn it under a hand that holds still.
+      if (isFirst) emit('grab', what)
       travel += stepX / (isFine ? 1280 : 320)
       emit('turn', what, travel)
     },
@@ -92,7 +95,6 @@ function grab(what: BandWhat, e: PointerEvent) {
   })
   if (!held) return
   if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus({ preventScroll: true })
-  emit('grab', what)
 }
 
 const STEPS: Partial<Record<string, number>> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }

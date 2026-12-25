@@ -50,13 +50,16 @@ export const RESTS = [
   { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', place: ['stop', 'repeat off', 'go 3'] },
   { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', place: ['stop', 'go 0', 'repeat chorus.1'] },
 ]
+/** Whether the line says that something in a block was turned, or that a band came or went. */
+export const isTurn = (line) => /^(eq|comp|verb|echo|fader)  ([+-] |.* → )/.test(line)
 /** Takes the page back to one of them after a command: the choice it made, or the place in the song. A new song has a new place. */
 export async function rest(page, { place, block, ...choices }, line) {
   const [verb] = line.split(' ', 1)
   const choice = verb in choices ? [`${verb} ${choices[verb]}`] : []
   // A block is switched back by the same command, and a step back is taken on again.
   const again = verb === 'bypass' ? [line] : []
-  const on = verb === 'undo' ? ['redo'] : []
+  // What was turned is turned back, or typing the line would have nothing left to do.
+  const on = verb === 'undo' ? ['redo'] : isTurn(line) ? ['undo'] : []
   const others = choice.length === 0 || verb === 'song' ? [block, ...place] : []
   for (const text of [...choice, ...again, ...on, ...others]) await type(page, text)
 }

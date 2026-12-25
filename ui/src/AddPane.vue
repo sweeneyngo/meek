@@ -161,7 +161,8 @@ onBeforeUnmount(() => {
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else role="status">loading</p>
-      <TakesPane v-if="song?.check" :takes="takes" @act="line.act" />
+      <!-- Also with no last check: measuring the original again clears that one and keeps these. -->
+      <TakesPane v-if="takes.list.value.length > 0" :takes="takes" @act="line.act" />
     </Pane>
   </div>
 </template>

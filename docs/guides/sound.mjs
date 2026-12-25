@@ -263,6 +263,11 @@ function filter({ kind, freq, gain, bw }) {
   const a = 10 ** (gain / 40)
   const w = (2 * Math.PI * freq) / RATE
   const [cos, sin] = [Math.cos(w), Math.sin(w)]
+  if (kind.endsWith(' cut')) {
+    const side = kind === 'low cut' ? 1 : -1
+    const b = (1 + side * cos) / 2
+    return { b: [b, -2 * side * b, b], a: [1 + sin * Math.SQRT1_2, -2 * cos, 1 - sin * Math.SQRT1_2] }
+  }
   if (kind === 'bell') {
     const wide = sin * Math.sinh(((Math.LN2 / 2) * bw * w) / sin)
     return { b: [1 + wide * a, -2 * cos, 1 - wide * a], a: [1 + wide / a, -2 * cos, 1 - wide / a] }

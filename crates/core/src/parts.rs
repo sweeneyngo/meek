@@ -13,6 +13,8 @@ use crate::features::Profile;
 const CLEARLY: f64 = 2.0;
 /// The same for a tone, as the gain of its largest EQ band in dB.
 const TONE_CLEARLY: f64 = 3.0;
+/// As far as one band of an EQ goes, in dB.
+const MOST: f64 = 12.0;
 
 /// One reading that is off in one part of the song, and not in the rest of it. It may be a mix that changes there, or a singer
 /// who does, and nobody can tell those apart by the numbers.
@@ -49,9 +51,9 @@ const ROWS: [(&str, &str); 7] = [
     ("width", "Vocal width"),
 ];
 
-/// The gain of the band that does the most, with its sign.
+/// The gain of the band that does the most, with its sign. A cut has none, and does more than any other.
 fn largest(bands: &[Band]) -> f64 {
-    let gains = bands.iter().map(|b| b.gain);
+    let gains = bands.iter().map(|b| if b.kind.cuts() { -MOST } else { b.gain });
     gains.fold(0.0, |most: f64, x| if x.abs() > most.abs() { x } else { most })
 }
 
@@ -124,8 +126,11 @@ impl Heard {
     fn same_way(&self, other: &Heard, key: &str) -> bool {
         match key {
             "tone" => {
+                // What a cut takes away isn't in the bands that both have, so there the shapes may say anything.
+                let is_cut = |x: &Heard| x.fit().is_some_and(|f| f.bands.iter().any(|b| b.kind.cuts()));
                 let shapes = self.fit().zip(other.fit()).map(|(a, b)| both(a, b));
-                shapes.is_some_and(|x| x.iter().map(|x| x[1] * x[2]).sum::<f64>() > 0.0)
+                let alike = shapes.is_some_and(|x| x.iter().map(|x| x[1] * x[2]).sum::<f64>() > 0.0);
+                alike || (is_cut(self) && is_cut(other))
             }
             "delay" => {
                 let kind = |x: &Heard| x.delay().map(|d| (d.orig.is_some(), d.yours.is_some()));

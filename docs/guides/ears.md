@@ -117,7 +117,7 @@ Whether the reverb is darker or thinner than the voice that feeds it.
 - **Close enough:** 2 dB
 - **Lamp:** `Too dark` `Too bright` `Too thin` `Too muddy`
 - **Turns:** the reverb's high cut and low cut. If something hides the rests, they stay at 7 kHz and 200 Hz.
-- **Stays quiet:** when the original's reverb is within 16 dB of the music left over. And about the lows or the highs alone when the music may hide a part of them, as a loud bass does.
+- **Stays quiet:** when the original's reverb is within 12 dB of the music left over. And about the lows or the highs alone when the music may hide a part of them, as a loud bass does.
 - **In the code:** `tail_highs` `tail_lows`
 
 ### reverb width
@@ -128,7 +128,7 @@ How wide the reverb is by itself.
 - **Close enough:** 3 dB
 - **Lamp:** `Too narrow` `Too wide`
 - **Turns:** the reverb's width. If something hides the rests, that stays at 100 %. Under a delay this reading sets the decay instead, because the repeats stay where the voice is and only the reverb is wide.
-- **Stays quiet:** when the original's reverb is within 16 dB of the music left over.
+- **Stays quiet:** when the original's reverb is within 6 dB of the music left over, or its sides are by themselves. Then it only speaks up if yours is wider still.
 - **In the code:** `tail_width`
 
 ### delay
@@ -139,7 +139,7 @@ The end of a line coming back.
 - **Close enough:** 5 % in time, 4 dB in amount, 3 dB in feedback
 - **Lamp:** `Missing` `Different` `Not in the original`
 - **Turns:** the delay's time, amount and feedback
-- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or fewer than 3 lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read. Or when the original has one, you have sung only some of the lines, and fewer than 3 of them have a rest to hear yours in, unless yours is dry.
+- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 12 dB of the music left over, which could hide one, or fewer than 3 lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read. Or when the original has one, you have sung only some of the lines, and fewer than 3 of them have a rest to hear yours in, unless yours is dry.
 - **In the code:** `delay`
 
 ## What else it hears

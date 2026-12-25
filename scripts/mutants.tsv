@@ -17,7 +17,8 @@ crates/core/src/features.rs	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 *
 crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 / slope }	rt60 sign
 crates/core/src/space.rs	part(4000.0, 13000.0) - mids	part(4000.0, 13000.0)	reverb tone relative to mids
 crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0;	delay needs echoes that correlate with the phrase
-crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
+crates/core/src/compare.rs	const TAIL_ROOM: f64 = 12.0;	const TAIL_ROOM: f64 = 6.0;	tone and delay need tail room over the bleed
+crates/core/src/compare.rs	s.tail_early + s.tail_width.min(0.0) >= s.tail_floor + REVERB_ROOM	s.tail_early >= s.tail_floor + REVERB_ROOM	a narrow reverb is not read by the sides of the music left over
 crates/core/src/compare.rs	(None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS	(None, _) if r.rests < ECHO_RESTS	a delay that no clean rest could show is not called missing
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
 crates/core/src/space.rs	tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER	false	a loud echo is not taken for a reverb
@@ -48,8 +49,8 @@ crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, f
 crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice
 crates/core/src/recipe.rs	for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {	for unit in [Unit::Comp, Unit::Eq, Unit::Room, Unit::Delay, Unit::Level] {	space before the compressor
 crates/core/src/recipe.rs	const PASSES: usize = 2;	const PASSES: usize = 1;	a second round, now that all are in place
-crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	let clear = false;	the reverb's length under an echo
-crates/core/src/recipe.rs	 && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	;	a tail that the bleed drowns says nothing
+crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && sides_clear(orig);	let clear = false;	the reverb's length under an echo
+crates/core/src/recipe.rs	 && sides_clear(orig);	;	a tail that the bleed drowns says nothing
 crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt6" && (rs.delay	no decay advice under echoes
 crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
 crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it

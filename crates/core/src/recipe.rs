@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::compare::{Band, Report, Status, TAIL_ROOM, WORTH, repeats_fill, tone};
+use crate::compare::{Band, Report, Status, WORTH, repeats_fill, sides_clear, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
@@ -195,7 +195,7 @@ impl Rig {
             room.decay = orig.tail_rt60;
         }
         // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb.
-        let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;
+        let clear = orig.delay.is_finite() && sides_clear(orig);
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
         let alone = self.play(&bare).track;
         let dry = self.tails(&alone)[0] <= FLOOR + 0.5;

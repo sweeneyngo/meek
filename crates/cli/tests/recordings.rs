@@ -20,8 +20,9 @@ use mixing::{decode, limiter, load, ride, run, save, sends, strip};
 /// Which of vocadito's recordings are sung over the song, how loud they are against it in dB, and what the voices are sent to:
 /// a reverb by its decay, and maybe a delay. The two delays are a dotted eighth and an eighth of the song's tempo. No singer
 /// is in two of the four.
-/// How loud they are also keeps each mix 1 dB or more from where meek goes silent: 16 dB of reverb over the music left over,
-/// and 6 dB for the reverb itself. Any closer, and a reading would be there on one computer and missing on another.
+/// How loud they are also keeps each mix 1 dB or more from where meek goes silent: 16 dB of reverb over the music left over
+/// for its decay, 12 for its tone and to say that there is no delay, and 6 for the reverb itself and for its sides. Any
+/// closer, and a reading would be there on one computer and missing on another.
 type Song = (&'static str, &'static [usize], f64, f64, Option<[f64; 3]>);
 const SONGS: [Song; 4] = [
     ("low voices", &[8, 28, 23, 10, 18, 33, 19], -1.0, 1.6, Some([0.413, -12.0, -6.0])),
@@ -308,10 +309,11 @@ fn read(song: &'static str, &(kind, _, full, off): &Kind, answer: &Answer, work:
         .map(|row| format!("{} {:.1} for {:.1}", row.key, row.orig, row.yours))
         .collect();
     let note = format!(
-        "{:36} {:5.1} dB by its own count, {left:5.1} dB really. The reverb is {:4.1} dB over that. {}",
+        "{:36} {:5.1} dB by its own count, {left:5.1} dB really. The reverb is {:4.1} dB over that, and its sides {:5.1}. {}",
         format!("{song}, {kind}:"),
         orig.bleed,
         orig.space.tail_early - orig.space.tail_floor,
+        orig.space.tail_early + orig.space.tail_width.min(0.0) - orig.space.tail_floor,
         hidden.join(", ")
     );
     (cells, note)

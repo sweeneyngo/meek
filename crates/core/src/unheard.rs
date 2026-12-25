@@ -1,6 +1,6 @@
 //! What the music left over in the original's voice keeps from meek, which better files would give back.
 
-use crate::compare::{Status, analyse, repeats_fill};
+use crate::compare::{DECAY_ROOM, Status, analyse, repeats_fill};
 use crate::features::{NO_BLEED, Profile};
 use crate::space::FLOOR;
 
@@ -61,5 +61,6 @@ pub fn unheard(original: &Profile) -> Option<Unheard> {
             Unheard::Reverb
         });
     }
-    silent("tail_width").then_some(Unheard::ReverbSound)
+    // The decay takes the most room of all that makes up the sound of a reverb. An echo hides it too, so its row can't say why.
+    (p.space.tail_early < p.space.tail_floor + DECAY_ROOM).then_some(Unheard::ReverbSound)
 }

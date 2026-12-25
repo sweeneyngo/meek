@@ -66,6 +66,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Pane](../../ui/src/parts/Pane.vue) | a frame with a title bar |
 | [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
 | [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
+| [Mixer](../../ui/src/parts/Mixer.vue) | your settings as the mixer of your DAW |
 | [Button](../../ui/src/parts/Button.vue) | a word you press |
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |

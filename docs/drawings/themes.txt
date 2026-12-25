@@ -1,0 +1,78 @@
+row
+  look signal
+    pane signal
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look darkroom
+    pane darkroom
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look sodium
+    pane sodium
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+row
+  look rust
+    pane rust
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look amber
+    pane amber
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look phosphor
+    pane phosphor
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+row
+  look ice
+    pane ice
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look cobalt
+    pane cobalt
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look blue
+    pane blue
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+row
+  look violet
+    pane violet
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look dusk
+    pane dusk
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look acid
+    pane acid
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+row
+  look cga
+    pane cga
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look bone
+    pane bone
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look moss
+    pane moss
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+row
+  look day
+    pane day
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look paper
+    pane paper
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1
+  look lcd
+    pane lcd
+      block eq dull
+      knob ratio 4.0 :1 1..12 meek 3.1

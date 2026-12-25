@@ -35,7 +35,8 @@ export const stateOf = (page) =>
     const [button, clock] = [...document.querySelectorAll('.transport > *')].map((one) => one.textContent.trim())
     const { backgroundColor, fontFamily } = getComputedStyle(document.documentElement)
     return {
-      choices: each('[aria-pressed="true"]', (one) => one.querySelector('.name')?.textContent ?? one.textContent.trim()),
+      // Not what is inside the open block: meek may still add to that, and the line says what was done there.
+      choices: each('[aria-pressed="true"]:not(.editor *)', (one) => one.querySelector('.name')?.textContent ?? one.textContent.trim()),
       blocks: each('.block', (one) => `${one.querySelector('.name').textContent} ${one.classList.contains('off') ? 'off' : 'on'}`),
       lists: each('header select', (one) => one.value),
       looks: `${backgroundColor} ${fontFamily}`,

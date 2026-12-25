@@ -235,16 +235,17 @@ The signal path from left to right: blocks in a row, then what runs beside it af
 
 - `blocks` and `sends` are lists of `Block` props, each with a `slot` for the place in front of it. A block with `lanes` is drawn as a `Split`. `end` and `sendEnd` are the last places.
 - The order on the screen is the order the sound takes. Reverb and delay are sends, so the voice itself stays dry.
-- It scrolls sideways when blocks would get narrower than 104px. Give its pane 128 to 152px of height.
+- It scrolls sideways when blocks would get narrower than 104px. Give its pane 144 to 168px of height.
 - Never hide a block to save room, and never fix how many there can be of one kind.
 
 ### Block
 
-<img src="pictures/Block.png" width="740" alt="One step of the chain: name, picture, main setting.">
+<img src="pictures/Block.png" width="740" alt="Four blocks. An EQ that is dull, in the color of your voice. A reverb that matches, in white. A drive that says nothing. An echo that is off.">
 
-One step of the chain, small: its name on a `bar` title, a picture of what it does, and the one setting people ask about first.
+One step of the chain, small: its name on a `bar` title, a picture of what it does, a word for how it compares, and the one setting people ask about first.
 
 - `value` is that setting in a few characters: `4.0:1`, `3 bands`, `1/4`.
+- `word` says how the block compares with the original. It has a line of its own under the picture, over the value, as in [`Steps`](#steps), where the tables of all words and their colors are. A block without a word leaves that line empty, so the pictures stay equally high. A word that is too long for one line takes two, and the picture gives up the room.
 - `paint` draws the picture. `Meek.paint.stamp` has one for every kind of block, and shows its real settings.
 - States: `chosen` adds an `ink` outline. `on: false` turns the frame to `line` and the picture with it. `locked` adds `錠`. `dragging` fades it.
 - `jp` is the Japanese word for the same thing. It goes away first when the block gets narrow.

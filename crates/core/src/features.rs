@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
 use crate::sections::{Section, detect};
-use crate::space::{ECHO_RESTS, FLOOR, Space, echo, gaps, reverb, tempo};
+use crate::space::{ECHO_RESTS, FEW_RESTS, FLOOR, Space, echo, echoing, gaps, reverb, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
 
 #[derive(Clone, Debug, Default)]
@@ -334,6 +334,13 @@ pub fn measure(
     let sum_of = |tr: &[f32]| frames.iter().map(|&t| f64::from(tr[t])).sum::<f64>();
     let away = |t: usize| v.left[1].get(t).map_or(0.0, |&x| f64::from(x));
     let left: f64 = frames.iter().map(|&t| f64::from(i.k[t]) * away(t)).sum();
+    let width = pymax(db(sum_of(&v.side)) - db(sum_of(&v.mid)), FLOOR);
+    let tails = reverb(v, i, &voiced, bleed_db, &bleed_bands);
+    let least = if echoing(tails[0], tails[5], width) {
+        FEW_RESTS
+    } else {
+        ECHO_RESTS
+    };
     Ok(Profile {
         phrases: spans.iter().map(|s| [s[0] as f64 / FPS, s[1] as f64 / FPS, offset(s)]).collect(),
         level: median(&offsets),
@@ -344,7 +351,7 @@ pub fn measure(
         band_power: vb.iter().map(|&x| db(x)).collect(),
         presence_p10: percentile(&presence, 10.0),
         sib_peak: percentile(&sib, 99.0),
-        width: pymax(db(sum_of(&v.side)) - db(sum_of(&v.mid)), FLOOR),
+        width,
         f0: f0_pct,
         sub_bass: if sub.is_empty() {
             FLOOR
@@ -354,7 +361,7 @@ pub fn measure(
         bleed: bleed_db,
         tempo: f64::NAN,
         sections: Vec::new(),
-        space: Space::measure(reverb(v, i, &voiced, bleed_db, &bleed_bands), echo(v, &voiced)),
+        space: Space::measure(tails, echo(v, &voiced, least)),
         bleed_bands,
         left: db((left / sum_of(&i.k)).max(0.0)),
         rests: gaps(&voiced, len).len(),

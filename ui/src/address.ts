@@ -23,3 +23,10 @@ export function followAddress({ songs, refreshList, open, fail }: ReturnType<typ
   })
   onBeforeUnmount(() => window.removeEventListener('hashchange', follow))
 }
+
+/** Goes to a song. The one that is open stays as it is. One that failed is asked for again, also when its address is there already and doesn't change. */
+export function goToSong(name: string, { selected, view, open }: Pick<ReturnType<typeof createSession>, 'selected' | 'view' | 'open'>) {
+  if (name === selected.value && view.value.kind !== 'failed') return
+  if (location.hash === addressOf(name)) void open(name)
+  else location.hash = addressOf(name)
+}

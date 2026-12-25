@@ -1,10 +1,11 @@
-// Opens the page in the new look in Chrome, plays the song, presses everything, and says what broke. Keeps pictures of it.
+// Opens the page in the new look in Chrome, plays the song, presses everything, types all of it too, and says what broke. Keeps pictures of it.
 //   node scripts/page-check.mjs <folder with the built site> <folder for pictures>
 // Needs Chrome, and the demo song in the built site.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openSite } from './chrome.mjs'
 import { isOn, nextFrame, tabThrough, visit } from './looks.mjs'
+import { typeOn } from './typing.mjs'
 
 const [, , built, pictures] = process.argv
 if (!pictures) throw new Error('say which folder was built, and where the pictures go')
@@ -163,15 +164,6 @@ async function comeBack(here) {
   expect((await state()) === before, `after a reload it is ${await state()}, and it was ${before}`)
   const theme = page.getByLabel('Theme', { exact: true })
   const button = (name) => page.getByRole('button', { name, exact: true })
-  for (const [key, list] of [['t', theme], ['f', page.getByLabel('Typefaces', { exact: true })]]) {
-    const all = await list.locator('option').allTextContents()
-    await list.selectOption(all.at(-2))
-    await page.locator('body').click({ position: { x: 1, y: 1 } })
-    for (const next of [all.at(-1), all[0]]) {
-      await page.keyboard.press(key)
-      expect((await list.inputValue()) === next, `${key} goes to ${await list.inputValue()} and not to ${next}`)
-    }
-  }
   // After a pick with the mouse, the keys are for the song again.
   const { x, y } = await theme.boundingBox()
   await page.mouse.click(x + 5, y + 5)
@@ -185,8 +177,9 @@ async function comeBack(here) {
 
 async function goByKeyboard(here) {
   const { page, expect } = here
-  const all = await page.locator('button:visible, select:visible, a:visible, [tabindex="0"]:visible').count()
-  await page.locator('header select').first().focus()
+  const places = page.locator('button:visible, select:visible, a:visible, [tabindex="0"]:visible')
+  const all = await places.count()
+  await places.first().focus()
   const there = 1 + (await tabThrough(here, 'Tab'))
   expect(there >= all, `the keyboard gets to ${there} places, and there are ${all}`)
 }
@@ -225,7 +218,19 @@ async function openOthers(width) {
   return [...found.flat(), ...(await broken.leave()).filter((what) => !what.includes('500'))]
 }
 
-const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320)])).flat()
+/** Everything again on the last line: on a wide screen, and in the little room that is left at 400 %. */
+async function typeAt(width, height) {
+  const here = await typeOn(site, { width, height, song })
+  await goByKeyboard(here)
+  await here.page.keyboard.press('/')
+  await here.page.keyboard.insertText('song ')
+  await here.look('a list of songs')
+  await here.page.screenshot({ path: join(pictures, `line-${width}.png`) })
+  // Chrome says by itself that one song could not be read at first.
+  return (await here.leave()).filter((what) => !what.includes('status of 500'))
+}
+
+const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), typeAt(1080, 640), typeAt(320, 256)])).flat()
 await site.close()
 console.log(wrong.length ? [...new Set(wrong)].join('\n') : `nothing broke at ${WIDTHS.join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

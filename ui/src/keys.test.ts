@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { left, letGo, pointed, taken } from './keys'
+import { left, lendFocus, letGo, pointed, taken } from './keys'
 
 /** A control on the page, as far as the keys care. */
 class Control {
@@ -10,6 +10,9 @@ class Control {
   }
   blur() {
     this.focused = false
+  }
+  focus() {
+    this.focused = true
   }
 }
 
@@ -52,6 +55,27 @@ describe('keys', () => {
     mouse(list)
     mouse(other)
     expect([press('a', list), press('a', other)]).toEqual([true, false])
+  })
+
+  it('go back to where they were after the command line had them', () => {
+    vi.stubGlobal('HTMLElement', Control)
+    const [list, field] = [new Control(['select']), new Control(['input'])]
+    const lend = (owner: Control | null) => {
+      vi.stubGlobal('document', { activeElement: owner })
+      const giveBack = lendFocus()
+      owner?.blur()
+      vi.stubGlobal('document', { activeElement: field })
+      // @ts-expect-error A fake control.
+      if (owner) left({ target: owner })
+      giveBack()
+    }
+    lend(list)
+    expect([list.focused, press('a', list)], 'a list you got to by keyboard needs its keys').toEqual([true, true])
+    // @ts-expect-error A fake control.
+    pointed({ target: list })
+    lend(list)
+    expect([list.focused, press('a', list)], 'one you clicked still doesn’t').toEqual([true, false])
+    expect(() => lend(null)).not.toThrow()
   })
 
   it('leave the space bar to a button you got to by keyboard, and take it back from one you clicked', () => {

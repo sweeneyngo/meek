@@ -133,14 +133,15 @@ A boxed list with a heavy top edge, for choices, for actions and for anything th
 
 ### CommandLine
 
-<img src="pictures/CommandLine.png" width="740" alt="The last line of the screen: what just happened, and where you type.">
+<img src="https://ifuxyl.dev/meek/pictures/CommandLine.png" width="740" alt="The last line of the screen, three times. Open, with a list of what fits. Closed, with what just happened and a few keys. And after a command that was refused, with what works instead.">
 
 The strip along the bottom. Closed, it shows the last thing that happened as a command, with keys worth knowing. Open, it takes a command and lists what fits.
 
 - Every press on the screen writes its command here, so people learn the commands by pressing.
-- `hints` open above the line. Moving through a list of looks shows each one before it is kept.
-- Set `wrong` when a command was refused. `last` then says what would work: `close: loose, close, exact`.
-- One per screen, always at the bottom. Leave room above it: the list is up to eight lines tall.
+- `line` comes from `createLine`, which is given everything the page can do. Its buttons, lists and keys run the same commands.
+- The list opens above the line. Moving through a list of looks shows each one before it is kept.
+- When a command was refused, it starts with `!` and says what would work: `close: loose, close, exact`.
+- One per screen, always at the bottom: set `is-docked`. Leave room above it, because the list is up to eight lines tall.
 
 ### KeyHint
 

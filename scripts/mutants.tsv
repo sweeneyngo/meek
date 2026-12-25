@@ -108,3 +108,4 @@ crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has 
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if true {	the level of the treble says nothing about the rest
 crates/cli/src/care.rs	const KEPT: u64 = 30 * 86_400;	const KEPT: u64 = 0;	a deleted song is gone at once
+crates/cli/src/care.rs	.find(|e| e.path().is_dir())?;	.find(|e| e.path().is_file())?;	a stray file beside a deleted song is taken for the song

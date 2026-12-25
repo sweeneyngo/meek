@@ -149,7 +149,9 @@ pub fn deleted() -> Vec<Deleted> {
     let mut all: Vec<Deleted> = bins()
         .into_iter()
         .filter_map(|(at, bin)| {
-            let name = fs::read_dir(&bin).ok()?.flatten().next()?.file_name().into_string().ok()?;
+            // The page says where this folder is, and a file browser leaves files of its own where you have looked.
+            let song = fs::read_dir(&bin).ok()?.flatten().find(|e| e.path().is_dir())?;
+            let name = song.file_name().into_string().ok()?;
             let days_left = (at + KEPT).saturating_sub(now()).div_ceil(86_400);
             Some(Deleted { name, days_left, at, bin })
         })

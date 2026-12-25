@@ -948,6 +948,13 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
     assert_eq!(server.send("DELETE", "/api/songs/Night%20train", &[], b"").status, 200);
     // A second delete empties what is old enough again, and the first one is not.
     assert_eq!(server.send("DELETE", "/api/songs/Two", &[], b"").status, 200);
+    // A file browser that has looked into these folders leaves a file of its own in them.
+    std::fs::write(home.join("songs/.DS_Store"), b"x").expect("stray file");
+    for bin in std::fs::read_dir(home.join("deleted")).expect("deleted").flatten() {
+        if bin.path().join("Night train").is_dir() {
+            std::fs::write(bin.path().join(".DS_Store"), b"x").expect("stray file");
+        }
+    }
     let songs = server.get("/api/songs").json();
     assert_eq!(songs["songs"], Value::Array(Vec::new()));
     assert!(
@@ -964,6 +971,8 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
         "Night train"
     );
     assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 404);
+    let left = server.get("/api/songs").json()["deleted"].as_array().map_or(0, Vec::len);
+    assert_eq!(left, 1, "only Two still waits");
     let back = server.get("/api/songs/Night%20train").json();
     assert_eq!(named(&back["sections"], 2), ["intro", "hook"]);
     assert_eq!(sound("Night%20train"), whole);

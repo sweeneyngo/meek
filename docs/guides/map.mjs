@@ -12,8 +12,8 @@ const DOORS = [
   ['ui/src/api.ts', 'crates/cli/src/serve.rs'],
   ['ui/src/rig.ts', 'crates/web/src/lib.rs'],
 ]
-/** Where the page starts, and the one in the new look. */
-const FIRST_FILES = ['ui/src/main.ts', 'ui/src/new.ts']
+/** Where the page starts. */
+const FIRST_FILES = ['ui/src/main.ts']
 /** The places in map.md, in order, by the names its chart gives them. */
 const CHART = ['see', 'parts', 'knows', 'cli', 'web', 'core']
 

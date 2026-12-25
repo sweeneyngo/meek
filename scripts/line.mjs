@@ -1,4 +1,4 @@
-// The last line of the page in the new look, for typing.mjs: how to type on it and read it, and what it does whatever is typed.
+// The last line of the page, for typing.mjs: how to type on it and read it, and what it does whatever is typed.
 import { isOn, nextFrame } from './looks.mjs'
 
 const fieldOf = (page) => page.getByRole('combobox', { name: 'Command', exact: true })

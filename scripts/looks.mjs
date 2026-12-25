@@ -1,4 +1,4 @@
-// What a page in the new look has to get right whatever is on it, for the checks that open one in Chrome.
+// What a page has to get right whatever is on it, for the checks that open one in Chrome.
 
 /* ---------- what can be wrong, whatever was picked. These run in the page. ---------- */
 const looksWrong = () => {

@@ -60,11 +60,14 @@ const ear = computed(() => (hear.value.modelValue === 'original' ? 'original' : 
     <div v-else-if="at === 'block' && editor && rack" class="open" v-bind="editor.hold.heard">
       <OpenBlock :key="rack.open.value" v-bind="editor.block.value" />
     </div>
-    <div v-else-if="at === 'song'" class="form scrolled">
+    <div v-else-if="at === 'song'" class="form beside">
       <SongStrip class="whole" :label="song" :items="parts" :model-value="repeat.modelValue" :voices="voices" :ear="ear" :head="head" is-thumb @seek="(to) => emit('seek', to)" />
-      <Words v-if="parts.length > 0" v-bind="repeat" label="repeat" />
-      <Words v-bind="hear" label="hear" />
-      <Words v-bind="music" label="music" />
+      <!-- A thumb on the wave goes through the song, so these scroll by themselves. -->
+      <div class="rows">
+        <Words v-if="parts.length > 0" v-bind="repeat" label="repeat" />
+        <Words v-bind="hear" label="hear" />
+        <Words v-bind="music" label="music" />
+      </div>
     </div>
     <div v-else-if="at === 'look'" class="form scrolled">
       <!-- A list of the phone's own, where every name has the room it needs. -->
@@ -131,8 +134,38 @@ const ear = computed(() => (hear.value.modelValue === 'original' ? 'original' : 
 .form > :deep(*) {
   flex: none;
 }
+.beside {
+  flex: 1;
+  min-height: 0;
+}
 .form > .whole {
-  flex: 1 0 160px;
+  flex: 1 0 clamp(86px, 30%, 160px);
+}
+.whole :deep(.wave) {
+  min-height: 0;
+}
+.beside > .rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rows > :deep(*) {
+  flex: none;
+}
+/* Lying down there is more room beside the wave than under it. */
+@media (min-width: 560px) and (max-height: 599px) {
+  .beside {
+    flex-direction: row;
+  }
+  .form > .whole,
+  .beside > .rows {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }
 label {
   display: flex;

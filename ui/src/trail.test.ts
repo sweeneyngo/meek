@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { computed, nextTick, ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { createTrail } from './trail'
 
 /** A browser with a history of its own, which goes back and on a moment later, as a real one does. */
@@ -29,7 +29,7 @@ function browser() {
     },
     go,
     window: {
-      history: { get state() { return now().state }, pushState: (state: unknown) => add(state, now().hash), replaceState: (state: unknown) => void (now().state = state), back: () => go(-1) },
+      history: { get state() { return now().state }, pushState: (state: unknown) => add(state, now().hash), replaceState: (state: unknown) => void (now().state = state), back: () => go(-1), go },
       location: { get hash() { return now().hash } },
       addEventListener: (_: string, one: () => void) => void heard.add(one),
       removeEventListener: (_: string, one: () => void) => void heard.delete(one),
@@ -39,9 +39,9 @@ function browser() {
 
 it('the way back closes a list, goes to the place before, and skips what is closed or gone', async () => {
   vi.useFakeTimers()
-  const [spot, isListed, gone, page] = [ref('chain'), ref(false), ref<string[]>([]), browser()]
+  const [spot, isListed, gone, isNarrow, page] = [ref('chain'), ref(false), ref<string[]>([]), ref(true), browser()]
   createTrail({
-    isOn: computed(() => true), spot, isOpen: isListed,
+    isOn: isNarrow, spot, isOpen: isListed, isAgain: true,
     shut: () => void (isListed.value = false),
     goTo: (to) => void (spot.value = to),
     isThere: (one) => !gone.value.includes(one),
@@ -89,9 +89,15 @@ it('the way back closes a list, goes to the place before, and skips what is clos
   spot.value = 'chain'
   await settled()
   await go('eq')
-  expect([await back(), await back(), await back()], 'through the song before, which opens with its chain').toEqual(['chain', 'chain', 'chain'])
+  expect([await back(), await back(), await back()], 'through the places of the song before').toEqual(['chain', 'comp', 'chain'])
   expect(page.left, 'and not out of meek yet').not.toHaveBeenCalled()
   await back()
   expect(page.left, 'from the first place it leaves meek').toHaveBeenCalledOnce()
+
+  await go('comp', 'song', 'eq', 'comp')
+  isNarrow.value = false
+  await settled()
+  await back()
+  expect(page.left, 'and at once when the phone was turned so wide that they are one page').toHaveBeenCalledTimes(2)
   vi.useRealTimers()
 })

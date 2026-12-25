@@ -162,7 +162,8 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | A picture too narrow for the last word of its legend or its axis | that word goes |
 | A picture too low for its legend above the flag of a time | the legend goes |
 | A knob without room for its target and its time in ms | the target goes. It stands beside the number in hand too |
-| A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay |
+| A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay. With less than 289px left, the title and the help go too, and lying down the picture and the knob stand side by side |
+| The song on a small phone | its wave gets lower, to 86px with the names of its parts. Lying down, what can be done with it stands beside it |
 | Smaller than 320 by 430, or than 560 by 270 lying down | it scrolls |
 
 A number never goes. One that has no room is one press away.

@@ -1,9 +1,12 @@
 // The page in the new look on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a match.
+//   pnpm -C ui build && node scripts/thumb.mjs ui/dist ui/public/demo <folder for pictures>
+// There the demo song stands in for what meek would hear, which takes no ffmpeg. With a meek of its own, it hears it itself:
 //   MEEK_HOME=$(mktemp -d) target/release/meek serve --port 7979
-//   node scripts/thumb.mjs http://127.0.0.1:7979/ <folder with original.mp3, inst.mp3 and vocal.mp3> <folder for pictures>
+//   node scripts/thumb.mjs http://127.0.0.1:7979/ ui/public/demo <folder for pictures>
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromeAt } from './chrome.mjs'
+import { chromeAt, openSite } from './chrome.mjs'
 import { nextFrame, tabThrough, visit } from './looks.mjs'
 
 /** The first is a phone, the second the smallest one that is sold, and the third a tablet. */
@@ -92,22 +95,26 @@ async function turnKnobs({ page, expect, drag, see }) {
   await drag(ratio, 60, 0, 'touchCancel')
   expect((await reads(page, 'ratio')) === turned, `a call that takes the thumb away leaves ${await reads(page, 'ratio')}, and it was ${turned}`)
   // Low on its range, a hundredth of it is too little to read.
-  await drag(ratio, -200, 0)
+  for (let i = 0; i < 2; i++) await drag(ratio, -200, 0)
   const lowest = await reads(page, 'ratio')
+  expect(lowest === '1.0:1', `a thumb all the way to the left leaves the ratio at ${lowest}`)
   await page.getByRole('button', { name: 'ratio, a little more' }).tap()
   expect(parseFloat(await reads(page, 'ratio')) > parseFloat(lowest), `one step more than ${lowest} is ${await reads(page, 'ratio')}`)
-  for (let i = 0; i < 3; i++) await page.locator('.beside', { hasText: 'undo' }).tap()
+  for (let i = 0; i < 4; i++) await page.locator('.beside', { hasText: 'undo' }).tap()
   expect((await reads(page, 'ratio')) === first, `an undo for each thing a thumb did leaves ${await reads(page, 'ratio')}, and it was ${first}`)
 
-  // The demo vocal is too quiet, however it was packed.
-  await word(page, 'fader').tap()
-  const [more, target, start] = [page.getByRole('button', { name: 'level, a little less' }), page.locator('.in-hand button.target'), await reads(page, 'level')]
-  await more.tap()
-  const [stepped, wish, at] = [await reads(page, 'level'), (await target.innerText()).replace('→ ', ''), await middle(more)]
-  expect(parseFloat(stepped) < parseFloat(start), `one step less than ${start} is ${stepped}`)
+  // The demo vocal is dry, however it was packed. What is in hand stays there once its target is taken, though others are off too.
+  await word(page, 'verb').tap()
+  await nextFrame(page)
+  const hand = page.locator('.in-hand')
+  const [more, target, name] = [hand.getByRole('button', { name: /more$/ }), hand.locator('button.target'), await hand.locator('.label').innerText()]
+  const [wish, at] = [(await target.innerText()).replace('→ ', ''), await middle(more)]
   await target.tap()
-  await target.waitFor({ state: 'detached' })
-  expect((await reads(page, 'level')) === wish && (await middle(more)).join() === at.join(), `the target ${wish} leaves ${await reads(page, 'level')}, or the buttons beside it move`)
+  await nextFrame(page)
+  const taken = await reads(page, name)
+  expect(taken === wish && (await middle(more)).join() === at.join(), `the target ${wish} leaves ${taken}, or the buttons beside it move`)
+  await more.tap()
+  expect(parseFloat(await reads(page, name)) > parseFloat(taken), `after its target, one step more than ${taken} is ${await reads(page, name)}, and ${await hand.locator('.label').innerText()} is in hand instead of ${name}`)
 }
 
 /** Everywhere else, by the line of the chain and by the title. A thumb on the song goes through the song, and nothing else. */
@@ -155,11 +162,49 @@ async function goBack({ page, expect, pick }) {
   await back()
   await back()
   expect(seen.join() === 'verb,verb,comp', `the way back goes to ${seen.join(', ')}`)
+  // A phone loads the page again by itself when it was away for a while.
+  await word(page, 'verb').tap()
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.locator('.open-block').waitFor({ timeout: 5000 }).catch(() => {})
+  await back()
+  await word(page, 'mix').tap()
+  await pick('songs')
+  await word(page, 'echo').tap()
+  await back()
+  expect(seen.slice(3).join() === `comp,${await title(page)}` && (await page.locator('.steps').count()) === 1, `after a reload, and from the songs to a block, the way back goes to ${seen.slice(3).join(', ')}`)
+}
+
+/** The smallest phones: an answer has no line of its own there, some knobs are behind `more`, and the song is as high as it can be. */
+async function goSmall({ page, expect, see, pick }, { width, height }) {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await word(page, 'eq').tap()
+  const answer = page.locator('.docked .last')
+  expect(!(await answer.isVisible()), 'the last line is there on a low screen')
   await pick('type a command')
   await page.locator('.docked input').fill('comp ratio 99')
   await page.keyboard.press('Enter')
-  const answer = page.locator('.docked .last')
-  expect((await answer.innerText()).startsWith('comp: ratio ') && (await answer.isVisible()), `a ratio of 99 is answered with "${await said(page)}"`)
+  await nextFrame(page)
+  const [{ y, height: high }, chain] = [await answer.boundingBox(), await page.locator('.path').boundingBox()]
+  expect((await answer.innerText()).startsWith('comp: ratio ') && y + high <= chain.y + 1, `a ratio of 99 is answered with "${await said(page)}", which ends at ${y + high}, and the chain starts at ${chain.y}`)
+  await word(page, 'verb').tap()
+  expect(!(await answer.isVisible()), 'an answer is still there after the next press')
+
+  await page.setViewportSize({ width: 320, height: 430 })
+  await nextFrame(page)
+  const knobs = () => page.locator('.open-block .knob .label').allInnerTexts()
+  const first = await knobs()
+  await page.getByRole('button', { name: 'more', exact: true }).tap()
+  const [others] = [await knobs(), await see('more')]
+  expect(others.length > 0 && !others.some((name) => first.includes(name)), `behind more there is ${others.join(', ')}, after ${first.join(', ')}`)
+  for (const size of [{ width: 320, height: 430 }, { width: 560, height: 270 }]) {
+    await page.setViewportSize(size)
+    if ((await title(page)) !== 'song') await page.locator('.deck .song').tap()
+    await nextFrame(page)
+    const [rows, pane] = [await page.locator('.middle .rows').boundingBox(), await page.locator('.middle').boundingBox()]
+    expect(rows.height >= 88 && rows.y + rows.height <= pane.y + pane.height, `at ${size.width} by ${size.height}, ${Math.round(rows.height)}px are left for what can be done with the song`)
+  }
+  await page.setViewportSize({ width, height })
+  await page.getByRole('button', { name: 'close song' }).tap()
 }
 
 /** A keyboard takes half of the screen, a phone can lie down, and it has a notch. */
@@ -170,6 +215,11 @@ async function makeRoom({ page, expect, phone, see }, { width, height }) {
   await nextFrame(page)
   const [field, help, hand, plot] = await Promise.all(['.docked input', '.docked .list', '.in-hand', '.plot'].map((one) => page.locator(one).boundingBox()))
   expect(Math.round(field.y + field.height) === height - 330 && hand.y + hand.height <= help.y && help.y + help.height <= field.y && plot.height >= 64, `over a keyboard at ${height - 330}, the line ends at ${field.y + field.height}, the knob in hand at ${hand.y + hand.height}, and the picture is ${plot.height}px high`)
+  // Lying down, a keyboard and the bars of a browser leave less than 140px.
+  await page.setViewportSize({ width: height, height: width - 240 })
+  await nextFrame(page)
+  const [low, held, shown] = await Promise.all(['.docked input', '.in-hand', '.plot'].map((one) => page.locator(one).boundingBox()))
+  expect(Math.round(low.y + low.height) === width - 240 && [held, shown].every((one) => one && one.y >= 0 && one.height >= 44 && one.y + one.height <= low.y), `lying down over a keyboard, the knob in hand is at ${JSON.stringify(held)}, the picture at ${JSON.stringify(shown)} and the line at ${JSON.stringify(low)}`)
   await page.getByRole('button', { name: 'close', exact: true }).tap()
   await page.setViewportSize({ width: height, height: width })
   await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 21, left: 47, right: 47 } })
@@ -195,7 +245,7 @@ async function matchAll({ page, expect, see }) {
 
 /** All of it, from a song with a vocal on. */
 export async function walkByThumb(here, size) {
-  for (const step of [turnKnobs, goAround, goBack, makeRoom, matchAll]) {
+  for (const step of [turnKnobs, goAround, goBack, goSmall, makeRoom, matchAll]) {
     await step(here, size).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
   }
 }
@@ -228,7 +278,7 @@ export async function lookAround(here, { width }) {
 }
 
 /** Adds a song and a vocal to a meek that has none. */
-async function addSong({ page, expect, see }, files) {
+async function addSong({ page, expect, see, pick }, files) {
   await see('nothing yet')
   const pickers = page.locator('.new-song input[type="file"]')
   await pickers.nth(0).setInputFiles(join(files, 'original.mp3'))
@@ -240,17 +290,47 @@ async function addSong({ page, expect, see }, files) {
   await page.waitForFunction(() => document.title.startsWith('night-train'))
   expect((await title(page)) === 'vocal' && (await page.locator('.path button:disabled').count()) === 5, `after a new song there is "${await title(page)}", and its blocks don't wait for a vocal`)
   await see('vocal')
+  // Without a vocal there is still the song to look at, and the look.
+  await word(page, 'mix').tap()
+  await see('no vocal')
+  await page.locator('.deck .song').tap()
+  const seen = [await title(page)]
+  await page.getByRole('button', { name: 'close song' }).tap()
+  await pick('look')
+  seen.push(await title(page))
+  await page.getByRole('button', { name: 'close look' }).tap()
+  expect(seen.join() === 'song,look', `without a vocal, the song and the look open ${seen.join(' and ')}`)
+  await word(page, 'vocal').tap()
   await page.locator('.your-vocal input[type="file"]').setInputFiles(join(files, 'vocal.mp3'))
   await page.locator('.steps').waitFor({ timeout: 120000 })
   await see('chain at first')
 }
 
+/** A meek with no songs that hears the demo song in whatever it gets. */
+async function pretend(page, files) {
+  const song = { ...JSON.parse(readFileSync(join(files, 'song.json'), 'utf8')), name: 'night-train' }
+  const unsung = { ...song, envelope: { ...song.envelope, yours: null }, audio: { ...song.audio, vocal: { available: false, offset: 0 } }, check: null, report: null, history: [], rig: false }
+  let now = null
+  await page.route('**/api/**', (route) => {
+    const [, , , , what, which] = new URL(route.request().url()).pathname.split('/')
+    if (what === 'reference') now = unsung
+    if (what === 'check') now = song
+    if (what === 'audio') return route.fulfill({ path: join(files, `${which}.mp3`) })
+    if (what === 'rig') return route.fulfill({ path: join(files, 'rig.bin') })
+    if (what === 'files') return route.fulfill({ json: { bytes: 1 } })
+    const isList = route.request().url().endsWith('/api/songs')
+    return route.fulfill({ json: isList ? { songs: now ? [{ name: now.name, phrases: 1, checked: null, level: null, fixes: null }] : [], house: 0 } : now })
+  })
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [, , address, files, pictures] = process.argv
-  if (!pictures) throw new Error('say where meek is, which folder has the three files, and where the pictures go')
-  const site = await chromeAt(address)
+  const [, , meek, files, pictures] = process.argv
+  if (!pictures) throw new Error('say where meek or its built page is, which folder has the demo song, and where the pictures go')
+  mkdirSync(pictures, { recursive: true })
+  const isReal = meek.startsWith('http')
+  const site = isReal ? await chromeAt(meek) : await openSite(meek)
   const size = { width: 375, height: 812 }
-  const here = await onPhone(site, { ...size, pictures })
+  const here = await onPhone(site, { ...size, pictures, ...(!isReal && { before: (page) => pretend(page, files) }) })
   await addSong(here, files)
   await walkByThumb(here, size)
   const wrong = await here.leave()

@@ -136,10 +136,11 @@ const missing = computed(() => {
   return song.value?.envelope.yours === null ? { text: 'Your vocal isn’t in this song yet.', press: 'add it' } : null
 })
 const off = computed(() => against.value.filter(({ status }) => status === 'fix').length)
-/** An answer stays until the next press beside it. */
+/** An answer stays until the next press beside it, or the next key. */
 function hush({ target }: Event) {
   if (target instanceof Element && !target.closest('.docked')) phone.hush()
 }
+const onAnyKey = (e: KeyboardEvent) => e.repeat || hush(e)
 
 /** Where everything stands. Without blocks there is only the song, and what to do about the vocal. */
 const rows = computed(() => {
@@ -197,6 +198,7 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('pointerup', letUp)
   window.addEventListener('pointercancel', lost)
   wideEnough.addEventListener('change', turned)
@@ -204,6 +206,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onAnyKey, true)
   window.removeEventListener('pointerup', letUp)
   window.removeEventListener('pointercancel', lost)
   load(null)
@@ -280,14 +283,14 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </Layout>
     </main>
     <PhonePane
-      v-else-if="song && !adding.shown.value"
+      v-else-if="(song || place === 'look') && !adding.shown.value"
       :at="place"
       :line="line"
       :opened="rackOf"
       :editor="editor"
       :against="against"
       :daw="daw"
-      :song="song.name"
+      :song="song?.name ?? ''"
       :parts="parts"
       :voices="voices"
       :head="head"

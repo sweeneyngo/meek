@@ -19,6 +19,8 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
+import { onBeforeUpdate, onUpdated, ref } from 'vue'
+
 withDefaults(
   defineProps<{
     title: string
@@ -38,7 +40,19 @@ const emit = defineEmits<{ pick: [action: BlockAction]; flip: []; close: [] }>()
 /** Whether its list is open. */
 const isOpen = defineModel<boolean>('open', { default: false })
 
+const root = ref<HTMLElement | null>(null)
+const name = ref<HTMLElement | null>(null)
+const hasFocus = () => root.value?.contains(document.activeElement) === true
+/** The list and the cross go away once they are used, and the title is another one. Whoever goes by keyboard goes on from there. */
+let hadFocus = false
+onBeforeUpdate(() => (hadFocus = hasFocus()))
+onUpdated(() => {
+  if (hadFocus && document.activeElement === document.body) name.value?.focus({ preventScroll: true })
+})
+
 function pick(action: BlockAction) {
+  // Before the line is opened from here, which gives the focus back to where it was.
+  if (hasFocus()) name.value?.focus({ preventScroll: true })
   isOpen.value = false
   action.onPick()
   emit('pick', action)
@@ -46,12 +60,12 @@ function pick(action: BlockAction) {
 </script>
 
 <template>
-  <header class="top">
+  <header ref="root" class="top">
     <div class="bar">
       <div class="what">
-        <h1 v-if="items.length === 0" class="name"><span>{{ title }}</span></h1>
+        <h1 v-if="items.length === 0" ref="name" class="name" tabindex="-1"><span>{{ title }}</span></h1>
         <h1 v-else>
-          <button type="button" class="name" :aria-expanded="isOpen" :aria-label="`${title}, what can be done`" @click="isOpen = !isOpen"><span>{{ title }}</span><span aria-hidden="true">▼</span></button>
+          <button ref="name" type="button" class="name" :aria-expanded="isOpen" :aria-label="`${title}, what can be done`" @click="isOpen = !isOpen"><span>{{ title }}</span><span aria-hidden="true">▼</span></button>
         </h1>
         <span v-if="word" class="word">{{ word }}</span>
       </div>
@@ -139,7 +153,9 @@ svg {
   fill: currentColor;
 }
 /* A ring outside the bar would be cut off at the edge of the screen. */
-button:focus-visible {
+button:focus-visible,
+h1:focus-visible {
+  outline: var(--edge) solid;
   outline-offset: -4px;
   outline-color: currentColor;
 }

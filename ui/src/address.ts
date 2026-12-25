@@ -11,7 +11,12 @@ export const addressOf = (name: string) => `#/song/${encodeURIComponent(name)}`
 
 /** Opens the song in the address, now and whenever that changes, so that a link and a reload lead back to it. Without one, the first song. */
 export function followAddress({ songs, refreshList, open, fail }: ReturnType<typeof createSession>) {
-  const follow = () => void open(named() ?? songs.value[0]?.name ?? null)
+  function follow() {
+    const name = named() ?? songs.value[0]?.name ?? null
+    // Another song may be the first one by the time someone comes back to this address.
+    if (name !== null && named() === null) history.replaceState(history.state, '', addressOf(name))
+    void open(name)
+  }
   onMounted(async () => {
     window.addEventListener('hashchange', follow)
     try {

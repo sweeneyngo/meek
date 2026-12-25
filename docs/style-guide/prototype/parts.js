@@ -672,7 +672,9 @@ function Plot({
             legend[2] && h('span', null, legend[2]),
           ),
     ),
-    axis.map((a) => h('span', { key: a.at, className: 'mk-plot__axis', style: { left: pct(a.at) } }, a.label)),
+    axis.map((a) =>
+      h('span', { key: a.at, className: 'mk-plot__axis', style: { left: pct(a.at) } }, h('span', null, a.label)),
+    ),
     points.map((p) => h(Point, { key: p.n, ...p })),
     levels.map((m) =>
       btn(
@@ -810,7 +812,7 @@ function Knob({
       ),
     ),
     below(undefined, { title: 'Type a value', onClick: onType }, text),
-    far && below('is-original', { 'aria-label': hint, onClick: onTake }, '→ ' + targetText),
+    far && targetText && below('is-original', { 'aria-label': hint, onClick: onTake }, '→ ' + targetText),
     note && below('is-dim', { onClick: onNote }, note),
   )
 }

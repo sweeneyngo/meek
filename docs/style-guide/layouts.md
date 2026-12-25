@@ -155,6 +155,8 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | Lower than 600px | the last line goes. What you type still gets its answer, over the lower edge of the pane until the next press. `undo`, `redo` and `type a command` are in the list under the title too |
 | Lying down: 560px or wider, and lower than 600px | the chain moves up beside the title, and the knobs beside the picture |
 | A title without room | the word for how the block compares goes |
+| A picture too narrow for the last word of its legend or its axis | that word goes |
+| A knob without room for its target and its time in ms | the target goes. It stands beside the number in hand too |
 | A keyboard on the screen | the chain and the song go. The last line stands on the keys, and of a block its picture and the knob in hand stay |
 | Smaller than 320 by 430, or than 560 by 270 lying down | it scrolls |
 

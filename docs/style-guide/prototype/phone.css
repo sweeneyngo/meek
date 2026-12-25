@@ -439,6 +439,30 @@ html:has(.mk-phone--whole) {
   flex: none;
   height: 200px;
 }
+/* a word that would stick out of the picture goes: it wraps to a second line, which is hidden */
+.mk-phone :is(.mk-plot__key, .mk-plot__axis) {
+  height: 1lh;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.mk-phone .mk-plot__key span {
+  white-space: normal;
+}
+.mk-phone .mk-plot__axis {
+  right: 0;
+  padding: 0;
+  background: none;
+}
+.mk-phone .mk-plot__axis::before {
+  content: '';
+  height: 1lh;
+}
+.mk-phone .mk-plot__axis span {
+  margin-right: -6px; /* the space after it may be cut */
+  padding: 0 5px;
+  background: var(--bg);
+}
 /* What you drag on a picture stays inside it, or a thumb would get hold of it in the row beside the picture. `--off-x` and
  * `--off-y` are how far its value is from the middle of it then. What is drawn goes along as far as it can */
 .mk-phone :is(.mk-point, .mk-plot__level, .mk-lift) {
@@ -462,7 +486,7 @@ html:has(.mk-phone--whole) {
   top: min(34px, calc(100% - var(--thumb)));
 }
 .mk-phone .mk-plot__level {
-  --drawn-off: clamp(-1 * var(--drawn), var(--off-y), var(--drawn));
+  --drawn-off: round(clamp(-1 * var(--drawn), var(--off-y), var(--drawn)), 1px);
   border: solid transparent;
   border-width: calc(var(--drawn) + var(--drawn-off)) 0 calc(var(--drawn) - var(--drawn-off));
   background-clip: padding-box;
@@ -730,6 +754,12 @@ html:has(.mk-phone--whole) {
   }
   .mk-open:not(.mk-open--flows) .mk-open__knobs {
     justify-content: center;
+  }
+}
+/* the narrowest knob, under a target with an arrow that some faces draw twice as wide */
+@container phone (min-width: 560px) and (max-width: 599px) and (max-height: 599px) {
+  .mk-knob--thumb .is-original {
+    word-spacing: -3px;
   }
 }
 @media (hover: none) {

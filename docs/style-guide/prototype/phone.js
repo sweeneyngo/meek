@@ -40,16 +40,19 @@ const PICTURE = 64,
   LINE = 17,
   GAP = 6
 /** How an open block uses its room. Picture and knobs stand side by side when the phone `lies` down, and on a low screen
- * the two rows of an EQ become one. `each` is how many knobs are left room for. */
+ * the two rows of an EQ become one. `each` is how many knobs are left room for, and `brief` that none has room for its
+ * target and its time in ms: the target is beside the number in hand too. */
 function fit({ high, lies }, { digits }, { bands, styles }, knobs, flows) {
   const below = Math.max(1, ...knobs.map((k) => (k.target == null ? 0 : 1) + (k.note[0] === '=' ? 1 : 0))),
-    cell = KNOB + LINE * below,
+    full = KNOB + LINE * below,
     across = clamp(Math.floor(digits / 11), 2, Math.max(2, knobs.length)),
     under = (rows) => PICTURE + rows * (THUMB + GAP),
-    tight = !!bands && !flows && !lies && high < under(3) + cell,
+    tight = !!bands && !flows && !lies && high < under(3) + full,
     rows = bands ? (tight ? 2 : 3) : styles ? 2 : 1,
-    left = high + GAP - (lies ? (bands ? THUMB + GAP : 0) : under(rows))
-  return { cell, across, tight, each: across * (flows ? 9 : clamp(Math.floor(left / (cell + GAP)), 1, 9)) }
+    left = high + GAP - (lies ? (bands ? THUMB + GAP : 0) : under(rows)),
+    brief = !flows && below > 1 && left < full + GAP,
+    cell = brief ? KNOB + LINE : full
+  return { cell, across, tight, brief, each: across * (flows ? 9 : clamp(Math.floor(left / (cell + GAP)), 1, 9)) }
 }
 /** The knob a thumb has hold of. Its number stands here, above the thumb, with everything else that can be done to it. With
  * an empty `targetText` the place stays, or `+` would slide under the thumb that just took the target. */
@@ -95,7 +98,7 @@ function OpenBlock({ flows, ...e }) {
     band = e.bands?.find((b) => b.chosen),
     knobs = e.bands ? e.dials : e.knobs,
     { lies } = room,
-    { cell, across, tight, each } = fit(room, own, e, knobs, flows),
+    { cell, across, tight, brief, each } = fit(room, own, e, knobs, flows),
     first = page * each < knobs.length ? page * each : 0,
     shown = knobs.slice(first, first + each),
     isLast = first + each >= knobs.length,
@@ -123,6 +126,7 @@ function OpenBlock({ flows, ...e }) {
   const says = band
     ? [`${band.n} ${TYPES[band.type]}`, band.freq, band.gain !== '-' && band.gain, band.q]
     : [hand?.label, hand?.text]
+  const tip = says.filter(Boolean).map((s) => s.replace(/ /g, '\u00a0')) // a line of it breaks between two numbers
   const row = (...kids) => h('div', { className: 'mk-open__row' }, ...kids)
   const ofBand = band && [
     h(Select, { key: 'kind', label: 'Kind of band', options: band.types, value: band.type, onPick: band.onType }),
@@ -144,7 +148,7 @@ function OpenBlock({ flows, ...e }) {
       { className: 'mk-open__top' },
       h(Plot, {
         ...e.plot,
-        tip: covered && says.filter(Boolean).join('  '),
+        tip: covered && tip.join(' '),
         points: e.plot.points.map((p) => ({ ...p, onGrab: over('frequency', p.onGrab) })),
         levels: e.plot.levels.map((p) => ({ ...p, onGrab: over('threshold', p.onGrab) })),
         times: e.plot.times.map((p) => ({ ...p, onGrab: over(p.knob, p.onGrab) })),
@@ -185,6 +189,7 @@ function OpenBlock({ flows, ...e }) {
             key: k.label,
             ...k,
             note: k.note[0] === '=' ? k.note : '',
+            targetText: brief && k.note[0] === '=' ? '' : k.targetText,
             held: k === hand,
             onHold: () => setHeld(k.label),
           }),

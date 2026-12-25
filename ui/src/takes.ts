@@ -1,6 +1,6 @@
 /** The checks there have been of one song: how much each was off, by how much, and whether that is closer than the one before. To look at only, so your last check stays what your blocks are set by. */
 import { type Ref, computed, ref, shallowRef } from 'vue'
-import { type Command, OFF, listed } from './line'
+import { type Command, OFF, listed, plain } from './line'
 import { type Page, first } from './page'
 import { type Reading, readings } from './readings'
 import type { Song, Take } from './types'
@@ -96,7 +96,7 @@ export function takeCommands(page: Page): Command[] {
       now: () => (takes.shown.value ? String(takes.shown.value.n) : OFF),
       run(value) {
         // A line that a press left has what came of it after two spaces.
-        const [name] = value.split(/\s{2,}/, 1)
+        const name = plain(value.split(/\s{2,}/, 1)[0] ?? '')
         if (name === OFF) return takes.close()
         const found = takes.list.value.find(({ n }) => String(n) === name)
         if (!found) return `there is take ${listed(takes.list.value.map(({ n }) => String(n)))}`

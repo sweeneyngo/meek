@@ -70,7 +70,8 @@ it('opens an earlier check by its number and closes what is in its way, but neve
   expect(p.type('take 5  1 off')).toBe('take 5  1 off')
   expect([p.went.value, close.mock.calls.length]).toEqual([[], 1])
   p.adding.shown.value = 'vocal'
-  p.type('take 6')
+  // The wide digits of a Japanese keyboard are the same number.
+  p.type('take ６')
   expect([p.went.value, close.mock.calls.length]).toEqual([[], 1])
   // Take 1 is no longer there, and it is not take 10.
   expect(p.type('take 1')).toBe('! take: there is take 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15')

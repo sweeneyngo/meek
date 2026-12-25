@@ -170,8 +170,11 @@ fn requests_that_come_at_once_are_all_answered() {
         write!(open, "GET /api/songs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", server.port)?;
         let mut head = [0; 1024];
         let got = open.read(&mut head)?;
-        let close = String::from_utf8_lossy(&head[..got]).contains("\r\nConnection: close\r\n");
-        Ok((!close).then_some(open))
+        let head = String::from_utf8_lossy(&head[..got]);
+        if !head.starts_with("HTTP/1.1 200 ") {
+            return Err(std::io::Error::other(format!("an answer of '{head}'")));
+        }
+        Ok((!head.contains("\r\nConnection: close\r\n")).then_some(open))
     };
     // Every round asks one time more than there are idle threads from the round before.
     for at_once in 5..40 {
@@ -182,7 +185,7 @@ fn requests_that_come_at_once_are_all_answered() {
                     start.wait();
                     let kept = ask();
                     end.wait();
-                    assert!(kept.is_ok(), "a request was never answered");
+                    assert!(kept.is_ok(), "one of {at_once} at once got {:?}", kept.err());
                 });
             }
         });

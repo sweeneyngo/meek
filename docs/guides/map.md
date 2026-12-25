@@ -76,6 +76,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Editor](../../ui/src/parts/Editor.vue) | a block, open: its picture, and under it every knob it has |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
+| [Readings](../../ui/src/parts/Readings.vue) | the twelve readings in rows, yours beside the original's |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |
 | [themes](../../ui/src/parts/themes.ts) | 18 sets of five colors, and how well they read |
 | [typefaces](../../ui/src/parts/typefaces.ts) | 12 pairs of typefaces and their sizes |
@@ -114,6 +115,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
 | [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match |
+| [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |

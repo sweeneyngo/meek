@@ -397,6 +397,18 @@ A file shown as text: a mark, a name, and the rest of the line in `dim`.
 - Set `first` to line the names up in a column.
 - What it shows should be the file itself, so that copying it out and reading it back give the same chain.
 
+### Mixer
+
+<img src="https://ifuxyl.dev/meek/pictures/Mixer.png" width="740" alt="The same settings as a mixer: the vocal, reverb, delay and music tracks with their faders, and under them the plug-in that is open.">
+
+The person's settings in their own DAW: every plug-in on its track, and every number the way that plug-in asks for it.
+
+- Every name and number of a plug-in comes from `daw.ts`. Never write one down a second time.
+- Each strip is a track: its plug-ins, what it sends and its fader. Press one to see its numbers beside the strips, or under them where there is less room.
+- Narrower than 560px it is one list, track by track, as [on a phone](layouts.md#on-a-phone), and every number is in it.
+- A unit that does nothing shows the numbers it rests at, such as `−inf dB`. One that meek has no use for has no plug-in, and no track of its own.
+- The volume moves stand under it. Pressing one goes there in the song.
+
 ### Pairs
 
 <img src="pictures/Pairs.png" width="740" alt="Names on the left, values on the right.">

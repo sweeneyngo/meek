@@ -13,6 +13,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0 # builds faster. breaks.yml says the same, so that what is cached here fits there.
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
@@ -30,6 +33,10 @@ jobs:
       - run: node docs/logo/make.mjs --check
       - run: node --test scripts/copies.test.mjs
       - run: rustup show active-toolchain || rustup toolchain install
+      # What meek builds on, built already. breaks.yml starts from it too.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
       - run: pnpm -C ui install --frozen-lockfile
       - run: ./scripts/wasm.sh
       - run: pnpm -C ui lint
@@ -38,14 +45,31 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-  # Builds the whole site, opens it in Chrome and presses everything. For a pull request, pages.yml puts these files
-  # online as a copy to try.
-  site:
+  # Builds the whole site, opens it in Chrome and presses everything, in two halves side by side: the guides, and the page
+  # with its parts. For a pull request, pages.yml puts what the first half built online as a copy to try.
+  built:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [guides, page]
+    env:
+      # The demo song as meek measured it, the meek that did, and core for the browser.
+      SONG: |
+        ui/public/demo
+        target/demo
+        target/demo-song
+        target/release/meek
+        ui/src/meek.wasm
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # All of it comes out the same until one of these files changes.
+      - uses: actions/cache/restore@v4
+        id: demo
+        with:
+          path: ${{ env.SONG }}
+          key: demo-${{ hashFiles('crates/**', 'docs/logo/**', 'Cargo.*', '.cargo/**', 'rust-toolchain.toml', 'scripts/demo*', 'scripts/wasm.sh', '.github/workflows/ci.yml') }}
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: ui/package.json
@@ -54,39 +78,77 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
-      - run: rustup show active-toolchain || rustup toolchain install
+      # ffmpeg is for the guides, and for the song when it has to be made. Rust is only for that, and comes beside it.
+      - run: |
+          [ "$MADE" = true ] || { rustup show active-toolchain || rustup toolchain install; } &
+          rust=$!
+          [ "$HALF $MADE" = 'page true' ] || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          wait $rust
+        env:
+          HALF: ${{ matrix.half }}
+          MADE: ${{ steps.demo.outputs.cache-hit }}
       - uses: Swatinem/rust-cache@v2
+        if: steps.demo.outputs.cache-hit != 'true'
+        with:
+          shared-key: demo
       - run: pnpm -C ui install --frozen-lockfile
+      # Without link-time optimising, meek builds in half the time and measures the same. Core for the browser keeps it.
       - run: ./scripts/demo.sh
+        if: steps.demo.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
       - run: ./scripts/wasm.sh
+        if: steps.demo.outputs.cache-hit != 'true'
+      # Right away, because rust-cache clears out target before the job ends. The other half has more to do.
+      - uses: actions/cache/save@v4
+        if: steps.demo.outputs.cache-hit != 'true' && matrix.half == 'page'
+        with:
+          path: ${{ env.SONG }}
+          key: ${{ steps.demo.outputs.cache-primary-key }}
       - run: VITE_DEMO=1 pnpm -C ui build
       - run: pnpm -C ui build:parts
       - run: cp -r ui/dist-parts ui/dist/parts
       - run: node docs/guides/make.mjs ui/dist
+        if: matrix.half == 'guides'
       - run: node scripts/pictures.mjs ui/dist
+        if: matrix.half == 'guides'
       - run: node scripts/copies.mjs label ui/dist "$NUMBER" "$COMMIT"
         if: github.event_name == 'pull_request'
         env:
           NUMBER: ${{ github.event.pull_request.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
+      - id: built
+        run: echo "All of it is there. From here on every check runs, whatever the one before it found."
       # Before the checks, so that you can also look at what they find.
       - uses: actions/upload-artifact@v4
-        id: built
+        if: matrix.half == 'guides'
         with:
           name: ${{ github.event_name == 'pull_request' && format('copy-{0}', github.event.pull_request.number) || 'site' }}
           path: ui/dist
       - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
+        if: matrix.half == 'page'
       - run: node scripts/page-check.mjs ui/dist target/pictures/page
-        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.built.outcome == 'success' && matrix.half == 'page' }}
       - run: node docs/guides/check.mjs ui/dist target/pictures/guides
-        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.built.outcome == 'success' && matrix.half == 'guides' }}
       - run: node docs/guides/trust.mjs ui/dist
-        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.built.outcome == 'success' && matrix.half == 'guides' }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         with:
-          name: pictures
+          name: pictures-${{ matrix.half }}
           path: target/pictures
+  # One name for both halves, for the rule on master that lets only green pull requests in.
+  site:
+    if: always()
+    needs: built
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: '[ "$WENT" = success ]'
+        env:
+          WENT: ${{ needs.built.result }}
   # Keeps those files once more when nothing was red. On master, they are what pages.yml puts online as the site itself.
   passed:
     if: github.event_name != 'pull_request'

@@ -15,6 +15,7 @@ flowchart LR
   see --> knows
   see --> parts
   parts --> knows
+  knows --> parts
   knows -- "files, checks" --> cli
   knows -- "every turn of a knob" --> web
   cli --> core
@@ -65,6 +66,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Pane](../../ui/src/parts/Pane.vue) | a frame with a title bar |
 | [Song](../../ui/src/parts/Song.vue) | the whole song on one strip, with its parts |
 | [Plot](../../ui/src/parts/Plot.vue) | the big picture on a screen, with numbers and a playhead |
+| [Mixer](../../ui/src/parts/Mixer.vue) | your settings as the mixer of your DAW |
 | [Button](../../ui/src/parts/Button.vue) | a word you press |
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
@@ -73,6 +75,10 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts |
 | [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
 | [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged |
+| [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
+| [Band](../../ui/src/parts/Band.vue) | one band of an EQ: its kind and its three numbers |
+| [BlockInfo](../../ui/src/parts/BlockInfo.vue) | what a block is, and what you can do with it |
+| [Editor](../../ui/src/parts/Editor.vue) | a block, open: its picture, and under it every knob it has |
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Readings](../../ui/src/parts/Readings.vue) | the twelve readings in rows, yours beside the original's |
@@ -84,6 +90,9 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
 | [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
+| [drag](../../ui/src/parts/drag.ts) | follows the mouse or one finger on anything that is dragged |
+| [curves](../../ui/src/parts/curves.ts) | what the picture of each block shows |
+| [drawnRack](../../ui/src/parts/drawnRack.ts) | a made-up rack to try a block on the parts page |
 | [kept](../../ui/src/parts/kept.ts) | a choice that is still there after a reload, such as the look, and a look you only try on |
 | [part](../../ui/src/parts/part.ts) | what a part says about itself, and how its line is read |
 | [library](../../ui/src/parts/library.ts) | finds every part |
@@ -103,6 +112,10 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [studio](../../ui/src/studio.ts) | one song at a time: its sound and its rack |
 | [rack](../../ui/src/rack.ts) | where every knob is, and what the big button does next |
+| [open](../../ui/src/open.ts) | the rack as one open block shows it |
+| [open-hands](../../ui/src/open-hands.ts) | the knobs and flags every open block turns the same way |
+| [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |
+| [open-time](../../ui/src/open-time.ts) | the other open blocks: compressor, reverb, delay and level |
 | [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
 | [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
@@ -348,7 +361,7 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 
 - Changed `crates/core` or `crates/web`? Run `./scripts/wasm.sh`, because the page has its own copy.
 - A changed rule needs a test that fails without it. For readings and advice that is [behaviour.rs](../../crates/core/tests/behaviour.rs), for settings [mixer.rs](../../crates/core/tests/mixer.rs), for the server [serve.rs](../../crates/cli/tests/serve.rs), and for the page the `.test.ts` beside the file.
-- `./check.sh` runs every check. GitHub runs the same ones.
+- `./check.sh` runs every check. GitHub runs the same ones, but on a pull request only those breaks that it could let through.
 - A new, moved or renamed source file belongs in this map. `node docs/guides/map.mjs` says what is missing, and GitHub's check fails until it is there.
 
 ## Everything else

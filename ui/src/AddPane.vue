@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
-import type { AddingState } from './adding'
+import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import type { AddingState, News } from './adding'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
 import NewSong from './parts/NewSong.vue'
@@ -18,11 +18,6 @@ const song = computed(() => props.adding.song.value)
 const isEmpty = computed(() => props.adding.view.value.kind === 'empty')
 /** With no song yet there is nothing to go back to. */
 const isClosable = computed(() => !(isEmpty.value && shown.value === 'new'))
-/** What meek is at, for whoever looks elsewhere meanwhile. */
-const working = computed(() => {
-  if (busy(props.adding.phase.value) && shown.value !== 'new') return { pane: 'new', text: `listening to ${props.adding.reading.value}` } as const
-  return busy(props.adding.vocal.value) && shown.value !== 'vocal' ? ({ pane: 'vocal', text: 'listening to your vocal' } as const) : null
-})
 /** Its last check can't be read. A song that can't be read at all says so where it would be. */
 const warning = computed(() => (song.value?.damaged ? wrongWith(song.value.damaged) : null))
 /** The open song when it can't be read, to add it again. */
@@ -33,11 +28,30 @@ function open(name: string) {
   props.adding.close()
 }
 
-/** Picked or dropped, a vocal is written down as the command it is, and checked. */
+/** To what a line of news is about: the form, or that song's vocal, or its blocks once they are there. */
+function see({ pane, name, wrong, isBusy }: News) {
+  const isUnfinished = isBusy === true || wrong !== undefined
+  if (pane === 'new' && isUnfinished) {
+    props.adding.open('new')
+    return
+  }
+  props.line.act('song', name)
+  if (isUnfinished || pane === 'new') props.adding.open('vocal')
+  else props.adding.close()
+}
+
+/** Picked where it is asked for, a vocal is written down as the command it is, and checked. */
 function vocal(file: File) {
-  if (busy(props.adding.vocal.value)) return
   props.line.act('vocal', file.name)
-  void props.adding.check(file)
+  props.adding.hold(file)
+  void props.adding.start()
+}
+
+const still = (what: string) => `meek is still listening to ${what}. Drop this one again when it is done.`
+/** What meek is at where a file would go now. */
+function atWork(): string | null {
+  if (shown.value === 'new') return busy(props.adding.phase.value) ? props.adding.reading.value : null
+  return busy(props.adding.vocal.value) ? (props.adding.file.value?.name ?? 'your vocal') : null
 }
 
 const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') === true
@@ -45,21 +59,51 @@ const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') === t
 function over(e: DragEvent) {
   if (hasFiles(e)) e.preventDefault()
 }
-/** A drop beside every place takes you to the right one. */
+/** Heard before any place takes the file: a place that is busy says nothing by itself. */
+function landing(e: DragEvent) {
+  if (!hasFiles(e)) return
+  const what = shown.value ? atWork() : null
+  props.adding.note.value = what === null ? '' : still(what)
+}
+/** A drop beside every place takes you to the right one, and starts nothing. */
 function drop(e: DragEvent) {
   if (!hasFiles(e) || e.defaultPrevented) return
   e.preventDefault()
-  const file = e.dataTransfer?.files[0]
-  // Which of a new song's three files this is, only you know: there it takes a drop on its own row.
-  if (file && shown.value !== 'new') take(file)
+  take([...(e.dataTransfer?.files ?? [])])
 }
-function take(file: File) {
+function take(files: File[]) {
+  const [file] = files
+  if (!file) return
   // The demo says why it can't.
-  if (props.adding.demo !== undefined) props.line.act('vocal', file.name)
-  else if (lost.value !== undefined) props.line.act('new', `song ${lost.value}`)
+  if (props.adding.demo !== undefined) {
+    props.line.act('vocal', file.name)
+    return
+  }
+  if (lost.value !== undefined) props.line.act('new', `song ${lost.value}`)
   else if (shown.value === 'songs' || isEmpty.value) props.line.act('new', 'song')
-  else if (song.value) vocal(file)
-  else props.line.act('vocal', file.name)
+  if (shown.value === 'new') forNewSong(files.length)
+  else forVocal(file, files.length)
+}
+/** Which of a new song's three files this is, only you know. */
+function forNewSong(count: number) {
+  const what = atWork()
+  props.adding.note.value = what === null ? `Drop ${count > 1 ? 'each' : 'it'} on its own row.` : still(what)
+}
+/** Held, not checked: you may have to say first that it is your whole mix, and it may replace a check. */
+function forVocal(file: File, count: number) {
+  // Without a song, the command says why not.
+  if (!song.value) {
+    props.line.act('vocal', file.name)
+    return
+  }
+  const what = count > 1 ? null : atWork()
+  if (count === 1 && what === null) {
+    props.line.act('vocal', file.name)
+    props.adding.hold(file)
+    return
+  }
+  props.adding.open('vocal')
+  props.adding.note.value = what === null ? 'Drop one file: your vocal or your whole mix.' : still(what)
 }
 
 /** Escape closes what is open, unless it was for the line or a list. */
@@ -67,32 +111,42 @@ function escape(e: KeyboardEvent) {
   if (e.key === 'Escape' && !e.defaultPrevented && props.line.typed.value === null && shown.value) props.adding.close()
 }
 
+/** The focus goes to what was opened. The line gives it back to where it was first, so this comes after. */
+const root = useTemplateRef<HTMLElement>('root')
+watch(
+  () => props.adding.opens.value,
+  () => setTimeout(() => root.value?.focus()),
+)
+
 onMounted(() => {
   window.addEventListener('dragover', over)
+  window.addEventListener('drop', landing, true)
   window.addEventListener('drop', drop)
   window.addEventListener('keydown', escape)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('dragover', over)
+  window.removeEventListener('drop', landing, true)
   window.removeEventListener('drop', drop)
   window.removeEventListener('keydown', escape)
 })
 </script>
 
 <template>
-  <div class="adding" :class="{ open: shown }">
+  <div ref="root" class="adding" :class="{ open: shown }" tabindex="-1" @change="adding.note.value = ''">
+    <p v-if="adding.note.value" class="wrong" role="alert">! {{ adding.note.value }}</p>
+    <p v-for="one in adding.news.value" :key="`${one.pane} ${one.name} ${one.isBusy}`" :class="{ wrong: one.wrong }" :role="one.wrong ? 'alert' : 'status'">{{ one.wrong ? `! ${one.text}` : one.text }} <Button text="see it" @click="see(one)" /></p>
     <p v-if="warning && shown !== 'songs'" class="wrong" role="alert">! {{ warning }}</p>
     <p v-if="lost !== undefined && !shown && adding.demo === undefined"><Button text="add it again" @click="line.act('new', `song ${lost}`)" /></p>
-    <p v-if="working" role="status">{{ working.text }} <Button text="see it" @click="adding.open(working.pane)" /></p>
     <Pane v-if="shown === 'songs'" title="songs" :is-closable="isClosable" @close="adding.close()">
       <SongList :items="songs" :model-value="adding.selected.value ?? undefined" @pick="open" @add="line.act('new', 'song')" />
     </Pane>
     <!-- It stays while you look elsewhere, with the files you picked. -->
     <Pane v-if="adding.demo === undefined" v-show="shown === 'new'" title="new song" :is-closable="isClosable" @close="adding.close()">
-      <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :phase="adding.phase.value" @listen="adding.listen" />
+      <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" />
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
-      <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.dropped.value" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" />
+      <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else role="status">loading</p>
     </Pane>
   </div>
@@ -113,6 +167,11 @@ onBeforeUnmount(() => {
 /* It has the song's place. */
 .open {
   flex: 1;
+}
+/* It is focused for the keyboard to start here, and is no control, so no ring goes round the page. */
+.adding:focus {
+  outline: none;
+  box-shadow: none;
 }
 .wrong {
   color: var(--you);

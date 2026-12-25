@@ -15,10 +15,11 @@ type Box = {
   style: { display: string }
   addEventListener: (name: string, heard: unknown) => void
   getRootNode: () => null
+  focus: () => void
 }
 function box(tag: string, text = ''): Box {
   const on: Record<string, unknown> = {}
-  return { tag, text, on, kids: [], up: null, style: { display: '' }, addEventListener: (name, heard) => void (on[name] = heard), getRootNode: () => null }
+  return { tag, text, on, kids: [], up: null, style: { display: '' }, addEventListener: (name, heard) => void (on[name] = heard), getRootNode: () => null, focus: vi.fn() }
 }
 function take(child: Box) {
   child.up?.kids.splice(child.up.kids.indexOf(child), 1)
@@ -81,6 +82,8 @@ export function mounted(part: Component, given: Record<string, unknown>) {
     tagged,
     places,
     text: () => textOf(root),
+    /** Presses the button that says this, the first one unless another is asked for. */
+    press: (says: string, nth = 0) => fire(tagged('button').filter((one) => textOf(one) === says)[nth], 'onClick'),
     /** For every place to drop a file, whether it says this. */
     saidIn: (what: string) => places().map((place) => textOf(place).includes(what)),
     async pick(place: number, name: string) {

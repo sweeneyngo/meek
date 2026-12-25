@@ -168,7 +168,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <Button class="thumb" text="songs" @click="act('songs')" />
         <Button class="thumb" text="vocal" @click="act('vocal')" />
       </template>
-      <Button v-if="ready" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="ready && (matching || !adding.shown.value)" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <AddPane :adding="adding" :line="line" />

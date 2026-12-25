@@ -49,7 +49,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `song <name>` | open another song |
 | `songs` | the songs there are, which one is damaged, and a new one |
 | `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
-| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too |
+| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it` |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
 | `music <on>` | the music on or off, to hear a voice alone |

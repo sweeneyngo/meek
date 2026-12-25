@@ -8,8 +8,8 @@
   {
     "name": "a name that replaces a song says so",
     "file": "ui/src/parts/NewSong.vue",
-    "old": "props.existing?.includes(typed.value.trim())",
-    "new": "false"
+    "old": "const old = there(typed.value.trim())",
+    "new": "const old = there('')"
   },
   {
     "name": "what is wrong with a file is said where it was dropped",

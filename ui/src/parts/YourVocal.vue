@@ -29,28 +29,23 @@ export const part: Part = {
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import Button from './Button.vue'
 import FileDrop from './FileDrop.vue'
 import Words from './Words.vue'
 
-/** `file` is the name of one that was dropped beside the part. */
-const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined; file?: string | undefined }>(), {
+/** `file` names one that was dropped beside the part, and `waits` says that it still has to be checked. */
+const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined; file?: string | undefined; replaces?: boolean; waits?: boolean }>(), {
   items: () => SOURCES,
   phase: undefined,
   file: undefined,
 })
-const emit = defineEmits<{ pick: [file: File, source: Source] }>()
+const emit = defineEmits<{ pick: [file: File, source: Source]; listen: [] }>()
 /** What you are dropping. */
 const source = defineModel<Source>({ default: 'vocal' })
 
 const held = ref(props.file)
-watch(
-  () => props.song,
-  () => (held.value = undefined),
-)
-watch(
-  () => props.file,
-  (name) => (held.value = name),
-)
+// Another song has its own file, or none.
+watch([() => props.song, () => props.file], () => (held.value = props.file))
 const isBusy = computed(() => props.phase?.kind === 'uploading' || props.phase?.kind === 'measuring')
 const DOING = { uploading: 'reading it', measuring: 'listening to it', idle: '', done: '', failed: '' }
 const doing = computed(() => DOING[props.phase?.kind ?? 'idle'])
@@ -68,10 +63,12 @@ function drop(e: DragEvent) {
 
 <template>
   <div class="your-vocal" @dragover.prevent @drop.prevent="drop">
-    <p v-if="held">{{ held }}<span class="about">, from the start of the song</span></p>
+    <p v-if="held">{{ held }} for {{ song }}<span class="about">, from the start of the song</span></p>
     <p v-else>{{ source === 'mix' ? 'Your whole mix of' : 'Your vocal for' }} {{ song }}, rendered from the start of the song.</p>
+    <p v-if="replaces" class="about">This replaces your last check.</p>
     <Words label="it is" :items="items.map((one) => LABELS[one])" :model-value="LABELS[source]" @update:model-value="(label) => !isBusy && (source = items.find((one) => LABELS[one] === label) ?? source)" />
     <p class="about" role="status">{{ doing }}</p>
+    <Button v-if="waits && !isBusy" class="listen" text="listen to it" @click="emit('listen')" />
     <!-- It takes its own drops, and they stop there. -->
     <FileDrop name="your vocal or your whole mix" :file="held" :wrong="phase?.kind === 'failed' ? phase.message : undefined" :is-busy="isBusy" is-main @pick="pick" @drop.stop />
   </div>
@@ -97,6 +94,9 @@ p:empty {
 @media (hover: none), (max-width: 560px) {
   .your-vocal :deep(.words button) {
     min-height: 44px;
+  }
+  .listen {
+    height: 44px;
   }
 }
 </style>

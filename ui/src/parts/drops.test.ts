@@ -48,8 +48,12 @@ it('a new song is filled in: it says what is missing or replaced, and hands over
   await song.pick(1, 'other.wav')
   expect(song.text()).not.toContain('they do not line up')
 
+  // Another name starts again, also without what was wrong with the one before.
+  song.props['phase'] = { kind: 'failed', file: 'inst', message: 'it broke off' }
+  await nextTick()
   song.props['name'] = 'moth'
   await nextTick()
+  expect(song.text()).not.toContain('it broke off')
   await submit()
   expect(song.saidIn('first.')).toEqual([true, true, false])
   expect(listen).toHaveBeenCalledTimes(1)

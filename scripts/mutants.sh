@@ -20,8 +20,15 @@ if [ -n "${IN_TARGET:-}" ]; then
   export CARGO_TARGET_DIR="$PWD/target"
 fi
 
-# With SINCE: the mutants of every file that changed, those that are new in the list, and all of a crate whose tests
-# lost a line or got one that turns a test off. More tests can't let a mutant through.
+# Whether tests lost a line since $1, or got one that turns a test off. It reads what changed from $changed.
+weakened() {
+  local base=$1 folder=$2
+  awk -v tests="^$folder" '$3 ~ tests && $2 != "0" { lost = 1 } END { exit !lost }' <<<"$changed" ||
+    git diff -U0 "$base" -- "$folder" | grep -E '^\+.*#\[(ignore|cfg)' >/dev/null
+}
+
+# With SINCE: the mutants of every file that changed, those that are new in the list, and all of a crate whose tests are
+# weakened. More tests can't let a mutant through.
 chosen() {
   if [ -z "$since" ]; then cat scripts/mutants.tsv; return; fi
   local base changed files weak='' crate old
@@ -33,13 +40,12 @@ chosen() {
     return
   fi
   for crate in crates/core crates/cli crates/web; do
-    if awk -v tests="^$crate/tests/" '$3 ~ tests && $2 != "0" { lost = 1 } END { exit !lost }' <<<"$changed" ||
-      git diff -U0 "$base" -- "$crate/tests" | grep -E '^\+.*#\[(ignore|cfg)' >/dev/null; then
-      weak+="$crate"$'\n'
-    fi
+    if weakened "$base" "$crate/tests/"; then weak+="$crate"$'\n'; fi
   done
-  # The logo is built into meek.
-  if grep -q '^docs/logo/' <<<"$files"; then weak+=crates/cli$'\n'; fi
+  # The tests of all three crates share these.
+  if weakened "$base" crates/core/tests/common/; then weak+=$'crates/core\ncrates/cli\ncrates/web\n'; fi
+  # The logo is built into these two.
+  if grep -q '^docs/logo/' <<<"$files"; then files+=$'\ncrates/core/src/plot.rs\ncrates/cli/src/logo.rs'; fi
   old=$(git show "$base:scripts/mutants.tsv") || return
   FILES="$files" WEAK="$weak" OLD="$old" awk -F'\t' '
     function read(name, into,   lines, n, i) { n = split(ENVIRON[name], lines, "\n"); for (i = 1; i <= n; i++) into[lines[i]] }

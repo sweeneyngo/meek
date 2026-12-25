@@ -12,7 +12,7 @@ use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
 
 const SECTION_MIN: f64 = 1.0;
-const DELAY_TIME_TOL: f64 = 0.05;
+pub(crate) const DELAY_TIME_TOL: f64 = 0.05;
 const DELAY_LEVEL_TOL: f64 = 4.0;
 const DELAY_FEEDBACK_TOL: f64 = 3.0;
 const RIDE_MIN: f64 = 1.5;
@@ -78,6 +78,7 @@ impl Kind {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Band {
     pub kind: Kind,
     pub freq: f64,

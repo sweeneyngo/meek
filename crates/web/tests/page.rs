@@ -168,6 +168,13 @@ fn the_page_gets_meeks_own_answers() {
         let why = question(&json!({ "ask": "play", "chain": chain })).expect_err(name);
         assert!(why.contains(name), "{name}: {why}");
     }
+    let band = json!([{ "kind": "bell", "freq": 500.0, "gain": 3.0, "bw": 1.0, "wdith": 2.0 }]);
+    for (at, value, name) in [("eq", band, "wdith"), ("dealy", json!(null), "dealy")] {
+        let mut five = as_text(&bare);
+        five[at] = value;
+        let why = question(&json!({ "ask": "play", "settings": five })).expect_err(name);
+        assert!(why.contains(name), "{name}: {why}");
+    }
 
     let room = json!({ "decay": 1.0, "send": -10.0, "high_cut": 6000.0, "low_cut": 200.0, "width": 1.0 });
     let sides = question(&json!({ "ask": "impulse", "room": room })).expect("impulse").1;

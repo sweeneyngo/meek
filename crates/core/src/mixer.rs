@@ -89,6 +89,7 @@ impl Default for Repeats {
 
 /// meek's own five blocks, as the page has them. `moves` are the fader's.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Settings {
     pub eq: Vec<Band>,
     pub comp: Option<Comp>,

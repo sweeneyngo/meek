@@ -53,6 +53,8 @@ crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt
 crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
 crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
 crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	known.fold(e, |e, _| e)	a file called what the page calls it
+crates/cli/src/serve.rs	Err(why) => (None, Some(damaged("check", why))),	Err(_) => (None, None),	a damaged check is said, not passed over
+crates/cli/src/serve.rs	if held(original, 0.0, 1.0).is_ok() {	if false {	a misshapen check is not a damaged song
 crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
 crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(vec![0f32; take.reduction.len()]);	what the compressor takes off
 crates/core/src/features.rs	let there = |s: &[usize; 3]| level(v, s) > floor &&	let there = |s: &[usize; 3]| true || level(v, s) > floor &&	only what is sung is measured

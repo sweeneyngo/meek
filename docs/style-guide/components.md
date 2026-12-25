@@ -350,15 +350,23 @@ One band of an EQ: its number, its kind, then frequency, width and gain.
 
 ### Readings
 
-<img src="pictures/Readings.png" width="740" alt="You against the original, reading by reading.">
+<img src="https://ifuxyl.dev/meek/pictures/Readings.png" width="740" alt="Twelve readings of the demo song in rows: yours on the left, the original's on the right, and between them a bar for how far apart they are.">
 
-Everything meek hears in a vocal, yours on the left and the original's on the right, with how far apart they are between them.
+Everything meek hears in a vocal, yours on the left and the original's on the right, with how far apart they are between them. [What meek hears](../guides/ears.md) says how each one is taken.
 
-- `rows` are `{ label, yours, theirs, unit, lean, ok }`. `lean` runs from -1 to 1: which way you are off, and how far.
-- A reading that is close enough is `ink` (`ok`), else `you`. How close is enough is the person's choice: loose, close or exact.
-- When the chain has no block that could move a reading, pass `fix`, such as `+ double`. The bar turns into a button that adds it.
-- `quiet` fades a reading the person asked meek to leave alone.
-- In a wide, low pane the rows run in two columns.
+- `rows` are `{ label, yours, theirs, unit, lean, status }`, and `readings(report)` makes all twelve. `lean` runs from -1 to 1: which way you are off, and how far. A bar reaches its end at six times what is close enough for the two numbers, and `tone` and an echo have ends of their own.
+- A reading that is close enough is `ink` (`ok`), else `you`. Core says which, and `swing` goes by what the fader's word goes by, so no limit is written down twice.
+- `swing` is off when a line or a part sticks out, and its two numbers can be the same then. So the row says `a line sticks out` or `a part sticks out` where the bar was, or `a line` where there is less room.
+- One that meek can't tell says `by ear`, and shows no number.
+- Yours is as meek compares it: for `presence` and `esses` with your voice as loud as the original's, and for `level` with the suggested EQ on.
+- `tone` is a whole curve, so it has one number: how far yours is from the original's.
+- `reverb highs` and `reverb lows` are one reading. The one further off shows.
+- `delay` shows its time. When core says that the echo's level or feedback is what is off, the row shows its `delay level` or its `feedback` instead.
+- A voice with no reverb, or with nothing at the sides, says `none`.
+- In a wide, low pane the rows run in two columns. In a tall one, as on a phone, they spread out.
+- A screen reader hears each row as one sentence.
+- In a drawing, a row is `decay 1.20 1.90 s`, `tone 3.0 dB` or `decay by ear`, with commas between them, `[level]` in brackets when it is close enough, and `a line sticks out` after the numbers of `swing`. `readings demo` is the demo song.
+- Not built yet: a button in place of the bar when no block in the chain could move a reading, and a faded row for one meek is asked to leave alone.
 
 ### Suggestion
 

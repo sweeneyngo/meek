@@ -433,6 +433,16 @@ main {
   .open :deep(.info) {
     min-height: 92px;
   }
+  /* And a little more of it to a line above. The numbers stay. */
+  .for-you ~ :deep(.editor .top) {
+    flex-basis: 64px;
+  }
+  .for-you ~ :deep(.editor :is(.plot, .info)) {
+    min-height: 64px;
+  }
+  .for-you ~ :deep(.editor .about) {
+    display: none;
+  }
   /* What the block is for has no room beside its actions. */
   .open :deep(.info .text) {
     display: none;

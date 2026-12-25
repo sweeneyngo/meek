@@ -211,7 +211,15 @@ pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {
             .collect::<Vec<f32>>()
     });
     let bands = bands.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
-    Ok((stored, Track { k, bands, mid, side, f0 }, ref_k))
+    let track = Track {
+        k,
+        bands,
+        mid,
+        side,
+        f0,
+        ..Track::default()
+    };
+    Ok((stored, track, ref_k))
 }
 
 /// Each measured song, with its original's numbers or what is wrong with it.

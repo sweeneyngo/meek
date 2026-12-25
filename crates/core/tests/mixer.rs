@@ -495,6 +495,7 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
     for (ms, level, adds) in [
         (252.0, -14.0, Some((252.0, -17.0))),
         (250.0, -8.0, None),
+        (261.0, -8.0, None),
         (400.0, -8.0, Some((250.0, -9.0))),
     ] {
         let mut chain = Chain::usual();

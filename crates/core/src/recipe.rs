@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::chain::{Block, Chain, Does, Fader, NO_PARTS};
-use crate::compare::{Band, DECAY_ROOM, Report, Status, WORTH, repeats_fill, sides_clear, tone};
-use crate::dsp::{FPS, NB, T};
+use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Report, Status, WORTH, repeats_fill, sides_clear, tone};
+use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
 use crate::stats::{db, mean};
@@ -301,10 +301,10 @@ impl Rig {
             level,
             feedback,
         };
-        // Less than a frame apart is the same time, as the rests don't say more. Two at the same time are one sound, so this one
-        // adds what is missing in it, at the very time of the other, which someone set.
+        // As near as the report lets pass is the original's own time. Two at the same time are one sound, so this one adds what is
+        // missing in it, at the very time of the other, which someone set.
         let alone = bare.echoes().is_empty();
-        let bare = &bare.off(|b| matches!(&b.does, Does::Echo(other) if (other.ms - orig.ms).abs() >= 1000.0 / FPS));
+        let bare = &bare.off(|b| matches!(&b.does, Does::Echo(other) if (other.ms / orig.ms - 1.0).abs() > DELAY_TIME_TOL));
         let there = bare.echoes();
         if let Some(first) = there.first() {
             let loud = |level: f64| 10f64.powf(level / 20.0);

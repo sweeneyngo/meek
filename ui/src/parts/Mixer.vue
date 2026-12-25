@@ -41,7 +41,7 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { type Control, PANELS, TRACKS } from '../daw'
 import { type Desk, UNITS } from '../desk'
 import { FACES } from '../faces'
@@ -79,6 +79,10 @@ const emit = defineEmits<{ listen: [time: number] }>()
 const PHONE = 560
 const el = ref<HTMLElement | null>(null)
 const size = useSize(el)
+// Measured at once too, so that a mixer that comes onto the page is never the phone's list for a frame.
+onMounted(() => {
+  if (el.value?.offsetWidth) size.value = { w: el.value.offsetWidth, h: el.value.offsetHeight }
+})
 const isPhone = computed(() => size.value.w < PHONE)
 
 const labels = computed(() => props.items.map(labelOf))

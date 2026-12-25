@@ -227,7 +227,7 @@ struct Ride {
 
 /// What runs beside the voice.
 enum Beside<'a> {
-    Verb(Verb<'a>),
+    Verb(Box<Verb<'a>>),
     Echo(&'a Repeats),
 }
 
@@ -475,7 +475,7 @@ impl Rig {
         };
         let working = chain.sends.iter().filter(|b| b.works());
         let known = working.filter_map(|b| match &b.does {
-            Does::Verb(room) => Some(Beside::Verb(verb(room))),
+            Does::Verb(room) => Some(Beside::Verb(Box::new(verb(room)))),
             Does::Echo(d) => Some(Beside::Echo(d)),
             _ => None,
         });
@@ -487,9 +487,9 @@ impl Rig {
     fn sum(&self, beside: &[Beside], dry: Vec<f64>, wet: impl Fn(usize, usize) -> f64) -> Vec<f64> {
         let returns = beside.iter().enumerate().map(|(i, one)| match one {
             Beside::Echo(d) => repeat(&dry, d),
-            Beside::Verb(Verb { room, sent, .. }) => {
-                let send: Vec<f64> = sent.iter().enumerate().map(|(t, sent)| sent * wet(i, t)).collect();
-                wash(&send, room.decay)
+            Beside::Verb(verb) => {
+                let send: Vec<f64> = verb.sent.iter().enumerate().map(|(t, sent)| sent * wet(i, t)).collect();
+                wash(&send, verb.room.decay)
             }
         });
         let returns: Vec<Vec<f64>> = returns.collect();

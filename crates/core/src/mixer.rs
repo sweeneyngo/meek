@@ -6,10 +6,10 @@ use std::f64::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
-use crate::compare::{Band, Report, analyse, response};
+use crate::compare::{Band, Report, analyse, counted, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
-use crate::features::{Profile, Track, evenness, measure, smooth_db, sung};
-use crate::space::{ECHO_RESTS, echo, gaps, reverb};
+use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
+use crate::space::{ECHO_RESTS, Rest, echo, gaps, reverb};
 use crate::stats::db;
 
 const MS: usize = SR / 1000;
@@ -181,6 +181,7 @@ pub struct Rig {
     inst: Track,
     /// The original voice's loudness, frame by frame.
     pub original: Vec<f32>,
+    /// The original, read over the lines that count.
     pub reference: Profile,
     checked: Checked,
     /// Which of the original's phrases your voice sings too.
@@ -223,7 +224,7 @@ impl Rig {
             .map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)
             .collect();
         Rig {
-            sung: sung(&voice, &inst, &reference.spans, checked.bleed),
+            sung: Vec::new(),
             voice,
             power,
             window: hann(),
@@ -232,6 +233,20 @@ impl Rig {
             reference,
             checked,
         }
+        .paired()
+    }
+
+    /// Finds the lines you sing, and reads the original over them too.
+    fn paired(mut self) -> Rig {
+        let (r, v, i) = (&self.reference, &self.voice, &self.inst);
+        let there = sung(v, i, &r.spans, self.checked.bleed);
+        let offs: Vec<f64> = r.spans.iter().zip(&r.phrases).map(|(s, p)| offset(v, i, s) - p[2]).collect();
+        self.reference = Profile {
+            lines: Vec::new(),
+            ..r.over(&counted(&offs, &there))
+        };
+        self.sung = there;
+        self
     }
 
     /// Everything but the audio, so a page can go on where the measuring stopped.
@@ -276,7 +291,7 @@ impl Rig {
             voice.left = [next()?, next()?];
         }
         Ok(Rig {
-            sung: sung(&voice, &inst, &reference.spans, checked.bleed),
+            sung: Vec::new(),
             voice,
             power,
             window: hann(),
@@ -284,7 +299,8 @@ impl Rig {
             original,
             reference,
             checked,
-        })
+        }
+        .paired())
     }
 
     pub fn frames(&self) -> usize {
@@ -493,16 +509,26 @@ impl Rig {
         p.get(p.len() * 995 / 1000).map_or(-60.0, |&p| db(p))
     }
 
+    /// Whether some of the original's lines aren't sung, and hardly any rests are left to hear yours in.
+    pub(crate) fn hardly_begun(&self) -> bool {
+        self.sung.contains(&false) && self.rests().len() < ECHO_RESTS
+    }
+
+    /// The rests of the original after the lines you sing.
+    pub(crate) fn rests(&self) -> Vec<Rest> {
+        gaps(&self.reference.spans, &self.sung, self.frames())
+    }
+
     /// Reverb level, floor, decay, highs, lows and width, as `Space` keeps them.
     pub(crate) fn tails(&self, track: &Track) -> [f64; 6] {
-        reverb(track, &self.inst, &self.voiced(), self.checked.bleed, &self.checked.bleed_bands)
+        reverb(track, &self.inst, &self.rests(), self.checked.bleed, &self.checked.bleed_bands)
     }
 
     /// Leaves only what the room adds to `bare` in the rests of `track`. For a voice that is dry by itself: what
     /// else is there is the noise of its recording.
     pub(crate) fn hush(&self, track: &mut Track, bare: &Track) {
         let less = |x: &mut f32, y: f32| *x = (*x - y).max(0.0);
-        for t in gaps(&self.voiced(), self.frames()).into_iter().flat_map(|(_, end, next)| end..next) {
+        for t in self.rests().into_iter().flat_map(|(_, end, next)| end..next) {
             less(&mut track.k[t], bare.k[t]);
             less(&mut track.mid[t], bare.mid[t]);
             less(&mut track.side[t], bare.side[t]);
@@ -510,15 +536,10 @@ impl Rig {
         }
     }
 
-    /// How many rests of the original an echo can be heard in, where you sing the line before.
-    pub(crate) fn rests(&self) -> usize {
-        gaps(&self.voiced(), self.voice.k.len()).len()
-    }
-
     pub(crate) fn echoes(&self, s: &Settings) -> [f64; 3] {
         let eq = equalise(&s.eq);
         let k = self.loudness(s, &eq, &self.ride(s, &eq));
-        echo(&Track { k, ..Track::default() }, &self.voiced(), ECHO_RESTS)
+        echo(&Track { k, ..Track::default() }, &self.rests(), ECHO_RESTS)
     }
 }
 

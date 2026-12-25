@@ -416,6 +416,7 @@ fn delay(r: &Profile, u: &Profile) -> Delay {
     let crowded = rs.tail_early.is_nan() || rs.tail_early < rs.tail_floor + REVERB_ROOM;
     let falls = rs.delay_feedback <= -ECHO_FALL;
     let music = r.bleed > NO_BLEED && (rs.delay_feedback > -MUSIC_FALL || (crowded && !falls));
+    let dry = us.tail_early <= FLOOR + 0.5;
     let mut off = None;
     let (status, advice) = match (&orig, &yours) {
         (None, _) if repeats_fill(r) => (
@@ -438,6 +439,11 @@ fn delay(r: &Profile, u: &Profile) -> Delay {
         (Some(_), _) if music => (
             Status::Unknown,
             "what repeats in the original's rests may be the music left over; set the delay by ear".into(),
+        ),
+        // Only some of the lines are sung, and yours has a tail in too few rests to tell what it is.
+        (Some(_), None) if u.sung.contains(&false) && u.rests < ECHO_RESTS && !dry => (
+            Status::Unknown,
+            "can't measure yours (too few lines sung before a rest); set the delay by ear".into(),
         ),
         (Some(o), None) => (
             Status::Fix,
@@ -639,15 +645,22 @@ fn swing(offs: &[f64]) -> f64 {
     percentile(offs, 90.0) - percentile(offs, 10.0)
 }
 
+/// Which lines count, given how far yours are from the original's and which of them you sing.
+pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
+    let there = |p: usize| sung.get(p).is_none_or(|&sung| sung);
+    let sung: Vec<f64> = (0..offs.len()).filter(|&p| there(p)).map(|p| offs[p]).collect();
+    let quiet = percentile(&sung, 90.0).min(0.0) - MISSING;
+    (0..offs.len()).map(|p| there(p) && offs[p] >= quiet).collect()
+}
+
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
     let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
-    let there = |p: usize| u.sung.get(p).is_none_or(|&sung| sung);
-    let sung: Vec<f64> = (0..offs.len()).filter(|&p| there(p)).map(|p| offs[p]).collect();
-    let quiet = percentile(&sung, 90.0).min(0.0) - MISSING;
-    let counts = |p: usize| there(p) && offs[p] >= quiet;
-    let missing = (0..all.len()).filter(|&p| !counts(p)).map(|p| [all[p].0[0], all[p].0[1]]).collect();
-    let pairs: Vec<Pair> = (0..all.len()).filter(|&p| counts(p)).map(|p| all[p]).collect();
+    let counts = counted(&offs, &u.sung);
+    // Both voices are read over the same lines.
+    let r = &r.over(&counts);
+    let missing = (0..all.len()).filter(|&p| !counts[p]).map(|p| [all[p].0[0], all[p].0[1]]).collect();
+    let pairs: Vec<Pair> = (0..all.len()).filter(|&p| counts[p]).map(|p| all[p]).collect();
     let diffs: Vec<f64> = pairs.iter().map(|(a, b)| a[2] - b[2]).collect();
     let level_d = median(&diffs);
     let ref_offsets: Vec<f64> = pairs.iter().map(|p| p.1[2]).collect();

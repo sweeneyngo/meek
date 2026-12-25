@@ -7,6 +7,7 @@ use meek_core::align::separate;
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
+use meek_core::mixer::{Checked, Rig, Settings};
 use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
@@ -679,4 +680,89 @@ fn parse_markers() {
     assert_eq!(found[1].1, 31.5);
     assert!(parse("0:00 Intro, 9:00 Outro", &SONG.it).is_err());
     assert!(parse("0:00 Intro, banana", &SONG.it).is_err());
+}
+
+/// A song whose verses are dull and nearly dry, and whose choruses are bright, squashed and wet. Yours has 5 dB less treble
+/// and less reverb all through, so meek has to say the same about it whichever parts are sung, on the page too.
+#[test]
+fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
+    let (inst, tone, lines) = synth_song(48.0, 7);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath(&tone));
+    let bright = |x: &Audio, gain: f64| {
+        let shelf = Band {
+            kind: Kind::HighShelf,
+            freq: 5000.0,
+            gain,
+            bw: 1.0,
+        };
+        eq(x, &[shelf])
+    };
+    // Verse, chorus, verse, chorus.
+    let part = |at: f64| {
+        lines
+            .iter()
+            .position(|l| (l.0 - 0.05..l.1 + 0.05).contains(&at))
+            .map(|n| n * 4 / lines.len())
+    };
+    let sing = |parts: &[usize], less: f64| {
+        let only = |chorus: usize| {
+            let sung = |s: usize| part(s as f64 / SR as f64).is_some_and(|p| p % 2 == chorus && parts.contains(&p));
+            ridden(&dry, |s| if sung(s) { 1.0 } else { 0.0 })
+        };
+        let verse = reverb(&bright(&only(0), -6.0 - less), 0.8, -18.0 - less, 1, -4.0);
+        let chorus = bright(&compress(&only(1), -32.0, 6.0), 6.0 - less);
+        mix(&verse, &reverb(&chorus, 1.8, -8.0 - less, 2, 0.0))
+    };
+    let stem = track(&sing(&[0, 1, 2, 3], 0.0), true);
+    let original = profile(&stem, &it, -120.0, None, None).expect("the original");
+    let saved = serde_json::to_string(&original).expect("saved");
+    let original: Profile = serde_json::from_str(&saved).expect("opened");
+    let said = |parts: &[usize]| {
+        let vocal = sing(parts, 5.0);
+        let yours = track(&vocal, true);
+        let read = profile(&yours, &it, -120.0, None, Some(original.spans.clone())).expect("yours");
+        let checked = Checked {
+            bleed: -120.0,
+            bleed_bands: read.bleed_bands.clone(),
+            lag_ms: 0.0,
+            corr: 1.0,
+        };
+        let rig = Rig::new(&vocal, yours, it.clone(), stem.k.clone(), original.clone(), checked);
+        let there = Rig::from_bytes(&rig.to_bytes().expect("bytes")).expect("rig");
+        let page = there.report(&Settings::default()).expect("the page");
+        (analyse(&original, &read, None, 0, 0.0, 1.0), page)
+    };
+    // `off` is how far apart two readings may be, as a share of what passes for the same.
+    let same = |a: &Report, b: &Report, off: f64, what: &str| {
+        let rows = |r: &Report| r.dynamics.iter().chain(&r.space).cloned().collect::<Vec<_>>();
+        for (x, y) in rows(a).iter().zip(&rows(b)) {
+            let near = x.status == y.status && (x.diff - y.diff).abs() < off * x.tol;
+            assert!(near, "{what}, {}: {:.2} and {:.2}, {}", x.key, x.diff, y.diff, y.advice);
+        }
+        let bands = |r: &Report| r.tone.fit.as_ref().expect("a tone").bands.clone();
+        let near = |(x, y): (&Band, &Band)| x.freq == y.freq && (x.gain - y.gain).abs() < 0.5;
+        assert!(
+            bands(a).len() == bands(b).len() && bands(a).iter().zip(&bands(b)).all(near),
+            "{what}: {:?} and {:?}",
+            bands(a),
+            bands(b)
+        );
+    };
+    std::thread::scope(|scope| {
+        let finished = scope.spawn(|| said(&[0, 1, 2, 3]));
+        let cases = [
+            ("only the first verse", &[0][..]),
+            ("no second verse", &[0, 1, 3]),
+            ("no last chorus", &[0, 1, 2]),
+        ];
+        let some = cases.map(|(what, parts)| (what, scope.spawn(|| said(parts))));
+        let (all, _) = finished.join().expect("finished");
+        for (what, take) in some {
+            let (check, page) = take.join().expect("unfinished");
+            assert!(!check.missing.is_empty(), "{what}");
+            same(&all, &check, 0.5, what);
+            same(&check, &page, 0.02, what);
+        }
+    });
 }

@@ -421,6 +421,14 @@ fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
         assert!((send(&some) - send(&all)).abs() < 1.6, "{name}: {some:?} {all:?}");
         assert_eq!(some.moves, all.moves, "{name}");
     }
+    // Two lines are too few to find a delay in, but the rest of the original says there is one. And then they are too few to
+    // say that yours isn't there.
+    let begun = case(21, echoing, |x| ride(x, &[[9.5, 60.0, -200.0]]));
+    let recipe = begun.rig.targets().expect("targets");
+    let echo = recipe.delay.as_ref().expect("a delay");
+    assert!((echo.ms - 250.0).abs() < 6.0, "{echo:?}");
+    let report = begun.rig.report(&recipe).expect("report");
+    assert_ne!(report.delay.status, Status::Fix, "{}", report.delay.advice);
 }
 
 #[test]

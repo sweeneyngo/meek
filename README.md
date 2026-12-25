@@ -6,7 +6,7 @@ Get your vocal to sit on the off-vocal the way the original singer's does, witho
 
 Give meek the original song, its off-vocal and your vocal. It hears how the original's voice sits on the music, says where yours is off ("Dull", "Dry", "Too quiet"), and sets a rack of EQ, compressor, reverb, delay and level that gets it there. Turn any knob and you hear it at once, against the original, at the same spot in the song. The panel beside the rack shows the same settings the way REAPER, FabFilter and Valhalla plug-ins, or Ableton Live ask for them.
 
-**Try it:** <https://ifuxyl.dev/meek/> opens on a demo song with every knob live. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song from scratch; no recordings are hosted). <https://ifuxyl.dev/meek/new.html> plays the same song in [the look](docs/style-guide/README.md) the page is being rebuilt to. The knobs come there next.
+**Try it:** <https://ifuxyl.dev/meek/> opens on a demo song with every knob live. It is rebuilt on every push to `master` (`scripts/demo.sh` makes the song from scratch, and there are no recordings on the site). <https://ifuxyl.dev/meek/new.html> plays the same song in [the look](docs/style-guide/README.md) the page is being rebuilt to. The knobs come there next.
 
 ## How it works
 
@@ -105,7 +105,7 @@ The page doesn't guess what a knob will do. For each turn it works out what `che
 
 meek is as good as the files it gets. On the demo song with strings added, a perfect copy of the original's vocal is a match on every lamp if meek gets the singer's own track or two lossless files. The worse the files, the more it gets wrong or says nothing about. And its lamps can all say Match while a phone voice in the verse is missing, because it sets each unit once for the whole song.
 
-[How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, ten ways of mixing and a real song, and says what is left to your ears. You can also [hear the files and the mixes](https://ifuxyl.dev/meek/guides/#trust).
+[How far to trust it](docs/guides/trust.md) has it tried on seven kinds of files, ten ways of mixing and real recordings, and says what is left to your ears. You can also [hear the files and the mixes](https://ifuxyl.dev/meek/guides/#trust).
 
 ## Validation
 
@@ -125,6 +125,7 @@ meek is as good as the files it gets. On the demo song with strings added, a per
 
   The first four come from a model of the page in `docs/statechart/Page.tla`, checked with TLC: all five rules hold over 6,163 states. The first version of the page failed three of them, each confirmed in a real browser before it was fixed.
 - **Mutation runs.** `scripts/mutants.sh` breaks the Rust code in each way listed in `scripts/mutants.tsv`, on copies in `target/mutants`, and `scripts/ui-mutants.mjs` breaks the page in each way in `scripts/ui-mutants.json`. Every break must fail the tests, and a Rust break that doesn't build counts as missed. The Rust run builds meek once for each break, so it takes a while: GitHub splits it into 12 parts that run side by side. Give it a word to run only the breaks with that word in their line.
+- **Real recordings** (about two minutes, on GitHub every week and on pull requests that change core). `./scripts/recordings.sh` fetches 27 real singers and a real song, mixes them in four known ways, and has meek read each mix from lossless files and from mp3s. It fails when a reading is further off than [its table](docs/guides/trust.md#real-recordings-every-week) allows, or missing. The credits for the recordings are there too.
 - **A real song** (opt-in, needs your files). `crates/cli/tests/oracle.rs` builds an "original" from a real off-vocal and a vocal of yours, through a known chain, and says how far off meek's readings of it are. [Its results on Snow Halation](docs/guides/trust.md#a-real-song), and how to run it.
 
 ### The port from Python

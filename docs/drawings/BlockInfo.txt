@@ -1,0 +1,1 @@
+blockinfo comp 圧縮 Compressor: peaks, evens out words

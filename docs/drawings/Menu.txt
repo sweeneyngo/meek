@@ -1,0 +1,2 @@
+menu style: vca, [fet], opto, tube
+menu add a block: eq as many bands as you like, comp evens out words, deess softens s and t, verb plate or hall

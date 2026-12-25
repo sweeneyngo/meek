@@ -1,0 +1,4 @@
+block eq dull
+block [verb] match
+block comp
+block echo off

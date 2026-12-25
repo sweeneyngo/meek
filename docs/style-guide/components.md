@@ -89,7 +89,7 @@ A color picker made of lamps: hue from left to right, light to dark downwards, a
 
 ### Picture
 
-<img src="pictures/Picture.png" width="740" alt="A drawing made of square dots. Everything meek draws goes through this.">
+<img src="https://ifuxyl.dev/meek/pictures/Picture.png" width="740" alt="A drawing made of square dots. Everything meek draws goes through this.">
 
 A drawing made of square dots, for every curve, meter and waveform.
 
@@ -105,7 +105,7 @@ Give it `paint`, a function that gets a small screen to draw on. The screen is `
 
 ### Pane
 
-<img src="pictures/Pane.png" width="740" alt="A frame with a title bar. Everything on a screen lives in one.">
+<img src="https://ifuxyl.dev/meek/pictures/Pane.png" width="740" alt="A frame with a title bar. Everything on a screen lives in one.">
 
 A 2px frame with a title bar, holding one thing.
 
@@ -134,7 +134,7 @@ A layout drawn small, with the name of each pane in its place and at its share o
 
 ### Menu
 
-<img src="pictures/Menu.png" width="740" alt="A boxed list. The heavy top edge says: pick one.">
+<img src="https://ifuxyl.dev/meek/pictures/Menu.png" width="740" alt="A boxed list. The heavy top edge says: pick one.">
 
 A boxed list with a heavy top edge, for choices, for actions and for anything that opens over the screen.
 
@@ -190,7 +190,7 @@ A word you press.
 
 ### Words
 
-<img src="pictures/Words.png" width="740" alt="Words you pick between.">
+<img src="https://ifuxyl.dev/meek/pictures/Words.png" width="740" alt="Words you pick between.">
 
 A row of words, with the ones in use on an `ink` ground.
 
@@ -229,7 +229,7 @@ One number for how close your vocal sits to the original's, with a bar.
 
 ### Chain
 
-<img src="pictures/Chain.png" width="740" alt="The whole signal path. Drag a block to move it, press + to add one.">
+<img src="https://ifuxyl.dev/meek/pictures/Chain.png" width="740" alt="The whole signal path from left to right, with what runs beside the voice after > and the fader after =.">
 
 The signal path from left to right: blocks in a row, then what runs beside it after `>`, then the fader after `=`.
 
@@ -240,7 +240,7 @@ The signal path from left to right: blocks in a row, then what runs beside it af
 
 ### Block
 
-<img src="pictures/Block.png" width="740" alt="Four blocks. An EQ that is dull, in the color of your voice. A reverb that matches, in white. A drive that says nothing. An echo that is off.">
+<img src="https://ifuxyl.dev/meek/pictures/Block.png" width="740" alt="Four blocks. An EQ that is dull, in the color of your voice. A reverb that matches, in white, and is open. A compressor that says nothing. An echo that is off.">
 
 One step of the chain, small: its name on a `bar` title, a picture of what it does, a word for how it compares, and the one setting people ask about first.
 
@@ -285,7 +285,7 @@ A kind of block you can add, with its short name, its full name and what it is f
 
 ### Editor
 
-<img src="pictures/Editor.png" width="740" alt="Everything about one block. This one is live.">
+<img src="https://ifuxyl.dev/meek/pictures/Editor.png" width="740" alt="Everything about one block: its picture, its name and what to do with it, and its knobs under them.">
 
 The open block: its picture, its name and actions, then every control it has.
 
@@ -309,7 +309,7 @@ The big picture of a block, with everything on it that can be dragged.
 
 ### BlockInfo
 
-<img src="pictures/BlockInfo.png" width="740" alt="What a block is, and what you can do with it.">
+<img src="https://ifuxyl.dev/meek/pictures/BlockInfo.png" width="740" alt="What a block is, and what you can do with it.">
 
 The column beside a picture: the block's name, what kind it is, its job in this chain, and its actions.
 
@@ -319,7 +319,7 @@ The column beside a picture: the block's name, what kind it is, its job in this 
 
 ### Knob
 
-<img src="pictures/Knob.png" width="740" alt="A dial with its value, and where meek would put it.">
+<img src="https://ifuxyl.dev/meek/pictures/Knob.png" width="740" alt="A dial with its value, and where meek would put it.">
 
 A dial with its name above and its value below, in the unit a mixer expects.
 
@@ -338,7 +338,7 @@ For a thumb, pass `onHold`:
 
 ### Band
 
-<img src="pictures/Band.png" width="740" alt="One band of an EQ. Drag a number sideways to change it.">
+<img src="https://ifuxyl.dev/meek/pictures/Band.png" width="740" alt="One band of an EQ. Drag a number sideways to change it.">
 
 One band of an EQ: its number, its kind, then frequency, width and gain.
 
@@ -431,7 +431,7 @@ A table of five shades, woven like the pictures, for a habit that shows over man
 
 ### Song
 
-<img src="pictures/Song.png" width="740" alt="The whole song: the original above the line, you below.">
+<img src="https://ifuxyl.dev/meek/pictures/Song.png" width="740" alt="The whole song: the original above the line, you below.">
 
 The whole song on one strip, with its sections along the top, the original above the middle line and you below it.
 
@@ -469,7 +469,7 @@ The first line of a phone: what is open, how it compares, and how close you are.
 
 ### Steps
 
-<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. Words for what is off are in the color of your voice. An echo that says by ear is dim.">
+<img src="https://ifuxyl.dev/meek/pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. Words for what is off are in the color of your voice. An echo that says by ear is dim.">
 
 The chain from top to bottom, in the order the sound takes.
 

@@ -46,7 +46,7 @@ pub struct Stored {
     pub profile: Profile,
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     std::env::var_os("MEEK_HOME").map_or_else(
         || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share/meek"),
         PathBuf::from,
@@ -66,6 +66,26 @@ pub fn song_dir(name: &str) -> Result<PathBuf, String> {
         Err(format!(
             "'{name}' isn't a usable song name: it names a folder, so it can't be empty, '.' or '..', or contain '/'"
         ))
+    }
+}
+
+/// The song there is under this name. A Mac takes `ONE` and `one` for the same folder, so a name that differs only
+/// in capitals is that song, and adding it can't write over one that nothing warned about.
+pub fn there(name: &str) -> Option<String> {
+    let names: Vec<String> = fs::read_dir(home().join("songs"))
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    let lower = name.to_lowercase();
+    let exact = names.iter().find(|one| *one == name);
+    exact.or_else(|| names.iter().find(|one| one.to_lowercase() == lower)).cloned()
+}
+
+/// A song that was renamed or deleted has its own uploads written down from its folder, as `files/…`.
+fn found(dir: &Path, path: &mut String) {
+    if path.starts_with("files/") {
+        *path = dir.join(path.as_str()).display().to_string();
     }
 }
 
@@ -115,8 +135,13 @@ pub fn envelope(k: &[f32]) -> Vec<f32> {
 
 pub fn load_check(name: &str) -> Result<Option<Check>, String> {
     let broken = |e: &dyn std::fmt::Display| format!("'{name}' has a damaged last check (check.json: {e}). Check your mix again.");
-    match fs::read_to_string(song_dir(name)?.join("check.json")) {
-        Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| broken(&e)),
+    let dir = song_dir(name)?;
+    match fs::read_to_string(dir.join("check.json")) {
+        Ok(text) => {
+            let mut check: Check = serde_json::from_str(&text).map_err(|e| broken(&e))?;
+            found(&dir, &mut check.input);
+            Ok(Some(check))
+        }
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(broken(&e)),
     }
@@ -193,11 +218,20 @@ fn layout(f: &mut (impl Read + Seek)) -> Result<[(usize, usize); 6], String> {
 }
 
 pub fn load_stored(name: &str) -> Result<Stored, String> {
-    let text = fs::read_to_string(song_dir(name)?.join("reference.json")).map_err(|e| match e.kind() {
+    let dir = song_dir(name)?;
+    let text = fs::read_to_string(dir.join("reference.json")).map_err(|e| match e.kind() {
         ErrorKind::NotFound => format!("no reference for '{name}': run `meek reference {name} --full ... --inst ...` first"),
         _ => damaged(name, "reference.json", e),
     })?;
-    serde_json::from_str(&text).map_err(|e| damaged(name, "reference.json", e))
+    let mut stored: Stored = serde_json::from_str(&text).map_err(|e| damaged(name, "reference.json", e))?;
+    let meta = &mut stored.meta;
+    for path in [Some(&mut meta.full), Some(&mut meta.inst), meta.stem.as_mut()]
+        .into_iter()
+        .flatten()
+    {
+        found(&dir, path);
+    }
+    Ok(stored)
 }
 
 pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {

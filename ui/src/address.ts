@@ -9,24 +9,58 @@ function named(): string | null {
 
 export const addressOf = (name: string) => `#/song/${encodeURIComponent(name)}`
 
-/** Opens the song in the address, now and whenever that changes, so that a link and a reload lead back to it. Without one, the first song. */
-export function followAddress({ songs, refreshList, open, fail }: ReturnType<typeof createSession>) {
-  function follow() {
-    const name = named() ?? songs.value[0]?.name ?? null
-    // Another song may be the first one by the time someone comes back to this address.
-    if (name !== null && named() === null) history.replaceState(history.state, '', addressOf(name))
-    void open(name)
+type Session = ReturnType<typeof createSession>
+
+/** Writes another song into the address without a new step in the browser's history. */
+const write = (name: string | null) => history.replaceState(history.state, '', name === null ? location.pathname : addressOf(name))
+
+/** The song in the address, and what has become of songs since it was written there. */
+export function createAddress({ songs, selected, view, open }: Pick<Session, 'songs' | 'selected' | 'view' | 'open'>) {
+  /** Songs that have another name in this visit, or with `null` are gone. Older steps of the browser's history still have them. */
+  const became = new Map<string, string | null>()
+
+  /** The name a song goes by now. One that is in the list is that song, whatever had its name before. */
+  function latest(name: string | null) {
+    let at = name
+    for (let step = 0; step < became.size && at !== null && became.has(at) && !songs.value.some((one) => one.name === at); step++) at = became.get(at) ?? null
+    return at
   }
+
+  /** Opens the song in the address. Without one, the first song. */
+  function follow() {
+    const name = named()
+    const now = latest(name)
+    const next = now ?? songs.value[0]?.name ?? null
+    // Another song may be the first one by the time someone comes back to this address.
+    if (next !== name) write(next)
+    // The open song under its new name stays as it is.
+    if (now !== name && next === selected.value && view.value.kind !== 'failed') return
+    void open(next)
+  }
+
+  /** A song has another name now, or is gone. The address doesn't keep the old one. */
+  function moved(from: string, to: string | null) {
+    became.set(from, to)
+    if (named() === from) write(to)
+  }
+
+  return { follow, moved }
+}
+
+/** Follows the address now and whenever it changes, so that a link and a reload lead back to the song. */
+export function followAddress(session: Session) {
+  const { follow, moved } = createAddress(session)
   onMounted(async () => {
     window.addEventListener('hashchange', follow)
     try {
-      await refreshList()
+      await session.refreshList()
       follow()
     } catch (e) {
-      fail(e)
+      session.fail(e)
     }
   })
   onBeforeUnmount(() => window.removeEventListener('hashchange', follow))
+  return moved
 }
 
 /** Goes to a song. The one that is open stays as it is. One that failed is asked for again, also when its address is there already and doesn't change. */

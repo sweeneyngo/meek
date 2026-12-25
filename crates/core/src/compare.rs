@@ -234,7 +234,8 @@ fn has_signal(p: &Profile) -> [bool; NB] {
 }
 
 /// The gaps between two voices that say that the highs of the first were cut off. Held against 40 real singers, each beside
-/// every other, these find a cut that isn't there in 3 of 1560 pairs.
+/// every other, these find a cut that isn't there in 3 of 1560 pairs. No test notices if `SEMITONES`, `EDGE`, `OWN_FALL` or
+/// the music left over in `high_cut` goes: the made-up voice of the tests can't show them, only those singers do.
 mod gone {
     /// So far under yours a band is missing, in dB, once both voices are as loud in the bands below.
     pub const UNDER: f64 = 15.0;

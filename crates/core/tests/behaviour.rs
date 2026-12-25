@@ -1020,6 +1020,17 @@ fn a_cut_is_only_asked_for_where_the_original_has_one() {
         "{}",
         named.advice
     );
+    // A telephone ends in a wall, which takes a second cut. The one in the chorus is thin and the one in the verse isn't, but
+    // both are telephones, so neither part is odd.
+    let thin = [band(Kind::LowCut, 900.0, 0.0), band(Kind::LowCut, 900.0, 0.0)];
+    let telephones = mix(
+        &lowpass(&during(&voice, true), 3400.0),
+        &lowpass(&eq(&during(&voice, false), &thin), 4000.0),
+    );
+    let both = said(&telephones, &voice, -120.0);
+    assert_eq!(cut(&tone(&both)), [Kind::HighCut, Kind::HighCut], "{:?}", tone(&both).bands);
+    let odd: Vec<_> = both.odd.iter().map(|x| (&x.part, x.key)).collect();
+    assert!(odd.is_empty(), "a telephone in each part: {odd:?}");
 
     let dull = eq(
         &voice,

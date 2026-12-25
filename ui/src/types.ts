@@ -42,6 +42,8 @@ export type Report = {
   corr: Num
   total: number
   missing: [number, number][]
+  /** The original was measured by an older meek, so the lines in `missing` still count in it. */
+  stale?: boolean
   bleed: number
   level: Num
   interval: [Num, Num]

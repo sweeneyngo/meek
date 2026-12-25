@@ -243,7 +243,12 @@ impl Rig {
 
     fn solve_delay(&self, s: &Settings) -> Result<Settings, String> {
         let bare = Settings { delay: None, ..s.clone() };
-        let found = self.report(&bare)?.delay;
+        // In hardly any rests nobody can tell the reverb that meek set from an echo of yours, so it is left out for this.
+        let heard = Settings {
+            room: bare.room.clone().filter(|_| !self.hardly_begun()),
+            ..bare.clone()
+        };
+        let found = self.report(&heard)?.delay;
         let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {
             return Ok(bare);
         };
@@ -256,7 +261,7 @@ impl Rig {
         };
         // Yours can't be heard in fewer rests. And where a loud echo joined the lines, they end in echoes and not in words,
         // so yours has nothing there to fit. Then the delay is taken as it was read.
-        let tries = if self.rests() < ECHO_RESTS { 0 } else { 5 };
+        let tries = if self.rests().len() < ECHO_RESTS { 0 } else { 5 };
         for _ in 0..tries {
             let [_, now, repeats] = self.echoes(&Settings {
                 delay: Some(d.clone()),

@@ -7,7 +7,7 @@ crates/core/src/compare.rs	at_floor(u, "width") && !at_floor(r, "width")	at_floo
 crates/core/src/space.rs	        median(&floor),	        pymax(median(&floor), FLOOR),	bleed floor not clamped
 crates/core/src/space.rs	let ring = mean_at(&v.k, w0 as isize, (end + frames(0.3)) as isize);	let ring = mean_at(&v.k, w0 as isize, (end + frames(0.1) + 1) as isize);	tail window
 crates/core/src/features.rs	percentile(&kept, 90.0) - percentile(&kept, 10.0)	percentile(&kept, 90.0) - percentile(&kept, 50.0)	micro percentile
-crates/core/src/features.rs	db(sum_of(&v.side)) - db(sum_of(&v.mid))	db(sum_of(&v.mid)) - db(sum_of(&v.side))	width
+crates/core/src/features.rs	db(side) - db(mid), FLOOR);	db(mid) - db(side), FLOOR);	width
 crates/core/src/dsp.rs	let norm = |i: usize| ac[i] / t.win_ac[i];	let norm = |i: usize| ac[i] / t.win_ac[0];	pitch window correction
 crates/core/src/features.rs	(b - a) as f64 >= 0.3 * FPS)	(b - a) as f64 >= 3.0 * FPS)	phrase min length
 crates/core/src/dsp.rs	- g * wide(*ik) * ride;	- g * wide(*ik);	per-frame ride
@@ -72,6 +72,7 @@ crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ri
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
+crates/core/src/compare.rs	(&r.over(&counts), &u.over(&counts))	(&r.clone(), &u.over(&counts))	the original is read over only the lines you sing
 crates/core/src/dsp.rs	(ride, 1.0 / left.max(1e-20))	(ride, 1.0)	a moment counts for the gain by how little is left over in it
 crates/core/src/dsp.rs	const AGAIN: usize = 2;	const AGAIN: usize = 1;	the gain is fitted again twice
 crates/core/src/dsp.rs	let ic = wide(i[c][k]) * ride;	let ic = wide(i[c][k]);	a gain fitted again follows the gain ride

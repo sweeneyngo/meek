@@ -126,8 +126,16 @@ function follower({ isOn, spot, isOpen, goTo, isOver, isOfSong }: Given, steps: 
   return { settle, goBack, hasLanded }
 }
 
+/** On a wide screen all the places are one page, so the way back goes past them at once. */
+function skip(steps: Steps, { n }: Step, isBack: boolean) {
+  if (!isBack) return
+  if (n > 0) steps.toFirst()
+  else if (steps.isOtherSong()) steps.see()
+  else steps.back()
+}
+
 export function createTrail(given: Given, browser: Browser) {
-  const { isOn, spot, isOpen, shut, goTo } = given
+  const { isOn, spot, isOpen, shut, goTo, isThere } = given
   let { isAgain } = given
   const steps = stepsOf(browser)
   const { isPassed, placeIn } = meaningOf(given, steps)
@@ -150,13 +158,6 @@ export function createTrail(given: Given, browser: Browser) {
     steps.note({ ...step, spot: to })
     goTo(to, isNext)
   }
-  /** On a wide screen all the places are one page, so the way back goes past them at once. */
-  function skip(step: Step, isBack: boolean) {
-    if (!isBack) return
-    if (step.n > 0) steps.toFirst()
-    else if (steps.isOtherSong()) steps.see()
-    else steps.back()
-  }
   function moved() {
     const step = steps.now()
     if (step === null) {
@@ -165,7 +166,7 @@ export function createTrail(given: Given, browser: Browser) {
       return
     }
     const isBack = steps.arrive(step)
-    if (!isOn.value) skip(step, isBack)
+    if (!isOn.value) skip(steps, step, isBack)
     else if (hasLanded()) settle()
     else if (isOpen.value) shut()
     else arrive(step, isBack)
@@ -186,9 +187,14 @@ export function createTrail(given: Given, browser: Browser) {
   watch([spot, isOpen], settle)
   browser.addEventListener('popstate', moved)
 
+  /** The cross of what lies over the rest. You are back at once, and the browser follows: it takes a moment, and the next press may come before. */
+  function close() {
+    const step = steps.now()
+    const isFrom = step !== null && step.from !== spot.value && isThere(step.from)
+    goTo(isFrom ? step.from : HOME, false)
+  }
   return {
-    /** The way back as a press on the page. From the first place it goes home. */
-    back: () => ((steps.now()?.n ?? 0) > 0 ? steps.back() : goTo(HOME, false)),
+    close,
     end: () => browser.removeEventListener('popstate', moved),
   }
 }

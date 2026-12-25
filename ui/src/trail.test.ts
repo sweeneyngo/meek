@@ -40,7 +40,7 @@ function browser() {
 it('the way back closes a list, goes to the place before, and skips what is closed or gone', async () => {
   vi.useFakeTimers()
   const [spot, isListed, gone, isNarrow, page] = [ref('chain'), ref(false), ref<string[]>([]), ref(true), browser()]
-  createTrail({
+  const trail = createTrail({
     isOn: isNarrow, spot, isOpen: isListed, isAgain: true,
     shut: () => void (isListed.value = false),
     goTo: (to) => void (spot.value = to),
@@ -71,6 +71,12 @@ it('the way back closes a list, goes to the place before, and skips what is clos
   isListed.value = true
   await settled()
   expect([await back(), await back(), await back()], 'first the list, and never the song that was closed').toEqual(['comp', 'eq', 'chain'])
+
+  await go('comp', 'song')
+  trail.close()
+  await nextTick()
+  await go('eq')
+  expect([await back(), await back()], 'a cross takes you back, also when the next press comes before the browser is there').toEqual(['comp', 'chain'])
 
   // A list that is closed by a press leaves nothing behind, and one that leads somewhere is no step.
   isListed.value = true

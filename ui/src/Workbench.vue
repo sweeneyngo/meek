@@ -217,7 +217,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 <template>
   <!-- On a narrow screen this is a phone. Where a song or a vocal is added and the last line are the same ones for both, so turning a tablet loses no file that was picked. -->
   <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
-    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.back">
+    <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
         <Button :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
@@ -312,7 +312,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         :head="head"
         :is-open="place === 'song'"
         @play="act(playing ? 'stop' : 'play')"
-        @open="place === 'song' ? phone.back() : act('show', 'song')"
+        @open="place === 'song' ? phone.close() : act('show', 'song')"
         @update:ear="(to) => act('hear', to)"
       />
     </template>

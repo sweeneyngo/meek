@@ -97,7 +97,7 @@ function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen
     isAgain: isNarrow.value,
   }, window)
   onBeforeUnmount(trail.end)
-  return { at, back: trail.back }
+  return { at, close: trail.close }
 }
 
 /** What was typed or picked from the list gets its whole answer, and so does what was refused, until the next press. */
@@ -151,7 +151,7 @@ export function createPhone(given: Given) {
     isListed.value = false
     line.close()
   }
-  const { at, back } = createPlaces(given, isOpen, shut)
+  const { at, close } = createPlaces(given, isOpen, shut)
   const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
   const unit = computed(() => (at.value === 'block' && rack.value ? rack.value.open.value : null))
   const title = computed(() => {
@@ -179,5 +179,5 @@ export function createPhone(given: Given) {
     if (name === 'mix') line.act('show', HOME)
     else line.act(name)
   }
-  return { at, back, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
+  return { at, close, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
 }

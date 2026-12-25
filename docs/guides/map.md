@@ -369,7 +369,10 @@ The colors the whole page shares are in `ui/src/style.css`. Each component keeps
 | [chrome.mjs](../../scripts/chrome.mjs) | opens a built site in Chrome, for those pictures and for the checks |
 | [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
+| [recordings.sh](../../scripts/recordings.sh), [recordings.tsv](../../scripts/recordings.tsv) | fetches real singers and a real song, and shows how well meek reads them |
+| [recordings.rs](../../crates/cli/tests/recordings.rs) | mixes them in known ways, and holds meek to the table in [trust.md](trust.md#real-recordings-every-week) |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
+| [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for both |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
 | [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
 | [build.rs](../../crates/cli/build.rs) | puts the built page inside the `meek` program |

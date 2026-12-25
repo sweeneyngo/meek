@@ -49,7 +49,7 @@ The voice's own balance from low to high, a third of an octave at a time.
 - **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer
 - **Lamp:** `Dull` `Harsh` `Hollow` `Honky` `Thin` `Muddy`
 - **Turns:** the EQ
-- **Stays quiet:** about a band where the music left over is within 6 dB, or where one of the voices has nothing.
+- **Stays quiet:** about a band where the music left over is within 8 dB, or where one of the voices has nothing. Over 9 kHz the music left under the singing counts too, and not only in the quietest seconds.
 - **In the code:** `tone`
 
 ### presence
@@ -79,7 +79,7 @@ How far the voice spreads to the sides while someone sings.
 - **Exactly:** the energy at the sides over the energy in the middle. A dry voice in the centre has none, and `meek check` prints that as -60.
 - **Close enough:** 3 dB
 - **Lamp:** `Too narrow` `Too wide`
-- **Turns:** the reverb's amount, if a delay, music left over or noise hides the rests. If not, the readings below set the reverb, and this one follows.
+- **Turns:** the reverb's amount, if a delay, music left over or noise hides the rests. If only the fall of the reverb is hidden, it sets the decay. If nothing is, the readings below set the reverb, and this one follows.
 - **In the code:** `width`
 
 ## After a line
@@ -104,7 +104,7 @@ How fast the reverb falls.
 - **Exactly:** a straight line through the loudness from 0.1 s after a line to 2.5 s at most, carried on until it is 60 dB down. It stops sooner where music left over or noise takes over, and needs 0.2 s and 10 dB of fall.
 - **Close enough:** 0.3 s
 - **Lamp:** `Too short` `Too long`
-- **Turns:** the reverb's decay. If something hides the rests, it stays at 1.5 s, or `reverb width` sets it if that something is a delay.
+- **Turns:** the reverb's decay. If the music hides how the reverb falls but not the reverb itself, `width` sets it, from 1.5 to 3 s. If something hides the rests altogether, it stays at 1.5 s, or `reverb width` sets it if that something is a delay.
 - **Stays quiet:** when either voice has a delay, because the repeats hide the fall, and when the original's reverb is within 16 dB of the music left over.
 - **In the code:** `tail_rt60`
 
@@ -116,7 +116,7 @@ Whether the reverb is darker or thinner than the voice that feeds it.
 - **Close enough:** 2 dB
 - **Lamp:** `Too dark` `Too bright` `Too thin` `Too muddy`
 - **Turns:** the reverb's high cut and low cut. If something hides the rests, they stay at 7 kHz and 200 Hz.
-- **Stays quiet:** when the original's reverb is within 16 dB of the music left over.
+- **Stays quiet:** when the original's reverb is within 16 dB of the music left over. And about the lows or the highs alone when the music may hide a part of them, as a loud bass does.
 - **In the code:** `tail_highs` `tail_lows`
 
 ### reverb width
@@ -151,7 +151,7 @@ The end of a line coming back.
 
 **Parts.** The song is split into parts from the off-vocal alone, wherever its sound or loudness changes for good. Cuts are picked at least 8 s apart, and one inside a sung line then moves to its nearer end. Parts that sound alike get the same letter, so verses and choruses usually repeat. Name them yourself if they are off: on the page under "Name the parts yourself", or with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"`.
 
-**Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Tone and the readings after a line say when that is too much for them. [How far to trust it](trust.md) shows how much is too much.
+**Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Right after a line there can be more, because a limiter is still letting go. So for the readings there meek also counts how far off it may have been about the level of the music. Tone and the readings after a line say when that is too much for them. [How far to trust it](trust.md) shows how much is too much.
 
 ## On the command line
 

@@ -287,7 +287,7 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
         ("ending on darker words", &|| case(7, |x| release(&ends_dark(x)), ends_dark)),
         ("uneven", &|| case(9, release, uneven)),
         ("quiet and unfinished", &|| case(7, release, quiet_and_unfinished)),
-        ("against a reverb the backing hides", &|| case(11, bright, Audio::clone)),
+        ("against a reverb whose fall the backing hides", &|| case(22, bright, Audio::clone)),
         ("against a delay", &|| case(21, echoing, Audio::clone)),
     ];
     at_once(&cases, |name, c| {
@@ -440,6 +440,21 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
     });
 }
 
+/// The fall of this original's reverb can't be read, so the voice's width says how long it is. But a doubled voice is wide
+/// by itself. The original's must not make the reverb short, and yours must not make it endless.
+#[test]
+fn a_doubled_voice_makes_the_reverb_neither_short_nor_endless() {
+    let doubled = |x: &Audio| Audio([x.0[0].clone(), [vec![0.0; SR / 80], x.0[1][..x.len() - SR / 80].to_vec()].concat()]);
+    let theirs = case(22, |x| doubled(&bright(x)), Audio::clone);
+    let yours = case(22, bright, doubled);
+    for (c, decay) in [(theirs, 1.5), (yours, 3.0)] {
+        let space = &c.reference.space;
+        assert!(space.tail_rt60.is_nan() && space.tail_early > space.tail_floor + 6.0, "{space:?}");
+        let room = c.rig.targets().expect("targets").room.expect("a reverb");
+        assert!((room.decay - decay).abs() < 1e-9, "{room:?}");
+    }
+}
+
 #[test]
 fn a_recipe_moves_a_section_once_instead_of_every_phrase_in_it() {
     let mut c = case(9, release, |x| ride(x, &[[20.0, 40.0, -5.0]]));
@@ -495,9 +510,52 @@ fn a_rig_survives_the_trip_to_the_page() {
     let gap = widest_gap(&there.report(&s).expect("report"), &c.rig.report(&s).expect("report"));
     assert!(gap.1 < 1e-9, "{gap:?}");
     assert_eq!(there.original, c.rig.original);
+    // An older meek's rig says nothing of the music that may be left: not in its words, and it ends before the two guesses,
+    // which are only two lengths here.
+    let (about, sound) = sent[12..sent.len() - 8].split_at(u32::from_le_bytes(sent[8..12].try_into().expect("a size")) as usize);
+    let about = std::str::from_utf8(about).expect("words");
+    let at = about.find("\"left\":").expect("the music that may be left");
+    let words = [&about[..at], about[at..].split_once(',').expect("more after it").1].concat();
+    let older = [b"MEEKRIG1", &(words.len() as u32).to_le_bytes()[..], words.as_bytes(), sound].concat();
+    assert_eq!(Rig::from_bytes(&older).expect("older rig").targets().expect("targets"), s);
     assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
-    assert!(Rig::from_bytes(b"MEEKRIG1").is_err());
+    assert!(Rig::from_bytes(b"MEEKRIG2").is_err());
     assert!(Rig::from_bytes(b"something else").is_err());
+}
+
+/// Your whole mix, 6 dB louder and with a level that jumps by 1 dB, as under a limiter that only rests in the last lines.
+/// So more music is left in your voice than the quietest seconds have, and the page has to know as well as the check how
+/// much of your reverb it hides.
+#[test]
+fn the_page_hears_the_reverb_in_a_whole_mix_as_the_check_does() {
+    let c = case(7, release, Audio::clone);
+    let (inst, ..) = synth_song(60.0, 7);
+    let rests = |i: usize| i > 45 * SR || (i / (SR * 3 / 20)).is_multiple_of(2);
+    let whole = mix(&inst, &bright(&c.vocal));
+    let whole = Audio(whole.0.map(|ch| {
+        ch.iter()
+            .enumerate()
+            .map(|(i, v)| if rests(i) { v * 2.0 } else { v * 1.78 })
+            .collect()
+    }));
+    let yours = separate(&whole, &inst, &c.it).expect("separate");
+    let (bleed, bands) = (yours.bleed_db, yours.bleed_bands);
+    let spans = Some(c.reference.spans.clone());
+    let read = profile(&yours.track, &c.it, bleed, Some(bands.clone()), spans).expect("yours");
+    let check = analyse(&c.reference, &read, None, 0, 0.0, 1.0);
+    let checked = Checked {
+        bleed,
+        bleed_bands: bands,
+        lag_ms: 0.0,
+        corr: 1.0,
+    };
+    let rig = Rig::new(&yours.vocal, yours.track, c.it, c.rig.original.clone(), c.reference, checked);
+    let there = Rig::from_bytes(&rig.to_bytes().expect("bytes")).expect("rig");
+    let page = there.report(&Settings::default()).expect("report");
+    let said = |r: &Report| r.space.iter().map(|x| (x.key, x.status)).collect::<Vec<_>>();
+    assert_eq!(said(&page), said(&check));
+    let gap = widest_gap(&page, &check);
+    assert!(gap.1 < 0.05, "{gap:?}");
 }
 
 #[test]

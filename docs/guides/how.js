@@ -46,7 +46,7 @@ const takeAway = () =>
       ],
       [
         'left over',
-        `${SONG.leftover} dB of music here, because this song is a short loop. A real one from lossless files leaves about -40 dB. meek says nothing about a reverb it can’t hear over that.`,
+        `${SONG.leftover} dB of music here, from two lossless files. meek says nothing about a reverb it can’t hear over that.`,
       ],
       [
         'so',

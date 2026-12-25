@@ -89,7 +89,7 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 | reverb width, dB | 0.4 | 0.5 | 0.3 | - | 1.6 |
 | delay, ms | 0 | 0 | 10 | 0 | 10 |
 | its repeats, dB | 0.0 | 0.0 | 0.2 | 0.0 | 0.5 |
-| readings left out, of 48 | 2 | 2 | 8 | 15 | 0 |
+| readings left out, of 48 | 2 | 2 | 9 | 15 | 0 |
 
 A number in **bold** would be more than what counts as close enough, so meek would change a perfect copy there. Today there is none. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes. A line ends elsewhere if its end is 0.3 s or more off: from there on meek reads the reverb.
 

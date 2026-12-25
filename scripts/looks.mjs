@@ -23,6 +23,8 @@ const looksWrong = () => {
   const above = (one) => (one ? [one, ...above(one.parentElement)] : [])
   const isClear = (color) => /^rgba\(.*, 0\)$/.test(color)
   const groundOf = (one) => above(one).map((box) => getComputedStyle(box).backgroundColor).find((color) => !isClear(color)) ?? '#fff'
+  /** What scrolls sideways may be wider than the page, as long as you can get to all of it. */
+  const isScrolled = (one) => above(one.parentElement).some((box) => /auto|scroll/.test(getComputedStyle(box).overflowX) && box.scrollWidth > box.clientWidth && box.getBoundingClientRect().right <= innerWidth + 1)
   const strengthOf = (one) => above(one).reduce((all, box) => all * Number(getComputedStyle(box).opacity), 1)
   for (const one of document.querySelectorAll('#app *')) {
     const isField = one.matches('textarea, input, select')
@@ -36,7 +38,7 @@ const looksWrong = () => {
     const text = css.textOverflow === 'ellipsis' && css.overflowX === 'hidden' ? 0 : range.getBoundingClientRect().right
     const end = Math.max(text, one.getBoundingClientRect().right)
     if (/undefined|NaN|\[object/.test(one.textContent)) wrong.push(`${name} is not a word`)
-    if (end > innerWidth + 1) wrong.push(`${name} runs over the edge`)
+    if (end > innerWidth + 1 && !isScrolled(one)) wrong.push(`${name} runs over the edge`)
     if (one.scrollHeight > one.clientHeight + 1 && one.matches('textarea')) wrong.push(`${name} is cut off`)
     const ground = groundOf(one)
     const [front, behind] = [

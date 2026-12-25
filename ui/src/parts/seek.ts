@@ -7,7 +7,7 @@ export function seeking(go: (at: number, isNew: boolean) => void) {
   }
   return {
     pointerdown(e: PointerEvent) {
-      if (e.button !== 0 || !(e.currentTarget instanceof HTMLElement)) return
+      if (e.button !== 0 || !e.isPrimary || !(e.currentTarget instanceof HTMLElement)) return
       e.currentTarget.setPointerCapture(e.pointerId)
       follow(e, true)
     },

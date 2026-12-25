@@ -10,11 +10,11 @@ export const typed = async (page) => ((await isOpen(page)) ? fieldOf(page).input
 export const said = async (page) => (await page.locator('.docked [role="status"]').first().textContent()).trim()
 const lit = async (page) => (await page.locator('.docked [aria-selected="true"] .name').allTextContents()).join()
 
-/** The song in the address is there, and can be played. */
+/** The song in the address is there, and can be played and mixed. */
 export const settled = (page) =>
   page.waitForFunction(() => {
     const name = decodeURIComponent(/^#\/song\/(.+)$/.exec(location.hash)?.[1] ?? 'Demo song')
-    return document.querySelector('.transport') && document.title === `${name} · meek`
+    return document.querySelector('.transport') && document.querySelector('.block') && document.title === `${name} · meek`
   })
 /** Opens the line, puts this in and presses Enter. */
 export async function enter(page, text) {
@@ -35,7 +35,8 @@ export const stateOf = (page) =>
     const [button, clock] = [...document.querySelectorAll('.transport > *')].map((one) => one.textContent.trim())
     const { backgroundColor, fontFamily } = getComputedStyle(document.documentElement)
     return {
-      choices: each('[aria-pressed="true"]', (one) => one.textContent.trim()),
+      choices: each('[aria-pressed="true"]', (one) => one.querySelector('.name')?.textContent ?? one.textContent.trim()),
+      blocks: each('.block', (one) => `${one.querySelector('.name').textContent} ${one.classList.contains('off') ? 'off' : 'on'}`),
       lists: each('header select', (one) => one.value),
       looks: `${backgroundColor} ${fontFamily}`,
       place: button === 'play' ? `${clock} ${each('.head', (one) => one.style.left)}` : 'on the way',
@@ -46,13 +47,18 @@ export const differs = (a, b) => Object.keys(a).filter((what) => a[what] !== b[w
 
 /** Two states of the page that have nothing in common. */
 export const RESTS = [
-  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', place: ['stop', 'repeat off', 'go 3'] },
-  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', place: ['stop', 'go 0', 'repeat chorus.1'] },
+  { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', place: ['stop', 'repeat off', 'go 3'] },
+  { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', place: ['stop', 'go 0', 'repeat chorus.1'] },
 ]
 /** Takes the page back to one of them after a command: the choice it made, or the place in the song. A new song has a new place. */
-export async function rest(page, { place, ...choices }, verb) {
+export async function rest(page, { place, block, ...choices }, line) {
+  const [verb] = line.split(' ', 1)
   const choice = verb in choices ? [`${verb} ${choices[verb]}`] : []
-  for (const text of [...choice, ...(choice.length === 0 || verb === 'song' ? place : [])]) await type(page, text)
+  // A block is switched back by the same command, and a step back is taken on again.
+  const again = verb === 'bypass' ? [line] : []
+  const on = verb === 'undo' ? ['redo'] : []
+  const others = choice.length === 0 || verb === 'song' ? [block, ...place] : []
+  for (const text of [...choice, ...again, ...on, ...others]) await type(page, text)
 }
 export async function restAll(page, to) {
   for (const verb of Object.keys(to)) await rest(page, to, verb)
@@ -66,7 +72,8 @@ export async function useTheList({ page, expect, look }) {
   const focus = () => page.evaluate(() => document.activeElement.className)
   const first = await ground()
   await type(page, 'open sesame')
-  const all = (await said(page)).split(', ').length - 1
+  // A command that works with and without something after it has two rows: every block, and match.
+  const all = (await said(page)).split(', ').length + (await page.locator('.block').count())
   await page.locator('.wave').focus()
   await page.keyboard.press('/')
   expect((await typed(page)) === '' && (await focus()) !== 'wave', '/ does not open the line')

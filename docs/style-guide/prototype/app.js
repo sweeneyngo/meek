@@ -405,8 +405,8 @@ function makeApp(Base, START, KNOWN) {
   const pane = (type, h = 1) => ({ id: 'p' + ++pid, type, h }),
     col = (w, ...panes) => ({ id: 'c' + ++pid, w, panes }),
     row = (h, ...cols) => ({ id: 'r' + ++pid, h, cols })
-  const CHAIN_H = 'clamp(128px, 17vh, 152px)',
-    SONG_H = 'clamp(86px, 12.4vh, 112px)',
+  const CHAIN_H = 'clamp(144px, 18vh, 168px)',
+    SONG_H = 'clamp(86px, 11.2vh, 112px)',
     strip = () => row(SONG_H, col(1, pane('song')))
   const LAYOUTS = {
     bench: () => [

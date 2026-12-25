@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { addressOf, followAddress, goToSong } from './address'
 import { api } from './api'
+import { BLOCKS, settingsOf } from './blocks'
 import { commandsOf } from './commands'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { createLine } from './line'
 import Button from './parts/Button.vue'
+import Chain from './parts/Chain.vue'
 import CommandLine from './parts/CommandLine.vue'
 import KeyHint from './parts/KeyHint.vue'
 import { keptLook } from './parts/kept'
@@ -15,8 +17,13 @@ import Pane from './parts/Pane.vue'
 import Plot from './parts/Plot.vue'
 import Select from './parts/Select.vue'
 import SongStrip from './parts/Song.vue'
+import Readings from './parts/Readings.vue'
+import { chainOf } from './parts/stamps'
+import Steps from './parts/Steps.vue'
 import { LEVELS, momentsOf, voicesOf } from './parts/voices'
 import Words from './parts/Words.vue'
+import { createRacks } from './racks'
+import { readings } from './readings'
 import { createSession } from './session'
 import { createSound, moved } from './sound'
 import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
@@ -25,17 +32,20 @@ import type { Song } from './types'
 const look = keptLook()
 const sound = createSound()
 const { ear, time, loop, playing, loading } = sound
+const { opened: rackOf, load: openRack } = createRacks((song) => api.rig(song), sound)
 
 /** A song starts just before its first line. */
 function load(song: Song | null) {
   sound.load(song)
   if (song) sound.seek((song.phrases[0]?.[0] ?? 0) - 0.5)
+  openRack(song)
 }
 const session = createSession(api, { load })
 followAddress(session)
 const { songs, selected, view } = session
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
-const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? (song.value && moved(song.value)))))
+const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
+const oops = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)))))
 /** Adding a song, the knobs and everything else that isn't here yet. */
 const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
 
@@ -52,7 +62,10 @@ const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
 const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
 /** Whatever can be pressed here is a command, and so is every key. */
-const line = createLine(commandsOf({ songs, selected, view, sound, look, parts, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }))
+const line = createLine(
+  commandsOf({ songs, selected, view, sound, look, parts, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  () => ready.value?.undo.begin() ?? (() => undefined),
+)
 const { act, control, keys } = line
 const opened = control('song')
 const theme = control('theme')
@@ -62,6 +75,38 @@ const music = control('music')
 const dither = control('dither')
 const dots = control('dots')
 const repeat = control('repeat')
+
+const chain = computed(() => (ready.value ? chainOf(ready.value.rack) : []))
+/** The open block, and what there is to set in it. */
+const open = computed(() => {
+  if (!ready.value) return null
+  const { rack } = ready.value
+  const [unit, desk] = [rack.open.value, rack.desk.value]
+  return { ...BLOCKS[unit], settings: settingsOf(unit, desk, rack.marks.value).map((one) => ({ name: one.name, value: one.show(desk) })) }
+})
+const against = computed(() => (ready.value ? readings(ready.value.rack.played.value.report) : []))
+const matching = computed(() => ready.value?.rack.matching.value ?? null)
+/** Why a vocal that is there can't be mixed. */
+const stale = computed(() => {
+  if (rackOf.value.kind === 'failed') return 'Your vocal can’t be opened.'
+  return rackOf.value.kind === 'none' && song.value?.check ? 'An older meek listened to this vocal.' : null
+})
+
+/** Under this, the chain runs from top to bottom. */
+const wideEnough = matchMedia('(min-width: 1080px)')
+const isNarrow = ref(!wideEnough.matches)
+const turned = () => (isNarrow.value = !wideEnough.matches)
+const place = ref<HTMLElement | null>(null)
+/** On a narrow screen the open block is below the chain, so a press goes there. */
+async function openBlock(name: string) {
+  act(name)
+  await nextTick()
+  if (isNarrow.value) place.value?.scrollIntoView({ block: 'nearest' })
+}
+
+/** The few keys that are worth a hint, in this order. The guide has them all. */
+const HINTED = ['m', ' ', 'a', '[', ']', 'b', 'u', 't', '/']
+const hints = computed(() => HINTED.filter((key) => ready.value || !'bu'.includes(key)).flatMap((name) => keys.value.filter(({ key }) => key === name)))
 
 const goTo = (at: number) => act('go', stamp(within(at * length.value, [0, length.value])))
 /** A drag in the close-up stays in the piece it started in. */
@@ -76,10 +121,15 @@ function onKey(e: KeyboardEvent) {
   const found = keys.value.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
   if (!found || taken(e)) return
   e.preventDefault()
-  found.press()
+  // Held down, only an arrow goes on. Undo would run back to the start.
+  if (!e.repeat || e.key.startsWith('Arrow')) found.press()
 }
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  wideEnough.addEventListener('change', turned)
+})
 onBeforeUnmount(() => {
+  wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
   load(null)
 })
@@ -109,12 +159,31 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
       <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
+      <Button v-if="ready" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <main v-if="song">
-      <Pane class="big" :title="`close up: ${piece.name}`" is-full>
-        <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
+      <Pane v-if="ready || stale || rackOf.kind === 'opening'" class="strip" title="chain" is-full>
+        <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="open?.name" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
+        <p v-else-if="stale" class="oops note">! {{ stale }} Drop it once more on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
+        <p v-else class="note" role="status">listening to your vocal</p>
       </Pane>
+      <div class="middle">
+        <!-- Its picture and its knobs come here. -->
+        <div v-if="open" ref="place" class="place">
+          <Pane :title="open.name" class="open">
+            <p class="kind" lang="ja">{{ open.jp }}</p>
+            <button v-for="one in open.settings" :key="one.name" type="button" class="setting" @click="line.open(`${open.name} ${one.name} `)">
+              <span>{{ one.name }}</span> <span>{{ one.value }}</span>
+            </button>
+            <Button class="thumb" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${open.name}`" @click="act('match', open.name)" />
+          </Pane>
+        </div>
+        <Pane v-if="ready" class="against" title="against the original" is-full><Readings :rows="against" /></Pane>
+        <Pane class="big" :title="`close up: ${piece.name}`" is-full>
+          <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
+        </Pane>
+      </div>
       <Pane title="song" is-full>
         <SongStrip v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
       </Pane>
@@ -123,7 +192,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <p v-else-if="view.kind === 'empty'">No song yet. Add one on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
     <p v-if="song && song.envelope.yours === null">Your vocal isn’t in this song yet. Drop it on <a :href="today" @click.exact.prevent="act('today')">today’s page</a>.</p>
     <CommandLine class="bottom" :line="line" is-docked>
-      <KeyHint v-for="{ key, name, text, press } in keys" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
+      <KeyHint v-for="{ key, name, text, press } in hints" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
     </CommandLine>
   </div>
 </template>
@@ -172,8 +241,84 @@ main {
   flex-direction: column;
   gap: var(--space-8);
 }
+.strip {
+  flex: none;
+}
+.note {
+  padding: var(--space-10);
+}
+.middle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
 .big {
   flex: 1;
+}
+/* What you read comes right after the chain, and stands beside what you turn where there is room. */
+.against {
+  order: -1;
+}
+/* It is as wide as `match` when it says stop. */
+.match {
+  min-width: 64px;
+}
+.place {
+  display: flex;
+  scroll-margin-bottom: 72px;
+}
+.open {
+  flex: 1;
+}
+.kind {
+  color: var(--dim);
+}
+/* Drawn as high as any button, with room for a thumb around it. */
+.thumb {
+  position: relative;
+  margin: 8px 0;
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
+.setting {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: 0 var(--space-6);
+}
+.setting span:first-child {
+  color: var(--dim);
+}
+@media (min-width: 1080px) {
+  .strip {
+    height: clamp(144px, 18vh, 168px);
+  }
+  .middle {
+    flex-direction: row;
+  }
+  .place {
+    flex: 0 0 300px;
+  }
+  .against {
+    order: 0;
+    flex: 0 0 348px;
+  }
+  .thumb {
+    margin: 0;
+  }
+  .thumb::after {
+    content: none;
+  }
+  .setting {
+    min-height: var(--control);
+  }
 }
 .bottom {
   padding-bottom: var(--space-6);

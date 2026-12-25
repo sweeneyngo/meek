@@ -215,7 +215,15 @@ fn copied(full: &Audio, inst: &Audio, voice: &Audio) -> Report {
 fn a_level_that_is_not_used_hides_no_reverb() {
     let (inst, tone, _) = synth_song(40.0, 3);
     let inst = lowpass(&inst, 3000.0);
-    let voice = reverb(&mix(&tone, &breath(&tone)), 1.4, -12.0, 1, -4.0);
+    // Under its lowest note a voice has little, so give it some room there.
+    let lows = Band {
+        kind: Kind::LowShelf,
+        freq: 200.0,
+        gain: 3.0,
+        bw: 1.0,
+    };
+    let sung = eq(&mix(&tone, &breath(&tone)), &[lows]);
+    let voice = reverb(&sung, 1.4, -12.0, 1, -4.0);
     let space = copied(&mix(&inst, &voice), &inst, &voice).space;
     let lows = space.iter().find(|row| row.key == "tail_lows").expect("the lows of the reverb");
     assert!(lows.status == Status::Ok, "{:?} {}", lows.status, lows.diff);

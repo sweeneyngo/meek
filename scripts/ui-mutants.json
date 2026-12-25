@@ -996,6 +996,12 @@
     "new": "line.act(name(), typed)"
   },
   {
+    "name": "nothing turns behind an open pane",
+    "file": "ui/src/open-page.ts",
+    "old": " && !around.isCovered()",
+    "new": ""
+  },
+  {
     "name": "the mixer asks in the words of the DAW that is picked",
     "file": "ui/src/parts/Mixer.vue",
     "old": "PANELS[daw.value][unit](props.desk, band)",

@@ -28,7 +28,7 @@ async function onPage() {
   const rack = await harness().rack()
   const undo = createUndo({ now: rack.now, go: rack.go, isSame })
   const here = page(undefined, undefined, undefined, { kind: 'ready', rack, undo })
-  const { block, hold: held } = openOnPage({ rack, undo }, here.line, { time: () => 9, seek: () => undefined })
+  const { block, hold: held } = openOnPage({ rack, undo }, here.line, { time: () => 9, seek: () => undefined, isCovered: () => here.adding.shown.value !== null })
   return { ...here, rack, held, block: () => block.value }
 }
 type OnPage = Awaited<ReturnType<typeof onPage>>
@@ -173,6 +173,15 @@ describe('an open block', () => {
     let steps = 0
     while (!type('undo').startsWith('!')) steps += 1
     expect([steps, rack.now().desk]).toEqual([5, first])
+  })
+
+  it('turns nothing behind an open pane, where [ and ] show no other block either', async () => {
+    const { type, rack, block, adding, line } = await onPage()
+    type('comp')
+    const first = rack.now().desk
+    adding.shown.value = 'vocal'
+    block().knobs?.[1]?.['onUpdate:modelValue'](0.9)
+    expect([rack.now().desk, line.keys.value.filter(({ key }) => key === '[' || key === ']')]).toEqual([first, []])
   })
 
   it('ends up exactly where meek would, when every target is taken in turn', () => {

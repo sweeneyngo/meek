@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import { addingCommands } from './adding'
+import { type Adding, addingCommands } from './adding'
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
 import { type DawPage, dawCommands } from './daw-page'
@@ -17,6 +17,8 @@ import type { SongPart } from './timeline'
 import type { Unit } from './types'
 
 type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & Pick<Parameters<typeof addingCommands>[0], 'adding'> & { daw: DawPage } & {
+  /** Whether a pane for adding lies over the blocks. */
+  adding: { shown: Readonly<Ref<Adding | null>> }
   sound: Sound
   look: ReturnType<typeof keptLook>
   parts: Ref<readonly SongPart[]>
@@ -175,7 +177,7 @@ function block(unit: Unit, page: Page): Command {
   }
   /** Whether this block is that many further on than the open one. After the last comes the first. */
   function isNext(by: 1 | -1): boolean {
-    const rack = ready()?.rack
+    const rack = page.adding.shown.value ? undefined : ready()?.rack
     return rack !== undefined && rack.units.at((rack.units.indexOf(rack.open.value) + by) % rack.units.length) === unit
   }
 
@@ -330,8 +332,7 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 
 /** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
 export const commandsOf = (page: Page): Command[] => [
-  ...playing(page),
-  ...hearing(page),
+  ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw, () => firstForBlocks(page)),
   ...looks(page.look), ...addingCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },

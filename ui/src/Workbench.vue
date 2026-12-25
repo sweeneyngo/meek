@@ -4,7 +4,7 @@ import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
 import { addressOf, followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
-import { BLOCKS, settingsOf } from './blocks'
+import { BLOCKS } from './blocks'
 import { commandsOf } from './commands'
 import { IN_DAW, createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
@@ -89,7 +89,10 @@ const chain = computed(() => (ready.value ? chainOf(ready.value.rack) : []))
 const openName = computed(() => (ready.value ? BLOCKS[ready.value.rack.open.value].name : undefined))
 /** A press in a block's picture goes there in the song, and writes where. */
 const songClock = { time: () => time.value, seek: (t: number) => act('go', stamp(within(t, [0, length.value]))) }
-const editor = computed(() => (ready.value ? openOnPage(ready.value, line, songClock) : null))
+/** A pane has the blocks' place. Nothing turns behind it, and what was held is let go of. */
+const isCovered = () => adding.shown.value !== null
+const editor = computed(() => (ready.value ? openOnPage(ready.value, line, { ...songClock, isCovered }) : null))
+watch(adding.shown, (what) => what && editor.value?.hold.end())
 const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
 const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
 const against = computed(() => (ready.value ? readings(ready.value.rack.played.value.report) : []))

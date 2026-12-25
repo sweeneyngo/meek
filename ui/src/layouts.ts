@@ -10,6 +10,7 @@ const PANES = {
   'against the original': 'each reading, yours beside the original’s',
   pipe: 'the chain as a line of text',
   suggestions: 'what meek would change, best first',
+  takes: 'how close each check came',
   console: 'every command and what came of it',
   chain: 'every block, in the order the sound takes',
   song: 'the whole song',
@@ -43,7 +44,7 @@ type Rows = Column[][]
 const LAYOUTS = {
   bench: 'chain; block | against the original, close up; song',
   focus: 'block; pipe',
-  review: '1.2: suggestions | 1.75: block | 1: against the original; song',
+  review: '1.2: suggestions | 1.75: block | 1: against the original, takes; song',
   console: '1: console | 1.1: block 2, against the original 1; song',
 }
 type LayoutName = keyof typeof LAYOUTS

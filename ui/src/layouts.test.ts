@@ -30,7 +30,7 @@ it('a layout is the same after a reload, with an edge that was dragged and a pan
   expect(type('show song for block'), 'two that are both there change places').toBe('show song for block')
   layouts.pull({ row: 0, column: 1 }, 0.25)
   const mine = layouts.rows.value
-  expect(layouts.panes.value).toEqual(['suggestions', 'song', 'console', 'block'])
+  expect(layouts.panes.value).toEqual(['suggestions', 'song', 'console', 'takes', 'block'])
   const [a = 0, b = 0, c = 0] = mine[0]?.columns.map(({ share }) => share) ?? []
   expect([a, b + c, Math.round(c / b)], 'an edge only moves the two beside it').toEqual([1.475, 2.475, 3])
   await nextTick()
@@ -49,7 +49,7 @@ it('a layout is the same after a reload, with an edge that was dragged and a pan
   expect(['show routes', 'show console for song for block', 'show console for pipe', 'layout look'].map(again.type)).toEqual([
     expect.stringMatching(/^! show: close up, in your DAW, /),
     expect.stringMatching(/^! show: there is suggestions, block, /),
-    '! show: there is suggestions, block, against the original, song',
+    '! show: there is suggestions, block, against the original, takes, song',
     '! layout: bench, focus, review, console',
   ])
   await nextTick()

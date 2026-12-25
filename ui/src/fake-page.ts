@@ -10,6 +10,7 @@ import type { Opened } from './racks'
 import { createReview } from './review'
 import type { View } from './session'
 import { createSound } from './sound'
+import { createTakes } from './takes'
 import type { Bin, SongSummary } from './types'
 import { partsOf } from './timeline'
 
@@ -44,7 +45,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const daw = createDawPage()
   const layouts = createLayouts(ref(false))
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
-  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what) }
+  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing }
   const bin = ref<Bin>({ deleted: [], folder: 'deleted' })
   const meek = meekOf()
   const care = createCare({
@@ -53,7 +54,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     adding: { shown: adding.shown, open: adding.open, phase: ref({ kind: 'idle' }), reading: ref('') },
     sound, listen: nothing, moved: nothing, goTo,
   })
-  const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const commands = commandsOf({ adding, care, takes: createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null))), opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
   const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))
   function type(text: string) {
     line.open(text)

@@ -195,6 +195,20 @@ fn the_page_measures_an_original_and_checks_a_render() {
         server.get("/api/songs/Test%20song/audio/original").body.len(),
         std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0) as usize
     );
+
+    // Every check is kept, to set the next beside. One from a meek that kept none becomes the first.
+    assert_eq!(checked.json()["takes"].as_array().map(Vec::len), Some(1));
+    std::fs::remove_dir_all(dir.join("home/songs/Test song/takes")).expect("takes");
+    wav(&yours, &SONG.vocal);
+    assert_eq!(server.put_file("/api/songs/Test%20song/files/yours?ext=wav", &yours).status, 200);
+    let again = server.post("/api/songs/Test%20song/check", r#"{"source":"vocal"}"#).json();
+    let takes = again["takes"].as_array().expect("takes");
+    let level = |take: &Value| (take["n"].clone(), take["report"]["dynamics"][0]["status"].clone());
+    assert_eq!(
+        takes.iter().map(level).collect::<Vec<_>>(),
+        [(1.into(), "fix".into()), (2.into(), "ok".into())]
+    );
+    assert_eq!(takes[1]["report"], again["report"]);
 }
 
 #[test]

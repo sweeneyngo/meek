@@ -10,8 +10,10 @@ import SongList from './parts/SongList.vue'
 import YourVocal from './parts/YourVocal.vue'
 import { busy, wrongWith } from './session'
 import SongCare from './SongCare.vue'
+import type { Takes } from './takes'
+import TakesPane from './TakesPane.vue'
 
-const props = defineProps<{ adding: AddingState; care: Care; line: Pick<Line, 'act' | 'typed'> }>()
+const props = defineProps<{ adding: AddingState; care: Care; takes: Takes; line: Pick<Line, 'act' | 'typed'> }>()
 
 const shown = computed(() => props.adding.shown.value)
 const songs = computed(() => props.adding.songs.value)
@@ -157,6 +159,7 @@ onBeforeUnmount(() => {
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <YourVocal v-if="song" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else role="status">loading</p>
+      <TakesPane v-if="song?.check" :takes="takes" @act="line.act" />
     </Pane>
   </div>
 </template>

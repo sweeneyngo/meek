@@ -1054,5 +1054,11 @@
     "file": "ui/src/address.ts",
     "old": "    became.set(from, to)\n",
     "new": ""
+  },
+  {
+    "name": "a reading meek can't tell is not counted as closer",
+    "file": "ui/src/takes.ts",
+    "old": ".filter(([a, b]) => a.status !== 'unknown' && b.status !== 'unknown')",
+    "new": ".filter(() => true)"
   }
 ]

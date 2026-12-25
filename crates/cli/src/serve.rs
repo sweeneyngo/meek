@@ -185,6 +185,26 @@ fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&H
     })
 }
 
+/// This many of a song's last checks are held against its original for the page.
+const TAKES: usize = 12;
+
+/// The last checks, oldest first, to see whether each came closer. One made over other lines of the original can't be
+/// set beside the rest, which happens when another original is measured under the same name.
+fn takes(name: &str, original: &Profile, house: Option<&House>, n: usize) -> Vec<Value> {
+    let same_lines = |check: &store::Check| {
+        let both = check.profile.phrases.iter().zip(&original.phrases);
+        check.profile.phrases.len() == original.phrases.len() && both.into_iter().all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
+    };
+    store::takes(name, TAKES)
+        .into_iter()
+        .filter(|(_, check)| same_lines(check))
+        .filter_map(|(no, check)| {
+            let report = report(name, original, &check, house, n).ok()?;
+            Some(json!({ "n": no, "time": check.time, "report": report }))
+        })
+        .collect()
+}
+
 fn misshapen(name: &str) -> String {
     format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it.")
 }
@@ -302,6 +322,7 @@ fn detail(name: &str) -> Answer {
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
         })),
         "report": report,
+        "takes": takes(name, &stored.profile, house.as_ref(), n),
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,
         "unheard": unheard_in(&stored.profile),

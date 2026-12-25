@@ -147,6 +147,34 @@ pub fn load_check(name: &str) -> Result<Option<Check>, String> {
     }
 }
 
+/// The numbers of the checks kept whole in `takes/`, in order.
+fn numbered(takes: &Path) -> Vec<u32> {
+    let Ok(entries) = fs::read_dir(takes) else { return Vec::new() };
+    let mut all: Vec<u32> = entries
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok())
+        .collect();
+    all.sort_unstable();
+    all
+}
+
+/// The last `most` checks kept whole, oldest first, each with its number. One that can't be read is left out.
+/// A song last checked by a meek that kept none has its last check as the first.
+pub fn takes(name: &str, most: usize) -> Vec<(u32, Check)> {
+    let Ok(dir) = song_dir(name) else { return Vec::new() };
+    let all = numbered(&dir.join("takes"));
+    if all.is_empty() {
+        return load_check(name).ok().flatten().map(|check| (1, check)).into_iter().collect();
+    }
+    all[all.len().saturating_sub(most)..]
+        .iter()
+        .filter_map(|&n| {
+            let text = fs::read_to_string(dir.join("takes").join(format!("{n}.json"))).ok()?;
+            Some((n, serde_json::from_str(&text).ok()?))
+        })
+        .collect()
+}
+
 /// One entry per check. A line cut short by a crash is left out.
 pub fn history(name: &str) -> Result<Vec<Value>, String> {
     let text = fs::read(song_dir(name)?.join("checks.jsonl")).unwrap_or_default();
@@ -331,7 +359,19 @@ pub fn save_check(
         profile: prof,
     };
     let dir = song_dir(name)?;
-    write(&dir.join("check.json"), serde_json::to_string(&check).map_err(io)?)?;
+    let takes = dir.join("takes");
+    fs::create_dir_all(&takes).map_err(io)?;
+    let mut last = numbered(&takes).last().copied().unwrap_or(0);
+    // The check before this one may be from a meek that kept no takes. It is the first one then.
+    if last == 0 {
+        if let Ok(before) = fs::read(dir.join("check.json")) {
+            write(&takes.join("1.json"), before)?;
+            last = 1;
+        }
+    }
+    let text = serde_json::to_string(&check).map_err(io)?;
+    write(&takes.join(format!("{}.json", last + 1)), &text)?;
+    write(&dir.join("check.json"), text)?;
     let mut entry = Map::new();
     entry.insert("time".into(), Value::from(check.time.clone()));
     entry.insert("input".into(), Value::from(input));

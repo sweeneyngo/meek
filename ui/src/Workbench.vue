@@ -44,6 +44,8 @@ import { createReview } from './review'
 import ReviewPane from './ReviewPane.vue'
 import { createSession } from './session'
 import { createSound, moved } from './sound'
+import { createTakes } from './takes'
+import TakesPane from './TakesPane.vue'
 import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
 import type { Song } from './types'
 import { outdated } from './verdict'
@@ -66,6 +68,7 @@ const adding = createAdding({ api, session, goTo: (name) => goToSong(name, sessi
 const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
+const takes = createTakes(song)
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
 const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
 /** What the server said no to was asked for last, so it comes first. */
@@ -96,7 +99,7 @@ const review = createReview(rackOf, computed(() => isThere('suggestions') && !ad
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, care, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  commandsOf({ adding, care, takes, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
   () => ready.value?.undo.begin() ?? (() => undefined),
 )
 const { act, control, keys } = line
@@ -257,7 +260,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Button v-if="ready && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :care="care" :line="line" />
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" />
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">
@@ -275,6 +278,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             </div>
             <Readings v-else-if="pane === 'against the original'" :rows="against" />
             <ReviewPane v-else-if="pane === 'suggestions'" :review="review" :open="openName" @act="act" />
+            <TakesPane v-else-if="pane === 'takes'" :takes="takes" @act="act" />
             <Log v-else-if="pane === 'console'" :items="line.record.value" />
             <template v-else-if="pane === IN_DAW"><MixerPane v-if="ready" :rack="ready.rack" :view="daw" @act="act" @listen="songClock.seek" /></template>
             <SongStrip v-else-if="pane === 'song'" v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />

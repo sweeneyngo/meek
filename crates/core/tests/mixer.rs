@@ -369,6 +369,59 @@ fn a_reverb_that_leftover_music_may_hide_is_not_called_dry() {
     assert!((clean - faint).abs() < 2.0, "{clean} {faint}");
 }
 
+/// A loud echo on every last word joins the lines, and leaves two rests to find it in. It is no long reverb. Where even
+/// those don't give its time away, meek can't tell, and doesn't blame a compressor for the echoes in the lines either.
+#[test]
+fn a_loud_echo_on_last_words_is_not_taken_for_a_reverb() {
+    let throws = |seconds: f64, seed: u64| {
+        let (inst, tone, lines) = synth_song(seconds, seed);
+        let dry = mix(&tone, &breath(&tone));
+        let sung = squash(&dry, 12.0, 4.0);
+        let last = |i: usize| lines.iter().any(|&(_, end)| (end - 0.5..end).contains(&(i as f64 / SR as f64)));
+        let words = |sign: f32| {
+            let only = |ch: Vec<f32>| ch.iter().enumerate().map(|(i, v)| if last(i) { sign * v } else { 0.0 }).collect();
+            Audio(sung.0.clone().map(only))
+        };
+        let echoes = mix(&delay(&words(1.0), 0.375, -5.0, -5.0), &words(-1.0));
+        let stem = track(&mix(&reverb(&sung, 1.4, -11.0, 1, -4.0), &echoes), true);
+        let it = track(&inst, false);
+        let reference = profile(&stem, &it, -120.0, None, None).expect("reference");
+        against(it, reference, stem.k, dry)
+    };
+    let room = |s: &Settings| s.room.as_ref().is_none_or(|r| r.send <= -8.0 && r.decay < 3.0);
+    let two = throws(30.0, 21).rig.targets().expect("targets");
+    let echo = two.delay.as_ref().expect("a delay");
+    assert!(
+        (echo.ms - 375.0).abs() < 6.0 && (-9.0..-4.0).contains(&echo.level) && room(&two),
+        "{two:?}"
+    );
+    let said = |rig: &Rig| {
+        let r = rig.report(&Settings::default()).expect("report");
+        let row = |key: &str| r.dynamics.iter().chain(&r.space).find(|x| x.key == key).expect("a row").status;
+        [row("tail_early"), row("micro"), r.delay.status]
+    };
+    let one = throws(24.0, 7).rig;
+    assert_eq!(said(&one), [Status::Unknown; 3]);
+    let one = one.targets().expect("targets");
+    assert!(one.delay.is_none() && one.comp.is_none() && room(&one), "{one:?}");
+    // A mono reverb is narrower than a voice a little to one side too. But with many rests an echo would have been found.
+    let narrow = case_with_stem(7, |x| {
+        let sung = squash(x, 12.0, 4.0);
+        let wet = reverb(&sung, 1.4, -11.0, 1, -4.0);
+        let middle: Vec<f32> = wet.0[0].iter().zip(&wet.0[1]).map(|(l, r)| (l + r) / 2.0).collect();
+        let to = |side: f32| middle.iter().zip(&sung.0[0]).map(|(m, v)| m + side * v).collect();
+        Audio([to(0.1), to(-0.1)])
+    });
+    let p = &narrow.reference;
+    assert!(
+        p.rests >= 3 && p.space.tail_width < p.width - 6.0,
+        "{} rests, {:?}",
+        p.rests,
+        p.space
+    );
+    assert_eq!(said(&narrow.rig), [Status::Fix, Status::Fix, Status::Ok]);
+}
+
 #[test]
 fn an_unfinished_take_gets_the_advice_of_what_is_sung() {
     let until = |end: f64| case(7, release, |x| hissing(&ride(&jumpy(x, 10.5), &[[end, 60.0, -200.0]])));

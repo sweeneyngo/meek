@@ -1,6 +1,7 @@
 mod common;
 
 use common::*;
+use meek_core::align::place;
 use meek_core::compare::{Band, Kind, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
@@ -58,6 +59,44 @@ fn subtract_tracks_a_gain_ride() {
     let apply = |x: &Audio| Audio(x.0.clone().map(|ch| ch.iter().zip(&ride).map(|(v, r)| v * r).collect()));
     let vocal = subtract(&apply(&mix(&s.inst, &s.vocal)), &s.inst);
     assert!(error_db(&vocal, &apply(&s.vocal), &s.vocal) < -25.0);
+}
+
+#[test]
+fn a_take_is_placed_where_it_belongs_or_called_unsure() {
+    // A verse, something else, and the verse again. The verse has a line every 4 s, the rest comes as it likes.
+    let (verse, (_, other, lines)) = (rhythm(1, 0.25, 0.8), synth_song(40.0, 2));
+    let song = Audio(std::array::from_fn(|c| {
+        [&verse, &other, &verse].iter().flat_map(|p| p.0[c].iter().copied()).collect()
+    }));
+    let sung = envelope(&track(&song, false).k);
+    let cut = |a: f64, b: f64| {
+        Audio(
+            song.0
+                .clone()
+                .map(|ch| ch[(a * SR as f64) as usize..(b * SR as f64) as usize].to_vec()),
+        )
+    };
+    let found = |take: &Audio| {
+        let found = place(&sung, &envelope(&track(take, false).k));
+        (found.lag as f64 / SR as f64, found.sure)
+    };
+    let is_at = |take: &Audio, seconds: f64| {
+        let (at, sure) = found(take);
+        assert!(sure && (at - seconds).abs() < 0.02, "{at} s, sure: {sure}, not {seconds} s");
+    };
+    assert!(!found(&cut(9.7, 13.3)).1, "a line that comes back, cut out of the song");
+    // The same line rendered from the start of the song.
+    is_at(&with_span(&cut(0.0, 13.3), (0.0, 9.7), None), 0.0);
+    // Lines that are sung once, cut out from far into the song. Three of them also fit the start of the song well,
+    // but a render from the start would not be singing yet.
+    let from = 40.0 + lines[1].0 - 0.3;
+    assert!(!found(&cut(from, 40.0 + lines[3].1 + 0.3)).1, "three lines cut out of the song");
+    is_at(&cut(from, 40.0 + lines[7].1 + 0.3), from);
+    // The first verse alone, which fits the last one just as well.
+    is_at(&cut(0.0, 40.0), 0.0);
+    // A whole take, quiet and after a count-in of 2 s.
+    let late = Audio(scale(&song, -20.0).0.map(|ch| [vec![0.0; 2 * SR], ch].concat()));
+    is_at(&late, -2.0);
 }
 
 #[test]

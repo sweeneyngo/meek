@@ -229,7 +229,7 @@ One number for how close your vocal sits to the original's, with a bar.
 
 ### Chain
 
-<img src="https://ifuxyl.dev/meek/pictures/Chain.png" width="740" alt="The whole signal path from left to right, with what runs beside the voice after > and the fader after =.">
+<img src="pictures/Chain.png" width="740" alt="The whole signal path. Drag a block to move it, press + to add one.">
 
 The signal path from left to right: blocks in a row, then what runs beside it after `>`, then the fader after `=`.
 
@@ -240,7 +240,7 @@ The signal path from left to right: blocks in a row, then what runs beside it af
 
 ### Block
 
-<img src="https://ifuxyl.dev/meek/pictures/Block.png" width="740" alt="Four blocks. An EQ that is dull, in the color of your voice. A reverb that matches, in white, and is open. A compressor that says nothing. An echo that is off.">
+<img src="pictures/Block.png" width="740" alt="Four blocks. An EQ that is dull, in the color of your voice. A reverb that matches, in white. A drive that says nothing. An echo that is off.">
 
 One step of the chain, small: its name on a `bar` title, a picture of what it does, a word for how it compares, and the one setting people ask about first.
 
@@ -285,7 +285,7 @@ A kind of block you can add, with its short name, its full name and what it is f
 
 ### Editor
 
-<img src="https://ifuxyl.dev/meek/pictures/Editor.png" width="740" alt="Everything about one block: its picture, its name and what to do with it, and its knobs under them.">
+<img src="pictures/Editor.png" width="740" alt="Everything about one block. This one is live.">
 
 The open block: its picture, its name and actions, then every control it has.
 
@@ -309,7 +309,7 @@ The big picture of a block, with everything on it that can be dragged.
 
 ### BlockInfo
 
-<img src="https://ifuxyl.dev/meek/pictures/BlockInfo.png" width="740" alt="What a block is, and what you can do with it.">
+<img src="pictures/BlockInfo.png" width="740" alt="What a block is, and what you can do with it.">
 
 The column beside a picture: the block's name, what kind it is, its job in this chain, and its actions.
 
@@ -319,7 +319,7 @@ The column beside a picture: the block's name, what kind it is, its job in this 
 
 ### Knob
 
-<img src="https://ifuxyl.dev/meek/pictures/Knob.png" width="740" alt="A dial with its value, and where meek would put it.">
+<img src="pictures/Knob.png" width="740" alt="A dial with its value, and where meek would put it.">
 
 A dial with its name above and its value below, in the unit a mixer expects.
 
@@ -338,7 +338,7 @@ For a thumb, pass `onHold`:
 
 ### Band
 
-<img src="https://ifuxyl.dev/meek/pictures/Band.png" width="740" alt="One band of an EQ. Drag a number sideways to change it.">
+<img src="pictures/Band.png" width="740" alt="One band of an EQ. Drag a number sideways to change it.">
 
 One band of an EQ: its number, its kind, then frequency, width and gain.
 
@@ -431,7 +431,7 @@ A table of five shades, woven like the pictures, for a habit that shows over man
 
 ### Song
 
-<img src="https://ifuxyl.dev/meek/pictures/Song.png" width="740" alt="The whole song: the original above the line, you below.">
+<img src="pictures/Song.png" width="740" alt="The whole song: the original above the line, you below.">
 
 The whole song on one strip, with its sections along the top, the original above the middle line and you below it.
 
@@ -469,7 +469,7 @@ The first line of a phone: what is open, how it compares, and how close you are.
 
 ### Steps
 
-<img src="https://ifuxyl.dev/meek/pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. Words for what is off are in the color of your voice. An echo that says by ear is dim.">
+<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. Words for what is off are in the color of your voice. An echo that says by ear is dim.">
 
 The chain from top to bottom, in the order the sound takes.
 

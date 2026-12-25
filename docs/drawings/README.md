@@ -32,5 +32,12 @@ These stay in [the style guide's pictures](../style-guide/pictures), because onl
 | `phone-path`, `phone-words`, `phone-page`, `phone-mix`, `phone-block`, `phone-add`, `phone-small`, `phone-lying`, `phone-typing` | [the new page on a phone](https://github.com/sweeneyngo/meek/issues/40) |
 | `Top`, `OpenBlock`, `InHand`, `Path`, `Deck` | these parts of the phone |
 | `ColorRow`, `Lamps`, `Layout`, `LayoutMap`, `Flash`, `Stepper`, `Meter`, `Split`, `Pipe`, `BlockTile`, `Suggestion`, `Rows`, `Listing`, `Pairs`, `Heat`, `Log` | these parts |
+| `Chain` | adding a block with `+` and dragging one, in [the work on your own chain](https://github.com/sweeneyngo/meek/milestone/10) |
+| `Steps` | lanes, a split and adding a block, in that work |
+| `Block`, `BlockInfo` | locking a block, and a drive, in that work |
+| `Editor` | the knobs and kinds meek doesn't have yet, and more to do with a block, in that work |
+| `Song` | a level for each part of a song, in that work |
+| `Knob` | a value that follows the tempo |
+| `Band` | a band you can remove, switch off or make dynamic |
 | `Button` | a `button` line that can draw a bare one |
 | `Plot` | a `plot` line that can draw points and flags |

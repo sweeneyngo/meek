@@ -50,7 +50,8 @@ const guide = await open(page_, { viewport: { width: 764, height: 900 }, deviceS
 const isDrawn = (name) => existsSync(new URL(`../../drawings/${name}.txt`, import.meta.url))
 const parts = (await guide.$$eval('.guide-parts > article', (all) => all.map((a) => a.id))).filter((name) => !isDrawn(name))
 for (const name of parts) await keep(name, guide.locator(`#${name} .guide-stage`))
-for (const name of ['Themes', 'Faces']) await keep(name.toLowerCase(), guide.locator(`#group-${name} .guide-grid`))
+const grids = ['Themes', 'Faces'].filter((name) => !isDrawn(name.toLowerCase()))
+for (const name of grids) await keep(name.toLowerCase(), guide.locator(`#group-${name} .guide-grid`))
 const layouts = ['bench', 'focus', 'review', 'console', 'library', 'look'].map((layout) => ({
   name: `layout-${layout}`,
   query: `screen=${layout}`,
@@ -70,6 +71,6 @@ const screens = [...layouts, ...phones].map(async ({ name, query, viewport, of }
 })
 await Promise.all(screens)
 await browser.close()
-const count = only.length || parts.length + 2 + screens.length
+const count = only.length || parts.length + grids.length + screens.length
 console.log(errors.length ? errors.join('\n') : `${count} pictures, no errors`)
 process.exit(errors.length ? 1 : 0)

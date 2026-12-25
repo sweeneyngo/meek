@@ -1,4 +1,0 @@
-band 1 90 Hz 0.71 -2.0 dB: bell, [low shelf], high shelf
-band 2 420 Hz 1.00 -5.0 dB: [bell], low shelf, high shelf
-band 3 3.20 kHz 1.10 +4.0 dB: [bell], low shelf, high shelf
-band 4 9.00 kHz 0.70 +5.0 dB: bell, low shelf, [high shelf]

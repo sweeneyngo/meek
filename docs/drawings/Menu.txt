@@ -1,2 +1,2 @@
 menu style: vca, [fet], opto, tube
-menu add a block: eq as many bands as you like, comp evens out words, deess softens s and t, verb plate or hall
+menu add a block: eq 音色　 as many bands as you like, comp 圧縮　 evens out words, deess 歯擦音 softens s and t, drive 歪み　 tape or tube, verb 残響　 plate or hall

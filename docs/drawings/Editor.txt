@@ -1,2 +1,0 @@
-pane block
-  editor comp

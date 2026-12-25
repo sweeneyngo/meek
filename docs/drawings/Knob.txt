@@ -1,4 +1,0 @@
-knob threshold -14.0 dB -48..0 meek -24.6
-knob ratio 4.0 :1 1..12 meek 3.1
-knob decay 1.85 s 0.2..8
-knob mix 100 % 0..100

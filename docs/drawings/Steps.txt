@@ -1,3 +1,0 @@
-row
-  steps vocal: eq dull, comp uneven, verb too dry, echo by ear, fader too quiet
-  steps chorus: eq harsh, comp squashed, verb match, echo off, fader too loud

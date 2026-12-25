@@ -1,2 +1,0 @@
-pane song
-  song night-train: intro 8, verse.1 16, chorus.1 16, break 8, [chorus.2] 16, outro 8

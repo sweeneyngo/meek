@@ -1,2 +1,0 @@
-pane chain
-  chain vocal: eq dull, [comp] uneven, verb too dry, echo missing, fader too quiet

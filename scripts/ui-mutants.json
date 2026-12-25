@@ -146,8 +146,8 @@
   {
     "name": "the level goes by what you hear",
     "file": "ui/src/rack.ts",
-    "old": "verdicts.value = { ...each(word), level: judge(mine.report, 'level') }",
-    "new": "verdicts.value = each(word)"
+    "old": "verdicts.value = { ...each(word), eq, level: judge(mine.report, 'level') }",
+    "new": "verdicts.value = { ...each(word), eq }"
   },
   {
     "name": "set as well as it can be is close",

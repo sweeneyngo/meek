@@ -178,6 +178,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [main](../../crates/cli/src/main.rs) | the command line: `reference`, `check`, `baseline`, `serve` |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
+| [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
 
 ### Core, in the browser

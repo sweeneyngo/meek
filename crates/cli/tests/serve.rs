@@ -878,3 +878,94 @@ fn write_the_demo_song() {
         std::fs::write(out.join(format!("{which}.wav")), audio.body).expect("demo audio");
     }
 }
+
+#[test]
+fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a_file() {
+    let dir = scratch("care");
+    let home = dir.join("home");
+    let t = takes(&dir);
+    // A folder of another song, and in `deleted` one from long ago and one that isn't meek's.
+    for folder in ["songs/Two", "deleted/at-1/Old", "deleted/mine"] {
+        std::fs::create_dir_all(home.join(folder)).expect("folder");
+    }
+    let server = Server::start(&home);
+    assert!(!home.join("deleted/at-1").exists(), "30 days are over");
+    for (role, file) in [("full", &t.full), ("inst", &t.inst), ("yours", &t.vocal)] {
+        server.put_file(&format!("/api/songs/one/files/{role}?ext=wav"), file);
+    }
+    server.post("/api/songs/one/reference", r#"{"sections":"0:00 Verse"}"#);
+    assert_eq!(server.post("/api/songs/one/check", r#"{"source":"vocal"}"#).status, 200);
+    let sound = |name: &str| server.get(&format!("/api/songs/{name}/audio/original")).body.len() as u64;
+    let whole = std::fs::metadata(&t.full).expect("original").len();
+
+    for (to, status) in [("two", 409), ("../out", 400), ("a/b", 400), (".hidden", 400)] {
+        assert_eq!(
+            server.post("/api/songs/one/name", &format!(r#"{{"to":"{to}"}}"#)).status,
+            status,
+            "{to}"
+        );
+    }
+    let other = ["Content-Type: application/json", "Origin: http://example.com"];
+    assert_eq!(server.send("POST", "/api/songs/one/name", &other, br#"{"to":"Three"}"#).status, 403);
+    assert_eq!(server.send("DELETE", "/api/songs/one", &other, b"").status, 403);
+    assert_eq!(server.send("DELETE", "/api/songs/%2E%2E", &[], b"").status, 400);
+    assert_eq!(sound("one"), whole, "nothing has moved");
+
+    assert_eq!(
+        server.post("/api/songs/one/name", r#"{"to":"One"}"#).status,
+        200,
+        "its own name in capitals"
+    );
+    assert_eq!(server.post("/api/songs/One/name", r#"{"to":"Night train"}"#).status, 200);
+    assert_eq!(server.get("/api/songs/one").status, 404);
+    assert_eq!(sound("Night%20train"), whole);
+    // A new upload doesn't take the files that were measured from for leftovers.
+    server.put_file("/api/songs/Night%20train/files/full?ext=wav", &t.vocal);
+    assert_eq!(sound("Night%20train"), whole);
+
+    let parts = server
+        .post("/api/songs/Night%20train/parts", r#"{"sections":"0:00 intro, 0:05 hook"}"#)
+        .json();
+    let named = |rows: &Value, at: usize| {
+        rows.as_array()
+            .expect("parts")
+            .iter()
+            .map(|row| row[at].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(named(&parts["sections"], 2), ["intro", "hook"]);
+    assert_eq!(
+        parts["report"]["sections"][1]["name"], "hook",
+        "the last check is read by the new parts"
+    );
+    let rig = Rig::from_bytes(&server.get("/api/songs/Night%20train/rig").body).expect("rig");
+    assert_eq!(
+        rig.reference.sections.iter().map(|s| s.2.as_str()).collect::<Vec<_>>(),
+        ["intro", "hook"]
+    );
+    assert_eq!(server.post("/api/songs/Night%20train/parts", r#"{"sections":"later"}"#).status, 400);
+
+    assert_eq!(server.send("DELETE", "/api/songs/Night%20train", &[], b"").status, 200);
+    // A second delete empties what is old enough again, and the first one is not.
+    assert_eq!(server.send("DELETE", "/api/songs/Two", &[], b"").status, 200);
+    let songs = server.get("/api/songs").json();
+    assert_eq!(songs["songs"], Value::Array(Vec::new()));
+    assert!(
+        songs["deleted"]
+            .as_array()
+            .expect("deleted")
+            .iter()
+            .any(|one| one["name"] == "Night train" && one["days"] == 30)
+    );
+    assert!(home.join("deleted/mine").is_dir());
+
+    assert_eq!(
+        server.post("/api/deleted/night%20train/restore", "{}").json()["name"],
+        "Night train"
+    );
+    assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 404);
+    let back = server.get("/api/songs/Night%20train").json();
+    assert_eq!(named(&back["sections"], 2), ["intro", "hook"]);
+    assert_eq!(sound("Night%20train"), whole);
+    assert_eq!(server.post("/api/songs/Night%20train/check", r#"{"source":"vocal"}"#).status, 200);
+}

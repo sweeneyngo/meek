@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
+use crate::care;
 use crate::logo::{ORIGINAL, YOU};
 use crate::store::{self, ENVELOPE_FPS, Source};
 
@@ -94,20 +95,9 @@ fn decode(s: &str) -> Option<String> {
 
 fn song_name(s: &str) -> Result<String, (u16, String)> {
     let dir = store::song_dir(s).map_err(bad(400))?;
-    Ok(dir.parent().and_then(|songs| there(songs, s)).unwrap_or_else(|| s.to_string()))
-}
-
-/// The song there is under this name. A Mac takes `ONE` and `one` for the same folder, so a name that differs only
-/// in capitals is that song, and adding it can't write over one that nothing warned about.
-fn there(songs: &Path, name: &str) -> Option<String> {
-    let names: Vec<String> = fs::read_dir(songs)
-        .ok()?
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    let lower = name.to_lowercase();
-    let exact = names.iter().find(|one| *one == name);
-    exact.or_else(|| names.iter().find(|one| one.to_lowercase() == lower)).cloned()
+    // A nested name of an older version has no folder of its own to be found under.
+    let found = (dir.file_name() == Path::new(s).file_name()).then(|| store::there(s)).flatten();
+    Ok(found.unwrap_or_else(|| s.to_string()))
 }
 
 fn files_dir(name: &str) -> Result<PathBuf, String> {
@@ -249,7 +239,18 @@ fn songs() -> Answer {
             "damaged": wrong,
         }));
     }
-    ok_json(&json!({ "songs": list, "house": n }))
+    let deleted: Vec<Value> = care::deleted()
+        .iter()
+        .map(|one| json!({ "name": one.name, "days": one.days_left }))
+        .collect();
+    ok_json(&json!({ "songs": list, "house": n, "deleted": deleted, "folder": shown_path(&care::folder()) }))
+}
+
+/// A path as a person writes it, with `~` for their own folder.
+fn shown_path(path: &Path) -> String {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let within = home.as_deref().and_then(|home| path.strip_prefix(home).ok());
+    within.map_or_else(|| path.display().to_string(), |rest| format!("~/{}", rest.display()))
 }
 
 /// A song that was never measured is missing (404); one whose files are damaged can't be used (422).
@@ -428,6 +429,16 @@ struct ReferenceBody {
 }
 
 #[derive(Deserialize)]
+struct NameBody {
+    to: String,
+}
+
+#[derive(Deserialize)]
+struct PartsBody {
+    sections: String,
+}
+
+#[derive(Deserialize)]
 struct CheckBody {
     source: Source,
 }
@@ -501,6 +512,32 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
     detail(name)
 }
 
+// Each of these waits for a measurement that runs, which would otherwise write into a folder that has moved.
+fn rename(name: &str, body: &mut dyn Read) -> Answer {
+    let req: NameBody = read_json(body)?;
+    let _guard = work();
+    care::rename(name, &req.to)?;
+    ok_json(&json!({ "name": req.to }))
+}
+
+fn set_parts(name: &str, body: &mut dyn Read) -> Answer {
+    let req: PartsBody = read_json(body)?;
+    let _guard = work();
+    care::set_parts(name, &req.sections)?;
+    detail(name)
+}
+
+fn delete(name: &str) -> Answer {
+    let _guard = work();
+    care::delete(name)?;
+    ok_json(&json!({ "name": name }))
+}
+
+fn restore(name: &str) -> Answer {
+    let _guard = work();
+    ok_json(&json!({ "name": care::restore(name)? }))
+}
+
 fn asset(path: &str) -> Answer {
     let want = path.trim_start_matches('/');
     let found = ASSETS
@@ -551,6 +588,10 @@ fn route(req: &mut Request, port: u16) -> Answer {
         }
         (Method::Post, ["api", "songs", name, "reference"]) => run_reference(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "check"]) => run_check(&song_name(name)?, req.as_reader()),
+        (Method::Post, ["api", "songs", name, "name"]) => rename(&song_name(name)?, req.as_reader()),
+        (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
+        (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),
+        (Method::Post, ["api", "deleted", name, "restore"]) => restore(name),
         (_, ["api", ..]) => Err((404, format!("no route for {method} {path}"))),
         (Method::Get, _) => asset(path),
         _ => Err((405, format!("{method} isn't allowed here"))),
@@ -574,6 +615,7 @@ fn respond(mut req: Request, port: u16) {
 
 pub fn run(port: u16) -> Result<String, String> {
     let server = Server::http(("127.0.0.1", port)).map_err(|e| format!("can't listen on 127.0.0.1:{port}: {e}"))?;
+    care::empty();
     anstream::println!("{YOU}:{YOU:#}{ORIGINAL}#{ORIGINAL:#} meek is open at http://127.0.0.1:{port}  (Ctrl-C to stop)");
     for req in server.incoming_requests() {
         std::thread::spawn(move || respond(req, port));

@@ -1,3 +1,4 @@
+mod care;
 mod logo;
 mod serve;
 mod store;

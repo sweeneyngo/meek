@@ -21,7 +21,7 @@ defineEmits<{ 'update:modelValue': [name: string]; flip: [name: string] }>()
 
 <template>
   <div class="steps" role="group" :aria-label="label">
-    <BlockStep v-for="item in items" :key="item.name" v-bind="item" is-row :is-chosen="modelValue === item.name" @pick="$emit('update:modelValue', item.name)" @flip="$emit('flip', item.name)" />
+    <BlockStep v-for="item in items" :key="item.name" v-bind="item" is-row :model-value="modelValue === item.name" @update:model-value="$emit('update:modelValue', item.name)" @flip="$emit('flip', item.name)" />
   </div>
 </template>
 

@@ -31,7 +31,7 @@ const markOf = (items: readonly Block[], i: number) => {
   <div class="chain" role="group" :aria-label="label">
     <template v-for="(item, i) in items" :key="item.name">
       <span v-if="markOf(items, i)" class="mark" aria-hidden="true">{{ markOf(items, i) }}</span>
-      <BlockStep v-bind="item" :is-chosen="modelValue === item.name" @pick="$emit('update:modelValue', item.name)" @flip="$emit('flip', item.name)" />
+      <BlockStep v-bind="item" :model-value="modelValue === item.name" @update:model-value="$emit('update:modelValue', item.name)" @flip="$emit('flip', item.name)" />
     </template>
   </div>
 </template>
@@ -40,14 +40,15 @@ const markOf = (items: readonly Block[], i: number) => {
 .chain {
   flex: 1;
   min-width: 0;
-  min-height: 0;
+  /* The least that leaves room for a picture. */
+  min-height: 116px;
   display: flex;
   align-items: stretch;
   gap: 14px;
   padding: var(--space-8);
   overflow: auto hidden;
 }
-/* The pane says how high they are. */
+/* They are as high as the chain. */
 .chain > * {
   min-height: 0;
 }

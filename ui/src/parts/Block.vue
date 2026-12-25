@@ -8,8 +8,9 @@ export const part: Part = {
   read(rest) {
     const [, on, off = '', word = ''] = /^(?:\[(\w+)\]|(\w+))(?: (.+))?$/.exec(rest) ?? []
     const block = drawnBlock(on ?? off, word)
-    return block ? { ...block, isChosen: on !== undefined } : 'block [comp] uneven'
+    return block ? { ...block, modelValue: on !== undefined } : 'block [comp] uneven'
   },
+  write: (rest, picked) => rest.replace(/^\[?(\w+)\]?/, picked === true ? '[$1]' : '$1'),
 }
 </script>
 
@@ -18,17 +19,18 @@ import { type Block, toneOf } from './stamps'
 import Picture from './Picture.vue'
 import { useLook, wear } from './wear'
 
-/** `isRow` is for a chain that runs from top to bottom. */
-defineProps<Block & { isChosen?: boolean; isRow?: boolean }>()
-defineEmits<{ pick: []; flip: [] }>()
+/** `modelValue` says whether it is the open one, and `isRow` is for a chain that runs from top to bottom. */
+defineProps<Block & { modelValue?: boolean; isRow?: boolean }>()
+/** Also when it is open already: whoever listens may go there. */
+defineEmits<{ 'update:modelValue': [isOpen: true]; flip: [] }>()
 /** Its picture is small, so its dots are finer than those around it. */
 const around = useLook()
 wear(() => ({ dots: Math.max(2, around.value.dots - 1) }))
 </script>
 
 <template>
-  <div class="block" :class="{ off: !isOn, row: isRow }">
-    <button type="button" class="open" :aria-label="[`open ${name}`, value, word].filter(Boolean).join(', ')" :aria-pressed="isChosen" @click="$emit('pick')">
+  <div class="block" :class="{ off: !isOn, lying: isRow }">
+    <button type="button" class="open" :aria-label="[`open ${name}`, value, word].filter(Boolean).join(', ')" :aria-pressed="modelValue" @click="$emit('update:modelValue', true)">
       <span class="frame">
         <span class="name">{{ name }}</span>
         <span class="body">
@@ -160,46 +162,48 @@ wear(() => ({ dots: Math.max(2, around.value.dots - 1) }))
   background: none;
 }
 
-/* A row for a thumb: the name in front, and the switch at the end as large as a thumb needs it. */
-.row {
+/* A row for a thumb: the name in front, and the switch at the end as large as a thumb needs it. It isn't called `row`, because the row around a drawn block is. */
+.lying {
   max-width: none;
   min-height: 60px;
 }
-.row .frame {
+.lying .frame {
   flex-direction: row;
   padding: var(--edge);
   clip-path: none;
 }
-.row .name {
+.lying .name {
   flex: 0 0 84px;
   height: auto;
   align-self: center;
   padding: 0 0 0 var(--space-6);
 }
-.row .body {
+.lying .body {
   flex-direction: row;
   align-items: center;
   padding-right: 44px;
   clip-path: none;
 }
-.row .picture {
+.lying .picture {
   align-self: stretch;
-  margin: 6px var(--space-8);
+  min-width: 24px;
+  margin: 6px;
 }
-.row .says {
-  flex: 0 0 12ch;
+/* Without room, `too quiet` takes two lines before the picture goes. */
+.lying .says {
+  flex: 0 1 12ch;
 }
-.row .word,
-.row .foot {
+.lying .word,
+.lying .foot {
   padding: 0;
 }
-.row .jp {
+.lying .jp {
   display: none;
 }
-.row .value {
+.lying .value {
   color: var(--dim);
 }
-.row .power {
+.lying .power {
   inset: 0 0 0 auto;
   width: 44px;
   height: auto;

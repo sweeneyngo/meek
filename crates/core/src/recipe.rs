@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chain::{Block, Chain, Does, Fader, NO_PARTS};
 use crate::compare::{Band, DECAY_ROOM, Report, Status, WORTH, repeats_fill, sides_clear, tone};
-use crate::dsp::{NB, T};
+use crate::dsp::{FPS, NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
 use crate::stats::{db, mean};
@@ -32,6 +32,10 @@ const LONGEST_GUESS: f64 = 3.0;
 const LOUDEST: f64 = 0.0;
 /// A reverb quieter than this is not worth adding.
 const FAINTEST: f64 = -26.0;
+/// As quiet as an echo gets.
+const FAINTEST_ECHO: f64 = -36.0;
+/// Beside one that the chain has already, an echo this far under the original's is not worth adding: three quarters are there.
+const NEXT_TO_NOTHING: f64 = 12.0;
 const CUTS: [[f64; 2]; 2] = [[2000.0, 20_000.0], [20.0, 600.0]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,11 +279,18 @@ impl Rig {
         }))
     }
 
+    /// The original's echo. None if yours has one of its own, or if one that the chain has already leaves next to nothing of it to
+    /// add. Only an echo at the original's own time counts for that: at any other time it is a sound of its own.
     fn solve_delay(&self, bare: &Chain, id: u32) -> Result<Option<Repeats>, String> {
-        // In hardly any rests nobody can tell the reverb that meek set from an echo of yours, so it is left out for this.
+        // What yours has is asked without the chain's echoes. And in hardly any rests nobody can tell the reverb that meek set
+        // from an echo of yours, so there it is left out too.
         let few = self.hardly_begun();
-        let heard = bare.off(|b| few && b.does.unit() == Unit::Room);
-        let found = self.whole(&heard)?.delay;
+        let own = bare.off(|b| match b.does.unit() {
+            Unit::Delay => true,
+            Unit::Room => few,
+            _ => false,
+        });
+        let found = self.whole(&own)?.delay;
         let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {
             return Ok(None);
         };
@@ -290,13 +301,35 @@ impl Rig {
             level,
             feedback,
         };
+        // Less than a frame apart is the same time, as the rests don't say more. Two at the same time are one sound, so this one
+        // adds what is missing in it, at the very time of the other, which someone set.
+        let alone = bare.echoes().is_empty();
+        let bare = &bare.off(|b| matches!(&b.does, Does::Echo(other) if (other.ms - orig.ms).abs() >= 1000.0 / FPS));
+        let there = bare.echoes();
+        if let Some(first) = there.first() {
+            let loud = |level: f64| 10f64.powf(level / 20.0);
+            let missing = loud(level) - there.iter().map(|other| loud(other.level)).sum::<f64>();
+            d.ms = first.ms;
+            d.level = 20.0 * missing.max(1e-9).log10();
+        }
         // Yours can't be heard in fewer rests. And where a loud echo joined the lines, they end in echoes and not in words,
-        // so yours has nothing there to fit. Then the delay is taken as it was read.
-        let tries = if self.rests().len() < ECHO_RESTS { 0 } else { 5 };
+        // so yours has nothing there to fit. Then the delay is taken as it was read. So it is beside echoes of other times,
+        // which would only blur what the rests say about this one.
+        let blurred = !alone && there.is_empty();
+        let tries = if blurred || self.rests().len() < ECHO_RESTS { 0 } else { 5 };
+        let loudest = if alone { 0.0 } else { level.clamp(FAINTEST_ECHO, 0.0) };
         for _ in 0..tries {
-            let [_, now, repeats] = self.echoes(&bare.set(id, Does::Echo(d.clone())));
-            d.level = (d.level + (level - or(now, level - 3.0)).clamp(-6.0, 6.0)).clamp(-36.0, 0.0);
+            let with = bare.set(id, Does::Echo(d.clone()));
+            let [_, now, repeats] = if alone {
+                self.echoes(&with)
+            } else {
+                self.echoes_at(&with, orig.ms)
+            };
+            d.level = (d.level + (level - or(now, level - 3.0)).clamp(-6.0, 6.0)).clamp(FAINTEST_ECHO, loudest);
             d.feedback = (d.feedback + (feedback - or(repeats, feedback)).clamp(-4.0, 4.0)).clamp(-30.0, -1.0);
+        }
+        if !there.is_empty() && d.level <= (level - NEXT_TO_NOTHING).max(FAINTEST_ECHO) {
+            return Ok(None);
         }
         Ok(Some(Repeats {
             level: step(d.level, 0.5),

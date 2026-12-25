@@ -107,6 +107,7 @@ crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an old
 crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1.0; NB], &[1.0; NB]);	a compressor hears the EQs before it
 crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
 crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10()	10.0 * (10f64.powf(*sum / 10.0) + 10f64.powf(level / 10.0)).log10()	two echoes of one time are one sound
+crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
 crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has room for what an encoder leaves

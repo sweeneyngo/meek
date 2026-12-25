@@ -490,6 +490,25 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
     let turned = turned.into_iter().fold(Chain::usual(), Chain::with);
     let working = |chain: &Chain| chain.blocks().filter(|b| b.works()).cloned().collect::<Vec<_>>();
     assert_eq!(working(&matched(&turned)), working(&matched(&Chain::usual())));
+    // This original echoes after 250 ms, at -9 dB. An open echo adds what a locked one leaves of that, at the very time of that one,
+    // and rests if it leaves nothing. A locked one that comes at another time changes nothing.
+    for (ms, level, adds) in [
+        (252.0, -14.0, Some((252.0, -17.0))),
+        (250.0, -8.0, None),
+        (400.0, -8.0, Some((250.0, -9.0))),
+    ] {
+        let mut chain = Chain::usual();
+        let locked = block(6, echo_of(ms, level, -9.0));
+        chain.sends.insert(0, Block { lock: true, ..locked });
+        let matched = matched(&chain);
+        assert_eq!(set(&matched, 6), set(&chain, 6));
+        let open = set(&matched, 4);
+        let right = match (&open.does, adds) {
+            (Does::Echo(d), Some((ms, level))) => (d.ms - ms).abs() < 1.0 && (d.level - level).abs() < 1.6,
+            _ => !open.works(),
+        };
+        assert!(right, "beside {ms} ms at {level} dB: {open:?}");
+    }
 }
 
 /// The page counts the same blocks as off, in `desk.ts`.

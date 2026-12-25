@@ -11,8 +11,8 @@ use crate::chain::{Chain, Does};
 use crate::compare::{Band, Report, analyse, counted, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
-use crate::space::{ECHO_RESTS, Rest, echo, gaps, reverb};
-use crate::stats::db;
+use crate::space::{ECHO_RESTS, Echoes, Rest, echo, gaps, reverb};
+use crate::stats::{db, nanmedian};
 
 const MS: usize = SR / 1000;
 const PER_FRAME: usize = HOP / MS;
@@ -680,6 +680,18 @@ impl Rig {
     pub(crate) fn echoes(&self, chain: &Chain) -> [f64; 3] {
         let k = self.loud(chain);
         echo(&Track { k, ..Track::default() }, &self.rests(), ECHO_RESTS)
+    }
+
+    /// The same for the echo that comes `ms` after the voice, whichever is the loudest. All that is in the rests counts for it.
+    pub(crate) fn echoes_at(&self, chain: &Chain, ms: f64) -> [f64; 3] {
+        let track = Track {
+            k: self.loud(chain),
+            ..Track::default()
+        };
+        let (heard, seconds) = (Echoes::of(&track), ms / 1000.0);
+        let all: Vec<[f64; 4]> = self.rests().into_iter().map(|rest| heard.at(rest, seconds)).collect();
+        let [level, falls] = [2, 3].map(|n| nanmedian(&all.iter().map(|one| one[n]).collect::<Vec<_>>()));
+        [seconds, level, falls]
     }
 }
 

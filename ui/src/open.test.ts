@@ -23,7 +23,7 @@ function opened(unit: Unit) {
   return { rack, block: openBlock(rack, () => unit, { time: () => 9, seek: () => undefined }, onRack(rack, () => unit)) }
 }
 
-/** The open block on the new page, with the real commands, line and way back. */
+/** The open block on the page, with the real commands, line and way back. */
 async function onPage() {
   const rack = await harness().rack()
   const undo = createUndo({ now: rack.now, go: rack.go, isSame })

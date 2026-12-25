@@ -1,4 +1,4 @@
-/** The nine colors everything in the new look is drawn in. Each is a CSS variable too, such as `--on-bar`. */
+/** The nine colors everything is drawn in. Each is a CSS variable too, such as `--on-bar`. */
 export const COLORS = ['bg', 'low', 'line', 'dim', 'ink', 'you', 'original', 'bar', 'on-bar'] as const
 export type Color = (typeof COLORS)[number]
 export type Colors = Record<Color, string>

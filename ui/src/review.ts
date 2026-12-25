@@ -1,4 +1,4 @@
-/** What meek would change on the new page, one block at a time. The rack says what: it is what `match` would do. */
+/** What meek would change, one block at a time. The rack says what: it is what `match` would do. */
 import { type Ref, computed, shallowRef, watch } from 'vue'
 import { BLOCKS, type Change, changesIn, forYou } from './blocks'
 import { type Setup, isSame } from './rack'

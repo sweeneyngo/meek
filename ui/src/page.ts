@@ -1,4 +1,4 @@
-/** What the commands of the new page are given, and what they share. */
+/** What the commands of the page are given, and what they share. */
 import type { Ref } from 'vue'
 import type { Adding, addingCommands } from './adding'
 import type { DawPage } from './daw-page'

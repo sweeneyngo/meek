@@ -5,7 +5,7 @@
 meek matches a cover vocal to the original's vocal. The screen should feel like equipment that is already running: dark, dense, every number in view, and nothing to read before you can start turning things. People who mix are the audience, so use their terms and their units.
 
 > [!NOTE]
-> This is the look meek's page is being rebuilt to. The page today still has the older one, and [the new one](https://ifuxyl.dev/meek/new.html) grows beside it, one screen at a time, on a phone too. Everything drawn here is a prototype: it runs on a made-up song and makes no sound.
+> [meek's page](https://ifuxyl.dev/meek/) has this look, on a phone too. What it doesn't have yet, each page here says. The drawings are from a prototype: it runs on a made-up song and makes no sound.
 
 | Page | What is in it |
 |---|---|
@@ -20,9 +20,9 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 **Try it.** Open `docs/style-guide/prototype/index.html` in a browser, from a clone of this repo. There is nothing to build. It shows every part working, `index.html?screen=bench` is the whole program, and `index.html?screen=phone` is the same on a phone. It loads React from jsDelivr and the typefaces from Google Fonts.
 
-<a href="https://ifuxyl.dev/meek/new.html"><img src="https://ifuxyl.dev/meek/pictures/new.png" width="740" alt="The new page so far. A verse up close, your voice as orange bars and the original's as blue marks over them, above the whole song on one strip."></a>
+<a href="https://ifuxyl.dev/meek/"><img src="https://ifuxyl.dev/meek/pictures/page.png" width="740" alt="The page as it is. The chain of blocks runs along the top, the reverb is open below it beside the readings, and the song runs along the bottom."></a>
 
-**See the real parts.** They are built in `ui/src/parts` one by one, and [the parts page](https://ifuxyl.dev/meek/parts/) shows those that are done, in every theme and typeface. You can also type a drawing there.
+**See the real parts.** They are in `ui/src/parts`, and [the parts page](https://ifuxyl.dev/meek/parts/) shows those that are done, in every theme and typeface. You can also type a drawing there.
 
 ## Five rules
 

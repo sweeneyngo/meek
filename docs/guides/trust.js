@@ -1,9 +1,9 @@
 /* How far to trust it: meek on better and worse files, and on chains it doesn't have. Every number comes from trust.mjs. */
 const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES, close: CLOSE, unnoticed: UNNOTICED } = TRUST
 const isRight = (word) => word === 'Match'
-/** What a lamp says when it can't tell. That is no mistake. */
+/** What a block says when it can't tell. That is no mistake. */
 const isUnsure = (word) => word === 'By ear'
-/** The five lamps, small: a letter each. It is filled if meek hears a mistake, and in a frame if it can't tell. */
+/** The five blocks as small lamps: a letter each. It is filled if meek hears a mistake, and in a frame if it can't tell. */
 const lampRow = (words) =>
   span(
     'lamps',
@@ -20,7 +20,7 @@ function lampsSay(words) {
   const off = words.flatMap((word, i) =>
     isRight(word) ? [] : [span(isUnsure(word) ? 'is-dim' : 'is-you', `${LAMP_NAMES[i]} ${word}`)],
   )
-  return off.length ? off.flatMap((one, i) => (i ? [', ', one] : [one])) : ['Match on all five lamps']
+  return off.length ? off.flatMap((one, i) => (i ? [', ', one] : [one])) : ['Match on all five blocks']
 }
 
 /* ---------- 1: the files ---------- */
@@ -100,7 +100,7 @@ function files() {
         TRIED.map(({ lines }, i) => cell(i, lines === LINES ? null : 'is-wrong', String(lines))),
       ),
       row(
-        'lamps',
+        'blocks',
         TRIED.map(({ lamps }, i) => cell(i, null, lampRow(lamps), aloud(...lampsSay(lamps)))),
       ),
     ),
@@ -246,7 +246,7 @@ function chains() {
     span('chain__is', 'its chain'),
     span('chain__scale', span('', 'after'), span('', 'before')),
     span('chain__after', 'apart'),
-    span('chain__lamps', 'lamps'),
+    span('chain__lamps', 'blocks'),
   )
 
   function pick(i) {

@@ -1,4 +1,4 @@
-/** The open block on the new page: whatever is done in it is typed into the line, and a drag is one step. */
+/** The open block on the page: whatever is done in it is typed into the line, and a drag is one step. */
 import { BLOCKS, forYou } from './blocks'
 import type { Line } from './line'
 import { type Clock, openBlock } from './open'

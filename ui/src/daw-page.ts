@@ -1,4 +1,4 @@
-/** Which DAW you mix in, for the mixer on the new page. */
+/** Which DAW you mix in, for the mixer on the page. */
 import { computed } from 'vue'
 import { DAWS, type Daw } from './daw'
 import { type Command, listed } from './line'

@@ -39,6 +39,8 @@ describe('turning by itself', () => {
 
   it('leaves the knobs to you if you reach for them before it knows where they belong', async () => {
     const { rack, turning } = await byHand()
+    // The open one: turning any other asks anew where the open one belongs, and that alone would stop it.
+    rack.show('level')
     const fixing = rack.fix('level')
     rack.turn({ ...rack.desk.value, level: -3 }, 'level')
     await fixing

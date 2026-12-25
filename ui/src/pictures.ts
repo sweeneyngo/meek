@@ -1,3 +1,4 @@
+import { cuts } from './desk'
 import type { Band } from './types'
 
 const RATE = 48000
@@ -17,6 +18,11 @@ function filter({ kind, freq, gain, bw }: Band): Filter {
   const a = 10 ** (gain / 40)
   const w = (2 * Math.PI * freq) / RATE
   const [cos, sin] = [Math.cos(w), Math.sin(w)]
+  if (cuts(kind)) {
+    const side = kind === 'low cut' ? 1 : -1
+    const [b, alpha] = [(1 + side * cos) / 2, sin * Math.SQRT1_2]
+    return { b: [b, -2 * side * b, b], a: [1 + alpha, -2 * cos, 1 - alpha] }
+  }
   if (kind === 'bell') {
     const alpha = sin * Math.sinh(((Math.LN2 / 2) * bw * w) / sin)
     return { b: [1 + alpha * a, -2 * cos, 1 - alpha * a], a: [1 + alpha / a, -2 * cos, 1 - alpha / a] }

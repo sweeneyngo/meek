@@ -33,7 +33,7 @@ export type SectionRow = {
 /** A reading that is off in one part of the song only. `fit` comes with a tone, and `delay` with a delay. */
 export type Odd = { part: string; key: string; label: string; diff: Num; advice: string; fit?: Fit; delay?: Delay }
 
-export type Band = { kind: 'bell' | 'low shelf' | 'high shelf'; freq: number; gain: number; bw: number }
+export type Band = { kind: 'bell' | 'low shelf' | 'high shelf' | 'low cut' | 'high cut'; freq: number; gain: number; bw: number }
 export type Fit = { top_hz: number; before: number; after: number; bands: Band[]; by_band: [number, number][] }
 export type Tone = { pitched: boolean; floor_hz: number; fit: Fit | null }
 export type Voice = { orig: [Num, Num, Num]; yours: [Num, Num, Num]; semis: Num; highpass: Num; sub_bass: Num }

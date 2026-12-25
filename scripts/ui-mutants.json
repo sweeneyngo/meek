@@ -120,6 +120,12 @@
     "new": "  return Math.SQRT2 / (2 * Math.sinh("
   },
   {
+    "name": "a cut that is out takes nothing away",
+    "file": "ui/src/graph.ts",
+    "old": "eq[i] ?? flat(had)",
+    "new": "eq[i] ?? had"
+  },
+  {
     "name": "only the latest turn is measured",
     "file": "ui/src/rack.ts",
     "old": "    if (!busy) measuring = catchUp()",

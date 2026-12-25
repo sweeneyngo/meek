@@ -7,7 +7,7 @@ export type Desk = { eq: Band[]; comp: Comp; room: Room; delay: Repeats; level: 
 
 /** At or under this, a send is off. */
 export const SILENT = -40
-const FLAT: Band = { kind: 'bell', freq: 3000, gain: 0, bw: 1 }
+export const FLAT: Band = { kind: 'bell', freq: 3000, gain: 0, bw: 1 }
 const COMP: Comp = { threshold: 0, ratio: 3 }
 const ROOM: Room = { decay: 1.5, send: SILENT, high_cut: 7000, low_cut: 200, width: 1 }
 const DELAY: Repeats = { ms: 350, level: SILENT, feedback: -8 }
@@ -24,10 +24,17 @@ export function deskFor(s: Settings): Desk {
   }
 }
 
+/** A cut takes everything past its frequency away, and has no gain and no width. */
+export const cuts = (kind: Band['kind']) => kind === 'low cut' || kind === 'high cut'
+/** A band without what its kind can't have. A gain that a cut kept would come back unseen with the next bell. */
+export const clean = (b: Band): Band => (cuts(b.kind) ? { ...b, gain: 0, bw: 1 } : b)
+/** The band where it changes nothing. A cut always does something, so it becomes a bell. */
+export const flat = (b: Band): Band => ({ ...b, kind: cuts(b.kind) ? 'bell' : b.kind, gain: 0 })
+
 /** The same knobs turned down until they change nothing: only the amounts are left to find. */
 export function untouched(d: Desk): Desk {
   return {
-    eq: d.eq.map((b) => ({ ...b, gain: 0 })),
+    eq: d.eq.map(flat),
     comp: { ...d.comp, threshold: 0 },
     room: { ...d.room, send: SILENT },
     delay: { ...d.delay, level: SILENT },
@@ -37,7 +44,7 @@ export function untouched(d: Desk): Desk {
 }
 
 /** Whether a band changes anything that can be heard. */
-export const isDoing = (b: Band) => Math.abs(b.gain) >= 0.05
+export const isDoing = (b: Band) => cuts(b.kind) || Math.abs(b.gain) >= 0.05
 
 /** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */
 const PART: Record<Unit, (d: Desk, moves: Move[]) => Partial<Settings>> = {

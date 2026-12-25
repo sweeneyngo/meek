@@ -4,7 +4,10 @@ import { vi } from 'vitest'
 class FakeParam {
   /** Another sound sets it, on top of its own value. */
   driven = false
-  constructor(public value: number) {}
+  private readonly first: number
+  constructor(public value: number) {
+    this.first = value
+  }
   setTargetAtTime(v: number) {
     this.value = v
   }
@@ -14,20 +17,21 @@ class FakeParam {
   linearRampToValueAtTime(v: number) {
     this.value = v
   }
+  /** What was planned never happens. */
   cancelScheduledValues() {
-    return this
+    this.value = this.first
   }
 }
 
-type Options = { gain?: number; delayTime?: number; buffer?: FakeBuffer; loop?: boolean; loopStart?: number; loopEnd?: number }
+type Options = { type?: string; frequency?: number; Q?: number; gain?: number; delayTime?: number; buffer?: FakeBuffer; loop?: boolean; loopStart?: number; loopEnd?: number }
 
 export class FakeNode {
   to: (FakeNode | FakeParam)[] = []
   gain: FakeParam
   delayTime: FakeParam
-  frequency = new FakeParam(350)
-  Q = new FakeParam(1)
-  type = 'peaking'
+  frequency: FakeParam
+  Q: FakeParam
+  type: string
   started: { at: number; from: number } | null = null
   stopped = false
   /** How often it was told to stop. */
@@ -39,6 +43,9 @@ export class FakeNode {
   ) {
     this.gain = new FakeParam(options.gain ?? 1)
     this.delayTime = new FakeParam(options.delayTime ?? 0)
+    this.frequency = new FakeParam(options.frequency ?? 350)
+    this.Q = new FakeParam(options.Q ?? 1)
+    this.type = options.type ?? 'peaking'
     context.nodes.push(this)
   }
   connect(to: FakeNode | FakeParam) {

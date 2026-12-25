@@ -260,6 +260,94 @@ fn treble_left_while_someone_sings_is_not_taken_for_the_voice() {
     }
 }
 
+/// Sung again: the timing drifts up to 40 ms either way.
+fn drifted(x: &Audio) -> Audio {
+    Audio(x.0.clone().map(|ch| {
+        (0..ch.len())
+            .map(|i| {
+                let t = i as f64 / SR as f64;
+                let from = ((t + 0.04 * (0.9 * t).sin()) * SR as f64).max(0.0);
+                let at = |k: usize| ch.get(k).copied().unwrap_or(0.0);
+                let (k, share) = (from as usize, from.fract() as f32);
+                at(k) * (1.0 - share) + at(k + 1) * share
+            })
+            .collect()
+    }))
+}
+
+/// A breath of 0.4 s.
+fn breathe(x: &mut Audio, at: f64, rms: f64) {
+    let noise = shaped_noise(&mut Rng::new(8), 0.4, 0.3, rms);
+    for (ch, noise) in x.0.iter_mut().zip(&noise.0) {
+        ch[(at * SR as f64) as usize..].iter_mut().zip(noise).for_each(|(v, n)| *v += n);
+    }
+}
+
+#[test]
+fn a_take_is_placed_where_it_belongs_or_called_unsure() {
+    let join = |parts: &[&Audio]| Audio(std::array::from_fn(|c| parts.iter().flat_map(|p| p.0[c].iter().copied()).collect()));
+    let cut = |x: &Audio, a: f64, b: f64| {
+        Audio(
+            x.0.clone()
+                .map(|ch| ch[(a * SR as f64) as usize..(b * SR as f64) as usize].to_vec()),
+        )
+    };
+    let wait = |x: &Audio, seconds: f64| Audio(x.0.clone().map(|ch| [vec![0.0; (seconds * SR as f64) as usize], ch].concat()));
+    let envelope_of = |x: &Audio| envelope(&track(x, false).k);
+    let found = |song: &[f64], take: &Audio| {
+        let found = meek_core::align::place(song, &envelope_of(take));
+        (found.lag as f64 / SR as f64, found.sure)
+    };
+    let is_at = |song: &[f64], take: &Audio, seconds: f64, within: f64| {
+        let (at, sure) = found(song, take);
+        assert!(sure && (at - seconds).abs() < within, "{at} s, sure: {sure}, not {seconds} s");
+    };
+
+    // A verse, something else, and the verse again. The verse has a line every 4 s, the rest comes as it likes.
+    let (verse, (_, other, lines)) = (rhythm(1, 0.25, 0.8), synth_song(40.0, 2));
+    let song = join(&[&verse, &other, &verse]);
+    let sung = envelope_of(&song);
+    assert!(
+        !found(&sung, &cut(&song, 9.7, 13.3)).1,
+        "a line that comes back, cut out of the song"
+    );
+    // The same line rendered from the start of the song.
+    is_at(&sung, &with_span(&cut(&song, 0.0, 13.3), (0.0, 9.7), None), 0.0, 0.02);
+    // One held line rendered from the start to the end of the song, with a faint breath leading into it. It is so
+    // little of the render that the silence around it sets the floor of its loudness.
+    let (from, to) = (40.0 + lines[3].0, 40.0 + lines[3].1);
+    let mut held = with_span(&with_span(&song, (0.0, from - 0.1), None), (to + 0.1, 120.0), None);
+    breathe(&mut held, from - 0.4, 0.002);
+    is_at(&sung, &held, 0.0, 0.02);
+    // Lines that are sung once, cut out from far into the song. Three of them also fit the start of the song well,
+    // but a render from the start would not be singing yet.
+    let from = 40.0 + lines[1].0 - 0.3;
+    assert!(
+        !found(&sung, &cut(&song, from, 40.0 + lines[3].1 + 0.3)).1,
+        "three lines cut out of the song"
+    );
+    is_at(&sung, &cut(&song, from, 40.0 + lines[7].1 + 0.3), from, 0.02);
+    // The first verse alone, which fits the last one just as well.
+    is_at(&sung, &cut(&song, 0.0, 40.0), 0.0, 0.02);
+    // A whole take, quiet and after a count-in of 2 s.
+    is_at(&sung, &wait(&scale(&song, -20.0), 2.0), -2.0, 0.02);
+
+    // Six verses alike after an intro of 6 s, and another singer's timing.
+    let short = cut(&verse, 1.9, 17.9);
+    let alike = join(&[&short; 6]);
+    let with_intro = wait(&alike, 6.0);
+    let sung = envelope_of(&with_intro);
+    // The first verse from the start, with a breath before it.
+    let mut breath = drifted(&cut(&with_intro, 0.0, 22.0));
+    breathe(&mut breath, 4.0, 0.02);
+    is_at(&sung, &breath, 0.0, 0.1);
+    // The whole take after a count-in. One verse later it fits almost as well.
+    is_at(&sung, &wait(&drifted(&with_intro), 2.0), -2.0, 0.1);
+    // The same song without its intro sings at once. A line cut out of it is not at its start for that.
+    let line = drifted(&cut(&alike, 39.8, 43.4));
+    assert!(!found(&envelope_of(&alike), &line).1, "a line cut out of a song that sings at once");
+}
+
 #[test]
 fn quiet_bleed_is_not_a_phrase() {
     let s = &*SONG;

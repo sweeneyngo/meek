@@ -687,6 +687,11 @@ body:has(.mk-card, .mk-workbench) {
   margin: 5px 6px 2px;
   width: calc(100% - 12px);
 }
+.mk-block__says {
+  flex: none;
+  min-height: var(--text-line);
+  padding: 0 var(--space-6);
+}
 .mk-block__foot {
   flex: none;
   container-type: inline-size;

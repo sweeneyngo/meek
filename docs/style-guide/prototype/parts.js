@@ -502,10 +502,16 @@ const Power = ({ on, name, onClick }) =>
     h('span'),
   )
 const Lock = () => h('span', { className: 'mk-block__lock', title: 'Locked: meek leaves it alone' }, '錠')
-const blockLabel = (p) => p.label || `${p.name}, ${p.value}${p.on === false ? ', off' : ''}`,
+/** How each word looks that a block can say about itself. Any other one says what is off. */
+const SAYS = { match: '', off: '', close: 'is-dim', 'by ear': 'is-dim' }
+const saysOf = (word) => SAYS[word] ?? 'is-you'
+const blockLabel = (p) =>
+    [p.label || `${p.name}, ${p.value}${p.on === false ? ', off' : ''}`, p.word !== 'off' && p.word]
+      .filter(Boolean)
+      .join(', '),
   blockState = (p) => cx(p.on === false && 'is-off', p.chosen && 'is-chosen', p.dragging && 'is-dragging')
 function Block(p) {
-  const { name, jp, value, on = true, chosen, locked, paint, onPick, onPower, onGrab } = p
+  const { name, jp, value, word, on = true, chosen, locked, paint, onPick, onPower, onGrab } = p
   return h(
     'div',
     { className: cx('mk-block', blockState(p)), onPointerDown: onGrab },
@@ -526,6 +532,7 @@ function Block(p) {
         'div',
         { className: 'mk-block__body' },
         h(Picture, { paint, small: true }),
+        h('div', { className: cx('mk-block__says', saysOf(word)) }, word),
         h('div', { className: 'mk-block__foot' }, h('div', null, h(Jp, null, jp), h('span', null, value))),
       ),
     ),

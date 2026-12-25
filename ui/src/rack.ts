@@ -2,7 +2,7 @@ import { computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
 import { BYPASS, type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
 import { type Glide, animate, between, still } from './glide'
-import type { Report, Room, Settings, Unit } from './types'
+import type { Move, Report, Room, Settings, Unit } from './types'
 import { type Verdict, inRender, judge, tips } from './verdict'
 
 /** Where the rack's settings go to be heard. */
@@ -37,6 +37,17 @@ async function trim(brain: Brain, recipe: Settings, fine: Unit[]): Promise<Setti
 const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
 
+/** Everything that can be changed in a rack: the knobs, which units are out and which were touched, and the volume moves in use. */
+export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit>; moves: Move[] }
+
+/** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
+const setBy = ({ desk, out, live, moves }: Setup) =>
+  UNITS.map((u) => {
+    const knobs = u === 'level' ? [desk.level, desk.riding && moves] : desk[u]
+    return [out.has(u), live.has(u) && knobs]
+  })
+export const isSame = (a: Setup, b: Setup) => same(setBy(a), setBy(b))
+
 export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }
 
 /**
@@ -69,8 +80,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   const desk = shallowRef(start)
   const marks = shallowRef(target)
-  const live = shallowRef(new Set(fine))
-  const out = shallowRef(new Set<Unit>())
+  const live = shallowRef<ReadonlySet<Unit>>(new Set(fine))
+  const out = shallowRef<ReadonlySet<Unit>>(new Set())
   const verdicts = shallowRef(opened())
   const open = ref<Unit>(opening())
   const band = ref(0)
@@ -83,14 +94,25 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** The unit the button was pressed for, until it is known where its knobs go. */
   let aiming: Unit | null = null
   let stopGlide: () => void = still
+  /** Runs once the knobs that turn by themselves stand still, wherever that is. */
+  let landed: () => void = still
   let hand = 0
+  /** What meek is matching, one unit after another. `only` is for a single one. */
+  const matching = shallowRef<{ only: Unit | undefined } | null>(null)
 
-  /** Takes the knobs away from meek: whatever it was turning, or about to turn, stays where it is. */
-  function take(): number {
+  /** Whatever meek was turning, or about to turn, stays where it is. */
+  function halt(): number {
     stopGlide()
     turning = null
     aiming = null
+    landed()
     return ++hand
+  }
+
+  /** Takes the knobs away from meek, and a match is over. */
+  function take() {
+    matching.value = null
+    halt()
   }
 
   /** Puts what went wrong on screen. */
@@ -130,11 +152,18 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     }
   }
 
+  /** Ends once nothing is left to measure. */
+  let measuring = Promise.resolve()
+
   /** Measures again. While one answer is on its way, only the latest of the changes behind it counts. */
-  async function refresh() {
+  function refresh(): Promise<void> {
     sink.set(heard())
     asked += 1
-    if (busy) return
+    if (!busy) measuring = catchUp()
+    return measuring
+  }
+
+  async function catchUp() {
     busy = true
     try {
       while (answered !== asked) await measure()
@@ -172,7 +201,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** Every state a unit has been set in: there it can't do any better. */
   const settled = shallowRef(new Set<string>())
-  const state = (u: Unit) => `${u} ${JSON.stringify(u === 'level' ? heard() : without(judged(), 'level'))}`
+  const state = (u: Unit) => `${u} ${live.value.has(u)} ${JSON.stringify(u === 'level' ? heard() : without(judged(), 'level'))}`
   /** How often each unit was set since you last turned something. Two that upset each other would go on for ever. */
   const times = shallowRef<Partial<Record<Unit, number>>>({})
   const tired = (u: Unit) => u !== 'level' && (times.value[u] ?? 0) >= TRIES
@@ -204,24 +233,27 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     change(withUnit(desk.value, unit, to), unit)
     settled.value = new Set([...settled.value, state(unit)])
     times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
+    landed()
   }
 
   /** Puts the knobs that are still turning where they are going. */
   function finish() {
     const left = turning
-    take()
+    halt()
     if (left) arrive(left)
   }
 
+  /** A match goes on while you look at another unit. */
   function show(unit: Unit) {
-    finish()
+    if (!matching.value) finish()
     open.value = unit
     seen.value = new Set([...seen.value, unit])
     band.value = 0
-    void aim(unit)
+    if (!matching.value) void aim(unit)
   }
 
   function flip(unit: Unit) {
+    if (matching.value) take()
     const next = new Set(out.value)
     if (!next.delete(unit)) next.add(unit)
     out.value = next
@@ -229,23 +261,61 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void refresh().then(() => (unit === open.value ? undefined : aim(open.value)))
   }
 
-  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. */
-  async function fix(unit: Unit) {
-    if (aiming === unit) return
+  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. It answers once the knobs turn, and `end` is when they stand still. */
+  async function fix(unit: Unit): Promise<{ end: Promise<void> } | null> {
+    if (aiming === unit) return null
     if (turning?.unit === unit) {
       finish()
-      return
+      return null
     }
-    const mine = take()
+    const mine = halt()
     aiming = unit
     const aimed = await aim(unit)
-    if (mine !== hand) return
+    if (mine !== hand) return null
     aiming = null
-    if (!aimed) return
+    if (!aimed) return null
+    const end = new Promise<void>((resolve) => (landed = resolve))
     if (unit === 'level') moves.value = fitting
     const [from, to] = [desk.value, marks.value]
     turning = { unit, to }
     stopGlide = glide((at) => (at < 1 ? change(between(from, to, unit, at), unit) : arrive({ unit, to })))
+    return { end }
+  }
+
+  /** Whether a match would set this unit. One that is out stays out. */
+  const fits = (unit: Unit) => !out.value.has(unit) && helps(unit)
+
+  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
+  async function match(only?: Unit): Promise<boolean> {
+    take()
+    const mine = { only }
+    matching.value = mine
+    await measuring
+    for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
+      const turn = await fix(next)
+      await turn?.end
+      await measuring
+      if (matching.value !== mine) return false
+      if (!turn) break
+    }
+    if (matching.value !== mine) return false
+    matching.value = null
+    void aim(open.value)
+    return true
+  }
+
+  const now = (): Setup => ({ desk: desk.value, out: out.value, live: live.value, moves: moves.value })
+
+  /** Puts everything where it was. */
+  function go(to: Setup) {
+    take()
+    times.value = {}
+    out.value = to.out
+    live.value = to.live
+    moves.value = to.moves
+    put(to.desk)
+    void refresh()
+    void aim(open.value)
   }
 
   function reset() {
@@ -290,9 +360,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     show,
     flip,
     fix,
+    fits,
+    match,
+    matching,
+    stop: take,
     reset,
+    now,
+    go,
     /** Stops a knob that is still turning by itself. */
-    close: () => void take(),
+    close: take,
   }
 }
 

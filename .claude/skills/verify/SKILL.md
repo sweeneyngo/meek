@@ -19,7 +19,7 @@ pnpm -C ui install --frozen-lockfile && pnpm -C ui lint && pnpm -C ui test && pn
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-If you changed a rule, take it out again for a moment: a test has to fail. Then add that break to `scripts/mutants.tsv` or `scripts/ui-mutants.json`. `./scripts/mutants.sh "<its name>"` runs only that one. GitHub runs all of them.
+If you changed a rule, take it out again for a moment: a test has to fail. Then add that break to `scripts/mutants.tsv` or `scripts/ui-mutants.json`. `./scripts/mutants.sh "<its name>"` runs only that one. GitHub runs those that your pull request could let through, and all of them every Monday.
 
 ## Listening and solving: `crates/core`, `crates/web`
 

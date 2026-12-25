@@ -40,7 +40,7 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `split <block>` | run it beside the dry voice |
 | `eq 2 3.2k +2 q1.1` | set band 2 of an EQ: its frequency, gain and width. A cut or a notch has no gain |
 | `route <name>` | start from another kind of chain |
-| `part <name>` | match the song, the verses or the choruses |
+| `part <name>` | what `match` and your own turns are for: the song, the verses or the choruses |
 | `close <how>` | loose, close or exact |
 | `bpm 128` | set the tempo |
 | `play` | play the song |

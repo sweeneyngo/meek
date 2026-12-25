@@ -1860,8 +1860,8 @@ function makeApp(Base, START, KNOWN) {
         )
         const k = b.type === 'verb' ? 'pre' : b.type === 'echo' ? 'time' : 'delay',
           p = paramOf(b.type, k)
-        out.axis = [0, 1, 2, 3, 4, 5]
-          .map((i) => ({ left: (((i * 60) / bpm / FADE) * 100).toFixed(2) + '%', label: i ? i + '/4' : '' }))
+        out.axis = [1, 2, 3, 4, 5]
+          .map((i) => ({ left: (((i * 60) / bpm / FADE) * 100).toFixed(2) + '%', label: i + '/4' }))
           .filter((a) => parseFloat(a.left) < 97)
         out.sides = [
           {

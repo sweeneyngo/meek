@@ -133,7 +133,7 @@
   },
   {
     "name": "a unit is judged with the others set right",
-    "file": "ui/src/rack.ts",
+    "file": "ui/src/goal.ts",
     "old": "say((await brain.play(rest)).report, unit, rest)",
     "new": "say((await brain.play(BYPASS)).report, unit, rest)"
   },
@@ -325,7 +325,7 @@
   },
   {
     "name": "the level makes up for a unit left out",
-    "file": "ui/src/rack.ts",
+    "file": "ui/src/goal.ts",
     "old": "spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest",
     "new": "rest"
   },
@@ -397,7 +397,7 @@
   },
   {
     "name": "echoes don't make a dry voice wet",
-    "file": "ui/src/rack.ts",
+    "file": "ui/src/goal.ts",
     "old": "now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now",
     "new": "now"
   },
@@ -805,7 +805,7 @@
   },
   {
     "name": "without any song, a refusal says how to get one",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "songs.value.length > 0 ? undefined :",
     "new": "songs.value.length >= 0 ? undefined :"
   },
@@ -829,19 +829,19 @@
   },
   {
     "name": "a name that isn't on the list is refused",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/page.ts",
     "old": "if (!names.includes(name)) return",
     "new": "if (names.length === 0) return"
   },
   {
     "name": "a time past the end is refused",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "return t <= length() ? t : null",
     "new": "return t"
   },
   {
     "name": "play goes on playing",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "(sound.playing.value ? undefined : void sound.play())",
     "new": "void sound.play()"
   },
@@ -949,19 +949,19 @@
   },
   {
     "name": "a list of songs that never came is not an empty one",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/page.ts",
     "old": "view.value.kind === 'failed' && selected.value === null ? 'reload this page' : ",
     "new": ""
   },
   {
     "name": "a goes back and forth",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "value: () => (sound.ear.value === 'you' ? 'original' : 'you')",
     "new": "value: () => 'original'"
   },
   {
     "name": "v goes back and forth",
-    "file": "ui/src/commands.ts",
+    "file": "ui/src/playing.ts",
     "old": "value: () => (sound.alone.value ? 'on' : 'off')",
     "new": "value: () => 'off'"
   },
@@ -974,13 +974,13 @@
   {
     "name": "every change to the sound can be undone",
     "file": "ui/src/line.ts",
-    "old": "isStep ? step() : () => undefined",
+    "old": "isStep ? step(command, value) : () => undefined",
     "new": "() => undefined"
   },
   {
     "name": "a match that was stopped goes no further",
     "file": "ui/src/rack.ts",
-    "old": "      if (matching.value !== mine) return false\n",
+    "old": "      if (matching.value !== mine) return only !== undefined && isThere === true\n",
     "new": ""
   },
   {
@@ -1012,6 +1012,18 @@
     "file": "ui/src/MixerPane.vue",
     "old": ":desk=\"rack.desk.value\"",
     "new": ":desk=\"rack.marks.value\""
+  },
+  {
+    "name": "a layout is the same after a reload",
+    "file": "ui/src/layouts.ts",
+    "old": "(text) => readRows(text) !== null)",
+    "new": "() => false)"
+  },
+  {
+    "name": "a suggestion is what a match would do now",
+    "file": "ui/src/rack.ts",
+    "old": "const goes = await belongs(unit)",
+    "new": "const goes = await belongs(unit, judged())"
   },
   {
     "name": "a part that is off asks for a change in your project",

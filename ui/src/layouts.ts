@@ -1,0 +1,198 @@
+/** Which panes stand where on the new page: the layouts to start from, what was dragged or turned in each, and the commands for that. */
+import { type Ref, computed, ref } from 'vue'
+import { type Command, listed } from './line'
+import { kept } from './parts/kept'
+
+/** Every pane there is, and what it shows. The first of them that is on the screen makes way for one that isn't. */
+const PANES = {
+  'close up': 'both voices, close up',
+  'in your DAW': 'every plug-in, as a mixer',
+  'against the original': 'each reading, yours beside the original’s',
+  pipe: 'the chain as a line of text',
+  suggestions: 'what meek would change, best first',
+  console: 'every command and what came of it',
+  chain: 'every block, in the order the sound takes',
+  song: 'the whole song',
+  block: 'the open block, with every knob it has',
+}
+export type PaneName = keyof typeof PANES
+const isPane = (name: string): name is PaneName => Object.hasOwn(PANES, name)
+const NAMES = Object.keys(PANES).filter(isPane)
+/** The pane a text means, in small letters or large ones, or else the text. */
+const named = (text: string) => NAMES.find((one) => one.toLowerCase() === text.toLowerCase()) ?? text
+export const IN_DAW: PaneName = 'in your DAW'
+
+/** A pane with its share of its column, and a column with its share of its row. Without a share, it goes by what the pane shows. */
+type Place = { name: PaneName; share: number | null }
+type Column = { places: Place[]; share: number | null }
+type Rows = Column[][]
+
+/** Rows with `;` between them, columns with `|` and panes with `,`. A number is a share: of a column before its panes, of a pane after its name. */
+const LAYOUTS = {
+  bench: 'chain; block | against the original, close up; song',
+  focus: 'block; pipe',
+  review: '1.2: suggestions | 1.75: block | 1: against the original; song',
+  console: '1: console | 1.1: block 2, against the original 1; song',
+}
+type LayoutName = keyof typeof LAYOUTS
+const isLayout = (name: string): name is LayoutName => Object.hasOwn(LAYOUTS, name)
+const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
+const LAYOUT_ABOUTS: Record<LayoutName, string> = {
+  bench: 'the chain, one open block, how far off you are, and the song',
+  focus: 'one block and nothing else',
+  review: 'what meek suggests, one block at a time',
+  console: 'every command and what came of it',
+}
+
+/** What a pane asks for where nobody has dragged. The mixer only has its strips with most of the width, and the readings need the height for all twelve. */
+const WIDE: Partial<Record<PaneName, number>> = { block: 2.4, [IN_DAW]: 3.4 }
+const HIGH: Partial<Record<PaneName, number>> = { block: 2.6, [IN_DAW]: 7, 'against the original': 3 }
+/** These need no more height than this when they have a row to themselves. */
+const STRIPS: Partial<Record<PaneName, string>> = { chain: 'clamp(144px, 18vh, 168px)', pipe: '108px', song: 'clamp(86px, 11.2vh, 112px)' }
+
+/** A row as it is drawn. Without a height of its own, it shares what is left. */
+export type Row = { height: string | null; columns: { share: number; panes: { name: PaneName; share: number }[] }[] }
+/** The edge after this column, or after this pane in it. */
+export type Edge = { row: number; column: number; pane?: number }
+
+const COLUMN = /^(?:(\d+(?:\.\d+)?): )?(.+)$/
+const PLACE = /^(.+?)(?: (\d+(?:\.\d+)?))?$/
+/** A text with a number that may be missing. */
+const shareOf = (text: string | undefined) => (text === undefined ? null : Math.max(0.01, Number(text)))
+
+function readColumn(text: string): Column | null {
+  const [, share, panes = ''] = COLUMN.exec(text.trim()) ?? []
+  const places = panes.split(', ').flatMap((one): Place[] => {
+    const [, name = '', own] = PLACE.exec(one) ?? []
+    return isPane(name) ? [{ name, share: shareOf(own) }] : []
+  })
+  return places.length === panes.split(', ').length ? { places, share: shareOf(share) } : null
+}
+/** Nothing for a text that isn't one, or that has a pane twice. */
+function readRows(text: string): Rows | null {
+  const rows = text.split(';').map((row) => row.split('|').flatMap((column) => readColumn(column) ?? []))
+  const names = namesIn(rows)
+  const isWhole = names.length === text.split(/[;|,]/).length && new Set(names).size === names.length
+  return isWhole ? rows : null
+}
+const written = (share: number | null, how: (digits: string) => string) => (share === null ? '' : how(String(Number(share.toFixed(3)))))
+const writeRows = (rows: Rows) =>
+  rows.map((row) => row.map(({ share, places }) => written(share, (n) => `${n}: `) + places.map((one) => one.name + written(one.share, (n) => ` ${n}`)).join(', ')).join(' | ')).join('; ')
+const namesIn = (rows: Rows) => rows.flatMap((row) => row.flatMap(({ places }) => places.map(({ name }) => name)))
+
+const widthOf = ({ share, places }: Column) => share ?? Math.max(...places.map(({ name }) => WIDE[name] ?? 1))
+const heightOf = ({ share, name }: Place) => share ?? HIGH[name] ?? 1
+
+function drawn(rows: Rows): Row[] {
+  const strips = rows.map((row) => {
+    const [only, ...others] = namesIn([row])
+    return only !== undefined && others.length === 0 ? (STRIPS[only] ?? null) : null
+  })
+  // Something has to take the room that is left.
+  const isFull = strips.includes(null)
+  return rows.map((row, i) => ({
+    height: isFull ? (strips[i] ?? null) : null,
+    columns: row.map((column) => ({ share: widthOf(column), panes: column.places.map((one) => ({ name: one.name, share: heightOf(one) })) })),
+  }))
+}
+/** A layout from its text, or nothing when it isn't one. */
+export function drawnFrom(text: string): Row[] | null {
+  const rows = readRows(text)
+  return rows && drawn(rows)
+}
+/** Panes that stand one under another. */
+export const stacked = (names: readonly PaneName[]) => drawn(names.map((name) => [{ share: null, places: [{ name, share: null }] }]))
+
+/** Two neighbors share what they have together anew, with this much of it for the one at `i`. */
+function shared<T extends { share: number | null }>(all: readonly T[], i: number, at: number, sizeOf: (one: T) => number): T[] {
+  const both = all.slice(i, i + 2).reduce((sum, one) => sum + sizeOf(one), 0)
+  return all.map((one, j) => (j === i || j === i + 1 ? { ...one, share: both * (j === i ? at : 1 - at) } : one))
+}
+const keptRows = (one: LayoutName) => kept(`meek layout ${one}`, LAYOUTS[one], (text) => readRows(text) !== null)
+/** These are always there on a narrow screen. */
+const FIXED: readonly PaneName[] = ['chain', 'against the original', 'block', 'song']
+
+/** `isNarrow` is for a window with one column. There, one place under the open block takes whatever is asked for. */
+export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
+  const picked = kept('meek layout', 'bench', isLayout)
+  const name = computed(() => LAYOUT_NAMES.find((one) => one === picked.value) ?? 'bench')
+  const texts = { bench: keptRows('bench'), focus: keptRows('focus'), review: keptRows('review'), console: keptRows('console') }
+  const rows = computed(() => readRows(texts[name.value].value) ?? [])
+  const write = (next: Rows) => void (texts[name.value].value = writeRows(next))
+
+  /** The pane that was asked for last. */
+  const open = ref<PaneName>('close up')
+  /** What stands above the song on a narrow screen. */
+  const spare = computed(() => (FIXED.includes(open.value) ? 'close up' : open.value))
+  /** The panes on the screen, in order. */
+  const panes = computed<PaneName[]>(() => (isNarrow.value ? [...FIXED.slice(0, -1), spare.value, ...FIXED.slice(-1)] : namesIn(rows.value)))
+
+  /** Answers whether it was open already. Then it goes back to how it comes. */
+  function pick(to: LayoutName): boolean {
+    const isAgain = to === name.value
+    if (isAgain) texts[to].value = LAYOUTS[to]
+    picked.value = to
+    return isAgain
+  }
+
+  /** What isn't on the screen takes the place of another pane, and two that both are change places. */
+  function show(what: PaneName, instead?: PaneName) {
+    open.value = what
+    const there = panes.value
+    if (isNarrow.value || (there.includes(what) && instead === undefined)) return
+    const out = instead ?? NAMES.find((one) => there.includes(one))
+    const swap = (one: PaneName): PaneName => {
+      if (one === out) return what
+      return one === what && out !== undefined ? out : one
+    }
+    write(rows.value.map((row) => row.map((column) => ({ ...column, places: column.places.map((one) => ({ ...one, name: swap(one.name) })) }))))
+  }
+
+  /** Moves an edge: `at` is how much of the two beside it the first one gets, from 0 to 1. */
+  function pull({ row, column, pane }: Edge, at: number) {
+    const inside = (one: Column, i: number): Column => (i === column && pane !== undefined ? { ...one, places: shared(one.places, pane, at, heightOf) } : one)
+    const pulled = (columns: Column[]) => (pane === undefined ? shared(columns, column, at, widthOf) : columns.map(inside))
+    write(rows.value.map((columns, i) => (i === row ? pulled(columns) : columns)))
+  }
+
+  return { name, rows: computed(() => (isNarrow.value ? stacked(panes.value) : drawn(rows.value))), panes, open, isNarrow, pick, show, pull }
+}
+export type Layouts = ReturnType<typeof createLayouts>
+
+/** `needs` says what to do first while there are no blocks to lay out. */
+export function layoutCommands({ name, panes, open, isNarrow, pick, show }: Layouts, needs: () => string | undefined): Command[] {
+  const needsRoom = () => needs() ?? (isNarrow.value ? 'a window of 1080 pixels or wider. Here, type show and a pane' : undefined)
+  /** On a narrow screen most of them are always there. */
+  const shown = () => NAMES.filter((one) => !isNarrow.value || !FIXED.includes(one))
+  return [
+    {
+      verb: 'layout',
+      takes: '<name>',
+      about: 'the same panes, arranged for one kind of work',
+      needs: needsRoom,
+      choices: () => (needsRoom() === undefined ? LAYOUT_NAMES.map((one) => ({ name: one, about: LAYOUT_ABOUTS[one] })) : []),
+      now: () => name.value,
+      run(to) {
+        if (!isLayout(to)) return listed(LAYOUT_NAMES)
+        return pick(to) ? { done: `layout ${to}  as it comes` } : undefined
+      },
+      keys: LAYOUT_NAMES.map((one, i) => ({ key: String(i + 1), name: String(i + 1), text: one, value: () => one, isOn: () => name.value !== one })),
+    },
+    {
+      verb: 'show',
+      takes: '<pane>',
+      about: 'a pane, or one in the place of another: show console for close up',
+      needs,
+      choices: () => (needs() === undefined ? shown().map((one) => ({ name: one, about: PANES[one] })) : []),
+      now: () => panes.value.find((one) => one === open.value),
+      run(value) {
+        const [, what = '', instead] = (/^(.+?)(?: for (.+))?$/.exec(value) ?? []).map((text: string | undefined) => text && named(text))
+        if (!isPane(what) || !shown().includes(what)) return listed(shown())
+        if (instead === undefined) return show(what)
+        const there = panes.value.filter((one) => shown().includes(one))
+        if (!isPane(instead) || !there.includes(instead)) return `there is ${listed(there)}`
+        return show(what, instead)
+      },
+    },
+  ]
+}

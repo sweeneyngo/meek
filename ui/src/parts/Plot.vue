@@ -167,7 +167,7 @@ const dragged = (flag: PlotFlag) => ({
       <span v-if="tip !== undefined">{{ tip }}</span>
       <template v-else><span class="original">original</span> <span class="you">you</span> <span v-if="ink">{{ ink }}</span></template>
     </div>
-    <span v-for="{ at, label: name, ends } in axis" :key="at" class="axis" :class="{ ends }" :style="{ left: share(at) }">{{ name }}</span>
+    <span v-for="{ at, label: name, ends } in axis" :key="at" class="axis" :class="{ ends: ends || at > 0.9 }" :style="{ left: share(at) }">{{ name }}</span>
     <span v-for="{ at, label: name } in scale" :key="at" class="mark" :style="{ bottom: share(at) }">{{ name }}</span>
     <span v-if="head !== undefined && head >= 0 && head <= 1" class="head" aria-hidden="true" :style="{ left: share(head) }" />
     <button

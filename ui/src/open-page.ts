@@ -63,11 +63,12 @@ type Around = Clock & { isCovered: () => boolean }
 
 export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Line, around: Around) {
   const hold = createHold(() => {
-    const said = line.said.value
+    const [said, record] = [line.said.value, line.record.value]
     return () => {
       rack.go(undo.start())
-      // The line said what the drag did, and none of that is so.
+      // The line and the record said what the drag did, and none of that is so.
       line.said.value = said
+      line.record.value = record
     }
   })
   const unit = () => rack.open.value

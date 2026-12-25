@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
-import { BYPASS, type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
+import { type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
+import { type Words, each, firstHeard, isRight, same } from './goal'
 import { type Glide, animate, between, still } from './glide'
 import type { Move, Report, Room, Settings, Unit } from './types'
 import { type Verdict, inRender, inSong, judge, shown, tips } from './verdict'
@@ -11,28 +12,6 @@ export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => 
 const CLOSE: Verdict = { status: 'unknown', word: 'Close' }
 /** How often the button sets one unit before it leaves it at that. */
 const TRIES = 2
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-type Words = Record<Unit, Verdict>
-const each = (word: (u: Unit) => Verdict): Words => ({ eq: word('eq'), comp: word('comp'), room: word('room'), delay: word('delay'), level: word('level') })
-
-type Say = (r: Report, unit: Unit, s: Settings) => Verdict
-
-/** What each unit says before anyone touches it: itself off, with the others where they should be. */
-async function firstWords(brain: Brain, goal: Settings, say: Say): Promise<Words> {
-  const word = async (unit: Unit) => {
-    const rest = without(goal, unit)
-    return say((await brain.play(rest)).report, unit, rest)
-  }
-  return { eq: await word('eq'), comp: await word('comp'), room: await word('room'), delay: await word('delay'), level: await word('level') }
-}
-
-/** What is right without a unit doesn't need it. The level then makes up for what that unit no longer does. */
-async function trim(brain: Brain, recipe: Settings, fine: Unit[]): Promise<Settings> {
-  const spare = fine.filter((u) => uses(recipe, u))
-  const rest = spare.reduce(without, recipe)
-  return spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest
-}
 
 const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
@@ -41,12 +20,8 @@ const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.lo
 export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit>; moves: Move[] }
 
 /** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
-const setBy = ({ desk, out, live, moves }: Setup) =>
-  UNITS.map((u) => {
-    const knobs = u === 'level' ? [desk.level, desk.riding && moves] : desk[u]
-    return [out.has(u), live.has(u) && knobs]
-  })
-export const isSame = (a: Setup, b: Setup) => same(setBy(a), setBy(b))
+const setIn = ({ desk, out, live, moves }: Setup, u: Unit) => [out.has(u), live.has(u) && (u === 'level' ? [desk.level, desk.riding && moves] : desk[u])]
+export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setIn(a, u), setIn(b, u)))
 
 export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Unit }
 
@@ -56,22 +31,7 @@ export type Action = { kind: 'in' | 'fix' | 'next' | 'render' | 'done'; unit: Un
  * hear: everything before it moves it, and it comes last.
  */
 export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide: Glide = animate) {
-  const original = await brain.open(rig)
-  const recipe = await brain.recipe()
-  const after = (await brain.play(recipe)).report
-  const bare = await brain.play(BYPASS, true)
-  const own = each((u) => judge(bare.report, u))
-  /** Your render with only its tone put right. What is still too much then was too much before it came here. */
-  const toned = (await brain.play({ ...BYPASS, eq: recipe.eq })).report
-  const render = each((u) => inSong(judge(toned, u)))
-  /** Echoes fill the rests of a dry voice too, but it stays dry until it gets a reverb. */
-  const say: Say = (r, u, s) => {
-    const now = judge(r, u)
-    return now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now
-  }
-  const first = await firstWords(brain, recipe, say)
-  const fine = UNITS.filter((u) => inSong(first[u]).status === 'ok')
-  const goal = await trim(brain, recipe, fine)
+  const { original, after, bare, own, render, say, first, fine, goal } = await firstHeard(brain, rig)
   const target = deskFor(goal)
   const start = untouched(target)
   const units = UNITS.filter((u) => u !== 'delay' || hasDelay(after))
@@ -95,7 +55,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   let aiming: Unit | null = null
   let stopGlide: () => void = still
   /** Runs once the knobs that turn by themselves stand still, wherever that is. */
-  let landed: () => void = still
+  let landed: (isThere: boolean) => void = still
   let hand = 0
   /** What meek is matching, one unit after another. `only` is for a single one. */
   const matching = shallowRef<{ only: Unit | undefined } | null>(null)
@@ -105,7 +65,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     stopGlide()
     turning = null
     aiming = null
-    landed()
+    landed(false)
     return ++hand
   }
 
@@ -115,13 +75,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     halt()
   }
 
+  let failures = 0
   /** Puts what went wrong on screen. */
   function fail(e: unknown): null {
+    failures += 1
     error.value = e instanceof Error ? e.message : String(e)
     return null
   }
 
-  const heard = () => settingsFrom((u) => (out.value.has(u) ? null : desk.value), moves.value)
+  const heard = (knobs = desk.value, rides = moves.value) => settingsFrom((u) => (out.value.has(u) ? null : knobs), rides)
   const judged = () =>
     settingsFrom((u) => {
       if (!live.value.has(u)) return target
@@ -165,9 +127,11 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   async function catchUp() {
     busy = true
+    const before = failures
     try {
       while (answered !== asked) await measure()
-      error.value = null
+      // What another question failed at meanwhile is still to be read.
+      if (before === failures) error.value = null
     } catch (e) {
       fail(e)
     }
@@ -185,12 +149,24 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void refresh()
   }
 
+  /** Where a unit's knobs belong, given how the others are set. */
+  async function belongs(unit: Unit, others = unit === 'level' ? heard() : judged()): Promise<Settings> {
+    return isRight(others, goal, unit) ? goal : brain.solve(without(others, unit), unit)
+  }
+
+  /** What `fix` would make of a unit now, and what meek would hear then. Nothing turns. */
+  async function preview(unit: Unit): Promise<{ to: Desk; report: Report }> {
+    const from = { desk: desk.value, moves: moves.value }
+    const goes = await belongs(unit)
+    const to = withUnit(from.desk, unit, deskFor(goes))
+    return { to, report: (await brain.play(heard(to, unit === 'level' ? goes.moves : from.moves))).report }
+  }
+
   let aims = 0
-  /** Works out where a unit's knobs belong, given how the others are set. False if it fails or a newer question overtakes it. */
+  /** Moves a unit's marks to where its knobs belong. False if it fails or a newer question overtakes it. */
   async function aim(unit: Unit): Promise<boolean> {
     const mine = ++aims
-    const rest = without(unit === 'level' ? heard() : judged(), unit)
-    const to = same(rest, without(goal, unit)) ? goal : await brain.solve(rest, unit).catch(fail)
+    const to = await belongs(unit).catch(fail)
     if (!to || mine !== aims) return false
     marks.value = withUnit(marks.value, unit, deskFor(to))
     if (unit === 'level') fitting = to.moves
@@ -234,14 +210,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     change(withUnit(desk.value, unit, to), unit)
     settled.value = new Set([...settled.value, state(unit)])
     times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
-    landed()
+    landed(true)
   }
 
   /** Puts the knobs that are still turning where they are going. */
   function finish() {
     const left = turning
-    halt()
+    stopGlide()
     if (left) arrive(left)
+    halt()
   }
 
   /** A match goes on while you look at another unit. */
@@ -262,8 +239,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     void refresh().then(() => (unit === open.value ? undefined : aim(open.value)))
   }
 
-  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. It answers once the knobs turn, and `end` is when they stand still. */
-  async function fix(unit: Unit): Promise<{ end: Promise<void> } | null> {
+  /** Pressed again it doesn't start over: it waits for its answer, or goes straight to the end. It answers once the knobs turn, and `end` is when they stand still: where they were going, or not. */
+  async function fix(unit: Unit): Promise<{ end: Promise<boolean> } | null> {
     if (aiming === unit) return null
     if (turning?.unit === unit) {
       finish()
@@ -275,7 +252,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     if (mine !== hand) return null
     aiming = null
     if (!aimed) return null
-    const end = new Promise<void>((resolve) => (landed = resolve))
+    const end = new Promise<boolean>((resolve) => (landed = resolve))
     if (unit === 'level') moves.value = fitting
     const [from, to] = [desk.value, marks.value]
     turning = { unit, to }
@@ -286,18 +263,33 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** Whether a match would set this unit. One that is out stays out. */
   const fits = (unit: Unit) => !out.value.has(unit) && helps(unit)
 
-  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
-  async function match(only?: Unit): Promise<boolean> {
+  /** A match takes the place of another one. A block that one was setting still gets there, also when it isn't known yet where that is. */
+  async function begin(only: Unit | undefined) {
+    const owed = matching.value && aiming !== only ? aiming : null
+    if (matching.value) finish()
     take()
     const mine = { only }
     matching.value = mine
     await measuring
+    if (owed && matching.value === mine && (await fix(owed))) finish()
+    return mine
+  }
+
+  /** Sets one unit and listens again. It answers whether that got there, or with nothing when no knob had to turn. */
+  async function turnTo(unit: Unit): Promise<boolean | null> {
+    const turn = await fix(unit)
+    const isThere = turn ? await turn.end : null
+    await measuring
+    return isThere
+  }
+
+  /** Does what the big button offers for every unit in turn, until none is left that gets closer, or for one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
+  async function match(only?: Unit): Promise<boolean> {
+    const mine = await begin(only)
     for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
-      const turn = await fix(next)
-      await turn?.end
-      await measuring
-      if (matching.value !== mine) return false
-      if (!turn) break
+      const isThere = await turnTo(next)
+      if (matching.value !== mine) return only !== undefined && isThere === true
+      if (isThere === null) break
     }
     if (matching.value !== mine) return false
     matching.value = null
@@ -357,11 +349,14 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
       take()
       times.value = {}
       change(next, unit)
+      if (unit !== open.value) void aim(open.value)
     },
     show,
     flip,
     fix,
     fits,
+    finish,
+    preview,
     match,
     matching,
     stop: take,

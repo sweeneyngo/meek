@@ -1,16 +1,18 @@
 // Types on the last line of the page in the new look, for page-check.mjs. Whatever can be pressed there has to be a command too.
 import { differs, enter, goInAndOut, holdKeys, isOpen, isTurn, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
-import { visit } from './looks.mjs'
+import { nextFrame, visit } from './looks.mjs'
 
 /** Names that make it hard: a second song, one in Japanese, one that looks like a command, and the longest there can be. */
 const NAMES = ['Demo song', 'Night train (TV size)', 'スノハレ', 'theme amber', 'A very long name of a song that goes on and on until 64 letters.']
+
+const CLOSE_UP = '[data-pane="close up"] .plot'
 
 /* ---------- the visits ---------- */
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
   // A match takes a while, so it has a visit of its own. What is dragged in a picture does nothing when pressed,
-  // and neither does what is already picked or open in the pane that can be a mixer.
-  const buttons = page.locator('button:not(.last, .point, .level, .time, .big [aria-pressed="true"], .big [aria-current]):visible').filter({ hasNotText: /match$|^match/ })
+  // and neither does what is already picked or open in the mixer, or the layout that is open.
+  const buttons = page.locator('button:not(.last, .point, .level, .time, [data-pane="in your DAW"] [aria-pressed="true"], [data-pane="in your DAW"] [aria-current], [aria-label="layout"] [aria-pressed="true"]):visible').filter({ hasNotText: /match$|^match/ })
   const namesNow = () => buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
   const names = await namesNow()
   /** By its name, and which one of that name it is: meek may find something more to set meanwhile, and that adds a button. */
@@ -31,12 +33,14 @@ async function thingsToPress(page) {
     await page.mouse.click(x + width * along, y + height / 2)
   }
   // The close up makes way for the mixer, and then it is not there to be pressed.
-  const drawn = (await page.locator('.big .plot').count()) > 0 ? ['.wave', '.big .plot'] : ['.wave']
+  const drawn = (await page.locator(CLOSE_UP).count()) > 0 ? ['.wave', CLOSE_UP] : ['.wave']
   return [
     ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => pressButton(name, i) })),
     ...drawn.flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
-    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
+    { name: 'the title of a pane', press: () => page.locator('[data-pane="close up"], [data-pane="in your DAW"]').locator('.bar select').first().selectOption('console') },
+    // There is one layout on a narrow screen.
+    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', ...(page.viewportSize().width < 1080 ? [] : ['2', '3', '4'])].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
 }
 
@@ -76,8 +80,8 @@ async function typeEverything({ page, expect }) {
 /** A match brings the readings closer, can be stopped, and is one step back. */
 async function matchAll({ page, expect, look }) {
   await restAll(page, RESTS[0])
-  const heard = () => page.evaluate(() => [...document.querySelectorAll('.block .value, .against .row')].map((one) => one.textContent).join(' '))
-  const off = () => page.locator('.against .row.fix').count()
+  const heard = () => page.evaluate(() => [...document.querySelectorAll('.block .value, [data-pane="against the original"] .row')].map((one) => one.textContent).join(' '))
+  const off = () => page.locator('.readings .row.fix').count()
   const button = page.locator('.toolbar .match')
   const [before, wasOff] = [await heard(), await off()]
   await page.keyboard.press('m')
@@ -90,9 +94,33 @@ async function matchAll({ page, expect, look }) {
   await look('after a match')
   for (let i = 0; i < 2 && (await heard()) !== before; i++) {
     await type(page, 'undo')
-    await page.waitForFunction((was) => document.querySelectorAll('.against .row.fix').length === was, wasOff, { timeout: 5000 }).catch(() => {})
+    await page.waitForFunction((was) => document.querySelectorAll('.readings .row.fix').length === was, wasOff, { timeout: 5000 }).catch(() => {})
   }
   expect((await heard()) === before, 'undo doesn’t bring back what was there before a match')
+}
+
+/** What review suggests can be left or taken, one block at a time. */
+async function review({ page, expect, look }) {
+  if (page.viewportSize().width < 1080) return
+  await restAll(page, RESTS[0])
+  await type(page, 'layout review')
+  const cards = page.locator('.suggestion')
+  await cards.first().waitFor()
+  await look('review')
+  const [all, kept] = [await cards.count(), await cards.first().locator('.name').textContent()]
+  await cards.first().getByText('keep mine').click()
+  expect((await said(page)) === `keep ${kept}` && (await cards.count()) === all - 1, `after "${await said(page)}" there are ${await cards.count()} of ${all} suggestions`)
+  const taken = await cards.first().locator('.name').textContent()
+  await cards.first().getByText('take it').click()
+  await page.waitForFunction((name) => document.querySelector('.docked [role="status"]').textContent.startsWith(`match ${name}  set`), taken, { timeout: 30000 })
+  expect((await cards.filter({ hasText: taken }).count()) === 0, `${taken} was taken, and is still suggested`)
+  await type(page, 'undo')
+  for (const layout of ['console', 'focus']) {
+    await type(page, `layout ${layout}`)
+    await nextFrame(page)
+    await look(layout)
+  }
+  expect((await said(page)) === 'layout focus', 'a layout can’t be typed')
 }
 
 /** What is refused changes nothing and says what works, and that does work. */
@@ -205,7 +233,7 @@ export async function typeOn(site, { width, height, song }) {
     })
   }
   const here = await visit(site, { path: 'new.html#/song/Demo%20song', width, height, before })
-  for (const step of [typeEverything, matchAll, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain, goToToday]) {
+  for (const step of [typeEverything, matchAll, review, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain, goToToday]) {
     await step(here, server).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
   }
   return here

@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
+import { createRecord } from './record'
 
 /** Something to pick after a verb. With `takes`, that isn't all yet: `ratio` still needs a number. */
 export type Choice = { name: string; about: string; takes?: string }
@@ -24,6 +25,10 @@ export type Command = {
   alone?: string
   /** With this after it, it changes the sound, so there has to be a way back. */
   isStep?: (value: string) => boolean
+  /** Runs before that way back is noted, for what has to come to its end first. */
+  ahead?: (value: string) => void
+  /** With this after it, nothing is left of the one right before it, as on the way across the song. The record then only keeps the last. */
+  isPassing?: (value: string) => boolean
   /** What there is to pick from right now, and which one is in use. */
   choices?: () => readonly Choice[]
   now?: () => string | undefined
@@ -138,6 +143,11 @@ export function listed(names: readonly string[]): string {
   return left > 0 ? `${fits.join(', ')} and ${left} more` : fits.join(', ')
 }
 
+function wayOf({ isPassing }: Command, value: string, goesOn: boolean) {
+  if (goesOn) return 'more'
+  return isPassing?.(value) === true ? 'passing' : 'new'
+}
+
 /** Does it, or says what works instead. */
 function answerOf({ needs, takes, run }: Command, value: string): ReturnType<Command['run']> {
   const first = needs?.()
@@ -148,26 +158,30 @@ function answerOf({ needs, takes, run }: Command, value: string): ReturnType<Com
 /** Runs before every step that can be undone. What it answers with forgets that step again. */
 type Begin = () => () => void
 
+type Answer = ReturnType<Command['run']>
+
 /** Runs commands, whoever asks for them, and writes each one down the way it can be typed. */
 function createRunner(commands: readonly Command[], begin: Begin) {
   /** What was done last. Or what works, after a command that was refused. */
   const said = shallowRef({ text: '', isWrong: false })
   /** Counts the steps and refusals. An answer that comes late is no longer wanted after one, but it is after a press on play. */
   let turn = 0
+  const record = createRecord()
   function refuse(what: string, works: string) {
     turn += 1
     said.value = { text: `${what}: ${works}`, isWrong: true }
   }
-  function step() {
+  function step({ ahead }: Command, value: string) {
+    ahead?.(value)
     turn += 1
     return begin()
   }
-  function tell(verb: string, value: string, answer: ReturnType<Command['run']>) {
+  function tell(verb: string, command: string, answer: Answer) {
     if (typeof answer === 'string') {
       refuse(verb, answer)
       return
     }
-    const [command, done] = [value === '' ? verb : `${verb} ${value}`, answer?.done]
+    const done = answer?.done
     said.value = { text: typeof done === 'string' ? done : command, isWrong: false }
     const mine = turn
     if (typeof done === 'object') void done.then((text) => text !== null && mine === turn && (said.value = { text, isWrong: false }))
@@ -178,15 +192,19 @@ function createRunner(commands: readonly Command[], begin: Begin) {
   function act(verb: string, typed = '', goesOn = false) {
     const command = find(verb)
     if (!command) {
-      refuse('commands', listed(commands.map((one) => one.verb)))
+      const works = listed(commands.map((one) => one.verb))
+      record.add(`${verb} ${typed}`.trim(), works)
+      refuse('commands', works)
       return
     }
     const value = meaning(command, typed)
     const isStep = !goesOn && command.isStep?.(value) === true
-    const forget = isStep ? step() : () => undefined
+    const forget = isStep ? step(command, value) : () => undefined
     const answer = answerOf(command, value)
     if (typeof answer === 'string') forget()
-    tell(verb, value, answer)
+    const text = `${verb} ${value}`.trim()
+    record.add(text, answer, wayOf(command, value, goesOn))
+    tell(verb, text, answer)
   }
 
   /** What a control on the page needs: what there is, what is in use, and picking another. */
@@ -196,7 +214,7 @@ function createRunner(commands: readonly Command[], begin: Begin) {
     const pick = { 'onUpdate:modelValue': (name = OFF) => act(verb, name) }
     return computed(() => ({ ...pick, items: items.value, modelValue: command?.now?.() }))
   }
-  return { said, act, control }
+  return { said, record: record.entries, act, control }
 }
 
 const ARROWS = new Map([['ArrowDown', 1], ['ArrowUp', -1]])
@@ -210,7 +228,7 @@ const closes = ({ key, repeat }: Pressed, text: string | null) => key === 'Escap
 
 /** The last line of the screen: what was done, what is typed and what fits. */
 export function createLine(commands: readonly Command[], begin: Begin = () => () => undefined) {
-  const { said, act, control } = createRunner(commands, begin)
+  const { said, record, act, control } = createRunner(commands, begin)
   /** What stands in the line while it is open. */
   const typed = ref<string | null>(null)
   /** The part of it that is picked out, so that typing takes its place. */
@@ -283,7 +301,7 @@ export function createLine(commands: readonly Command[], begin: Begin = () => ()
     return true
   }
 
-  return { typed, picked, said, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
+  return { typed, picked, said, record, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
 }
 
 /** The keys that work right now, and what each one does. */

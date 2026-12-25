@@ -76,6 +76,13 @@ export async function visit({ address, chrome }, { path = '', width, height = 90
   // What is copied is only noted down, so that the clipboard of whoever runs this stays as it is.
   await context.addInitScript(() => {
     navigator.clipboard.writeText = async (text) => void (window.copied = text)
+    // For a check that fails now and then: whether the browser has let the sound start.
+    window.AudioContext = class extends AudioContext {
+      constructor(...given) {
+        super(...given)
+        window.sounding = this
+      }
+    }
   })
   const page = await context.newPage()
   page.on('pageerror', (error) => wrong.add(error.message))

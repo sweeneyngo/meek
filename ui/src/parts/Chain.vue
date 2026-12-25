@@ -12,14 +12,13 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-import type { Block } from './stamps'
+import { type Block, SENDS } from './stamps'
 import BlockStep from './Block.vue'
 
 /** `modelValue` is the open block. Pressing it again opens it again, for whoever listens. */
 defineProps<{ label: string; items: readonly Block[]; modelValue?: string | undefined }>()
 defineEmits<{ 'update:modelValue': [name: string]; flip: [name: string] }>()
 /** What runs beside the voice comes after `>`, and what they all go into after `=`. */
-const SENDS = ['verb', 'echo']
 const markOf = (items: readonly Block[], i: number) => {
   const [now, before] = [items[i]?.name ?? '', items[i - 1]?.name ?? '']
   if (now === 'fader') return '='

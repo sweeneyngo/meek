@@ -13,7 +13,7 @@ mkdirSync(pictures, { recursive: true })
 
 const WIDTHS = [1440, 1080, 820, 375, 320]
 /** The open block has a picture too. */
-const CLOSE_UP = '.big .plot'
+const CLOSE_UP = '[data-pane="close up"] .plot'
 const site = await openSite(built)
 const song = JSON.parse(readFileSync(join(built, 'demo/song.json'), 'utf8'))
 /** Opens the page with something else in the song's file. */
@@ -29,7 +29,12 @@ async function start({ page, expect }, what) {
   const from = (await clockOf(page)).toFixed(1).padStart(4, '0')
   await page.keyboard.press(' ')
   const runs = page.waitForFunction((was) => /\d\.\d/.test(document.querySelector('.transport').innerText) && !document.querySelector('.transport').innerText.includes(`:${was}`), from, { timeout: 10000 })
-  await runs.catch(() => expect(false, `${what} doesn't play`))
+  // This was red once on GitHub and never here, so it says which of the steps from the key to the sound is missing.
+  await runs.catch(async () => {
+    const [said, sound, focus] = await page.evaluate(() => [document.querySelector('.docked .last').innerText, window.sounding ? `${window.sounding.state} at ${window.sounding.currentTime} s` : 'never asked for', document.activeElement.tagName])
+    const shown = (await page.locator('.transport').innerText()).replace(/\s+/g, ' ')
+    expect(false, `${what} doesn't play from ${from} s: the header says "${shown}", the last line "${said}", the sound is ${sound}, and the keyboard is on ${focus}`)
+  })
 }
 /** Where a picture is, once it has been scrolled to: on a phone, the song is further down than the window goes. */
 async function boxOf(page, picture) {
@@ -131,7 +136,7 @@ async function repeatPart({ page, expect }) {
   expect(!(await isOn(parts.nth(at))), 'a part can’t be let go')
   const quiet = song.sections.findIndex(([start, end]) => !song.phrases.some(([first, last]) => Math.min(last, end) - Math.max(first, start) > 0.5))
   await parts.nth(quiet).click()
-  const [shown, name] = [await page.locator('.big .bar [aria-pressed="true"]').textContent(), await parts.nth(quiet).textContent()]
+  const [shown, name] = [await page.locator('[data-pane="close up"] .bar option:checked').textContent(), await parts.nth(quiet).textContent()]
   expect(shown.trim() === `close up: ${name.trim()}`, `while the ${name.trim()} repeats, it shows "${shown.trim()}"`)
   await parts.nth(quiet).click()
 }
@@ -183,6 +188,31 @@ async function comeBack(here) {
   await page.keyboard.press(' ')
 }
 
+/** A layout with an edge dragged by mouse and by key, and a pane turned into another one. */
+async function arrange({ page, expect }) {
+  const panes = () => page.locator('[data-pane]').evaluateAll((all) => all.map((one) => [one.dataset.pane, Math.round(one.getBoundingClientRect().width), Math.round(one.getBoundingClientRect().height)].join(' ')).join(', '))
+  await page.keyboard.press('3')
+  const edge = page.locator('.edge.across').first()
+  const first = await panes()
+  const { x, y, width, height } = await edge.boundingBox()
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2 + 60, y + height / 2, { steps: 3 })
+  await page.mouse.up()
+  const dragged = await panes()
+  await edge.focus()
+  await page.keyboard.press('ArrowRight')
+  const pushed = await panes()
+  expect(new Set([first, dragged, pushed]).size === 3, `an edge doesn’t move by mouse and by key: ${first} | ${dragged} | ${pushed}`)
+  await page.locator('[data-pane="against the original"] .bar select').selectOption('console')
+  const turned = await panes()
+  expect(turned.includes('console') && !turned.includes('against'), `a pane that is turned into the console leaves ${turned}`)
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.locator('[data-pane="block"]').waitFor()
+  expect((await panes()) === turned, `after a reload the panes are ${await panes()}, and they were ${turned}`)
+  await page.keyboard.press('1')
+}
+
 async function goByKeyboard(here) {
   const { page, expect } = here
   const places = page.locator('button:visible, select:visible, a:visible, [tabindex="0"]:visible')
@@ -202,6 +232,7 @@ async function walk(width) {
   await repeatPart(here)
   await wearEverything(here)
   await comeBack(here)
+  if (width >= 1080) await arrange(here)
   await goByKeyboard(here)
   return here.leave()
 }

@@ -2,6 +2,8 @@
 
 A layout is rows of columns of panes. The person can drag the edges, turn a pane into any other kind, open one beside or below it, and close it. The six layouts are starting points for one kind of work each. [On a phone](#on-a-phone) there is one pane at a time.
 
+`bench`, `focus`, `review` and `console` are on [the new page](https://ifuxyl.dev/meek/new.html). `library` and `look` aren't there yet, and neither is opening a pane beside another or closing one. Of the panes, `routes`, `takes`, `patch file`, `your songs`, `blocks`, `block file`, `color` and `type` come later. Until then the close up stands where `routes` will be in `bench`, and `review` goes without `takes`.
+
 | Layout | For | Panes, row by row |
 |---|---|---|
 | `bench` | Everyday work: the chain, one open block, how far off you are, and the song. | chain. block, against the original, routes. song |

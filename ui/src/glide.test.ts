@@ -39,6 +39,8 @@ describe('turning by itself', () => {
 
   it('leaves the knobs to you if you reach for them before it knows where they belong', async () => {
     const { rack, turning } = await byHand()
+    // The open one: turning any other asks anew where the open one belongs, and that alone would stop it.
+    rack.show('level')
     const fixing = rack.fix('level')
     rack.turn({ ...rack.desk.value, level: -3 }, 'level')
     await fixing
@@ -64,14 +66,15 @@ describe('turning by itself', () => {
     const { rack, turning } = await byHand({ solve: () => (answers[answers.length] = deferred<Settings>()).promise })
     rack.turn({ ...rack.desk.value, level: 1 }, 'level')
     rack.turn({ ...rack.desk.value, comp: { threshold: -40, ratio: 2 } }, 'comp')
+    expect(answers.length, 'the open block belongs somewhere else after another one was turned').toBe(1)
     const presses = [rack.fix('eq'), rack.fix('eq'), rack.fix('eq')]
-    expect(answers.length).toBe(1)
-    answers[0]?.reject(new Error('no voice'))
+    expect(answers.length, 'one for all three').toBe(2)
+    answers[1]?.reject(new Error('no voice'))
     await Promise.all(presses)
     expect([rack.error.value, turning()]).toEqual(['no voice', 0])
     const again = rack.fix('eq')
-    expect(answers.length, 'and works again after one that failed').toBe(2)
-    answers[1]?.resolve(GOAL)
+    expect(answers.length, 'and works again after one that failed').toBe(3)
+    answers[2]?.resolve(GOAL)
     await again
     expect(turning()).toBe(1)
   })

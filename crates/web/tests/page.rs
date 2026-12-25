@@ -132,10 +132,26 @@ fn the_page_gets_meeks_own_answers() {
     assert_eq!(matched, as_text(&rig.matched(&chain, None).expect("matched")));
     let mut twice = chain.clone();
     twice.steps.push(block(7, None));
-    assert!(
-        question(&json!({ "ask": "play", "chain": twice })).is_err(),
-        "two blocks have one id"
-    );
+
+    // What doesn't fit together is refused, and meek says what would.
+    let refused = [
+        (json!({ "ask": "play", "chain": twice }), "two blocks have the same id"),
+        (json!({ "ask": "play" }), "`settings` or a `chain`"),
+        (json!({ "ask": "play", "settings": bare, "chain": chain }), "not about both"),
+        (json!({ "ask": "recipe", "part": "Verse" }), "only a `chain`"),
+        (json!({ "ask": "solve", "settings": bare }), "which `unit`"),
+        (
+            json!({ "ask": "solve", "settings": bare, "unit": "eq", "part": "Verse" }),
+            "nothing else",
+        ),
+        (json!({ "ask": "solve", "chain": chain }), "by its `id`, or a `kind`"),
+        (json!({ "ask": "solve", "chain": chain, "id": 7, "kind": "comp" }), "not both"),
+        (json!({ "ask": "sing" }), "sing"),
+    ];
+    for (asked, said) in refused {
+        let why = question(&asked).expect_err(said);
+        assert!(why.contains(said), "{asked}: {why}");
+    }
     // One wrong letter, and a knob would count as one at rest.
     let wrong = [
         ("/steps/0/set", "bnads"),
@@ -156,6 +172,5 @@ fn the_page_gets_meeks_own_answers() {
     let sides = question(&json!({ "ask": "impulse", "room": room })).expect("impulse").1;
     assert_eq!(sides, impulse(&serde_json::from_value(room).expect("room")).concat());
 
-    assert!(question(&json!({ "ask": "sing" })).is_err());
     assert_eq!(question(&json!({ "ask": "recipe" })).expect("still open").0, recipe);
 }

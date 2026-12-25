@@ -28,19 +28,20 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
     floats: Vec::new(),
 });
 
-/// Everything can be asked about meek's five blocks as `settings`, or about any `chain`. The answer comes in the same shape.
+/// A question is about meek's five blocks as `settings`, or about any `chain`, and the answer comes in the same shape. What
+/// doesn't fit together is refused in words that say what does, and so is a field that meek doesn't know.
 #[derive(Deserialize)]
-#[serde(tag = "ask", rename_all = "lowercase")]
+#[serde(tag = "ask", rename_all = "lowercase", deny_unknown_fields)]
 enum Ask {
     Recipe {
         chain: Option<Chain>,
         part: Option<String>,
     },
-    Solve(One),
+    Solve(What),
     /// `whole` leaves out what only one part has, which takes the longest.
     Play {
-        #[serde(flatten)]
-        sound: Sound,
+        settings: Option<Settings>,
+        chain: Option<Chain>,
         #[serde(default)]
         whole: bool,
     },
@@ -49,20 +50,32 @@ enum Ask {
     },
 }
 
+/// What to set, with the others as they are: one `unit` of the five, the block of a chain that has this `id`, or all of a `kind`
+/// that a match would set.
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Sound {
-    Settings(Settings),
-    Chain(Chain),
+#[serde(deny_unknown_fields)]
+struct What {
+    settings: Option<Settings>,
+    unit: Option<Unit>,
+    chain: Option<Chain>,
+    id: Option<u32>,
+    kind: Option<Unit>,
+    part: Option<String>,
 }
 
-/// What to set, with the others as they are: one of the five, one block of a chain, or all of a kind that a match would set.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum One {
-    Unit { settings: Settings, unit: Unit },
-    Block { chain: Chain, id: u32, part: Option<String> },
-    Open { chain: Chain, kind: Unit, part: Option<String> },
+enum About {
+    Five(Settings),
+    Any(Chain),
+}
+
+/// One of the two, and a chain only if meek can play it.
+fn about(settings: Option<Settings>, chain: Option<Chain>) -> Result<About, String> {
+    match (settings, chain) {
+        (Some(settings), None) => Ok(About::Five(settings)),
+        (None, Some(chain)) => chain.check().map(|()| About::Any(chain)),
+        (Some(_), Some(_)) => Err("ask about `settings` or about a `chain`, not about both".into()),
+        (None, None) => Err("say what to ask about: `settings` or a `chain`".into()),
+    }
 }
 
 type Answer = Result<(Value, Vec<f32>), String>;
@@ -77,18 +90,17 @@ fn in_db(power: &[f32]) -> impl Iterator<Item = f32> {
 
 /// The curves one after the other: the gain by the millisecond, then by the frame your loudness, and for each compressor what
 /// it hears and what it takes off. A chain can have any number of those, so `comps` says whose they are, by id.
-fn play(rig: &Rig, sound: Sound, whole: bool) -> Answer {
-    let (chain, is_any) = match sound {
-        Sound::Settings(five) => ((&five).into(), false),
-        Sound::Chain(chain) => (chain, true),
+fn play(rig: &Rig, about: About, whole: bool) -> Answer {
+    let (chain, is_any) = match about {
+        About::Five(settings) => (Chain::from(&settings), false),
+        About::Any(chain) => (chain, true),
     };
-    chain.check()?;
     let take = rig.play(&chain);
     let yours = if whole { rig.read(&take)? } else { rig.measure(&take)? };
     let tone = json!({ "orig": rig.reference.tone, "yours": yours.tone });
-    let mut about = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
+    let mut answer = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
     if is_any {
-        about["comps"] = take.meters.iter().map(|m| m.id).collect();
+        answer["comps"] = take.meters.iter().map(|m| m.id).collect();
     }
     let mut curves = take.gain;
     curves.extend(in_db(&take.track.k));
@@ -96,31 +108,33 @@ fn play(rig: &Rig, sound: Sound, whole: bool) -> Answer {
         curves.extend(meter.heard);
         curves.extend(meter.reduction);
     }
-    Ok((about, curves))
+    Ok((answer, curves))
 }
 
 fn recipe(rig: &Rig, chain: Option<Chain>, part: Option<&str>) -> Answer {
-    let Some(chain) = chain else { return said(rig.targets()?) };
-    chain.check()?;
-    said(rig.matched(&chain, part)?)
+    match (chain, part) {
+        (Some(chain), part) => {
+            chain.check()?;
+            said(rig.matched(&chain, part)?)
+        }
+        (None, None) => said(rig.targets()?),
+        (None, Some(_)) => Err("only a `chain` can be matched in one `part`".into()),
+    }
 }
 
 /// Settings come back as a whole, and of a chain only what was set.
-fn solve(rig: &Rig, one: One) -> Answer {
-    match one {
-        One::Unit { settings, unit } => {
+fn solve(rig: &Rig, what: What) -> Answer {
+    let part = what.part.as_deref();
+    match (about(what.settings, what.chain)?, what.unit, what.id, what.kind) {
+        (About::Five(settings), Some(unit), None, None) if part.is_none() => {
             let five = Chain::from(&settings);
             let block = rig.solve(&five, unit.id(), None)?;
             said(Settings::from(five.with(block)))
         }
-        One::Block { chain, id, part } => {
-            chain.check()?;
-            said(rig.solve(&chain, id, part.as_deref())?)
-        }
-        One::Open { chain, kind, part } => {
-            chain.check()?;
-            said(rig.solve_open(&chain, kind, part.as_deref())?)
-        }
+        (About::Any(chain), None, Some(id), None) => said(rig.solve(&chain, id, part)?),
+        (About::Any(chain), None, None, Some(kind)) => said(rig.solve_open(&chain, kind, part)?),
+        (About::Five(_), ..) => Err("with `settings`, say which `unit` to set, and nothing else".into()),
+        (About::Any(_), ..) => Err("with a `chain`, say what to set: one block by its `id`, or a `kind`, and not both".into()),
     }
 }
 
@@ -141,8 +155,8 @@ impl Desk {
         let rig = self.rig.as_ref().ok_or("open a rig first");
         match ask {
             Ask::Recipe { chain, part } => recipe(rig?, chain, part.as_deref()),
-            Ask::Solve(one) => solve(rig?, one),
-            Ask::Play { sound, whole } => play(rig?, sound, whole),
+            Ask::Solve(what) => solve(rig?, what),
+            Ask::Play { settings, chain, whole } => play(rig?, about(settings, chain)?, whole),
             Ask::Impulse { room } => Ok((Value::Null, impulse(&room).concat())),
         }
     }

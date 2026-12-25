@@ -54,8 +54,8 @@ it('taking everything that review suggests ends where a match ends, and each doe
   type('comp threshold -30')
   await listen()
   isTheSame()
-  const [best] = all()
-  expect([best?.name, best?.changes[0]?.is, best?.fewer], 'it goes by what was typed for another block, and best first').toEqual(['fader', '+4.0 dB', 2])
+  const best = all().map(({ name, changes, fewer }) => [name, changes[0]?.is, fewer])[0]
+  expect(best, 'it goes by what was typed for another block, and best first').toEqual(['fader', '+4.0 dB', 2])
   type('undo')
   await listen()
 

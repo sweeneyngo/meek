@@ -32,7 +32,7 @@ it('a layout is the same after a reload, with an edge that was dragged and a pan
   const mine = layouts.rows.value
   expect(layouts.panes.value).toEqual(['suggestions', 'song', 'console', 'block'])
   const [a = 0, b = 0, c = 0] = mine[0]?.columns.map(({ share }) => share) ?? []
-  expect([a.toFixed(2), (b + c).toFixed(2), (c / b).toFixed(1)], 'an edge only moves the two beside it').toEqual(['1.45', '2.45', '3.0'])
+  expect([a, b + c, Math.round(c / b)], 'an edge only moves the two beside it').toEqual([1.475, 2.475, 3])
   await nextTick()
 
   const again = open()

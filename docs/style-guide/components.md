@@ -124,7 +124,7 @@ Places panes in rows and columns, 8px apart, with an edge between each two that 
 - `rows` is a list of `{ flex, cols }`, each column `{ flex, panes, pull }`, each pane `{ id, flex, pull }`. The child is a function that gets a pane and returns what to draw.
 - Give the chain and the song a fixed height and let the row between them take the rest.
 - An edge can be reached with the keyboard, and the arrow keys move it. No pane gets lower than 84px or narrower than 180px.
-- A layout is written as one line: `chain; block | against the original, close up; song`. A number in front of a column or behind a pane is its share: `1.2: suggestions | 1.7: block`.
+- A layout is written as one line: `chain; block | against the original, close up; song`. A number in front of a column or behind a pane is its share: `1.2: suggestions | 1.75: block`.
 - Start from one of the six in `Meek.LAYOUTS`. The section "Layouts" says what each is for.
 
 ### LayoutMap

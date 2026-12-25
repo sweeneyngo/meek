@@ -31,7 +31,7 @@ type Rows = Column[][]
 const LAYOUTS = {
   bench: 'chain; block | against the original, close up; song',
   focus: 'block; pipe',
-  review: '1.2: suggestions | 1.7: block | 1: against the original; song',
+  review: '1.2: suggestions | 1.75: block | 1: against the original; song',
   console: '1: console | 1.1: block 2, against the original 1; song',
 }
 type LayoutName = keyof typeof LAYOUTS

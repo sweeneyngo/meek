@@ -27,7 +27,7 @@ const FADE = 0.03
 /** How long the sound dips for where a loop goes round, and for how many rounds that is planned ahead. */
 const SEAM = 0.006
 const ROUNDS = 400
-const BANDS = 4
+export const BANDS = 4
 const LONGEST_ECHO = 1.5
 const SHAPES = { bell: 'peaking', 'low shelf': 'lowshelf', 'high shelf': 'highshelf' } as const
 

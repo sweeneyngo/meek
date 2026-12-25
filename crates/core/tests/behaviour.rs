@@ -6,7 +6,7 @@ use common::*;
 use meek_core::align::separate;
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
-use meek_core::features::{profile, track};
+use meek_core::features::{Profile, profile, track};
 use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
@@ -215,7 +215,15 @@ fn copied(full: &Audio, inst: &Audio, voice: &Audio) -> Report {
 fn a_level_that_is_not_used_hides_no_reverb() {
     let (inst, tone, _) = synth_song(40.0, 3);
     let inst = lowpass(&inst, 3000.0);
-    let voice = reverb(&mix(&tone, &breath(&tone)), 1.4, -12.0, 1, -4.0);
+    // Under its lowest note a voice has little, so give it some room there.
+    let lows = Band {
+        kind: Kind::LowShelf,
+        freq: 200.0,
+        gain: 3.0,
+        bw: 1.0,
+    };
+    let sung = eq(&mix(&tone, &breath(&tone)), &[lows]);
+    let voice = reverb(&sung, 1.4, -12.0, 1, -4.0);
     let space = copied(&mix(&inst, &voice), &inst, &voice).space;
     let lows = space.iter().find(|row| row.key == "tail_lows").expect("the lows of the reverb");
     assert!(lows.status == Status::Ok, "{:?} {}", lows.status, lows.diff);
@@ -249,6 +257,94 @@ fn treble_left_while_someone_sings_is_not_taken_for_the_voice() {
             fit.bands
         );
     }
+}
+
+/// Sung again: the timing drifts up to 40 ms either way.
+fn drifted(x: &Audio) -> Audio {
+    Audio(x.0.clone().map(|ch| {
+        (0..ch.len())
+            .map(|i| {
+                let t = i as f64 / SR as f64;
+                let from = ((t + 0.04 * (0.9 * t).sin()) * SR as f64).max(0.0);
+                let at = |k: usize| ch.get(k).copied().unwrap_or(0.0);
+                let (k, share) = (from as usize, from.fract() as f32);
+                at(k) * (1.0 - share) + at(k + 1) * share
+            })
+            .collect()
+    }))
+}
+
+/// A breath of 0.4 s.
+fn breathe(x: &mut Audio, at: f64, rms: f64) {
+    let noise = shaped_noise(&mut Rng::new(8), 0.4, 0.3, rms);
+    for (ch, noise) in x.0.iter_mut().zip(&noise.0) {
+        ch[(at * SR as f64) as usize..].iter_mut().zip(noise).for_each(|(v, n)| *v += n);
+    }
+}
+
+#[test]
+fn a_take_is_placed_where_it_belongs_or_called_unsure() {
+    let join = |parts: &[&Audio]| Audio(std::array::from_fn(|c| parts.iter().flat_map(|p| p.0[c].iter().copied()).collect()));
+    let cut = |x: &Audio, a: f64, b: f64| {
+        Audio(
+            x.0.clone()
+                .map(|ch| ch[(a * SR as f64) as usize..(b * SR as f64) as usize].to_vec()),
+        )
+    };
+    let wait = |x: &Audio, seconds: f64| Audio(x.0.clone().map(|ch| [vec![0.0; (seconds * SR as f64) as usize], ch].concat()));
+    let envelope_of = |x: &Audio| envelope(&track(x, false).k);
+    let found = |song: &[f64], take: &Audio| {
+        let found = meek_core::align::place(song, &envelope_of(take));
+        (found.lag as f64 / SR as f64, found.sure)
+    };
+    let is_at = |song: &[f64], take: &Audio, seconds: f64, within: f64| {
+        let (at, sure) = found(song, take);
+        assert!(sure && (at - seconds).abs() < within, "{at} s, sure: {sure}, not {seconds} s");
+    };
+
+    // A verse, something else, and the verse again. The verse has a line every 4 s, the rest comes as it likes.
+    let (verse, (_, other, lines)) = (rhythm(1, 0.25, 0.8), synth_song(40.0, 2));
+    let song = join(&[&verse, &other, &verse]);
+    let sung = envelope_of(&song);
+    assert!(
+        !found(&sung, &cut(&song, 9.7, 13.3)).1,
+        "a line that comes back, cut out of the song"
+    );
+    // The same line rendered from the start of the song.
+    is_at(&sung, &with_span(&cut(&song, 0.0, 13.3), (0.0, 9.7), None), 0.0, 0.02);
+    // One held line rendered from the start to the end of the song, with a faint breath leading into it. It is so
+    // little of the render that the silence around it sets the floor of its loudness.
+    let (from, to) = (40.0 + lines[3].0, 40.0 + lines[3].1);
+    let mut held = with_span(&with_span(&song, (0.0, from - 0.1), None), (to + 0.1, 120.0), None);
+    breathe(&mut held, from - 0.4, 0.002);
+    is_at(&sung, &held, 0.0, 0.02);
+    // Lines that are sung once, cut out from far into the song. Three of them also fit the start of the song well,
+    // but a render from the start would not be singing yet.
+    let from = 40.0 + lines[1].0 - 0.3;
+    assert!(
+        !found(&sung, &cut(&song, from, 40.0 + lines[3].1 + 0.3)).1,
+        "three lines cut out of the song"
+    );
+    is_at(&sung, &cut(&song, from, 40.0 + lines[7].1 + 0.3), from, 0.02);
+    // The first verse alone, which fits the last one just as well.
+    is_at(&sung, &cut(&song, 0.0, 40.0), 0.0, 0.02);
+    // A whole take, quiet and after a count-in of 2 s.
+    is_at(&sung, &wait(&scale(&song, -20.0), 2.0), -2.0, 0.02);
+
+    // Six verses alike after an intro of 6 s, and another singer's timing.
+    let short = cut(&verse, 1.9, 17.9);
+    let alike = join(&[&short; 6]);
+    let with_intro = wait(&alike, 6.0);
+    let sung = envelope_of(&with_intro);
+    // The first verse from the start, with a breath before it.
+    let mut breath = drifted(&cut(&with_intro, 0.0, 22.0));
+    breathe(&mut breath, 4.0, 0.02);
+    is_at(&sung, &breath, 0.0, 0.1);
+    // The whole take after a count-in. One verse later it fits almost as well.
+    is_at(&sung, &wait(&drifted(&with_intro), 2.0), -2.0, 0.1);
+    // The same song without its intro sings at once. A line cut out of it is not at its start for that.
+    let line = drifted(&cut(&alike, 39.8, 43.4));
+    assert!(!found(&envelope_of(&alike), &line).1, "a line cut out of a song that sings at once");
 }
 
 #[test]
@@ -537,6 +633,59 @@ fn bleedy_reference_withholds_decay_tone_and_delay() {
     let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
     assert!(row(&text, "Reverb tone: lows").contains("too bleedy"));
     assert!(!row(&text, "Reverb tone: highs").contains("too bleedy"));
+}
+
+#[test]
+fn a_delay_is_only_judged_where_the_rests_show_one() {
+    let s = &*SONG;
+    let said = |r: &Profile, u: &Profile| analyse(r, u, None, 0, 0.0, 1.0).delay;
+    // The music covers every rest of an original with a delay, and there is none in a clean one without.
+    let covered = mix(&delay(&s.vocal, 0.38, -12.0, -6.0), &scale(&s.inst, -6.0));
+    let covered = profile(&track(&covered, true), &s.it, -6.0, None, None).expect("profile");
+    assert!(
+        covered.space.tail_early.is_nan() && covered.space.delay.is_nan(),
+        "{:?}",
+        covered.space
+    );
+    assert_eq!(said(&covered, &s.reference).status, Status::Unknown);
+    assert_eq!(said(&s.reference, &s.reference).status, Status::Ok);
+    // Two rests are too few to say that there is none.
+    let short = Profile {
+        rests: 2,
+        ..s.reference.clone()
+    };
+    assert_eq!(said(&short, &s.reference).status, Status::Unknown);
+    // Rests that are mostly music: a real echo falls in them, and the music doesn't.
+    let with = |ms: f64, level: f64, feedback: f64| {
+        let mut p = s.reference.clone();
+        (p.space.delay, p.space.delay_level, p.space.delay_feedback) = (ms / 1000.0, level, feedback);
+        (p.space.tail_early, p.space.tail_floor, p.bleed) = (-8.0, -10.0, -12.0);
+        p
+    };
+    let orig = with(380.0, -10.0, -12.0);
+    assert_eq!(said(&orig, &s.reference).status, Status::Fix);
+    for feedback in [-3.0, f64::NAN] {
+        let mut flat = with(380.0, -10.0, feedback);
+        assert_eq!(said(&flat, &s.reference).status, Status::Unknown, "{feedback} dB a repeat");
+        // The singer's own track has no music in it.
+        flat.bleed = -120.0;
+        assert_eq!(said(&flat, &s.reference).status, Status::Fix, "{feedback} dB a repeat");
+    }
+    // What doesn't fall at all is music, however much room there seems to be. What falls slowly may be an echo then.
+    for (feedback, status) in [(-0.5, Status::Unknown), (-3.0, Status::Fix)] {
+        let mut roomy = with(240.0, -12.0, feedback);
+        roomy.space.tail_floor = -30.0;
+        assert_eq!(said(&roomy, &s.reference).status, status, "{feedback} dB a repeat");
+    }
+    // What is furthest over its own limit is what is off.
+    for (yours, off) in [
+        (with(370.0, -22.0, -12.0), Some("level")),
+        (with(380.0, -10.0, -3.0), Some("feedback")),
+        (with(480.0, -15.0, -12.0), Some("time")),
+        (with(385.0, -11.0, -11.0), None),
+    ] {
+        assert_eq!(said(&orig, &yours).off, off);
+    }
 }
 
 #[test]

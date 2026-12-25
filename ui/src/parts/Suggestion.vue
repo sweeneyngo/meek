@@ -28,7 +28,7 @@ defineEmits<{ open: []; take: []; keep: [] }>()
 </script>
 
 <template>
-  <article class="suggestion" :class="{ chosen: isOpen }" :aria-label="`what meek would change in ${name}`">
+  <div class="suggestion" role="group" :class="{ chosen: isOpen }" :aria-label="`what meek would change in ${name}`">
     <div class="head">
       <button type="button" :aria-label="`open ${name}`" :aria-current="isOpen" @click="$emit('open')">
         <span class="name">{{ name }}</span> <span class="jp" lang="ja">{{ jp }}</span>
@@ -49,7 +49,7 @@ defineEmits<{ open: []; take: []; keep: [] }>()
       <button type="button" :aria-label="`take it: ${name}`" @click="$emit('take')">take it</button>
       <button type="button" class="dim" :aria-label="`keep mine: ${name}`" @click="$emit('keep')">keep mine</button>
     </div>
-  </article>
+  </div>
 </template>
 
 <style scoped>

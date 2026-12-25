@@ -140,6 +140,8 @@ const partOf = (first: Shared, second: Shared | undefined) => Math.round((100 * 
   position: relative;
   flex: 0 0 var(--space-8);
   touch-action: none;
+  /* It can stand between two pixels, and a browser scrolls by whole ones. */
+  scroll-margin: var(--space-8);
 }
 .across {
   cursor: col-resize;

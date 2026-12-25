@@ -29,7 +29,12 @@ async function start({ page, expect }, what) {
   const from = (await clockOf(page)).toFixed(1).padStart(4, '0')
   await page.keyboard.press(' ')
   const runs = page.waitForFunction((was) => /\d\.\d/.test(document.querySelector('.transport').innerText) && !document.querySelector('.transport').innerText.includes(`:${was}`), from, { timeout: 10000 })
-  await runs.catch(() => expect(false, `${what} doesn't play`))
+  // This was red once on GitHub and never here, so it says which of the steps from the key to the sound is missing.
+  await runs.catch(async () => {
+    const [said, sound, focus] = await page.evaluate(() => [document.querySelector('.docked .last').innerText, window.sounding ? `${window.sounding.state} at ${window.sounding.currentTime} s` : 'never asked for', document.activeElement.tagName])
+    const shown = (await page.locator('.transport').innerText()).replace(/\s+/g, ' ')
+    expect(false, `${what} doesn't play from ${from} s: the header says "${shown}", the last line "${said}", the sound is ${sound}, and the keyboard is on ${focus}`)
+  })
 }
 /** Where a picture is, once it has been scrolled to: on a phone, the song is further down than the window goes. */
 async function boxOf(page, picture) {

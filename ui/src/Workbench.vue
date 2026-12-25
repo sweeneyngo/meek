@@ -372,7 +372,7 @@ main {
   }
 }
 /* In a low pane the picture gives up its room to the knobs. */
-@container (max-height: 372px) {
+@container (max-height: 300px) {
   .open :deep(.top) {
     flex-basis: 92px;
   }

@@ -111,7 +111,7 @@ function moves({ rack, turn }: Hands): EditorProps['styles'] {
     label: 'volume moves',
     items: ['on', 'off'],
     modelValue: rack.desk.value.riding ? 'on' : 'off',
-    'onUpdate:modelValue': (picked) => turn({ ...rack.desk.value, riding: picked === 'on' }),
+    'onUpdate:modelValue': (picked) => turn({ ...rack.desk.value, riding: picked === 'on' }, `moves ${picked}`),
   }
 }
 

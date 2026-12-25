@@ -36,9 +36,13 @@ export function untouched(d: Desk): Desk {
   }
 }
 
+/** Whether a band changes anything that can be heard. */
+export const isDoing = (b: Band) => Math.abs(b.gain) >= 0.05
+
 /** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */
 const PART: Record<Unit, (d: Desk, moves: Move[]) => Partial<Settings>> = {
-  eq: (d) => ({ eq: d.eq.filter((b) => Math.abs(b.gain) >= 0.05) }),
+  // Each band has its own filter, by its place. So a flat one stays, or those after it would move while it is dragged.
+  eq: (d) => ({ eq: d.eq.some(isDoing) ? d.eq : [] }),
   comp: (d) => ({ comp: d.comp.threshold < -0.1 && d.comp.ratio > 1.02 ? d.comp : null }),
   room: (d) => ({ room: d.room.send > SILENT + 0.2 ? d.room : null }),
   delay: (d) => ({ delay: d.delay.level > SILENT + 0.2 ? d.delay : null }),

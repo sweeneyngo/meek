@@ -4,14 +4,16 @@ import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
 import { addressOf, followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
-import { BLOCKS, settingsOf } from './blocks'
+import { BLOCKS } from './blocks'
 import { commandsOf } from './commands'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { createLine } from './line'
+import { openOnPage } from './open-page'
 import Button from './parts/Button.vue'
 import Chain from './parts/Chain.vue'
 import CommandLine from './parts/CommandLine.vue'
+import Editor from './parts/Editor.vue'
 import KeyHint from './parts/KeyHint.vue'
 import { keptLook } from './parts/kept'
 import Logo from './parts/Logo.vue'
@@ -81,13 +83,15 @@ const dots = control('dots')
 const repeat = control('repeat')
 
 const chain = computed(() => (ready.value ? chainOf(ready.value.rack) : []))
-/** The open block, and what there is to set in it. */
-const open = computed(() => {
-  if (!ready.value) return null
-  const { rack } = ready.value
-  const [unit, desk] = [rack.open.value, rack.desk.value]
-  return { ...BLOCKS[unit], settings: settingsOf(unit, desk, rack.marks.value).map((one) => ({ name: one.name, value: one.show(desk) })) }
-})
+const openName = computed(() => (ready.value ? BLOCKS[ready.value.rack.open.value].name : undefined))
+/** A press in a block's picture goes there in the song, and writes where. */
+const songClock = { time: () => time.value, seek: (t: number) => act('go', stamp(within(t, [0, length.value]))) }
+/** A pane has the blocks' place. Nothing turns behind it, and what was held is let go of. */
+const isCovered = () => adding.shown.value !== null
+const editor = computed(() => (ready.value ? openOnPage(ready.value, line, { ...songClock, isCovered }) : null))
+watch(adding.shown, (what) => what && editor.value?.hold.end())
+const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
+const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
 const against = computed(() => (ready.value ? readings(ready.value.rack.played.value.report) : []))
 const matching = computed(() => ready.value?.rack.matching.value ?? null)
 /** Why a vocal that is there can't be mixed. */
@@ -130,11 +134,15 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('pointerup', letUp)
+  window.addEventListener('pointercancel', lost)
   wideEnough.addEventListener('change', turned)
 })
 onBeforeUnmount(() => {
   wideEnough.removeEventListener('change', turned)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('pointerup', letUp)
+  window.removeEventListener('pointercancel', lost)
   load(null)
 })
 watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
@@ -174,20 +182,17 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <AddPane :adding="adding" :line="line" />
     <main v-if="song" v-show="!adding.shown.value">
       <Pane v-if="ready || stale || rackOf.kind === 'opening'" class="strip" title="chain" is-full>
-        <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="open?.name" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
+        <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
         <p v-else-if="stale" class="oops note">! {{ stale }} <Button class="thumb" text="drop it once more" @click="act('vocal')" /></p>
         <p v-else class="note" role="status">listening to your vocal</p>
       </Pane>
       <!-- It comes with the chain. Otherwise all of it would jump away from under a thumb once meek has listened. -->
       <div v-if="rackOf.kind !== 'opening'" class="middle">
-        <!-- Its picture and its knobs come here. -->
-        <div v-if="open" ref="place" class="place">
-          <Pane :title="open.name" class="open">
-            <p class="kind" lang="ja">{{ open.jp }}</p>
-            <button v-for="one in open.settings" :key="one.name" type="button" class="setting" @click="line.open(`${open.name} ${one.name} `)">
-              <span>{{ one.name }}</span> <span>{{ one.value }}</span>
-            </button>
-            <Button class="thumb" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${open.name}`" @click="act('match', open.name)" />
+        <div v-if="editor" ref="place" class="place" v-bind="editor.hold.heard">
+          <Pane :title="openName ?? ''" class="open" is-full>
+            <Editor v-bind="editor.block.value" />
+            <!-- A narrow block has no room for what its name can do, and a phone has no keys. -->
+            <Button class="thumb narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
           </Pane>
         </div>
         <Pane v-if="ready" class="against" title="against the original" is-full><Readings :rows="against" /></Pane>
@@ -280,13 +285,12 @@ main {
 }
 .place {
   display: flex;
+  container-type: inline-size;
   scroll-margin-bottom: 72px;
 }
 .open {
   flex: 1;
-}
-.kind {
-  color: var(--dim);
+  min-width: 0;
 }
 /* Drawn as high as any button, with room for a thumb around it. */
 .thumb {
@@ -298,40 +302,41 @@ main {
   position: absolute;
   inset: calc(50% - 22px) 0;
 }
-.setting {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-  padding: 0 var(--space-6);
+.narrow {
+  margin-inline: var(--space-10);
 }
-.setting span:first-child {
-  color: var(--dim);
+/* From here on the editor shows the block's name, with `match` under it. */
+@container (min-width: 432px) {
+  .narrow {
+    display: none;
+  }
 }
 @media (min-width: 1080px) {
   .strip {
     height: clamp(144px, 18vh, 168px);
   }
+  /* The open block has the most room, and what you read stands to its right. */
   .middle {
-    flex-direction: row;
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) 348px;
   }
   .place {
-    flex: 0 0 300px;
+    grid-area: 1 / 1 / span 2;
   }
   .against {
-    order: 0;
-    flex: 0 0 348px;
+    grid-area: 1 / 2;
+  }
+  .big {
+    grid-area: 2 / 2;
+  }
+  .big:only-child {
+    grid-area: 1 / 1 / -1 / -1;
   }
   .thumb {
     margin: 0;
   }
   .thumb::after {
     content: none;
-  }
-  .setting {
-    min-height: var(--control);
   }
 }
 .bottom {

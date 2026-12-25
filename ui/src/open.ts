@@ -1,15 +1,20 @@
 import { type ComputedRef, computed } from 'vue'
+import { BLOCKS } from './blocks'
 import { bandsBlock } from './open-eq'
-import { type Body, type Clock, type OpenRack, handsOn } from './open-hands'
+import { type Body, type Clock, type Hold, type OpenRack, handsOn } from './open-hands'
 import { compBlock, delayBlock, levelBlock, reverbBlock } from './open-time'
+import type { BlockAction } from './parts/BlockInfo.vue'
 import type { EditorProps } from './parts/Editor.vue'
 import type { Unit } from './types'
 
 export type { Clock, OpenRack } from './open-hands'
 
+/** What becomes of what is done in an open block, and what can be done with the block as a whole. */
+export type Doing = Hold & { actions: () => BlockAction[] }
+
 /** The rack as one block's editor shows it, and turns it. */
-export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock): ComputedRef<EditorProps> {
-  const hands = handsOn(rack, unit, clock)
+export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock, doing: Doing): ComputedRef<EditorProps> {
+  const hands = handsOn(rack, unit, clock, doing)
   const blocks: Record<Unit, () => Body> = {
     eq: bandsBlock(hands),
     comp: compBlock(hands),
@@ -19,20 +24,15 @@ export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock): Compu
   }
   return computed(() => {
     const one = unit()
-    const [name, jp, title, about] = ABOUT[one]
-    const actions = [
-      { name: 'match', isMain: true, onPick: () => void rack.fix(one) },
-      { name: rack.out.value.has(one) ? 'turn on' : 'turn off', onPick: () => rack.flip(one) },
-    ]
-    return { info: { name, jp, title, about, actions }, ...blocks[one]() }
+    return { info: { ...BLOCKS[one], ...ABOUT[one], actions: doing.actions() }, ...blocks[one]() }
   })
 }
 
-/** Each block's name as it is typed, its name in two languages, and its job. */
-const ABOUT: Record<Unit, [string, string, string, string]> = {
-  eq: ['eq', '音色', 'EQ', 'shapes the tone'],
-  comp: ['comp', '圧縮', 'Compressor', 'evens out words'],
-  room: ['reverb', '残響', 'Reverb', 'space around the voice'],
-  delay: ['delay', '遅延', 'Delay', 'repeats in time'],
-  level: ['level', '音量', 'Level', 'level of the voice'],
+/** Each block's name in full, and its job. */
+const ABOUT: Record<Unit, { title: string; about: string }> = {
+  eq: { title: 'EQ', about: 'shapes the tone' },
+  comp: { title: 'Compressor', about: 'evens out words' },
+  room: { title: 'Reverb', about: 'space around the voice' },
+  delay: { title: 'Delay', about: 'repeats in time' },
+  level: { title: 'Level', about: 'level of the voice' },
 }

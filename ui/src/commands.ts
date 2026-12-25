@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
-import { addingCommands } from './adding'
-import { BLOCKS, cameOf, changesFrom, settingsOf, whyNot } from './blocks'
+import { type Adding, addingCommands } from './adding'
+import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
@@ -16,6 +16,8 @@ import type { SongPart } from './timeline'
 import type { Unit } from './types'
 
 type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & Pick<Parameters<typeof addingCommands>[0], 'adding'> & {
+  /** Whether a pane for adding lies over the blocks. */
+  adding: { shown: Readonly<Ref<Adding | null>> }
   sound: Sound
   look: ReturnType<typeof keptLook>
   parts: Ref<readonly SongPart[]>
@@ -174,7 +176,7 @@ function block(unit: Unit, page: Page): Command {
   }
   /** Whether this block is that many further on than the open one. After the last comes the first. */
   function isNext(by: 1 | -1): boolean {
-    const rack = ready()?.rack
+    const rack = page.adding.shown.value ? undefined : ready()?.rack
     return rack !== undefined && rack.units.at((rack.units.indexOf(rack.open.value) + by) % rack.units.length) === unit
   }
 
@@ -187,9 +189,8 @@ function block(unit: Unit, page: Page): Command {
     const next = setting.read(typed.text, desk.value)
     if (!next) return `${setting.name} ${setting.range}`
     // A hand on a knob ends a match, also where it changes nothing.
-    if (matching.value || setting.show(next) !== setting.show(desk.value)) turn(next, unit)
-    const [was, is] = [setting.show(now.undo.start().desk), setting.show(next)]
-    return { done: `${name}  ${setting.name} ${was === is ? is : `${was} → ${is}`}` }
+    if (matching.value || isNew(setting, desk.value, next)) turn(next, unit)
+    return { done: `${name}  ${setting.name} ${wentTo(setting, now.undo.start().desk, next, typed.text)}` }
   }
 
   return {

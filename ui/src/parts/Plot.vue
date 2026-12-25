@@ -79,10 +79,15 @@ const tip = computed(() => {
 const aside = computed(() => props.levels?.some(({ at }) => at > 0.8) ?? false)
 
 function grab(name: string, e: PointerEvent) {
+  let isTaken = false
   const held = drag(e, {
     move: ({ x, y }) => {
       const size = box.value?.getBoundingClientRect()
-      if (size) emit('move', name, x / Math.max(1, size.width), -y / Math.max(1, size.height))
+      if (!size) return
+      // Taken hold of at the first move, not at the press: meek may turn it under a hand that holds still.
+      if (!isTaken) emit('grab', name)
+      isTaken = true
+      emit('move', name, x / Math.max(1, size.width), -y / Math.max(1, size.height))
     },
     cancel: () => emit('cancel', name),
     end: () => {
@@ -94,7 +99,6 @@ function grab(name: string, e: PointerEvent) {
   if (e.pointerType === 'touch') covered.value = name
   if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus({ preventScroll: true })
   emit('pick', name)
-  emit('grab', name)
 }
 
 type Keys = Partial<Record<string, [number, number]>>

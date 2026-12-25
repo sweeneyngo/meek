@@ -34,6 +34,12 @@ const send = (d: Desk, id: 'send' | 'echo') => like(id, d, 'Send', { value: quie
 /** How wide REAPER would call a shelf as gentle as meek's, by its own way of counting bells. */
 const SHELF = 1.9
 
+/** A bell's width in octaves from its Q, the other way round from `q`. */
+export function widthOf(value: number, freq: number): number {
+  const w = (2 * Math.PI * freq) / 48000
+  return (2 * Math.asinh(1 / (2 * value)) * Math.sin(w)) / (Math.LN2 * w)
+}
+
 /** Bell widths: octaves in REAPER, a Q elsewhere. FabFilter counts its Q from a wider bell than the others. */
 export function q({ freq, bw, kind }: Band, times: number): number {
   if (kind !== 'bell') return times * Math.SQRT1_2

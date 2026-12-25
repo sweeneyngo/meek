@@ -820,6 +820,61 @@ fn a_failed_check_keeps_the_last_good_mix() {
     assert_eq!(kept, 3, "old uploads pile up");
 }
 
+/// The takes are copies of one check, put in place by hand: what counts is which of them are shown.
+#[test]
+fn the_takes_shown_are_the_last_twelve_that_can_be_set_beside_each_other() {
+    let dir = scratch("takes");
+    let (home, t) = (dir.join("home"), takes(&dir));
+    let server = Server::start(&home);
+    assert_eq!(measured(&server, "x", &[("full", &t.full), ("inst", &t.inst)]).status, 200);
+    assert_eq!(checked(&server, "x", &t.vocal, "vocal").status, 200);
+    let first = std::fs::read(home.join("songs/x/takes/1.json")).expect("take 1");
+    let first: Value = serde_json::from_slice(&first).expect("json");
+    let put = |file: &str, change: &dyn Fn(&mut Value)| {
+        let mut check = first.clone();
+        change(&mut check);
+        std::fs::write(home.join("songs").join(file), check.to_string()).expect("put a check in place");
+    };
+    for n in 2..=15 {
+        put(&format!("x/takes/{n}.json"), &|_| ());
+    }
+    halve(&home.join("songs/x/takes/9.json"));
+    put("x/takes/10.json", &|other_lines| {
+        other_lines["profile"]["phrases"][0][0] = 0.0.into()
+    });
+    let shown = |song: &Value| -> Vec<u64> {
+        let all = song["takes"].as_array().expect("takes");
+        all.iter().filter_map(|take| take["n"].as_u64()).collect()
+    };
+    let last_twelve = [2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15];
+    assert_eq!(shown(&server.get("/api/songs/x").json()), last_twelve);
+
+    // Another name writes the last check anew, and measuring the same files again removes it. It is a take already.
+    assert_eq!(server.post("/api/songs/x/name", r#"{"to":"y"}"#).status, 200);
+    let same = server.post("/api/songs/y/reference", "{}").json();
+    assert_eq!((&same["check"], shown(&same)), (&Value::Null, last_twelve.to_vec()));
+
+    // A meek that kept no takes leaves a last check that is in none of them, and doesn't say which off-vocal it had.
+    put("y/check.json", &|older| {
+        older["time"] = "2026-01-01T00:00:00Z".into();
+        older.as_object_mut().expect("a check").remove("inst");
+    });
+    assert_eq!(shown(&server.get("/api/songs/y").json()).last(), Some(&16));
+
+    // The lines are where they were, but every level was held against the louder music.
+    let quieter = (dir.join("quieter full.wav"), dir.join("quieter inst.wav"));
+    wav(&quieter.0, &scale(&mix(&SONG.inst, &SONG.vocal), -3.0));
+    wav(&quieter.1, &scale(&SONG.inst, -3.0));
+    let other = measured(&server, "y", &[("full", &quieter.0), ("inst", &quieter.1)]);
+    assert_eq!(other.status, 200, "{}", error(&other));
+    assert_eq!(shown(&other.json()), [16], "only the one that can't tell is still shown");
+
+    // A check that can't be saved is no take. A folder in the place of its file stands for a disk that says no.
+    std::fs::create_dir_all(home.join("songs/y/check.json")).expect("in the way");
+    assert_eq!(checked(&server, "y", &t.vocal, "vocal").status, 422);
+    assert_eq!(std::fs::read_dir(home.join("songs/y/takes")).expect("takes").count(), 16);
+}
+
 #[test]
 fn a_range_past_the_end_of_a_file_is_refused() {
     let dir = scratch("range");

@@ -41,6 +41,8 @@ export type EditorProps = {
   knobs?: EditorKnob[] | undefined
   /** An EQ has these in place of knobs. */
   bands?: EditorBand[] | undefined
+  /** The numbers of the chosen band as knobs, for a phone. */
+  dials?: EditorKnob[] | undefined
   adds?: { name: string; onPick: () => void }[] | undefined
 }
 

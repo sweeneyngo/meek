@@ -1,4 +1,4 @@
-/** Which panes stand where on the new page: the layouts to start from, what was dragged or turned in each, and the commands for that. */
+/** Which panes stand where on the new page: the layouts to start from, what was dragged or turned in each, the one pane of a narrow screen, and the commands for that. */
 import { type Ref, computed, ref } from 'vue'
 import { type Command, listed } from './line'
 import { kept } from './parts/kept'
@@ -20,7 +20,19 @@ const isPane = (name: string): name is PaneName => Object.hasOwn(PANES, name)
 const NAMES = Object.keys(PANES).filter(isPane)
 /** The pane a text means, in small letters or large ones, or else the text. */
 const named = (text: string) => NAMES.find((one) => one.toLowerCase() === text.toLowerCase()) ?? text
-export const IN_DAW: PaneName = 'in your DAW'
+export const IN_DAW = 'in your DAW' satisfies PaneName
+
+/** What a narrow screen shows, one at a time. The look has no pane of its own on a wide one, where it is in the header. */
+const LITTLE = {
+  chain: PANES.chain,
+  'against the original': PANES['against the original'],
+  [IN_DAW]: PANES[IN_DAW],
+  block: PANES.block,
+  song: PANES.song,
+  look: 'colors, typefaces and dots',
+}
+export type LittlePane = keyof typeof LITTLE
+export const isLittle = (name: string): name is LittlePane => Object.hasOwn(LITTLE, name)
 
 /** A pane with its share of its column, and a column with its share of its row. Without a share, it goes by what the pane shows. */
 type Place = { name: PaneName; share: number | null }
@@ -109,10 +121,8 @@ function shared<T extends { share: number | null }>(all: readonly T[], i: number
   return all.map((one, j) => (j === i || j === i + 1 ? { ...one, share: both * (j === i ? at : 1 - at) } : one))
 }
 const keptRows = (one: LayoutName) => kept(`meek layout ${one}`, LAYOUTS[one], (text) => readRows(text) !== null)
-/** These are always there on a narrow screen. */
-const FIXED: readonly PaneName[] = ['chain', 'against the original', 'block', 'song']
 
-/** `isNarrow` is for a window with one column. There, one place under the open block takes whatever is asked for. */
+/** `isNarrow` is for a window with room for one pane at a time. */
 export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
   const picked = kept('meek layout', 'bench', isLayout)
   const name = computed(() => LAYOUT_NAMES.find((one) => one === picked.value) ?? 'bench')
@@ -121,11 +131,20 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
   const write = (next: Rows) => void (texts[name.value].value = writeRows(next))
 
   /** The pane that was asked for last. */
-  const open = ref<PaneName>('close up')
-  /** What stands above the song on a narrow screen. */
-  const spare = computed(() => (FIXED.includes(open.value) ? 'close up' : open.value))
+  const open = ref<PaneName | LittlePane>('close up')
+  /** Counts the times one was asked for, so that what lies over it can make way. */
+  const asks = ref(0)
+  /** The one pane of a narrow screen. */
+  const little = computed<LittlePane>(() => (isLittle(open.value) ? open.value : 'chain'))
   /** The panes on the screen, in order. */
-  const panes = computed<PaneName[]>(() => (isNarrow.value ? [...FIXED.slice(0, -1), spare.value, ...FIXED.slice(-1)] : namesIn(rows.value)))
+  const panes = computed<(PaneName | LittlePane)[]>(() => (isNarrow.value ? [little.value] : namesIn(rows.value)))
+
+  /** On a narrow screen this is how you get to a pane. On a wide one there may be no place for it. */
+  function goTo(what: LittlePane) {
+    if (!isNarrow.value) return
+    open.value = what
+    asks.value += 1
+  }
 
   /** Answers whether it was open already. Then it goes back to how it comes. */
   function pick(to: LayoutName): boolean {
@@ -139,7 +158,7 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
   function show(what: PaneName, instead?: PaneName) {
     open.value = what
     const there = panes.value
-    if (isNarrow.value || (there.includes(what) && instead === undefined)) return
+    if (there.includes(what) && instead === undefined) return
     const out = instead ?? NAMES.find((one) => there.includes(one))
     const swap = (one: PaneName): PaneName => {
       if (one === out) return what
@@ -155,15 +174,21 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
     write(rows.value.map((columns, i) => (i === row ? pulled(columns) : columns)))
   }
 
-  return { name, rows: computed(() => (isNarrow.value ? stacked(panes.value) : drawn(rows.value))), panes, open, isNarrow, pick, show, pull }
+  return { name, rows: computed(() => drawn(rows.value)), panes, little, open, asks, isNarrow, pick, show, goTo, pull }
 }
 export type Layouts = ReturnType<typeof createLayouts>
 
 /** `needs` says what to do first while there are no blocks to lay out. */
-export function layoutCommands({ name, panes, open, isNarrow, pick, show }: Layouts, needs: () => string | undefined): Command[] {
+export function layoutCommands({ name, panes, open, isNarrow, pick, show, goTo }: Layouts, needs: () => string | undefined): Command[] {
   const needsRoom = () => needs() ?? (isNarrow.value ? 'a window of 1080 pixels or wider. Here, type show and a pane' : undefined)
-  /** On a narrow screen most of them are always there. */
-  const shown = () => NAMES.filter((one) => !isNarrow.value || !FIXED.includes(one))
+  const abouts = () => Object.entries(isNarrow.value ? LITTLE : PANES).map(([one, about]) => ({ name: one, about }))
+  const shown = () => abouts().map((one) => one.name)
+  /** On a narrow screen there is no other pane to take the place of. */
+  function alone(what: string, instead: string | undefined) {
+    if (!isLittle(what) || instead !== undefined) return listed(shown())
+    goTo(what)
+    return undefined
+  }
   return [
     {
       verb: 'layout',
@@ -183,11 +208,12 @@ export function layoutCommands({ name, panes, open, isNarrow, pick, show }: Layo
       takes: '<pane>',
       about: 'a pane, or one in the place of another: show console for close up',
       needs,
-      choices: () => (needs() === undefined ? shown().map((one) => ({ name: one, about: PANES[one] })) : []),
+      choices: () => (needs() === undefined ? abouts() : []),
       now: () => panes.value.find((one) => one === open.value),
       run(value) {
         const [, what = '', instead] = (/^(.+?)(?: for (.+))?$/.exec(value) ?? []).map((text: string | undefined) => text && named(text))
-        if (!isPane(what) || !shown().includes(what)) return listed(shown())
+        if (isNarrow.value) return alone(what, instead)
+        if (!isPane(what)) return listed(shown())
         if (instead === undefined) return show(what)
         const there = panes.value.filter((one) => shown().includes(one))
         if (!isPane(instead) || !there.includes(instead)) return `there is ${listed(there)}`

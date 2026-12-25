@@ -54,6 +54,7 @@ function block(unit: Unit, page: Page): Command {
     run(value) {
       if (value !== '') return set(value)
       ready()?.rack.show(unit)
+      page.layouts.goTo('block')
     },
     keys: [
       { key: '[', name: '[', text: 'block before', isOn: () => isNext(-1) },

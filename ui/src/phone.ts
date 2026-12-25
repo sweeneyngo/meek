@@ -1,0 +1,162 @@
+/** The new page on a narrow screen, one pane at a time: where you are, how you get from there to every other place, and what can be done there. */
+import { type Ref, computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { Adding, AddingState } from './adding'
+import { BLOCKS } from './blocks'
+import { UNITS } from './desk'
+import { IN_DAW, type Layouts, type LittlePane, isLittle } from './layouts'
+import type { Line } from './line'
+import type { BlockAction } from './parts/BlockInfo.vue'
+import type { PathItem } from './parts/Path.vue'
+import type { Opened } from './racks'
+import type { View } from './session'
+import { HOME, createTrail } from './trail'
+import type { Unit } from './types'
+
+/** Everything that can have the middle of the screen. */
+export type At = LittlePane | Adding
+
+/** The three ways to see the whole mix, by what they are called there. */
+export const MIX = new Map<string, LittlePane>([['chain', 'chain'], ['readings', 'against the original'], ['in your DAW', IN_DAW]])
+const isMix = (at: At) => [...MIX.values()].some((one) => one === at)
+
+/** These lie over the rest. They have a cross, and going on from one closes it. */
+const OVER: Partial<Record<At, string>> = { song: 'song', look: 'look', songs: 'songs', new: 'new song' }
+const isAt = (spot: string): spot is At => isLittle(spot) || ['songs', 'new', 'vocal'].includes(spot)
+const isAdding = (spot: string): spot is Adding => isAt(spot) && !isLittle(spot)
+/** What only a song with your vocal in it has. */
+const isMixed = (at: At) => at === 'block' || (isMix(at) && at !== HOME)
+
+const unitOf = (spot: string): Unit | undefined => UNITS.find((one) => BLOCKS[one].name === spot)
+const isOfSong = (spot: string) => unitOf(spot) !== undefined || (isAt(spot) && isMixed(spot))
+
+type Given = {
+  isNarrow: Readonly<Ref<boolean>>
+  view: Readonly<Ref<View>>
+  selected: Readonly<Ref<string | null>>
+  layouts: Layouts
+  adding: Pick<AddingState, 'shown' | 'open' | 'close'>
+  opened: Readonly<Ref<Opened>>
+  line: Pick<Line, 'typed' | 'said' | 'open' | 'close' | 'act'>
+  /** Where to read what meek is, for someone who only has the demo. */
+  about: (() => void) | null
+}
+
+/** Where you are, and the way back. A block is a place by its name. */
+function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen: Ref<boolean>, shut: () => void) {
+  const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
+  const at = computed<At>(() => adding.shown.value ?? (rack() === null && isMixed(layouts.little.value) ? HOME : layouts.little.value))
+  const spot = computed(() => {
+    const open = rack()?.open.value
+    return at.value === 'block' && open ? BLOCKS[open].name : at.value
+  })
+
+  function goTo(to: string) {
+    const unit = unitOf(to)
+    if (isAdding(to)) adding.open(to)
+    else if (unit) {
+      rack()?.show(unit)
+      layouts.goTo('block')
+    } else layouts.goTo(isLittle(to) ? to : HOME)
+  }
+  // Whatever pane is asked for has the screen, and once a vocal is in, its chain is what there is to see.
+  watch(layouts.asks, () => isNarrow.value && adding.close(), { flush: 'sync' })
+  watch(adding.shown, (now) => isNarrow.value && now === 'vocal' && (layouts.open.value = HOME), { flush: 'sync' })
+  // The blocks of another take are other blocks.
+  watch(opened, () => isNarrow.value && rack() === null && isMixed(layouts.little.value) && (layouts.open.value = HOME), { flush: 'sync' })
+
+  /** While the list of songs is on its way, there is no first place yet. */
+  const hasBegun = ref(false)
+  watch(view, ({ kind }) => (hasBegun.value ||= kind !== 'loading'), { immediate: true })
+  const trail = createTrail({
+    isOn: computed(() => isNarrow.value && hasBegun.value), spot, isOpen, shut, goTo, isOfSong,
+    isOver: (one) => isAt(one) && one in OVER,
+    isThere(one) {
+      const [now, unit] = [rack(), unitOf(one)]
+      return !isOfSong(one) || (now !== null && (unit === undefined || now.units.includes(unit)))
+    },
+  }, window)
+  onBeforeUnmount(trail.end)
+  return { at, back: trail.back }
+}
+
+/** What was typed or picked from the list gets its whole answer, and so does what was refused, until the next press. */
+function createAnswer({ said, typed }: Given['line']) {
+  const isAsked = ref(false)
+  const heard = shallowRef(said.value)
+  watch(typed, (now) => now !== null && (isAsked.value = true))
+  return {
+    isAnswer: computed(() => said.value !== heard.value && (isAsked.value || said.value.isWrong)),
+    ask: () => (isAsked.value = true),
+    hush() {
+      isAsked.value = false
+      heard.value = said.value
+    },
+  }
+}
+
+/** The part of the window above the keyboard. A phone may lay that over the page, and move the page up behind it. */
+function useWindow() {
+  const room = ref<Record<'height' | '--room' | 'top', string> | undefined>()
+  const eye = window.visualViewport
+  const look = () => (room.value = !eye || eye.scale > 1 ? undefined : { height: `${eye.height}px`, '--room': `${eye.height}px`, top: `${eye.offsetTop}px` })
+  onMounted(() => {
+    eye?.addEventListener('resize', look)
+    eye?.addEventListener('scroll', look)
+  })
+  onBeforeUnmount(() => {
+    eye?.removeEventListener('resize', look)
+    eye?.removeEventListener('scroll', look)
+  })
+  return room
+}
+
+/** What can be done with what is on the screen, the main thing first. It ends with what the last line is for, which a low screen has no room for. */
+function listOf({ opened, line: { act, open }, about }: Given, at: At): BlockAction[] {
+  const does = (name: string, verb: string, value?: string): BlockAction => ({ name, onPick: () => act(verb, value) })
+  const rack = opened.value.kind === 'ready' ? opened.value.rack : null
+  const own = () => {
+    if (rack === null || at !== 'block') return [does('songs', 'songs'), does('look', 'show', 'look'), does('today’s page', 'today'), ...(about ? [{ name: 'get meek', onPick: about }] : [])]
+    const { name } = BLOCKS[rack.open.value]
+    return [{ ...does(rack.matching.value?.only === rack.open.value ? 'stop' : `match ${name}`, 'match', name), isMain: true }]
+  }
+  return [...own(), ...(rack ? [does('undo', 'undo'), does('redo', 'redo')] : []), { name: 'type a command', onPick: () => open() }]
+}
+
+export function createPhone(given: Given) {
+  const { view, selected, opened, line } = given
+  const isListed = ref(false)
+  const isOpen = computed(() => isListed.value || line.typed.value !== null)
+  function shut() {
+    isListed.value = false
+    line.close()
+  }
+  const { at, back } = createPlaces(given, isOpen, shut)
+  const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
+  const unit = computed(() => (at.value === 'block' && rack.value ? rack.value.open.value : null))
+  const title = computed(() => {
+    if (unit.value) return BLOCKS[unit.value].name
+    return OVER[at.value] ?? (at.value === 'vocal' ? 'vocal' : (selected.value ?? 'meek'))
+  })
+
+  const top = computed(() => {
+    const isClosable = at.value in OVER
+    return {
+      title: title.value,
+      // With no song yet, a new one is all there is.
+      isClosable: isClosable && view.value.kind !== 'empty',
+      items: isClosable ? [] : listOf(given, at.value),
+      ...(unit.value && rack.value ? { word: rack.value.out.value.has(unit.value) ? 'off' : rack.value.words.value[unit.value].word.toLowerCase(), isOn: !rack.value.out.value.has(unit.value) } : {}),
+    }
+  })
+  /** The chain as places to go. Before there is a vocal, its blocks wait for one. */
+  const path = computed(() => {
+    const blocks: PathItem[] = (rack.value?.units ?? UNITS).map((one) => ({ name: BLOCKS[one].name, isOn: rack.value?.out.value.has(one) !== true, waits: rack.value === null }))
+    const here = isMix(at.value) ? 'mix' : undefined
+    return { items: [{ name: 'vocal' }, ...blocks, { name: 'mix' }], modelValue: unit.value || at.value === 'vocal' ? title.value : here }
+  })
+  function follow(name: string) {
+    if (name === 'mix') line.act('show', HOME)
+    else line.act(name)
+  }
+  return { at, back, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
+}

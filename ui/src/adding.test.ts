@@ -151,7 +151,7 @@ it('a song is added and a vocal checked without leaving the page, and what is re
   await page.press('add it again')
   expect([page.adding.shown.value, page.adding.name.value]).toEqual(['new', 'night-train'])
   await page.act('vocal')
-  expect(page.text()).not.toContain('This replaces your last check.')
+  expect(page.text()).not.toContain('Your blocks start again from this one.')
 
   // Beside the part it is held, so that you can say first that it is your whole mix.
   expect(await drag('drop', file('take-02.wav'))).toBe(true)
@@ -171,7 +171,7 @@ it('what meek is at and how it came out are said wherever you have gone, and tak
   const page = await paneOn(meek, 'one')
 
   await drag('drop', file('take.wav'))
-  expect(page.text()).toContain('This replaces your last check.')
+  expect(page.text()).toContain('Your blocks start again from this one.')
   await page.press('my whole mix')
   await page.press('listen to it')
   await page.escape()

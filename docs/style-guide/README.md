@@ -9,7 +9,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 
 | Page | What is in it |
 |---|---|
-| [Components](components.md) | 44 parts, each with a picture and how to use it |
+| [Components](components.md) | 45 parts, each with a picture and how to use it |
 | [Layouts](layouts.md) | six screens to start from, the phone, and what gives way when room runs out |
 | [Themes](themes.md) | 18 sets of five colors, and what a new one has to pass |
 | [Faces](faces.md) | 12 pairs of typefaces, and what a new one has to pass |

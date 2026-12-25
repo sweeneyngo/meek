@@ -478,7 +478,7 @@ Each kind of block has its own words for what is off. [What meek hears](../guide
 | | `hollow` | `honky` | tone, from 900 Hz to 4 kHz |
 | | `thin` | `muddy` | tone, under 900 Hz |
 | `comp` | `squashed` | `uneven` | evenness |
-| `verb` | `too dry`, or `dry` without any reverb | `too wet` | reverb |
+| `verb` | `too dry` | `too wet` | reverb |
 | | `too short` | `too long` | decay |
 | | `too dark` | `too bright` | reverb tone, its highs |
 | | `too thin` | `too muddy` | reverb tone, its lows |
@@ -491,13 +491,15 @@ Each kind of block has its own words for what is off. [What meek hears](../guide
 | `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says as little as a gate |
 | `gate`, `split` | | | none, so their place stays empty. They only ever say `off` |
 
+When your voice has no reverb at all, every word under the original is `dry` for `verb`, whatever the reading.
+
 What else a block can say, and the color of each word:
 
 | Word | When | Color |
 |---|---|---|
 | any of the above | something is off | `you` |
 | `match` | nothing is off | `ink` |
-| `close` | it is off by little, and a match brings it no closer | `dim` |
+| `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
 | `by ear` | meek can't tell, because music or noise hides what it would go by. Today that can happen to `eq`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |
 

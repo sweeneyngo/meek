@@ -186,12 +186,6 @@
     "new": "set: (s) => sink.set(s)"
   },
   {
-    "name": "a match that was overtaken sets nothing",
-    "file": "ui/src/rack.ts",
-    "old": "matching.value === mine ? await fix(unit) : null",
-    "new": "await fix(unit)"
-  },
-  {
     "name": "a match ends with its song",
     "file": "ui/src/racks.ts",
     "old": "    if (opened.value.kind === 'ready') opened.value.rack.close()\n",
@@ -992,8 +986,8 @@
   {
     "name": "a match that was stopped goes no further",
     "file": "ui/src/rack.ts",
-    "old": "      if (matching.value !== mine) return only !== undefined && isThere === true\n",
-    "new": ""
+    "old": "next && goesOn(); next",
+    "new": "next; next"
   },
   {
     "name": "a finger the phone takes away gives the old value back",

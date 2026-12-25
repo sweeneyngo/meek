@@ -258,9 +258,9 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return mine
   }
 
-  /** Sets one unit for a match and listens again. It answers whether that got there, or with nothing when no knob had to turn. Someone who was quicker may have ended the match before it began. */
-  async function turnTo(unit: Unit, mine: { only: Unit | undefined }): Promise<boolean | null> {
-    const turn = matching.value === mine ? await fix(unit) : null
+  /** Sets one unit and listens again. It answers whether that got there, or with nothing when no knob had to turn. */
+  async function turnTo(unit: Unit): Promise<boolean | null> {
+    const turn = await fix(unit)
     const isThere = turn ? await turn.end : null
     await measuring
     return isThere
@@ -269,12 +269,14 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** Sets every unit in turn, until none is left that gets closer, or one of them. It answers whether it came to its end: someone may take the knobs, or go to another song. */
   async function match(only?: Unit): Promise<boolean> {
     const mine = await begin(only)
-    for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
-      const isThere = await turnTo(next, mine)
-      if (matching.value !== mine) return only !== undefined && isThere === true
+    /** Someone who is quick enough ends it before it has set anything. */
+    const goesOn = () => matching.value === mine
+    let isThere: boolean | null = null
+    for (let next = only ?? units.find(fits); next && goesOn(); next = only ? undefined : units.find(fits)) {
+      isThere = await turnTo(next)
       if (isThere === null) break
     }
-    if (matching.value !== mine) return false
+    if (!goesOn()) return only !== undefined && isThere === true
     matching.value = null
     void aim(open.value)
     return true

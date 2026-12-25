@@ -17,14 +17,17 @@ use meek_core::stats::{db, median};
 use mixing::common::{mix, scale};
 use mixing::{decode, limiter, load, ride, run, save, sends, strip};
 
-/// Which of vocadito's recordings are sung over the song, and what the voices are sent to: a reverb by its decay, and maybe
-/// a delay. The two delays are a dotted eighth and an eighth of the song's tempo. No singer is in two of the four.
-type Song = (&'static str, &'static [usize], f64, Option<[f64; 3]>);
+/// Which of vocadito's recordings are sung over the song, how loud they are against it in dB, and what the voices are sent to:
+/// a reverb by its decay, and maybe a delay. The two delays are a dotted eighth and an eighth of the song's tempo. No singer
+/// is in two of the four.
+/// How loud they are also keeps each mix 1 dB or more from where meek goes silent: 16 dB of reverb over the music left over,
+/// and 6 dB for the reverb itself. Any closer, and a reading would be there on one computer and missing on another.
+type Song = (&'static str, &'static [usize], f64, f64, Option<[f64; 3]>);
 const SONGS: [Song; 4] = [
-    ("low voices", &[8, 28, 23, 10, 18, 33, 19], 1.6, Some([0.413, -16.0, -6.0])),
-    ("middle voices", &[30, 27, 24, 22, 32, 11, 20, 14], 2.4, None),
-    ("high voices", &[40, 7, 25, 17, 38, 2], 1.0, Some([0.275, -14.0, -6.0])),
-    ("noisy recordings", &[35, 34, 29, 21, 4, 6], 1.6, None),
+    ("low voices", &[8, 28, 23, 10, 18, 33, 19], -1.0, 1.6, Some([0.413, -12.0, -6.0])),
+    ("middle voices", &[30, 27, 24, 22, 32, 11, 20, 14], -4.5, 2.4, None),
+    ("high voices", &[40, 7, 25, 17, 38, 2], 1.0, 1.0, Some([0.275, -11.0, -6.0])),
+    ("noisy recordings", &[35, 34, 29, 21, 4, 6], -1.5, 1.6, None),
 ];
 const TEMPO: f64 = 108.95;
 
@@ -96,10 +99,10 @@ fn lines(voices: &Path, clip: usize) -> Vec<Line> {
         .collect()
 }
 
-/// The singers one after another, each line 4.5 dB under the music it is sung to. A line starts on a half bar, at least
+/// The singers one after another, each line as loud against the music it is sung to. A line starts on a half bar, at least
 /// 1.2 s after the one before: reverb and delay are read in the rests, and the recordings by themselves hardly pause.
 /// There are eight bars of music before the first singer and after the last, and four between two of them.
-fn sing(clips: &[usize], music: &Audio, voices: &Path) -> Audio {
+fn sing(clips: &[usize], loud: f64, music: &Audio, voices: &Path) -> Audio {
     let half_bar = 120.0 / TEMPO * SR as f64;
     let mut voice = vec![0f32; music.len()];
     let mut free = 16.0 * half_bar;
@@ -111,7 +114,7 @@ fn sing(clips: &[usize], music: &Audio, voices: &Path) -> Audio {
                 end as f64 + 16.0 * half_bar < music.len() as f64,
                 "the song is too short for clip {clip}"
             );
-            let gain = 10f64.powf(-4.5 / 20.0) * rms(&[&music.0[0][start..end], &music.0[1][start..end]]);
+            let gain = 10f64.powf(loud / 20.0) * rms(&[&music.0[0][start..end], &music.0[1][start..end]]);
             for (v, s) in voice[start - line.from..].iter_mut().zip(&line.sound) {
                 *v += s * gain as f32;
             }
@@ -141,8 +144,8 @@ fn release(full: Audio, off: &Audio, voice: &Audio) -> Release {
 }
 
 /// As it was mixed, and mastered loud: 6 dB more into a limiter, which turns the voice down together with the music.
-fn releases(&(_, clips, decay, echo): &Song, music: &Audio, voices: &Path) -> [Release; 2] {
-    let voice = sends(&sing(clips, music, voices), decay, echo);
+fn releases(&(_, clips, loud, decay, echo): &Song, music: &Audio, voices: &Path) -> [Release; 2] {
+    let voice = sends(&sing(clips, loud, music, voices), decay, echo);
     let peak = mix(music, &voice).0.iter().flatten().fold(0f32, |most, v| most.max(v.abs()));
     let room = -0.5 - 20.0 * f64::from(peak).log10();
     let (music, voice) = (scale(music, room), scale(&voice, room));
@@ -317,7 +320,7 @@ fn read(song: &'static str, &(kind, _, full, off): &Kind, answer: &Answer, work:
 /// One song as every kind of file.
 fn read_all(song: &Song, music: &Audio, voices: &Path, work: &Path) -> Vec<(Vec<Option<Off>>, String)> {
     let releases = releases(song, music, voices);
-    let &(name, _, decay, echo) = song;
+    let &(name, _, _, decay, echo) = song;
     let answers = releases.each_ref().map(|release| {
         let (voice, music) = (track(&release.voice, true), track(&release.off, false));
         let alone = profile(&voice, &music, -120.0, None, None).expect("the voice alone");
@@ -508,7 +511,7 @@ fn the_table_in_trust_md_is_whole_and_holds_meek_to_its_numbers() {
     assert!(show(&page, &today).is_empty());
     for (row, (name, ..)) in ROWS.iter().enumerate() {
         let room = numbers(&page, name).1;
-        for kind in 0..KINDS.len() {
+        for (kind, (file, ..)) in KINDS.iter().enumerate() {
             // A little too much, no number at all, and one that went silent. Or one where the table has a dash.
             let bad = match today[row][kind] {
                 Some(Off { by, .. }) => vec![Some(off(by + room + 0.01)), Some(off(f64::NAN)), None],
@@ -518,10 +521,7 @@ fn the_table_in_trust_md_is_whole_and_holds_meek_to_its_numbers() {
                 let mut now = today.clone();
                 now[row][kind] = bad;
                 let said = show(&page, &now);
-                assert!(
-                    said.len() == 1 && said[0].starts_with(&format!("{name} from {}", KINDS[kind].0)),
-                    "{said:?}"
-                );
+                assert!(said.len() == 1 && said[0].starts_with(&format!("{name} from {file}")), "{said:?}");
             }
         }
     }

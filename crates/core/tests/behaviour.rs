@@ -774,7 +774,7 @@ fn parse_markers() {
 /// and less reverb all through, so meek has to say the same about it whichever parts are sung, on the page too.
 #[test]
 fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
-    let (inst, tone, lines) = synth_song(48.0, 7);
+    let (inst, tone, lines) = synth_song(36.0, 7);
     let it = track(&inst, false);
     let dry = mix(&tone, &breath(&tone));
     let bright = |x: &Audio, gain: f64| {
@@ -793,21 +793,21 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             .position(|l| (l.0 - 0.05..l.1 + 0.05).contains(&at))
             .map(|n| n * 4 / lines.len())
     };
-    let sing = |parts: &[usize], less: f64| {
+    let sing = |loud: [f64; 4], less: f64| {
         let only = |chorus: usize| {
-            let sung = |s: usize| part(s as f64 / SR as f64).is_some_and(|p| p % 2 == chorus && parts.contains(&p));
-            ridden(&dry, |s| if sung(s) { 1.0 } else { 0.0 })
+            let sung = |s: usize| part(s as f64 / SR as f64).filter(|p| p % 2 == chorus);
+            ridden(&dry, |s| sung(s).map_or(0.0, |p| loud[p]))
         };
         let verse = reverb(&bright(&only(0), -6.0 - less), 0.8, -18.0 - less, 1, -4.0);
         let chorus = bright(&compress(&only(1), -32.0, 6.0), 6.0 - less);
         mix(&verse, &reverb(&chorus, 1.8, -8.0 - less, 2, 0.0))
     };
-    let stem = track(&sing(&[0, 1, 2, 3], 0.0), true);
+    let stem = track(&sing([1.0; 4], 0.0), true);
     let original = profile(&stem, &it, -120.0, None, None).expect("the original");
     let saved = serde_json::to_string(&original).expect("saved");
     let original: Profile = serde_json::from_str(&saved).expect("opened");
-    let said = |parts: &[usize]| {
-        let vocal = sing(parts, 5.0);
+    let said = |loud: [f64; 4]| {
+        let vocal = sing(loud, 5.0);
         let yours = track(&vocal, true);
         let read = profile(&yours, &it, -120.0, None, Some(original.spans.clone())).expect("yours");
         let checked = Checked {
@@ -819,6 +819,13 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
         let rig = Rig::new(&vocal, yours, it.clone(), stem.k.clone(), original.clone(), checked);
         let there = Rig::from_bytes(&rig.to_bytes().expect("bytes")).expect("rig");
         let page = there.report(&Settings::default()).expect("the page");
+        // An older meek kept no lines to leave out, and the report says so.
+        let old = Profile {
+            lines: Vec::new(),
+            ..original.clone()
+        };
+        let aged = analyse(&old, &read, None, 0, 0.0, 1.0);
+        assert_eq!(aged.stale, !aged.missing.is_empty());
         (analyse(&original, &read, None, 0, 0.0, 1.0), page)
     };
     // `off` is how far apart two readings may be, as a share of what passes for the same.
@@ -836,15 +843,19 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             bands(a),
             bands(b)
         );
+        assert_eq!(a.delay.status, b.delay.status, "{what}: {} and {}", a.delay.advice, b.delay.advice);
+        assert!(!b.stale, "{what}");
     };
     std::thread::scope(|scope| {
-        let finished = scope.spawn(|| said(&[0, 1, 2, 3]));
+        let finished = scope.spawn(|| said([1.0; 4]));
         let cases = [
-            ("only the first verse", &[0][..]),
-            ("no second verse", &[0, 1, 3]),
-            ("no last chorus", &[0, 1, 2]),
+            ("only the first verse", [1.0, 0.0, 0.0, 0.0]),
+            ("no second verse", [1.0, 1.0, 0.0, 1.0]),
+            ("no last chorus", [1.0, 1.0, 1.0, 0.0]),
+            // It counts as sung, and is still left out.
+            ("a first verse 25 dB too quiet", [0.056, 1.0, 1.0, 1.0]),
         ];
-        let some = cases.map(|(what, parts)| (what, scope.spawn(|| said(parts))));
+        let some = cases.map(|(what, loud)| (what, scope.spawn(move || said(loud))));
         let (all, _) = finished.join().expect("finished");
         for (what, take) in some {
             let (check, page) = take.join().expect("unfinished");

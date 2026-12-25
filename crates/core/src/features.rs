@@ -185,7 +185,7 @@ fn enough_rests() -> usize {
     ECHO_RESTS
 }
 
-/// One line of an original by itself, so that the original can be read over only the lines you sing. See `Profile::over`.
+/// One line of a voice by itself, so that the voice can be read over only some of them. See `Profile::over`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Line {
     /// The level of each loud frame, and what `moments` says about it.
@@ -194,6 +194,7 @@ pub struct Line {
     /// `sums` of the frames over each of `CUTS`.
     #[serde(with = "packed")]
     sums: Vec<f64>,
+    #[serde(deserialize_with = "nan_f64")]
     swing: f64,
     /// The reverb in the rest after it, as `Tails::flat` has it, then what `echo_in` says. Nothing where there is no rest.
     #[serde(with = "packed")]
@@ -239,7 +240,7 @@ pub struct Profile {
     pub sections: Vec<Section>,
     #[serde(flatten)]
     pub space: Space,
-    /// An original's lines one by one. Older versions didn't keep them.
+    /// The lines one by one. Older versions didn't keep them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<Line>,
 }
@@ -344,7 +345,8 @@ const FRAME: usize = 4;
 fn lines(v: &Track, i: &Track, whole: &Profile) -> Vec<Line> {
     let lv = smooth_db(&v.k);
     let inside = |&[a, b, _]: &[usize; 3]| a.min(lv.len())..b.min(lv.len());
-    let cut = cut_of(&whole.spans.iter().flat_map(|s| lv[inside(s)].iter().copied()).collect::<Vec<_>>());
+    let voiced = whole.spans.iter().zip(&whole.sung).filter(|(_, sung)| **sung);
+    let cut = cut_of(&voiced.flat_map(|(s, _)| lv[inside(s)].iter().copied()).collect::<Vec<_>>());
     let one = |n: usize| {
         let span = &whole.spans[n];
         let over = |by: f64| -> Vec<usize> { inside(span).filter(|&t| lv[t] > cut + by).collect() };
@@ -384,13 +386,12 @@ pub fn profile(
         let there = sung(v, i, &s, bleed_db);
         (s, there)
     });
-    let original = given.is_none();
     let vocal = measure(v, i, bleed_db, bleed_bands, given)?;
     let phrases: Vec<[f64; 2]> = vocal.phrases.iter().map(|p| [p[0], p[1]]).collect();
     Ok(Profile {
         tempo: tempo(&i.k),
         sections: detect(i, &phrases),
-        lines: if original { lines(v, i, &vocal) } else { Vec::new() },
+        lines: lines(v, i, &vocal),
         ..vocal
     })
 }
@@ -501,10 +502,10 @@ impl Heard {
 }
 
 impl Profile {
-    /// This original, read over only the lines that count, as `measure` would read them. All of it if they all do, or if an
-    /// older version measured it and kept no lines.
+    /// This voice, read over only the lines that count, as `measure` would read them. As it is if those were measured, or if
+    /// an older version did that and kept no lines.
     pub fn over(&self, counts: &[bool]) -> Profile {
-        if self.lines.len() != counts.len() || !counts.contains(&true) || !counts.contains(&false) {
+        if self.lines.len() != counts.len() || !counts.contains(&true) || self.sung == counts {
             return self.clone();
         }
         let kept = || self.lines.iter().zip(counts).filter(|(_, c)| **c).map(|(line, _)| line);
@@ -520,7 +521,7 @@ impl Profile {
             }
             cut_of(&inside)
         };
-        let (cut, whole) = (cut_of_lines(&|n| counts[n]), cut_of_lines(&|_| true));
+        let (cut, whole) = (cut_of_lines(&|n| counts[n]), cut_of_lines(&|n| self.sung[n]));
         let off = |n: &usize| (whole + CUTS[*n] - cut).abs();
         let near = (0..CUTS.len()).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(0);
         let of = |n: usize| loud.iter().filter(|f| f[0] > cut).map(|f| f[n]).collect::<Vec<_>>();

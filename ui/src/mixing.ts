@@ -77,7 +77,7 @@ function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
   return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
 }
 
-/** One step back or on again. With nothing left to take back, `undo` brings back a song that was just deleted. */
+/** One step back or on again. Right after a song was deleted, `undo` brings that back first. */
 function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 'redo'; about: string; key: string; nothing: string }): Command {
   const gone = () => (verb === 'undo' ? page.care.gone.value : null)
   return {
@@ -85,10 +85,9 @@ function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 're
     about,
     needs: () => (gone() === null ? firstForBlocks(page) : undefined),
     run() {
-      const taken = step(page, verb)
-      if (taken) return taken
       const name = gone()
-      return name === null ? nothing : page.care.restore(name)
+      if (name !== null) return page.care.restore(name)
+      return step(page, verb) ?? nothing
     },
     keys: [{ key, name: key, text: verb }],
   }

@@ -97,7 +97,7 @@ const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
   commandsOf({ adding, care, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
-  () => ready.value?.undo.begin() ?? (() => undefined),
+  care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
 const opened = control('song')

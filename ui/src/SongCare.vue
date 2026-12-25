@@ -4,7 +4,7 @@ import { type Care, partsText } from './care'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
 
-const props = defineProps<{ care: Care; line: Pick<Line, 'act'> }>()
+const props = defineProps<{ care: Care; line: Pick<Line, 'give'> }>()
 
 const name = computed(() => props.care.openName.value)
 const song = computed(() => props.care.song.value)
@@ -24,7 +24,7 @@ const no = computed(() => (to.value.trim() === name.value || to.value.trim() ===
 <template>
   <div class="song-care">
     <template v-if="name !== undefined">
-      <form aria-label="rename the song" novalidate @submit.prevent="line.act('rename', to.trim())">
+      <form aria-label="rename the song" novalidate @submit.prevent="line.give('rename', to.trim())">
         <label>
           name of the open song
           <input v-model="to" type="text" aria-label="name of the open song" autocomplete="off" autocapitalize="none" spellcheck="false" />
@@ -32,19 +32,19 @@ const no = computed(() => (to.value.trim() === name.value || to.value.trim() ===
         <Button type="submit" text="rename" />
       </form>
       <p v-if="no" class="wrong" role="status">! {{ no }}</p>
-      <form v-if="song" aria-label="the song’s parts" novalidate @submit.prevent="line.act('parts', marks.trim() || 'again')">
+      <form v-if="song" aria-label="the song’s parts" novalidate @submit.prevent="line.give('parts', marks.trim() || 'again')">
         <label>
           its parts. Leave it empty and meek finds them
           <input v-model="marks" type="text" aria-label="its parts" placeholder="0:00 intro, 0:14 verse" autocomplete="off" autocapitalize="none" spellcheck="false" />
         </label>
         <Button type="submit" text="save parts" />
       </form>
-      <p><Button :text="`delete ${name}`" @click="line.act('delete', name)" /></p>
+      <p class="delete"><Button :text="`delete ${name}`" @click="line.give('delete', name)" /></p>
     </template>
     <ul v-if="bin.deleted.length > 0" aria-label="deleted songs">
       <li v-for="(one, at) in bin.deleted" :key="`${one.name} ${at}`">
         <span>{{ one.name }} <span class="about">deleted, {{ one.days }} days left</span></span>
-        <Button text="bring back" @click="line.act('restore', one.name)" />
+        <Button text="bring back" @click="line.give('restore', one.name, () => care.restore(one.name, one.at))" />
       </li>
     </ul>
     <p v-if="bin.folder" class="about">A deleted song is kept for 30 days in {{ bin.folder }}</p>
@@ -112,6 +112,10 @@ li span {
   }
   input {
     font-size: max(16px, 1em);
+  }
+  /* Far enough from `save parts` that a thumb that slips doesn't land on it. */
+  .delete {
+    margin-top: var(--space-16);
   }
 }
 </style>

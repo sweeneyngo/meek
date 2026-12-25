@@ -61,7 +61,7 @@ const local = {
   rename: (name: string, to: string) => call<{ name: string }>(`/api/songs/${enc(name)}/name`, post({ to })),
   parts: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/parts`, post({ sections })),
   remove: (name: string) => call<{ name: string }>(`/api/songs/${enc(name)}`, { method: 'DELETE' }),
-  restore: (name: string) => call<{ name: string }>(`/api/deleted/${enc(name)}/restore`, post({})),
+  restore: (name: string, at?: number) => call<{ name: string }>(`/api/deleted/${enc(name)}/restore`, post({ at })),
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }

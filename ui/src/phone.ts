@@ -1,4 +1,4 @@
-/** The new page on a narrow screen, one pane at a time: where you are, how you get from there to every other place, and what can be done there. */
+/** The page on a narrow screen, one pane at a time: where you are, how you get from there to every other place, and what can be done there. */
 import { type Ref, computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Adding, AddingState } from './adding'
 import { BLOCKS } from './blocks'
@@ -136,11 +136,11 @@ function listOf({ opened, line: { act, open }, about }: Given, at: At): BlockAct
   const does = (name: string, verb: string, value?: string): BlockAction => ({ name, onPick: () => act(verb, value) })
   const rack = opened.value.kind === 'ready' ? opened.value.rack : null
   const own = () => {
-    if (rack === null || at !== 'block') return [does('songs', 'songs'), does('look', 'show', 'look'), does('today’s page', 'today'), ...(about ? [{ name: 'get meek', onPick: about }] : [])]
+    if (rack === null || at !== 'block') return [does('songs', 'songs'), does('look', 'show', 'look'), ...(about ? [{ name: 'get meek', onPick: about }] : [])]
     const { name } = BLOCKS[rack.open.value]
     return [{ ...does(rack.matching.value?.only === rack.open.value ? 'stop' : `match ${name}`, 'match', name), isMain: true }]
   }
-  return [...own(), ...(rack ? [does('undo', 'undo'), does('redo', 'redo')] : []), { name: 'type a command', onPick: () => open() }]
+  return [...own(), ...(rack ? [does('undo', 'undo'), does('redo', 'redo'), does('reset', 'reset')] : []), { name: 'type a command', onPick: () => open() }]
 }
 
 export function createPhone(given: Given) {

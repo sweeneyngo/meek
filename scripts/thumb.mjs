@@ -1,4 +1,4 @@
-// The page in the new look on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a match.
+// The page on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a match.
 //   pnpm -C ui build && node scripts/thumb.mjs ui/dist ui/public/demo <folder for pictures>
 // There the demo song stands in for what meek would hear, which takes no ffmpeg. With a meek of its own, it hears it itself:
 //   MEEK_HOME=$(mktemp -d) target/release/meek serve --port 7979
@@ -67,7 +67,7 @@ async function fingerOn(page) {
 }
 
 /** Opens the page on a phone. `see` looks at a pane by its name, and keeps a picture of it in a folder. */
-export async function onPhone(site, { width, height, path = 'new.html', before, pictures }) {
+export async function onPhone(site, { width, height, path = '', before, pictures }) {
   const here = await visit(site, { path, width, height, before, isPhone: true })
   const { page, expect, look } = here
   // Whatever isn't there by then won't come.

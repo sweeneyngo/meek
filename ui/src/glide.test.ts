@@ -46,7 +46,7 @@ describe('turning by itself', () => {
     await fixing
     expect([turning(), rack.desk.value.level]).toEqual([0, -3])
     const again = rack.fix('level')
-    rack.reset()
+    rack.go(rack.start)
     await again
     expect([turning(), rack.desk.value.level]).toEqual([0, 0])
   })

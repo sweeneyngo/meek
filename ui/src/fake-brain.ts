@@ -34,7 +34,6 @@ export const played = (r: Report): Played => ({
   report: r,
   tone: { orig: [], yours: [] },
   gain: new Float32Array(1),
-  loud: new Float32Array(1),
   heard: new Float32Array(1),
   cut: new Float32Array(1),
 })

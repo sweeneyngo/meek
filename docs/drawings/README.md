@@ -1,6 +1,6 @@
 # Drawings
 
-Pictures of meek's new look, each written as a few lines. GitHub draws them with the real parts, for every pull request and after every merge, so they can't go out of date.
+Pictures of meek's parts, each written as a few lines. GitHub draws them with the real parts, for every pull request and after every merge, so they can't go out of date.
 
 ```
 row
@@ -19,7 +19,7 @@ row
 
 The picture is there a few minutes after the pull request is merged. Until then it is in the pull request's own copy, at `https://ifuxyl.dev/meek/try/<number>/pictures/<name>.png`. If a line can't be drawn, the check called `site` fails and says which one.
 
-[pictures.mjs](../../scripts/pictures.mjs) also takes the pictures of the site itself: `page`, `new`, `apart`, `ears`, `daw` and `trust`. And it takes `banner` and `link`, which are [the logo](../logo/README.md) on red.
+[pictures.mjs](../../scripts/pictures.mjs) also takes the pictures of the site itself: `page`, `apart`, `ears`, `daw` and `trust`. And it takes `banner` and `link`, which are [the logo](../logo/README.md) on red.
 
 ## Still taken by hand
 
@@ -29,7 +29,7 @@ These stay in [the style guide's pictures](../style-guide/pictures), because onl
 |---|---|
 | `layout-bench`, `layout-focus`, `layout-review`, `layout-console` | [those layouts](https://github.com/sweeneyngo/meek/issues/39) |
 | `layout-library`, `layout-look` | those two layouts |
-| `phone-path`, `phone-words`, `phone-page`, `phone-mix`, `phone-block`, `phone-add`, `phone-small`, `phone-lying`, `phone-typing` | a phone in `pictures.mjs`. [The new page](https://ifuxyl.dev/meek/new.html) has one now |
+| `phone-path`, `phone-words`, `phone-page`, `phone-mix`, `phone-block`, `phone-add`, `phone-small`, `phone-lying`, `phone-typing` | a phone in `pictures.mjs`. [The page](https://ifuxyl.dev/meek/) has one now |
 | `Top`, `OpenBlock`, `InHand`, `Path`, `Deck` | a few lines each. The parts are there now |
 | `ColorRow`, `Lamps`, `Layout`, `LayoutMap`, `Flash`, `Stepper`, `Meter`, `Split`, `Pipe`, `BlockTile`, `Suggestion`, `Rows`, `Listing`, `Pairs`, `Heat`, `Log` | these parts |
 | `Pane` | its list of kinds and its buttons, with [the layouts](https://github.com/sweeneyngo/meek/issues/39) |

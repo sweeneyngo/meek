@@ -56,7 +56,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     adding,
     sound, listen: nothing, moved: nothing, goTo: goToLater,
   })
-  const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))
   function type(text: string) {
     line.open(text)

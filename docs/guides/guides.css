@@ -726,7 +726,7 @@ main {
 /* the map */
 .map {
   display: grid;
-  grid-template-columns: 210fr 286fr 158fr 276fr;
+  grid-template-columns: 196fr 300fr 158fr 276fr;
   gap: var(--space-12);
   align-items: start;
 }

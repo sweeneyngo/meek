@@ -16,10 +16,12 @@ function gainOf({ fewer }: Advice): string {
   return fewer > 0 ? `${fewer} fewer off` : `${-fewer} more off for now`
 }
 const advice = computed(() => props.review.advice.value)
+const yours = computed(() => props.review.yours.value)
 const kept = computed(() => props.review.kept.value)
 const says = computed(() => {
   if (advice.value === null) return 'working out what would help'
-  return advice.value.length > 0 ? 'best first, one block at a time' : 'nothing left to suggest'
+  if (advice.value.length > 0) return 'best first, one block at a time'
+  return yours.value.length > 0 ? 'the rest is for you to change' : 'nothing left to suggest'
 })
 
 /** Once is enough: the second press on a card would stop what the first began. */
@@ -55,6 +57,7 @@ watch(advice, async () => {
       @take="take(one)"
       @keep="emit('act', 'keep', one.name)"
     />
+    <p v-for="{ name, text } in yours" :key="name"><span class="yours">{{ name }}</span> {{ text }}</p>
     <p v-if="kept.length > 0" class="kept">You keep {{ kept.join(', ') }} as it is, until you turn it.</p>
   </div>
 </template>
@@ -73,6 +76,9 @@ watch(advice, async () => {
 /* The keyboard goes on from here, and it is no control. */
 .review:focus {
   outline: none;
+}
+.yours {
+  color: var(--you);
 }
 .kept {
   color: var(--dim);

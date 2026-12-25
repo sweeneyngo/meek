@@ -197,7 +197,6 @@ export function createSound() {
     retell,
     play,
     pause,
-    toggle: () => (playing.value ? pause() : void play()),
     seek,
     repeat,
     solo,

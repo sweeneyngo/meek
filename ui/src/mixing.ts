@@ -63,16 +63,37 @@ function block(unit: Unit, page: Page): Command {
   }
 }
 
+const NOTHING = 'nothing was changed yet'
+/** The match that runs is the last step, and no knob has moved yet. */
+function stopped(rack: Rack, verb: string) {
+  rack.stop()
+  return { done: `${verb}  match stopped` }
+}
+
+/** Every block back to how it was before anyone turned anything. It is one step, so undo brings all of it back. */
+function reset(page: Page): Command {
+  return {
+    verb: 'reset',
+    about: 'every knob back to the start',
+    isStep: () => true,
+    needs: () => firstForBlocks(page),
+    run() {
+      if (page.opened.value.kind !== 'ready') return undefined
+      const { rack } = page.opened.value
+      const before = rack.now()
+      if (isSame(before, rack.start)) return rack.matching.value ? stopped(rack, 'reset') : NOTHING
+      rack.go(rack.start)
+      return { done: ['reset', listed(changesFrom(before, rack.start))].filter(Boolean).join('  ') }
+    },
+  }
+}
+
 /** One step on the open rack, and what it has changed. Nothing when there was none to take. */
 function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
   if (page.opened.value.kind !== 'ready') return undefined
   const { rack, undo } = page.opened.value
   const before = rack.now()
-  if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) {
-    // The match is the last step, and no knob has moved yet.
-    rack.stop()
-    return { done: 'undo  match stopped' }
-  }
+  if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) return stopped(rack, verb)
   if (!undo[verb]()) return undefined
   return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
 }
@@ -178,7 +199,8 @@ export function mixing(page: Page): Command[] {
         page.review.keep(unit)
       },
     },
-    wayBack(page, { verb: 'undo', about: 'one step back', key: 'u', nothing: 'nothing was changed yet' }),
+    wayBack(page, { verb: 'undo', about: 'one step back', key: 'u', nothing: NOTHING }),
     wayBack(page, { verb: 'redo', about: 'one step on again', key: 'r', nothing: 'nothing was undone just now' }),
+    reset(page),
   ]
 }

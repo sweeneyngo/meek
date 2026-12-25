@@ -68,7 +68,7 @@ describe('readings', () => {
     expect(heard({ ms: 380, level: -30 })).toBe('delay 380 370 ms')
   })
 
-  it('takes close enough and can’t tell from where the lamps get them', () => {
+  it('takes close enough and can’t tell from where the blocks get them', () => {
     expect(of(changed(report(), 'micro', { diff: 0.9, status: 'ok' }), 'evenness')?.status).toBe('ok')
     expect(of(report({ micro: 3 }), 'evenness')).toMatchObject({ status: 'fix', lean: 0.5 })
     const jumps = report({}, { rides: [{ start: 1, end: 2, db: 2 }] })

@@ -1,4 +1,4 @@
-/** Which panes stand where on the new page: the layouts to start from, what was dragged or turned in each, the one pane of a narrow screen, and the commands for that. */
+/** Which panes stand where: the layouts to start from, what was dragged or turned in each, the one pane of a narrow screen, and the commands for that. */
 import { type Ref, computed, ref } from 'vue'
 import { type Command, listed } from './line'
 import { kept } from './parts/kept'

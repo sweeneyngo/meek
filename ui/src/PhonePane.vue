@@ -58,6 +58,7 @@ const ear = computed(() => (hear.value.modelValue === 'original' ? 'original' : 
     <Readings v-else-if="at === 'against the original'" :rows="against" />
     <MixerPane v-else-if="at === 'in your DAW' && rack" class="scrolled" :rack="rack" :view="daw" @act="act" @listen="(time) => emit('listen', time)" />
     <div v-else-if="at === 'block' && editor && rack" class="open" v-bind="editor.hold.heard">
+      <p v-if="editor.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
       <OpenBlock :key="rack.open.value" v-bind="editor.block.value" />
     </div>
     <div v-else-if="at === 'song'" class="form beside">
@@ -115,11 +116,18 @@ const ear = computed(() => (hear.value.modelValue === 'original' ? 'original' : 
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
   margin: var(--space-6) var(--space-4);
 }
 .open > :deep(.open-block) {
   flex: 1;
+  min-height: 0;
   height: auto;
+}
+.for-you {
+  flex: none;
+  color: var(--you);
 }
 /* Narrower than its strips need, so that it is the list, track by track. A press on a strip would lead away from it. */
 .scrolled :deep(.mixer) {

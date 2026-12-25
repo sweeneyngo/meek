@@ -66,28 +66,23 @@ async function takeGuides() {
   await Promise.all([narrow.close(), wide.close()])
 }
 
-/** meek's own page with two units done and the third one open. */
+/** meek's own page, with the song stopped in its first line, two blocks set and the third one open. */
 async function takePage() {
   const page = await open('', 1440, 800, 1)
-  const button = (name) => page.getByRole('button', { name, exact: true })
-  for (const next of ['Next: Compressor', 'Next: Reverb']) {
-    await button('Set it for me').click()
-    await button(next).click()
+  // The blocks come once meek has listened to the vocal. Until then a match is refused.
+  await page.locator('[data-pane="block"]').waitFor()
+  const { x, y, width, height } = await page.locator('[data-pane="close up"] .plot').boundingBox()
+  await page.mouse.click(x + width * 0.3, y + height / 2)
+  for (const text of ['match eq', 'match comp', 'verb']) {
+    await page.keyboard.press('/')
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+    // Until the line says what came of it, the knobs still turn.
+    if (text.startsWith('match')) await page.getByText(new RegExp(`${text}\\s+set `)).first().waitFor({ timeout: 20000 })
   }
-  await button('Set it for me').waitFor()
   wrong.push(...(await page.getByRole('alert').allInnerTexts()).map((said) => `the page says "${said}"`))
   await page.mouse.move(0, 0)
   await keep(page, 'page')
-  await page.close()
-}
-
-/** The page in its new look, with the song stopped in its first line. */
-async function takeNew() {
-  const page = await open('new.html', 1440, 800, 1)
-  const { x, y, width, height } = await page.locator('[data-pane="close up"] .plot').boundingBox()
-  await page.mouse.click(x + width * 0.3, y + height / 2)
-  await page.mouse.move(0, 0)
-  await keep(page, 'new')
   await page.close()
 }
 
@@ -104,7 +99,7 @@ async function takeLogo(name, width, height, deviceScaleFactor) {
 function findMissing(taken) {
   const docs = readdirSync(join(ROOT, 'docs'), { recursive: true }).filter((name) => name.endsWith('.md'))
   const texts = ['README.md', ...docs.map((name) => join('docs', name))].map((name) => [ROOT, name])
-  const pages = ['index.html', 'new.html', 'guides/index.html', 'parts/index.html'].map((name) => [built, name])
+  const pages = ['index.html', 'guides/index.html', 'parts/index.html'].map((name) => [built, name])
   for (const [folder, page] of [...texts, ...pages]) {
     const words = readFileSync(join(folder, page), 'utf8').replace(/```[\s\S]*?```|`[^`]*`/g, '')
     for (const [, path] of words.matchAll(/(?:src="|content="|\]\()([^")\s]+\.(?:png|jpe?g|gif|svg|webp))/g)) {
@@ -119,7 +114,7 @@ function findMissing(taken) {
 const drawings = readdirSync(join(ROOT, 'docs/drawings')).filter((name) => name.endsWith('.txt'))
 const names = drawings.map((name) => name.slice(0, -'.txt'.length))
 wrong.push(...names.filter((name) => !/^[\w-]+$/.test(name)).map((name) => `docs/drawings/${name}.txt needs a name without spaces`))
-await Promise.all([...names.map(draw), takeGuides(), takePage(), takeNew(), takeLogo('banner', 740, 240, 2), takeLogo('link', 1200, 630, 1)])
+await Promise.all([...names.map(draw), takeGuides(), takePage(), takeLogo('banner', 740, 240, 2), takeLogo('link', 1200, 630, 1)])
 await close()
 const taken = readdirSync(out)
 findMissing(taken)

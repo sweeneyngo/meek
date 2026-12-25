@@ -81,7 +81,7 @@ You can't read plugin settings out of a finished record: many EQ, compression an
 
    This prints every song's original and your latest check side by side, plus a "house" median of the originals. `check` also shows the house column, so you can see when a song's original is unusual for your catalogue.
 
-Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `voice.wav` (the original's voice on its own), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
+Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `voice.wav` (the original's voice on its own), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `takes/` (every check in full, for the page to look back at), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
 
 On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
 

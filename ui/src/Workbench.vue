@@ -44,6 +44,8 @@ import { createReview } from './review'
 import ReviewPane from './ReviewPane.vue'
 import { createSession } from './session'
 import { createSound, moved } from './sound'
+import { createTakes } from './takes'
+import TakesPane from './TakesPane.vue'
 import { partsOf, pieceAt, piecesOf, timesOf, within } from './timeline'
 import type { Song } from './types'
 import { outdated } from './verdict'
@@ -66,6 +68,7 @@ const adding = createAdding({ api, session, goTo: (name) => goToSong(name, sessi
 const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
+const takes = createTakes(song)
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
 /** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
 const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
@@ -96,7 +99,7 @@ const review = createReview(rackOf, computed(() => isThere('suggestions') && !ad
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, care, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
+  commandsOf({ adding, care, takes, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
   care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
@@ -179,6 +182,19 @@ watch(layouts.rows, async () => {
   if (document.activeElement === document.body) controlsLike(pane, active)[at]?.focus({ preventScroll: true })
 })
 
+/** A take that is opened comes into view with what was off in it. Where that is higher than its pane, its row comes first. */
+function bringTake() {
+  document.querySelectorAll('.takes [aria-pressed="true"]').forEach((row) => {
+    row.parentElement?.scrollIntoView({ block: 'nearest' })
+    row.scrollIntoView({ block: 'nearest' })
+  })
+}
+// What was opened for it gets the focus a moment later, which scrolls too, so this comes after that.
+watch(takes.looks, async () => {
+  await nextTick()
+  setTimeout(bringTake)
+})
+
 /** The few keys that are worth a hint, in this order. The guide has them all. */
 const HINTED = ['m', ' ', 'a', '[', ']', 'b', 'u', 't', '/']
 const hints = computed(() => HINTED.filter((key) => ready.value || !'bu'.includes(key)).flatMap((name) => keys.value.filter(({ key }) => key === name)))
@@ -259,7 +275,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :care="care" :line="line" />
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" />
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">
@@ -278,6 +294,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             </div>
             <Readings v-else-if="pane === 'against the original'" :rows="against" />
             <ReviewPane v-else-if="pane === 'suggestions'" :review="review" :open="openName" @act="act" />
+            <TakesPane v-else-if="pane === 'takes'" :takes="takes" @act="act" />
             <Log v-else-if="pane === 'console'" :items="line.record.value" />
             <template v-else-if="pane === IN_DAW"><MixerPane v-if="ready" :rack="ready.rack" :view="daw" @act="act" @listen="songClock.seek" /></template>
             <SongStrip v-else-if="pane === 'song'" v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
@@ -382,7 +399,8 @@ main {
 .match {
   min-width: 64px;
 }
-.open {
+/* Only the open block. Where a song or a vocal is added, the page grows with what is in there. */
+[data-pane] .open {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -498,5 +516,9 @@ main {
 /* Whatever the keyboard gets to stops above the line. The line itself is always there, and the page stays where it is. */
 .workbench > :not(.bottom) :deep(:focus) {
   scroll-margin-bottom: 72px;
+}
+/* A pane of takes scrolls by itself, above the line. It is so low that with the room for the line a row would lose its own top. */
+.filled [data-pane] :deep(.takes :focus) {
+  scroll-margin-bottom: 0;
 }
 </style>

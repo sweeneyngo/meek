@@ -10,6 +10,7 @@ import type { DITHERS } from './parts/screen'
 import { THEMES } from './parts/themes'
 import { PAIRS } from './parts/typefaces'
 import { hearing, playing } from './playing'
+import { takeCommands } from './takes'
 
 const WEAVES = choices({ bayer: 'an even weave', dots: 'round dots, like print', lines: 'stripes', noise: 'grain' } satisfies Record<keyof typeof DITHERS, string>)
 const SIZES = ['fine', 'as drawn', 'coarse', 'very coarse']
@@ -50,7 +51,7 @@ const all = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
   ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))),
-  ...looks(page.look), ...addingCommands(page), ...careCommands(page),
+  ...looks(page.look), ...addingCommands(page), ...careCommands(page), ...takeCommands(page),
 ]
 
 export const commandsOf = (page: Page): Command[] => all(page).map((command) => movingOn(page, command))

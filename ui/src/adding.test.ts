@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import AddPane from './AddPane.vue'
 import paneText from './AddPane.vue?raw'
 import { addingCommands, createAdding } from './adding'
 import { Refused, type Role } from './api'
 import { draws, mounted } from './fake-dom'
 import { page as drawnPage } from './fake-page'
-import { type Deferred, deferred, song as blank, tick } from './fixtures'
+import { type Deferred, deferred, report, song as blank, tick } from './fixtures'
 import { type Command, createLine } from './line'
 import Button from './parts/Button.vue'
 import buttonText from './parts/Button.vue?raw'
@@ -16,6 +16,8 @@ import NewSong from './parts/NewSong.vue'
 import newSongText from './parts/NewSong.vue?raw'
 import Pane from './parts/Pane.vue'
 import frameText from './parts/Pane.vue?raw'
+import Rows from './parts/Rows.vue'
+import rowsText from './parts/Rows.vue?raw'
 import SongList from './parts/SongList.vue'
 import listText from './parts/SongList.vue?raw'
 import Words from './parts/Words.vue'
@@ -23,13 +25,16 @@ import wordsText from './parts/Words.vue?raw'
 import YourVocal from './parts/YourVocal.vue'
 import yourVocalText from './parts/YourVocal.vue?raw'
 import { createSession } from './session'
+import { createTakes } from './takes'
+import TakesPane from './TakesPane.vue'
+import takesText from './TakesPane.vue?raw'
 import type { Damaged, Song, SongSummary, Source } from './types'
 
 /** What the page hears from the window. `first` is what it hears before the part that is dropped on. */
 const heard: Record<string, (e: object) => void> = {}
 
 beforeAll(() => {
-  draws([AddPane, paneText], [Pane, frameText], [NewSong, newSongText], [SongList, listText], [FileDrop, fileDropText], [Button, buttonText], [YourVocal, yourVocalText], [Words, wordsText])
+  draws([AddPane, paneText], [Pane, frameText], [NewSong, newSongText], [SongList, listText], [FileDrop, fileDropText], [Button, buttonText], [YourVocal, yourVocalText], [Words, wordsText], [TakesPane, takesText], [Rows, rowsText])
   vi.stubGlobal('window', { addEventListener: (name: string, hears: (e: object) => void, first?: boolean) => (heard[first ? `${name} first` : name] = hears), removeEventListener: () => {} })
 })
 afterAll(() => void vi.unstubAllGlobals())
@@ -90,7 +95,8 @@ async function paneOn({ server }: ReturnType<typeof fakeMeek>, first: string | n
   await session.open(first)
   const song: Command = { verb: 'song', takes: '<name>', about: '', run: (name) => void session.open(name) }
   const line = createLine([song, ...addingCommands({ view: session.view, adding })])
-  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, line })
+  const takes = createTakes(computed(() => (session.view.value.kind === 'song' ? session.view.value.song : null)))
+  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, takes, line })
   /** What a command or a press does is on the screen a moment later. */
   async function act(verb: string, value = '') {
     line.act(verb, value)
@@ -145,7 +151,7 @@ it('a song is added and a vocal checked without leaving the page, and what is re
   await page.press('add it again')
   expect([page.adding.shown.value, page.adding.name.value]).toEqual(['new', 'night-train'])
   await page.act('vocal')
-  expect(page.text()).not.toContain('This replaces your last check.')
+  expect(page.text()).not.toContain('Your blocks start again from this one.')
 
   // Beside the part it is held, so that you can say first that it is your whole mix.
   expect(await drag('drop', file('take-02.wav'))).toBe(true)
@@ -165,7 +171,7 @@ it('what meek is at and how it came out are said wherever you have gone, and tak
   const page = await paneOn(meek, 'one')
 
   await drag('drop', file('take.wav'))
-  expect(page.text()).toContain('This replaces your last check.')
+  expect(page.text()).toContain('Your blocks start again from this one.')
   await page.press('my whole mix')
   await page.press('listen to it')
   await page.escape()
@@ -232,8 +238,10 @@ it('a damaged song and a damaged check each say what to do, and doing it puts th
   await page.act('new', 'song KITE')
   await page.listen('a.wav', 'b.wav')
   expect(meek.calls.splice(0)).toEqual(['upload full', 'upload inst', 'reference kite'])
-  await meek.done('reference', 'kite', { check: null })
+  // Measured again, it has no last check, and the ones from before are still to be seen.
+  await meek.done('reference', 'kite', { check: null, takes: [{ n: 1, time: '2026-12-21T10:00:00Z', report: report() }] })
   expect([page.session.view.value.kind, page.adding.shown.value]).toEqual(['song', 'vocal'])
+  expect(page.text()).toContain('take 1')
 
   await page.act('song', 'moth')
   await page.escape()
@@ -250,4 +258,8 @@ it('a damaged song and a damaged check each say what to do, and doing it puts th
   const demo = createLine(addingCommands({ view: page.session.view, adding: createAdding({ api: meek.server, session: page.session, goTo: () => {}, demo: 'read only' }) }))
   demo.act('new', 'song x')
   expect(demo.said.value.text).toBe('new: read only')
+  // Its one check can be looked at there, and nothing asks for a file.
+  const shown = ref<Song | null>(blank('demo', { report: report({ level: 2 }) }))
+  const read = mounted(AddPane, { adding: { ...page.adding, demo: 'read only', shown: ref('vocal'), song: shown }, care: {}, takes: createTakes(shown), line: demo })
+  expect(read.text()).toMatch(/^vocal × as dropped, before your blocks take 1 the first, .* 1 off$/)
 })

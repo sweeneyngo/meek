@@ -65,7 +65,7 @@ function drop(e: DragEvent) {
   <div class="your-vocal" @dragover.prevent @drop.prevent="drop">
     <p v-if="held">{{ held }} for {{ song }}<span class="about">, from the start of the song</span></p>
     <p v-else>{{ source === 'mix' ? 'Your whole mix of' : 'Your vocal for' }} {{ song }}, rendered from the start of the song.</p>
-    <p v-if="replaces" class="about">This replaces your last check.</p>
+    <p v-if="replaces" class="about">Your blocks start again from this one.</p>
     <Words label="it is" :items="items.map((one) => LABELS[one])" :model-value="LABELS[source]" @update:model-value="(label) => !isBusy && (source = items.find((one) => LABELS[one] === label) ?? source)" />
     <p class="about" role="status">{{ doing }}</p>
     <Button v-if="waits && !isBusy" class="listen" text="listen to it" @click="emit('listen')" />

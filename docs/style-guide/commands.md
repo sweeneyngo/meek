@@ -2,7 +2,7 @@
 
 Everything on the screen can be typed. Press `/`, or click the last line. The list above the line shows what fits, and Tab fills it in.
 
-Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock`, `split`, `route`, `part`, `close`, `bpm`, `titles`, `text`, `scan`, `save` and `take`, a whole chain typed as one line, `hear dry`, and a theme of your own colors.
+Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock`, `split`, `route`, `part`, `close`, `bpm`, `titles`, `text`, `scan` and `save`, a whole chain typed as one line, `hear dry`, and a theme of your own colors.
 
 ## Keys
 
@@ -67,7 +67,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `scan <on>` | screen lines on or off |
 | `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it. Typed for the one that is open, it goes back to how it comes. Its key and its name in the header never do that. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
 | `save <name>` | keep this chain as a take |
-| `take 2` | go back to a take |
+| `take <n>` | what was off in an earlier check, beside the one before it. It only looks, so your blocks stay as they are. `take off`, or a press on its row, closes it |
 | `undo` | one step back |
 | `redo` | one step on again |
 | `reset` | every knob back to the start. `undo` takes that back |

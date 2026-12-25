@@ -38,12 +38,14 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | what meek would change as cards, with take it or keep mine, and what only you can change |
+| [TakesPane](../../ui/src/TakesPane.vue) | those checks as rows, and what was off in the one you open, right under its row |
 | [commands](../../ui/src/commands.ts) | everything you can do on the page: to press, to type, and by key |
 | [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
+| [takes](../../ui/src/takes.ts) | the checks there have been of a song: what was off in each, whether that came closer, and the command to look at one |
 | [phone](../../ui/src/phone.ts) | the page on a narrow screen: where you are, how you get to every other place, and what can be done there |
 
 ### Its parts
@@ -83,6 +85,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [CommandLine](../../ui/src/parts/CommandLine.vue) | the last line of the screen: what was done, and where you type |
 | [KeyHint](../../ui/src/parts/KeyHint.vue) | a key and what it does |
 | [Readings](../../ui/src/parts/Readings.vue) | the twelve readings in rows, yours beside the original's |
+| [Rows](../../ui/src/parts/Rows.vue) | rows to pick from: a name, a line about it, a number |
 | [Suggestion](../../ui/src/parts/Suggestion.vue) | what meek would change in one block |
 | [Log](../../ui/src/parts/Log.vue) | every command and what came of it |
 | [Logo](../../ui/src/parts/Logo.vue) | the star, with or without meek's name |

@@ -395,12 +395,31 @@ fn a_loud_echo_on_last_words_is_not_taken_for_a_reverb() {
         (echo.ms - 375.0).abs() < 6.0 && (-9.0..-4.0).contains(&echo.level) && room(&two),
         "{two:?}"
     );
+    let said = |rig: &Rig| {
+        let r = rig.report(&Settings::default()).expect("report");
+        let row = |key: &str| r.dynamics.iter().chain(&r.space).find(|x| x.key == key).expect("a row").status;
+        [row("tail_early"), row("micro"), r.delay.status]
+    };
     let one = throws(24.0, 7).rig;
-    let r = one.report(&Settings::default()).expect("report");
-    let said = |key: &str| r.dynamics.iter().chain(&r.space).find(|x| x.key == key).expect("a row").status;
-    assert_eq!([said("tail_early"), said("micro"), r.delay.status], [Status::Unknown; 3]);
+    assert_eq!(said(&one), [Status::Unknown; 3]);
     let one = one.targets().expect("targets");
     assert!(one.delay.is_none() && one.comp.is_none() && room(&one), "{one:?}");
+    // A mono reverb is narrower than a voice a little to one side too. But with many rests an echo would have been found.
+    let narrow = case_with_stem(7, |x| {
+        let sung = squash(x, 12.0, 4.0);
+        let wet = reverb(&sung, 1.4, -11.0, 1, -4.0);
+        let middle: Vec<f32> = wet.0[0].iter().zip(&wet.0[1]).map(|(l, r)| (l + r) / 2.0).collect();
+        let to = |side: f32| middle.iter().zip(&sung.0[0]).map(|(m, v)| m + side * v).collect();
+        Audio([to(0.1), to(-0.1)])
+    });
+    let p = &narrow.reference;
+    assert!(
+        p.rests >= 3 && p.space.tail_width < p.width - 6.0,
+        "{} rests, {:?}",
+        p.rests,
+        p.space
+    );
+    assert_eq!(said(&narrow.rig), [Status::Fix, Status::Fix, Status::Ok]);
 }
 
 #[test]

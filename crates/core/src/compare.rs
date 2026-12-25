@@ -245,9 +245,10 @@ enum Why {
     Repeats,
 }
 
-/// Whether an echo fills the rests whose time can't be read.
+/// Whether an echo fills the rests whose time can't be read. With enough rests it would have been found, so what is narrower
+/// than the voice then is a narrow reverb.
 pub(crate) fn repeats_fill(p: &Profile) -> bool {
-    p.space.delay.is_nan() && echoing(p.space.tail_early, p.space.tail_width, p.width)
+    p.rests < ECHO_RESTS && p.space.delay.is_nan() && echoing(p.space.tail_early, p.space.tail_width, p.width)
 }
 
 fn state(key: &str, r: &Profile, u: &Profile) -> Why {

@@ -386,7 +386,8 @@ main {
 .match {
   min-width: 64px;
 }
-.open {
+/* Only the open block. Where a song or a vocal is added, the page grows with what is in there. */
+[data-pane] .open {
   flex: 1;
   min-width: 0;
   min-height: 0;

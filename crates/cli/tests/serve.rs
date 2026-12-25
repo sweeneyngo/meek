@@ -247,18 +247,25 @@ fn a_file_that_is_not_sound_is_named_the_way_the_page_does() {
     wav(&full, &mix(&inst, &tone));
     wav(&off, &inst);
     std::fs::write(&text, "not a sound file").expect("text file");
-    let said = |reply: &Reply| (reply.status, reply.json()["error"].as_str().unwrap_or_default().to_string());
+    // With the upload it is about, so that the page can say it where that file was dropped.
+    let said = |reply: &Reply| (reply.status, error(reply), reply.json()["file"].clone());
 
     server.put_file("/api/songs/T/files/full?ext=wav", &full);
     server.put_file("/api/songs/T/files/inst?ext=wav", &text);
     let made = server.post("/api/songs/T/reference", "{}");
-    assert_eq!(said(&made), (422, "The off-vocal can't be read. Is it a sound file?".to_string()));
+    assert_eq!(
+        said(&made),
+        (422, "The off-vocal can't be read. Is it a sound file?".to_string(), "inst".into())
+    );
 
     server.put_file("/api/songs/T/files/inst?ext=wav", &off);
     assert_eq!(server.post("/api/songs/T/reference", "{}").status, 200);
     server.put_file("/api/songs/T/files/yours?ext=wav", &text);
     let checked = server.post("/api/songs/T/check", r#"{"source":"vocal"}"#);
-    assert_eq!(said(&checked), (422, "Your render can't be read. Is it a sound file?".to_string()));
+    assert_eq!(
+        said(&checked),
+        (422, "Your render can't be read. Is it a sound file?".to_string(), "yours".into())
+    );
 }
 
 #[test]
@@ -405,92 +412,76 @@ fn checked(server: &Server, name: &str, file: &Path, source: &str) -> Reply {
 }
 
 #[test]
-fn a_damaged_reference_leaves_the_other_songs_working() {
+fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() {
     let dir = scratch("damaged");
     let (home, t) = (dir.join("home"), takes(&dir));
-    for name in ["good", "bad"] {
+    for name in ["good", "song", "check", "oddcheck", "misshapen"] {
         assert!(measure(&home, name, &t).0);
     }
-    halve(&home.join("songs/bad/reference.json"));
+    for name in ["check", "oddcheck", "misshapen"] {
+        assert!(check_vocal(&home, name, &t).0);
+    }
+    halve(&home.join("songs/song/reference.json"));
+    halve(&home.join("songs/check/check.json"));
+    halve(&home.join("songs/check/checks.jsonl"));
+    // Numbers that don't fit together: the original's in one, only the last check's in the other.
+    for file in ["misshapen/reference.json", "oddcheck/check.json"] {
+        let path = home.join("songs").join(file);
+        let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).expect(file)).expect("json");
+        stored["profile"]["tone"] = Value::Array(Vec::new());
+        std::fs::write(&path, stored.to_string()).expect("edit");
+    }
 
     let (ok, text) = check_vocal(&home, "good", &t);
     assert!(ok, "{text}");
     let (ok, text) = meek(&home, &["baseline"]);
-    assert!(ok && text.contains("good") && text.contains("'bad' is damaged"), "{text}");
+    assert!(ok && text.contains("good") && text.contains("'song' is damaged"), "{text}");
 
     let server = Server::start(&home);
     let songs = server.get("/api/songs");
     assert_eq!(songs.status, 200, "{}", error(&songs));
     let songs = songs.json();
     assert_eq!(listed(&songs, "good")["damaged"], Value::Null);
-    assert!(
-        listed(&songs, "bad")["damaged"]
-            .as_str()
-            .is_some_and(|d| d.contains("reference.json"))
-    );
-    assert_eq!(server.get("/api/songs/good").status, 200);
-    let bad = server.get("/api/songs/bad");
-    assert!(bad.status == 422 && error(&bad).contains("'bad' is damaged"), "{}", error(&bad));
-
-    let again = measured(&server, "bad", &[("full", &t.full), ("inst", &t.inst)]);
-    assert_eq!(again.status, 200, "{}", error(&again));
-}
-
-#[test]
-fn a_damaged_check_or_history_keeps_the_song_usable() {
-    let dir = scratch("damaged-check");
-    let (home, t) = (dir.join("home"), takes(&dir));
-    assert!(measure(&home, "x", &t).0);
-    assert!(check_vocal(&home, "x", &t).0);
-    let song = home.join("songs/x");
-    halve(&song.join("check.json"));
-    halve(&song.join("checks.jsonl"));
-
-    let server = Server::start(&home);
-    let songs = server.get("/api/songs");
-    assert_eq!(songs.status, 200, "{}", error(&songs));
-    assert!(
-        listed(&songs.json(), "x")["damaged"]
-            .as_str()
-            .is_some_and(|d| d.contains("check.json"))
-    );
-    let open = server.get("/api/songs/x");
-    assert_eq!(open.status, 200, "{}", error(&open));
-    assert_eq!(open.json()["report"], Value::Null);
-    assert_eq!(open.json()["history"], Value::Array(Vec::new()));
-
-    let fresh = checked(&server, "x", &t.vocal, "vocal");
-    assert_eq!(fresh.status, 200, "{}", error(&fresh));
-    assert_eq!(fresh.json()["history"].as_array().map(Vec::len), Some(1));
-}
-
-#[test]
-fn a_song_whose_numbers_do_not_fit_together_leaves_the_list_working() {
-    let dir = scratch("misshapen");
-    let (home, t) = (dir.join("home"), takes(&dir));
-    for name in ["good", "bad"] {
-        assert!(measure(&home, name, &t).0);
-        assert!(check_vocal(&home, name, &t).0);
+    let wrong = |said: &Value, what: &str, why: &str| said["what"] == what && said["why"].as_str().is_some_and(|w| w.contains(why));
+    for (name, what, why) in [
+        ("song", "song", "reference.json"),
+        ("check", "check", "check.json"),
+        ("oddcheck", "check", "'oddcheck' has a damaged last check"),
+        ("misshapen", "song", "'misshapen' is damaged"),
+    ] {
+        assert!(
+            wrong(&listed(&songs, name)["damaged"], what, why),
+            "{name}: {}",
+            listed(&songs, name)
+        );
+        let open = server.get(&format!("/api/songs/{name}"));
+        assert_eq!(open.status, if name == "song" { 422 } else { 200 }, "{name}: {}", error(&open));
+        assert!(wrong(&open.json()["damaged"], what, why), "{name}: {}", open.json()["damaged"]);
+        assert_eq!(open.json()["report"], Value::Null, "{name}");
     }
-    let path = home.join("songs/bad/reference.json");
-    let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).expect("reference")).expect("json");
-    stored["profile"]["tone"] = Value::Array(Vec::new());
-    std::fs::write(&path, stored.to_string()).expect("edit");
+    assert_eq!(server.get("/api/songs/check").json()["history"], Value::Array(Vec::new()));
+    assert_eq!(server.get("/api/songs/good").json()["damaged"], Value::Null);
 
-    let server = Server::start(&home);
-    let songs = server.get("/api/songs");
-    assert_eq!(songs.status, 200, "{}", error(&songs));
-    let songs = songs.json();
-    assert_eq!(listed(&songs, "good")["damaged"], Value::Null);
-    assert!(
-        listed(&songs, "bad")["damaged"]
-            .as_str()
-            .is_some_and(|d| d.contains("'bad' is damaged"))
+    // A new vocal can't be held against numbers that don't fit, and the answer still says what to add again.
+    let reply = checked(&server, "misshapen", &t.vocal, "vocal");
+    assert_eq!(
+        (reply.status, &reply.json()["damaged"]["what"]),
+        (422, &"song".into()),
+        "{}",
+        error(&reply)
     );
-    let bad = server.get("/api/songs/bad");
-    assert_eq!(bad.status, 200, "{}", error(&bad));
-    assert_eq!(bad.json()["report"], Value::Null);
-    assert!(bad.json()["damaged"].as_str().is_some());
+
+    // What each of them says to drop again puts it right.
+    let fixed = checked(&server, "oddcheck", &t.vocal, "vocal");
+    assert_eq!((fixed.status, &fixed.json()["damaged"]), (200, &Value::Null), "{}", error(&fixed));
+    let fresh = checked(&server, "check", &t.vocal, "vocal");
+    assert_eq!(fresh.status, 200, "{}", error(&fresh));
+    assert_eq!(
+        (&fresh.json()["damaged"], fresh.json()["history"].as_array().map(Vec::len)),
+        (&Value::Null, Some(1))
+    );
+    let again = measured(&server, "song", &[("full", &t.full), ("inst", &t.inst)]);
+    assert_eq!(again.status, 200, "{}", error(&again));
 }
 
 #[test]
@@ -560,7 +551,7 @@ fn a_cut_off_tracks_file_is_an_error_that_names_the_song() {
             reply.status
         );
         let songs = server.get("/api/songs").json();
-        assert!(listed(&songs, "hurt")["damaged"].as_str().is_some(), "{keep}");
+        assert_eq!(listed(&songs, "hurt")["damaged"]["what"], "song", "{keep}");
     }
     let reply = checked(&server, "fine", &t.vocal, "vocal");
     assert_eq!(reply.status, 200, "{}", error(&reply));

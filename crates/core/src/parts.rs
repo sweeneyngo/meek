@@ -51,7 +51,8 @@ const ROWS: [(&str, &str); 7] = [
     ("width", "Vocal width"),
 ];
 
-/// The gain of the band that does the most, with its sign. A cut has none, and does more than any other.
+/// The gain of the band that does the most, with its sign. A cut has none, and does more than any other. No test notices
+/// if that goes: every made-up phone part also needed a bell of 12 dB.
 fn largest(bands: &[Band]) -> f64 {
     let gains = bands.iter().map(|b| if b.kind.cuts() { -MOST } else { b.gain });
     gains.fold(0.0, |most: f64, x| if x.abs() > most.abs() { x } else { most })

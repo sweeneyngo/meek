@@ -79,7 +79,7 @@ function pressNumbers({ line, rack, block }: OnPage) {
     const before = rack.now().desk
     press()
     const [typed, [from, to] = [0, 0]] = [line.typed.value ?? '', line.picked.value ?? undefined]
-    expect(typed.slice(from, to), typed).toMatch(/^([+-]?[\d.]+|off)$/)
+    expect(typed.slice(from, to), typed).toMatch(/^([+-]?[\d.]+( k?Hz)?|off)$/)
     line.press({ key: 'Enter', shiftKey: false, repeat: false, isComposing: false, keyCode: 13 })
     expect([line.said.value.isWrong, rack.now().desk], typed).toEqual([false, before])
   }
@@ -141,13 +141,38 @@ describe('an open block', () => {
     const first = rack.now()
     drag(0.8, 0.9)
     held.lost(finger)
-    expect(rack.now(), 'not touched').toEqual(first)
+    expect([rack.now(), line.said.value.text], 'not touched').toEqual([first, 'comp'])
     drag(0.2, 0.4, 0.6)
     held.up(finger)
     type('undo')
     expect([rack.now().desk, type('undo')]).toEqual([first.desk, '! undo: nothing was changed yet'])
     block().info.actions?.[0]?.onPick()
     expect(line.said.value.text).toBe('match comp')
+  })
+
+  it('takes a held key and a turn of a wheel as one step each, and two presses as two', async () => {
+    const { type, rack, held, block } = await onPage()
+    type('comp')
+    const turn = (at: number) => block().knobs?.[1]?.['onUpdate:modelValue'](at)
+    const key = (at: number, repeat = false) => {
+      held.heard.onKeydownCapture({ repeat })
+      turn(at)
+    }
+    const first = rack.now().desk
+    // Held down, then pressed twice, then a wheel twice in a row and once much later.
+    for (const [i, at] of [0.8, 0.85, 0.9].entries()) key(at, i > 0)
+    held.heard.onKeyupCapture()
+    for (const at of [0.7, 0.6]) {
+      key(at)
+      held.heard.onKeyupCapture()
+    }
+    for (const [at, timeStamp] of [[0.5, 1000], [0.4, 1100], [0.3, 2000]] as const) {
+      held.heard.onWheelCapture({ timeStamp })
+      turn(at)
+    }
+    let steps = 0
+    while (!type('undo').startsWith('!')) steps += 1
+    expect([steps, rack.now().desk]).toEqual([5, first])
   })
 
   it('ends up exactly where meek would, when every target is taken in turn', () => {

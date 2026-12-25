@@ -17,20 +17,20 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 | two lossless files, mastered loud | -122 dB | nothing | decay | all Match |
 | a 320k mp3 and a lossless off-vocal | -31 dB | nothing | decay, reverb tone, reverb width | all Match |
 | two 320k mp3s | -28 dB | delay | decay, reverb tone, reverb width | delay Different |
-| a video’s sound and a lossless off-vocal | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
-| two 128k mp3s | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
+| a video’s sound and a lossless off-vocal | -17 dB | nothing | reverb, decay, reverb tone, reverb width, delay | reverb By ear, delay By ear |
+| two 128k mp3s | -17 dB | nothing | reverb, decay, reverb tone, reverb width, delay | reverb By ear, delay By ear |
 
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. One 320k mp3 in place of a lossless file still reads right here.
 - **A loud master is fine.** Its limiter is still at work as a line ends, so more of the music stays there, and a loud bass can hide the lows of the reverb. meek then says nothing about them. But in a master that was pressed in several bands, it can hear a faint reverb around a dry voice.
-- **With two mp3s or a video's sound the delay is wrong**, and of the reverb only its amount can be read, if that.
+- **With two 320k mp3s the delay is wrong**, and of the reverb only its amount can be read. **With a video's sound or two 128k mp3s** meek can't tell either of them in this song. In others it can still find a delay that is wrong, or miss one.
 - **With 128k mp3s** even the voice itself can read wrong. Here it doesn't, but in 100 other made-up mixes meek was wrong about how wide the voice is in 71.
 
 `meek reference` prints the music left over as `bleed`.
 
 ### When it says nothing
 
-Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, meek still says that there is none. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in every band where the music left over is louder than the noise of the voice itself.
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay. Repeats that hardly fall may be the music itself, so where the reverb has less than 6 dB of room, they have to fall by at least 6 dB each. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in every band where the music left over is louder than the noise of the voice itself.
 
 With the singer's own track, and with two lossless files, only the decay is missing. This original has a delay, and its repeats hide how the reverb falls.
 
@@ -47,7 +47,7 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 | doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Too narrow |
 | wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.7 dB | reverb Too narrow |
 | echo on last words | `eq \| comp > verb > echo on the end of a line` | 14.7 dB | 3.4 dB | compressor Uneven, reverb Too muddy |
-| loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 10.1 dB | reverb Too thin |
+| loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 4.2 dB | reverb Too wet |
 | phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | all Match |
 | an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
 
@@ -55,7 +55,7 @@ Before and after say how far the two mixes are apart once both are equally loud:
 
 - **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp end about as close as the textbook chain.
 - **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The lamps can miss it. Not close, although every lamp says `Match`: phone voice in the verse.
-- **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one fills the rests, and meek takes it for a reverb. It sets one about as loud as the voice, though no mix here has that: loud echo on last words. Then it sets no compressor either. If you see a reverb near 0 dB, mix that song by ear.
+- **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear. What gives such an echo away is that it is narrower than the voice. A voice in plain mono, without any width, still gets a reverb about as loud as itself. If you see a reverb near 0 dB, mix that song by ear.
 
 ## Where to use your ears
 

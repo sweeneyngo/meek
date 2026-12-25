@@ -18,12 +18,15 @@ crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 
 crates/core/src/space.rs	part(4000.0, 13000.0) - mids	part(4000.0, 13000.0)	reverb tone relative to mids
 crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0;	delay needs echoes that correlate with the phrase
 crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
+crates/core/src/compare.rs	(None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS	(None, _) if r.rests < ECHO_RESTS	a delay that no clean rest could show is not called missing
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
+crates/core/src/space.rs	tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER	false	a loud echo is not taken for a reverb
 crates/core/src/sections.rs	const SAME: f64 = 0.3;	const SAME: f64 = 3.0;	section labels
 crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last.2 == name && false =>	merge same sections
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change
 crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
 crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
+crates/core/src/align.rs	const AS_GOOD: f64 = 0.8;	const AS_GOOD: f64 = 1.1;	a take that fits two places is not placed by guess
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
 crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
 crates/cli/src/serve.rs	.is_none_or(|o| local.iter().any(|l| o == format!("http://{l}")))	.is_none_or(|_| true)	refuse cross-site writes
@@ -51,6 +54,8 @@ crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt
 crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
 crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
 crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	known.fold(e, |e, _| e)	a file called what the page calls it
+crates/cli/src/serve.rs	Err(why) => (None, Some(damaged("check", why))),	Err(_) => (None, None),	a damaged check is said, not passed over
+crates/cli/src/serve.rs	if held(original, 0.0, 1.0).is_ok() {	if false {	a misshapen check is not a damaged song
 crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
 crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(vec![0f32; take.reduction.len()]);	what the compressor takes off
 crates/core/src/features.rs	let there = |s: &[usize; 3]| level(v, s) > floor &&	let there = |s: &[usize; 3]| true || level(v, s) > floor &&	only what is sung is measured

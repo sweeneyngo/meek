@@ -1,6 +1,6 @@
 import { ref } from 'vue'
-import type { api as realApi } from './api'
-import type { Song, SongSummary, Source } from './types'
+import { Refused, type api as realApi } from './api'
+import type { Damaged, Song, SongSummary, Source } from './types'
 
 export type View = { kind: 'loading' } | { kind: 'empty' } | { kind: 'song'; song: Song } | { kind: 'failed'; message: string }
 
@@ -14,7 +14,14 @@ export type CheckPhase =
 type Api = Pick<typeof realApi, 'songs' | 'song' | 'upload' | 'check'>
 type Player = { load: (song: Song | null) => void }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** What is wrong with a song or its last check, and what to do about it. */
+export const wrongWith = ({ what }: Damaged) =>
+  what === 'song' ? 'This song is damaged. Add it again under the same name, with its original and off-vocal.' : 'Its last check is damaged. Drop your vocal or your mix again.'
+
+function message(e: unknown) {
+  if (e instanceof Refused && e.damaged) return wrongWith(e.damaged)
+  return e instanceof Error ? e.message : String(e)
+}
 export const busy = (p: CheckPhase | undefined) => p?.kind === 'uploading' || p?.kind === 'measuring'
 
 export function createSession(api: Api, player: Player) {

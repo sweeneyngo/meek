@@ -37,8 +37,12 @@ fn bytes(status: u16, kind: &'static str, data: Vec<u8>) -> Reply {
     }
 }
 
+fn json_reply(status: u16, v: &Value) -> Reply {
+    bytes(status, "application/json", v.to_string().into_bytes())
+}
+
 fn ok_json(v: &Value) -> Answer {
-    Ok(bytes(200, "application/json", v.to_string().into_bytes()))
+    Ok(json_reply(200, v))
 }
 
 fn bad(status: u16) -> impl Fn(String) -> (u16, String) {
@@ -163,35 +167,64 @@ fn fixes(rep: &Report) -> usize {
         + rep.rides.len()
 }
 
-/// The report on a check. Saved numbers that don't fit together can panic the analysis; that's one damaged song.
-fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, String> {
-    std::panic::catch_unwind(|| analyse(original, &check.profile, house, n, check.lag_ms, check.corr))
-        .map_err(|_| format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it."))
+/// The report on a check, or what is damaged. Saved numbers that don't fit together can panic the analysis, and
+/// the original held against itself tells whose numbers those are.
+fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
+    let held = |yours: &Profile, lag_ms, corr| std::panic::catch_unwind(|| analyse(original, yours, house, n, lag_ms, corr));
+    held(&check.profile, check.lag_ms, check.corr).map_err(|_| {
+        if held(original, 0.0, 1.0).is_ok() {
+            let why = format!("'{name}' has a damaged last check: its saved numbers don't fit together. Check your mix again.");
+            damaged("check", why)
+        } else {
+            damaged("song", misshapen(name))
+        }
+    })
+}
+
+fn misshapen(name: &str) -> String {
+    format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it.")
+}
+
+/// The answer for a song that can't be used until it is added again.
+fn broken_song(why: String) -> Reply {
+    json_reply(422, &json!({ "damaged": damaged("song", why.clone()), "error": why }))
+}
+
+/// What can't be read, so that the page can say what to drop again: the whole `song`, or only its last `check`.
+fn damaged(what: &str, why: String) -> Value {
+    json!({ "what": what, "why": why })
+}
+
+/// The last check of a song, or what is wrong with it. A damaged one is not the same as none.
+fn last_check(name: &str) -> (Option<store::Check>, Option<Value>) {
+    match store::load_check(name) {
+        Ok(check) => (check, None),
+        Err(why) => (None, Some(damaged("check", why))),
+    }
 }
 
 fn songs() -> Answer {
     let (house, n) = store::house();
     let mut list = Vec::new();
     for (name, prof) in store::all_songs() {
-        let (prof, check) = match prof {
-            Ok(prof) => (Some(prof), store::load_check(&name)),
-            Err(why) => (None, Err(why)),
-        };
-        let (check, mut damaged) = match check {
-            Ok(check) => (check, None),
-            Err(why) => (None, Some(why)),
+        let (prof, check, mut wrong) = match prof {
+            Ok(prof) => {
+                let (check, wrong) = last_check(&name);
+                (Some(prof), check, wrong)
+            }
+            Err(why) => (None, None, Some(damaged("song", why))),
         };
         let rep = prof
             .as_ref()
             .zip(check.as_ref())
-            .and_then(|(p, c)| report(&name, p, c, house.as_ref(), n).map_err(|why| damaged = Some(why)).ok());
+            .and_then(|(p, c)| report(&name, p, c, house.as_ref(), n).map_err(|why| wrong = Some(why)).ok());
         list.push(json!({
             "name": name,
             "phrases": prof.map_or(0, |p| p.phrases.len()),
             "checked": check.as_ref().map(|c| c.time.clone()),
             "level": rep.as_ref().map(|r| r.level),
             "fixes": rep.as_ref().map(fixes),
-            "damaged": damaged,
+            "damaged": wrong,
         }));
     }
     ok_json(&json!({ "songs": list, "house": n }))
@@ -206,15 +239,16 @@ fn reference_of(name: &str) -> Result<(store::Stored, Track, Vec<f32>), (u16, St
 }
 
 fn detail(name: &str) -> Answer {
-    let (stored, inst, ref_k) = reference_of(name)?;
-    let (mut check, mut damaged) = match store::load_check(name) {
-        Ok(check) => (check, None),
-        Err(why) => (None, Some(why)),
+    let (stored, inst, ref_k) = match reference_of(name) {
+        Ok(reference) => reference,
+        Err((422, why)) => return Ok(broken_song(why)),
+        Err(e) => return Err(e),
     };
+    let (mut check, mut wrong) = last_check(name);
     let (house, n) = store::house();
     let report = check.as_ref().and_then(|c| {
         report(name, &stored.profile, c, house.as_ref(), n)
-            .map_err(|why| damaged = Some(why))
+            .map_err(|why| wrong = Some(why))
             .ok()
     });
     if report.is_none() {
@@ -246,7 +280,7 @@ fn detail(name: &str) -> Answer {
         })),
         "report": report,
         "history": store::history(name).map_err(bad(500))?,
-        "damaged": damaged,
+        "damaged": wrong,
     }))
 }
 
@@ -355,7 +389,7 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
         match length {
             Some(length) if length as u64 != size => {
                 broke_off = true;
-                Err(format!("the upload broke off after {size} of {length} bytes"))
+                Err(format!("The upload broke off after {size} of {length} bytes. Drop the file again."))
             }
             _ => Ok(size),
         }
@@ -387,13 +421,22 @@ fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
         .ok_or((400, format!("upload the {role} file first")))
 }
 
-/// Says what the page calls an upload where an error has the name it is kept under.
-fn in_words(name: &str) -> impl Fn(String) -> (u16, String) {
+/// Says what the page calls an upload where an error has the name it is kept under, and which upload that is,
+/// so that the page can say it where the file was dropped.
+fn in_words(name: &str) -> impl Fn(String) -> Reply {
     let words = ["The original song", "The off-vocal", "The original's voice", "Your render"];
     let kept = ROLES.map(|role| newest(name, role).and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())));
     move |e| {
         let known = kept.iter().zip(words).filter_map(|(file, word)| Some((file.as_ref()?, word)));
-        (422, known.fold(e, |e, (file, word)| e.replace(file, word)))
+        let about = kept
+            .iter()
+            .zip(ROLES)
+            .find(|(file, _)| file.as_ref().is_some_and(|f| e.contains(f.as_str())));
+        let role = about.map(|(_, role)| role);
+        json_reply(
+            422,
+            &json!({ "error": known.fold(e, |e, (file, word)| e.replace(file, word)), "file": role }),
+        )
     }
 }
 
@@ -408,7 +451,9 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         .filter(|s| same_original || uploaded(s) >= uploaded(Path::new(&full)))
         .map(|p| p.display().to_string());
     let marks = req.sections.filter(|s| !s.trim().is_empty());
-    crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()).map_err(in_words(name))?;
+    if let Err(why) = crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()) {
+        return Ok(in_words(name)(why));
+    }
     for role in ["full", "inst", "stem"] {
         tidy(name, role, None)?;
     }
@@ -423,7 +468,12 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
         Source::Vocal => (Some(input.as_str()), None),
         Source::Mix => (None, Some(input.as_str())),
     };
-    crate::check(name, vocal, mix, None).map_err(in_words(name))?;
+    // Measuring your vocal reads the original's saved numbers, so ones that don't fit together panic here too.
+    match std::panic::catch_unwind(|| crate::check(name, vocal, mix, None)) {
+        Ok(Ok(_)) => {}
+        Ok(Err(why)) => return Ok(in_words(name)(why)),
+        Err(_) => return Ok(broken_song(misshapen(name))),
+    }
     tidy(name, "yours", None)?;
     detail(name)
 }
@@ -485,8 +535,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
 }
 
 fn respond(mut req: Request, port: u16) {
-    let reply = route(&mut req, port)
-        .unwrap_or_else(|(status, error)| bytes(status, "application/json", json!({ "error": error }).to_string().into_bytes()));
+    let reply = route(&mut req, port).unwrap_or_else(|(status, error)| json_reply(status, &json!({ "error": error })));
     let mut headers = vec![
         format!("Content-Type: {}", reply.kind),
         "Accept-Ranges: bytes".to_string(),

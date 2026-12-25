@@ -107,8 +107,7 @@ export async function showTrust({ clip, sounds }, site) {
   }))
   // One dB more than the textbook chain, which meek has itself.
   const close = chains[0].after + 1
-  const drowned = chains.filter((_, i) => mixed[i].settings.room?.send > -3).map(({ name }) => name)
-  return { files, chains, close, unnoticed: unnoticedIn({ chains, close }), drowned, lamps: LAMPS }
+  return { files, chains, close, unnoticed: unnoticedIn({ chains, close }), lamps: LAMPS }
 }
 
 /* ---------- the same as text: for trust.md, and for the build's log ---------- */
@@ -126,8 +125,8 @@ const linesOff = ({ lines }, own) => (lines === own.lines ? [] : [`${lines} line
 const unnoticedIn = ({ chains, close }) =>
   chains.filter(({ after, lamps }) => after > close && lamps.every((word) => word === 'Match')).map(({ name }) => name)
 
-/** The two tables of trust.md, and two sentences under the second, as this build measured them. */
-export function tablesOf({ files, chains, unnoticed, drowned }) {
+/** The two tables of trust.md, and a sentence under the second, as this build measured them. */
+export function tablesOf({ files, chains, unnoticed }) {
   return {
     files: files.map(
       (one) =>
@@ -137,10 +136,7 @@ export function tablesOf({ files, chains, unnoticed, drowned }) {
       (one) =>
       row(one.name, `\`${one.is.replaceAll('|', '\\|')}\``, `${one.before.toFixed(1)} dB`, `${one.after.toFixed(1)} dB`, lampsSaid(one)), // prettier-ignore
     ),
-    said: [
-      `Not close, although every lamp says \`Match\`: ${listed(unnoticed)}.`,
-      `It sets one about as loud as the voice, though no mix here has that: ${listed(drowned)}.`,
-    ],
+    said: [`Not close, although every lamp says \`Match\`: ${listed(unnoticed)}.`],
   }
 }
 
@@ -232,9 +228,10 @@ const re = String.raw
 const [COMPARE, SPACE] = ['compare', 'space'].map((name) => `crates/core/src/${name}.rs`)
 /** What trust.md says with a number of core's in it, for `staleNumbers`. */
 const REPEATED = [
-  ['at least # dB over the music left over', COMPARE, re`if key == "tail_early" \{ # \}`],
+  ['at least # dB over the music left over', COMPARE, 'const REVERB_ROOM: f64 = #'],
   ['Its decay, its tone and its width take # dB', COMPARE, 'const TAIL_ROOM: f64 = #'],
   ['A band of the tone takes # dB', COMPARE, re`p\.band_snr\[b\] - left\(b\) >= #`],
+  ['they have to fall by at least # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
   ['Over # s meek finds none', SPACE, re`\(frames\(0\.06\)\.\.frames\(#\)\)`],
 ]
 

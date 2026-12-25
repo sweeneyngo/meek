@@ -74,6 +74,10 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [Words](../../ui/src/parts/Words.vue) | words you pick between |
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
+| [FileDrop](../../ui/src/parts/FileDrop.vue) | a place to drop or pick one file, which says what is wrong with it |
+| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts |
+| [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
+| [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged |
 | [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
 | [Band](../../ui/src/parts/Band.vue) | one band of an EQ: its kind and its three numbers |
 | [BlockInfo](../../ui/src/parts/BlockInfo.vue) | what a block is, and what you can do with it |

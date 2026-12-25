@@ -1,5 +1,5 @@
 import { q, widthOf } from './daw'
-import { type Desk, SILENT, UNITS, settingsFrom } from './desk'
+import { type Desk, SILENT, UNITS, isDoing } from './desk'
 import { signed } from './format'
 import { KNOBS, type KnobId, clamp, percent, scaleOf } from './knobs'
 import { listed } from './line'
@@ -101,8 +101,10 @@ const isWidth = (word: string) => word.startsWith('q')
 function wordsOf(text: string) {
   const named = ['bell', ...KINDS.slice(1)].find((one) => text.includes(one))
   const words = text.replace(named ?? '', '').replace(/ (?=k?hz|db)/g, '').replace(/\bq /, 'q').split(' ').filter(Boolean)
+  const isShelf = named !== undefined && named !== 'bell'
   return {
-    isEmpty: words.length === 0 && named === undefined,
+    /** Nothing to set, or a Q for a shelf, which has none. */
+    isWrong: (words.length === 0 && named === undefined) || (isShelf && words.some(isWidth)),
     kind: KINDS.find((one) => one === named),
     hz: words.filter((word) => !isGain(word) && !isWidth(word)),
     db: words.filter(isGain),
@@ -116,7 +118,7 @@ function readBand(text: string, was: Band): Band | null {
   const f = only(typed.hz, 'hz', was.freq, FREQ)
   const g = only(typed.db, 'db', was.gain, KNOBS.gain.scale)
   const width = only(typed.q, '', 1, Q)
-  if (typed.isEmpty || f === null || g === null || width === null) return null
+  if (typed.isWrong || f === null || g === null || width === null) return null
   // Only a bell is typed with a Q.
   const isBell = typed.q.length > 0
   const next: Band = { ...was, kind: typed.kind ?? (isBell ? 'bell' : was.kind), freq: f, gain: g }
@@ -129,7 +131,7 @@ function band(i: number): Setting {
   return {
     name: String(i + 1),
     takes: '<Hz> <dB>',
-    range: `such as 3.2k +2 q1.1, from ${hz(FREQ.lo)} to ${hz(FREQ.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}`,
+    range: `such as 3.2k +2 q1.1, from ${hz(FREQ.lo)} to ${hz(FREQ.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}. Only a bell has a q`,
     show: ({ eq }) => (eq[i] ? shownBand(eq[i]) : ''),
     read(text, d) {
       const was = d.eq[i]
@@ -188,7 +190,7 @@ export function settingsOf(unit: Unit, desk: Desk, goal: Desk): Setting[] {
   return unit === 'level' && (desk.riding || goal.riding) ? [...knobs, MOVES] : knobs
 }
 
-const bandsIn = (desk: Desk) => settingsFrom((u) => (u === 'eq' ? desk : null), []).eq.length
+const bandsIn = (desk: Desk) => desk.eq.filter(isDoing).length
 const counted = (bands: number) => (bands === 1 ? '1 band' : `${bands} bands`)
 /** From how many bands to how many. A flat one counts for nothing on the block, so then it is how many there are. */
 function countsFrom(a: Desk, b: Desk): string {

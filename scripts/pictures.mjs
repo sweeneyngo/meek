@@ -84,7 +84,7 @@ async function takePage() {
 /** The page in its new look, with the song stopped in its first line. */
 async function takeNew() {
   const page = await open('new.html', 1440, 800, 1)
-  const { x, y, width, height } = await page.locator('.plot').boundingBox()
+  const { x, y, width, height } = await page.locator('.big .plot').boundingBox()
   await page.mouse.click(x + width * 0.3, y + height / 2)
   await page.mouse.move(0, 0)
   await keep(page, 'new')

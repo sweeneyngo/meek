@@ -11,19 +11,23 @@ const PAUSE = 400
 type Pointed = Pick<PointerEvent, 'isPrimary'>
 
 /**
- * What a finger, the mouse or a key turns from going down to letting go is one step. `back` puts everything where
- * that step began.
+ * What a finger, the mouse or a key turns from going down to letting go is one step. `marks` is run as a hold begins,
+ * and what it answers with puts everything back to how it was then.
  */
-function createHold(back: () => void) {
+function createHold(marks: () => () => void) {
   let isDown = false
   /** Whether it is a finger or the mouse, which a phone can take away. */
   let isPointer = false
   let hasTurned = false
   let wheeled = -PAUSE
+  let back: (() => void) | undefined
+  /** While a finger or the mouse holds, a key such as Shift for a finer drag changes nothing about the hold. */
+  const isHeld = () => isDown && isPointer
   function down(by: 'pointer' | 'other') {
     isDown = true
     isPointer = by === 'pointer'
     hasTurned = false
+    back = marks()
   }
   return {
     /** Whether what is turned now goes on from what the same hold has turned before. */
@@ -36,16 +40,16 @@ function createHold(back: () => void) {
     /** The phone took the finger away, so none of it counts. */
     lost({ isPrimary }: Pointed) {
       if (!isPrimary) return
-      if (isDown && isPointer && hasTurned) back()
+      if (isHeld() && hasTurned) back?.()
       isDown = false
     },
     /** What the open block is listened to for, ahead of its own parts. */
     heard: {
       onPointerdownCapture: ({ isPrimary }: Pointed) => void (isPrimary && down('pointer')),
-      onKeydownCapture: ({ repeat }: Pick<KeyboardEvent, 'repeat'>) => void (repeat || down('other')),
-      onKeyupCapture: () => void (isDown = false),
+      onKeydownCapture: ({ repeat }: Pick<KeyboardEvent, 'repeat'>) => void (repeat || isHeld() || down('other')),
+      onKeyupCapture: () => void (isHeld() || (isDown = false)),
       onWheelCapture({ timeStamp }: Pick<WheelEvent, 'timeStamp'>) {
-        if (timeStamp - wheeled > PAUSE) down('other')
+        if (timeStamp - wheeled > PAUSE && !isHeld()) down('other')
         wheeled = timeStamp
       },
     },
@@ -53,7 +57,14 @@ function createHold(back: () => void) {
 }
 
 export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Line, clock: Clock) {
-  const hold = createHold(() => rack.go(undo.start()))
+  const hold = createHold(() => {
+    const said = line.said.value
+    return () => {
+      rack.go(undo.start())
+      // The line said what the drag did, and none of that is so.
+      line.said.value = said
+    }
+  })
   const unit = () => rack.open.value
   const name = () => BLOCKS[unit()].name
   const block = openBlock(rack, unit, clock, {

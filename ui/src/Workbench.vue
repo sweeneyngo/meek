@@ -185,7 +185,8 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <p v-else class="note" role="status">listening to your vocal</p>
         <Button v-if="ready" class="thumb to-daw" :text="IN_DAW" @click="showInDaw" />
       </Pane>
-      <div class="middle">
+      <!-- It comes with the chain. Otherwise all of it would jump away from under a thumb once meek has listened. -->
+      <div v-if="rackOf.kind !== 'opening'" class="middle">
         <div v-if="editor" ref="place" class="place" v-bind="editor.hold.heard">
           <Pane :title="openName ?? ''" class="open" is-full>
             <Editor v-bind="editor.block.value" />
@@ -198,7 +199,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
           <Plot :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
         </MixerPane>
       </div>
-      <Pane title="song" is-full>
+      <Pane v-if="rackOf.kind !== 'opening'" title="song" is-full>
         <SongStrip v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
       </Pane>
     </main>

@@ -158,6 +158,7 @@ describe('rack', () => {
     const hidden = (s: Settings) => ({ ...measured(s), delay: { orig: null, yours: null, status: 'unknown' as const, advice: '' } })
     const rack = await harness({ measure: hidden }).rack()
     expect([rack.words.value.delay.word, rack.known('delay'), rack.known('eq')]).toEqual(['By ear', false, true])
+    expect(rack.units, 'and says so').toContain('delay')
   })
 
   const far = (s: Settings) => {

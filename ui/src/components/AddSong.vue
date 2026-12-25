@@ -17,8 +17,10 @@ const files = ref<Record<Slot, File | null>>({ full: null, inst: null, stem: nul
 const sections = ref('')
 const phase = ref<Phase>({ kind: 'idle' })
 const busy = computed(() => phase.value.kind === 'busy')
-const nameOk = computed(() => SONG_NAME.test(name.value.trim()))
 const replacing = computed(() => props.existing.includes(name.value.trim()))
+/** A song there is can be added again, whatever it is called: the command line allows more names than a new one gets here. */
+const nameOk = computed(() => SONG_NAME.test(name.value.trim()) || replacing.value)
+const longest = computed(() => Math.max(64, ...props.existing.map((one) => one.length)))
 const ready = computed(() => nameOk.value && files.value.full !== null && files.value.inst !== null && !busy.value)
 const label = computed(() => (phase.value.kind === 'busy' ? phase.value.what : 'Listen to it'))
 
@@ -53,10 +55,10 @@ async function run() {
 
 <template>
   <SheetDialog title="Add a song" :busy="busy" @close="emit('close')">
-    <form @submit.prevent="run">
+    <form @submit.prevent="run" @dragover.prevent @drop.prevent>
       <label>
         <strong>Name</strong>
-        <input v-model="name" type="text" maxlength="64" :disabled="busy" autofocus />
+        <input v-model="name" type="text" :maxlength="longest" :disabled="busy" autofocus />
         <span v-if="name && !nameOk">Use letters, digits, spaces and - _ . ( ) ' ! &amp;</span>
         <span v-else-if="replacing">You already have {{ name.trim() }}. This replaces it.</span>
       </label>

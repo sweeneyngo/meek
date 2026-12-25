@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api as server } from './api'
 import { createSession } from './session'
 import { type Deferred, deferred, song as blank, tick } from './fixtures'
 import type { Song } from './types'
@@ -26,6 +27,8 @@ function harness() {
   const session = createSession(api, { load: (s) => shown.push(s ? `${s.name}@${s.check?.time}` : null) })
   return { session, loads, checks, shown }
 }
+
+afterEach(() => void vi.unstubAllGlobals())
 
 const file = new File(['x'], 'x.wav')
 const current = (h: ReturnType<typeof harness>) => {
@@ -75,6 +78,21 @@ describe('session', () => {
     h.loads[1]?.resolve(song('B', 'v0'))
     await tick()
     expect(current(h)).toBe('A@v1')
+  })
+
+  it('says what to add again when the song that is opened is damaged', async () => {
+    const body = { error: "'A' is damaged (reference.json: EOF)", damaged: { what: 'song', why: "'A' is damaged (reference.json: EOF)" } }
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status: 422 }))
+    const session = createSession(server, { load: () => undefined })
+    await session.open('A')
+    expect(session.view.value).toEqual({ kind: 'failed', message: 'This song is damaged. Add it again under the same name, with its original and off-vocal.' })
+  })
+
+  it('says to drop the file again when an upload gets no answer, and keeps which file a refusal is about', async () => {
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('reset')))
+    await expect(server.upload('A', 'yours', file)).rejects.toThrow("meek doesn't answer. Is it still running? Drop the file again.")
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'no', file: 'inst' }), { status: 422 }))
+    await expect(server.reference('A', '')).rejects.toMatchObject({ file: 'inst' })
   })
 
   it('runs one check per song at a time', async () => {

@@ -229,7 +229,7 @@ pub fn onset_match(src: &[f64], hit: &[f64], lag: usize) -> f64 {
 
 /// Whether the level in the gaps rises and falls as the phrase's did `lag` frames before, as an echo's does.
 /// `onset_match` alone can't tell: one flicker in a reverb tail lines up with any one sung note.
-fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize) -> bool {
+fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize, least: usize) -> bool {
     let level: Vec<f64> = smoothed.iter().map(|&x| db(x)).collect();
     let steps: Vec<f64> = (0..level.len()).map(|j| level[j] - level[j.saturating_sub(1)]).collect();
     let scores: Vec<f64> = gaps
@@ -245,10 +245,22 @@ fn follows(smoothed: &[f64], gaps: &[(usize, usize, usize)], lag: usize) -> bool
             correlation(s, h)
         })
         .collect();
-    scores.len() >= 3 && mean(&scores) >= ECHO_FOLLOW
+    scores.len() >= least && mean(&scores) >= ECHO_FOLLOW
 }
 
-pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
+/// How much narrower than the voice the rests are, in dB, when an echo fills them.
+const ECHO_NARROWER: f64 = 6.0;
+/// So many rests have to show an echo, and with fewer nobody can say that there is none. But a loud one joins the lines, and
+/// leaves few of them. So two are enough where something else says that there is one.
+pub const ECHO_RESTS: usize = 3;
+pub const FEW_RESTS: usize = 2;
+
+/// Whether an echo fills the rests: a reverb spreads, and repeats stay where the voice is.
+pub fn echoing(tail_early: f64, tail_width: f64, width: f64) -> bool {
+    tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER
+}
+
+pub fn echo(v: &Track, spans: &[[usize; 3]], least: usize) -> [f64; 3] {
     let smoothed = smooth(&v.k, 3);
     let flux: Vec<f64> = (0..smoothed.len())
         .map(|j| (smoothed[j] - if j > 0 { smoothed[j - 1] } else { 0.0 }).max(0.0))
@@ -265,7 +277,7 @@ pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
         }
     }
     let none = [f64::NAN; 3];
-    if usable.len() < 3 {
+    if usable.len() < least {
         return none;
     }
     let total: Vec<f64> = (0..lags.len()).map(|j| scores.iter().map(|s| s[j]).sum()).collect();
@@ -274,7 +286,7 @@ pub fn echo(v: &Track, spans: &[[usize; 3]]) -> [f64; 3] {
         return none;
     }
     let lag = lags[best];
-    if !follows(&smoothed, &usable, lag) {
+    if !follows(&smoothed, &usable, lag, least) {
         return none;
     }
     let (mut level, mut feedback) = (Vec::new(), Vec::new());
@@ -423,7 +435,7 @@ mod tests {
         let k: Vec<f32> = (0..4).flat_map(|_| (0..200).map(phrase).chain((0..100).map(rest))).collect();
         let v = Track { k, ..Track::default() };
         let spans: Vec<[usize; 3]> = (0..4).map(|n| [n * 300, n * 300 + 200, n * 300 + 200]).collect();
-        let [delay, ..] = echo(&v, &spans);
+        let [delay, ..] = echo(&v, &spans, ECHO_RESTS);
         assert!(delay.is_nan(), "heard an echo every {delay} s");
     }
 }

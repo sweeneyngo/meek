@@ -66,6 +66,8 @@ describe('verdict', () => {
     const space = r.space.map((x) => (x.key === 'tail_early' ? { ...x, diff: null, status: 'unknown' as const } : x))
     expect(judge({ ...r, space }, 'room')).toEqual({ status: 'unknown', word: 'By ear' })
     expect(word('delay', report({}, { delay: { orig: null, yours: null, status: 'unknown', advice: '' } }))).toBe('By ear')
+    const dynamics = r.dynamics.map((x) => (x.key === 'micro' ? { ...x, status: 'unknown' as const } : x))
+    expect(judge({ ...r, dynamics }, 'comp')).toEqual({ status: 'unknown', word: 'By ear' })
   })
 
   it('compares the delays', () => {
@@ -108,6 +110,8 @@ describe('verdict', () => {
     expect(tips(echo('dotted 1/8 at 120 BPM')).delay).toEqual(['Synced to the song: dotted 1/8 at 120 BPM.'])
     expect(tips(echo('free time (0.46 beats at 120 BPM)')).delay).toEqual([])
     expect(tips(report()).delay).toEqual([])
+    const music = echo('1/8 at 120 BPM')
+    expect(tips({ ...music, delay: { ...music.delay, status: 'unknown' } }).delay, 'it may be the music').toEqual([])
   })
 
   it('gives a low cut that leaves your lowest note alone', () => {

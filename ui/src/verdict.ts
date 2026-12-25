@@ -48,7 +48,8 @@ function eq(r: Report): Verdict {
 
 function comp(r: Report): Verdict {
   const word = off(r, 'micro', ['Squashed', 'Uneven'])
-  return word === null ? MATCH : { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'micro').every(near) }
+  if (word === null) return row(r, 'micro')?.status === 'unknown' ? EAR : MATCH
+  return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'micro').every(near) }
 }
 
 const TAILS: [string, [string, string]][] = [
@@ -126,7 +127,7 @@ const said = (when: boolean, text: string) => (when ? [text] : [])
 /** What to know in your DAW beside a unit's settings, once they match. */
 export function tips(r: Report): Record<Unit, string[]> {
   const { highpass } = r.voice
-  const beat = r.delay.orig?.note ?? 'free time'
+  const beat = (r.delay.status !== 'unknown' && r.delay.orig?.note) || 'free time'
   const wrong = (key: string) => (row(r, key)?.status === 'fix' ? gap(r, key) : 0)
   const [esses, buried] = [wrong('sib_peak'), wrong('presence_p10')]
   return {

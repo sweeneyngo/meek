@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::compare::{Band, Report, analyse, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, smooth_db, sung};
-use crate::space::{echo, gaps, reverb};
+use crate::space::{ECHO_RESTS, echo, gaps, reverb};
 use crate::stats::db;
 
 const MS: usize = SR / 1000;
@@ -510,10 +510,15 @@ impl Rig {
         }
     }
 
+    /// How many rests of the original an echo can be heard in, where you sing the line before.
+    pub(crate) fn rests(&self) -> usize {
+        gaps(&self.voiced(), self.voice.k.len()).len()
+    }
+
     pub(crate) fn echoes(&self, s: &Settings) -> [f64; 3] {
         let eq = equalise(&s.eq);
         let k = self.loudness(s, &eq, &self.ride(s, &eq));
-        echo(&Track { k, ..Track::default() }, &self.voiced())
+        echo(&Track { k, ..Track::default() }, &self.voiced(), ECHO_RESTS)
     }
 }
 

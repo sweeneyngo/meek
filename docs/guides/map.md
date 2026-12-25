@@ -6,7 +6,7 @@ Where everything is, what happens when you use meek, and where to change it.
 
 ```mermaid
 flowchart LR
-  see["<b>The page: what you see</b><br>ui/src/*.vue"]
+  see["<b>The page: what you see and do</b><br>ui/src"]
   parts["<b>Its parts</b><br>ui/src/parts"]
   knows["<b>The page: what it knows</b><br>ui/src"]
   cli["<b>Your computer</b><br>crates/cli"]
@@ -28,7 +28,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 ## What each file does
 
-### The page: what you see
+### The page: what you see and do
 
 | File | What it does |
 |---|---|
@@ -37,6 +37,12 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | what meek would change as cards, with take it or keep mine, and what only you can change |
+| [commands](../../ui/src/commands.ts) | everything you can do on the page: to press, to type, and by key |
+| [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
+| [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
+| [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
+| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
+| [phone](../../ui/src/phone.ts) | the page on a narrow screen: where you are, how you get to every other place, and what can be done there |
 
 ### Its parts
 
@@ -104,12 +110,6 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | File | What it does |
 |---|---|
 | [main](../../ui/src/main.ts) | starts the page |
-| [commands](../../ui/src/commands.ts) | everything you can do on the page: to press, to type, and by key |
-| [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
-| [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
-| [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
-| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
-| [phone](../../ui/src/phone.ts) | the page on a narrow screen: where you are, how you get to every other place, and what can be done there |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [rack](../../ui/src/rack.ts) | where every knob is, what a match does next, and what it can't do |

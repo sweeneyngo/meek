@@ -1,7 +1,7 @@
 /* Map of the code. The files and their uses are read from the source, and the words from map.md (map.mjs). */
 /** Which of the four parts of meek each place on the map belongs to, and how many stacks of files it gets. */
 const PARTS_OF_MEEK = ['the page', 'your computer', 'core, in the browser', 'core']
-const PLACES = CODE.places.map((place, i) => ({ ...place, part: [0, 0, 0, 1, 2, 3][i], stacks: [1, 6, 4, 1, 1, 3][i] }))
+const PLACES = CODE.places.map((place, i) => ({ ...place, part: [0, 0, 0, 1, 2, 3][i], stacks: [2, 6, 3, 1, 1, 3][i] }))
 const FILES = Object.fromEntries(
   PLACES.flatMap(({ files, part }) => files.map((file) => [file.path, { ...file, ...CODE.files[file.path], part }])),
 )

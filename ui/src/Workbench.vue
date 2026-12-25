@@ -438,7 +438,8 @@ main {
 .filled main {
   min-height: 0;
 }
-main.bare {
+/* Also each pane in it, but no button that is called bare. */
+:is(main, section).bare {
   padding: 0 7%;
 }
 /* The rows are lower here than these would be by themselves. */

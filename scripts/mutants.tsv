@@ -10,12 +10,12 @@ crates/core/src/features.rs	percentile(&kept, 90.0) - percentile(&kept, 10.0)	pe
 crates/core/src/features.rs	db(sum_of(&v.side)) - db(sum_of(&v.mid))	db(sum_of(&v.mid)) - db(sum_of(&v.side))	width
 crates/core/src/dsp.rs	let norm = |i: usize| ac[i] / t.win_ac[i];	let norm = |i: usize| ac[i] / t.win_ac[0];	pitch window correction
 crates/core/src/features.rs	(b - a) as f64 >= 0.3 * FPS)	(b - a) as f64 >= 3.0 * FPS)	phrase min length
-crates/core/src/dsp.rs	- g * ride;	- g;	per-frame ride
-crates/core/src/dsp.rs	let ride = median_in_place(&mut ratio);	let ride = ratio.iter().sum::<f64>() / ratio.len() as f64;	ride is a median
+crates/core/src/dsp.rs	- g * wide(*ik) * ride;	- g * wide(*ik);	per-frame ride
+crates/core/src/dsp.rs	median_in_place(ratio)	ratio.iter().sum::<f64>() / ratio.len() as f64	ride is a median
 crates/core/src/features.rs	.filter(|(_, off)| **off >= typical - 12.0)	.filter(|_| true)	drop bleed phrases
 crates/core/src/features.rs	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS {	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 * FPS && false {	split phrases on tails
 crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 / slope }	rt60 sign
-crates/core/src/space.rs	nanmean(&band) - nanmean(&mids)	nanmean(&band)	reverb tone relative to mids
+crates/core/src/space.rs	part(4000.0, 13000.0) - mids	part(4000.0, 13000.0)	reverb tone relative to mids
 crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0;	delay needs echoes that correlate with the phrase
 crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
@@ -66,3 +66,33 @@ crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ri
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
+crates/core/src/dsp.rs	(ride, 1.0 / left.max(1e-20))	(ride, 1.0)	a moment counts for the gain by how little is left over in it
+crates/core/src/dsp.rs	const AGAIN: usize = 2;	const AGAIN: usize = 1;	the gain is fitted again twice
+crates/core/src/dsp.rs	let ic = wide(i[c][k]) * ride;	let ic = wide(i[c][k]);	a gain fitted again follows the gain ride
+crates/core/src/dsp.rs	cross * usual / auto.max(1e-9)	cross / auto.max(1e-9)	the gain takes the usual level of the music on
+crates/core/src/dsp.rs	sum::<f64>() * weight * ride;	sum::<f64>() * weight;	an off-vocal that is longer than the song does not change the gain
+crates/core/src/dsp.rs	if pays { (f.ride, f.noise) } else { (1.0, f.away) }	(f.ride, f.noise)	a level that only follows the voice is left out
+crates/core/src/dsp.rs	else { (1.0, f.away) }	else { (1.0, f.noise) }	how unsure a level is does not count where none is used
+crates/core/src/dsp.rs	away: (half[0] - 1.0) * (half[1] - 1.0),	away: (half[0] - 1.0).powi(2),	how far a level is from 1 is counted without its noise
+crates/core/src/dsp.rs	half[1 - k / RUN % 2]	half[k / RUN % 2]	the level is tried on frequencies it was not found from
+crates/core/src/dsp.rs	 / (without + with).max(1e-20);	;	quiet moments count in the ride decision as much as loud ones
+crates/core/src/dsp.rs	off + SPREAD * bend * bend	SPREAD * bend * bend	the guess of what is left counts how unsure the level is
+crates/core/src/dsp.rs	off + SPREAD * bend * bend	off	the guess of what is left counts a level that moves in a frame
+crates/core/src/dsp.rs	 * now.own / now.off_vocal.max(1e-20)) as f32	) as f32	the guess of what is left is a share of the off-vocal
+crates/core/src/dsp.rs	(frames[next].own / now.own.max(1e-20)).min(1.0)	1.0	the guess of what is left is not fooled by music that stops
+crates/core/src/space.rs	x.get(t).map_or(0.0, |&x| f64::from(x))	0f64	what a limiter leaves counts in the rests
+crates/core/src/space.rs	unsure.min(away)	unsure	a guess by how unsure the level is can be too high
+crates/core/src/space.rs	unsure.min(away)	away	a guess by how far off the level is can be too high
+crates/core/src/space.rs	if bands(lo, hi).any(drowned) {	if false {	a tone with a band that the music may hide is not read
+crates/core/src/space.rs	 && bleed_bands[b] > NO_BLEED	 && true	a voice by itself has no music that could hide anything
+crates/core/src/compare.rs	key != "tail_rt60" && r.get(key).is_nan() && r.bleed > NO_BLEED	false	a tone that the music may hide says so
+crates/core/src/recipe.rs	WORTH.map(|x| x * AIM)	WORTH	an EQ aims inside what the check lets pass
+crates/core/src/recipe.rs	if orig.tail_rt60.is_nan() {	if false {	the width says how long a reverb is whose fall is hidden
+crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).min(LONGEST_GUESS)	a doubled voice does not make the reverb short
+crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).max(USUAL.decay)	a doubled voice of yours does not make the reverb endless
+crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Default::default(),	the page knows how much music is left in your voice
+crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens
+crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
+crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has room for what an encoder leaves
+crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice
+crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if true {	the level of the treble says nothing about the rest

@@ -183,9 +183,12 @@ pub fn shaped_noise(rng: &mut Rng, seconds: f64, tilt: f64, rms: f64) -> Audio {
     Audio(ch.map(|c| c.iter().map(|v| (v / sd * rms) as f32).collect()))
 }
 
+/// The noise of the breath. No song may have the same: its voice would be partly its own backing.
+const BREATH: u64 = 11;
+
 /// Breath that follows a voice, so it has sound above its harmonics like a real one.
 pub fn breath(voice: &Audio) -> Audio {
-    let noise = shaped_noise(&mut Rng::new(11), voice.len() as f64 / SR as f64, 0.3, 0.2);
+    let noise = shaped_noise(&mut Rng::new(BREATH), voice.len() as f64 / SR as f64, 0.3, 0.2);
     let mut level = 0.0f32;
     let envelope: Vec<f32> = voice.0[0]
         .iter()
@@ -200,6 +203,7 @@ pub fn breath(voice: &Audio) -> Audio {
 }
 
 pub fn synth_song(seconds: f64, seed: u64) -> (Audio, Audio, Vec<(f64, f64)>) {
+    assert_ne!(seed, BREATH);
     let mut rng = Rng::new(seed);
     let n = (seconds * SR as f64) as usize;
     let t = |s: usize| s as f64 / SR as f64;
@@ -262,6 +266,43 @@ pub fn rhythm(seed: u64, step: f64, len: f64) -> Audio {
         at += 4.0;
     }
     Audio([x.clone(), x])
+}
+
+/// Four chords going round every 2 s, and a voice an octave over each chord's root, in lines of 2.5 s with 1.5 s between
+/// them. So much of the voice is in step with the music that it bends a gain fitted over all of the song.
+pub fn looped(seconds: usize) -> (Audio, Audio) {
+    const CHORDS: [[f64; 3]; 4] = [
+        [220.0, 277.18, 329.63],
+        [246.94, 311.13, 369.99],
+        [196.0, 246.94, 293.66],
+        [220.0, 261.63, 329.63],
+    ];
+    let mut rng = Rng::new(5);
+    let hiss = shaped_noise(&mut rng, 2.0, 0.0, 0.005);
+    let air = shaped_noise(&mut rng, seconds as f64, 0.0, 0.02);
+    let tone = |f: f64, s: usize, harmonics: i32| -> f64 {
+        let t = (s % (2 * SR)) as f64 / SR as f64;
+        (1..=harmonics)
+            .map(|h| (2.0 * PI * f * f64::from(h) * t).sin() / f64::from(h))
+            .sum()
+    };
+    let chord = |s: usize| CHORDS[s % (2 * SR) / (SR / 2)];
+    let round: Vec<f32> = (0..2 * SR)
+        .map(|s| (0.03 * chord(s).iter().map(|&f| tone(f, s, 8)).sum::<f64>()) as f32)
+        .collect();
+    let inst = Audio(std::array::from_fn(|c| {
+        (0..seconds * SR).map(|s| round[s % (2 * SR)] + hiss.0[c][s % (2 * SR)]).collect()
+    }));
+    let voice: Vec<f32> = (0..seconds * SR)
+        .map(|s| {
+            if s % (4 * SR) < 5 * SR / 2 {
+                (0.02 * tone(2.0 * chord(s)[0], s, 12)) as f32 + air.0[0][s]
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    (inst, Audio([voice.clone(), voice]))
 }
 
 /// Nothing at all above `top_hz`, like a voicebank recorded at a low sample rate.

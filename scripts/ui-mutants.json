@@ -186,6 +186,12 @@
     "new": "(b.mean > a.mean ? b : a)"
   },
   {
+    "name": "no number for what meek can't tell",
+    "file": "ui/src/readings.ts",
+    "old": "if (!x || x.status === 'unknown') return ear(label, unit)",
+    "new": "if (!x) return ear(label, unit)"
+  },
+  {
     "name": "no reverb is dry, not dark",
     "file": "ui/src/verdict.ts",
     "old": "  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }\n",

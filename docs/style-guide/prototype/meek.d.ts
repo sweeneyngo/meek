@@ -36,6 +36,21 @@ export interface WorkbenchProps {
   look?: { scheme?: string; pair?: string; dither?: string; cell?: number; scan?: boolean }
   height?: number | string
 }
+export interface PhoneProps {
+  /** How you get from one pane to the next. */ way?: 'path' | 'words' | 'page'
+  /** The pane it opens with. */
+  place?: 'vocal' | 'chain' | 'block' | 'readings' | 'daw' | 'song' | 'songs' | 'add' | 'new' | 'look'
+  /** Whether your vocal is in yet. */ vocal?: 'none' | 'busy' | 'wrong' | 'there'
+  route?: WorkbenchProps['route']
+  sel?: number
+  /** The chosen band of an EQ, from 0. */ band?: number
+  run?: string[]
+  look?: WorkbenchProps['look']
+  /** The list under the title is open. */ open?: boolean
+  /** Stands in the last line, to be typed on. */ type?: string
+  /** Width and height of a small one. Without it, the whole window. */ size?: [number, number]
+  /** What the phone keeps for itself: top, sides, bottom. */ safe?: [number, number, number]
+}
 export interface PictureProps {
   paint: Paint
   /** What it shows, in a sentence. */ label?: string
@@ -215,6 +230,7 @@ export interface EditorProps {
   knobs?: KnobProps[]
   addBand?: MenuProps['items'] | null
   bands?: BandProps[] | null
+  /** The chosen band as knobs, for a phone. */ dials?: KnobProps[]
 }
 export interface PlotProps {
   paint: Paint
@@ -233,7 +249,8 @@ export interface PlotProps {
     onKey?: (e: React.KeyboardEvent) => void
   }[]
   levels?: { y: number; label: string; onGrab?: Grab }[]
-  times?: { x: number; label: string; onGrab?: Grab }[]
+  times?: { x: number; label: string; /** The knob it moves. */ knob?: string; onGrab?: Grab }[]
+  /** Stands in place of the legend while a finger covers the numbers. */ tip?: string | false
   /** A double-click on an empty spot. */ onAdd?: (e: React.MouseEvent) => void
 }
 export interface BlockInfoProps {
@@ -255,6 +272,8 @@ export interface KnobProps {
   onTake?: Go
   onType?: Go
   onNote?: Go
+  /** Makes it one for thumbs, where all of it turns. Runs when it is touched. */ onHold?: Go
+  /** A thumb has hold of it, or had it last. */ held?: boolean
 }
 export interface BandProps {
   n: number
@@ -333,4 +352,70 @@ export interface LogProps {
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void
   onKey?: (e: React.KeyboardEvent) => void
   onSend?: (e: React.FormEvent) => void
+}
+
+export interface TopProps {
+  title: string
+  /** How the open block compares, such as "uneven". */ word?: string
+  locked?: boolean
+  /** What can be done with it, behind the title. */ list?: MenuProps['items']
+  /** Whether the list shows. */ open?: boolean
+  onOpen?: (open: boolean) => void
+  /** The switch of the open block. */ power?: React.ReactNode
+  /** For what lies over the rest: a cross instead of the list. */ onClose?: Go
+  /** The score and `match`. */ children?: React.ReactNode
+}
+export interface StepProps {
+  name: string
+  /** The main setting, short. */ value: string
+  /** How it compares with the original, or `match`, `close`, `by ear` or `off`. */ word?: string
+  paint?: Paint
+  on?: boolean
+  chosen?: boolean
+  locked?: boolean
+  label: string
+  onPick?: Go
+  onPower?: Go
+}
+export interface StepsProps {
+  steps: (StepProps & { id: string; inLane?: boolean })[]
+  /** Goes under the chosen one. */ open?: React.ReactNode
+  onAdd?: Go
+}
+export interface OpenBlockProps extends EditorProps {
+  /** As long as it gets, for a page that scrolls. */ flows?: boolean
+}
+export interface InHandProps {
+  label: string
+  text: string
+  /** Empty when there is nothing to take, so the place stays. */ targetText?: string
+  note?: string
+  onStep?: (by: -1 | 1) => void
+  onType?: Go
+  onTake?: Go
+  onNote?: Go
+  /** Runs before each of the others. */ onHold?: Go
+}
+export interface PathProps {
+  label: string
+  words: {
+    /** What stands before it, as in `Pipe`. */ mark?: string
+    name: string
+    here?: boolean
+    on?: boolean
+    /** Can't be gone to yet. */ waits?: boolean
+    onPick?: Go
+  }[]
+}
+export interface DeckProps {
+  /** `play` or `stop`. */ play: string
+  paint: Paint
+  /** Where the song is, such as "27.3%". */ head: string
+  clock: string
+  /** The original is heard, not you. */ original?: boolean
+  /** The song is open. */ open?: boolean
+  waits?: boolean
+  onPlay?: Go
+  onOpen?: Go
+  onFlip?: Go
 }

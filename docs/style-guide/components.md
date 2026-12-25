@@ -2,7 +2,7 @@
 
 Everything on this page works in `prototype/index.html`. What each part takes is in [`prototype/meek.d.ts`](prototype/meek.d.ts).
 
-[Screens](#screens) · [Look](#look) · [Frames](#frames) · [Small controls](#small-controls) · [Chain](#chain) · [One block](#one-block) · [Against the original](#against-the-original) · [Song and commands](#song-and-commands)
+[Screens](#screens) · [Look](#look) · [Frames](#frames) · [Small controls](#small-controls) · [Chain](#chain) · [One block](#one-block) · [Against the original](#against-the-original) · [Song and commands](#song-and-commands) · [On a phone](#on-a-phone)
 
 ## Screens
 
@@ -17,8 +17,21 @@ Use it to try an idea in the real screen before drawing it anywhere else, and to
 - `layout` is `bench`, `focus`, `review`, `console`, `library` or `look`. `route` is the kind of chain it opens with: `simple`, `serial`, `parallel` or `vintage`.
 - `look` sets how it opens: `{ scheme: 'amber', pair: 'terminal', dither: 'dots', cell: 2, scan: false }`. Leave it out and it follows the page's theme.
 - `run` is a list of commands to run first, such as `['match', 'lock comp.1']`.
-- It needs at least 1080 by 640 pixels.
+- It needs at least 1080 by 640 pixels. Where there is less, use `Phone`.
 - To show one live part on its own, use `Meek.useMeek()` for the data and `Meek.content` for the pane, as most examples in `prototype/examples.js` do.
+
+### Phone
+
+<img src="pictures/phone-block.png" alt="Three phones, each with one block open: an EQ, a reverb, and a compressor with the list of what can be done with it.">
+
+Meek on a phone, on the same made-up song. It shows one pane at a time.
+
+Use it as you use `Workbench`, for ideas that have to work with a thumb. [On a phone](layouts.md#on-a-phone) says what goes where.
+
+- `place` is what it opens with: `vocal`, `chain`, `block`, `readings`, `daw`, `song`, `songs`, `add`, `new` or `look`. `vocal` is `none`, `busy`, `wrong` or `there`.
+- `route`, `sel`, `run` and `look` are the same as in `Workbench`. `open` begins with the list under the title, and `type` with a command in the last line.
+- `way` is how you get from one pane to the next: `path`, `words` or `page`. meek goes by [`path`](../decisions/phone.md).
+- It fills the window. `size` makes a small one, such as `[375, 812]`, and `safe` is what the phone keeps for itself at its top, sides and bottom.
 
 ## Look
 
@@ -128,7 +141,7 @@ A boxed list with a heavy top edge, for choices, for actions and for anything th
 - `items` are `{ label, on, accent, about, jp, onPick }`. Items with `on` set are choices, and the chosen one gets an `ink` ground.
 - Items with `about` get a line of explanation. Set `first` to the width of the first column, such as `8ch`.
 - `columns: 2` is for actions on the thing beside it. Put the main one first with `accent`.
-- Rows are 25 to 28px high. Use 25 inside an editor and 28 for a list that opens over the screen.
+- Rows are 25 to 28px high. Use 25 inside an editor and 28 for a list that opens over the screen. On a phone, use `thumb`.
 - Don't nest menus. A second question is a second command.
 
 ### CommandLine
@@ -290,6 +303,7 @@ The big picture of a block, with everything on it that can be dragged.
 - `legend` names the original, you, and what the white line is. `axis` puts a few numbers along the bottom.
 - `scale` puts numbers up the right side, each on a line of the picture.
 - When it shows time, the playhead runs through it, and pressing or dragging goes there.
+- For a finger, a point or a flag is `thumb` large and drawn as before. At the edge it stays [inside the picture](layouts.md#for-a-thumb). It keeps its distance to the finger instead of jumping under it. While the finger covers the numbers, `tip` shows them in place of the legend.
 - `label` says in one sentence what the picture shows, for people who can't see it.
 
 ### BlockInfo
@@ -314,6 +328,13 @@ A dial with its name above and its value below, in the unit a mixer expects.
 - Pressing the value should open the last line with the command filled in, so it can be typed.
 - Use one for every number that can be set. Never a bare slider, and never a knob without its number.
 
+For a thumb, pass `onHold`:
+
+- All of it turns, from its name down to its target. Nothing in it is pressed on its own, because [`InHand`](#inhand) has room for that.
+- A thumb that moves less than 8px only takes it in hand. From there, 300px are the whole range, up or to the right. The way it sets off counts, so a thumb that drifts in an arc turns no less.
+- A second finger turns nothing and takes nothing in hand. If the phone takes the finger away, for a call or to scroll, the old value comes back. Both hold for everything that is dragged.
+- Give it `touch-action: none`, so that turning never scrolls. On a page that has to scroll under it, use `pan-y`: then only sideways turns it.
+
 ### Band
 
 <img src="pictures/Band.png" width="740" alt="One band of an EQ. Drag a number sideways to change it.">
@@ -329,15 +350,23 @@ One band of an EQ: its number, its kind, then frequency, width and gain.
 
 ### Readings
 
-<img src="pictures/Readings.png" width="740" alt="You against the original, reading by reading.">
+<img src="https://ifuxyl.dev/meek/pictures/Readings.png" width="740" alt="Twelve readings of the demo song in rows: yours on the left, the original's on the right, and between them a bar for how far apart they are.">
 
-Everything meek hears in a vocal, yours on the left and the original's on the right, with how far apart they are between them.
+Everything meek hears in a vocal, yours on the left and the original's on the right, with how far apart they are between them. [What meek hears](../guides/ears.md) says how each one is taken.
 
-- `rows` are `{ label, yours, theirs, unit, lean, ok }`. `lean` runs from -1 to 1: which way you are off, and how far.
-- A reading that is close enough is `ink` (`ok`), else `you`. How close is enough is the person's choice: loose, close or exact.
-- When the chain has no block that could move a reading, pass `fix`, such as `+ double`. The bar turns into a button that adds it.
-- `quiet` fades a reading the person asked meek to leave alone.
-- In a wide, low pane the rows run in two columns.
+- `rows` are `{ label, yours, theirs, unit, lean, status }`, and `readings(report)` makes all twelve. `lean` runs from -1 to 1: which way you are off, and how far. A bar reaches its end at six times what is close enough for the two numbers, and `tone` and an echo have ends of their own.
+- A reading that is close enough is `ink` (`ok`), else `you`. Core says which, and `swing` goes by what the fader's word goes by, so no limit is written down twice.
+- `swing` is off when a line or a part sticks out, and its two numbers can be the same then. So the row says `a line sticks out` or `a part sticks out` where the bar was, or `a line` where there is less room.
+- One that meek can't tell says `by ear`, and shows no number.
+- Yours is as meek compares it: for `presence` and `esses` with your voice as loud as the original's, and for `level` with the suggested EQ on.
+- `tone` is a whole curve, so it has one number: how far yours is from the original's.
+- `reverb highs` and `reverb lows` are one reading. The one further off shows.
+- `delay` shows its time. When core says that the echo's level or feedback is what is off, the row shows its `delay level` or its `feedback` instead.
+- A voice with no reverb, or with nothing at the sides, says `none`.
+- In a wide, low pane the rows run in two columns. In a tall one, as on a phone, they spread out.
+- A screen reader hears each row as one sentence.
+- In a drawing, a row is `decay 1.20 1.90 s`, `tone 3.0 dB` or `decay by ear`, with commas between them, `[level]` in brackets when it is close enough, and `a line sticks out` after the numbers of `swing`. `readings demo` is the demo song.
+- Not built yet: a button in place of the bar when no block in the chain could move a reading, and a faded row for one meek is asked to leave alone.
 
 ### Suggestion
 
@@ -399,6 +428,7 @@ The whole song on one strip, with its sections along the top, the original above
 - `lifts` are levels written over a section, such as how much reverb the chorus gets. Drag them up or down.
 - Positions run from 0 to 1 over the length of the song.
 - Keep it across the full width, 86 to 112px high, at the bottom of a layout.
+- On a phone, many sections are narrower than a thumb. Leave out their `onPick`, and put them in `Words` below the wave.
 
 ### Log
 
@@ -409,3 +439,102 @@ A running record of commands and what came of each, with a line to type the next
 - `lines` are `{ text, kind }`. A command has `>` in front, a refused one has `!`, a result is `dim` and stands under its command.
 - A result says what changed and what is left: `match  54 % → 100 %, nothing left to fix`.
 - It always shows the latest line. The arrow keys bring back what was typed before.
+
+## On a phone
+
+### Top
+
+<img src="pictures/Top.png" width="740" alt="The first line of a phone, twice. Once for a compressor that is uneven, with its switch, the score and match. Once for the song, with a cross.">
+
+The first line of a phone: what is open, how it compares, and how close you are.
+
+- `title` is what is open. Pressing it opens `list`, a `Menu` of everything that can be done with it, the main thing first.
+- Whether the list is `open` is kept outside, so that [the way back](layouts.md#the-way-back) can close it. `onOpen` asks for either.
+- `word` is how the block compares, as in [`Steps`](#steps). It steps aside when the title needs the room.
+- `power` is the switch of the block.
+- With `onClose` it has a cross and no list. Use that for what lies over the rest, such as the song.
+
+### Steps
+
+<img src="pictures/Steps.png" width="740" alt="Two chains as rows. Each row has a name, a small picture, a word for how the block compares, its main setting and its switch. Words for what is off are in the color of your voice. An echo that says by ear is dim.">
+
+The chain from top to bottom, in the order the sound takes.
+
+- `steps` are `{ id, name, value, word, paint, on, inLane }`. Blocks in a lane come after their split and are moved in.
+- `word` says how the block compares. The two tables below have all of them.
+- A locked block has `錠` after its name.
+- Pressing a row opens its block, and pressing the square switches it off.
+- Rows are 56 to 96px high. They share the room there is, then they scroll.
+
+Each kind of block has its own words for what is off. [What meek hears](../guides/ears.md) says how each reading is taken. When several are off, the first one from the top counts. For an EQ it is the range that is furthest off.
+
+| Block | Under the original | Over it | From the reading |
+|---|---|---|---|
+| `eq` | `dull` | `harsh` | tone, from 4 kHz |
+| | `hollow` | `honky` | tone, from 900 Hz to 4 kHz |
+| | `thin` | `muddy` | tone, under 900 Hz |
+| `comp` | `squashed` | `uneven` | evenness |
+| `verb` | `too dry` | `too wet` | reverb |
+| | `too short` | `too long` | decay |
+| | `too dark` | `too bright` | reverb tone, its highs |
+| | `too thin` | `too muddy` | reverb tone, its lows |
+| | `too narrow` | `too wide` | reverb width, then width |
+| `echo` | `missing` | `not in the original` | delay. If both have one, `different` |
+| `fader` | `too quiet` | `too loud` | level |
+| | `jumps around` | `jumps around` | swing |
+| `deess` | `too soft` | `too sharp` | esses. Today they only give a tip, so **the words are new** |
+| `double` | `too narrow` | `too wide` | width. Today only `verb` has these words |
+| `drive` | `too clean` | `too rough` | **none yet.** Until meek hears this, a drive says as little as a gate |
+| `gate`, `split` | | | none, so their place stays empty. They only ever say `off` |
+
+When your voice has no reverb at all, every word under the original is `dry` for `verb`, whatever the reading.
+
+What else a block can say, and the color of each word:
+
+| Word | When | Color |
+|---|---|---|
+| any of the above | something is off | `you` |
+| `match` | nothing is off | `ink` |
+| `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
+| `by ear` | meek can't tell, because music or noise hides what it would go by. Today that can happen to `eq`, `verb` and `echo`. The knobs have no targets then | `dim` |
+| `off` | it is switched off | `ink` |
+
+### OpenBlock
+
+<img src="pictures/OpenBlock.png" width="740" alt="A compressor and an EQ, each with its picture, the knob in hand and the other knobs.">
+
+One block with everything it has: its picture, the knob in hand, and all its knobs.
+
+- It takes what `Editor` takes. The chosen band of an EQ comes as knobs, in `dials`.
+- Nothing in it scrolls. It measures its room and puts the knobs that don't fit behind `more`. The picture takes the rest, and never less than 64px.
+- When the phone [lies down](layouts.md#what-goes-away-first), the knobs stand beside the picture.
+
+### InHand
+
+<img src="pictures/InHand.png" width="740" alt="Two knobs in hand, each as a row: less, the name over a large number, more, and the target.">
+
+The knob a thumb has hold of, in a row above all of them, so its number can be read while the thumb covers it.
+
+- `text` is 1.5 times `text-size`. Pressing it opens the last line with the command filled in and this number selected. A band of an EQ has three in one command: `eq 2 3.2k +2 q1.1`.
+- `-` and `+` go one step: a hundredth of the range, or one note. Where that would not change the number, as with the `voices` of a doubler, they go as far as it takes.
+- Pressing the target takes it. With nothing to take, leave `targetText` empty. Its place stays, or `+` would slide under the thumb. The `note` keeps its width for the same reason, whether it says `sync` or `= 469 ms`.
+- When the row is narrow, its `note` goes first, then the number gets as small as the rest. The knob below still shows both.
+
+### Path
+
+<img src="pictures/Path.png" width="740" alt="Two chains as one line of text. The open block is on a white ground.">
+
+Every place there is, on one line along the bottom. For meek that is the chain, from `vocal` to `mix`.
+
+- `words` are `{ mark, name, here, on, waits }`. The mark is what stands before a block when you type the chain: `|`, `>` or `=`, and brackets around lanes.
+- The word you are at has an `ink` ground. When the line is wider than the phone, it is pushed so that word stays in view, also after the phone is turned.
+- A block that is off is struck through. `waits` is for places that need a vocal first.
+
+### Deck
+
+<img src="pictures/Deck.png" width="740" alt="Play, a small picture of the song with the time, and the two voices to hear. In the second one the song is open and the original is heard.">
+
+Play, the whole song, and whose voice you hear. It is there in every pane, so every change can be heard.
+
+- Pressing the song opens it, and pressing it again goes back.
+- The voice you hear has an `ink` ground. Pressing either word changes to the other.

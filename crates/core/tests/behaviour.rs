@@ -1,7 +1,10 @@
 mod common;
 
+use std::ops::Range;
+
 use common::*;
-use meek_core::compare::{Band, Kind, analyse, fit_eq};
+use meek_core::align::separate;
+use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
 use meek_core::plot::timeline;
@@ -44,7 +47,7 @@ fn subtract_recovers_vocal_from_shifted_eqd_full() {
     let (coarse, _) = coarse_lag(&envelope(&s.it.k), &env);
     let lag = fine_lag(&s.inst, &full, coarse, &env).unwrap();
     assert_eq!(lag, -1234);
-    let vocal = subtract(&shift(&full, lag, s.inst.len()).unwrap(), &s.inst);
+    let (vocal, _) = subtract(&shift(&full, lag, s.inst.len()).unwrap(), &s.inst);
     assert!(error_db(&vocal, &s.vocal, &s.vocal) < -30.0);
 }
 
@@ -56,8 +59,196 @@ fn subtract_tracks_a_gain_ride() {
         .map(|i| 10f64.powf((20.0 * (i / 480) as f64 / (frames - 1) as f64).sin() / 20.0) as f32)
         .collect();
     let apply = |x: &Audio| Audio(x.0.clone().map(|ch| ch.iter().zip(&ride).map(|(v, r)| v * r).collect()));
-    let vocal = subtract(&apply(&mix(&s.inst, &s.vocal)), &s.inst);
+    let (vocal, _) = subtract(&apply(&mix(&s.inst, &s.vocal)), &s.inst);
     assert!(error_db(&vocal, &apply(&s.vocal), &s.vocal) < -25.0);
+}
+
+fn ridden(x: &Audio, ride: impl Fn(usize) -> f64) -> Audio {
+    Audio(
+        x.0.clone()
+            .map(|ch| ch.iter().enumerate().map(|(s, &v)| (f64::from(v) * ride(s)) as f32).collect()),
+    )
+}
+
+/// 20 s of noise for a voice, that rests for the last 0.3 s of every second.
+fn resting(rms: f64) -> Audio {
+    let sings = |s: usize| if s % SR < SR * 7 / 10 { 1.0 } else { 0.0 };
+    ridden(&shaped_noise(&mut Rng::new(2), 20.0, 0.0, rms), sings)
+}
+
+/// What is left in the vocal between the lines of `looped`, in dB under the music there.
+fn left_between_lines(vocal: &Audio, inst: &Audio) -> f64 {
+    let between = |a: &Audio| -> f64 {
+        a.0.iter()
+            .flat_map(|ch| ch.iter().enumerate())
+            .filter(|(s, _)| (26..39).contains(&(s % (4 * SR) * 10 / SR)))
+            .map(|(_, &v)| f64::from(v) * f64::from(v))
+            .sum()
+    };
+    db(between(vocal)) - db(between(inst))
+}
+
+#[test]
+fn a_voice_that_follows_the_music_leaves_none_of_it_behind() {
+    let (inst, voice) = looped(32);
+    let (vocal, _) = subtract(&mix(&inst, &voice), &inst);
+    let left = left_between_lines(&vocal, &inst);
+    assert!(left < -30.0, "{left} dB left between the lines");
+    let error = error_db(&vocal, &voice, &voice);
+    assert!(error < -18.0, "the voice is {error} dB off");
+}
+
+/// The same voice, but it rests for only 0.8 s in every 4. The first gain takes so much of it for music that the rests are
+/// hardly quieter than the lines, so fitting once more is not enough.
+#[test]
+fn a_voice_that_follows_the_music_and_hardly_rests_is_still_told_from_it() {
+    let (inst, voice) = looped(32);
+    let on = Audio(voice.0.map(|ch| (0..inst.len()).map(|s| ch[s % (2 * SR)]).collect()));
+    let voice = ridden(&on, |s| if s % (4 * SR) < 16 * SR / 5 { 1.0 } else { 0.0 });
+    let left = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &inst);
+    assert!(left < -22.0, "{left} dB of the music left");
+}
+
+#[test]
+fn a_gain_fitted_again_follows_a_gain_ride() {
+    let (inst, voice) = looped(32);
+    let frames = inst.len() / 480;
+    let ride = |s: usize| 10f64.powf(3.0 * (20.0 * (s / 480) as f64 / frames as f64).sin() / 20.0);
+    let full = ridden(&mix(&inst, &voice), ride);
+    let left = left_between_lines(&subtract(&full, &inst).0, &inst);
+    assert!(left < -30.0, "{left} dB left between the lines");
+}
+
+/// What is left of the music in a voice that rests for 0.2 s in every 4, away from where the song starts and ends. The
+/// off-vocal is 20 s long.
+fn left_under_noise(song: Range<usize>) -> f64 {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.06);
+    let voice = ridden(&voice, |s| if s % (4 * SR) < 19 * SR / 5 { 1.0 } else { 0.0 });
+    let full = ridden(&mix(&inst, &voice), |s| if song.contains(&s) { 1.0 } else { 0.0 });
+    let inside = |x: &Audio| Audio(x.0.clone().map(|ch| ch[song.start + SR..song.end - SR].to_vec()));
+    error_db(&inside(&subtract(&full, &inst).0), &inside(&voice), &inside(&inst))
+}
+
+/// In the seconds without a rest the gain has to fit by itself, at 1. And two files are rarely as long as each other: where
+/// only the off-vocal plays nothing is left over, and yet that says nothing about the gain.
+#[test]
+fn a_gain_fitted_again_is_right_by_itself_and_beside_a_longer_off_vocal() {
+    for (song, what) in [(0..20 * SR, "as long as"), (SR / 2..18 * SR, "shorter than")] {
+        let left = left_under_noise(song);
+        assert!(left < -80.0, "{left} dB of the music left in a song {what} its off-vocal");
+    }
+}
+
+/// Noise for a voice, and no rests. No moment says more about the gain than another, and a level for each frame would only
+/// follow the voice.
+#[test]
+fn noise_for_a_voice_moves_neither_the_gain_nor_the_level() {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let voice = shaped_noise(&mut Rng::new(2), 20.0, 0.0, 0.03);
+    let error = error_db(&subtract(&mix(&inst, &voice), &inst).0, &voice, &voice);
+    assert!(error < -30.5, "the voice is {error} dB off");
+}
+
+/// A third of a dB of ride, under loud noise for a voice that rests for a moment in every second. Counted by their
+/// energy, the sung moments would have the ride left out. Each moment is judged by what it leaves instead.
+#[test]
+fn a_ride_that_only_the_rests_show_is_followed() {
+    let inst = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let ride = |s: usize| 10f64.powf(0.3 * (std::f64::consts::TAU * s as f64 / (7 * SR) as f64).sin() / 20.0);
+    let full = ridden(&mix(&inst, &resting(0.3)), ride);
+    let (vocal, _) = subtract(&full, &inst);
+    let rests = |a: &Audio| -> f64 {
+        a.0.iter()
+            .flat_map(|ch| ch.iter().enumerate())
+            .filter(|(s, _)| (75..95).contains(&(s % SR * 100 / SR)))
+            .map(|(_, &v)| f64::from(v) * f64::from(v))
+            .sum()
+    };
+    let left = db(rests(&vocal)) - db(rests(&inst));
+    assert!(left < -60.0, "{left} dB left in the rests");
+}
+
+/// How far meek's own guess of the music it leaves in a voice is off, in dB, over the frames that `at` picks.
+fn guess_is_off(full: &Audio, inst: &Audio, voice: &Audio, at: impl Fn(usize) -> bool) -> f64 {
+    let (vocal, [left, _]) = subtract(full, inst);
+    let (wrong, music) = (track(&mix(&vocal, &ridden(voice, |_| -1.0)), false), track(inst, false));
+    let sum = |of: &dyn Fn(usize) -> f64| (0..left.len()).filter(|&t| at(t)).map(of).sum::<f64>();
+    db(sum(&|t| f64::from(left[t]) * f64::from(music.k[t]))) - db(sum(&|t| f64::from(wrong.k[t])))
+}
+
+#[test]
+fn a_voice_says_how_much_of_the_music_may_be_left_in_it() {
+    // A song 6 dB louder than its off-vocal, whose level jumps by 1 dB every 0.15 s. No one level for a frame can follow
+    // that, and a limiter does it too.
+    let s = &*SONG;
+    let jumps = |i: usize| if (i / (SR * 3 / 20)).is_multiple_of(2) { 2.0 } else { 1.78 };
+    let sung = |t: usize| s.phrases.iter().any(|&(a, b)| a * 100.0 < t as f64 && (t as f64) < b * 100.0);
+    let off = guess_is_off(&ridden(&mix(&s.inst, &s.vocal), jumps), &s.inst, &ridden(&s.vocal, jumps), |t| {
+        !sung(t)
+    });
+    assert!(off.abs() < 4.0, "{off} dB off after jumps");
+    // Loud noise for a voice, which hides the level that the music is at. And under it music that stops for a moment: then
+    // there is no level to find, and none that changes.
+    let (voice, slow) = (resting(0.3), |i: usize| 1.0 + 0.03 * (i as f64 / SR as f64).sin());
+    let music = shaped_noise(&mut Rng::new(1), 20.0, 0.0, 0.1);
+    let stopping = ridden(&music, |i| if (40..50).contains(&(i % SR * 100 / SR)) { 1e-5 } else { 1.0 });
+    for (inst, what) in [(music, "under a loud voice"), (stopping, "where the music stops")] {
+        let full = ridden(&mix(&inst, &voice), slow);
+        let off = guess_is_off(&full, &inst, &ridden(&voice, slow), |t| t % 100 < 70);
+        assert!(off.abs() < 4.0, "{off} dB off {what}");
+    }
+}
+
+/// What meek says about a perfect copy of the voice in a full song.
+fn copied(full: &Audio, inst: &Audio, voice: &Audio) -> Report {
+    let it = track(inst, false);
+    let s = separate(full, inst, &it).expect("separate");
+    let orig = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("the original");
+    let copy = profile(&track(voice, true), &it, -120.0, None, Some(orig.spans.clone())).expect("the copy");
+    analyse(&orig, &copy, None, 0, 0.0, 1.0)
+}
+
+/// Music without any treble says little about its own level, and the reverb hides that even more. But without a level of
+/// its own none is used, so that is no reason to leave the reverb out.
+#[test]
+fn a_level_that_is_not_used_hides_no_reverb() {
+    let (inst, tone, _) = synth_song(40.0, 3);
+    let inst = lowpass(&inst, 3000.0);
+    let voice = reverb(&mix(&tone, &breath(&tone)), 1.4, -12.0, 1, -4.0);
+    let space = copied(&mix(&inst, &voice), &inst, &voice).space;
+    let lows = space.iter().find(|row| row.key == "tail_lows").expect("the lows of the reverb");
+    assert!(lows.status == Status::Ok, "{:?} {}", lows.status, lows.diff);
+}
+
+/// The tone of a dull voice and of its perfect copy, in a song whose treble changes while someone sings: it is `duck` times
+/// as loud, and has noise of its own that is 5 dB quieter in the rests.
+fn under_other_treble(duck: f64, noise: f64) -> Fit {
+    let top = |x: &Audio| mix(x, &ridden(&lowpass(x, 9000.0), |_| -1.0));
+    let hiss = |seed: u64| top(&shaped_noise(&mut Rng::new(seed), 40.0, 0.0, 1.0));
+    let (inst, tone, phrases) = synth_song(40.0, 3);
+    let sung = |s: usize| phrases.iter().any(|&(a, b)| (a..b).contains(&(s as f64 / SR as f64)));
+    let while_sung = |x: &Audio, on: f64, off: f64| ridden(x, |s| if sung(s) { on } else { off });
+    let voice = lowpass(&mix(&tone, &breath(&tone)), 9000.0);
+    let voice = mix(&voice, &while_sung(&hiss(9), 3e-4, 0.0));
+    let music = mix(&lowpass(&inst, 9000.0), &while_sung(&top(&inst), duck, 1.0));
+    let full = mix(&mix(&music, &voice), &while_sung(&hiss(12), noise, noise * 0.56));
+    copied(&full, &inst, &voice).tone.fit.expect("a tone")
+}
+
+/// A master that is pressed in bands turns the treble of the music down with the voice, and an encoder leaves more of it
+/// while someone sings. The quietest seconds are rests, and have none of that. The bands under it are as good as ever.
+#[test]
+fn treble_left_while_someone_sings_is_not_taken_for_the_voice() {
+    for (duck, noise, what) in [(0.85, 0.0, "pressed in bands"), (1.0, 3.9e-4, "encoded")] {
+        let fit = under_other_treble(duck, noise);
+        assert!(
+            fit.bands.is_empty() && fit.top_hz > 7900.0,
+            "{what}, up to {} Hz: {:?}",
+            fit.top_hz,
+            fit.bands
+        );
+    }
 }
 
 #[test]
@@ -211,7 +402,7 @@ fn eq_is_fitted_back() {
     let (prof, text) = check(&boosted);
     let target: Vec<f64> = SONG.reference.tone.iter().zip(&prof.tone).map(|(a, b)| a - b).collect();
     let mask: Vec<bool> = T.centers.iter().map(|&c| c >= 400.0).collect();
-    let (bands, before, after) = fit_eq(&target, &mask, 400.0);
+    let (bands, before, after) = fit_eq(&target, &mask, 400.0, WORTH);
     assert!(before > 1.5 && after < 0.5, "{before} -> {after}");
     let main = bands.iter().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs())).unwrap();
     assert_eq!(main.kind, Kind::Bell);
@@ -353,7 +544,7 @@ fn eq_leaves_out_bands_either_voice_lacks() {
 fn eq_never_stacks_one_band_on_another() {
     let target: Vec<f64> = T.centers.iter().map(|&c| if c > 15000.0 { 60.0 } else { 0.0 }).collect();
     let mask: Vec<bool> = T.centers.iter().map(|&c| c >= 400.0).collect();
-    let (bands, ..) = fit_eq(&target, &mask, 400.0);
+    let (bands, ..) = fit_eq(&target, &mask, 400.0, WORTH);
     assert!(!bands.is_empty());
     assert_usable(&bands, f64::INFINITY);
 }
@@ -362,7 +553,7 @@ fn eq_never_stacks_one_band_on_another() {
 fn eq_puts_no_shelf_past_the_last_band_it_compares() {
     let target = band_response(Kind::HighShelf, 10000.0, 6.0, 1.0);
     let mask: Vec<bool> = T.centers.iter().map(|&c| (400.0..8500.0).contains(&c)).collect();
-    let (bands, ..) = fit_eq(&target, &mask, 400.0);
+    let (bands, ..) = fit_eq(&target, &mask, 400.0, WORTH);
     assert!(!bands.is_empty());
     assert!(bands.iter().all(|b| b.freq <= 8000.0), "{bands:?}");
 }
@@ -375,8 +566,15 @@ fn bleedy_reference_withholds_decay_tone_and_delay() {
     let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
     assert!(row(&text, "Reverb decay").contains("too bleedy"));
     assert!(row(&text, "Reverb tone: highs").contains("too bleedy"));
-    assert!(!row(&text, "Reverb level").ends_with("too bleedy to judge this"));
+    assert!(!row(&text, "Reverb level").contains("too bleedy"));
     assert!(text.contains("set the delay by ear"));
+    // Clear of the music as a whole, but not in the lows.
+    reference.space.tail_floor = reference.space.tail_early - 20.0;
+    reference.space.tail_lows = f64::NAN;
+    reference.bleed = -50.0;
+    let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
+    assert!(row(&text, "Reverb tone: lows").contains("too bleedy"));
+    assert!(!row(&text, "Reverb tone: highs").contains("too bleedy"));
 }
 
 #[test]

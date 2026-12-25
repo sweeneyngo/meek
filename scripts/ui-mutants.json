@@ -1,5 +1,11 @@
 [
   {
+    "name": "a refused file of a new song is said on its own row",
+    "file": "ui/src/adding.ts",
+    "old": "isSlot(refused?.file) ? refused.file : at",
+    "new": "at"
+  },
+  {
     "name": "a name that replaces a song says so",
     "file": "ui/src/parts/NewSong.vue",
     "old": "props.existing?.includes(typed.value.trim())",

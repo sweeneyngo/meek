@@ -32,25 +32,31 @@ import { computed, ref, watch } from 'vue'
 import FileDrop from './FileDrop.vue'
 import Words from './Words.vue'
 
-const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined }>(), {
+/** `file` is the name of one that was dropped beside the part. */
+const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined; file?: string | undefined }>(), {
   items: () => SOURCES,
   phase: undefined,
+  file: undefined,
 })
 const emit = defineEmits<{ pick: [file: File, source: Source] }>()
 /** What you are dropping. */
 const source = defineModel<Source>({ default: 'vocal' })
 
-const file = ref<string>()
+const held = ref(props.file)
 watch(
   () => props.song,
-  () => (file.value = undefined),
+  () => (held.value = undefined),
+)
+watch(
+  () => props.file,
+  (name) => (held.value = name),
 )
 const isBusy = computed(() => props.phase?.kind === 'uploading' || props.phase?.kind === 'measuring')
 const DOING = { uploading: 'reading it', measuring: 'listening to it', idle: '', done: '', failed: '' }
 const doing = computed(() => DOING[props.phase?.kind ?? 'idle'])
 
 function pick(picked: File) {
-  file.value = picked.name
+  held.value = picked.name
   emit('pick', picked, source.value)
 }
 /** A drop anywhere on the part counts, also beside the button. */
@@ -62,12 +68,12 @@ function drop(e: DragEvent) {
 
 <template>
   <div class="your-vocal" @dragover.prevent @drop.prevent="drop">
-    <p v-if="file">{{ file }}<span class="about">, from the start of the song</span></p>
+    <p v-if="held">{{ held }}<span class="about">, from the start of the song</span></p>
     <p v-else>{{ source === 'mix' ? 'Your whole mix of' : 'Your vocal for' }} {{ song }}, rendered from the start of the song.</p>
     <Words label="it is" :items="items.map((one) => LABELS[one])" :model-value="LABELS[source]" @update:model-value="(label) => !isBusy && (source = items.find((one) => LABELS[one] === label) ?? source)" />
     <p class="about" role="status">{{ doing }}</p>
     <!-- It takes its own drops, and they stop there. -->
-    <FileDrop name="your vocal or your whole mix" :file="file" :wrong="phase?.kind === 'failed' ? phase.message : undefined" :is-busy="isBusy" is-main @pick="pick" @drop.stop />
+    <FileDrop name="your vocal or your whole mix" :file="held" :wrong="phase?.kind === 'failed' ? phase.message : undefined" :is-busy="isBusy" is-main @pick="pick" @drop.stop />
   </div>
 </template>
 

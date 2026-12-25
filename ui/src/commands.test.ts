@@ -138,7 +138,7 @@ describe('without a song', () => {
   it('whatever needs one says what to do first, and the rest works', () => {
     const says = (view: View) => ['play', 'stop', 'go 5', 'repeat off'].map((text) => page(view).type(text))
     expect(new Set(says({ kind: 'loading' }).map((said) => said.replace(/^! \w+/, '')))).toEqual(new Set([': wait for the song to load']))
-    expect(says({ kind: 'failed', message: 'its file is damaged' })[0]).toBe('! play: open another song, or see today’s page')
+    expect(says({ kind: 'failed', message: 'its file is damaged' })[0]).toBe('! play: open another song, or add one with new song')
     const { type, went, state } = page({ kind: 'empty' })
     expect(['theme ice', 'hear original', 'song スノハレ', 'today'].map(type)).toEqual(['theme ice', 'hear original', 'song スノハレ', 'today'])
     expect([went.value, state().ear]).toEqual([['スノハレ', 'today'], 'original'])
@@ -151,7 +151,7 @@ describe('without a song', () => {
       for (const { verb } of page(view, []).commands) expect(page(view, []).type(`${verb} nothing like it`), `${verb}, ${view.kind}`).toMatch(/^! \w+: \w/)
     }
     const says = (view: View, opened: string | null) => ['play', 'song Night train'].map((text) => page(view, [], opened).type(text))
-    const add = ['! play: add a song on today’s page', '! song: add a song on today’s page']
+    const add = ['! play: add a song with new song', '! song: add a song with new song']
     expect(says({ kind: 'empty' }, null)).toEqual(add)
     expect(says(lost, 'Night train'), 'only the song in the address isn’t there').toEqual(add)
     expect(says(lost, null), 'the list of songs never came').toEqual(['! play: reload this page', '! song: reload this page'])

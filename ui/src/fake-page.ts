@@ -23,7 +23,8 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     selected.value = name
   }
   const opened = shallowRef(mix)
-  const commands = commandsOf({ opened, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const adding = { demo: undefined, open: (what: string) => void went.value.push(what) }
+  const commands = commandsOf({ adding, opened, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
   const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))
   function type(text: string) {
     line.open(text)

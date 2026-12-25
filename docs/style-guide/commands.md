@@ -47,6 +47,10 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `go <time>` | to a time such as 0:25. Or from where it is: go +5, go -5 |
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
 | `song <name>` | open another song |
+| `songs` | the songs there are, which one is damaged, and a new one |
+| `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
+| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too |
+| `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |

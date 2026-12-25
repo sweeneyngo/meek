@@ -62,7 +62,7 @@ const local = {
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
-const DEMO_ONLY = 'The demo is read-only. Run meek on your computer to measure your own songs.'
+export const DEMO_ONLY = 'The demo is read-only. Run meek on your computer to measure your own songs.'
 const demoFile = (name: string) => `${import.meta.env.BASE_URL}demo/${name}`
 const refuse = () => Promise.reject<never>(new Error(DEMO_ONLY))
 

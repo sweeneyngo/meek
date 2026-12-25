@@ -1,12 +1,12 @@
 #[path = "../../core/tests/common/mod.rs"]
 mod common;
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::sync::Barrier;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::{SONG, compress, delay, eq, mix, reverb, scale, synth_song};
 use meek_core::compare::{Band, Kind};
@@ -79,21 +79,23 @@ impl Reply {
 
 impl Server {
     fn start(home: &Path) -> Server {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .expect("free port")
-            .port();
-        let child = Command::new(env!("CARGO_BIN_EXE_meek"))
-            .args(["serve", "--port", &port.to_string()])
+        // It picks its own port. One picked here could be another test's by the time it starts.
+        let mut child = Command::new(env!("CARGO_BIN_EXE_meek"))
+            .args(["serve", "--port", "0"])
             .env("MEEK_HOME", home)
+            .stdout(Stdio::piped())
             .spawn()
             .expect("start meek serve");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(Instant::now() < deadline, "meek serve didn't start");
-            std::thread::sleep(Duration::from_millis(50));
+        let mut said = String::new();
+        let mut out = BufReader::new(child.stdout.take().expect("its words"));
+        out.read_line(&mut said).expect("where it is open");
+        let port = said
+            .split_once("http://127.0.0.1:")
+            .and_then(|(_, rest)| rest.split_whitespace().next()?.parse().ok());
+        Server {
+            child,
+            port: port.unwrap_or_else(|| panic!("meek serve didn't start: '{said}'")),
         }
-        Server { child, port }
     }
 
     fn send(&self, method: &str, path: &str, headers: &[&str], body: &[u8]) -> Reply {

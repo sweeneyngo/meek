@@ -628,6 +628,8 @@ fn respond(mut req: Request, port: u16) {
 
 pub fn run(port: u16) -> Result<String, String> {
     let server = Server::http(("127.0.0.1", port)).map_err(|e| format!("can't listen on 127.0.0.1:{port}: {e}"))?;
+    // Port 0 asks the system for one that is free.
+    let port = server.server_addr().to_ip().map_or(port, |at| at.port());
     care::empty();
     anstream::println!("{YOU}:{YOU:#}{ORIGINAL}#{ORIGINAL:#} meek is open at http://127.0.0.1:{port}  (Ctrl-C to stop)");
     for req in server.incoming_requests() {

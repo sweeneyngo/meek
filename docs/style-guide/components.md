@@ -316,7 +316,7 @@ The big picture of a block, with everything on it that can be dragged.
 
 The column beside a picture: the block's name, what kind it is, its job in this chain, and its actions.
 
-- `about` starts with the job this one has, such as `peaks` or `glue`. Two compressors in a row need it to be told apart. Where only you can put something right, because your vocal already has too much of it or only one part is off, `about` says what to change in your project instead.
+- `about` starts with the job this one has, such as `peaks` or `glue`. Two compressors in a row need it to be told apart.
 - `actions` are `Menu` items in two columns, `match` first.
 - It is 188px wide. The text goes away when it is under 158px high, the actions never.
 
@@ -516,6 +516,8 @@ What else a block can say, and the color of each word:
 | `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
 | `by ear` | meek can't tell, because music, noise or an echo hides what it would go by. Today that can happen to `eq`, `comp`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |
+
+When nothing here can put a block right, because your vocal already has too much of it or only one part of the song is off, a line above the open block says what to change in your project, in `you`. `suggestions` says it too, and so does `match` when it is refused for that block.
 
 ### OpenBlock
 

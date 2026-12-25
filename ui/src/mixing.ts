@@ -64,6 +64,11 @@ function block(unit: Unit, page: Page): Command {
 }
 
 const NOTHING = 'nothing was changed yet'
+/** The match that runs is the last step, and no knob has moved yet. */
+function stopped(rack: Rack, verb: string) {
+  rack.stop()
+  return { done: `${verb}  match stopped` }
+}
 
 /** Every block back to how it was before anyone turned anything. It is one step, so undo brings all of it back. */
 function reset(page: Page): Command {
@@ -76,9 +81,9 @@ function reset(page: Page): Command {
       if (page.opened.value.kind !== 'ready') return undefined
       const { rack } = page.opened.value
       const before = rack.now()
-      if (isSame(before, rack.start)) return NOTHING
+      if (isSame(before, rack.start)) return rack.matching.value ? stopped(rack, 'reset') : NOTHING
       rack.go(rack.start)
-      return { done: `reset  ${listed(changesFrom(before, rack.start))}` }
+      return { done: ['reset', listed(changesFrom(before, rack.start))].filter(Boolean).join('  ') }
     },
   }
 }
@@ -93,11 +98,7 @@ function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 're
       if (page.opened.value.kind !== 'ready') return undefined
       const { rack, undo } = page.opened.value
       const before = rack.now()
-      if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) {
-        // The match is the last step, and no knob has moved yet.
-        rack.stop()
-        return { done: 'undo  match stopped' }
-      }
+      if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) return stopped(rack, verb)
       if (!undo[verb]()) return nothing
       return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
     },

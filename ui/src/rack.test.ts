@@ -87,6 +87,10 @@ describe('rack', () => {
     await rack.fix('level')
     await settle()
     expect([rack.moves.value, h.sent.at(-1)?.moves]).toEqual([[[20, 24, -3]], [[20, 24, -3]]])
+    rack.show('eq')
+    rack.go(rack.start)
+    await settle()
+    expect(rack.now().moves, 'back at the start, they are those that fit there').toEqual(GOAL.moves)
   })
 
   it('never leaves you on an EQ band that is no longer there', async () => {

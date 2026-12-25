@@ -38,7 +38,7 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `
 
 <a href="https://ifuxyl.dev/meek/guides/#daw"><img src="https://ifuxyl.dev/meek/pictures/daw.png" width="740" alt="A mixer: EQ and compressor on the vocal track, reverb and delay on tracks of their own, and beside it meek's EQ with the same settings in ReaEQ."></a>
 
-Whatever you can press, you can type: `/` opens the last line of the page, and a list shows what fits. Space plays and stops, `a` switches between the original and you, `v` takes the music away, the arrow keys skip 5 seconds, `m` matches, `[` and `]` go from block to block, and `u` is undo. [Commands and keys](docs/style-guide/commands.md) has all of them.
+Whatever you can press, you can type: `/` opens the last line of the page, and a list shows what fits. Space plays and stops, `a` switches between the original and you, `v` takes the music away, the arrow keys skip 5 seconds, `m` matches, `[` and `]` go from block to block, and `u` is undo. [Commands and keys](docs/style-guide/commands.md) has all of them, and says which are still to come.
 
 Every song you add is kept with its files on your machine. Songs measured from the command line show up on the page too.
 

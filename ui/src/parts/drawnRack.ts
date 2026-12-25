@@ -36,7 +36,6 @@ function played(desk: Desk): Played {
     report: report({}, { space: space.map(([key, yours, orig]) => ({ key, label: key, orig, yours, house: null, diff: 0, tol: 1, status: 'ok', advice: '' })), delay: { orig: { ms: 350, note: '', level: -14, feedback: -8 }, yours: null, status: 'ok', advice: '' }, phrases }),
     tone: { orig: TONE.map((v, i) => v + response(MEEK.eq, CENTERS[i] ?? 1000)), yours: TONE.map((v, i) => v + response(desk.eq, CENTERS[i] ?? 1000)) },
     gain: new Float32Array(1),
-    loud: new Float32Array(1),
     heard,
     cut: heard.map((v) => -Math.max(0, v - comp.threshold) * (1 - 1 / comp.ratio)),
   }

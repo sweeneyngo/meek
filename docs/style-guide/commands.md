@@ -2,6 +2,8 @@
 
 Everything on the screen can be typed. Press `/`, or click the last line. The list above the line shows what fits, and Tab fills it in.
 
+Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock`, `split`, `route`, `part`, `close`, `bpm`, `titles`, `text`, `scan`, `save` and `take`, a whole chain typed as one line, `hear dry`, and a theme of your own colors.
+
 ## Keys
 
 | Key | Does |

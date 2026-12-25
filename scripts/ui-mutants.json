@@ -186,6 +186,18 @@
     "new": "set: (s) => sink.set(s)"
   },
   {
+    "name": "a match that was overtaken sets nothing",
+    "file": "ui/src/rack.ts",
+    "old": "matching.value === mine ? await fix(unit) : null",
+    "new": "await fix(unit)"
+  },
+  {
+    "name": "a match ends with its song",
+    "file": "ui/src/racks.ts",
+    "old": "    if (opened.value.kind === 'ready') opened.value.rack.close()\n",
+    "new": ""
+  },
+  {
     "name": "an old song's failure stays quiet",
     "file": "ui/src/racks.ts",
     "old": "if (isMine()) opened.value = { kind: 'failed' }",

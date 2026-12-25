@@ -258,9 +258,9 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return mine
   }
 
-  /** Sets one unit and listens again. It answers whether that got there, or with nothing when no knob had to turn. */
-  async function turnTo(unit: Unit): Promise<boolean | null> {
-    const turn = await fix(unit)
+  /** Sets one unit for a match and listens again. It answers whether that got there, or with nothing when no knob had to turn. Someone who was quicker may have ended the match before it began. */
+  async function turnTo(unit: Unit, mine: { only: Unit | undefined }): Promise<boolean | null> {
+    const turn = matching.value === mine ? await fix(unit) : null
     const isThere = turn ? await turn.end : null
     await measuring
     return isThere
@@ -270,7 +270,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   async function match(only?: Unit): Promise<boolean> {
     const mine = await begin(only)
     for (let next = only ?? units.find(fits); next; next = only ? undefined : units.find(fits)) {
-      const isThere = await turnTo(next)
+      const isThere = await turnTo(next, mine)
       if (matching.value !== mine) return only !== undefined && isThere === true
       if (isThere === null) break
     }
@@ -289,6 +289,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     out.value = to.out
     live.value = to.live
     moves.value = to.moves
+    fitting = to.moves
     put(to.desk)
     void refresh()
     void aim(open.value)

@@ -14,7 +14,7 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals())
 
 describe('the commands of the page', () => {
-  it('stand in the style guide the way the list shows them, and so do their keys', () => {
+  it('stand in the style guide the way the list shows them, and so do their keys. What is not there yet says so', () => {
     const guide = readFileSync(new URL('../../docs/style-guide/commands.md', import.meta.url), 'utf8')
     const { commands, line } = page()
     // The guide has one line for all blocks.
@@ -26,6 +26,13 @@ describe('the commands of the page', () => {
     expect(written.filter((text) => !guide.includes(`| \`${text}\` |`))).toEqual([])
     const keys = guide.slice(0, guide.indexOf('## Commands'))
     expect(line.keys.value.filter(({ name }) => !keys.includes(`\`${name}\``))).toEqual([])
+
+    const named = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map(([, name = '']) => name)
+    const later = named(/^Not on the page yet: .*$/m.exec(guide)?.[0] ?? '')
+    const rows = (text: string) => [...text.matchAll(/^\| (`.*?`) \| /gm)].flatMap(([, cell = '']) => named(cell))
+    const works = new Set([...commands.map(({ verb }) => verb), '<block>', 'Esc', '/', ...commands.flatMap(({ keys: own = [] }) => own.map(({ name }) => name))])
+    const told = [...rows(keys), ...rows(guide.slice(keys.length)).map((text) => text.split(' ')[0] ?? '')]
+    expect(new Set(told.filter((name) => !works.has(name)))).toEqual(new Set(later.filter((name) => !name.includes(' '))))
   })
 
   it('have one meaning each', () => {

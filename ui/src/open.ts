@@ -9,8 +9,8 @@ import type { Unit } from './types'
 
 export type { Clock, OpenRack } from './open-hands'
 
-/** What becomes of what is done in an open block, and what can be done with the block as a whole. `forYou` is what only you can put right, where there is something. */
-export type Doing = Hold & { actions: () => BlockAction[]; forYou?: () => string | undefined }
+/** What becomes of what is done in an open block, and what can be done with the block as a whole. */
+export type Doing = Hold & { actions: () => BlockAction[] }
 
 /** The rack as one block's editor shows it, and turns it. */
 export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock, doing: Doing): ComputedRef<EditorProps> {
@@ -24,7 +24,7 @@ export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock, doing:
   }
   return computed(() => {
     const one = unit()
-    return { info: { ...BLOCKS[one], title: TITLES[one], about: doing.forYou?.() ?? JOBS[one], actions: doing.actions() }, ...blocks[one]() }
+    return { info: { ...BLOCKS[one], title: TITLES[one], about: JOBS[one], actions: doing.actions() }, ...blocks[one]() }
   })
 }
 

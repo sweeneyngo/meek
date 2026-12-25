@@ -252,6 +252,12 @@
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
   {
+    "name": "lows that are still there are a match",
+    "file": "ui/src/rack.ts",
+    "old": "live.value.has('eq') ? withLows(word('eq'), all.eq, marks.value.eq) : first.eq",
+    "new": "word('eq')"
+  },
+  {
     "name": "a cut goes nowhere but to meek's own cut",
     "file": "ui/src/open-eq.ts",
     "old": "has(goal, what) && (goal.kind === one.kind || !cuts(one.kind))",

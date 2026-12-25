@@ -4,7 +4,7 @@ import { type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, wit
 import { type Words, each, firstHeard, isRight, same } from './goal'
 import { type Glide, animate, between, still } from './glide'
 import type { Band, Move, Report, Room, Settings, Unit } from './types'
-import { type Verdict, inRender, inSong, judge, shown, tips } from './verdict'
+import { type Verdict, inRender, inSong, judge, shown, tips, withLows } from './verdict'
 
 /** Where the rack's settings go to be heard. */
 export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
@@ -112,7 +112,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     sink.curve(mine.gain)
     const { report } = same(now, all) ? mine : await brain.play(all)
     const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
-    verdicts.value = { ...each(word), level: judge(mine.report, 'level') }
+    const eq = live.value.has('eq') ? withLows(word('eq'), all.eq, marks.value.eq) : first.eq
+    verdicts.value = { ...each(word), eq, level: judge(mine.report, 'level') }
     if (now.room && shape(now.room) !== sounding) {
       sounding = shape(now.room)
       sink.room(await brain.impulse(now.room))

@@ -1,5 +1,6 @@
 import { cuts } from './desk'
 import { num } from './format'
+import { response } from './pictures'
 import type { Band, Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
 
 /**
@@ -190,6 +191,16 @@ export function judge(r: Report, unit: Unit): Verdict {
 
 /** What a unit says about the song as a whole, which is all that its knobs can change. */
 export const inSong = (v: Verdict): Verdict => v.song ?? v
+
+/**
+ * Core only finds a low cut beside a high one, so with that one set it would call the EQ a match whatever the lows do.
+ * They are still there while your bands take less than half of what the low cut meek asks for takes an octave under it.
+ */
+export function withLows(v: Verdict, bands: Band[], asked: Band[]): Verdict {
+  const cut = asked.find(({ kind }) => kind === 'low cut')
+  const isLeft = cut !== undefined && response(bands, cut.freq / 2) > response([cut], cut.freq / 2) / 2
+  return isLeft && v.status !== 'unknown' && inSong(v).word !== 'Harsh' ? { status: 'fix', word: 'Muddy' } : v
+}
 
 /** What stands on the block. A part has to wait while the unit still `helps` the whole song. */
 export const shown = (v: Verdict, helps: boolean): Verdict => (helps ? inSong(v) : v)

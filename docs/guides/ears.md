@@ -47,7 +47,7 @@ How far the loud and the soft moments of one line are apart. A compressor change
 The voice's own balance from low to high, a third of an octave at a time.
 
 - **Exactly:** each third of an octave against the voice's whole loudness, yours minus the original's. It starts at 1.5 times the higher of the two middle pitches, because below that you hear the singer and not the mix. Up to four bells, shelves and cuts are fitted to the difference. A high cut needs 3 bands in a row, up to the highest that can be compared, that are 15 dB or more under yours. A low cut only comes beside a high one, and only if the two voices sing within 3 semitones of each other.
-- **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer, and no cut is missing
+- **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer, and no cut is missing. Once the high cut is set, the page itself sees to it that the low one is there too
 - **Word:** `Dull` `Harsh` `Hollow` `Honky` `Thin` `Muddy`
 - **Turns:** the EQ
 - **Stays quiet:** about a band where the music left over is within 8 dB, or where one of the voices has nothing. Over 9 kHz the music left under the singing counts too, and not only in the quietest seconds. Music left over can hide a cut too.

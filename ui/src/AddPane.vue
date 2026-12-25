@@ -117,4 +117,16 @@ onBeforeUnmount(() => {
 .wrong {
   color: var(--you);
 }
+/* Drawn as high as any button, with room for a thumb around it. */
+@media (hover: none), (max-width: 560px) {
+  p > button {
+    position: relative;
+    margin: 8px 0;
+  }
+  p > button::after {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+}
 </style>

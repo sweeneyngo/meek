@@ -175,7 +175,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <main v-if="song" v-show="!adding.shown.value">
       <Pane v-if="ready || stale || rackOf.kind === 'opening'" class="strip" title="chain" is-full>
         <component :is="isNarrow ? Steps : Chain" v-if="ready" :items="chain" label="Your blocks" :model-value="open?.name" @update:model-value="openBlock" @flip="(name: string) => act('bypass', name)" />
-        <p v-else-if="stale" class="oops note">! {{ stale }} <Button text="drop it once more" @click="act('vocal')" /></p>
+        <p v-else-if="stale" class="oops note">! {{ stale }} <Button class="thumb" text="drop it once more" @click="act('vocal')" /></p>
         <p v-else class="note" role="status">listening to your vocal</p>
       </Pane>
       <div class="middle">
@@ -199,7 +199,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </Pane>
     </main>
     <p v-else-if="view.kind === 'loading'" role="status">loading</p>
-    <p v-if="song && song.envelope.yours === null && !song.damaged && !adding.shown.value">Your vocal isn’t in this song yet. <Button text="add it" @click="act('vocal')" /></p>
+    <p v-if="song && song.envelope.yours === null && !song.damaged && !adding.shown.value">Your vocal isn’t in this song yet. <Button class="thumb" text="add it" @click="act('vocal')" /></p>
     <CommandLine class="bottom" :line="line" is-docked>
       <KeyHint v-for="{ key, name, text, press } in hints" :key="key" class="keyhint" :name="name" :text="text" @click="press()" />
     </CommandLine>

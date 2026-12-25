@@ -111,6 +111,7 @@ crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of 
 crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left[b] >= 8.0	left[b] >= 6.0	a band of the tone has room for what an encoder leaves
+crates/core/src/compare.rs	miss <= gone::FITS && (nothing(third) || falls)	miss <= 2.0 * gone::FITS || falls	a gap that stays flat is no cut
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if true {	the level of the treble says nothing about the rest
 crates/cli/src/care.rs	const KEPT: u64 = 30 * 86_400;	const KEPT: u64 = 0;	a deleted song is gone at once

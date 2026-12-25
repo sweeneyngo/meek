@@ -1,5 +1,19 @@
 import { fileExt } from './format'
-import type { AudioName, Song, SongSummary, Source } from './types'
+import type { AudioName, Damaged, Song, SongSummary, Source } from './types'
+
+export type Role = 'full' | 'inst' | 'stem' | 'yours'
+
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read. */
+export class Refused extends Error {
+  readonly file: Role | undefined
+  readonly damaged: Damaged | undefined
+
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null } = {}) {
+    super(message)
+    this.file = about.file ?? undefined
+    this.damaged = about.damaged ?? undefined
+  }
+}
 
 const enc = encodeURIComponent
 
@@ -15,8 +29,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await ask(path, init)
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) {
-    const error = body !== null && typeof body === 'object' && 'error' in body ? String(body.error) : `${res.status} ${res.statusText}`
-    throw new Error(error)
+    const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged }
+    throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
   }
   return body as T
 }
@@ -32,8 +46,6 @@ const post = (body: object): RequestInit => ({
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 })
-
-export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
 const local = {
   songs: () => call<{ songs: SongSummary[]; house: number }>('/api/songs'),

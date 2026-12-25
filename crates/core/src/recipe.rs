@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::chain::{Block, Chain, Does, Fader, NO_PARTS};
 use crate::compare::{Band, DECAY_ROOM, Report, Status, WORTH, repeats_fill, sides_clear, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
@@ -38,12 +39,22 @@ const CUTS: [[f64; 2]; 2] = [[2000.0, 20_000.0], [20.0, 600.0]];
 pub enum Unit {
     Eq,
     Comp,
+    #[serde(alias = "verb")]
     Room,
+    #[serde(alias = "echo")]
     Delay,
+    #[serde(alias = "fader")]
     Level,
 }
 
 pub const UNITS: [Unit; 5] = [Unit::Eq, Unit::Comp, Unit::Room, Unit::Delay, Unit::Level];
+
+impl Unit {
+    /// The id of meek's own block of this kind, from 1 to 5. Every other block gets one after these.
+    pub fn id(self) -> u32 {
+        self as u32 + 1
+    }
+}
 
 fn step(x: f64, size: f64) -> f64 {
     let digits = if size < 1.0 { (-size.log10()).ceil() as usize } else { 0 };
@@ -107,68 +118,97 @@ fn longer(decay: f64, by: f64) -> f64 {
 }
 
 impl Rig {
-    /// The settings that match the original. Space comes first: its tails fill the gaps between words,
-    /// which a compressor would otherwise be asked to do.
+    /// The settings of meek's own five blocks that match the original.
     pub fn targets(&self) -> Result<Settings, String> {
-        let mut s = Settings::default();
+        self.matched(&Chain::usual(), None).map(Settings::from)
+    }
+
+    /// A chain with every reading as near the original as its open blocks bring it. Space comes first: its tails fill the gaps
+    /// between words, which a compressor would otherwise be asked to do. `part` is for one part of the song alone.
+    pub fn matched(&self, chain: &Chain, part: Option<&str>) -> Result<Chain, String> {
+        let mut s = chain.clone();
         for _ in 0..PASSES {
             for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {
-                s = self.solve(&s, unit)?;
+                s = self.solve_open(&s, unit, part)?.into_iter().fold(s, Chain::with);
             }
         }
         Ok(s)
     }
 
-    /// `s` with one effect set to match the original, given the others as they are.
-    pub fn solve(&self, s: &Settings, unit: Unit) -> Result<Settings, String> {
-        match unit {
-            Unit::Eq => self.solve_eq(s),
-            Unit::Comp => Ok(self.solve_comp(s)),
-            Unit::Room => self.solve_room(s),
-            Unit::Delay => self.solve_delay(s),
-            Unit::Level => self.solve_level(s),
-        }
+    /// The open blocks of a kind, set together to match the original.
+    pub fn solve_open(&self, chain: &Chain, unit: Unit, part: Option<&str>) -> Result<Vec<Block>, String> {
+        self.solve_all(chain, &chain.open(unit), part)
     }
 
-    fn solve_eq(&self, s: &Settings) -> Result<Settings, String> {
-        let bare = Settings {
-            eq: Vec::new(),
-            ..s.clone()
+    /// One block set to match the original, given the others as they are. It rests if nothing asks for it. Whether it is on or
+    /// locked is up to whoever asks.
+    pub fn solve(&self, chain: &Chain, id: u32, part: Option<&str>) -> Result<Block, String> {
+        let mut found = self.solve_all(chain, &[id], part)?;
+        found.pop().ok_or_else(|| format!("no block has the id {id}"))
+    }
+
+    /// Blocks of one kind. Only compressors come more than one at a time.
+    fn solve_all(&self, chain: &Chain, ids: &[u32], part: Option<&str>) -> Result<Vec<Block>, String> {
+        if part.is_some() {
+            return Err(NO_PARTS.into());
+        }
+        let blocks: Vec<&Block> = chain.blocks().filter(|b| ids.contains(&b.id)).collect();
+        let Some(last) = blocks.last() else {
+            return Ok(Vec::new());
         };
-        let yours = self.read(&self.play(&bare))?;
+        let bare = chain.off(|b| ids.contains(&b.id));
+        let found = match last.does {
+            Does::Eq { .. } => self.solve_eq(&bare)?.map(|bands| Does::Eq { bands }),
+            Does::Comp(_) => self.solve_comp(&bare, ids).map(Does::Comp),
+            Does::Verb(_) => self.solve_room(&bare, last.id)?.map(Does::Verb),
+            Does::Echo(_) => self.solve_delay(&bare, last.id)?.map(Does::Echo),
+            Does::Fader(_) => Some(Does::Fader(self.solve_level(&bare)?)),
+        };
+        let set = |b: &&Block| Block {
+            does: found.clone().unwrap_or_else(|| b.does.at_rest()),
+            ..(*b).clone()
+        };
+        Ok(blocks.iter().map(set).collect())
+    }
+
+    fn solve_eq(&self, bare: &Chain) -> Result<Option<Vec<Band>>, String> {
+        let yours = self.read(&self.play(bare))?;
         let bands = tone(&self.reference, &yours, WORTH.map(|x| x * AIM))
             .fit
             .map_or_else(Vec::new, |f| f.bands);
-        Ok(Settings {
-            eq: bands.into_iter().map(|b| Band { freq: tidy(b.freq), ..b }).collect(),
-            ..bare
-        })
+        let bands: Vec<Band> = bands.into_iter().map(|b| Band { freq: tidy(b.freq), ..b }).collect();
+        Ok(Some(bands).filter(|b| !b.is_empty()))
     }
 
     /// The gentlest ratio that gets words as even as the original's without squashing the loud ones. None where an echo in
     /// the original's lines hides how even its words are.
-    fn solve_comp(&self, s: &Settings) -> Settings {
-        let bare = Settings { comp: None, ..s.clone() };
+    /// Several share it: from the same threshold, two at 2:1 do what one at 4:1 does.
+    fn solve_comp(&self, bare: &Chain, ids: &[u32]) -> Option<Comp> {
         if repeats_fill(&self.reference) {
-            return bare;
+            return None;
         }
-        let uneven = |s: &Settings| self.evenness(s) - self.reference.micro;
-        let start = uneven(&bare);
+        let uneven = |chain: &Chain| self.evenness(chain) - self.reference.micro;
+        let start = uneven(bare);
         if start.is_nan() || start < UNEVEN {
-            return bare;
+            return None;
         }
-        let peak = self.peak(&s.eq);
-        let mut best = (f64::INFINITY, bare.clone());
+        let peak = self.peak(bare, *ids.first()?);
+        let mut best = (f64::INFINITY, None);
         for ratio in RATIOS {
-            let with = |threshold: f64| Settings {
-                comp: Some(Comp { threshold, ratio }),
-                ..bare.clone()
+            let ratio = if ids.len() > 1 {
+                step(ratio.powf(1.0 / ids.len() as f64), 0.1)
+            } else {
+                ratio
             };
-            let deepest = cross(peak - 32.0, peak, 6, |t| self.dip(&with(t)) - DEEPEST_DIP);
-            let found = with(step(cross(deepest, peak, 7, |t| uneven(&with(t))), 0.5));
-            let miss = uneven(&found).abs();
+            let with = |threshold: f64| {
+                let one = Does::Comp(Comp { threshold, ratio });
+                ids.iter().fold(bare.clone(), |chain, &id| chain.set(id, one.clone()))
+            };
+            let deepest = cross(peak - 32.0, peak, 6, |t| self.dip(&with(t), ids) - DEEPEST_DIP);
+            let threshold = step(cross(deepest, peak, 7, |t| uneven(&with(t))), 0.5);
+            let miss = uneven(&with(threshold)).abs();
             if miss < best.0 - 0.3 {
-                best = (miss, found);
+                best = (miss, Some(Comp { threshold, ratio }));
             }
             if best.0 < 0.3 {
                 break;
@@ -181,14 +221,13 @@ impl Rig {
     /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
     /// tails sets how long, and the rest stays as usual. Where only their fall can't be read, a voice that gets
     /// too wide needs less of a longer reverb. That has an end, because either voice may just be doubled.
-    fn solve_room(&self, s: &Settings) -> Result<Settings, String> {
-        let bare = Settings { room: None, ..s.clone() };
-        let report = self.whole(&bare)?;
+    fn solve_room(&self, bare: &Chain, id: u32) -> Result<Option<Room>, String> {
+        let report = self.whole(bare)?;
         let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);
         let orig = &self.reference.space;
         let hidden = orig.delay.is_finite() || is("tail_early", Status::Unknown);
         if !is(if hidden { "width" } else { "tail_early" }, Status::Fix) {
-            return Ok(bare);
+            return Ok(None);
         }
         let mut room = USUAL;
         if !hidden && orig.tail_rt60.is_finite() {
@@ -197,13 +236,10 @@ impl Rig {
         // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb.
         let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
-        let alone = self.play(&bare).track;
+        let alone = self.play(bare).track;
         let dry = self.tails(&alone)[0] <= FLOOR + 0.5;
         for _ in 0..8 {
-            let with = Settings {
-                room: Some(room.clone()),
-                ..bare.clone()
-            };
+            let with = bare.set(id, Does::Verb(room.clone()));
             let more = if hidden {
                 let wider = orig.tail_width - self.tails(&self.play(&with).track)[5];
                 if clear {
@@ -227,30 +263,24 @@ impl Rig {
             room.send = (room.send + if more.is_finite() { more.clamp(-12.0, 12.0) } else { 0.0 }).clamp(-40.0, most);
         }
         if room.send < FAINTEST {
-            return Ok(bare);
+            return Ok(None);
         }
-        Ok(Settings {
-            room: Some(Room {
-                decay: step(room.decay, 0.05),
-                send: step(room.send, 0.5),
-                high_cut: step(room.high_cut, 100.0),
-                low_cut: step(room.low_cut, 10.0),
-                width: step(room.width, 0.05),
-            }),
-            ..bare
-        })
+        Ok(Some(Room {
+            decay: step(room.decay, 0.05),
+            send: step(room.send, 0.5),
+            high_cut: step(room.high_cut, 100.0),
+            low_cut: step(room.low_cut, 10.0),
+            width: step(room.width, 0.05),
+        }))
     }
 
-    fn solve_delay(&self, s: &Settings) -> Result<Settings, String> {
-        let bare = Settings { delay: None, ..s.clone() };
+    fn solve_delay(&self, bare: &Chain, id: u32) -> Result<Option<Repeats>, String> {
         // In hardly any rests nobody can tell the reverb that meek set from an echo of yours, so it is left out for this.
-        let heard = Settings {
-            room: bare.room.clone().filter(|_| !self.hardly_begun()),
-            ..bare.clone()
-        };
+        let few = self.hardly_begun();
+        let heard = bare.off(|b| few && b.does.unit() == Unit::Room);
         let found = self.whole(&heard)?.delay;
         let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {
-            return Ok(bare);
+            return Ok(None);
         };
         let or = |x: f64, or: f64| if x.is_finite() { x } else { or };
         let (level, feedback) = (or(orig.level, -14.0), or(orig.feedback, -8.0).min(-1.0));
@@ -263,33 +293,24 @@ impl Rig {
         // so yours has nothing there to fit. Then the delay is taken as it was read.
         let tries = if self.rests().len() < ECHO_RESTS { 0 } else { 5 };
         for _ in 0..tries {
-            let [_, now, repeats] = self.echoes(&Settings {
-                delay: Some(d.clone()),
-                ..bare.clone()
-            });
+            let [_, now, repeats] = self.echoes(&bare.set(id, Does::Echo(d.clone())));
             d.level = (d.level + (level - or(now, level - 3.0)).clamp(-6.0, 6.0)).clamp(-36.0, 0.0);
             d.feedback = (d.feedback + (feedback - or(repeats, feedback)).clamp(-4.0, 4.0)).clamp(-30.0, -1.0);
         }
-        Ok(Settings {
-            delay: Some(Repeats {
-                level: step(d.level, 0.5),
-                feedback: step(d.feedback, 0.5),
-                ..d
-            }),
-            ..bare
-        })
+        Ok(Some(Repeats {
+            level: step(d.level, 0.5),
+            feedback: step(d.feedback, 0.5),
+            ..d
+        }))
     }
 
-    fn solve_level(&self, s: &Settings) -> Result<Settings, String> {
-        let bare = Settings {
+    fn solve_level(&self, bare: &Chain) -> Result<Fader, String> {
+        let ridden = Fader {
             level: 0.0,
-            moves: Vec::new(),
-            ..s.clone()
+            moves: moves(&self.whole(bare)?),
         };
-        let moves = moves(&self.whole(&bare)?);
-        let ridden = Settings { moves, ..bare };
-        let off = self.whole(&ridden)?.level;
-        Ok(Settings {
+        let off = self.whole(&bare.set(bare.fader.id, Does::Fader(ridden.clone())))?.level;
+        Ok(Fader {
             level: if off.abs() >= 0.5 { step(-off, 0.1) } else { 0.0 },
             ..ridden
         })

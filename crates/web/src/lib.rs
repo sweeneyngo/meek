@@ -7,10 +7,11 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use meek_core::chain::Chain;
 use meek_core::mixer::{Rig, Room, Settings, impulse};
 use meek_core::recipe::Unit;
 use meek_core::stats::db;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 struct Desk {
@@ -27,23 +28,41 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
     floats: Vec::new(),
 });
 
+/// Everything can be asked about meek's five blocks as `settings`, or about any `chain`. The answer comes in the same shape.
 #[derive(Deserialize)]
 #[serde(tag = "ask", rename_all = "lowercase")]
 enum Ask {
-    Recipe,
-    Solve {
-        settings: Settings,
-        unit: Unit,
+    Recipe {
+        chain: Option<Chain>,
+        part: Option<String>,
     },
+    Solve(One),
     /// `whole` leaves out what only one part has, which takes the longest.
     Play {
-        settings: Settings,
+        #[serde(flatten)]
+        sound: Sound,
         #[serde(default)]
         whole: bool,
     },
     Impulse {
         room: Room,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Sound {
+    Settings(Settings),
+    Chain(Chain),
+}
+
+/// What to set, with the others as they are: one of the five, one block of a chain, or all of a kind that a match would set.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum One {
+    Unit { settings: Settings, unit: Unit },
+    Block { chain: Chain, id: u32, part: Option<String> },
+    Open { chain: Chain, kind: Unit, part: Option<String> },
 }
 
 type Answer = Result<(Value, Vec<f32>), String>;
@@ -56,18 +75,57 @@ fn in_db(power: &[f32]) -> impl Iterator<Item = f32> {
     power.iter().map(|&p| db(f64::from(p)) as f32)
 }
 
-/// Four curves one after the other: the gain by the millisecond, then by the frame your loudness, what the
-/// compressor hears and what it takes off.
-fn play(rig: &Rig, settings: &Settings, whole: bool) -> Answer {
-    let take = rig.play(settings);
+/// The curves one after the other: the gain by the millisecond, then by the frame your loudness, and for each compressor what
+/// it hears and what it takes off. A chain can have any number of those, so `comps` says whose they are, by id.
+fn play(rig: &Rig, sound: Sound, whole: bool) -> Answer {
+    let (chain, is_any) = match sound {
+        Sound::Settings(five) => ((&five).into(), false),
+        Sound::Chain(chain) => (chain, true),
+    };
+    chain.check()?;
+    let take = rig.play(&chain);
     let yours = if whole { rig.read(&take)? } else { rig.measure(&take)? };
     let tone = json!({ "orig": rig.reference.tone, "yours": yours.tone });
-    let about = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.heard.len() });
+    let mut about = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
+    if is_any {
+        about["comps"] = take.meters.iter().map(|m| m.id).collect();
+    }
     let mut curves = take.gain;
     curves.extend(in_db(&take.track.k));
-    curves.extend(take.heard);
-    curves.extend(take.reduction);
+    for meter in take.meters {
+        curves.extend(meter.heard);
+        curves.extend(meter.reduction);
+    }
     Ok((about, curves))
+}
+
+fn recipe(rig: &Rig, chain: Option<Chain>, part: Option<&str>) -> Answer {
+    let Some(chain) = chain else { return said(rig.targets()?) };
+    chain.check()?;
+    said(rig.matched(&chain, part)?)
+}
+
+/// Settings come back as a whole, and of a chain only what was set.
+fn solve(rig: &Rig, one: One) -> Answer {
+    match one {
+        One::Unit { settings, unit } => {
+            let five = Chain::from(&settings);
+            let block = rig.solve(&five, unit.id(), None)?;
+            said(Settings::from(five.with(block)))
+        }
+        One::Block { chain, id, part } => {
+            chain.check()?;
+            said(rig.solve(&chain, id, part.as_deref())?)
+        }
+        One::Open { chain, kind, part } => {
+            chain.check()?;
+            said(rig.solve_open(&chain, kind, part.as_deref())?)
+        }
+    }
+}
+
+fn said(x: impl Serialize) -> Answer {
+    serde_json::to_value(x).map(|v| (v, Vec::new())).map_err(text_of)
 }
 
 impl Desk {
@@ -81,11 +139,10 @@ impl Desk {
     fn ask(&mut self) -> Answer {
         let ask: Ask = serde_json::from_slice(&self.input).map_err(text_of)?;
         let rig = self.rig.as_ref().ok_or("open a rig first");
-        let settings = |s: Settings| serde_json::to_value(s).map(|v| (v, Vec::new())).map_err(text_of);
         match ask {
-            Ask::Recipe => settings(rig?.targets()?),
-            Ask::Solve { settings: s, unit } => settings(rig?.solve(&s, unit)?),
-            Ask::Play { settings, whole } => play(rig?, &settings, whole),
+            Ask::Recipe { chain, part } => recipe(rig?, chain, part.as_deref()),
+            Ask::Solve(one) => solve(rig?, one),
+            Ask::Play { sound, whole } => play(rig?, sound, whole),
             Ask::Impulse { room } => Ok((Value::Null, impulse(&room).concat())),
         }
     }

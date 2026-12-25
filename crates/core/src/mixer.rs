@@ -1,11 +1,13 @@
-//! What meek would measure if a vocal went through a mixing chain: EQ, compressor, fader, then reverb and
-//! delay sends. It is worked out from the vocal's own measurements instead of rendered audio, so a page can
+//! What meek would measure if a vocal went through a mixing chain: EQs and compressors in any order, the fader,
+//! then reverb and delay sends. It is worked out from the vocal's own measurements instead of rendered audio, so a page can
 //! follow a knob while it turns.
 
+use std::borrow::Cow;
 use std::f64::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chain::{Chain, Does};
 use crate::compare::{Band, Report, analyse, counted, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
@@ -22,6 +24,7 @@ const PREDELAY: usize = 2;
 const GONE: f64 = 60.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Comp {
     pub threshold: f64,
     pub ratio: f64,
@@ -29,6 +32,7 @@ pub struct Comp {
 
 /// A reverb on its own track. `send` is how loud it is against the dry voice, `width` runs from 0 (mono) to 1.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Room {
     pub decay: f64,
     pub send: f64,
@@ -38,13 +42,49 @@ pub struct Room {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Repeats {
     pub ms: f64,
     pub level: f64,
     pub feedback: f64,
 }
 
-/// `moves` are volume automation: start and end in seconds, and dB. Where two overlap, the later one counts.
+/// At this or less a send is off.
+pub(crate) const SILENT: f64 = -40.0;
+
+/// Where each one rests, and what counts for a knob that a kept chain doesn't have yet.
+impl Default for Comp {
+    fn default() -> Comp {
+        Comp {
+            threshold: 0.0,
+            ratio: 3.0,
+        }
+    }
+}
+
+impl Default for Room {
+    fn default() -> Room {
+        Room {
+            decay: 1.5,
+            send: SILENT,
+            high_cut: 7000.0,
+            low_cut: 200.0,
+            width: 1.0,
+        }
+    }
+}
+
+impl Default for Repeats {
+    fn default() -> Repeats {
+        Repeats {
+            ms: 350.0,
+            level: SILENT,
+            feedback: -8.0,
+        }
+    }
+}
+
+/// meek's own five blocks, as the page has them. `moves` are the fader's.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub eq: Vec<Band>,
@@ -150,18 +190,52 @@ fn repeat(x: &[f64], d: &Repeats) -> Vec<f64> {
 /// A vocal played through some settings.
 pub struct Take {
     pub track: Track,
-    /// The gain of each millisecond: the compressor and the volume moves, without the fader.
+    /// The gain of each millisecond: every compressor and the volume moves, without the fader.
     pub gain: Vec<f32>,
-    /// The loudest the compressor hears in each frame, and the most it takes off, in dB.
+    /// One for each compressor, in their order.
+    pub meters: Vec<Meter>,
+}
+
+/// The loudest a compressor hears in each frame, and the most it takes off, in dB. One that does nothing hears just the same.
+pub struct Meter {
+    pub id: u32,
     pub heard: Vec<f32>,
     pub reduction: Vec<f32>,
 }
 
-/// What the vocal's gain is doing, by frame and by millisecond.
+/// A compressor at its place in the line. It hears the EQs before it as `tilt` and the compressors before it in `power`, which
+/// is the voice's own without any. `cut` is what it takes off in dB, by the millisecond, and empty while it does nothing.
+struct Stage<'a> {
+    id: u32,
+    tilt: Vec<f64>,
+    power: Cow<'a, [f32]>,
+    cut: Vec<f32>,
+}
+
+/// All that the EQs and compressors do: the power that each band keeps, and what is taken off by the millisecond, in dB.
+struct Line<'a> {
+    eq: [f64; NB],
+    cut: Vec<f32>,
+    stages: Vec<Stage<'a>>,
+}
+
+/// What the vocal's gain is doing by frame, and what of that are volume moves, in dB.
 struct Ride {
     frames: Vec<f64>,
-    reduction: Vec<f32>,
     moves: Vec<f64>,
+}
+
+/// What runs beside the voice.
+enum Beside<'a> {
+    Verb(Verb<'a>),
+    Echo(&'a Repeats),
+}
+
+/// A reverb, with the power that each band keeps on its way into it, and how much of each frame is sent there.
+struct Verb<'a> {
+    room: &'a Room,
+    colour: [f64; NB],
+    sent: Vec<f64>,
 }
 
 /// How the vocal under the settings was measured in the last check.
@@ -325,25 +399,28 @@ impl Rig {
             .collect()
     }
 
-    fn reduce(&self, eq: &[f64; NB], c: &Comp) -> Vec<f32> {
-        let tilt = self.tilt(eq, &[1.0; NB]);
-        let [attack, release] = [ATTACK_MS, RELEASE_MS].map(|ms| (-1.0 / ms).exp());
-        let (slope, open) = (1.0 - 1.0 / c.ratio, power(c.threshold));
-        let mut now = 0.0;
-        self.power
-            .iter()
-            .enumerate()
-            .map(|(j, &p)| {
-                let p = f64::from(p) * tilt[((j + PER_FRAME / 2) / PER_FRAME).min(tilt.len() - 1)];
-                let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };
-                let hold = if want < now { attack } else { release };
-                now = hold * now + (1.0 - hold) * want;
-                if now > -0.01 {
-                    now = 0.0;
+    /// Goes along the line, as far as the block `until` or to its end.
+    fn line(&self, chain: &Chain, until: Option<u32>) -> Line<'_> {
+        let (mut bands, mut cut, mut stages) = (Vec::new(), Vec::new(), Vec::new());
+        for block in &chain.steps {
+            match &block.does {
+                Does::Eq { bands: more } if block.works() => bands.extend_from_slice(more),
+                Does::Comp(c) => {
+                    let tilt = self.tilt(&equalise(&bands), &[1.0; NB]);
+                    let power = through(&self.power, &cut);
+                    let own = if block.works() { reduce(&power, &tilt, c) } else { Vec::new() };
+                    let id = block.id;
+                    cut = added(cut, own.clone());
+                    stages.push(Stage { id, tilt, power, cut: own });
                 }
-                now as f32
-            })
-            .collect()
+                _ => {}
+            }
+            if until == Some(block.id) {
+                break;
+            }
+        }
+        let eq = equalise(&bands);
+        Line { eq, cut, stages }
     }
 
     /// Volume automation in dB per frame, with its corners rounded over 50 ms.
@@ -362,10 +439,10 @@ impl Rig {
             .collect()
     }
 
-    fn ride(&self, s: &Settings, eq: &[f64; NB]) -> Ride {
-        let reduction = s.comp.as_ref().map_or_else(Vec::new, |c| self.reduce(eq, c));
-        let kept: Vec<f64> = reduction.iter().map(|&g| if g < 0.0 { power(f64::from(g)) } else { 1.0 }).collect();
-        let moves = self.moves(&s.moves);
+    fn ride(&self, chain: &Chain, line: &Line) -> Ride {
+        let (level, moves) = chain.level();
+        let kept: Vec<f64> = line.cut.iter().map(|&g| if g < 0.0 { power(f64::from(g)) } else { 1.0 }).collect();
+        let moves = self.moves(moves);
         let squeezed = |t: usize| {
             let (mut with, mut without) = (0.0, 0.0);
             for (i, w) in self.window.iter().enumerate() {
@@ -378,9 +455,9 @@ impl Rig {
             if without > 0.0 { with / without } else { 1.0 }
         };
         let frames = (0..self.frames())
-            .map(|t| power(s.level + moves[t]) * if kept.is_empty() { 1.0 } else { squeezed(t) })
+            .map(|t| power(level + moves[t]) * if kept.is_empty() { 1.0 } else { squeezed(t) })
             .collect();
-        Ride { frames, reduction, moves }
+        Ride { frames, moves }
     }
 
     /// How much of a frame's power reaches a reverb, which hears the voice in mono.
@@ -389,52 +466,75 @@ impl Rig {
         if mid + side > 0.0 { mid / (mid + side) } else { 1.0 }
     }
 
-    /// Everything the dry signal `x` turns into: itself, its reverb and its repeats.
-    fn sum(&self, s: &Settings, dry: Vec<f64>, wet: impl Fn(usize) -> f64) -> Vec<f64> {
+    /// The sends that do something, after a line whose EQs keep this much of each band.
+    fn beside<'a>(&self, chain: &'a Chain, eq: &[f64; NB]) -> Vec<Beside<'a>> {
+        let verb = |room: &'a Room| {
+            let (colour, send) = (room.after(eq), power(room.send));
+            let sent = (0..self.frames()).map(|t| send * self.heard(t)).collect();
+            Verb { room, colour, sent }
+        };
+        let working = chain.sends.iter().filter(|b| b.works());
+        let known = working.filter_map(|b| match &b.does {
+            Does::Verb(room) => Some(Beside::Verb(verb(room))),
+            Does::Echo(d) => Some(Beside::Echo(d)),
+            _ => None,
+        });
+        known.collect()
+    }
+
+    /// Everything the `dry` signal turns into: itself, and what each send makes of it. A reverb hears it through `wet`, which
+    /// goes by the place of the send and by the frame.
+    fn sum(&self, beside: &[Beside], dry: Vec<f64>, wet: impl Fn(usize, usize) -> f64) -> Vec<f64> {
+        let returns = beside.iter().enumerate().map(|(i, one)| match one {
+            Beside::Echo(d) => repeat(&dry, d),
+            Beside::Verb(Verb { room, sent, .. }) => {
+                let send: Vec<f64> = sent.iter().enumerate().map(|(t, sent)| sent * wet(i, t)).collect();
+                wash(&send, room.decay)
+            }
+        });
+        let returns: Vec<Vec<f64>> = returns.collect();
         let mut out = dry;
-        let repeats = s.delay.as_ref().map(|d| repeat(&out, d));
-        if let Some(room) = &s.room {
-            let send: Vec<f64> = (0..out.len()).map(|t| power(room.send) * self.heard(t) * wet(t)).collect();
-            out.iter_mut().zip(wash(&send, room.decay)).for_each(|(o, w)| *o += w);
-        }
-        if let Some(repeats) = repeats {
-            out.iter_mut().zip(repeats).for_each(|(o, r)| *o += r);
+        for one in returns {
+            out.iter_mut().zip(one).for_each(|(o, x)| *o += x);
         }
         out
     }
 
-    fn loudness(&self, s: &Settings, eq: &[f64; NB], ride: &Ride) -> Vec<f32> {
+    fn loudness(&self, eq: &[f64; NB], beside: &[Beside], ride: &Ride) -> Vec<f32> {
         let through = |gain: &[f64; NB]| -> Vec<f64> {
             let tilt = self.tilt(gain, &T.k_band);
             (0..self.frames())
                 .map(|t| f64::from(self.voice.k[t]) * ride.frames[t] * tilt[t])
                 .collect()
         };
-        let wet = s.room.as_ref().map_or_else(Vec::new, |room| through(&room.after(eq)));
-        self.sum(s, through(eq), |t| wet[t]).iter().map(|&x| x as f32).collect()
+        let wet = into_each(beside, through);
+        self.sum(beside, through(eq), |i, t| wet[i][t]).iter().map(|&x| x as f32).collect()
     }
 
-    pub fn play(&self, s: &Settings) -> Take {
-        let (eq, n) = (equalise(&s.eq), self.frames());
-        let ride = self.ride(s, &eq);
+    pub fn play<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Take {
+        let (chain, n) = (&*chain.into(), self.frames());
+        let line = self.line(chain, None);
+        let (eq, ride, beside) = (line.eq, self.ride(chain, &line), self.beside(chain, &line.eq));
         let mut bands = vec![[0f32; NB]; n];
-        let colour = s.room.as_ref().map_or(eq, |room| room.after(&eq));
         for b in 0..NB {
             let raw = |t: usize| f64::from(self.voice.bands[t][b]) * ride.frames[t];
-            let all = self.sum(s, (0..n).map(|t| raw(t) * eq[b]).collect(), |t| raw(t) * colour[b]);
+            let kept: Vec<f64> = beside.iter().map(|one| one.kept(b)).collect();
+            let all = self.sum(&beside, (0..n).map(|t| raw(t) * eq[b]).collect(), |i, t| raw(t) * kept[i]);
             bands.iter_mut().zip(all).for_each(|(row, x)| row[b] = x as f32);
         }
-        let (tilt, wet) = (self.tilt(&eq, &[1.0; NB]), self.tilt(&colour, &[1.0; NB]));
+        let tilt = self.tilt(&eq, &[1.0; NB]);
+        let wet = into_each(&beside, |colour| self.tilt(colour, &[1.0; NB]));
         let side_of = |width: f64| width * width / (1.0 + width * width);
-        let across = |part: &[f32], wet_share: f64| -> Vec<f32> {
+        let sides: Vec<f64> = beside.iter().map(|one| side_of(one.width())).collect();
+        let across = |part: &[f32], share: &dyn Fn(f64) -> f64| -> Vec<f32> {
             let dry = (0..n).map(|t| f64::from(part[t]) * ride.frames[t] * tilt[t]).collect();
-            let both = |t: usize| f64::from(self.voice.mid[t] + self.voice.side[t]) * ride.frames[t] * wet[t];
-            self.sum(s, dry, |t| both(t) * wet_share).iter().map(|&x| x as f32).collect()
+            let both = |i: usize, t: usize| f64::from(self.voice.mid[t] + self.voice.side[t]) * ride.frames[t] * wet[i][t];
+            let all = self.sum(&beside, dry, |i, t| both(i, t) * share(sides[i]));
+            all.iter().map(|&x| x as f32).collect()
         };
-        let side = s.room.as_ref().map_or(0.0, |room| side_of(room.width));
         let gain = (0..self.power.len())
             .map(|j| {
-                let squeezed = f64::from(ride.reduction.get(j).copied().unwrap_or(0.0));
+                let squeezed = f64::from(line.cut.get(j).copied().unwrap_or(0.0));
                 let at = j as f64 / PER_FRAME as f64;
                 let (t, part) = ((at as usize).min(n - 1), at.fract());
                 let moved = ride.moves[t] * (1.0 - part) + ride.moves[(t + 1).min(n - 1)] * part;
@@ -442,16 +542,22 @@ impl Rig {
             })
             .collect();
         let frame = |t: usize| (t * PER_FRAME).saturating_sub(PER_FRAME / 2)..(t * PER_FRAME + PER_FRAME / 2).min(self.power.len());
-        let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::max);
-        let deepest = |t: usize| frame(t).filter_map(|j| ride.reduction.get(j).copied()).fold(0.0, f32::min);
+        let meter = |stage: &Stage| {
+            let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);
+            let deepest = |t: usize| frame(t).filter_map(|j| stage.cut.get(j).copied()).fold(0.0, f32::min);
+            Meter {
+                id: stage.id,
+                heard: (0..n).map(|t| db(f64::from(loudest(t)) * stage.tilt[t]) as f32).collect(),
+                reduction: (0..n).map(deepest).collect(),
+            }
+        };
         Take {
-            heard: (0..n).map(|t| db(f64::from(loudest(t)) * tilt[t]) as f32).collect(),
-            reduction: (0..n).map(deepest).collect(),
+            meters: line.stages.iter().map(meter).collect(),
             track: Track {
-                k: self.loudness(s, &eq, &ride),
+                k: self.loudness(&eq, &beside, &ride),
                 bands,
-                mid: across(&self.voice.mid, 1.0 - side),
-                side: across(&self.voice.side, side),
+                mid: across(&self.voice.mid, &|side| 1.0 - side),
+                side: across(&self.voice.side, &|side| side),
                 f0: self.voice.f0.clone(),
                 left: self.voice.left.clone(),
             },
@@ -486,37 +592,40 @@ impl Rig {
         analyse(&self.reference, yours, None, 0, self.checked.lag_ms, self.checked.corr)
     }
 
-    pub fn report(&self, s: &Settings) -> Result<Report, String> {
-        Ok(self.compare(&self.measure(&self.play(s))?))
+    pub fn report<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Result<Report, String> {
+        Ok(self.compare(&self.measure(&self.play(chain))?))
     }
 
     /// A report without what only one part has: no setting changes that, and it takes the longest.
-    pub(crate) fn whole(&self, s: &Settings) -> Result<Report, String> {
-        Ok(self.compare(&self.read(&self.play(s))?))
+    pub(crate) fn whole(&self, chain: &Chain) -> Result<Report, String> {
+        Ok(self.compare(&self.read(&self.play(chain))?))
     }
 
-    pub(crate) fn evenness(&self, s: &Settings) -> f64 {
-        let eq = equalise(&s.eq);
-        let ride = self.ride(s, &eq);
-        evenness(&smooth_db(&self.loudness(s, &eq, &ride)), &self.voiced())
+    /// The loudness alone, for those who ask nothing else.
+    fn loud(&self, chain: &Chain) -> Vec<f32> {
+        let line = self.line(chain, None);
+        self.loudness(&line.eq, &self.beside(chain, &line.eq), &self.ride(chain, &line))
     }
 
-    /// The deepest the compressor goes on loud words: its 98th percentile, in dB.
-    pub(crate) fn dip(&self, s: &Settings) -> f64 {
-        let mut dips = s.comp.as_ref().map_or_else(Vec::new, |c| self.reduce(&equalise(&s.eq), c));
+    pub(crate) fn evenness(&self, chain: &Chain) -> f64 {
+        evenness(&smooth_db(&self.loud(chain)), &self.voiced())
+    }
+
+    /// The deepest some compressors go together on loud words: the 98th percentile, in dB.
+    pub(crate) fn dip(&self, chain: &Chain, ids: &[u32]) -> f64 {
+        let stages = self.line(chain, ids.last().copied()).stages;
+        let ours = stages.into_iter().filter(|stage| ids.contains(&stage.id)).map(|stage| stage.cut);
+        let mut dips = ours.reduce(added).unwrap_or_default();
         dips.sort_unstable_by(f32::total_cmp);
         dips.get(dips.len() / 50).map_or(0.0, |&d| -f64::from(d))
     }
 
-    /// The voice's loud peaks after EQ, in dB: where a threshold starts to do something.
-    pub(crate) fn peak(&self, eq: &[Band]) -> f64 {
-        let tilt = self.tilt(&equalise(eq), &[1.0; NB]);
-        let mut p: Vec<f64> = self
-            .power
-            .iter()
-            .enumerate()
-            .map(|(j, &p)| f64::from(p) * tilt[j / PER_FRAME])
-            .collect();
+    /// The voice's loud peaks as a compressor hears them, in dB: where its threshold starts to do something.
+    pub(crate) fn peak(&self, chain: &Chain, id: u32) -> f64 {
+        let Some(Stage { tilt, power, .. }) = self.line(chain, Some(id)).stages.pop() else {
+            return -60.0;
+        };
+        let mut p: Vec<f64> = power.iter().enumerate().map(|(j, &p)| f64::from(p) * tilt[j / PER_FRAME]).collect();
         p.sort_unstable_by(f64::total_cmp);
         p.get(p.len() * 995 / 1000).map_or(-60.0, |&p| db(p))
     }
@@ -548,10 +657,73 @@ impl Rig {
         }
     }
 
-    pub(crate) fn echoes(&self, s: &Settings) -> [f64; 3] {
-        let eq = equalise(&s.eq);
-        let k = self.loudness(s, &eq, &self.ride(s, &eq));
+    pub(crate) fn echoes(&self, chain: &Chain) -> [f64; 3] {
+        let k = self.loud(chain);
         echo(&Track { k, ..Track::default() }, &self.rests(), ECHO_RESTS)
+    }
+}
+
+/// What two compressors take off together, in dB. One that does nothing has nothing to add.
+fn added(mut a: Vec<f32>, b: Vec<f32>) -> Vec<f32> {
+    if a.is_empty() {
+        return b;
+    }
+    a.iter_mut().zip(b).for_each(|(sum, x)| *sum += x);
+    a
+}
+
+/// The voice's power by the millisecond once `cut` is taken off, in dB.
+fn through<'a>(power_in: &'a [f32], cut: &[f32]) -> Cow<'a, [f32]> {
+    if cut.is_empty() {
+        return Cow::Borrowed(power_in);
+    }
+    let kept = power_in.iter().zip(cut).map(|(&p, &g)| (f64::from(p) * power(f64::from(g))) as f32);
+    Cow::Owned(kept.collect())
+}
+
+/// What a compressor takes off by the millisecond, in dB.
+fn reduce(heard: &[f32], tilt: &[f64], c: &Comp) -> Vec<f32> {
+    let [attack, release] = [ATTACK_MS, RELEASE_MS].map(|ms| (-1.0 / ms).exp());
+    let (slope, open) = (1.0 - 1.0 / c.ratio, power(c.threshold));
+    let mut now = 0.0;
+    heard
+        .iter()
+        .enumerate()
+        .map(|(j, &p)| {
+            let p = f64::from(p) * tilt[((j + PER_FRAME / 2) / PER_FRAME).min(tilt.len() - 1)];
+            let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };
+            let hold = if want < now { attack } else { release };
+            now = hold * now + (1.0 - hold) * want;
+            if now > -0.01 {
+                now = 0.0;
+            }
+            now as f32
+        })
+        .collect()
+}
+
+/// What `of` says about the way into each reverb, at the place of its send. An echo has none of its own.
+fn into_each(beside: &[Beside], of: impl Fn(&[f64; NB]) -> Vec<f64>) -> Vec<Vec<f64>> {
+    let each = beside.iter().map(|one| match one {
+        Beside::Verb(verb) => of(&verb.colour),
+        Beside::Echo(_) => Vec::new(),
+    });
+    each.collect()
+}
+
+impl Beside<'_> {
+    fn kept(&self, band: usize) -> f64 {
+        match self {
+            Beside::Verb(verb) => verb.colour[band],
+            Beside::Echo(_) => 0.0,
+        }
+    }
+
+    fn width(&self) -> f64 {
+        match self {
+            Beside::Verb(verb) => verb.room.width,
+            Beside::Echo(_) => 0.0,
+        }
     }
 }
 

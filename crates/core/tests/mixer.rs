@@ -1,7 +1,10 @@
 mod common;
 
+use std::borrow::Cow;
+
 use common::*;
 use meek_core::align::separate;
+use meek_core::chain::{Block, Chain, Does, Fader};
 use meek_core::compare::{Band, Kind, Report, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Profile, Track, profile, track};
@@ -39,7 +42,7 @@ fn ride(x: &Audio, moves: &[[f64; 3]]) -> Audio {
     Audio(x.0.clone().map(|ch| ch.iter().enumerate().map(|(i, v)| v * gain(i)).collect()))
 }
 
-/// A delay that feeds itself, as they all do: it goes on until nothing is left.
+/// What a delay adds. It feeds itself, as they all do: it goes on until nothing is left.
 fn feed(x: &Audio, d: &Repeats) -> Audio {
     let step = (d.ms / 1000.0 * SR as f64) as usize;
     let [level, again] = [d.level, d.feedback].map(|v| 10f64.powf(v / 20.0));
@@ -48,23 +51,34 @@ fn feed(x: &Audio, d: &Repeats) -> Audio {
         for s in step..ch.len() {
             wet[s] = level * f64::from(ch[s - step]) + again * wet[s - step];
         }
-        ch.iter().zip(&wet).map(|(&d, w)| (f64::from(d) + w) as f32).collect()
+        wet.iter().map(|&w| w as f32).collect()
     }))
 }
 
 /// Puts the vocal through real effects, the way the page plays them.
-fn render(x: &Audio, s: &Settings) -> Audio {
-    let mut dry = eq(x, &s.eq);
-    if let Some(c) = &s.comp {
-        dry = compress(&dry, c.threshold, c.ratio);
+fn render<'a>(x: &Audio, chain: impl Into<Cow<'a, Chain>>) -> Audio {
+    let chain = &*chain.into();
+    let on = |blocks: &[Block]| -> Vec<Does> { blocks.iter().filter(|b| b.works()).map(|b| b.does.clone()).collect() };
+    let mut dry = on(&chain.steps).iter().fold(x.clone(), |x, does| match does {
+        Does::Eq { bands } => eq(&x, bands),
+        Does::Comp(c) => compress(&x, c.threshold, c.ratio),
+        _ => panic!("{does:?} in the line"),
+    });
+    if let (true, Does::Fader(Fader { level, moves })) = (chain.fader.on, &chain.fader.does) {
+        dry = scale(&ride(&dry, moves), *level);
     }
-    dry = scale(&ride(&dry, &s.moves), s.level);
-    let mut out = s.delay.as_ref().map_or_else(|| dry.clone(), |d| feed(&dry, d));
-    if let Some(room) = &s.room {
-        let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
-        let g = 10f64.powf(room.send / 20.0);
-        for (ch, ir) in out.0.iter_mut().zip(impulse(room)) {
-            ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
+    let mut out = dry.clone();
+    for does in on(&chain.sends) {
+        match does {
+            Does::Echo(d) => out = mix(&out, &feed(&dry, &d)),
+            Does::Verb(room) => {
+                let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
+                let g = 10f64.powf(room.send / 20.0);
+                for (ch, ir) in out.0.iter_mut().zip(impulse(&room)) {
+                    ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
+                }
+            }
+            _ => panic!("{does:?} beside the voice"),
         }
     }
     out
@@ -110,8 +124,8 @@ fn against(it: Track, reference: Profile, original: Vec<f32>, vocal: Audio) -> C
 
 impl Case {
     /// What meek says about the vocal once it has really been through the settings.
-    fn check(&self, s: &Settings) -> Report {
-        let heard = track(&render(&self.vocal, s), true);
+    fn check<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Report {
+        let heard = track(&render(&self.vocal, chain), true);
         let yours = profile(&heard, &self.it, -120.0, None, Some(self.reference.spans.clone())).expect("yours");
         analyse(&self.reference, &yours, None, 0, 0.0, 1.0)
     }
@@ -383,6 +397,61 @@ fn the_five_blocks_read_as_they_did() {
     });
 }
 
+/// `eq | comp | eq | comp`, then with what else a match adds. Each compressor hears what is before it and nothing else.
+#[test]
+fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
+    let c = case(7, release, |x| jumpy(x, 4.0));
+    let peak = loud(&c.vocal);
+    let block = |id: u32, does: Does| Block {
+        id,
+        on: true,
+        lock: false,
+        does,
+        own: Vec::new(),
+    };
+    let comp = |by: f64, ratio: f64| {
+        let threshold = peak - by;
+        Does::Comp(Comp { threshold, ratio })
+    };
+    let bell = |gain: f64| Does::Eq {
+        bands: vec![band(Kind::Bell, 500.0, gain)],
+    };
+    let mut chain = Chain::usual();
+    chain.steps = vec![
+        block(1, bell(-8.0)),
+        block(2, comp(10.0, 1.5)),
+        block(6, bell(6.0)),
+        block(7, comp(10.0, 4.0)),
+    ];
+    let agree = |chain: &Chain| {
+        let (said, real) = (c.rig.report(chain).expect("report"), c.check(chain));
+        let gap = widest_gap(&said, &real);
+        assert!(gap.1 < 0.6, "{gap:?} with {chain:?}");
+        assert!((said.level - real.level).abs() < 0.1, "{} {}", said.level, real.level);
+        left(&said)
+    };
+    let set = |chain: &Chain, id: u32| chain.block(id).expect("a block").clone();
+    agree(&chain);
+
+    // Two open compressors share the work, and of two EQs the last one is set.
+    let matched = c.rig.matched(&chain, None).expect("matched");
+    assert_eq!(agree(&matched), Vec::<String>::new(), "{matched:?}");
+    assert_eq!(set(&matched, 1), set(&chain, 1));
+    assert_eq!(set(&matched, 2).does, set(&matched, 7).does);
+    assert!(set(&matched, 2).works());
+    // A locked one keeps what it does, and the open one does the rest.
+    chain.steps[1].lock = true;
+    let matched = c.rig.matched(&chain, None).expect("matched");
+    assert_eq!(agree(&matched), Vec::<String>::new(), "{matched:?}");
+    assert_eq!(set(&matched, 2), set(&chain, 2));
+    assert_ne!(set(&matched, 7), set(&chain, 7));
+    // One that someone switched off stays off as it is, and nothing is set in its place.
+    chain.steps[3].on = false;
+    let matched = c.rig.matched(&chain, None).expect("matched");
+    assert_eq!([set(&matched, 2), set(&matched, 7)], [set(&chain, 2), set(&chain, 7)]);
+    assert!(agree(&matched).iter().any(|x| x.starts_with("micro")), "{matched:?}");
+}
+
 #[test]
 fn a_really_applied_recipe_leaves_nothing_to_fix() {
     let dull = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, -8.0), band(Kind::Bell, 1200.0, 5.0)]);
@@ -642,7 +711,7 @@ fn a_recipe_never_squashes_the_loud_words_to_reach_the_quiet_ones() {
         comp: c.rig.targets().expect("targets").comp,
         ..Settings::default()
     };
-    let mut turned = c.rig.play(&s).reduction;
+    let mut turned = c.rig.play(&s).meters.remove(0).reduction;
     turned.sort_unstable_by(f32::total_cmp);
     let loud = turned[turned.len() / 50];
     assert!((-9.7..-8.0).contains(&loud), "{loud} dB with {:?}", s.comp);
@@ -763,6 +832,7 @@ fn the_gain_curve_is_the_compressor() {
             .map(|v| f64::from(v * v))
             .sum::<f64>()
     };
+    let meter = &take.meters[0];
     let moved = |t: usize| (490..910).contains(&t);
     let mut worked = 0;
     for t in (100..1900).step_by(7).filter(|&t| !moved(t)) {
@@ -770,15 +840,15 @@ fn the_gain_curve_is_the_compressor() {
         let loudest = near.clone().map(both).fold(0.0, f64::max) / (2 * ms) as f64;
         let deepest = near.map(|j| gain[j]).fold(1.0, f32::min);
         assert!(
-            (f64::from(take.heard[t]) - db(loudest)).abs() < 0.01,
+            (f64::from(meter.heard[t]) - db(loudest)).abs() < 0.01,
             "heard at {t}: {}",
-            take.heard[t]
+            meter.heard[t]
         );
         let turned = 2.0 * db(f64::from(deepest));
         assert!(
-            (f64::from(take.reduction[t]) - turned).abs() < 0.01,
+            (f64::from(meter.reduction[t]) - turned).abs() < 0.01,
             "turned down at {t}: {}",
-            take.reduction[t]
+            meter.reduction[t]
         );
         worked += usize::from(turned < -3.0);
     }

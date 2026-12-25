@@ -69,8 +69,8 @@ crates/core/src/space.rs	} else if db(least) - level < NO_TAIL {	} else if true 
 crates/core/src/space.rs	pymax(stop_db, db(hiss) + 6.0)	stop_db	a tail ends where the noise begins
 crates/core/src/recipe.rs	                if dry {	                if false {	a reverb's tone without the noise
 crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE) as i32;	let times = 8;	an echo repeats until it has faded
-crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| self.power[j]).fold(0.0, f32::min);	what the compressor hears
-crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ride.reduction.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
+crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::min);	what the compressor hears
+crates/core/src/mixer.rs	stage.cut.get(j).copied()).fold(0.0, f32::min);	stage.cut.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
@@ -103,6 +103,8 @@ crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_G
 crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).max(USUAL.decay)	a doubled voice of yours does not make the reverb endless
 crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Default::default(),	the page knows how much music is left in your voice
 crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens
+crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1.0; NB], &[1.0; NB]);	a compressor hears the EQs before it
+crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has room for what an encoder leaves
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice

@@ -1,0 +1,254 @@
+//! A vocal chain: any number of blocks in the order the sound takes, what runs beside the voice after them, and the fader.
+
+use std::borrow::Cow;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::compare::Band;
+use crate::mixer::{Comp, Repeats, Room, SILENT, Settings};
+use crate::recipe::{UNITS, Unit};
+
+pub(crate) const NO_PARTS: &str = "meek can't set one part of a song by itself yet";
+
+/// `moves` are volume automation: start and end in seconds, and dB. Where two overlap, the later one counts.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fader {
+    pub level: f64,
+    pub moves: Vec<[f64; 3]>,
+}
+
+/// What a block is, and how it is set.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "set", rename_all = "lowercase")]
+pub enum Does {
+    Eq {
+        #[serde(default)]
+        bands: Vec<Band>,
+    },
+    Comp(Comp),
+    Verb(Room),
+    Echo(Repeats),
+    Fader(Fader),
+}
+
+/// What a block has of its own in one part of the song, by the part's name. `set` has only the knobs that differ: all the
+/// others follow the song. Nothing plays it yet, so `check` doesn't let it in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Own {
+    pub part: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    #[serde(default)]
+    pub set: Map<String, Value>,
+}
+
+/// One block. `on` and `lock` are up to whoever builds the chain, and meek never changes them. A match sets no block that is
+/// off or locked, and one that it has no use for goes to where it rests.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Block {
+    pub id: u32,
+    pub on: bool,
+    #[serde(default)]
+    pub lock: bool,
+    #[serde(flatten)]
+    pub does: Does,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own: Vec<Own>,
+}
+
+/// `steps` are EQs and compressors, one after the other. `sends` are reverbs and delays: each hears the voice after the fader,
+/// and none of them hears another.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chain {
+    pub steps: Vec<Block>,
+    pub sends: Vec<Block>,
+    pub fader: Block,
+}
+
+impl Does {
+    pub fn unit(&self) -> Unit {
+        match self {
+            Does::Eq { .. } => Unit::Eq,
+            Does::Comp(_) => Unit::Comp,
+            Does::Verb(_) => Unit::Room,
+            Does::Echo(_) => Unit::Delay,
+            Does::Fader(_) => Unit::Level,
+        }
+    }
+
+    /// Whether it changes nothing that anyone could hear. The page goes by the same limits, in `desk.ts`.
+    pub fn rests(&self) -> bool {
+        match self {
+            Does::Eq { bands } => bands.iter().all(|b| b.gain.abs() < 0.05),
+            Does::Comp(c) => c.threshold >= -0.1 || c.ratio <= 1.02,
+            Does::Verb(room) => room.send <= SILENT + 0.2,
+            Does::Echo(d) => d.level <= SILENT + 0.2,
+            Does::Fader(_) => false,
+        }
+    }
+
+    /// The same block turned down until it changes nothing.
+    pub(crate) fn at_rest(&self) -> Does {
+        match self.clone() {
+            Does::Eq { .. } => Does::Eq { bands: Vec::new() },
+            Does::Comp(c) => Does::Comp(Comp { threshold: 0.0, ..c }),
+            Does::Verb(room) => Does::Verb(Room { send: SILENT, ..room }),
+            Does::Echo(d) => Does::Echo(Repeats { level: SILENT, ..d }),
+            Does::Fader(_) => Does::Fader(Fader::default()),
+        }
+    }
+}
+
+impl Block {
+    /// Whether it changes the sound.
+    pub fn works(&self) -> bool {
+        self.on && !self.does.rests()
+    }
+
+    /// Whether a match may set it.
+    pub fn is_open(&self) -> bool {
+        self.on && !self.lock
+    }
+}
+
+impl Chain {
+    /// What a new song starts with: meek's own five blocks, all of them at rest.
+    pub fn usual() -> Chain {
+        let own = |does: Does| Block {
+            id: does.unit().id(),
+            on: true,
+            lock: false,
+            does,
+            own: Vec::new(),
+        };
+        Chain {
+            steps: vec![own(Does::Eq { bands: Vec::new() }), own(Does::Comp(Comp::default()))],
+            sends: vec![own(Does::Verb(Room::default())), own(Does::Echo(Repeats::default()))],
+            fader: own(Does::Fader(Fader::default())),
+        }
+    }
+
+    /// Every block, in the order the sound takes.
+    pub fn blocks(&self) -> impl Iterator<Item = &Block> {
+        self.steps.iter().chain(&self.sends).chain([&self.fader])
+    }
+
+    fn blocks_mut(&mut self) -> impl Iterator<Item = &mut Block> {
+        self.steps.iter_mut().chain(&mut self.sends).chain([&mut self.fader])
+    }
+
+    pub fn block(&self, id: u32) -> Option<&Block> {
+        self.blocks().find(|b| b.id == id)
+    }
+
+    /// The blocks of a kind that a match sets, by id. Compressors share the work. Of any other kind it is only the last one, which
+    /// makes up for what those before it leave.
+    pub fn open(&self, unit: Unit) -> Vec<u32> {
+        let all = self.blocks().filter(|b| b.does.unit() == unit && b.is_open()).map(|b| b.id);
+        let all: Vec<u32> = all.collect();
+        let from = if unit == Unit::Comp { 0 } else { all.len().saturating_sub(1) };
+        all[from..].to_vec()
+    }
+
+    /// The same chain with `block` in the place of the one that has its id.
+    #[must_use]
+    pub fn with(mut self, block: Block) -> Chain {
+        self.blocks_mut().filter(|b| b.id == block.id).for_each(|b| *b = block.clone());
+        self
+    }
+
+    /// The same chain with one block on, and set like this.
+    pub(crate) fn set(&self, id: u32, does: Does) -> Chain {
+        let mut out = self.clone();
+        for b in out.blocks_mut().filter(|b| b.id == id) {
+            (b.on, b.does) = (true, does.clone());
+        }
+        out
+    }
+
+    /// The same chain with some of its blocks off.
+    pub(crate) fn off(&self, which: impl Fn(&Block) -> bool) -> Chain {
+        let mut out = self.clone();
+        out.blocks_mut().filter(|b| which(b)).for_each(|b| b.on = false);
+        out
+    }
+
+    /// How far the fader is up, and its moves.
+    pub(crate) fn level(&self) -> (f64, &[[f64; 3]]) {
+        match &self.fader.does {
+            Does::Fader(f) if self.fader.on => (f.level, &f.moves),
+            _ => (0.0, &[]),
+        }
+    }
+
+    /// Whether meek can play it: every block is somewhere it can be, and has an id of its own.
+    pub fn check(&self) -> Result<(), String> {
+        let stands = |blocks: &[Block], units: &[Unit]| blocks.iter().all(|b| units.contains(&b.does.unit()));
+        let fader = std::slice::from_ref(&self.fader);
+        if !(stands(&self.steps, &[Unit::Eq, Unit::Comp])
+            && stands(&self.sends, &[Unit::Room, Unit::Delay])
+            && stands(fader, &[Unit::Level]))
+        {
+            return Err("a block stands where its kind can't be".into());
+        }
+        let mut ids: Vec<u32> = self.blocks().map(|b| b.id).collect();
+        ids.sort_unstable();
+        if ids.windows(2).any(|w| w[0] == w[1]) {
+            return Err("two blocks have the same id".into());
+        }
+        if self.blocks().any(|b| !b.own.is_empty()) {
+            return Err(NO_PARTS.into());
+        }
+        Ok(())
+    }
+}
+
+/// The page still has one field for each of meek's five. Here they are blocks.
+impl From<&Settings> for Chain {
+    fn from(s: &Settings) -> Chain {
+        let set = [
+            (!s.eq.is_empty()).then(|| Does::Eq { bands: s.eq.clone() }),
+            s.comp.clone().map(Does::Comp),
+            s.room.clone().map(Does::Verb),
+            s.delay.clone().map(Does::Echo),
+            Some(Does::Fader(Fader {
+                level: s.level,
+                moves: s.moves.clone(),
+            })),
+        ];
+        let used = UNITS.iter().zip(set).filter_map(|(unit, does)| Some((unit.id(), does?)));
+        used.fold(Chain::usual(), |chain, (id, does)| chain.set(id, does))
+    }
+}
+
+/// Only for meek's own five: there is no field for any other block. One at rest leaves its field empty.
+impl From<Chain> for Settings {
+    fn from(chain: Chain) -> Settings {
+        let mut s = Settings::default();
+        for one in UNITS.iter().filter_map(|unit| chain.block(unit.id())).filter(|b| b.works()) {
+            match one.does.clone() {
+                Does::Eq { bands } => s.eq = bands,
+                Does::Comp(comp) => s.comp = Some(comp),
+                Does::Verb(room) => s.room = Some(room),
+                Does::Echo(delay) => s.delay = Some(delay),
+                Does::Fader(Fader { level, moves }) => (s.level, s.moves) = (level, moves),
+            }
+        }
+        s
+    }
+}
+
+/// So `play` and `report` take either.
+impl<'a> From<&Settings> for Cow<'a, Chain> {
+    fn from(s: &Settings) -> Cow<'a, Chain> {
+        Cow::Owned(s.into())
+    }
+}
+
+impl<'a> From<&'a Chain> for Cow<'a, Chain> {
+    fn from(chain: &'a Chain) -> Cow<'a, Chain> {
+        Cow::Borrowed(chain)
+    }
+}

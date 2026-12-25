@@ -6,6 +6,7 @@
 mod common;
 
 use common::{SONG, scale};
+use meek_core::chain::{Block, Chain, Does};
 use meek_core::features::track;
 use meek_core::mixer::{Checked, Comp, Rig, Settings, impulse};
 use meek_core::recipe::Unit;
@@ -74,10 +75,11 @@ fn the_page_gets_meeks_own_answers() {
     let frames = played["frames"].as_u64().expect("frames") as usize;
     let (gain, rest) = curves.split_at(curves.len() - 3 * frames);
     let take = rig.play(&bare);
+    let meter = &take.meters[0];
     assert_eq!(gain.len(), take.gain.len());
     assert_eq!(
         rest[frames..],
-        [take.heard, take.reduction].concat(),
+        [&meter.heard[..], &meter.reduction].concat(),
         "yours, then what the compressor hears, then what it takes off"
     );
     assert!(
@@ -94,14 +96,45 @@ fn the_page_gets_meeks_own_answers() {
         ..Settings::default()
     };
     let curves = question(&json!({ "ask": "play", "settings": squeezed })).expect("play").1;
-    let taken = rig.play(&squeezed).reduction;
+    let taken = rig.play(&squeezed).meters.remove(0).reduction;
     assert!(taken.iter().any(|&g| g < -3.0), "the compressor hardly worked");
     assert_eq!(curves[curves.len() - frames..], taken, "what the compressor takes off");
 
     let solved = question(&json!({ "ask": "solve", "settings": bare, "unit": "level" }))
         .expect("solve")
         .0;
-    assert_eq!(solved, as_text(&rig.solve(&bare, Unit::Level).expect("solve")));
+    let five = Chain::from(&bare);
+    let level = rig.solve(&five, Unit::Level.id(), None).expect("solve");
+    assert_eq!(solved, as_text(&Settings::from(five.with(level))));
+
+    // Any other chain goes the same ways, and says whose curves are whose.
+    let block = |id: u32, comp: Option<Comp>| Block {
+        id,
+        on: true,
+        lock: false,
+        own: Vec::new(),
+        does: comp.map_or_else(|| Does::Eq { bands: Vec::new() }, Does::Comp),
+    };
+    let mut chain = Chain::from(&squeezed);
+    chain.steps.extend([block(6, None), block(7, squeezed.comp.clone())]);
+    let (about, curves) = question(&json!({ "ask": "play", "chain": chain })).expect("play");
+    let take = rig.play(&chain);
+    assert_eq!(about["comps"], json!([2, 7]));
+    let last = &take.meters[1];
+    assert_eq!(curves[curves.len() - 2 * frames..], [&last.heard[..], &last.reduction].concat());
+    let solved = question(&json!({ "ask": "solve", "chain": chain, "id": 7 })).expect("solve").0;
+    assert_eq!(solved, as_text(&rig.solve(&chain, 7, None).expect("solve")));
+    let solved = question(&json!({ "ask": "solve", "chain": chain, "kind": "comp" }))
+        .expect("solve")
+        .0;
+    assert_eq!(solved, as_text(&rig.solve_open(&chain, Unit::Comp, None).expect("solve")));
+    let matched = question(&json!({ "ask": "recipe", "chain": chain })).expect("recipe").0;
+    assert_eq!(matched, as_text(&rig.matched(&chain, None).expect("matched")));
+    chain.steps.push(block(7, None));
+    assert!(
+        question(&json!({ "ask": "play", "chain": chain })).is_err(),
+        "two blocks have one id"
+    );
 
     let room = json!({ "decay": 1.0, "send": -10.0, "high_cut": 6000.0, "low_cut": 200.0, "width": 1.0 });
     let sides = question(&json!({ "ask": "impulse", "room": room })).expect("impulse").1;

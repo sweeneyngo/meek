@@ -440,8 +440,8 @@
   {
     "name": "the arrow of a list comes with the page",
     "file": "ui/src/parts/fonts.css",
-    "old": "unicode-range: U+25BC;",
-    "new": "unicode-range: U+25B2;"
+    "old": "unicode-range: U+25BC",
+    "new": "unicode-range: U+25B2"
   },
   {
     "name": "a dot over the edge is left out",
@@ -952,6 +952,12 @@
     "file": "ui/src/line.ts",
     "old": "    if (command.isStep === true && !goesOn) begin()\n",
     "new": ""
+  },
+  {
+    "name": "a finger the phone takes away gives the old value back",
+    "file": "ui/src/parts/drag.ts",
+    "old": "if (event.type === 'pointercancel' && isAcross !== null) cancel?.()",
+    "new": "if (event.type === 'pointercancel' && isAcross !== null) return"
   },
   {
     "name": "the mixer asks in the words of the DAW that is picked",

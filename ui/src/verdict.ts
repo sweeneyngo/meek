@@ -1,5 +1,6 @@
+import { cuts } from './desk'
 import { num } from './format'
-import type { Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
+import type { Band, Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
 
 /**
  * How one unit compares with the original: one word for it. `near` is off by little. `ask` is what to do in the
@@ -31,8 +32,9 @@ const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 0, words: ['Thin', 'Muddy'] },
 ]
 
-/** Names the part of the spectrum that is furthest from the original's. */
+/** Names the part of the spectrum that is furthest from the original's. What a high cut takes away may have no number. */
 function region(fit: Fit): string {
+  if (fit.bands.some(({ kind }) => kind === 'high cut')) return 'Harsh'
   const parts = REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
     const gaps = fit.by_band.filter(([f]) => f >= from && f < to).map(([, db]) => db)
@@ -46,7 +48,7 @@ function eq(r: Report): Verdict {
   const fit = r.tone.fit
   if (fit === null) return EAR
   if (fit.bands.length === 0) return MATCH
-  return { status: 'fix', word: region(fit), near: fit.bands.every((b) => Math.abs(b.gain) < 3) }
+  return { status: 'fix', word: region(fit), near: fit.bands.every((b) => !cuts(b.kind) && Math.abs(b.gain) < 3) }
 }
 
 function comp(r: Report): Verdict {
@@ -217,14 +219,14 @@ export const outdated = (r: Report): string | null =>
 
 const said = (when: boolean, text: string) => (when ? [text] : [])
 
-/** What to know in your DAW beside a unit's settings, once they match. */
-export function tips(r: Report): Record<Unit, string[]> {
+/** What to know in your DAW beside a unit's settings, once they match. `asked` is the EQ meek asks for: how far a low cut is safe would contradict one. */
+export function tips(r: Report, asked: Band[] = []): Record<Unit, string[]> {
   const { highpass } = r.voice
   const beat = (r.delay.status !== 'unknown' && r.delay.orig?.note) || 'free time'
   const wrong = (key: string) => (row(r, key)?.status === 'fix' ? gap(r, key) : 0)
   const [esses, buried] = [wrong('sib_peak'), wrong('presence_p10')]
   return {
-    eq: said(highpass !== null, `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
+    eq: said(highpass !== null && !asked.some(({ kind }) => kind === 'low cut'), `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
     comp: [],
     room: [],
     delay: said(!beat.startsWith('free time'), `Synced to the song: ${beat}.`),

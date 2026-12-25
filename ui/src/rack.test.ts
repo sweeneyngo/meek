@@ -33,6 +33,21 @@ describe('rack', () => {
     expect(h.sent.at(-1)).toEqual(GOAL)
   })
 
+  it('takes the highs away where the original has none, and never calls it close without that', async () => {
+    const eq = [{ kind: 'high cut' as const, freq: 3170, gain: 0, bw: 1 }]
+    const missing = (bands: Settings['eq']) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 9, after: 2, bands, by_band: [] } } })
+    const h = harness({ goal: { ...BYPASS, eq }, measure: (s) => missing(s.eq.some(({ kind }) => kind === 'high cut') ? [] : eq) })
+    const rack = await h.rack()
+    expect([h.sent, words(rack)[0]]).toEqual([[BYPASS], 'Harsh'])
+    await rack.fix('eq')
+    await settle()
+    expect([h.sent.at(-1)?.eq, words(rack)[0]]).toEqual([eq, 'Match'])
+    const never = await harness({ goal: { ...BYPASS, eq }, measure: () => missing(eq) }).rack()
+    await never.fix('eq')
+    await settle()
+    expect([words(never)[0], never.fits('eq')]).toEqual(['Harsh', false])
+  })
+
   it('judges the level by what you hear, not by what the others will do to it', async () => {
     const quieter = (s: Settings) => report({ micro: s.comp ? 0 : 3, level: s.comp ? s.level - 4 : s.level })
     const rack = await harness({ measure: quieter }).rack()

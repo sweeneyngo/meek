@@ -246,6 +246,12 @@
     "new": "    level: d.level,\n    riding: false,\n"
   },
   {
+    "name": "a cut does something without a gain",
+    "file": "ui/src/desk.ts",
+    "old": "=> cuts(b.kind) || Math.abs(b.gain) >= 0.05",
+    "new": "=> Math.abs(b.gain) >= 0.05"
+  },
+  {
     "name": "one unit at a time",
     "file": "ui/src/desk.ts",
     "old": "return { ...d, [unit]: to[unit] }",

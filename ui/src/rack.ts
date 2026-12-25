@@ -300,7 +300,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   return {
     units,
     original,
-    tips: tips(after),
+    tips: tips(after, goal.eq),
     desk,
     marks,
     out,

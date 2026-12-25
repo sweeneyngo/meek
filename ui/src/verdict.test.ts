@@ -142,5 +142,6 @@ describe('verdict', () => {
     expect(tips(report()).eq).toEqual(['Low cut: safe up to 180 Hz for your lowest note.'])
     const silent = report()
     expect(tips({ ...silent, voice: { ...silent.voice, highpass: null } }).eq).toEqual([])
+    expect(tips(report(), [{ kind: 'low cut', freq: 450, gain: 0, bw: 1 }]).eq, 'nor where meek asks for one itself').toEqual([])
   })
 })

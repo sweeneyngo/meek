@@ -126,7 +126,7 @@ const REPEATED = [
     SPACE,
     re`end \+ frames\(#\), [\s\S]*?w0 as isize, \(end \+ frames\(#\)\)`,
   ],
-  ["the original's reverb is within # dB of the music left over, or", COMPARE, re`if key == "tail_early" \{ # \}`],
+  ["the original's reverb is within # dB of the music left over, or", COMPARE, 'const REVERB_ROOM: f64 = #'],
   ["the original's reverb is within # dB of the music left over", COMPARE, 'const TAIL_ROOM: f64 = #', 4],
   ['from # s after a line to # s at most', SPACE, re`end \+ frames\(#\), [\s\S]*?nxt\.min\(end \+ frames\(#\)\)`],
   ['needs # s and # dB of fall', SPACE, re`\(n as f64\) < # \* FPS \|\| env_db\[0\] - env_db\[n - 1\] < #`],
@@ -139,9 +139,9 @@ const REPEATED = [
   ['they stay at #k kHz and # Hz', RECIPE, re`const USUAL[^}]+high_cut: #,\s+low_cut: #`],
   ['from #m ms to # s', SPACE, re`\(frames\(#\)\.\.frames\(#\)\)`],
   ['the match is # or more', SPACE, 'const ECHO_CORR: f64 = #'],
-  ['#p % in time', COMPARE, re`\(us\.delay / rs\.delay - 1\.0\)\.abs\(\) > #`],
+  ['#p % in time', COMPARE, 'const DELAY_TIME_TOL: f64 = #'],
   ['# dB in amount', COMPARE, 'const DELAY_LEVEL_TOL: f64 = #'],
-  ['# dB in feedback', COMPARE, re`fb_gap\.abs\(\) >= #`],
+  ['# dB in feedback', COMPARE, 'const DELAY_FEEDBACK_TOL: f64 = #'],
   ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
 ]
 /* ---------- do they agree? ---------- */

@@ -18,6 +18,7 @@ crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 
 crates/core/src/space.rs	part(4000.0, 13000.0) - mids	part(4000.0, 13000.0)	reverb tone relative to mids
 crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0;	delay needs echoes that correlate with the phrase
 crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
+crates/core/src/compare.rs	let clear = |room: f64| rs.tail_early >= rs.tail_floor + room;	let clear = |room: f64| !(rs.tail_early < rs.tail_floor + room);	a delay that no clean rest could show is not called missing
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
 crates/core/src/sections.rs	const SAME: f64 = 0.3;	const SAME: f64 = 3.0;	section labels
 crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last.2 == name && false =>	merge same sections

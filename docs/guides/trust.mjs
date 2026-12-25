@@ -232,7 +232,7 @@ const re = String.raw
 const [COMPARE, SPACE] = ['compare', 'space'].map((name) => `crates/core/src/${name}.rs`)
 /** What trust.md says with a number of core's in it, for `staleNumbers`. */
 const REPEATED = [
-  ['at least # dB over the music left over', COMPARE, re`if key == "tail_early" \{ # \}`],
+  ['at least # dB over the music left over', COMPARE, 'const REVERB_ROOM: f64 = #'],
   ['Its decay, its tone and its width take # dB', COMPARE, 'const TAIL_ROOM: f64 = #'],
   ['A band of the tone takes # dB', COMPARE, re`p\.band_snr\[b\] - left\(b\) >= #`],
   ['Over # s meek finds none', SPACE, re`\(frames\(0\.06\)\.\.frames\(#\)\)`],

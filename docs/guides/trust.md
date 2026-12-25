@@ -17,20 +17,20 @@ meek gets one song as seven kinds of files: the demo song with strings added, an
 | two lossless files, mastered loud | -122 dB | nothing | decay | all Match |
 | a 320k mp3 and a lossless off-vocal | -31 dB | nothing | decay, reverb tone, reverb width | all Match |
 | two 320k mp3s | -28 dB | delay | decay, reverb tone, reverb width | delay Different |
-| a video’s sound and a lossless off-vocal | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
-| two 128k mp3s | -17 dB | delay | reverb, decay, reverb tone, reverb width | reverb By ear, delay Different |
+| a video’s sound and a lossless off-vocal | -17 dB | nothing | reverb, decay, reverb tone, reverb width, delay | reverb By ear, delay By ear |
+| two 128k mp3s | -17 dB | nothing | reverb, decay, reverb tone, reverb width, delay | reverb By ear, delay By ear |
 
 - **Give it the singer's own track** if you have it. Then no music has to be taken out.
 - **If not, give it two lossless files** from the same release. One 320k mp3 in place of a lossless file still reads right here.
 - **A loud master is fine.** Its limiter is still at work as a line ends, so more of the music stays there, and a loud bass can hide the lows of the reverb. meek then says nothing about them. But in a master that was pressed in several bands, it can hear a faint reverb around a dry voice.
-- **With two mp3s or a video's sound the delay is wrong**, and of the reverb only its amount can be read, if that.
+- **With two 320k mp3s the delay is wrong**, and of the reverb only its amount can be read. **With a video's sound or two 128k mp3s** meek can't tell either of them.
 - **With 128k mp3s** even the voice itself can read wrong. Here it doesn't, but in 100 other made-up mixes meek was wrong about how wide the voice is in 71.
 
 `meek reference` prints the music left over as `bleed`.
 
 ### When it says nothing
 
-Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay, but only while some of the reverb can be heard: where the music hides the rests altogether, meek still says that there is none. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in every band where the music left over is louder than the noise of the voice itself.
+Some readings need room over the music left over, and meek says nothing rather than guess. A reverb has to be at least 6 dB over the music left over. Its decay, its tone and its width take 16 dB. So does saying that there is no delay. Repeats that hardly fall may be the music itself, so where the reverb has less than 6 dB of room, they have to fall by at least 6 dB each. A band of the tone takes 8 dB, because an mp3 leaves more of the music under the singing than in the rests. The lows or highs of a reverb take 6 dB in every band where the music left over is louder than the noise of the voice itself.
 
 With the singer's own track, and with two lossless files, only the decay is missing. This original has a delay, and its repeats hide how the reverb falls.
 

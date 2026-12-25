@@ -6,7 +6,7 @@ use common::*;
 use meek_core::align::separate;
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
-use meek_core::features::{profile, track};
+use meek_core::features::{Profile, profile, track};
 use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
@@ -545,6 +545,41 @@ fn bleedy_reference_withholds_decay_tone_and_delay() {
     let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
     assert!(row(&text, "Reverb tone: lows").contains("too bleedy"));
     assert!(!row(&text, "Reverb tone: highs").contains("too bleedy"));
+}
+
+#[test]
+fn a_delay_is_only_judged_where_the_rests_show_one() {
+    let s = &*SONG;
+    let said = |r: &Profile, u: &Profile| analyse(r, u, None, 0, 0.0, 1.0).delay;
+    // The music covers every rest of an original with a delay, and there is none in a clean one without.
+    let covered = mix(&delay(&s.vocal, 0.38, -12.0, -6.0), &scale(&s.inst, -6.0));
+    let covered = profile(&track(&covered, true), &s.it, -6.0, None, None).expect("profile");
+    assert!(
+        covered.space.tail_early.is_nan() && covered.space.delay.is_nan(),
+        "{:?}",
+        covered.space
+    );
+    assert_eq!(said(&covered, &s.reference).status, Status::Unknown);
+    assert_eq!(said(&s.reference, &s.reference).status, Status::Ok);
+    // Rests that are mostly music: a real echo falls in them, and the music doesn't.
+    let with = |ms: f64, level: f64, feedback: f64| {
+        let mut p = s.reference.clone();
+        (p.space.delay, p.space.delay_level, p.space.delay_feedback) = (ms / 1000.0, level, feedback);
+        (p.space.tail_early, p.space.tail_floor, p.bleed) = (-8.0, -10.0, -12.0);
+        p
+    };
+    let orig = with(380.0, -10.0, -12.0);
+    assert_eq!(said(&with(380.0, -10.0, -3.0), &s.reference).status, Status::Unknown);
+    assert_eq!(said(&orig, &s.reference).status, Status::Fix);
+    // What is furthest over its own limit is what is off.
+    for (yours, off) in [
+        (with(370.0, -22.0, -12.0), Some("level")),
+        (with(380.0, -10.0, -3.0), Some("feedback")),
+        (with(480.0, -15.0, -12.0), Some("time")),
+        (with(385.0, -11.0, -11.0), None),
+    ] {
+        assert_eq!(said(&orig, &yours).off, off);
+    }
 }
 
 #[test]

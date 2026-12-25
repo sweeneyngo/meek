@@ -373,7 +373,7 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
         match length {
             Some(length) if length as u64 != size => {
                 broke_off = true;
-                Err(format!("the upload broke off after {size} of {length} bytes. Drop the file again."))
+                Err(format!("The upload broke off after {size} of {length} bytes. Drop the file again."))
             }
             _ => Ok(size),
         }

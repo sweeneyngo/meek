@@ -71,36 +71,44 @@ Both tests above are on a made-up song. This one is on real recordings: 27 singe
 
 | At worst | lossless | lossless, loud | mp3 and lossless | two mp3s | room |
 |---|---|---|---|---|---|
-| music left over, dB | -30.8 | -31.7 | -26.8 | -19.1 | 1.4 |
-| lines missed or made up | 0 | 3 | 4 | 14 | 6 |
-| lines that end elsewhere | 0 | 1 | 5 | 20 | 6 |
-| level, dB | 0.0 | 0.0 | 0.0 | 0.2 | 0.2 |
+| music left over, dB | -30.8 | -31.7 | -26.8 | -19.1 | 1.2 |
+| lines missed or made up | 0 | 3 | 4 | 14 | 3 |
+| lines that end elsewhere | 0 | 1 | 5 | 20 | 3 |
+| level, dB | 0.0 | 0.0 | 0.0 | 0.2 | 0.1 |
 | swing, dB | 0.3 | 0.2 | 1.0 | **1.8** | 0.2 |
-| evenness, dB | 0.1 | 0.0 | 0.1 | **1.5** | 0.5 |
-| tone, dB | 0.0 | 0.2 | **0.5** | 0.3 | 0.4 |
+| evenness, dB | 0.1 | 0.0 | 0.1 | **1.5** | 0.8 |
+| tone, dB | 0.0 | 0.2 | **0.5** | 0.3 | 0.6 |
 | presence, dB | 0.1 | 0.1 | 0.4 | 0.8 | 0.3 |
-| esses, dB | 0.1 | 0.0 | 0.1 | 0.5 | 0.2 |
-| width, dB | 0.1 | 0.1 | 0.4 | 0.9 | 0.2 |
-| reverb, dB | 0.1 | 0.4 | **3.5** | **8.5** | 1.4 |
+| esses, dB | 0.1 | 0.0 | 0.1 | 0.5 | 0.1 |
+| width, dB | 0.1 | 0.1 | 0.4 | 0.9 | 0.1 |
+| reverb, dB | 0.1 | 0.4 | **3.5** | **8.5** | 2.2 |
 | decay, s | 0.14 | 0.23 | - | - | 0.01 |
 | reverb tone, dB | 0.3 | 0.1 | 0.7 | - | 0.7 |
-| reverb width, dB | 1.9 | 2.0 | **4.6** | - | 0.1 |
+| reverb width, dB | 1.9 | 2.0 | **4.6** | - | 1.6 |
 | delay, ms | 10 | 0 | 0 | 0 | 10 |
 | its repeats, dB | 0.5 | 0.1 | 0.3 | 1.3 | 0.5 |
-| readings left out, of 48 | 2 | 6 | 10 | 14 | 1 |
+| readings left out, of 48 | 2 | 6 | 10 | 14 | 0 |
 
-**Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes.
+**Bold** is more than what counts as close enough, so meek would change a perfect copy there. A dash means that it says nothing. The lines and the readings left out are counted over all four mixes. A line ends elsewhere if its end is 0.3 s or more off: from there on meek reads the reverb.
 
-- **The mixes:** low voices, middle ones, high ones, and noisy recordings, with about 140 lines in all. Each voice goes through an EQ, a 4:1 compressor and a reverb of 1 to 2.4 s, two of them also through a delay, and ends up about 4 dB under the music.
-- **The files:** WAVs with 24 bits, and mp3s with 320k. The loud ones were mastered 6 dB hotter.
-- **16 bits, as on a CD, are not in the table.** On 24 December 2026 meek read the loud mixes from such files up to 6 dB off in the reverb and 3 s in the decay. This song used to be an mp3, so its quiet parts have nothing at all in the treble, and there the rounding to 16 bits drowns out the rest. With a faint hiss in the music, as most masters have, 16 bits were as good as 24.
+- **The mixes:** low voices, middle ones, high ones, and noisy recordings, with about 140 lines in all. Each voice goes through an EQ, a 4:1 compressor and a reverb of 1 to 2.4 s, two of them also through a delay. It is at most 1 dB louder than the music, and at most 4.5 dB softer.
+- **The files:** WAVs with 24 bits, and mp3s with 320k. Only the first column is as it was mixed. The other three went 6 dB hotter into a limiter, as a loud master does, so both kinds with mp3s are loud too.
+- **16 bits, as on a CD, are not in the table.** On 25 December 2026 meek read the reverb up to 11 dB off from such files, and the decay up to 1.8 s. This song used to be an mp3, so its quiet parts have nothing at all in the treble, and there the rounding to 16 bits drowns out the rest. With a faint hiss in the music, as most masters have, 16 bits were as good as 24 in all but the reverb's tone, which was 2.5 dB off instead of 0.6.
 
-GitHub runs this every Monday and Thursday, and it fails when a number is worse than here by more than the room at the end of its row. That is the most that a number came out differently on another computer, rounded up: Linux and Macs, with Intel, AMD and ARM processors and five versions of ffmpeg. To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
+GitHub runs this every Monday and Thursday, and on every pull request that changes meek's core or this test. It fails when a number gets worse by more than the room at the end of its row. It also fails when meek goes silent where a number is, or says something where a dash is. Only the worst of the four mixes counts, so one that gets worse and still isn't the worst goes unnoticed.
+
+To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
 
 ```sh
 ./scripts/recordings.sh        # the new numbers beside these
 ./scripts/recordings.sh set    # puts the new ones in here, when meek is meant to read differently
 ```
+
+**The room** is the most that a number came out differently between two computers, in this table or for one of the mixes alone, rounded up. It was measured on 25 December 2026 on Linux and Macs, with AMD, Intel and ARM processors and versions 4.2 to 8.0 of ffmpeg. From lossless files the numbers hardly move. Most of the room is for how each ffmpeg writes its mp3s.
+
+`set` leaves the rooms as they are. To measure them again, run the first command on computers like these, for example on every kind that GitHub has, and compare what it prints. Do that when a dash becomes a number, because the room of its row then only comes from the other files.
+
+A dash has no room. Instead, every mix is at least 1 dB away from where meek goes silent, at 16 dB of reverb over the music left over. The first lines that the command prints say how much each mix has. When a change in meek brings one closer, change how loud it is in `SONGS` first, or its numbers will come and go with the computer.
 
 After 60 days without a change to the repo, GitHub stops running it. [Its page](https://github.com/sweeneyngo/meek/actions/workflows/recordings.yml) then has a button to start it again.
 
@@ -119,7 +127,9 @@ Another test, run by hand on Snow Halation on 8 December 2026. Its off-vocal and
 | lossless, mastered loud | -39 dB | -0.68 dB | -0.12 dB | +0.7 dB | +0.3 dB | 0.43 dB |
 | a loud 320k mp3 | -31 dB | -0.64 dB | +1.3 dB | +2.7 dB | +0.7 dB | 2.2 dB |
 
-The level in the two loud ones is not a mistake. The voice pushes the limiter harder than the music alone does, so on the release it really is that much quieter.
+The two loud ones went through a limiter whose gain jumped every millisecond, which is rougher than a real one. The test has had a smooth one since 24 December 2026, and these two rows have not been measured again.
+
+The level in them is not a mistake. The voice pushes the limiter harder than the music alone does, so on the release it really is that much quieter.
 
 What it read of the reverb and the delay in the lossless one, against the vocal by itself:
 

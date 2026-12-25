@@ -117,8 +117,9 @@ it('means exactly the song it is asked for, and leaves you where you went', asyn
   expect([p.selected.value, p.went.value]).toEqual(['Harbour', ['Harbour', 'songs']])
   p.adding.shown.value = null
 
-  // A turned knob comes after the delete, so `undo` is for the knob again.
-  await run(() => p.type('delete Kite'))
+  // A turned knob comes after the delete, so `undo` is for the knob again. Two quick presses are one.
+  await run(() => [p.line.give('delete', 'Kite'), p.line.give('delete', 'Kite')])
+  expect(last(2)).toEqual(['restore Harbour', 'delete Kite'])
   expect(p.type('fader lvel -6')).toMatch(/^! /)
   await run(() => p.type('undo'))
   expect(last(1)).toEqual(['restore Kite'])

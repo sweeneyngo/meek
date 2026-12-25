@@ -95,6 +95,8 @@ Changing colors and faces on the screen you work with.
 
 One pane at a time, and the chain is the way from one to the next. [How does meek work on a phone?](../decisions/phone.md) shows the two other ways that were drawn. `index.html?screen=phone` opens this one, on a phone or in a small window.
 
+[The new page](https://ifuxyl.dev/meek/new.html) is built this way. It still goes without what it can't do on a wide screen either: `takes`, `save as a take`, adding, moving, copying, removing and locking a block, the tempo, and what counts towards the score. There is no score yet, so how many readings are off stands in its place.
+
 <img src="pictures/phone-path.png" alt="Five phones side by side: adding a vocal, the chain as rows, one open compressor with its knobs, the readings, and the song. Along the bottom of each runs the chain as one line of text, then the song, then the last line.">
 
 From top to bottom:

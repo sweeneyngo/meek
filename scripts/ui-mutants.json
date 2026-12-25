@@ -1024,5 +1024,11 @@
     "file": "ui/src/rack.ts",
     "old": "const goes = await belongs(unit)",
     "new": "const goes = await belongs(unit, judged())"
+  },
+  {
+    "name": "the way back on a phone skips a block that is gone",
+    "file": "ui/src/trail.ts",
+    "old": "(step.spot === spot.value || !isThere(step.spot))",
+    "new": "step.spot === spot.value"
   }
 ]

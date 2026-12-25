@@ -438,7 +438,7 @@ main {
 .filled main {
   min-height: 0;
 }
-.bare {
+main.bare {
   padding: 0 7%;
 }
 /* The rows are lower here than these would be by themselves. */

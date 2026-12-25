@@ -144,6 +144,11 @@ html:has(.phone) {
   border: 0;
   border-top: var(--edge) solid var(--line);
 }
+.phone.typing > button.beside {
+  align-self: end;
+  height: var(--thumb);
+  border-top: 0;
+}
 /* What you drag in a picture too, also in a small window with a mouse. */
 .phone .open-block .plot {
   --hit: var(--thumb);
@@ -165,7 +170,7 @@ html:has(.phone) {
 .phone .docked .rest {
   flex-wrap: nowrap;
 }
-.phone:not(.answering) > footer.bottom {
+.phone:not(.answering, .typing) > footer.bottom {
   height: calc(var(--thumb) + var(--edge));
 }
 .phone.answering > footer.bottom {
@@ -184,6 +189,14 @@ html:has(.phone) {
   right: var(--safe-side);
   width: auto;
   max-height: calc(var(--room, 100dvh) - var(--safe-top) - var(--safe-bottom) - 2 * var(--thumb) - var(--edge));
+}
+/* Help on one setting only takes a line, and the knob it is about stays in view above it. */
+.phone .docked .list:has(> .hint:only-child) {
+  position: static;
+  margin-left: calc(-1 * var(--space-8));
+}
+.phone .docked input:focus-visible {
+  outline-offset: -2px;
 }
 /* Words that are only heard would make the page a pixel longer down there. */
 .phone .docked .aloud {

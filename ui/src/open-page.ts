@@ -37,6 +37,8 @@ function createHold(marks: () => () => void) {
       return isOn
     },
     up: ({ isPrimary }: Pointed) => void (isPrimary && (isDown = false)),
+    /** Let go of from outside. The key or finger that comes up after this may never be heard of. */
+    end: () => void (isDown = false),
     /** The phone took the finger away, so none of it counts. */
     lost({ isPrimary }: Pointed) {
       if (!isPrimary) return
@@ -56,7 +58,10 @@ function createHold(marks: () => () => void) {
   }
 }
 
-export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Line, clock: Clock) {
+/** The song's clock, and whether something lies over the block, so that no hand is on it. */
+type Around = Clock & { isCovered: () => boolean }
+
+export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Line, around: Around) {
   const hold = createHold(() => {
     const said = line.said.value
     return () => {
@@ -67,8 +72,8 @@ export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Lin
   })
   const unit = () => rack.open.value
   const name = () => BLOCKS[unit()].name
-  const block = openBlock(rack, unit, clock, {
-    turn: (_, typed) => void (typed !== null && line.act(name(), typed, hold.goesOn())),
+  const block = openBlock(rack, unit, around, {
+    turn: (_, typed) => void (typed !== null && !around.isCovered() && line.act(name(), typed, hold.goesOn())),
     type(typed, [from, to]) {
       const verb = `${name()} `
       line.open(verb + typed, [verb.length + from, verb.length + to])

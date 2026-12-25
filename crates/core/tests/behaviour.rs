@@ -1,7 +1,6 @@
 mod common;
 
 use common::*;
-use meek_core::align::place;
 use meek_core::compare::{Band, Kind, analyse, fit_eq};
 use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{profile, track};
@@ -77,7 +76,7 @@ fn a_take_is_placed_where_it_belongs_or_called_unsure() {
         )
     };
     let found = |take: &Audio| {
-        let found = place(&sung, &envelope(&track(take, false).k));
+        let found = meek_core::align::place(&sung, &envelope(&track(take, false).k));
         (found.lag as f64 / SR as f64, found.sure)
     };
     let is_at = |take: &Audio, seconds: f64| {

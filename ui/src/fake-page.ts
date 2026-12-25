@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Adding } from './adding'
 import { commandsOf } from './commands'
+import { createDawPage } from './daw-page'
 import { song } from './fixtures'
 import { createLine } from './line'
 import type { Opened } from './racks'
@@ -25,8 +26,9 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     selected.value = name
   }
   const opened = shallowRef(mix)
+  const daw = createDawPage()
   const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what) }
-  const commands = commandsOf({ adding, opened, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const commands = commandsOf({ adding, opened, daw, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
   const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))
   function type(text: string) {
     line.open(text)
@@ -38,5 +40,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, songs, adding }
+  return { commands, line, type, sound, look, state, went, songs, adding, daw }
 }

@@ -23,7 +23,7 @@ defineEmits<{ close: [] }>()
 <template>
   <section class="pane" :aria-label="title">
     <div class="bar">
-      {{ title }}
+      <slot name="bar">{{ title }}</slot>
       <button v-if="isClosable" type="button" class="close" :aria-label="`close ${title}`" @click="$emit('close')">×</button>
     </div>
     <div class="body" :class="{ full: isFull }"><slot /></div>

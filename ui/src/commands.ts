@@ -2,6 +2,7 @@ import type { Ref } from 'vue'
 import { type Adding, addingCommands } from './adding'
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
+import { type DawPage, dawCommands } from './daw-page'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
 import { DOTS, type keptLook } from './parts/kept'
@@ -15,7 +16,7 @@ import type { Sound } from './sound'
 import type { SongPart } from './timeline'
 import type { Unit } from './types'
 
-type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & Pick<Parameters<typeof addingCommands>[0], 'adding'> & {
+type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & Pick<Parameters<typeof addingCommands>[0], 'adding'> & { daw: DawPage } & {
   /** Whether a pane for adding lies over the blocks. */
   adding: { shown: Readonly<Ref<Adding | null>> }
   sound: Sound
@@ -331,9 +332,8 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 
 /** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
 export const commandsOf = (page: Page): Command[] => [
-  ...playing(page),
-  ...hearing(page),
-  ...mixing(page),
+  ...playing(page), ...hearing(page),
+  ...mixing(page), ...dawCommands(page.daw, () => firstForBlocks(page)),
   ...looks(page.look), ...addingCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

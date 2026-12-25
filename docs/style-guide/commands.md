@@ -52,6 +52,8 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it` |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
+| `show <what>` | close up, or in your DAW: your settings as a mixer, where the close up was |
+| `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |
 | `font <name>` | a pair of faces, for titles and for text |

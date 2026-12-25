@@ -397,24 +397,35 @@ fn the_five_blocks_read_as_they_did() {
     });
 }
 
-/// `eq | comp | eq | comp`, then with what else a match adds. Each compressor hears what is before it and nothing else.
-#[test]
-fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
-    let c = case(7, release, |x| jumpy(x, 4.0));
-    let peak = loud(&c.vocal);
-    let block = |id: u32, does: Does| Block {
+fn block(id: u32, does: Does) -> Block {
+    Block {
         id,
         on: true,
         lock: false,
         does,
         own: Vec::new(),
-    };
+    }
+}
+
+fn echo_of(ms: f64, level: f64, feedback: f64) -> Does {
+    Does::Echo(Repeats { ms, level, feedback })
+}
+
+/// `eq | comp | eq | comp`, then what a match makes of such chains. Each compressor hears what is before it and nothing else.
+#[test]
+fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
+    let c = case(7, release, |x| jumpy(x, 4.0));
+    let peak = loud(&c.vocal);
     let comp = |by: f64, ratio: f64| {
         let threshold = peak - by;
         Does::Comp(Comp { threshold, ratio })
     };
     let bell = |gain: f64| Does::Eq {
         bands: vec![band(Kind::Bell, 500.0, gain)],
+    };
+    let verb = |decay: f64, send: f64| {
+        let usual = Room::default();
+        Does::Verb(Room { decay, send, ..usual })
     };
     let mut chain = Chain::usual();
     chain.steps = vec![
@@ -449,7 +460,20 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
     chain.steps[3].on = false;
     let matched = c.rig.matched(&chain, None).expect("matched");
     assert_eq!([set(&matched, 2), set(&matched, 7)], [set(&chain, 2), set(&chain, 7)]);
-    assert!(agree(&matched).iter().any(|x| x.starts_with("micro")), "{matched:?}");
+    let report = c.rig.report(&matched).expect("report");
+    assert!(left(&report).iter().any(|x| x.starts_with("micro")), "{matched:?}");
+
+    // Wherever the knobs that it sets stood before, a match ends at the same place.
+    let c = case_with_stem(21, echoing);
+    let matched = |chain: &Chain| c.rig.matched(chain, None).expect("matched");
+    let turned = [
+        block(2, comp(25.0, 8.0)),
+        block(3, verb(3.0, -4.0)),
+        block(4, echo_of(200.0, -6.0, -3.0)),
+    ];
+    let turned = turned.into_iter().fold(Chain::usual(), Chain::with);
+    let working = |chain: &Chain| chain.blocks().filter(|b| b.works()).cloned().collect::<Vec<_>>();
+    assert_eq!(working(&matched(&turned)), working(&matched(&Chain::usual())));
 }
 
 #[test]

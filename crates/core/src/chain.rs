@@ -159,6 +159,17 @@ impl Chain {
         self
     }
 
+    /// The same chain with every block that a match sets at rest.
+    #[must_use]
+    pub(crate) fn rested(&self) -> Chain {
+        let set: Vec<u32> = UNITS.iter().flat_map(|&unit| self.open(unit)).collect();
+        let mut out = self.clone();
+        for b in out.blocks_mut().filter(|b| set.contains(&b.id)) {
+            b.does = b.does.at_rest();
+        }
+        out
+    }
+
     /// The same chain with one block on, and set like this.
     pub(crate) fn set(&self, id: u32, does: Does) -> Chain {
         let mut out = self.clone();

@@ -106,6 +106,7 @@ crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Default::default()
 crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens
 crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1.0; NB], &[1.0; NB]);	a compressor hears the EQs before it
 crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
+crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left(b) >= 8.0	left(b) >= 6.0	a band of the tone has room for what an encoder leaves
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice

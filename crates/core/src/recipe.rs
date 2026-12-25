@@ -124,9 +124,10 @@ impl Rig {
     }
 
     /// A chain with every reading as near the original as its open blocks bring it. Space comes first: its tails fill the gaps
-    /// between words, which a compressor would otherwise be asked to do. `part` is for one part of the song alone.
+    /// between words, which a compressor would otherwise be asked to do. All that it sets begins at rest, so it doesn't matter
+    /// where those knobs stood. `part` is for one part of the song alone.
     pub fn matched(&self, chain: &Chain, part: Option<&str>) -> Result<Chain, String> {
-        let mut s = chain.clone();
+        let mut s = chain.rested();
         for _ in 0..PASSES {
             for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {
                 s = self.solve_open(&s, unit, part)?.into_iter().fold(s, Chain::with);

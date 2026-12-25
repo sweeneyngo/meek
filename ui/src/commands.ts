@@ -1,13 +1,13 @@
 import type { Ref } from 'vue'
-import { BLOCKS, type Setting, cameOf, changesFrom, settingsOf, whyNot } from './blocks'
-import { type Desk, UNITS } from './desk'
+import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
+import { UNITS } from './desk'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
 import { DOTS, type keptLook } from './parts/kept'
 import type { DITHERS } from './parts/screen'
 import { THEMES } from './parts/themes'
 import { PAIRS } from './parts/typefaces'
-import type { Rack, Setup } from './rack'
+import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
 import type { createSession } from './session'
 import type { Sound } from './sound'
@@ -162,16 +162,6 @@ function readSetting(value: string): { name: string; text: string } {
   return { name, text: rest.join(' ').split(/→ ?|-> ?/).at(-1) ?? '' }
 }
 
-/** Whether this changes anything. What leaves no setting behind, such as one band more, always does. */
-const isNew = ({ said, show }: Setting, from: Desk, to: Desk) => said !== undefined || show(from) !== show(to)
-
-/** Where a setting was when this step began, and where it is. */
-function wentTo({ show, said }: Setting, from: Desk, to: Desk, text: string): string {
-  if (said) return said(to, text)
-  const [was, is] = [show(from), show(to)]
-  return was === is ? is : `${was} → ${is}`
-}
-
 /** Opens a block, or sets something in it. */
 function block(unit: Unit, page: Page): Command {
   const { opened } = page
@@ -232,6 +222,11 @@ function wayBack(page: Page, { verb, about, key, nothing }: { verb: 'undo' | 're
       if (page.opened.value.kind !== 'ready') return undefined
       const { rack, undo } = page.opened.value
       const before = rack.now()
+      if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) {
+        // The match is the last step, and no knob has moved yet.
+        rack.stop()
+        return { done: 'undo  match stopped' }
+      }
       if (!undo[verb]()) return nothing
       return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
     },
@@ -251,7 +246,7 @@ function match(page: Page): Command {
     if (unit && !now.fits(unit)) return whyNot(now, unit)
     const from = now.now()
     before = from
-    return { done: now.match(unit).then(() => `${says}  ${cameOf(from, now)}`) }
+    return { done: now.match(unit).then((isDone) => (isDone ? `${says}  ${cameOf(from, now, { one: unit, isStopped: false })}` : null)) }
   }
 
   function run(now: Rack, value: string): ReturnType<Command['run']> {
@@ -261,7 +256,7 @@ function match(page: Page): Command {
     const running = now.matching.value
     if (!running || !before || (unit ?? running.only) !== running.only) return start(now, unit, says)
     now.stop()
-    return { done: `${says}  ${cameOf(before, now, true)}` }
+    return { done: `${says}  ${cameOf(before, now, { isStopped: true })}` }
   }
 
   return {

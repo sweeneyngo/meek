@@ -29,9 +29,15 @@ async function start({ page, expect }, what) {
   const runs = page.waitForFunction((was) => /\d\.\d/.test(document.querySelector('.transport').innerText) && !document.querySelector('.transport').innerText.includes(`:${was}`), from, { timeout: 10000 })
   await runs.catch(() => expect(false, `${what} doesn't play`))
 }
+/** Where a picture is, once it has been scrolled to: on a phone, the song is further down than the window goes. */
+async function boxOf(page, picture) {
+  const found = page.locator(picture)
+  await found.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+  return found.boundingBox()
+}
 /** Presses in the middle of a picture, and drags out over its right edge a little at a time. */
 async function dragOut(page, picture, pause = 0) {
-  const { x, y, width, height } = await page.locator(picture).boundingBox()
+  const { x, y, width, height } = await boxOf(page, picture)
   await page.mouse.move(x + width / 2, y + height / 2)
   await page.mouse.down()
   for (let i = 1; i <= 8; i++) {
@@ -42,7 +48,7 @@ async function dragOut(page, picture, pause = 0) {
 }
 /** Presses in a picture, this far along it. */
 async function pressAt(page, picture, along) {
-  const { x, y, width, height } = await page.locator(picture).boundingBox()
+  const { x, y, width, height } = await boxOf(page, picture)
   await page.mouse.click(x + width * along, y + height / 2)
 }
 const near = (a, b, room = 0.3) => Math.abs(a - b) <= room

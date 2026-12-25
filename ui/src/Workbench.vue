@@ -164,7 +164,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
       <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
-      <Button v-if="ready" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="ready" class="match thumb" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <main v-if="song">
@@ -175,7 +175,11 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </Pane>
       <div class="middle">
         <div v-if="editor" ref="place" class="place" v-bind="editor.hold.heard">
-          <Pane :title="openName ?? ''" class="open" is-full><Editor v-bind="editor.block.value" /></Pane>
+          <Pane :title="openName ?? ''" class="open" is-full>
+            <Editor v-bind="editor.block.value" />
+            <!-- A narrow block has no room for what its name can do, and a phone has no keys. -->
+            <Button class="thumb narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
+          </Pane>
         </div>
         <Pane v-if="ready" class="against" title="against the original" is-full><Readings :rows="against" /></Pane>
         <Pane class="big" :title="`close up: ${piece.name}`" is-full>
@@ -264,11 +268,31 @@ main {
 }
 .place {
   display: flex;
+  container-type: inline-size;
   scroll-margin-bottom: 72px;
 }
 .open {
   flex: 1;
   min-width: 0;
+}
+/* Drawn as high as any button, with room for a thumb around it. */
+.thumb {
+  position: relative;
+  margin: 8px 0;
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
+.narrow {
+  margin-inline: var(--space-10);
+}
+/* From here on the editor shows the block's name, with `match` under it. */
+@container (min-width: 432px) {
+  .narrow {
+    display: none;
+  }
 }
 @media (min-width: 1080px) {
   .strip {
@@ -290,6 +314,12 @@ main {
   }
   .big:only-child {
     grid-area: 1 / 1 / -1 / -1;
+  }
+  .thumb {
+    margin: 0;
+  }
+  .thumb::after {
+    content: none;
   }
 }
 .bottom {

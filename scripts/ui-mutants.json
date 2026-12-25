@@ -440,8 +440,8 @@
   {
     "name": "the arrow of a list comes with the page",
     "file": "ui/src/parts/fonts.css",
-    "old": "unicode-range: U+25BC;",
-    "new": "unicode-range: U+25B2;"
+    "old": "unicode-range: U+25BC",
+    "new": "unicode-range: U+25B2"
   },
   {
     "name": "a dot over the edge is left out",
@@ -950,13 +950,13 @@
   {
     "name": "every change to the sound can be undone",
     "file": "ui/src/line.ts",
-    "old": "isStep ? begin() : () => undefined",
+    "old": "isStep ? step() : () => undefined",
     "new": "() => undefined"
   },
   {
     "name": "a match that was stopped goes no further",
     "file": "ui/src/rack.ts",
-    "old": "      if (matching.value !== mine) return\n",
+    "old": "      if (matching.value !== mine) return false\n",
     "new": ""
   },
   {
@@ -970,5 +970,11 @@
     "file": "ui/src/open-page.ts",
     "old": "line.act(name(), typed, hold.goesOn())",
     "new": "line.act(name(), typed)"
+  },
+  {
+    "name": "the mixer asks in the words of the DAW that is picked",
+    "file": "ui/src/parts/Mixer.vue",
+    "old": "PANELS[daw.value][unit](props.desk, band)",
+    "new": "PANELS.reaper[unit](props.desk, band)"
   }
 ]

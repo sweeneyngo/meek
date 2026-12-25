@@ -31,8 +31,8 @@ export type Command = {
   try?: (name: string) => () => void
   /** What has to be done first, for as long as this can't work. */
   needs?: () => string | undefined
-  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. When that takes a while, the line says the command until then. */
-  run: (value: string) => string | { done: string | Promise<string> } | void
+  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. When that takes a while, the line says the command until then, and goes on saying it if there is nothing to tell. */
+  run: (value: string) => string | { done: string | Promise<string | null> } | void
   keys?: readonly Key[]
 }
 
@@ -152,16 +152,25 @@ type Begin = () => () => void
 function createRunner(commands: readonly Command[], begin: Begin) {
   /** What was done last. Or what works, after a command that was refused. */
   const said = shallowRef({ text: '', isWrong: false })
-  const refuse = (what: string, works: string) => (said.value = { text: `${what}: ${works}`, isWrong: true })
+  /** Counts the steps and refusals. An answer that comes late is no longer wanted after one, but it is after a press on play. */
+  let turn = 0
+  function refuse(what: string, works: string) {
+    turn += 1
+    said.value = { text: `${what}: ${works}`, isWrong: true }
+  }
+  function step() {
+    turn += 1
+    return begin()
+  }
   function tell(verb: string, value: string, answer: ReturnType<Command['run']>) {
     if (typeof answer === 'string') {
       refuse(verb, answer)
       return
     }
     const [command, done] = [value === '' ? verb : `${verb} ${value}`, answer?.done]
-    const mine = { text: typeof done === 'string' ? done : command, isWrong: false }
-    said.value = mine
-    if (typeof done === 'object') void done.then((text) => said.value === mine && (said.value = { text, isWrong: false }))
+    said.value = { text: typeof done === 'string' ? done : command, isWrong: false }
+    const mine = turn
+    if (typeof done === 'object') void done.then((text) => text !== null && mine === turn && (said.value = { text, isWrong: false }))
   }
   const find = (verb: string) => commands.find((one) => one.verb === verb)
 
@@ -174,7 +183,7 @@ function createRunner(commands: readonly Command[], begin: Begin) {
     }
     const value = meaning(command, typed)
     const isStep = !goesOn && command.isStep?.(value) === true
-    const forget = isStep ? begin() : () => undefined
+    const forget = isStep ? step() : () => undefined
     const answer = answerOf(command, value)
     if (typeof answer === 'string') forget()
     tell(verb, value, answer)

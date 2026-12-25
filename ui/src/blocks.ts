@@ -197,6 +197,16 @@ export const MAIN: Record<Unit, (d: Desk) => string> = {
   level: (d) => db(d.level),
 }
 
+/** Whether this changes anything. What leaves no setting behind, such as one band more, always does. */
+export const isNew = ({ said, show }: Setting, from: Desk, to: Desk) => said !== undefined || show(from) !== show(to)
+
+/** Where a setting was when this step began, and where it is. */
+export function wentTo({ show, said }: Setting, from: Desk, to: Desk, text: string): string {
+  if (said) return said(to, text)
+  const [was, is] = [show(from), show(to)]
+  return was === is ? is : `${was} → ${is}`
+}
+
 /** What is different from one setup to another, the way it is typed: `comp ratio 4.0:1 → 3.0:1`. */
 export function changesFrom(a: Setup, b: Setup): string[] {
   const isTouched = (unit: Unit) => a.live.has(unit) || b.live.has(unit)
@@ -217,12 +227,16 @@ export function whyNot({ out, known }: Rack, unit: Unit): string {
   return known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`
 }
 
-/** What a match has changed, and which blocks are still off. The first word is no block, or the line could not be typed again. */
-export function cameOf(before: Setup, { now, units, words, out }: Rack, isStopped = false): string {
+/** What a match has changed, and which of its blocks are left to you. The first word is no block, or the line could not be typed again. */
+export function cameOf(before: Setup, { now, units, words, out, known }: Rack, { one, isStopped }: { one?: Unit | undefined; isStopped: boolean }): string {
   const changes = changesFrom(before, now())
   const set = changes.length > 0 ? `set ${listed(changes)}` : 'nothing left to set'
   if (isStopped) return changes.length > 0 ? `stopped, ${set}` : 'stopped'
-  const isOff = (unit: Unit) => !out.value.has(unit) && words.value[unit].status === 'fix'
-  const left = units.filter(isOff).map((unit) => `${BLOCKS[unit].name} is still ${words.value[unit].word.toLowerCase()}`)
+  const left = units
+    .filter((unit) => !out.value.has(unit) && (one ?? unit) === unit)
+    .flatMap((unit) => {
+      if (!known(unit)) return [`set ${BLOCKS[unit].name} by ear`]
+      return words.value[unit].status === 'fix' ? [`${BLOCKS[unit].name} is still ${words.value[unit].word.toLowerCase()}`] : []
+    })
   return [set, ...left].join(', ')
 }

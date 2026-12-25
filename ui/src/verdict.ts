@@ -48,7 +48,8 @@ function eq(r: Report): Verdict {
 
 function comp(r: Report): Verdict {
   const word = off(r, 'micro', ['Squashed', 'Uneven'])
-  return word === null ? MATCH : { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'micro').every(near) }
+  if (word === null) return row(r, 'micro')?.status === 'unknown' ? EAR : MATCH
+  return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'micro').every(near) }
 }
 
 const TAILS: [string, [string, string]][] = [

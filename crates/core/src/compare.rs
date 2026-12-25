@@ -244,7 +244,7 @@ enum Why {
 }
 
 /// Whether an echo fills the rests whose time can't be read.
-fn repeats_fill(p: &Profile) -> bool {
+pub(crate) fn repeats_fill(p: &Profile) -> bool {
     p.space.delay.is_nan() && echoing(p.space.tail_early, p.space.tail_width, p.width)
 }
 

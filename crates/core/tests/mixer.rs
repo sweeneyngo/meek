@@ -400,7 +400,7 @@ fn a_loud_echo_on_last_words_is_not_taken_for_a_reverb() {
     let said = |key: &str| r.dynamics.iter().chain(&r.space).find(|x| x.key == key).expect("a row").status;
     assert_eq!([said("tail_early"), said("micro"), r.delay.status], [Status::Unknown; 3]);
     let one = one.targets().expect("targets");
-    assert!(one.delay.is_none() && room(&one), "{one:?}");
+    assert!(one.delay.is_none() && one.comp.is_none() && room(&one), "{one:?}");
 }
 
 #[test]

@@ -285,8 +285,9 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
         "tail_rt60" => DECAY_ROOM,
         _ => TAIL_ROOM,
     };
-    // One that reads narrower than yours is narrower, however much of it is the music.
-    let blurred = key == "tail_width" && !sides_clear(rs) && us.tail_width <= rs.tail_width;
+    // One that reads narrower than yours is narrower, however much of it is the music. And a dry original has no sides.
+    let narrower = us.tail_width > rs.tail_width || at_floor(r, "tail_early");
+    let blurred = key == "tail_width" && !narrower && !sides_clear(rs);
     if rs.tail_early < rs.tail_floor + room || blurred {
         return Why::Bleedy;
     }

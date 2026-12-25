@@ -130,19 +130,14 @@ fn left_under_noise(song: Range<usize>) -> f64 {
     error_db(&inside(&subtract(&full, &inst).0), &inside(&voice), &inside(&inst))
 }
 
-/// In the seconds without a rest the gain has to fit by itself, at 1.
+/// In the seconds without a rest the gain has to fit by itself, at 1. And two files are rarely as long as each other: where
+/// only the off-vocal plays nothing is left over, and yet that says nothing about the gain.
 #[test]
-fn a_gain_fitted_again_is_right_without_a_level_of_its_own() {
-    let left = left_under_noise(0..20 * SR);
-    assert!(left < -80.0, "{left} dB of the music left");
-}
-
-/// Two files are rarely as long as each other. Where only the off-vocal plays nothing is left over, and yet that says
-/// nothing about the gain.
-#[test]
-fn an_off_vocal_that_is_longer_than_the_song_does_not_change_the_gain() {
-    let left = left_under_noise(SR / 2..18 * SR);
-    assert!(left < -80.0, "{left} dB of the music left");
+fn a_gain_fitted_again_is_right_by_itself_and_beside_a_longer_off_vocal() {
+    for (song, what) in [(0..20 * SR, "as long as"), (SR / 2..18 * SR, "shorter than")] {
+        let left = left_under_noise(song);
+        assert!(left < -80.0, "{left} dB of the music left in a song {what} its off-vocal");
+    }
 }
 
 /// Noise for a voice, and no rests. No moment says more about the gain than another, and a level for each frame would only
@@ -241,28 +236,19 @@ fn under_other_treble(duck: f64, noise: f64) -> Fit {
     copied(&full, &inst, &voice).tone.fit.expect("a tone")
 }
 
-/// A master that is pressed in bands turns the treble of the music down with the voice. The quietest seconds are rests,
-/// and have none of what that leaves. The bands under it are as good as ever.
+/// A master that is pressed in bands turns the treble of the music down with the voice, and an encoder leaves more of it
+/// while someone sings. The quietest seconds are rests, and have none of that. The bands under it are as good as ever.
 #[test]
-fn treble_that_moves_with_the_voice_is_not_taken_for_the_voice() {
-    let fit = under_other_treble(0.85, 0.0);
-    assert!(
-        fit.bands.is_empty() && fit.top_hz > 7900.0,
-        "up to {} Hz: {:?}",
-        fit.top_hz,
-        fit.bands
-    );
-}
-
-#[test]
-fn what_an_encoder_leaves_while_someone_sings_is_not_taken_for_the_voice() {
-    let fit = under_other_treble(1.0, 3.9e-4);
-    assert!(
-        fit.bands.is_empty() && fit.top_hz > 7900.0,
-        "up to {} Hz: {:?}",
-        fit.top_hz,
-        fit.bands
-    );
+fn treble_left_while_someone_sings_is_not_taken_for_the_voice() {
+    for (duck, noise, what) in [(0.85, 0.0, "pressed in bands"), (1.0, 3.9e-4, "encoded")] {
+        let fit = under_other_treble(duck, noise);
+        assert!(
+            fit.bands.is_empty() && fit.top_hz > 7900.0,
+            "{what}, up to {} Hz: {:?}",
+            fit.top_hz,
+            fit.bands
+        );
+    }
 }
 
 #[test]
@@ -542,7 +528,7 @@ fn bleedy_reference_withholds_decay_tone_and_delay() {
     let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
     assert!(row(&text, "Reverb decay").contains("too bleedy"));
     assert!(row(&text, "Reverb tone: highs").contains("too bleedy"));
-    assert!(!row(&text, "Reverb level").ends_with("too bleedy to judge this"));
+    assert!(!row(&text, "Reverb level").contains("too bleedy"));
     assert!(text.contains("set the delay by ear"));
     // Clear of the music as a whole, but not in the lows.
     reference.space.tail_floor = reference.space.tail_early - 20.0;

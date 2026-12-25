@@ -274,7 +274,7 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
     match why {
         Why::Unmeasured => return (Status::Unknown, "can't measure (too few clean phrase gaps)".into()),
         Why::BothDry => return (Status::Ok, "ok (both dry)".into()),
-        Why::Bleedy => return (Status::Unknown, "reference too bleedy to judge this".into()),
+        Why::Bleedy => return (Status::Unknown, "reference too bleedy or noisy to judge this".into()),
         Why::Dry if key == "tail_early" => {
             return (
                 Status::Fix,

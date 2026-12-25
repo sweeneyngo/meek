@@ -38,11 +38,11 @@ fn main() {
                 let voice = ridden(v, by);
                 let k = track(&inst, false).k;
                 let a = meek_draft::dsp::subtract(&meek_draft::dsp::Audio(full.0.clone()), &meek_draft::dsp::Audio(inst.0.clone()));
-                let b = meek_left::dsp::subtract(&meek_left::dsp::Audio(full.0.clone()), &meek_left::dsp::Audio(inst.0.clone()));
+                let b = meek_core::dsp::subtract(&full, &inst);
                 println!(
-                    "{name:20} {ride:6} {to:>8.0e} {:7.1} {:7.1}",
+                    "STOPS guess {name:20} {ride:6} {to:>8.0e} {:7.1} {:7.1}",
                     off(&Audio(a.0.0), &a.1, &voice, &k, &|_| true),
-                    off(&Audio(b.0.0), &b.1, &voice, &k, &|_| true)
+                    off(&b.0, &b.1[0], &voice, &k, &|_| true)
                 );
             }
         }
@@ -76,12 +76,12 @@ fn main() {
                                 }
                             }};
                         }
-                        let (a, b) = (by!(draft), by!(left));
+                        let (a, b) = (by!(draft), by!(new));
                         [a[0], a[1], b[0], b[1]]
                     })
                     .collect();
                 let n = |i: usize| got.iter().map(|g| g[i]).sum::<usize>();
-                println!("{what:14} {ride:6} {to:>8.0e} | wrong: draft {:3} fixed {:3} | kept back: draft {:3} fixed {:3} | {} songs", n(0), n(2), n(1), n(3), seeds.len());
+                println!("STOPS {what:14} {ride:6} {to:>8.0e} | wrong: draft {:3} fixed {:3} | kept back: draft {:3} fixed {:3} | {} songs", n(0), n(2), n(1), n(3), seeds.len());
             }
         }
     }

@@ -170,6 +170,7 @@ pub fn odd(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
         .map(|name| (*name, lines(name)))
         .filter(|(_, here)| here.contains(&true));
     let parts: Vec<(&str, Vec<bool>, Heard)> = sung.map(|(name, here)| (name, here.clone(), hear(&here))).collect();
+    let whole = hear(counts);
     let mut found = Vec::new();
     for (name, here, part) in parts.iter().filter(|(_, here, _)| count(here) > 1) {
         let basis = OnceCell::new();
@@ -184,6 +185,11 @@ pub fn odd(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
                 continue;
             }
             let rest = hear(&rest);
+            // What the song as a whole clearly has, and the rest of it too, is the song's and not this part's.
+            let song = whole.off(key).is_some_and(|x| x.abs() >= CLEARLY) && part.same_way(&whole, key);
+            if song && rest.off(key).is_some() && part.same_way(&rest, key) {
+                continue;
+            }
             if part.far(&rest, key) < CLEARLY {
                 continue;
             }

@@ -901,12 +901,17 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
     let all = plain(&dry);
     let begun = plain(&sing(&|t| t >= half));
     let dull = plain(&shelf(&dry, -6.0));
+    // Five parts, two lines each, and the third is hardly dull at all.
+    let third = |t: f64| (lines[4].0 - 0.5..lines[6].0 - 0.5).contains(&t);
+    let duller = |x: f64, which: &dyn Fn(f64) -> bool| plain(&shelf(&sing(which), x));
+    let mostly = mix(&duller(-4.0, &|t| !third(t)), &duller(-1.5, &third));
     // Quieter than this it wouldn't count as sung where it should be.
     let [soft, faint] = [-12.0, -25.0].map(|by| song(&|x| plain(&scale(x, by)), &plain));
     let two = format!("0:00 Verse, 0:{half:.1} Chorus");
     // The same two choruses with a name each, and two lines between them.
     let at = |line: usize| lines[line].0 - 0.5;
     let four = format!("0:00 Verse, 0:{:.1} Chorus 1, 0:{:.1} Verse, 0:{:.1} Chorus 2", at(3), at(6), at(8));
+    let five = format!("0:00 A, 0:{:.1} B, 0:{:.1} C, 0:{:.1} D, 0:{:.1} E", at(2), at(4), at(6), at(8));
     let chorus = |t: f64| (at(3)..at(6)).contains(&t) || t >= at(8);
     let doubles = mix(&doubled(&sing(&chorus), -5.0), &plain(&sing(&|t| !chorus(t))));
     let said = &|original: &Audio, yours: &Audio, parts: &str| {
@@ -930,7 +935,7 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         names(&check)
     };
     let wet = song(&|x| room(x, -24.0), &|x| room(x, -7.0));
-    let cases: [(&str, &str, &Audio, &Audio, &[&str]); 9] = [
+    let cases: [(&str, &str, &Audio, &Audio, &[&str]); 10] = [
         ("a phone voice in the verse", &two, &phoned, &all, &["Verse tone"]),
         (
             "a doubled chorus",
@@ -943,6 +948,7 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         ("a phone voice in a verse you haven't sung", &two, &phoned, &begun, &[]),
         ("one doubled line", &two, &odd_line, &all, &[]),
         ("less treble all through", &two, &all, &dull, &[]),
+        ("less treble, but hardly in one part", &five, &all, &mostly, &[]),
         ("two doubled choruses", &four, &doubles, &all, &["Chorus 2 width", "Chorus 1 width"]),
         ("a verse 12 dB too quiet", &two, &all, &soft, &[]),
         ("a verse 25 dB too quiet", &two, &all, &faint, &[]),

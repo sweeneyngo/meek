@@ -914,8 +914,8 @@
   {
     "name": "a song that failed can be opened again",
     "file": "ui/src/address.ts",
-    "old": " && view.value.kind !== 'failed'",
-    "new": ""
+    "old": "name === selected.value && view.value.kind !== 'failed'",
+    "new": "name === selected.value"
   },
   {
     "name": "a song that failed is asked for again though its address is there",
@@ -1047,6 +1047,12 @@
     "name": "what you turned stays when a song's parts change",
     "file": "ui/src/racks.ts",
     "old": "      next.go(was.now())\n",
+    "new": ""
+  },
+  {
+    "name": "an old address leads to where the song went",
+    "file": "ui/src/address.ts",
+    "old": "    became.set(from, to)\n",
     "new": ""
   }
 ]

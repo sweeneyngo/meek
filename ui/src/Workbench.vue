@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
-import { addressOf, followAddress, goToSong, readdress } from './address'
+import { addressOf, followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
 import { createCare } from './care'
@@ -60,10 +60,10 @@ function load(song: Song | null) {
   openRack(song)
 }
 const session = createSession(api, { load })
-followAddress(session)
+const songMoved = followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
-const care = createCare({ api, session, adding, sound, listen: listenAgain, readdress, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))

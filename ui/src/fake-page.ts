@@ -51,7 +51,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     api: meek.api,
     session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: nothing },
     adding: { shown: adding.shown, open: adding.open, phase: ref({ kind: 'idle' }), reading: ref('') },
-    sound, listen: nothing, readdress: nothing, goTo,
+    sound, listen: nothing, moved: nothing, goTo,
   })
   const commands = commandsOf({ adding, care, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
   const line = createLine(commands, () => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined))

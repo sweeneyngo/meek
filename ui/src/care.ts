@@ -16,8 +16,8 @@ type Given = {
   sound: Pick<Sound, 'loop' | 'repeat' | 'retell'>
   /** Tries your vocal on the original's numbers again. */
   listen: (song: Song) => void
-  /** Puts another song in the address, where the one that was there is gone or has a new name. */
-  readdress: (name: string | null) => void
+  /** A song has another name now, or is gone: the address must not lead to the old one. */
+  moved: (from: string, to: string | null) => void
   goTo: (name: string) => void
   /** The hosted demo has no songs to look after. */
   demo?: string | undefined
@@ -40,9 +40,9 @@ function createEdits(given: Given, keepList: () => () => Promise<void>) {
     const reopen = keepList()
     await api.rename(from, to)
     await refreshList()
+    given.moved(from, to)
     // Whoever has gone to another song meanwhile stays there.
     if (selected.value === from) {
-      given.readdress(to)
       if (view.value.kind === 'song') retell(await api.song(to))
       else await session.open(to)
     }
@@ -104,11 +104,9 @@ function createChanges(given: Given) {
     await api.remove(name)
     gone.value = name
     await refreshList()
-    if (selected.value === name) {
-      const next = songs.value[0]?.name ?? null
-      given.readdress(next)
-      await session.open(next)
-    }
+    const next = songs.value[0]?.name ?? null
+    given.moved(name, next)
+    if (selected.value === name) await session.open(next)
     await reopen()
     return `delete ${name}  undo brings it back. Kept 30 days in ${bin.value.folder}`
   }

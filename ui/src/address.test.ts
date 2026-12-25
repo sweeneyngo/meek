@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addressOf, goToSong } from './address'
+import { addressOf, createAddress, goToSong } from './address'
 import { song, tick } from './fixtures'
 import { createSession } from './session'
 
@@ -68,4 +68,20 @@ describe('going to a song', () => {
     expect(await goTo('Night train'), 'and without').toEqual(['song', 'Night train', addressOf('Night train')])
     expect(asked).toEqual(['Night train', 'スノハレ', 'スノハレ', 'Night train', 'Night train'])
   })
+})
+
+it('an older step of the history that names a song that moved opens it where it is now', async () => {
+  const { session, asked } = page()
+  let hash = addressOf('Night train')
+  vi.stubGlobal('location', { pathname: '/', get hash() { return hash } })
+  vi.stubGlobal('history', { state: null, replaceState: (_state: null, _title: string, to: string) => void (hash = to) })
+  const { follow, moved } = createAddress(session)
+  await session.open('Night bus')
+  session.songs.value = [{ name: 'Night bus', phrases: 1, checked: null, level: null, fixes: null }]
+  moved('Night train', 'Night bus')
+  expect(hash).toBe(addressOf('Night bus'))
+  hash = addressOf('Night train')
+  follow()
+  await tick()
+  expect([hash, session.selected.value, asked]).toEqual([addressOf('Night bus'), 'Night bus', ['Night bus']])
 })

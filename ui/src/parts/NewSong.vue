@@ -31,7 +31,7 @@ export const part: Part = {
 
 <script setup lang="ts">
 import { computed, reactive, ref, shallowRef, useId, watch } from 'vue'
-import { SONG_NAME, songName } from '../format'
+import { SONG_NAME, songName, songThere } from '../format'
 import Button from './Button.vue'
 import FileDrop from './FileDrop.vue'
 
@@ -42,7 +42,8 @@ const props = defineProps<{
   existing?: readonly string[] | undefined
   phase?: NewSongPhase | undefined
 }>()
-const emit = defineEmits<{ listen: [name: string, files: { full: File; inst: File; stem: File | null }, sections: string] }>()
+/** `update:name` is what stands in the name's field, for whoever wants to keep it. */
+const emit = defineEmits<{ listen: [name: string, files: { full: File; inst: File; stem: File | null }, sections: string]; 'update:name': [name: string] }>()
 
 const id = useId()
 const typed = ref(props.name ?? '')
@@ -50,18 +51,21 @@ const sections = ref('')
 const files = reactive<Record<Slot, File | null>>({ full: null, inst: null, stem: null })
 /** What this part itself has to say, beside where it is missing. */
 const missing = ref<Partial<Record<Slot | 'name', string>>>({})
-// Another song starts with nothing of the one before.
+/** Once another file is picked where something was wrong, that is answered. */
+const answered = shallowRef<NewSongPhase>()
+// Another song starts with nothing of the one before. What was typed here comes back the same, and clears nothing.
 watch(
   () => props.name,
-  (name) => {
-    typed.value = name ?? ''
+  (name = '') => {
+    if (name === typed.value) return
+    typed.value = name
     sections.value = ''
     Object.assign(files, { full: null, inst: null, stem: null })
     missing.value = {}
+    answered.value = props.phase
   },
 )
-/** Once another file is picked where something was wrong, that is answered. */
-const answered = shallowRef<NewSongPhase>()
+watch(typed, (name) => emit('update:name', name))
 
 const failed = computed(() => (props.phase?.kind === 'failed' && props.phase !== answered.value ? props.phase : undefined))
 const isBusy = computed(() => props.phase?.kind === 'uploading' || props.phase?.kind === 'measuring')
@@ -70,15 +74,19 @@ const doing = computed(() => {
   if (phase?.kind === 'measuring') return 'listening to it'
   return phase?.kind === 'uploading' ? `reading the ${SLOTS.find(({ slot }) => slot === phase.file)?.name}` : ''
 })
+const there = (name: string) => songThere(props.existing ?? [], name)
 /** A song there is can be added again, whatever it is called: the command line allows more names than a new one gets here. */
-const isName = (name: string) => SONG_NAME.test(name) || (props.existing?.includes(name) ?? false)
+const isName = (name: string) => SONG_NAME.test(name) || there(name) !== undefined
 const longest = computed(() => Math.max(64, ...(props.existing ?? []).map((name) => name.length)))
 const wrongName = computed(() => {
   const name = typed.value.trim()
   if (name === '') return missing.value.name
   return isName(name) ? undefined : "Use letters, digits, spaces and - _ . ( ) ' ! &"
 })
-const replaces = computed(() => (props.existing?.includes(typed.value.trim()) ? `You already have ${typed.value.trim()}. This replaces it.` : ''))
+const replaces = computed(() => {
+  const old = there(typed.value.trim())
+  return old === undefined ? '' : `You already have ${old}. This replaces it.`
+})
 const wrongAt = (slot: Slot) => (failed.value?.file === slot ? failed.value.message : missing.value[slot])
 
 function pick(slot: Slot, file: File) {
@@ -89,9 +97,12 @@ function pick(slot: Slot, file: File) {
   if (slot === 'full' && typed.value === '') typed.value = songName(file.name)
 }
 
+/** The name it is added under: that of the song there is, when it only differs in capitals. */
+const sent = computed(() => there(typed.value.trim()) ?? typed.value.trim())
+
 function listen() {
   if (isBusy.value) return
-  const name = typed.value.trim()
+  const name = sent.value
   const { full, inst, stem } = files
   missing.value = {
     ...(name === '' && { name: 'Give the song a name.' }),

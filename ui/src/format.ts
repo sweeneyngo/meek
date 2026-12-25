@@ -1,5 +1,8 @@
 import type { Num } from './types'
 
+/** The song there is under this name. A Mac takes `ONE` and `one` for the same folder, and so does meek. */
+export const songThere = (songs: readonly string[], name: string) => songs.find((one) => one === name) ?? songs.find((one) => one.toLowerCase() === name.toLowerCase())
+
 export const DASH = '–'
 
 const minus = (s: string) => s.replace('-', '−')

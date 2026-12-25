@@ -1,4 +1,5 @@
 import type { Ref } from 'vue'
+import { addingCommands } from './adding'
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
 import { type DawPage, dawCommands } from './daw-page'
@@ -15,13 +16,12 @@ import type { Sound } from './sound'
 import type { SongPart } from './timeline'
 import type { Unit } from './types'
 
-type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & {
+type Page = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view'> & Pick<Parameters<typeof addingCommands>[0], 'adding'> & { daw: DawPage } & {
   sound: Sound
   look: ReturnType<typeof keptLook>
   parts: Ref<readonly SongPart[]>
   /** The rack of the open song. */
   opened: Ref<Opened>
-  daw: DawPage
   /** Goes to another song, and to the page of today. */
   goTo: (song: string) => void
   leave: () => void
@@ -48,8 +48,8 @@ const SIZES = ['fine', 'as drawn', 'coarse', 'very coarse']
 /** What to do first while no song is open. When the list of songs never came, none was asked for either. */
 function first({ songs, selected, view }: Pick<Page, 'songs' | 'selected' | 'view'>): string {
   if (view.value.kind === 'loading') return 'wait for the song to load'
-  if (songs.value.length > 0) return 'open another song, or see today’s page'
-  return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song on today’s page'
+  if (songs.value.length > 0) return 'open another song, or add one with new song'
+  return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song with new song'
 }
 
 function playing(page: Page): Command[] {
@@ -142,7 +142,7 @@ const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
       takes: '<name>',
       about: 'open another song',
       needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
-      choices: () => songs.value.map(({ name }) => ({ name, about: '' })),
+      choices: () => songs.value.map(({ name, damaged }) => ({ name, about: damaged ? 'damaged' : '' })),
       now: () => selected.value ?? undefined,
     },
     goTo,
@@ -155,7 +155,7 @@ function firstForBlocks(page: Page): string | undefined {
   if (view.value.kind !== 'song') return first(page)
   if (opened.value.kind === 'ready') return undefined
   if (opened.value.kind === 'opening') return 'wait until meek has listened to your vocal'
-  return `drop your vocal ${view.value.song.check ? 'once more ' : ''}on today’s page`
+  return `drop your vocal${view.value.song.check ? ' once more' : ''}, or type vocal`
 }
 
 /** A setting is typed the way it reads. What comes after an arrow is where it goes: `ratio 4.0:1 → 3.0:1`. */
@@ -333,6 +333,6 @@ export const commandsOf = (page: Page): Command[] => [
   ...playing(page),
   ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw, () => firstForBlocks(page)),
-  ...looks(page.look),
+  ...looks(page.look), ...addingCommands(page),
   { verb: 'today', about: 'today’s page, to add a song or turn a knob', run: page.leave },
 ]

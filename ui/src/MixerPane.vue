@@ -30,7 +30,7 @@ const moves = computed(() => (units.value.includes('level') ? (props.rack?.moves
   <Pane :title="shown === IN_DAW ? IN_DAW : closeUp" :class="{ mixing: shown === IN_DAW }" is-full>
     <template v-if="rack" #bar>
       <span class="words" role="group" aria-label="What this pane shows">
-        <button v-for="{ what, text } in words" :key="what" type="button" :aria-pressed="shown === what" @click="emit('act', 'show', what)">{{ text }}</button>
+        <button v-for="{ what, text } in words" :key="what" type="button" :aria-pressed="shown === what" @click="emit('act', 'show', what)"><span>{{ text }}</span></button>
       </span>
     </template>
     <div v-if="rack && shown === IN_DAW" class="fits">
@@ -62,15 +62,26 @@ button {
   min-width: 0;
   height: 22px;
   padding: 0 var(--space-6);
-  overflow: hidden;
   color: inherit;
   font: inherit;
   text-transform: inherit;
+}
+button span {
+  display: block;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 [aria-pressed='true'] {
   background: var(--ink);
   color: var(--bg);
+}
+/* Room for a thumb around each word, as around the cross of a pane. */
+@media (hover: none), (max-width: 560px) {
+  button::after {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
 }
 .fits {
   position: relative;

@@ -47,6 +47,10 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `go <time>` | to a time such as 0:25. Or from where it is: go +5, go -5 |
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
 | `song <name>` | open another song |
+| `songs` | the songs there are, which one is damaged, and a new one |
+| `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
+| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it` |
+| `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
 | `show <what>` | close up, or in your DAW: your settings as a mixer, where the close up was |
 | `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |

@@ -490,7 +490,7 @@ fn damaged_songs_and_checks_say_what_to_drop_again_and_the_rest_go_on_working() 
     let open = |name: &str| server.get(&format!("/api/songs/{name}")).json()["unheard"]["full"].clone();
     assert_eq!(listed(&songs, "good")["unheard"], Value::Null);
     assert_eq!(open("good"), Value::Null);
-    assert_eq!(listed(&songs, "thin")["unheard"]["short"], "reverb and delay unsure");
+    assert_eq!(listed(&songs, "thin")["unheard"]["short"], "reverb sound unsure");
     assert!(open("thin").as_str().is_some_and(|said| said.contains("as WAV or FLAC")));
     // A Mac takes GOOD and good for one folder, so meek does too, wherever it runs.
     assert_eq!(server.get("/api/songs/GOOD").json()["name"], "good");

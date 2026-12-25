@@ -139,7 +139,10 @@ onBeforeUnmount(() => {
     <p v-if="adding.note.value" class="wrong" role="alert">! {{ adding.note.value }}</p>
     <p v-for="one in adding.news.value" :key="`${one.pane} ${one.name} ${one.isBusy}`" :class="{ wrong: one.wrong }" :role="one.wrong ? 'alert' : 'status'">{{ one.wrong ? `! ${one.text}` : one.text }} <Button text="see it" @click="see(one)" /></p>
     <p v-if="warning && shown !== 'songs'" class="wrong" role="alert">! {{ warning }}</p>
-    <p v-if="unheard && shown !== 'songs' && shown !== 'new'" role="status">{{ unheard }}</p>
+    <p v-if="unheard && shown !== 'songs' && shown !== 'new'" role="status">
+      {{ unheard }}
+      <template v-if="adding.demo === undefined && song">You don't have to.{{ song.check ? ' Adding it again clears your last check.' : '' }} <Button text="add it again" @click="line.act('new', `song ${song.name}`)" /></template>
+    </p>
     <p v-if="lost !== undefined && !shown && adding.demo === undefined"><Button text="add it again" @click="line.act('new', `song ${lost}`)" /></p>
     <Pane v-if="shown === 'songs'" title="songs" :is-closable="isClosable" @close="adding.close()">
       <SongList :items="songs" :model-value="adding.selected.value ?? undefined" @pick="open" @add="line.act('new', 'song')" />

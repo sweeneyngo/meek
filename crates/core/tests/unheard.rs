@@ -3,7 +3,7 @@ mod common;
 use common::{Rng, SONG, mix, reverb, shaped_noise};
 use meek_core::align::separate;
 use meek_core::dsp::{Audio, SR};
-use meek_core::features::{Profile, profile, track};
+use meek_core::features::{NO_BLEED, Profile, profile, track};
 use meek_core::space::FLOOR;
 use meek_core::unheard::{Unheard, unheard};
 
@@ -22,17 +22,31 @@ fn files_are_only_blamed_for_what_better_ones_would_show() {
     let clean = original(&wet, 0.0);
     assert_eq!(unheard(&clean), None);
     // As much noise as a poor mp3 leaves behind.
-    assert_eq!(unheard(&original(&wet, 0.01)), Some(Unheard::Reverb));
+    assert_eq!(unheard(&original(&wet, 0.01)), Some(Unheard::ReverbAndDelay));
 
     // Music left over, with room over it for how much reverb there is and no more, as from one mp3.
     let mut thin = clean.clone();
     thin.bleed = -30.0;
     thin.space.tail_floor = thin.space.tail_early - 10.0;
     assert_eq!(unheard(&thin), Some(Unheard::ReverbSound));
-    // No rest to listen in, or no reverb at all, is the song's own.
-    let mut no_rests = thin.clone();
-    no_rests.rests = 0;
-    let mut dry = thin;
-    dry.space.tail_early = FLOOR;
-    assert_eq!((unheard(&no_rests), unheard(&dry)), (None, None));
+    // No room for a reverb, and an echo that falls fast enough to be judged: the page will ask to change that one.
+    let mut echo = thin.clone();
+    echo.space.tail_floor = echo.space.tail_early - 3.0;
+    (echo.space.delay, echo.space.delay_level, echo.space.delay_feedback) = (0.4, -12.0, -8.0);
+    assert_eq!(unheard(&echo), Some(Unheard::Reverb));
+
+    // What better files can't change: a voice by itself, no rest to listen in, no reverb at all, or an echo that fills
+    // the few rests there are.
+    let but = |change: fn(&mut Profile)| {
+        let mut p = thin.clone();
+        change(&mut p);
+        unheard(&p)
+    };
+    assert_eq!(but(|p| p.bleed = NO_BLEED), None);
+    assert_eq!(but(|p| p.rests = 0), None);
+    assert_eq!(but(|p| p.space.tail_early = FLOOR), None);
+    assert_eq!(
+        but(|p| (p.rests, p.space.delay, p.space.tail_width) = (2, f64::NAN, p.width - 9.0)),
+        None
+    );
 }

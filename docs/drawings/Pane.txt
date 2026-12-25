@@ -1,5 +1,0 @@
-row
-  pane against the original
-    note One thing to a pane, named by what it shows.
-  pane song
-    note Never a pane inside a pane.

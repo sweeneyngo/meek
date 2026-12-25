@@ -105,7 +105,7 @@ Give it `paint`, a function that gets a small screen to draw on. The screen is `
 
 ### Pane
 
-<img src="https://ifuxyl.dev/meek/pictures/Pane.png" width="740" alt="A frame with a title bar. Everything on a screen lives in one.">
+<img src="pictures/Pane.png" width="740" alt="A frame with a title bar. Everything on a screen lives in one.">
 
 A 2px frame with a title bar, holding one thing.
 
@@ -134,7 +134,7 @@ A layout drawn small, with the name of each pane in its place and at its share o
 
 ### Menu
 
-<img src="https://ifuxyl.dev/meek/pictures/Menu.png" width="740" alt="A boxed list. The heavy top edge says: pick one.">
+<img src="pictures/Menu.png" width="740" alt="A boxed list. The heavy top edge says: pick one.">
 
 A boxed list with a heavy top edge, for choices, for actions and for anything that opens over the screen.
 
@@ -190,7 +190,7 @@ A word you press.
 
 ### Words
 
-<img src="https://ifuxyl.dev/meek/pictures/Words.png" width="740" alt="Words you pick between.">
+<img src="pictures/Words.png" width="740" alt="Words you pick between.">
 
 A row of words, with the ones in use on an `ink` ground.
 

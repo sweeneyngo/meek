@@ -34,6 +34,7 @@ Heights are fixed so rows line up from pane to pane.
 | Name | Value | For |
 |---|---|---|
 | `control` | 28px | Height of anything you press in the header, the control bar and the last line. Also the hit area of a point on a picture. |
+| `thumb` | 44px | On a phone, the least height and width of anything you press. What is drawn of it stays `control` high, in the middle. |
 | `title-bar` | 24px | Title bar of a pane or a block, and the buttons in it. |
 | `header` | 32px | The top strip and the last line. |
 | `toolbar` | 34px | The control bar under the header. |

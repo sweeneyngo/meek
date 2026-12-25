@@ -32,6 +32,7 @@ meek is a program one person runs on their own computer. It has no accounts, and
 | An upload goes into one of four places. meek names the file, and the sender only picks its ending: up to five letters or digits. | `upload` in serve.rs | `the_server_refuses_other_sites_and_odd_names` |
 | ffmpeg gets its words as a list, never as a line for a shell. | `load` and `save` in [main.rs](../crates/cli/src/main.rs) | nothing |
 | Something half-written never replaces a good file. | `replace` in store.rs | `an_upload_that_breaks_off_is_not_kept`, `saves_replace_files_instead_of_writing_into_them` |
+| The weekly test opens a recording it has fetched only if the checksum is the one in the repo. | [recordings.sh](../scripts/recordings.sh) | nothing |
 | Only `pages.yml` may change the site. It runs from `master`'s own files, and never takes what a fork has built. | [pages.yml](../.github/workflows/pages.yml), [copies.mjs](../scripts/copies.mjs) | [copies.test.mjs](../scripts/copies.test.mjs) |
 
 ## Known, and fine

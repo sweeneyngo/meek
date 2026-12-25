@@ -15,7 +15,8 @@ export type Row = {
 }
 
 export type Echo = { ms: number; note: string; level: Num; feedback: Num }
-export type Delay = { orig: Echo | null; yours: Echo | null; status: Status; advice: string }
+/** `off` is the part of the echo that core hears as off. An older meek doesn't say. */
+export type Delay = { orig: Echo | null; yours: Echo | null; off?: 'time' | 'level' | 'feedback' | null; status: Status; advice: string }
 
 export type SectionRow = {
   start: number

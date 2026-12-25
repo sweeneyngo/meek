@@ -12,7 +12,7 @@ function useMeek(start = {}) {
   if (!box.current) {
     const { Component } = makeApp(
       Host,
-      { alone: 1, all: !start.layout, ...start, look: start.look || {} },
+      { alone: 1, all: !start.layout && !start.panes, ...start, look: start.look || {} },
       { simple: 0.94, serial: 1, parallel: 0.979, vintage: 0.967 },
     )
     class Live extends Component {
@@ -374,6 +374,22 @@ CONTENT.song.props = (v) => ({
   })),
   onSeek: v.seek,
 })
+const knobOf = (k) => ({
+  label: k.label,
+  name: k.aria.replace(' ' + k.label, ''),
+  value: k.u,
+  text: k.value,
+  target: k.want01,
+  targetText: k.target.replace('→ ', ''),
+  note: k.unit,
+  onGrab: k.grab,
+  onTake: k.take,
+  onKey: k.key,
+  onWheel: k.wheel,
+  onType: k.type,
+  onNote: k.swap,
+  onStep: k.step,
+})
 CONTENT.editor.props = (v) => {
   const e = v.ed,
     act = (label, onPick, accent) => ({ label, onPick, accent })
@@ -395,7 +411,7 @@ CONTENT.editor.props = (v) => {
         onKey: n.key,
       })),
       levels: e.marks.map((m) => ({ y: part(m.top), label: m.label, onGrab: m.grab })),
-      times: e.sides.map((m) => ({ x: part(m.left), label: m.label, onGrab: m.grab })),
+      times: e.sides.map((m) => ({ x: part(m.left), label: m.label, knob: m.k, onGrab: m.grab })),
       onAdd: e.dbl,
     },
     info: v.framed && {
@@ -412,21 +428,8 @@ CONTENT.editor.props = (v) => {
       ],
     },
     styles: e.hasStyles ? e.styles.map((o) => ({ label: o.label, on: o.on, onPick: o.pick })) : null,
-    knobs: e.knobs.map((k) => ({
-      label: k.label,
-      name: k.aria.replace(' ' + k.label, ''),
-      value: k.u,
-      text: k.value,
-      target: k.want01,
-      targetText: k.target.replace('→ ', ''),
-      note: k.unit,
-      onGrab: k.grab,
-      onTake: k.take,
-      onKey: k.key,
-      onWheel: k.wheel,
-      onType: k.type,
-      onNote: k.swap,
-    })),
+    knobs: e.knobs.map(knobOf),
+    dials: e.dials?.map(knobOf),
     addBand: e.isEq ? e.more.map((o) => ({ label: o.label, onPick: o.go })) : null,
     bands: e.isEq
       ? e.bands.map((q) => ({

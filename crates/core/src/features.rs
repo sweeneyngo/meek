@@ -156,23 +156,23 @@ fn nan_arr<'d, D: Deserializer<'d>>(d: D) -> Result<[f64; 3], D::Error> {
     Ok(<[Option<f64>; 3]>::deserialize(d)?.map(|x| x.unwrap_or(f64::NAN)))
 }
 
-/// Numbers as one short word each: the upper half of an f32, which is good to 0.2 %.
+/// Numbers as five letters each: the upper 20 bits of an f32, which are good to 0.03 %. The last bits only take room.
 mod packed {
     use serde::de::Error;
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(numbers: &[f64], s: S) -> Result<S::Ok, S::Error> {
-        let word = |&x: &f64| format!("{:04x}", (x as f32).to_bits().saturating_add(0x8000) >> 16);
+        let word = |&x: &f64| format!("{:05x}", (x as f32).to_bits().saturating_add(0x800) >> 12);
         s.serialize_str(&numbers.iter().map(word).collect::<String>())
     }
 
     pub fn deserialize<'d, D: Deserializer<'d>>(d: D) -> Result<Vec<f64>, D::Error> {
         let text = String::deserialize(d)?;
         let number = |at: usize| {
-            let bits = u32::from_str_radix(text.get(at..at + 4)?, 16).ok()?;
-            Some(f64::from(f32::from_bits(bits << 16)))
+            let bits = u32::from_str_radix(text.get(at..at + 5)?, 16).ok()?;
+            Some(f64::from(f32::from_bits(bits << 12)))
         };
-        let numbers: Option<Vec<f64>> = (0..text.len()).step_by(4).map(number).collect();
+        let numbers: Option<Vec<f64>> = (0..text.len()).step_by(5).map(number).collect();
         numbers.ok_or_else(|| D::Error::custom("a line can't be read"))
     }
 }

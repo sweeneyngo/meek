@@ -139,14 +139,14 @@ The end of a line coming back.
 - **Close enough:** 5 % in time, 4 dB in amount, 3 dB in feedback
 - **Lamp:** `Missing` `Different` `Not in the original`
 - **Turns:** the delay's time, amount and feedback
-- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or fewer than three lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read.
+- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or fewer than three lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read. Or when you have sung only some of the lines, and too few of them have a rest to hear yours in.
 - **In the code:** `delay`
 
 ## What else it hears
 
 **Pitch.** Your voicebank may sing an octave or more away from the original singer. The pitch of both voices decides where tone starts to count. Your lowest note decides how high a low cut may go.
 
-**Lines you leave out.** A line with no voice in it is left out of your readings, so an unfinished take still gets advice on what is sung. Level and swing leave it out of the original's too. The original's other readings still cover all of its lines.
+**Lines you leave out.** A line with no voice in it is left out of your readings, and out of the original's too. So an unfinished take gets the advice that the finished one would get for the lines that are sung. Two rests or fewer are too few to say that your vocal has no delay, unless it is dry. A song that an older meek measured still has the original read over all of its lines, until you measure the original again.
 
 **Tempo.** It is found from the off-vocal, so that a delay can be named as a note: 370 ms at 120 BPM is a dotted eighth.
 

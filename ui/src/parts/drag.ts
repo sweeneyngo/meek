@@ -65,6 +65,15 @@ export function drag(press: Press, { move, cancel, end }: Drag): boolean {
 }
 
 /**
+ * How far a wheel turned, in notches: a trackpad sends many small ones, which count for less. A sideways swipe is
+ * none, so that it turns nothing.
+ */
+export function notches({ deltaX, deltaY, deltaMode }: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'>): number {
+  if (Math.abs(deltaX) >= Math.abs(deltaY)) return 0
+  return Math.min(1, Math.max(-1, deltaY / (deltaMode === 0 ? 100 : 3)))
+}
+
+/**
  * How much of its range a move turns a knob. A mouse goes up or to the right, four times finer with shift. A thumb
  * moves in an arc, so only the way it set off in counts. With `sideways` the page scrolls under it, and only
  * sideways turns.

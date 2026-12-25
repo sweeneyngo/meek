@@ -41,7 +41,7 @@ function played(desk: Desk): Played {
   }
 }
 
-function rack(): OpenRack {
+export function drawnRack(): OpenRack {
   const desk = shallowRef(START)
   const now = shallowRef(played(START))
   const out = shallowRef(new Set<Unit>())
@@ -65,5 +65,5 @@ function rack(): OpenRack {
 
 export function drawnBlock(unit: Unit) {
   const time = ref(9)
-  return openBlock(rack(), () => unit, { time: () => time.value, seek: (t) => void (time.value = t) })
+  return openBlock(drawnRack(), () => unit, { time: () => time.value, seek: (t) => void (time.value = t) })
 }

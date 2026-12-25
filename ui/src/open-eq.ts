@@ -1,6 +1,7 @@
 /** An EQ's editor: its bands on the picture and in their cards. */
 import { computed } from 'vue'
 import { q } from './daw'
+import { BANDS, RATE } from './graph'
 import { KNOBS, clamp, place, valueAt } from './knobs'
 import { type Body, type Hands, gained, hertz } from './open-hands'
 import type { BandWhat } from './parts/Band.vue'
@@ -10,17 +11,18 @@ import type { PlotPoint } from './parts/Plot.vue'
 import { across, freqAt } from './pictures'
 import type { Band } from './types'
 
-/** The browser plays an EQ through this many filters, so a fifth band would not be heard. */
-export const MOST_BANDS = 4
 const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf']
 /** meek's bands that do something. */
 const doing = (bands: readonly Band[]) => bands.filter((b) => Math.abs(b.gain) >= 0.05)
 
 /** A bell's width in octaves from its Q, the other way round from `q`. */
 function widthOf(value: number, freq: number): number {
-  const w = (2 * Math.PI * freq) / 48000
+  const w = (2 * Math.PI * freq) / RATE
   return (2 * Math.asinh(1 / (2 * value)) * Math.sin(w)) / (Math.LN2 * w)
 }
+
+/** A bell keeps its Q where it goes, so its width in octaves follows. */
+const movedTo = (b: Band, freq: number): Band => ({ ...b, freq, bw: b.kind === 'bell' ? widthOf(q(b, 1), freq) : b.bw })
 
 /** How far apart two bands are: by their frequencies, and much further if they differ in kind. */
 const apart = (a: Band, b: Band) => Math.abs(Math.log(a.freq / b.freq)) + (a.kind === b.kind ? 0 : 10)
@@ -39,7 +41,7 @@ export function pairs(bands: readonly Band[], meek: readonly Band[]): (Band | un
 /** A number of a band: where it stands on its scale, how it is set and read, and how far an arrow takes it. */
 type Setting = { scale: { lo: number; hi: number; log?: boolean }; get: (b: Band) => number; set: (b: Band, v: number) => Band; show: (v: number) => string; step: (v: number, by: number) => number }
 const NUMBERS: Record<BandWhat, Setting> = {
-  freq: { scale: KNOBS.freq.scale, get: (b) => b.freq, set: (b, freq) => ({ ...b, freq }), show: hertz, step: (v, by) => v * 1.03 ** by },
+  freq: { scale: KNOBS.freq.scale, get: (b) => b.freq, set: movedTo, show: hertz, step: (v, by) => v * 1.03 ** by },
   q: { scale: { lo: 0.3, hi: 8, log: true }, get: (b) => q(b, 1), set: (b, v) => ({ ...b, bw: widthOf(v, b.freq) }), show: (v) => v.toFixed(2), step: (v, by) => v * 1.05 ** by },
   gain: { scale: KNOBS.gain.scale, get: (b) => b.gain, set: (b, gain) => ({ ...b, gain }), show: gained, step: (v, by) => v + 0.5 * by },
 }
@@ -64,7 +66,7 @@ function bandsOf({ rack, turn }: Hands) {
     },
     add: (band: Band) => {
       const { eq } = rack.desk.value
-      if (eq.length >= MOST_BANDS) return
+      if (eq.length >= BANDS) return
       put([...eq, band])
       rack.band.value = eq.length
     },
@@ -72,11 +74,12 @@ function bandsOf({ rack, turn }: Hands) {
 }
 type Bands = ReturnType<typeof bandsOf>
 
-function card(hands: Hands, bands: Bands, { one, i, meek }: { one: Band; i: number; meek: Band | undefined }): EditorBand {
+/** `goal` is where meek would have this band. Nothing when meek can't tell. */
+function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: number; goal: Band | undefined }): EditorBand {
   const { rack } = hands
   const number = (what: BandWhat) => {
     const { scale, get, show } = NUMBERS[what]
-    const [text, target] = [show(get(one)), meek && rack.known('eq') ? show(get(meek)) : undefined]
+    const [text, target] = [show(get(one)), goal ? show(get(goal)) : undefined]
     return { at: place(scale, get(one)), text, target: target === text ? undefined : target }
   }
   return {
@@ -88,7 +91,7 @@ function card(hands: Hands, bands: Bands, { one, i, meek }: { one: Band; i: numb
     q: one.kind === 'bell' ? number('q') : null,
     gain: number('gain'),
     isChosen: rack.band.value === i,
-    kindTarget: meek && meek.kind !== one.kind ? meek.kind : undefined,
+    kindTarget: goal && goal.kind !== one.kind ? goal.kind : undefined,
     onDrop: rack.desk.value.eq.length > 1 ? () => bands.drop(i) : undefined,
     'onUpdate:modelValue': (picked) => bands.change(i, (b) => ({ ...b, kind: KINDS.find((kind) => kind === picked) ?? b.kind })),
     onPick: () => (rack.band.value = i),
@@ -103,7 +106,7 @@ function card(hands: Hands, bands: Bands, { one, i, meek }: { one: Band; i: numb
       if (now) bands.set(i, what, NUMBERS[what].step(NUMBERS[what].get(now), by))
     },
     onTake: (what) => {
-      if (meek) bands.change(i, (b) => (what === 'kind' ? { ...b, kind: meek.kind } : NUMBERS[what].set(b, NUMBERS[what].get(meek))))
+      if (goal) bands.change(i, (b) => (what === 'kind' ? { ...b, kind: goal.kind } : NUMBERS[what].set(b, NUMBERS[what].get(goal))))
     },
   }
 }
@@ -127,11 +130,11 @@ function squares(hands: Hands, bands: Bands) {
     },
     onMove: (name: string, dx: number, dy: number) => {
       const from = hands.held()
-      if (from) bands.change(nth(name), (b) => ({ ...b, freq: inside('freq', freqAt(from[0] + dx, 1)), gain: inside('gain', curves.gainAt(from[1] + dy)) }))
+      if (from) bands.change(nth(name), (b) => ({ ...movedTo(b, inside('freq', freqAt(from[0] + dx, 1))), gain: inside('gain', curves.gainAt(from[1] + dy)) }))
     },
     onCancel: hands.giveBack,
     onStep: (name: string, right: number, up: number) => {
-      bands.change(nth(name), (b) => ({ ...b, freq: inside('freq', NUMBERS.freq.step(b.freq, right)), gain: inside('gain', NUMBERS.gain.step(b.gain, up)) }))
+      bands.change(nth(name), (b) => ({ ...movedTo(b, inside('freq', NUMBERS.freq.step(b.freq, right))), gain: inside('gain', NUMBERS.gain.step(b.gain, up)) }))
     },
     /** A wheel up makes a bell narrower. */
     onWheel: (name: string, by: number) => {
@@ -168,18 +171,20 @@ export function bandsBlock(hands: Hands): () => Body {
   return () => {
     const { eq } = rack.desk.value
     const paired = pairs(eq, rack.marks.value.eq)
+    // A band that meek has none for, it would leave flat.
+    const goals = rack.known('eq') ? eq.map((one, i) => paired[i] ?? { ...one, gain: 0 }) : []
     return {
       plot: {
         paint: paint.value,
         label: 'Your tone and the original’s from low to high, and what this EQ does. Double-click to add a band.',
         ink: 'this EQ',
-        axis: [100, 1000, 10000].map((f) => ({ at: across(f, 1), label: f < 1000 ? `${f} Hz` : `${f / 1000} kHz` })),
+        axis: [100, 1000, 10000].map((f) => ({ at: across(f, 1), label: f < 1000 ? `${f} Hz` : `${f / 1000} kHz`, ends: f > 5000 })),
         scale: [6, 0, -6].map((g) => ({ at: curves.gainUp(g), label: `${g > 0 ? '+' : ''}${g} dB` })),
         points: points(eq, rack.band.value),
         ...handlers,
       },
-      bands: eq.map((one, i) => card(hands, bands, { one, i, meek: paired[i] })),
-      adds: eq.length < MOST_BANDS ? adding(hands, bands, paired) : [],
+      bands: eq.map((one, i) => card(hands, bands, { one, i, goal: goals[i] })),
+      adds: eq.length < BANDS ? adding(hands, bands, paired) : [],
     }
   }
 }

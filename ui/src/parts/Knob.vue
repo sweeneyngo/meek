@@ -70,8 +70,8 @@ function dial(value: number, want: number | null) {
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { drag, travel } from './drag'
+import { computed, ref } from 'vue'
+import { drag, notches, travel } from './drag'
 
 const props = defineProps<KnobProps>()
 const emit = defineEmits<{
@@ -126,11 +126,19 @@ function press(e: KeyboardEvent) {
   else to(props.modelValue + by)
 }
 
-/** A wheel goes a little more than a hundredth a notch. A trackpad sends many small ones, which count for less. */
+/** A wheel goes a little more than a hundredth a notch. */
 function wheel(e: WheelEvent) {
+  const by = notches(e)
+  if (by === 0) return
   e.preventDefault()
-  const notches = e.deltaY / (e.deltaMode === 0 ? 100 : 3)
-  to(props.modelValue - 0.015 * Math.min(1, Math.max(-1, notches)))
+  to(props.modelValue - 0.015 * by)
+}
+
+const face = ref<HTMLElement | null>(null)
+/** The button with the target goes away once it is taken, so the dial gets the focus. */
+function take() {
+  emit('take')
+  face.value?.focus({ preventScroll: true })
 }
 
 const turns = computed(() => ({
@@ -150,7 +158,7 @@ const dialled = computed(() => (props.isThumb ? {} : { ...hands, dblclick: () =>
 <template>
   <div class="knob" :class="{ thumb: isThumb, scrolls: isScrolling }" v-bind="isThumb ? turns : {}" v-on="whole">
     <span class="label">{{ label }}</span>
-    <div class="dial" v-bind="isThumb ? {} : { ...turns, title: hint }" v-on="dialled">
+    <div ref="face" class="dial" v-bind="isThumb ? {} : { ...turns, title: hint }" v-on="dialled">
       <svg viewBox="-1 -1 28 28" shape-rendering="crispEdges" aria-hidden="true">
         <path class="dim" :d="rings.dim" />
         <path class="lit" :d="rings.lit" />
@@ -162,7 +170,7 @@ const dialled = computed(() => (props.isThumb ? {} : { ...hands, dblclick: () =>
     <span v-else class="value">{{ text }}</span>
     <template v-if="far && targetText">
       <span v-if="isThumb" class="target">→ {{ targetText }}</span>
-      <button v-else type="button" class="target" :aria-label="`→ ${targetText}, take what meek would pick for ${called}`" @click="emit('take')">→ {{ targetText }}</button>
+      <button v-else type="button" class="target" :aria-label="`→ ${targetText}, take what meek would pick for ${called}`" @click="take">→ {{ targetText }}</button>
     </template>
   </div>
 </template>

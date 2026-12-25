@@ -15,7 +15,7 @@ export type Body = Omit<EditorProps, 'info'>
 
 export const gained = (v: number) => `${v > 0.05 ? '+' : ''}${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)} dB`
 const sent = (v: number) => (v <= SILENT + 0.2 ? 'off' : gained(v))
-export const hertz = (f: number) => (f < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(2)} kHz`)
+export const hertz = (f: number) => (Math.round(f) < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(2)} kHz`)
 
 /** What each knob is called and how its value reads, in the words of the new look. */
 const WORDS: Record<KnobId, [string, (v: number) => string]> = {
@@ -55,7 +55,9 @@ export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock) {
       target: known ? place(scale(id), mark) : null,
       targetText: known ? show(mark) : undefined,
       'onUpdate:modelValue': (at) => write(id, valueAt(scale(id), at)),
-      onTake: () => write(id, mark),
+      onTake: () => {
+        if (known) write(id, mark)
+      },
     }
   }
 

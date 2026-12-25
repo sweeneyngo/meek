@@ -3,8 +3,8 @@ import { PAINTS } from './paints'
 import { type Part, readChoices } from './part'
 import type { Paint } from './screen'
 
-/** A number at its place from 0 to 1: across for the ones along the bottom, up for the ones on the right. */
-export type PlotMark = { at: number; label: string }
+/** A number at its place from 0 to 1, across along the bottom or up the right side. With `ends`, it stops there. */
+export type PlotMark = { at: number; label: string; ends?: boolean }
 /** A numbered square to drag, at `x` across and `y` up, from 0 to 1. `tip` is its numbers, for under a finger. */
 export type PlotPoint = { n: number; x: number; y: number; label: string; tip: string; isChosen: boolean }
 /** A flag to drag along one way: `at` is how high it stands, or how far across. */
@@ -43,9 +43,9 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import Picture from './Picture.vue'
-import { drag } from './drag'
+import { drag, notches } from './drag'
 import { seeking } from './seek'
 
 const props = defineProps<PlotProps>()
@@ -57,6 +57,7 @@ const emit = defineEmits<{
   grab: [name: string]
   move: [name: string, dx: number, dy: number]
   cancel: [name: string]
+  end: [name: string]
   /** Arrows: one step right or up, five with the page keys. */
   step: [name: string, right: number, up: number]
   wheel: [name: string, by: number]
@@ -84,7 +85,10 @@ function grab(name: string, e: PointerEvent) {
       if (size) emit('move', name, x / Math.max(1, size.width), -y / Math.max(1, size.height))
     },
     cancel: () => emit('cancel', name),
-    end: () => (covered.value = null),
+    end: () => {
+      covered.value = null
+      emit('end', name)
+    },
   })
   if (!held) return
   if (e.pointerType === 'touch') covered.value = name
@@ -93,17 +97,44 @@ function grab(name: string, e: PointerEvent) {
   emit('grab', name)
 }
 
-const ARROWS: Partial<Record<string, [number, number]>> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], PageUp: [0, 5], PageDown: [0, -5] }
+type Keys = Partial<Record<string, [number, number]>>
+const ARROWS: Keys = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], PageUp: [0, 5], PageDown: [0, -5] }
+/** A flag also has ends to go to. */
+const FLAG_KEYS: Keys = { ...ARROWS, Home: [0, -50], End: [0, 50] }
+const isShortcut = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey
 
-function press(name: string, e: KeyboardEvent) {
-  const by = ARROWS[e.key]
-  const isDrop = e.key === 'Delete' || e.key === 'Backspace'
-  if (e.metaKey || e.ctrlKey || e.altKey || (!by && !isDrop)) return
+/** The page's own arrows go through the song. What is used here stops here. */
+function use(e: KeyboardEvent) {
   e.preventDefault()
-  // The page's own arrows go through the song.
   e.stopPropagation()
-  if (by) emit('step', name, ...by)
-  else emit('drop', name)
+}
+
+function step(name: string, e: KeyboardEvent, keys: Keys): boolean {
+  const by = keys[e.key]
+  if (!by || isShortcut(e)) return false
+  use(e)
+  emit('step', name, ...by)
+  return true
+}
+
+/** The last square is gone with the key that took it: the one before it gets the focus. */
+async function keepPlace() {
+  await nextTick()
+  if (document.activeElement === document.body) [...(box.value?.querySelectorAll<HTMLElement>('.point') ?? [])].at(-1)?.focus()
+}
+
+function onPoint(name: string, e: KeyboardEvent) {
+  if (step(name, e, ARROWS) || isShortcut(e) || (e.key !== 'Delete' && e.key !== 'Backspace')) return
+  use(e)
+  emit('drop', name)
+  void keepPlace()
+}
+
+function wheel(name: string, e: WheelEvent) {
+  const by = notches(e)
+  if (by === 0) return
+  e.preventDefault()
+  emit('wheel', name, -by)
 }
 
 function add(e: MouseEvent) {
@@ -132,7 +163,7 @@ const dragged = (flag: PlotFlag) => ({
       <span v-if="tip !== undefined">{{ tip }}</span>
       <template v-else><span class="original">original</span> <span class="you">you</span> <span v-if="ink">{{ ink }}</span></template>
     </div>
-    <span v-for="{ at, label: name } in axis" :key="at" class="axis" :style="{ left: share(at) }">{{ name }}</span>
+    <span v-for="{ at, label: name, ends } in axis" :key="at" class="axis" :class="{ ends }" :style="{ left: share(at) }">{{ name }}</span>
     <span v-for="{ at, label: name } in scale" :key="at" class="mark" :style="{ bottom: share(at) }">{{ name }}</span>
     <span v-if="head !== undefined && head >= 0 && head <= 1" class="head" aria-hidden="true" :style="{ left: share(head) }" />
     <button
@@ -144,9 +175,9 @@ const dragged = (flag: PlotFlag) => ({
       :style="{ '--x': share(point.x), '--y': share(point.y) }"
       :aria-label="point.label"
       @pointerdown="grab(String(point.n), $event)"
-      @keydown="press(String(point.n), $event)"
+      @keydown="onPoint(String(point.n), $event)"
       @focus="emit('pick', String(point.n))"
-      @wheel.prevent="emit('wheel', String(point.n), -Math.sign($event.deltaY))"
+      @wheel="wheel(String(point.n), $event)"
     >
       <span>{{ point.n }}</span>
     </button>
@@ -158,7 +189,7 @@ const dragged = (flag: PlotFlag) => ({
       aria-orientation="vertical"
       :style="{ '--y': share(flag.at) }"
       @pointerdown="grab(flag.name, $event)"
-      @keydown="press(flag.name, $event)"
+      @keydown="step(flag.name, $event, FLAG_KEYS)"
     >
       <span>{{ flag.text }}</span>
     </div>
@@ -170,7 +201,7 @@ const dragged = (flag: PlotFlag) => ({
       :class="{ back: flag.at > 0.6 }"
       :style="{ '--x': share(flag.at) }"
       @pointerdown="grab(flag.name, $event)"
-      @keydown="press(flag.name, $event)"
+      @keydown="step(flag.name, $event, FLAG_KEYS)"
     >
       <span>{{ flag.label }} {{ flag.text }}</span>
     </div>
@@ -221,6 +252,9 @@ canvas {
 }
 .axis {
   bottom: 0;
+}
+.axis.ends {
+  translate: -100% 0;
 }
 .mark {
   right: 0;
@@ -276,6 +310,7 @@ canvas {
 }
 .level {
   left: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   cursor: ns-resize;
@@ -298,6 +333,24 @@ canvas {
   border-left: var(--edge) solid var(--ink);
   cursor: ew-resize;
   touch-action: none;
+  pointer-events: none;
+}
+/* Only its line and its words take a press, so that what lies behind the rest of it can be taken too. */
+.time::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--hit) / -2);
+  width: var(--hit);
+  pointer-events: auto;
+}
+.time span {
+  pointer-events: auto;
+}
+.time.back::before {
+  left: auto;
+  right: calc(var(--hit) / -2);
 }
 /* Near the right edge its words stand before the line. */
 .time.back {

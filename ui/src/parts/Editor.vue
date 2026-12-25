@@ -20,11 +20,12 @@ export type EditorBand = BandProps & {
   onTake: (what: BandWhat | 'kind') => void
 }
 export type EditorPlot = PlotProps & {
-  onSeek?: (at: number) => void
+  onSeek?: (at: number, isNew: boolean) => void
   onPick?: (name: string) => void
   onGrab?: (name: string) => void
   onMove?: (name: string, dx: number, dy: number) => void
   onCancel?: () => void
+  onEnd?: () => void
   onStep?: (name: string, right: number, up: number) => void
   onWheel?: (name: string, by: number) => void
   onDrop?: (name: string) => void
@@ -61,13 +62,26 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
 import Band from './Band.vue'
 import BlockInfo from './BlockInfo.vue'
 import Knob from './Knob.vue'
 import Plot from './Plot.vue'
 import Words from './Words.vue'
 
-defineProps<EditorProps>()
+const props = defineProps<EditorProps>()
+const controls = ref<HTMLElement | null>(null)
+
+/** A button that goes away under the keyboard, with its card or because one more came, hands the focus to the last card. */
+watch(
+  () => props.bands?.length,
+  async () => {
+    const around = controls.value
+    if (!around?.contains(document.activeElement)) return
+    await nextTick()
+    if (document.activeElement === document.body) [...around.querySelectorAll<HTMLElement>('.band .drop, .band [role="slider"]')].at(-1)?.focus()
+  },
+)
 </script>
 
 <template>
@@ -76,7 +90,7 @@ defineProps<EditorProps>()
       <Plot v-bind="plot" />
       <BlockInfo v-bind="info" />
     </div>
-    <div class="bottom">
+    <div ref="controls" class="bottom">
       <Words v-if="styles" v-bind="styles" />
       <div v-if="knobs" class="row">
         <Knob v-for="{ key, ...knob } in knobs" :key="key" v-bind="knob" :name="info.name" />

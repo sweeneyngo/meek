@@ -107,7 +107,7 @@ export const ECHOES = 2
 /** When each repeat of a delay comes, and how loud it is, while it can still be heard. */
 function repeats({ ms, level, feedback }: Pick<Echo, 'ms' | 'level' | 'feedback'>) {
   if (level === null || level <= -40) return []
-  const each = Array.from({ length: 12 }, (_, i) => ({ at: ((i + 1) * ms) / 1000, db: level + i * (feedback ?? -8) }))
+  const each = Array.from({ length: Math.ceil((ECHOES * 1000) / Math.max(20, ms)) }, (_, i) => ({ at: ((i + 1) * ms) / 1000, db: level + i * (feedback ?? -8) }))
   return each.filter(({ at, db }) => at < ECHOES && db > -40)
 }
 

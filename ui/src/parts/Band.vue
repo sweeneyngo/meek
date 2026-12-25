@@ -100,6 +100,14 @@ function press(what: BandWhat, e: KeyboardEvent) {
   else emit('step', what, by)
 }
 
+/** The button with a target goes away once it is taken, so what it set gets the focus. */
+function take(what: BandWhat | 'kind', { currentTarget }: Event) {
+  emit('take', what)
+  if (!(currentTarget instanceof HTMLElement)) return
+  const around = what === 'kind' ? currentTarget.closest('.band') : currentTarget.parentElement
+  around?.querySelector<HTMLElement>('select, [role="slider"]')?.focus({ preventScroll: true })
+}
+
 const kind = (e: Event) => {
   if (e.target instanceof HTMLSelectElement) emit('update:modelValue', e.target.value)
 }
@@ -121,7 +129,7 @@ const kind = (e: Event) => {
         </button>
       </div>
       <div class="body">
-        <button v-if="kindTarget" type="button" class="target wide" :aria-label="`→ ${kindTarget}, take what meek would pick for ${called}`" @click="emit('take', 'kind')">→ {{ kindTarget }}</button>
+        <button v-if="kindTarget" type="button" class="target wide" :aria-label="`→ ${kindTarget}, take what meek would pick for ${called}`" @click="take('kind', $event)">→ {{ kindTarget }}</button>
         <div v-for="{ what, name, value } in numbers" :key="what" class="number" :class="what">
           <span
             v-if="value"
@@ -138,7 +146,7 @@ const kind = (e: Event) => {
             >{{ value.text }}</span
           >
           <span v-else class="value">-</span>
-          <button v-if="value?.target" type="button" class="target" :aria-label="`→ ${value.target}, take what meek would pick for ${called} ${name}`" @click="emit('take', what)">→ {{ value.target }}</button>
+          <button v-if="value?.target" type="button" class="target" :aria-label="`→ ${value.target}, take what meek would pick for ${called} ${name}`" @click="take(what, $event)">→ {{ value.target }}</button>
         </div>
       </div>
     </div>

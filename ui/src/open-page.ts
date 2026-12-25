@@ -1,5 +1,6 @@
-/** The open block on the new page: whatever is done in it is typed into the line, and a drag is one step. */
-import { BLOCKS } from './blocks'
+/** The open block on the page: whatever is done in it is typed into the line, and a drag is one step. */
+import { computed } from 'vue'
+import { BLOCKS, forYou } from './blocks'
 import type { Line } from './line'
 import { type Clock, openBlock } from './open'
 import type { Rack } from './rack'
@@ -84,5 +85,5 @@ export function openOnPage({ rack, undo }: { rack: Rack; undo: Undo }, line: Lin
       { name: rack.out.value.has(unit()) ? 'turn on' : 'turn off', onPick: () => line.act('bypass', name()) },
     ],
   })
-  return { block, hold }
+  return { block, hold, forYou: computed(() => forYou(rack, unit())) }
 }

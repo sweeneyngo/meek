@@ -16,24 +16,20 @@ describe('rack', () => {
     expect(h.sent).toEqual([BYPASS])
     expect(words(rack)).toEqual(['Dull', 'Uneven', 'Dry', 'Missing', 'Too quiet'])
     expect(rack.open.value).toBe('eq')
-    expect(rack.action.value).toEqual({ kind: 'fix', unit: 'eq' })
-    expect(rack.matched.value).toBe(false)
+    expect(rack.units.filter(rack.fits)).toEqual(['eq', 'comp', 'room', 'delay', 'level'])
   })
 
   it('sets one unit after the other until everything matches', async () => {
     const h = harness()
     const rack = await h.rack()
-    const steps: string[] = []
-    while (rack.action.value.kind !== 'done' && steps.length < 20) {
-      const { kind, unit } = rack.action.value
-      steps.push(`${kind} ${unit}`)
-      if (kind === 'fix') await rack.fix(unit)
-      else rack.show(unit)
+    const set: Unit[] = []
+    for (let next = rack.units.find(rack.fits); next && set.length < 20; next = rack.units.find(rack.fits)) {
+      set.push(next)
+      await rack.fix(next)
       await settle()
     }
-    expect(steps).toEqual(['fix eq', 'next comp', 'fix comp', 'next room', 'fix room', 'next delay', 'fix delay', 'next level', 'fix level'])
+    expect(set).toEqual(['eq', 'comp', 'room', 'delay', 'level'])
     expect(words(rack)).toEqual(['Match', 'Match', 'Match', 'Match', 'Match'])
-    expect(rack.matched.value).toBe(true)
     expect(h.sent.at(-1)).toEqual(GOAL)
   })
 
@@ -91,6 +87,10 @@ describe('rack', () => {
     await rack.fix('level')
     await settle()
     expect([rack.moves.value, h.sent.at(-1)?.moves]).toEqual([[[20, 24, -3]], [[20, 24, -3]]])
+    rack.show('eq')
+    rack.go(rack.start)
+    await settle()
+    expect(rack.now().moves, 'back at the start, they are those that fit there').toEqual(GOAL.moves)
   })
 
   it('never leaves you on an EQ band that is no longer there', async () => {
@@ -109,28 +109,11 @@ describe('rack', () => {
     rack.flip('eq')
     await settle()
     expect(h.sent.at(-1)?.eq).toEqual([])
-    expect(rack.action.value).toEqual({ kind: 'in', unit: 'eq' })
+    expect(rack.fits('eq'), 'a match leaves it out').toBe(false)
     rack.flip('eq')
     await settle()
     expect(h.sent.at(-1)?.eq).toEqual(GOAL.eq)
     expect(rack.words.value.eq.word).toBe('Match')
-  })
-
-  it('goes back to the start', async () => {
-    const h = harness()
-    const rack = await h.rack()
-    const before = words(rack)
-    await rack.fix('eq')
-    rack.show('level')
-    await rack.fix('level')
-    rack.flip('comp')
-    await settle()
-    rack.reset()
-    await settle()
-    expect(h.sent.at(-1)).toEqual(BYPASS)
-    expect(words(rack)).toEqual(before)
-    expect(rack.out.value.size).toBe(0)
-    expect(rack.action.value).toEqual({ kind: 'fix', unit: 'eq' })
   })
 
   it('calls a unit close once it is set as well as it can be, instead of offering the same thing again', async () => {
@@ -145,7 +128,7 @@ describe('rack', () => {
     await settle()
     expect(rack.words.value.room.word).toBe('Close')
     expect(rack.known('room'), 'so its marks stay').toBe(true)
-    expect(rack.action.value).toEqual({ kind: 'next', unit: 'delay' })
+    expect(rack.fits('room')).toBe(false)
     rack.turn({ ...rack.desk.value, level: 2 }, 'level')
     await settle()
     expect(rack.words.value.room.word, 'the level does not change what a reverb can do').toBe('Close')
@@ -175,8 +158,7 @@ describe('rack', () => {
     }
     expect(words(rack)).toEqual(['Match', 'Match', 'Too wet', 'Match', 'Match'])
     expect(rack.stuck('room'), 'the reverb is the one set here, not the render').toBe(false)
-    expect(rack.matched.value).toBe(false)
-    expect(rack.action.value.kind).toBe('done')
+    expect(rack.units.filter(rack.fits)).toEqual([])
   })
 
   it('never blames your render for what the other units do to it', async () => {
@@ -216,32 +198,29 @@ describe('rack', () => {
     const rack = await harness({ measure: contrary, solve }).rack()
     rack.turn(KNOBS.send.set(rack.desk.value, -8, 0), 'room')
     await settle()
-    let presses = 0
-    while (!['done', 'render'].includes(rack.action.value.kind) && presses < 100) {
-      const { kind, unit } = rack.action.value
-      if (kind === 'fix') await rack.fix(unit)
-      else rack.show(unit)
+    let turns = 0
+    for (let next = rack.units.find(rack.fits); next && turns < 100; next = rack.units.find(rack.fits)) {
+      await rack.fix(next)
       await settle()
-      presses += 1
+      turns += 1
     }
-    expect(presses).toBeLessThan(20)
-    expect(rack.matched.value).toBe(false)
+    expect(turns).toBeLessThan(20)
+    expect(rack.units.some((u) => rack.words.value[u].status === 'fix'), 'and says that it is not all right').toBe(true)
     rack.turn(KNOBS.ratio.set(rack.desk.value, 8, 0), 'comp')
     await settle()
-    expect(rack.action.value.kind, 'your hand on a knob starts it over').not.toBe('done')
+    expect(rack.units.some(rack.fits), 'your hand on a knob starts it over').toBe(true)
   })
 
-  it('sets what the whole song needs, then sends you to the part that is still off', async () => {
+  it('sets what the whole song needs, then leaves the part that is still off to you', async () => {
     const odd = [{ part: 'Verse', key: 'tone', label: '', diff: -12, advice: '', fit: { top_hz: 16000, before: 9, after: 2, bands: [], by_band: [[8000, 9]] satisfies [number, number][] } }]
     const rack = await harness({ measure: (s) => ({ ...measured(s), odd }) }).rack()
     expect(words(rack)[0], 'the EQ has something to do first').toBe('Dull')
     await rack.fix('eq')
     await settle()
-    expect([words(rack)[0], rack.stuck('eq'), rack.matched.value]).toEqual(['Not in the Verse', true, false])
-    expect(rack.action.value, 'setting it again would change nothing').toEqual({ kind: 'next', unit: 'comp' })
+    expect([words(rack)[0], rack.stuck('eq'), rack.fits('eq')], 'setting it again would change nothing').toEqual(['Not in the Verse', true, false])
   })
 
-  it('shows a unit that nothing here can fix once, then asks for a new render', async () => {
+  it('leaves what your render has too much of to you', async () => {
     const goal = { ...BYPASS, level: 4 }
     const wet = (s: Settings) => report({ tail_early: 8, level: s.level - 4 })
     const rack = await harness({ goal, measure: wet }).rack()
@@ -249,11 +228,7 @@ describe('rack', () => {
     expect(rack.open.value).toBe('level')
     await rack.fix('level')
     await settle()
-    expect(rack.stuck('room')).toBe(true)
-    expect(rack.matched.value).toBe(false)
-    expect(rack.action.value).toEqual({ kind: 'next', unit: 'room' })
-    rack.show('room')
-    expect(rack.action.value).toEqual({ kind: 'render', unit: 'room' })
+    expect([rack.stuck('room'), rack.units.filter(rack.fits)]).toEqual([true, []])
   })
 
   it('points at the unit you opened last, even if an older answer comes in later', async () => {

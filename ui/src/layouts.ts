@@ -1,4 +1,4 @@
-/** Which panes stand where on the new page: the layouts to start from, what was dragged or turned in each, the one pane of a narrow screen, and the commands for that. */
+/** Which panes stand where: the layouts to start from, what was dragged or turned in each, the one pane of a narrow screen, and the commands for that. */
 import { type Ref, computed, ref } from 'vue'
 import { type Command, listed } from './line'
 import { kept } from './parts/kept'
@@ -53,7 +53,7 @@ const LAYOUTS = {
 }
 type LayoutName = keyof typeof LAYOUTS
 const isLayout = (name: string): name is LayoutName => Object.hasOwn(LAYOUTS, name)
-const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
+export const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
 const LAYOUT_ABOUTS: Record<LayoutName, string> = {
   bench: 'the chain, one open block, how far off you are, and the song',
   focus: 'one block and nothing else',

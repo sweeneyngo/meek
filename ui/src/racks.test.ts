@@ -28,14 +28,36 @@ it('another song has a way back of its own, and the one before stays silent', as
   isSlow = true
   first.rack.turn({ ...first.rack.desk.value, room: { ...first.rack.desk.value.room, send: -10 } }, 'room')
   isSlow = false
+  const matching = first.rack.match()
   load(song('B'))
   await settle()
   const before = sent.length
   late.forEach((one) => one.resolve(played(measured(GOAL))))
+  expect(await matching, 'a match ends with its song').toBe(false)
   first.rack.flip('eq')
   await settle()
   expect([sent.length, sent.at(-1), rooms]).toEqual([before, BYPASS, []])
   expect([ready().undo.undo(), first.undo.undo()]).toEqual([false, true])
+})
+
+it('says that a vocal can’t be opened, unless you have moved on', async () => {
+  const answers: Deferred<ArrayBuffer>[] = []
+  const rigOf = () => {
+    const answer = deferred<ArrayBuffer>()
+    answers.push(answer)
+    return answer.promise
+  }
+  const { opened, load } = createRacks(rigOf, { set: () => undefined, curve: () => undefined, room: () => undefined }, () => fakeBrain().brain)
+  load(song('A'))
+  load(song('B'))
+  answers[0]?.reject(new Error('A is broken'))
+  await settle()
+  expect(opened.value.kind).toBe('opening')
+  answers[1]?.reject(new Error('B is broken'))
+  await settle()
+  expect(opened.value.kind).toBe('failed')
+  load(song('C', { rig: false }))
+  expect([opened.value.kind, answers.length], 'without a vocal there is nothing to open').toEqual(['none', 2])
 })
 
 it('the same take opened anew keeps what you turned, and its way back', async () => {

@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddPane from './AddPane.vue'
 import { createAdding } from './adding'
-import { addressOf, followAddress, goToSong } from './address'
+import { followAddress, goToSong } from './address'
 import { DEMO_ONLY, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
 import { createCare } from './care'
@@ -10,7 +10,7 @@ import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
-import { IN_DAW, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
+import { IN_DAW, LAYOUT_NAMES, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
 import { createLine } from './line'
 import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
@@ -70,11 +70,11 @@ const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const takes = createTakes(song)
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
+/** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
+const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
 const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
 /** What the server said no to was asked for last, so it comes first. */
 const oops = computed(() => care.wrong.value || wrongNow.value)
-/** Adding a song, the knobs and everything else that isn't here yet. */
-const today = computed(() => `./${selected.value === null ? '' : addressOf(selected.value)}`)
 
 const length = computed(() => song.value?.duration ?? 1)
 const head = computed(() => time.value / length.value)
@@ -99,7 +99,7 @@ const review = createReview(rackOf, computed(() => isThere('suggestions') && !ad
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, care, takes, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session), leave: () => location.assign(today.value) }),
+  commandsOf({ adding, care, takes, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
   care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
@@ -244,7 +244,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <button v-for="{ name, isOn } in chain" :key="name" type="button" :class="{ off: !isOn }" :title="name" :aria-label="`open ${name}`" :aria-current="openName === name" @click="act(name)"><span /></button>
       </span>
       <span class="look">
-        <Words v-if="ready" :items="layout.items" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
+        <Words v-if="hasBlocks" :items="LAYOUT_NAMES" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
         <Select v-bind="theme" label="Theme" />
         <Select v-bind="font" label="Typefaces" />
       </span>
@@ -254,13 +254,12 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Words v-bind="music" label="music" />
       <Words v-bind="dither" label="dither" />
       <Words v-bind="dots" label="dot size" />
-      <a :href="today" @click.exact.prevent="act('today')">today’s page</a>
-      <a v-if="readOnly" :href="GUIDE">Get meek</a>
+      <a v-if="readOnly" class="aside" :href="GUIDE">Get meek</a>
       <template v-else>
-        <Button text="songs" @click="act('songs')" />
+        <Button class="aside" text="songs" @click="act('songs')" />
         <Button text="vocal" @click="act('vocal')" />
       </template>
-      <Button v-if="ready && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
     <AddPane :adding="adding" :care="care" :takes="takes" :line="line" />
@@ -275,6 +274,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             </template>
             <Pipe v-else-if="pane === 'pipe'" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="(name) => act(name)" />
             <div v-else-if="pane === 'block'" class="open" v-bind="editor?.hold.heard">
+              <p v-if="editor?.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
               <Editor v-if="editor" v-bind="editor.block.value" />
               <!-- A narrow block has no room for what its name can do. -->
               <Button class="narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
@@ -357,17 +357,13 @@ header,
   gap: var(--space-8);
 }
 .look,
-.toolbar a {
+.aside {
   margin-left: auto;
 }
 .toolbar {
   padding: 1px 0;
   border: solid var(--line);
   border-width: var(--edge) 0;
-}
-/* Only the first link is pushed to the end. */
-.toolbar a ~ a {
-  margin-left: 0;
 }
 a {
   color: var(--ink);
@@ -398,6 +394,12 @@ main {
   flex-direction: column;
   container-type: size;
 }
+/* A line of its own: beside the picture, words go away first where there is little room. */
+.for-you {
+  flex: none;
+  padding: var(--space-6) var(--space-10) 0;
+  color: var(--you);
+}
 /* One square for each block, white for the open one and empty for one that is off. */
 .squares {
   display: flex;
@@ -425,6 +427,21 @@ main {
 /* From here on the editor shows the block's name, with `match` under it. */
 @container (min-width: 451px) {
   .narrow {
+    display: none;
+  }
+}
+/* Below a line of advice the picture takes what the knobs leave, so that every number stays in view. */
+.for-you ~ :deep(.editor) {
+  padding-top: var(--space-6);
+}
+.for-you ~ :deep(.editor .top) {
+  flex-basis: 64px;
+}
+.for-you ~ :deep(.editor :is(.plot, .info)) {
+  min-height: 64px;
+}
+@container (max-height: 270px) {
+  .for-you ~ :deep(.editor .about) {
     display: none;
   }
 }

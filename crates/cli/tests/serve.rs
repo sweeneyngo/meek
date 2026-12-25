@@ -1,11 +1,12 @@
 #[path = "../../core/tests/common/mod.rs"]
 mod common;
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-use std::time::{Duration, Instant};
+use std::process::{Child, Command, Stdio};
+use std::sync::Barrier;
+use std::time::Duration;
 
 use common::{SONG, compress, delay, eq, mix, reverb, scale, synth_song};
 use meek_core::compare::{Band, Kind};
@@ -78,21 +79,23 @@ impl Reply {
 
 impl Server {
     fn start(home: &Path) -> Server {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .expect("free port")
-            .port();
-        let child = Command::new(env!("CARGO_BIN_EXE_meek"))
-            .args(["serve", "--port", &port.to_string()])
+        // It picks its own port. One picked here could be another test's by the time it starts.
+        let mut child = Command::new(env!("CARGO_BIN_EXE_meek"))
+            .args(["serve", "--port", "0"])
             .env("MEEK_HOME", home)
+            .stdout(Stdio::piped())
             .spawn()
             .expect("start meek serve");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(Instant::now() < deadline, "meek serve didn't start");
-            std::thread::sleep(Duration::from_millis(50));
+        let mut said = String::new();
+        let mut out = BufReader::new(child.stdout.take().expect("its words"));
+        out.read_line(&mut said).expect("where it is open");
+        let port = said
+            .split_once("http://127.0.0.1:")
+            .and_then(|(_, rest)| rest.split_whitespace().next()?.parse().ok());
+        Server {
+            child,
+            port: port.unwrap_or_else(|| panic!("meek serve didn't start: '{said}'")),
         }
-        Server { child, port }
     }
 
     fn send(&self, method: &str, path: &str, headers: &[&str], body: &[u8]) -> Reply {
@@ -153,6 +156,42 @@ fn scratch(name: &str) -> Scratch {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
     Scratch(dir)
+}
+
+/// Asks the way a browser does: several connections at the same moment, each kept until an answer says to close it.
+#[test]
+fn requests_that_come_at_once_are_all_answered() {
+    let dir = scratch("at-once");
+    let server = Server::start(&dir.join("home"));
+    // They share a line in the code, and tiny_http throws away without a word what it can't read.
+    let head = server.get("/api/songs").head;
+    assert!(head.contains("\r\nCache-Control: no-store\r\nConnection: close"), "{head}");
+    let ask = || -> std::io::Result<Option<TcpStream>> {
+        let mut open = TcpStream::connect(("127.0.0.1", server.port))?;
+        open.set_read_timeout(Some(Duration::from_secs(2)))?;
+        write!(open, "GET /api/songs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", server.port)?;
+        let mut head = [0; 1024];
+        let got = open.read(&mut head)?;
+        let head = String::from_utf8_lossy(&head[..got]);
+        if !head.starts_with("HTTP/1.1 200 ") {
+            return Err(std::io::Error::other(format!("an answer of '{head}'")));
+        }
+        Ok((!head.contains("\r\nConnection: close\r\n")).then_some(open))
+    };
+    // Every round asks one time more than there are idle threads from the round before.
+    for at_once in 5..40 {
+        let (start, end) = (Barrier::new(at_once), Barrier::new(at_once));
+        std::thread::scope(|browser| {
+            for _ in 0..at_once {
+                browser.spawn(|| {
+                    start.wait();
+                    let kept = ask();
+                    end.wait();
+                    assert!(kept.is_ok(), "one of {at_once} at once got {:?}", kept.err());
+                });
+            }
+        });
+    }
 }
 
 #[test]
@@ -990,6 +1029,11 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
     let late = server.put_file("/api/songs/Night%20train/files/yours?ext=wav", &t.vocal);
     assert_eq!(late.status, 404);
     server.put_file("/api/songs/Night%20train/files/full?ext=wav", &t.full);
+    // With anything else in it, it may be a song that can be mended, and stays.
+    std::fs::write(home.join("songs/Night train/tracks.bin"), b"x").expect("file");
+    assert_eq!(server.send("DELETE", "/api/songs/Night%20train", &[], b"").status, 404);
+    assert_eq!(server.post("/api/deleted/Night%20train/restore", "{}").status, 409);
+    std::fs::remove_file(home.join("songs/Night train/tracks.bin")).expect("file");
     assert_eq!(
         server.post("/api/deleted/night%20train/restore", "{}").json()["name"],
         "Night train"

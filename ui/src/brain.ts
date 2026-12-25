@@ -7,7 +7,6 @@ export type Played = {
   report: Report
   tone: { orig: number[]; yours: number[] }
   gain: Float32Array<ArrayBuffer>
-  loud: Float32Array
   heard: Float32Array
   cut: Float32Array
 }
@@ -66,9 +65,10 @@ export function createBrain(): Brain {
     play: async (s, whole = false) => {
       const { value, floats } = await ask({ ask: 'play', settings: s, whole })
       const { report, tone, frames } = value as { report: Report; tone: Played['tone']; frames: number }
+      // The first of the three curves is for the guides.
       const ms = floats.length - 3 * frames
       const curve = (i: number) => floats.subarray(ms + i * frames, ms + (i + 1) * frames)
-      return { report, tone, gain: floats.subarray(0, ms), loud: curve(0), heard: curve(1), cut: curve(2) }
+      return { report, tone, gain: floats.subarray(0, ms), heard: curve(1), cut: curve(2) }
     },
     impulse: async (room) => {
       const { floats } = await ask({ ask: 'impulse', room })

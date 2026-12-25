@@ -21,7 +21,7 @@ import { createUndo } from './undo'
 /** There is no screen to measure here. A phone gets every plug-in at once, and a wide screen gets strips to press. */
 const room = vi.hoisted(() => ({ w: 0 }))
 vi.mock('./size', () => ({ useSize: () => ref({ w: room.w, h: 0 }) }))
-/** What the browser keeps. The DAW stands where today's page puts it. */
+/** What the browser keeps, such as the DAW of last time. */
 const saved = new Map([['meek daw', 'live']])
 beforeEach(() => {
   installAudio(60)

@@ -1,4 +1,4 @@
-/** Which DAW you mix in, for the mixer on the new page. */
+/** Which DAW you mix in, for the mixer on the page. */
 import { computed } from 'vue'
 import { DAWS, type Daw } from './daw'
 import { type Command, listed } from './line'
@@ -7,7 +7,6 @@ import { kept } from './parts/kept'
 export const labelOf = (id: Daw) => DAWS.find((d) => d.id === id)?.label
 
 export function createDawPage() {
-  /** The choice of today's page, so it carries over. */
   const picked = kept('meek daw', 'reaper', (id) => DAWS.some((d) => d.id === id))
   const daw = computed(() => DAWS.find((d) => d.id === picked.value)?.id ?? 'reaper')
   const pick = (id: Daw) => (picked.value = id)

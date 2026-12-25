@@ -60,6 +60,7 @@ crates/cli/src/serve.rs	Err(why) => (None, Some(damaged("check", why))),	Err(_) 
 crates/cli/src/store.rs	exact.or_else(|| names.iter().find(|one| one.to_lowercase() == lower)).cloned()	exact.cloned()	a name that differs only in capitals is the song that is there
 crates/core/src/unheard.rs	|| p.space.tail_early <= FLOOR	|| false	a song without a reverb is not blamed on its files
 crates/cli/src/serve.rs	if held(original, 0.0, 1.0).is_ok() {	if false {	a misshapen check is not a damaged song
+crates/cli/src/serve.rs	Connection: close".to_string()	X-Connection: close".to_string()	every answer closes its connection
 crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
 crates/web/src/lib.rs	curves.extend(take.reduction);	curves.extend(vec![0f32; take.reduction.len()]);	what the compressor takes off
 crates/core/src/features.rs	let there = |s: &[usize; 3]| level(v, s) > floor &&	let there = |s: &[usize; 3]| true || level(v, s) > floor &&	only what is sung is measured
@@ -111,3 +112,4 @@ crates/cli/src/care.rs	const KEPT: u64 = 30 * 86_400;	const KEPT: u64 = 0;	a del
 crates/cli/src/care.rs	.find(|e| e.path().is_dir())?;	.find(|e| e.path().is_file())?;	a stray file beside a deleted song is taken for the song
 crates/cli/src/store.rs	if last == 0 {	if last == u32::MAX {	the check made before meek kept takes is lost
 crates/cli/src/care.rs	make_way(&found.name)?;	let _ = &found.name;	a folder that an upload left keeps a deleted song from coming back
+crates/cli/src/care.rs	e.file_name().to_string_lossy().starts_with('.')	e.path().exists()	a song that lost its saved original makes way and is gone after 30 days

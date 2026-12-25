@@ -8,9 +8,9 @@ meek sets your vocal against the original's. If it hears the original wrongly, i
 
 ## Files
 
-meek gets one song as seven kinds of files: the demo song with strings added, and its singer about 4 dB under the music. Then it checks a perfect copy of that vocal. Every lamp should say `Match`. `By ear` means that meek can't tell, and anything else is a mistake.
+meek gets one song as seven kinds of files: the demo song with strings added, and its singer about 4 dB under the music. Then it checks a perfect copy of that vocal. Every block should say `Match`. `By ear` means that meek can't tell, and anything else is a mistake.
 
-| meek gets | Music left over | Wrong | Says nothing about | Lamps for the perfect copy |
+| meek gets | Music left over | Wrong | Says nothing about | What the blocks say of the perfect copy |
 |---|---|---|---|---|
 | the singer’s own track | none | nothing | decay | all Match |
 | two lossless files | -121 dB | nothing | decay | all Match |
@@ -39,7 +39,7 @@ With the singer's own track, and with two lossless files, only the decay is miss
 
 meek never sees how the original was mixed. It has an EQ, one compressor, a reverb, a delay and a level, and sets them until your vocal reads like the original's. Here one singer is mixed in ten ways, and meek matches the same singer's dry voice to each. It gets the original's voice on a track of its own and the names of the song's parts, so this is the best case.
 
-| The original | Its chain | Before | After | Lamps afterwards |
+| The original | Its chain | Before | After | What the blocks say then |
 |---|---|---|---|---|
 | textbook | `eq \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
 | two compressors | `eq \| comp \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
@@ -55,12 +55,12 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. meek has every unit of the textbook chain, so that one is about as close as it gets.
 
 - **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp end about as close as the textbook chain.
-- **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The lamp then names the part, and says how it differs and what would change that in your project. Of the wet chorus it names the dry verse, where meek's reverb is 15 dB too loud. Not close, although every lamp says `Match`: nothing.
+- **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The block then names the part, and says how it differs and what would change that in your project. Of the wet chorus it names the dry verse, where meek's reverb is 15 dB too loud. Not close, although every block says `Match`: nothing.
 - **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear. What gives such an echo away is that it is narrower than the voice. A voice in plain mono, without any width, still gets a reverb about as loud as itself. If you see a reverb near 0 dB, mix that song by ear.
 
 ## Where to use your ears
 
-- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines. A lamp names a part that is off by itself, but only if you sing at least two lines of it, and if it is off by twice what counts as close enough. What a single line has, no lamp says.
+- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines. A block names a part that is off by itself, but only if you sing at least two lines of it, and if it is off by twice what counts as close enough. What a single line has, no block says.
 - **A second voice.** Whatever is not in the off-vocal counts as the singer: doubles, choirs, shouts. meek can't add them to yours.
 - **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
 - **Long delays.** Over 1 s meek finds none. From 0.75 s on it misses one if the rests are shorter than two repeats.

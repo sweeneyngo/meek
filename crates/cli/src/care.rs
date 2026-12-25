@@ -79,9 +79,10 @@ fn settle(dir: &Path) -> Result<(), Refused> {
 fn is_leftover(dir: &Path) -> bool {
     !dir.join("reference.json").exists()
         && fs::read_dir(dir).is_ok_and(|all| {
-            // A folder of an older version's nested names holds songs, and is not to be moved.
+            // Anything else may be a song that lost its saved original and can be mended, or the songs of an older
+            // version's nested names. Those are not to be moved.
             all.flatten()
-                .all(|e| e.file_name() == "files" || e.file_type().is_ok_and(|t| t.is_file()))
+                .all(|e| e.file_name() == "files" || e.file_name().to_string_lossy().starts_with('.'))
         })
 }
 
@@ -159,6 +160,9 @@ pub fn empty() {
 
 pub fn delete(name: &str) -> Result<(), Refused> {
     let from = folder_of(name)?;
+    if !from.join("reference.json").exists() {
+        return Err((404, format!("there is no song called '{name}'")));
+    }
     put_away(&from, name)?;
     empty();
     Ok(())
@@ -182,7 +186,8 @@ pub fn deleted() -> Vec<Deleted> {
             // A leftover that made way waits its 30 days like the rest, and is no song to bring back.
             song.path().join("reference.json").exists().then_some(())?;
             let name = song.file_name().into_string().ok()?;
-            let days_left = (at + KEPT).saturating_sub(now()).div_ceil(86_400);
+            // A second delete in the same second is filed a second ahead, which would round up to a day too many.
+            let days_left = (at + KEPT).saturating_sub(now()).div_ceil(86_400).min(30);
             Some(Deleted { name, days_left, at, bin })
         })
         .collect();

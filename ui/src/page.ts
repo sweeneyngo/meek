@@ -1,4 +1,4 @@
-/** What the commands of the new page are given, and what they share. */
+/** What the commands of the page are given, and what they share. */
 import type { Ref } from 'vue'
 import type { Adding, addingCommands } from './adding'
 import type { Care } from './care'
@@ -29,9 +29,8 @@ export type Page = Pick<Session, 'songs' | 'selected' | 'view'> & {
   parts: Ref<readonly SongPart[]>
   /** The rack of the open song. */
   opened: Ref<Opened>
-  /** Goes to another song, and to the page of today. */
+  /** Goes to another song. */
   goTo: (song: string) => void
-  leave: () => void
 }
 
 export type FromList = Omit<Command, 'run' | 'alone'> & { choices: () => readonly Choice[] }

@@ -61,63 +61,103 @@ it('a deleted song comes back by undo, and a name that is taken is refused', asy
 
 it('means exactly the song it is asked for, and leaves you where you went', async () => {
   const rack = await harness().rack()
-  const names = ['Night', 'Night  train', 'Ｎight', 'Harbour']
+  const there = new Set(['Night', 'Night  train', 'Night train', 'Ｎight', 'Harbour', 'Kite'])
   const calls: string[] = []
-  const there = new Set(names)
-  const answer = deferred<Song>()
-  const p = page(undefined, names, 'Night', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) })
-  const note = async (what: string) => {
-    calls.push(what)
-    return { name: what }
-  }
+  const songAnswer = deferred<Song>()
+  let renamed = Promise.resolve()
+  const p = page(undefined, [...there], 'Harbour', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) })
   Object.assign(p.meek.api, {
-    song: () => answer.promise,
-    rename: async (from: string, to: string) => note(`${from} to ${to}`),
-    remove: async (name: string) => {
-      if (name === 'Harbour') there.delete(name)
-      return note(`delete ${name}`)
+    song: () => songAnswer.promise,
+    rename: async (from: string, to: string) => {
+      calls.push(`${from} to ${to}`)
+      await renamed
+      return { name: to }
     },
-    restore: async (name: string) => {
+    parts: async (name: string) => {
+      calls.push(`parts of ${name}`)
+      return song(name)
+    },
+    remove: async (name: string) => {
+      calls.push(`delete ${name}`)
+      there.delete(name)
+      return { name }
+    },
+    restore: async (name: string, at?: number) => {
+      calls.push(`restore ${name}${at === undefined ? '' : ` of ${at}`}`)
       there.add(name)
-      calls.push(`restore ${name}`)
       return { name }
     },
   })
   const listed = async () => void (p.songs.value = [...there].map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
   Object.assign(p.meek, { refreshList: listed, open: async (name: string | null) => void (p.selected.value = name), retell: (one: Song) => (p.selected.value = one.name) })
-  const run = async (what: () => void) => {
+  const run = async (what: () => unknown) => {
     what()
     await tick()
     await tick()
   }
+  const last = (n: number) => calls.slice(-n)
 
-  // Two spaces and wide letters are part of a name, and a slip of the hand deletes nothing.
-  await run(() => p.type('delete Night  train'))
-  await run(() => p.line.give('delete', 'Ｎight'))
+  // A part of a name is nothing, and neither are other spaces or wide letters. Capitals are all that may differ.
+  await run(() => p.type('delete ki'))
+  await run(() => p.type('delete night train'))
   await run(() => p.type('delete Night  trian'))
-  expect(calls).toEqual(['delete Night  train', 'delete Ｎight'])
+  // Tab makes the name of it, for Enter to take.
+  p.line.open('delete ki')
+  p.line.press({ key: 'Tab', shiftKey: false, repeat: false, isComposing: false, keyCode: 9 })
+  expect([p.line.typed.value, calls]).toEqual(['delete Kite', ['delete Night train']])
+  await run(() => p.type('delete Night'))
+  await run(() => p.type('delete Night'))
+  expect(calls).toEqual(['delete Night train', 'delete Night'])
 
-  // Right after a delete, `undo` brings the song back before it takes back a knob, and later the knob comes first.
-  expect(p.type('fader level -6')).toMatch(/^fader {2}level/)
-  await run(() => p.type('delete Harbour'))
+  // `undo` brings back one delete after another, and stays on the song you are on.
   await run(() => p.type('undo'))
-  expect(calls.at(-1)).toBe('restore Harbour')
-  p.type('fader level -9')
-  expect(p.type('undo')).toMatch(/^undo {2}fader/)
+  await run(() => p.type('undo'))
+  expect([last(2), p.selected.value]).toEqual([['restore Night', 'restore Night train'], 'Harbour'])
+  // It goes back to a song only if you were on it when it went, and the list stays open on the way.
+  p.adding.shown.value = 'songs'
+  await run(() => p.type('delete Harbour'))
+  p.went.value = []
+  await run(() => p.type('undo'))
+  expect([p.selected.value, p.went.value]).toEqual(['Harbour', ['Harbour', 'songs']])
+  p.adding.shown.value = null
 
-  // You renamed the open song and went to another one before the answer came.
-  calls.length = 0
-  p.selected.value = 'Night'
+  // A turned knob comes after the delete, so `undo` is for the knob again. Two quick presses are one.
+  await run(() => [p.line.give('delete', 'Kite'), p.line.give('delete', 'Kite')])
+  expect(last(2)).toEqual(['restore Harbour', 'delete Kite'])
+  // The same for another song is not the same.
+  const was = [p.view.value, p.selected.value] as const
+  await run(() => [p.care.parts('again'), (p.view.value = { kind: 'song', song: song('Night') }), p.care.parts('again')])
+  expect(last(2)).toEqual(['parts of Night train', 'parts of Night'])
+  ;[p.view.value, p.selected.value] = was
+  expect(p.type('fader lvel -6')).toMatch(/^! /)
+  await run(() => p.type('undo'))
+  expect(last(1)).toEqual(['restore Kite'])
+  await run(() => p.type('delete Kite'))
+  expect(p.type('fader level -6')).toMatch(/^fader {2}level/)
+  expect(p.type('undo')).toMatch(/^undo {2}fader/)
+  p.bin.value = { deleted: [{ name: 'Kite', days: 30, at: 7 }], folder: 'deleted' }
+  await run(() => p.care.restore('Kite', 7))
+  expect(last(1)).toEqual(['restore Kite of 7'])
+
+  // You renamed the open song and went to another one before meek had read it under its new name.
   await run(() => p.line.give('rename', 'My  song'))
-  p.selected.value = 'Harbour'
-  await run(() => answer.resolve(song('My  song')))
-  expect([calls, p.selected.value]).toEqual([['Night to My  song'], 'Harbour'])
+  p.selected.value = 'Kite'
+  await run(() => songAnswer.resolve(song('My  song')))
+  expect([last(1), p.selected.value]).toEqual([['Harbour to My  song'], 'Kite'])
+  // Or before it was renamed at all, to a song that is still loading.
+  const rename = deferred<undefined>()
+  renamed = rename.promise
+  await run(() => p.line.give('rename', 'Other'))
+  p.selected.value = 'Night'
+  p.view.value = { kind: 'loading' }
+  await run(() => rename.resolve(undefined))
+  expect(p.selected.value).toBe('Night')
 
   // Deleting the open song goes on to the first one. Not while meek listens to it.
   p.adding.phase.value = { kind: 'measuring' }
-  p.adding.reading.value = 'Harbour'
-  expect(p.type('delete Harbour')).toBe('! delete: wait until meek has listened to Harbour')
+  p.adding.reading.value = 'Night'
+  expect(p.type('delete Night')).toBe('! delete: wait until meek has listened to Night')
   p.adding.phase.value = { kind: 'idle' }
-  await run(() => p.type('delete Harbour'))
-  expect(p.selected.value).toBe('Night')
+  await run(() => p.type('delete Night'))
+  expect(p.selected.value).toBe(p.songs.value[0]?.name)
 })

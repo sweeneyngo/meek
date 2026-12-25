@@ -152,8 +152,8 @@
   {
     "name": "too much already is not a match",
     "file": "ui/src/rack.ts",
-    "old": "return { kind: units.some(stuck) ? 'render' : 'done', unit }",
-    "new": "return { kind: 'done', unit }"
+    "old": "(verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !adds(u)))",
+    "new": "verdicts.value[u].song !== undefined"
   },
   {
     "name": "a new room only for a new sound",
@@ -168,10 +168,10 @@
     "new": "    turn: (next: Desk, unit: Unit) => {\n"
   },
   {
-    "name": "reset puts bypassed units back",
-    "file": "ui/src/rack.ts",
-    "old": "    live.value = new Set(fine)\n    out.value = new Set()\n",
-    "new": "    live.value = new Set(fine)\n"
+    "name": "undo takes a reset back",
+    "file": "ui/src/mixing.ts",
+    "old": "    about: 'every knob back to the start',\n    isStep: () => true,\n",
+    "new": "    about: 'every knob back to the start',\n"
   },
   {
     "name": "dials that double turn that way",
@@ -181,15 +181,21 @@
   },
   {
     "name": "the next song gets no knobs from the last",
-    "file": "ui/src/studio.ts",
-    "old": "    if (rack.value.kind === 'ready') rack.value.rack.close()\n",
+    "file": "ui/src/racks.ts",
+    "old": "set: (s) => isMine() && sink.set(s)",
+    "new": "set: (s) => sink.set(s)"
+  },
+  {
+    "name": "a match ends with its song",
+    "file": "ui/src/racks.ts",
+    "old": "    was?.close()\n",
     "new": ""
   },
   {
     "name": "an old song's failure stays quiet",
-    "file": "ui/src/studio.ts",
-    "old": "if (mine === taken.value) rack.value = { kind: 'failed'",
-    "new": "rack.value = { kind: 'failed'"
+    "file": "ui/src/racks.ts",
+    "old": "      if (!isMine()) return\n      retire()\n",
+    "new": "      retire()\n"
   },
   {
     "name": "which way a reading is off",
@@ -734,8 +740,8 @@
   {
     "name": "the list opens at the one in use",
     "file": "ui/src/line.ts",
-    "old": "if (value === null || plain(value) !== '') return 0",
-    "new": "if (first.text !== '') return 0"
+    "old": "return value === null || plain(value) !== '' ? 0 : rowInUse(hints)",
+    "new": "return first.text !== '' ? 0 : rowInUse(hints)"
   },
   {
     "name": "an empty line lights nothing",
@@ -980,8 +986,8 @@
   {
     "name": "a match that was stopped goes no further",
     "file": "ui/src/rack.ts",
-    "old": "      if (matching.value !== mine) return only !== undefined && isThere === true\n",
-    "new": ""
+    "old": "next && goesOn(); next",
+    "new": "next; next"
   },
   {
     "name": "a finger the phone takes away gives the old value back",
@@ -1071,6 +1077,12 @@
     "name": "a part of a typed name never deletes another song",
     "file": "ui/src/care.ts",
     "old": "      whole: true,\n",
+    "new": ""
+  },
+  {
+    "name": "a part of a name in the open line deletes nothing",
+    "file": "ui/src/line.ts",
+    "old": "  if (value !== null && first.command.whole === true) return rowOfName(first, value)\n",
     "new": ""
   }
 ]

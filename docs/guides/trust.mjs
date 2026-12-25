@@ -121,7 +121,7 @@ const row = (...cells) => `| ${cells.join(' | ')} |`
 /** Lines that meek hears too many or too few of. The singer's own track has them all. */
 const linesOff = ({ lines }, own) => (lines === own.lines ? [] : [`${lines} lines for ${own.lines}`])
 
-/** Mixes that are not close although every lamp says Match, so meek doesn't notice. */
+/** Mixes that are not close although every block says Match, so meek doesn't notice. */
 const unnoticedIn = ({ chains, close }) =>
   chains.filter(({ after, lamps }) => after > close && lamps.every((word) => word === 'Match')).map(({ name }) => name)
 
@@ -136,7 +136,7 @@ export function tablesOf({ files, chains, unnoticed }) {
       (one) =>
       row(one.name, `\`${one.is.replaceAll('|', '\\|')}\``, `${one.before.toFixed(1)} dB`, `${one.after.toFixed(1)} dB`, lampsSaid(one)), // prettier-ignore
     ),
-    said: [`Not close, although every lamp says \`Match\`: ${listed(unnoticed)}.`],
+    said: [`Not close, although every block says \`Match\`: ${listed(unnoticed)}.`],
   }
 }
 

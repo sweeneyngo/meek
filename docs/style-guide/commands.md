@@ -2,6 +2,8 @@
 
 Everything on the screen can be typed. Press `/`, or click the last line. The list above the line shows what fits, and Tab fills it in.
 
+Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock`, `split`, `route`, `part`, `close`, `bpm`, `titles`, `text`, `scan` and `save`, a whole chain typed as one line, `hear dry`, and a theme of your own colors.
+
 ## Keys
 
 | Key | Does |
@@ -65,15 +67,14 @@ Everything on the screen can be typed. Press `/`, or click the last line. The li
 | `scan <on>` | screen lines on or off |
 | `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it. Typed for the one that is open, it goes back to how it comes. Its key and its name in the header never do that. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
 | `save <name>` | keep this chain as a take |
-| `take 2` | go back to a take |
+| `take <n>` | how close an earlier check came. It changes nothing, so your blocks stay as your last check set them |
 | `undo` | one step back |
 | `redo` | one step on again |
-| `rename <name>` | give the open song another name. One that is taken, also in other capitals, is refused |
+| `reset` | every knob back to the start. `undo` takes that back |
+| `rename <name>` | give the open song another name. One that is taken, also in other capitals, is refused. Typed, the name ends at two spaces, as every typed value does |
 | `parts <0:00 intro, …>` | the open song’s parts, by when each begins. `parts again` lets meek find them. Nothing is measured again |
 | `delete <name>` | delete a song. Its folder moves to `deleted` in meek’s home, which is emptied after 30 days |
 | `restore <name>` | bring a deleted song back. Right after deleting, so does `undo` |
-| `take <n>` | how close an earlier check came. It changes nothing, so your blocks stay as your last check set them |
-| `today` | today’s page, for as long as it can do more |
 
 To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1`. To take one out: `eq.1 - 2`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
 

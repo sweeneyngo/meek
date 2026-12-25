@@ -42,6 +42,8 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     went.value.push(name)
     selected.value = name
   }
+  /** As the address does it: a moment later. */
+  const goToLater = (name: string) => void setTimeout(goTo, 0, name)
   const opened = shallowRef(mix)
   const daw = createDawPage()
   const layouts = createLayouts(ref(false))
@@ -53,9 +55,9 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     api: meek.api,
     session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: (one) => meek.retell(one) },
     adding,
-    sound, listen: nothing, moved: nothing, goTo,
+    sound, listen: nothing, moved: nothing, goTo: goToLater,
   })
-  const commands = commandsOf({ adding, care, takes: createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null))), opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo, leave: () => void went.value.push('today') })
+  const commands = commandsOf({ adding, care, takes: createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null))), opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))
   function type(text: string) {
     line.open(text)
@@ -67,5 +69,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, songs, selected, bin, meek, adding, daw, layouts, review }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, daw, layouts, review }
 }

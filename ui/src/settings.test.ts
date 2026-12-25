@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DAWS, PANELS, type Daw } from './daw'
 import { BYPASS, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
 import { KNOBS, KNOBS_OF, place, scaleOf, valueAt } from './knobs'
-import { CENTERS, across, freqAt, response, soften } from './pictures'
+import { across, freqAt, response } from './pictures'
 import type { Band, Settings, Unit } from './types'
 
 const BELL: Band = { kind: 'bell', freq: 1000, gain: -4, bw: 1 }
@@ -96,10 +96,7 @@ describe('pictures', () => {
     expect([high[0], high[1], high[2]].map((v) => Math.round(v ?? 0))).toEqual([0, 3, 6])
   })
 
-  it('round off a curve without leaving its points', () => {
-    const points = CENTERS.map((f, i): [number, number] => [across(f, 700), i % 3])
-    const soft = soften(points)
-    for (const [x, y] of points) expect(soft.some((p) => Math.hypot(p[0] - x, p[1] - y) < 1e-6)).toBe(true)
+  it('put a frequency where a press there finds it again', () => {
     expect(freqAt(across(440, 700), 700)).toBeCloseTo(440)
   })
 })

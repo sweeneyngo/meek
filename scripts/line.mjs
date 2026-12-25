@@ -1,4 +1,4 @@
-// The last line of the page in the new look, for typing.mjs: how to type on it and read it, and what it does whatever is typed.
+// The last line of the page, for typing.mjs: how to type on it and read it, and what it does whatever is typed.
 import { isOn, nextFrame } from './looks.mjs'
 
 const fieldOf = (page) => page.getByRole('combobox', { name: 'Command', exact: true })
@@ -139,6 +139,8 @@ export async function goInAndOut({ page, expect }) {
   const five = page.getByRole('button', { name: '5', exact: true })
   await five.click({ delay: 100 })
   expect((await isOn(five)) && (await said(page)) === 'dots 5', `a press beside the open line says "${await said(page)}"`)
+  // It closes a moment after the press.
+  await fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => {})
   expect(!(await isOpen(page)) && (await font()) === own, 'after a press beside the line it is still open, or the typeface that was only tried on stays')
 
   await page.locator('.docked .last').click()

@@ -1,4 +1,4 @@
-// The page in the new look on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a match.
+// The page on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a match.
 //   pnpm -C ui build && node scripts/thumb.mjs ui/dist ui/public/demo <folder for pictures>
 // There the demo song stands in for what meek would hear, which takes no ffmpeg. With a meek of its own, it hears it itself:
 //   MEEK_HOME=$(mktemp -d) target/release/meek serve --port 7979
@@ -21,6 +21,12 @@ const reads = async (page, name) => knob(page, name).getAttribute('aria-valuetex
 const middle = async (one) => {
   const { x, y, width, height } = await one.boundingBox()
   return [x + width / 2, y + height / 2]
+}
+
+/** A thumb on something. Chrome says that it is up before it says that something was pressed, and on a slow machine whatever comes next is there in between. */
+async function tap(one) {
+  await one.tap()
+  await nextFrame(one.page())
 }
 
 /** What has to be so in every pane. Whatever can be pressed is as large as a thumb, and nothing moves the page. */
@@ -61,7 +67,7 @@ async function fingerOn(page) {
 }
 
 /** Opens the page on a phone. `see` looks at a pane by its name, and keeps a picture of it in a folder. */
-export async function onPhone(site, { width, height, path = 'new.html', before, pictures }) {
+export async function onPhone(site, { width, height, path = '', before, pictures }) {
   const here = await visit(site, { path, width, height, before, isPhone: true })
   const { page, expect, look } = here
   // Whatever isn't there by then won't come.
@@ -74,8 +80,8 @@ export async function onPhone(site, { width, height, path = 'new.html', before, 
   }
   /** Something from the list under the title. */
   const pick = async (name) => {
-    await page.locator('.top .name').tap()
-    await page.locator('.top .list').getByRole('button', { name, exact: true }).tap()
+    await tap(page.locator('.top button.name'))
+    await tap(page.locator('.top .list').getByRole('button', { name, exact: true }))
   }
   return { ...here, ...(await fingerOn(page)), see, pick }
 }
@@ -83,11 +89,11 @@ export async function onPhone(site, { width, height, path = 'new.html', before, 
 /* ---------- the steps ---------- */
 /** From the chain to a block, and its knobs under a thumb. */
 async function turnKnobs({ page, expect, drag, see }) {
-  await page.locator('.steps .open', { hasText: 'comp' }).tap()
+  await tap(page.locator('.steps .open', { hasText: 'comp' }))
   expect((await title(page)) === 'comp', `a press on a row of the chain opens "${await title(page)}"`)
   await see('comp')
   const [ratio, first] = [knob(page, 'ratio'), await reads(page, 'ratio')]
-  await ratio.tap()
+  await tap(ratio)
   expect((await reads(page, 'ratio')) === first, 'a press on a knob turns it')
   const [over, under] = [await page.locator('.in-hand .number').boundingBox(), await ratio.boundingBox()]
   expect((await page.locator('.in-hand').innerText()).includes(first) && over.y + over.height <= under.y, `a knob in hand doesn't show its ${first} above the thumb`)
@@ -100,56 +106,56 @@ async function turnKnobs({ page, expect, drag, see }) {
   for (let i = 0; i < 2; i++) await drag(ratio, -200, 0)
   const lowest = await reads(page, 'ratio')
   expect(lowest === '1.0:1', `a thumb all the way to the left leaves the ratio at ${lowest}`)
-  await page.getByRole('button', { name: 'ratio, a little more' }).tap()
+  await tap(page.getByRole('button', { name: 'ratio, a little more' }))
   expect(parseFloat(await reads(page, 'ratio')) > parseFloat(lowest), `one step more than ${lowest} is ${await reads(page, 'ratio')}`)
-  for (let i = 0; i < 4; i++) await page.locator('.beside', { hasText: 'undo' }).tap()
+  for (let i = 0; i < 4; i++) await tap(page.locator('.beside', { hasText: 'undo' }))
   expect((await reads(page, 'ratio')) === first, `an undo for each thing a thumb did leaves ${await reads(page, 'ratio')}, and it was ${first}`)
 
   // The demo vocal is dry, however it was packed. What is in hand stays there once its target is taken, though others are off too.
-  await word(page, 'verb').tap()
+  await tap(word(page, 'verb'))
   await nextFrame(page)
   const hand = page.locator('.in-hand')
   const [more, target, name] = [hand.getByRole('button', { name: /more$/ }), hand.locator('button.target'), await hand.locator('.label').innerText()]
   const [wish, at] = [(await target.innerText()).replace('→ ', ''), await middle(more)]
-  await target.tap()
+  await tap(target)
   await nextFrame(page)
   const taken = await reads(page, name)
   expect(taken === wish && (await middle(more)).join() === at.join(), `the target ${wish} leaves ${taken}, or the buttons beside it move`)
-  await more.tap()
+  await tap(more)
   expect(parseFloat(await reads(page, name)) > parseFloat(taken), `after its target, one step more than ${taken} is ${await reads(page, name)}, and ${await hand.locator('.label').innerText()} is in hand instead of ${name}`)
 }
 
 /** Everywhere else, by the line of the chain and by the title. A thumb on the song goes through the song, and nothing else. */
 async function goAround({ page, expect, drag, see, pick }) {
   for (const name of ['eq', 'verb', 'echo', 'fader']) {
-    await word(page, name).tap()
+    await tap(word(page, name))
     expect((await title(page)) === name, `"${name}" in the chain opens "${await title(page)}"`)
     await see(name)
   }
-  await word(page, 'mix').tap()
+  await tap(word(page, 'mix'))
   await see('chain')
   for (const name of ['readings', 'in your DAW']) {
-    await page.locator('.views').getByRole('button', { name }).tap()
+    await tap(page.locator('.views').getByRole('button', { name }))
     await see(name)
   }
-  await page.locator('.deck .song').tap()
+  await tap(page.locator('.deck .song'))
   await see('song')
   const clock = () => page.locator('.deck .clock').innerText()
   const before = await clock()
   await drag(page.locator('.wave'), 60, -120)
   expect((await clock()) !== before && (await page.evaluate(() => [...document.querySelectorAll('.phone, .phone *')].every((one) => one.scrollTop === 0))), `a thumb on the song goes from ${before} to ${await clock()}, or moves the page`)
-  await page.getByRole('button', { name: 'close song' }).tap()
+  await tap(page.getByRole('button', { name: 'close song' }))
   await pick('look')
   await see('look')
-  await page.getByRole('button', { name: 'close look' }).tap()
+  await tap(page.getByRole('button', { name: 'close look' }))
 }
 
 /** The phone's own way back closes what is open first. */
 async function goBack({ page, expect, pick }) {
-  await word(page, 'mix').tap()
-  await word(page, 'comp').tap()
-  await word(page, 'verb').tap()
-  await page.locator('.top .name').tap()
+  await tap(word(page, 'mix'))
+  await tap(word(page, 'comp'))
+  await tap(word(page, 'verb'))
+  await tap(page.locator('.top button.name'))
   const seen = []
   const list = page.locator('.top .list')
   const back = async () => {
@@ -158,21 +164,21 @@ async function goBack({ page, expect, pick }) {
     seen.push(`${await title(page)}${(await list.count()) + (await page.locator('.docked input').count()) > 0 ? ' with something open' : ''}`)
   }
   await back()
-  await page.locator('.top .name').tap()
-  await list.getByRole('button', { name: 'type a command' }).tap()
+  await tap(page.locator('.top button.name'))
+  await tap(list.getByRole('button', { name: 'type a command' }))
   await page.locator('.docked input').waitFor()
   await back()
   await back()
   expect(seen.join() === 'verb,verb,comp', `the way back goes to ${seen.join(', ')}`)
   // A phone loads the page again by itself when it was away for a while.
-  await word(page, 'verb').tap()
+  await tap(word(page, 'verb'))
   await page.reload({ waitUntil: 'networkidle' })
   await page.locator('.open-block').waitFor().catch(() => {})
   seen.push(await title(page))
   await back()
-  await word(page, 'mix').tap()
+  await tap(word(page, 'mix'))
   await pick('songs')
-  await word(page, 'echo').tap()
+  await tap(word(page, 'echo'))
   await back()
   expect(seen.slice(3).join() === `verb,comp,${await title(page)}` && (await page.locator('.steps').count()) === 1, `after a reload, and from the songs to a block, the way back goes to ${seen.slice(3).join(', ')}`)
 }
@@ -180,40 +186,40 @@ async function goBack({ page, expect, pick }) {
 /** The smallest phones: an answer has no line of its own there, some knobs are behind `more`, and the song is as high as it can be. */
 async function goSmall({ page, expect, see, pick }, { width, height }) {
   await page.setViewportSize({ width: 320, height: 568 })
-  await word(page, 'eq').tap()
+  await tap(word(page, 'eq'))
   const answer = page.locator('.docked .last')
   expect(!(await answer.isVisible()), 'the last line is there on a low screen')
   await pick('type a command')
   await page.locator('.docked input').fill('comp ratio 99')
   await page.keyboard.press('Enter')
   await nextFrame(page)
-  const [{ y, height: high }, chain] = [await answer.boundingBox(), await page.locator('.path').boundingBox()]
+  const [{ y, height: high }, chain] = [(await answer.boundingBox()) ?? { y: Infinity, height: 0 }, await page.locator('.path').boundingBox()]
   expect((await answer.innerText()).startsWith('comp: ratio ') && y + high <= chain.y + 1, `a ratio of 99 is answered with "${await said(page)}", which ends at ${y + high}, and the chain starts at ${chain.y}`)
-  await word(page, 'verb').tap()
+  await tap(word(page, 'verb'))
   expect(!(await answer.isVisible()), 'an answer is still there after the next press')
 
   await page.setViewportSize({ width: 320, height: 430 })
   await nextFrame(page)
   const knobs = () => page.locator('.open-block .knob .label').allInnerTexts()
   const first = await knobs()
-  await page.getByRole('button', { name: 'more', exact: true }).tap()
+  await tap(page.getByRole('button', { name: 'more', exact: true }))
   const [others] = [await knobs(), await see('more')]
   expect(others.length > 0 && !others.some((name) => first.includes(name)), `behind more there is ${others.join(', ')}, after ${first.join(', ')}`)
   for (const size of [{ width: 320, height: 430 }, { width: 560, height: 270 }]) {
     await page.setViewportSize(size)
-    if ((await title(page)) !== 'song') await page.locator('.deck .song').tap()
+    if ((await title(page)) !== 'song') await tap(page.locator('.deck .song'))
     await nextFrame(page)
     const [rows, pane] = [await page.locator('.middle .rows').boundingBox(), await page.locator('.middle').boundingBox()]
     expect(rows.height >= 88 && rows.y + rows.height <= pane.y + pane.height, `at ${size.width} by ${size.height}, ${Math.round(rows.height)}px are left for what can be done with the song`)
   }
   await page.setViewportSize({ width, height })
-  await page.getByRole('button', { name: 'close song' }).tap()
+  await tap(page.getByRole('button', { name: 'close song' }))
 }
 
 /** A keyboard takes half of the screen, a phone can lie down, and it has a notch. */
 async function makeRoom({ page, expect, phone, see }, { width, height }) {
-  await word(page, 'comp').tap()
-  await page.locator('.in-hand .value').tap()
+  await tap(word(page, 'comp'))
+  await tap(page.locator('.in-hand .value'))
   await page.setViewportSize({ width, height: height - 330 })
   await nextFrame(page)
   const [field, help, hand, plot] = await Promise.all(['.docked input', '.docked .list', '.in-hand', '.plot'].map((one) => page.locator(one).boundingBox()))
@@ -223,7 +229,7 @@ async function makeRoom({ page, expect, phone, see }, { width, height }) {
   await nextFrame(page)
   const [low, held, shown] = await Promise.all(['.docked input', '.in-hand', '.plot'].map((one) => page.locator(one).boundingBox()))
   expect(Math.round(low.y + low.height) === width - 240 && [held, shown].every((one) => one && one.y >= 0 && one.height >= 44 && one.y + one.height <= low.y), `lying down over a keyboard, the knob in hand is at ${JSON.stringify(held)}, the picture at ${JSON.stringify(shown)} and the line at ${JSON.stringify(low)}`)
-  await page.getByRole('button', { name: 'close', exact: true }).tap()
+  await tap(page.getByRole('button', { name: 'close', exact: true }))
   await page.setViewportSize({ width: height, height: width })
   await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 21, left: 47, right: 47 } })
   await see('lying down')
@@ -235,14 +241,14 @@ async function makeRoom({ page, expect, phone, see }, { width, height }) {
 
 /** Ends with nothing off that a match can set right. */
 async function matchAll({ page, expect, see }) {
-  await word(page, 'mix').tap()
+  await tap(word(page, 'mix'))
   const off = async () => parseInt(await page.locator('.top .off').innerText())
   const before = await off()
-  await page.locator('.top .main').tap()
+  await tap(page.locator('.top .main'))
   await page.waitForFunction(() => /^match  (set|nothing)/.test(document.querySelector('.docked [role="status"]').textContent), null, { timeout: 30000 })
   await nextFrame(page)
   expect((await off()) < before, `a match leaves ${await off()} of ${before} off`)
-  await page.locator('.views').getByRole('button', { name: 'readings' }).tap()
+  await tap(page.locator('.views').getByRole('button', { name: 'readings' }))
   await see('matched')
 }
 
@@ -265,14 +271,14 @@ export async function lookAround(here, { width }) {
       await list.selectOption(face)
       await wears(face)
       for (const name of ['verb', 'eq', 'mix']) {
-        await word(page, name).tap()
+        await tap(word(page, name))
         await see(`${name} in ${face}`)
       }
     }
     return
   }
   for (const name of ['mix', 'eq']) {
-    await word(page, name).tap()
+    await tap(word(page, name))
     const places = page.locator('.phone :is(button:enabled, select, [tabindex="0"]):visible')
     await places.first().focus()
     const [all, there] = [await places.count(), 1 + (await tabThrough(here, 'Tab'))]
@@ -288,22 +294,22 @@ async function addSong({ page, expect, see, pick }, files) {
   await pickers.nth(1).setInputFiles(join(files, 'inst.mp3'))
   await page.getByLabel('name', { exact: true }).fill('night-train')
   await see('a new song')
-  await page.getByRole('button', { name: 'listen to it' }).tap()
+  await tap(page.getByRole('button', { name: 'listen to it' }))
   await page.locator('.your-vocal').waitFor({ timeout: 120000 })
   await page.waitForFunction(() => document.title.startsWith('night-train'))
   expect((await title(page)) === 'vocal' && (await page.locator('.path button:disabled').count()) === 5, `after a new song there is "${await title(page)}", and its blocks don't wait for a vocal`)
   await see('vocal')
   // Without a vocal there is still the song to look at, and the look.
-  await word(page, 'mix').tap()
+  await tap(word(page, 'mix'))
   await see('no vocal')
-  await page.locator('.deck .song').tap()
+  await tap(page.locator('.deck .song'))
   const seen = [await title(page)]
-  await page.getByRole('button', { name: 'close song' }).tap()
+  await tap(page.getByRole('button', { name: 'close song' }))
   await pick('look')
   seen.push(await title(page))
-  await page.getByRole('button', { name: 'close look' }).tap()
+  await tap(page.getByRole('button', { name: 'close look' }))
   expect(seen.join() === 'song,look', `without a vocal, the song and the look open ${seen.join(' and ')}`)
-  await word(page, 'vocal').tap()
+  await tap(word(page, 'vocal'))
   await page.locator('.your-vocal input[type="file"]').setInputFiles(join(files, 'vocal.mp3'))
   await page.locator('.steps').waitFor({ timeout: 120000 })
   await see('chain at first')

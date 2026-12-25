@@ -204,6 +204,8 @@ export function createLine(commands: readonly Command[], begin: Begin = () => ()
   const { said, act, control } = createRunner(commands, begin)
   /** What stands in the line while it is open. */
   const typed = ref<string | null>(null)
+  /** The part of it that is picked out, so that typing takes its place. */
+  const picked = shallowRef<readonly [from: number, to: number] | null>(null)
   /** The row you moved to. Until then it is the best one. */
   const moved = ref<number | null>(null)
   const hints = computed(() => (typed.value === null ? [] : hintsFor(commands, typed.value)))
@@ -211,14 +213,15 @@ export function createLine(commands: readonly Command[], begin: Begin = () => ()
   let takeOff: (() => void) | undefined
 
   /** Whatever is lit is on the screen already. */
-  function show(text: string | null, row: number | null = null) {
+  function show(text: string | null, row: number | null = null, pick: readonly [number, number] | null = null) {
     typed.value = text
+    picked.value = pick
     moved.value = row
     takeOff?.()
     const hint = hints.value[lit.value]
     takeOff = typeof hint?.value === 'string' ? hint.command.try?.(hint.value) : undefined
   }
-  const open = (text = '') => show(text)
+  const open = (text = '', pick: readonly [number, number] | null = null) => show(text, null, pick)
   const close = () => show(null)
 
   function light(at: number) {
@@ -271,7 +274,7 @@ export function createLine(commands: readonly Command[], begin: Begin = () => ()
     return true
   }
 
-  return { typed, said, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
+  return { typed, picked, said, hints, lit, open, close, light, take, hold, press, act, control, keys: keysOf(commands, { act, open }) }
 }
 
 /** The keys that work right now, and what each one does. */

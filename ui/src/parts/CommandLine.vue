@@ -82,6 +82,16 @@ watch([isOpen, () => props.line], async ([now, line], [, before]) => {
   if (now) field.value?.focus()
   else if (isHere) giveBack()
 })
+/** What is picked out is there to be typed over, also where the line was open already. */
+watch(
+  () => props.line.picked.value,
+  async (pick) => {
+    if (!pick) return
+    await nextTick()
+    field.value?.focus()
+    field.value?.setSelectionRange(...pick)
+  },
+)
 /** The lit row is always in sight. But the page doesn't scroll to a line that is only drawn, further down. */
 function showLit() {
   if (props.isDocked || isUsed) document.getElementById(`${id}-${props.line.lit.value}`)?.scrollIntoView({ block: 'nearest' })

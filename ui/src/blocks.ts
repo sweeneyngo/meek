@@ -1,9 +1,11 @@
+import { q, widthOf } from './daw'
 import { type Desk, SILENT, UNITS, settingsFrom } from './desk'
 import { signed } from './format'
 import { KNOBS, type KnobId, clamp, percent, scaleOf } from './knobs'
 import { listed } from './line'
+import { BANDS } from './graph'
 import type { Rack, Setup } from './rack'
-import type { Unit } from './types'
+import type { Band, Unit } from './types'
 
 /** What each unit is called as a block: the word you type for it, and the Japanese one for the same thing. */
 export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
@@ -23,6 +25,8 @@ export type Setting = {
   show: (d: Desk) => string
   /** The desk with this in it, or nothing when it can't be read or doesn't go that far. */
   read: (text: string, d: Desk) => Desk | null
+  /** For a change that leaves no setting behind, such as one band more: what the line says after its name. */
+  said?: (next: Desk, text: string) => string
 }
 
 const NUMBER = /^([+-]?\d*\.?\d+) ?(k?)(:1|hz|db|ms|s|%)?$/
@@ -34,13 +38,13 @@ function numberIn(text: string, unit: string): number | null {
 }
 
 /** What is shown can be typed again, so a minus is the one on the keyboard. */
-const db = (v: number) => `${signed(v).replace('−', '-')} dB`
-const hz = (f: number) => (f < 1000 ? `${f.toFixed(0)} Hz` : `${(f / 1000).toFixed(f < 10000 ? 2 : 1)} kHz`)
+export const db = (v: number) => `${signed(v).replace('−', '-')} dB`
+export const hz = (f: number) => (Math.round(f) < 1000 ? `${f.toFixed(0)} Hz` : `${(f / 1000).toFixed(f < 10000 ? 2 : 1)} kHz`)
 const sent = (v: number) => (v <= SILENT + 0.2 ? 'off' : db(v))
 
 /** `from` is for a number that isn't typed the way meek counts it. */
 type Typed = { name: string; unit: string; show: (v: number) => string; from?: (n: number) => number }
-const TYPED: Record<Exclude<KnobId, 'freq' | 'gain'>, Typed> = {
+export const TYPED: Record<Exclude<KnobId, 'freq' | 'gain'>, Typed> = {
   threshold: { name: 'threshold', unit: 'dB', show: db },
   ratio: { name: 'ratio', unit: ':1', show: (v) => `${v.toFixed(1)}:1` },
   decay: { name: 'decay', unit: 's', show: (v) => `${v.toFixed(2)} s` },
@@ -77,22 +81,88 @@ function only(words: readonly string[], unit: string, was: number, { lo, hi }: {
   return more.length === 0 && n !== null && n >= lo && n <= hi ? n : null
 }
 
-/** `3.2k +2` moves a band there. `3.2k` or `+2` only does the one. */
+export const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf']
+/** What a Q that is typed can be. */
+const Q = { lo: 0.1, hi: 20 }
+
+/** What each number of a band reads as, in the order it is typed. Only a bell has a Q, and only a shelf says its kind. */
+export const bandWords = ({ kind, freq, gain, bw }: Band) => ({
+  kind: kind === 'bell' ? '' : kind,
+  freq: hz(freq),
+  gain: db(gain),
+  q: kind === 'bell' ? `q${q({ kind, freq, gain, bw }, 1).toFixed(2)}` : '',
+})
+export const shownBand = (b: Band) => Object.values(bandWords(b)).filter(Boolean).join(' ')
+
+const isWidth = (word: string) => word.startsWith('q')
+
+/** The kind a band's text names, and the numbers in it. */
+function wordsOf(text: string) {
+  const named = ['bell', ...KINDS.slice(1)].find((one) => text.includes(one))
+  const words = text.replace(named ?? '', '').replace(/ (?=k?hz|db)/g, '').replace(/\bq /, 'q').split(' ').filter(Boolean)
+  return {
+    isEmpty: words.length === 0 && named === undefined,
+    kind: KINDS.find((one) => one === named),
+    hz: words.filter((word) => !isGain(word) && !isWidth(word)),
+    db: words.filter(isGain),
+    q: words.filter(isWidth).map((word) => word.slice(1)),
+  }
+}
+
+/** A band with what is typed in it. What isn't typed stays as it `was`. */
+function readBand(text: string, was: Band): Band | null {
+  const typed = wordsOf(text)
+  const f = only(typed.hz, 'hz', was.freq, KNOBS.freq.scale)
+  const g = only(typed.db, 'db', was.gain, KNOBS.gain.scale)
+  const width = only(typed.q, '', 1, Q)
+  if (typed.isEmpty || f === null || g === null || width === null) return null
+  // Only a bell is typed with a Q.
+  const isBell = typed.q.length > 0
+  const next: Band = { ...was, kind: typed.kind ?? (isBell ? 'bell' : was.kind), freq: f, gain: g }
+  return isBell ? { ...next, bw: widthOf(width, f) } : next
+}
+
+/** `3.2k +2 q1.1` moves a band there. Any of the three, or a kind, only does that one. */
 function band(i: number): Setting {
   const { freq, gain } = KNOBS
   return {
     name: String(i + 1),
     takes: '<Hz> <dB>',
-    range: `such as 3.2k +2, from ${hz(freq.scale.lo)} to ${hz(freq.scale.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}`,
-    show: (d) => `${hz(freq.get(d, i))} ${db(gain.get(d, i))}`,
+    range: `such as 3.2k +2 q1.1, from ${hz(freq.scale.lo)} to ${hz(freq.scale.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}`,
+    show: ({ eq }) => (eq[i] ? shownBand(eq[i]) : ''),
     read(text, d) {
-      const words = text.replace(/ (?=k?hz|db)/g, '').split(' ').filter(Boolean)
-      const f = only(words.filter((word) => !isGain(word)), 'hz', freq.get(d, i), freq.scale)
-      const g = only(words.filter(isGain), 'db', gain.get(d, i), gain.scale)
-      return words.length === 0 || f === null || g === null ? null : gain.set(freq.set(d, f, i), g, i)
+      const was = d.eq[i]
+      const next = was ? readBand(text, was) : null
+      return next && { ...d, eq: d.eq.map((one, j) => (i === j ? next : one)) }
     },
   }
 }
+
+/** One band more, at the end: `eq + bell 3.2k +2 q1.1`. */
+const ADD: Setting = {
+  name: '+',
+  takes: '<band>',
+  range: `such as + bell 3.2k +2 q1.1, up to ${BANDS} bands`,
+  show: () => '',
+  read(text, d) {
+    const next = d.eq.length < BANDS ? readBand(text, { kind: 'bell', freq: Number.NaN, gain: 0, bw: 1 }) : null
+    return next && Number.isFinite(next.freq) ? { ...d, eq: [...d.eq, next] } : null
+  },
+  said: ({ eq }) => eq.slice(-1).map(shownBand).join(''),
+}
+
+/** One band less: `eq - 2`. There is always one left. */
+const drop = (bands: number): Setting => ({
+  name: '-',
+  takes: '<band>',
+  range: `takes out a band from 1 to ${bands}, as long as one is left`,
+  show: () => '',
+  read(text, d) {
+    const at = Number(text) - 1
+    return d.eq.length > 1 && d.eq[at] ? { ...d, eq: d.eq.filter((_, j) => j !== at) } : null
+  },
+  said: (_, text) => text,
+})
 
 /** The volume moves are on or off as a whole. */
 const MOVES: Setting = {
@@ -103,7 +173,7 @@ const MOVES: Setting = {
   read: (text, d) => (text === 'on' || text === 'off' ? { ...d, riding: text === 'on' } : null),
 }
 
-const KNOBS_IN: Record<Exclude<Unit, 'eq'>, (keyof typeof TYPED)[]> = {
+export const KNOBS_IN: Record<Exclude<Unit, 'eq'>, (keyof typeof TYPED)[]> = {
   comp: ['threshold', 'ratio'],
   room: ['decay', 'send', 'high_cut', 'low_cut', 'width'],
   delay: ['ms', 'echo', 'feedback'],
@@ -112,7 +182,7 @@ const KNOBS_IN: Record<Exclude<Unit, 'eq'>, (keyof typeof TYPED)[]> = {
 
 /** Everything there is to set in a block. `goal` is where meek would put it all. */
 export function settingsOf(unit: Unit, desk: Desk, goal: Desk): Setting[] {
-  if (unit === 'eq') return desk.eq.map((_, i) => band(i))
+  if (unit === 'eq') return [...desk.eq.map((_, i) => band(i)), ADD, drop(desk.eq.length)]
   const knobs = KNOBS_IN[unit].map((id) => knob(id, goal))
   return unit === 'level' && (desk.riding || goal.riding) ? [...knobs, MOVES] : knobs
 }

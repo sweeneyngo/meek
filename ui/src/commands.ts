@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
-import { BLOCKS, cameOf, changesFrom, settingsOf, whyNot } from './blocks'
-import { UNITS } from './desk'
+import { BLOCKS, type Setting, cameOf, changesFrom, settingsOf, whyNot } from './blocks'
+import { type Desk, UNITS } from './desk'
 import { clock, readTime } from './format'
 import { type Choice, type Command, OFF, listed } from './line'
 import { DOTS, type keptLook } from './parts/kept'
@@ -162,6 +162,16 @@ function readSetting(value: string): { name: string; text: string } {
   return { name, text: rest.join(' ').split(/→ ?|-> ?/).at(-1) ?? '' }
 }
 
+/** Whether this changes anything. What leaves no setting behind, such as one band more, always does. */
+const isNew = ({ said, show }: Setting, from: Desk, to: Desk) => said !== undefined || show(from) !== show(to)
+
+/** Where a setting was when this step began, and where it is. */
+function wentTo({ show, said }: Setting, from: Desk, to: Desk, text: string): string {
+  if (said) return said(to, text)
+  const [was, is] = [show(from), show(to)]
+  return was === is ? is : `${was} → ${is}`
+}
+
 /** Opens a block, or sets something in it. */
 function block(unit: Unit, page: Page): Command {
   const { opened } = page
@@ -186,9 +196,8 @@ function block(unit: Unit, page: Page): Command {
     const next = setting.read(typed.text, desk.value)
     if (!next) return `${setting.name} ${setting.range}`
     // A hand on a knob ends a match, also where it changes nothing.
-    if (matching.value || setting.show(next) !== setting.show(desk.value)) turn(next, unit)
-    const [was, is] = [setting.show(now.undo.start().desk), setting.show(next)]
-    return { done: `${name}  ${setting.name} ${was === is ? is : `${was} → ${is}`}` }
+    if (matching.value || isNew(setting, desk.value, next)) turn(next, unit)
+    return { done: `${name}  ${setting.name} ${wentTo(setting, now.undo.start().desk, next, typed.text)}` }
   }
 
   return {

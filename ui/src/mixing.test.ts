@@ -30,7 +30,7 @@ describe('the chain', () => {
     const first = await all()
     expect(first[0]).toEqual(['eq 0 bands dull', 'comp 4.0:1 uneven', 'verb 1.40 s dry', 'echo 400 ms missing', 'fader 0.0 dB too quiet'])
     const steps = [
-      () => expect(type('eq 1 6k +5')).toBe('eq  1 5.00 kHz 0.0 dB → 6.00 kHz +5.0 dB'),
+      () => expect(type('eq 1 6k +5')).toBe('eq  1 high shelf 5.00 kHz 0.0 dB → high shelf 6.00 kHz +5.0 dB'),
       () => expect(type('COMP Threshold −24')).toBe('comp  threshold 0.0 dB → -24.0 dB'),
       () => {
         for (const [i, ratio] of ['3.5', '3.2', '3'].entries()) line.act('comp', `ratio ${ratio}`, i > 0)
@@ -79,7 +79,7 @@ describe('the chain', () => {
     await settle()
     expect([line.keys.value[0]?.text, turns.length, rack.matching.value !== null]).toEqual(['play', 0, true])
     press()
-    expect(line.said.value.text).toBe('match  stopped, set eq 1 5.00 kHz 0.0 dB → 5.00 kHz +5.0 dB, comp threshold 0.0 dB → -12.0 dB')
+    expect(line.said.value.text).toBe('match  stopped, set eq 1 high shelf 5.00 kHz 0.0 dB → high shelf 5.00 kHz +5.0 dB, comp threshold 0.0 dB → -12.0 dB')
     const stopped = await all()
     expect([stopped[0], turns.length, sound.playing.value], 'and nothing goes on').toEqual([['eq 1 band match', 'comp 4.0:1 match', 'verb 1.40 s dry', 'echo 400 ms missing', 'fader 0.0 dB too quiet'], 0, false])
     type('undo')

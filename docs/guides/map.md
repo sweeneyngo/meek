@@ -115,6 +115,7 @@ The new look is being built beside the page. [The parts page](https://ifuxyl.dev
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, for the new look |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | each unit as a block: its name, what can be typed for it, and its main setting |
+| [open-page](../../ui/src/open-page.ts) | the open block on the new page: what is done in it is typed into the line, and a drag is one step |
 | [open](../../ui/src/open.ts) | the rack as one open block shows it |
 | [open-hands](../../ui/src/open-hands.ts) | the knobs and flags every open block turns the same way |
 | [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |

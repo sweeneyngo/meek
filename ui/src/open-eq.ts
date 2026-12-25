@@ -1,9 +1,10 @@
 /** An EQ's editor: its bands on the picture and in their cards. */
 import { computed } from 'vue'
-import { q } from './daw'
-import { BANDS, RATE } from './graph'
+import { KINDS, bandWords, db, hz, shownBand } from './blocks'
+import { q, widthOf } from './daw'
+import { BANDS } from './graph'
 import { KNOBS, clamp, place, valueAt } from './knobs'
-import { type Body, type Hands, gained, hertz } from './open-hands'
+import { type Body, type Hands, numberAt } from './open-hands'
 import type { BandWhat } from './parts/Band.vue'
 import * as curves from './parts/curves'
 import type { EditorBand } from './parts/Editor.vue'
@@ -11,15 +12,8 @@ import type { PlotPoint } from './parts/Plot.vue'
 import { across, freqAt } from './pictures'
 import type { Band } from './types'
 
-const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf']
 /** meek's bands that do something. */
 const doing = (bands: readonly Band[]) => bands.filter((b) => Math.abs(b.gain) >= 0.05)
-
-/** A bell's width in octaves from its Q, the other way round from `q`. */
-function widthOf(value: number, freq: number): number {
-  const w = (2 * Math.PI * freq) / RATE
-  return (2 * Math.asinh(1 / (2 * value)) * Math.sin(w)) / (Math.LN2 * w)
-}
 
 /** A bell keeps its Q where it goes, so its width in octaves follows. */
 const movedTo = (b: Band, freq: number): Band => ({ ...b, freq, bw: b.kind === 'bell' ? widthOf(q(b, 1), freq) : b.bw })
@@ -41,19 +35,22 @@ export function pairs(bands: readonly Band[], meek: readonly Band[]): (Band | un
 /** A number of a band: where it stands on its scale, how it is set and read, and how far an arrow takes it. */
 type Setting = { scale: { lo: number; hi: number; log?: boolean }; get: (b: Band) => number; set: (b: Band, v: number) => Band; show: (v: number) => string; step: (v: number, by: number) => number }
 const NUMBERS: Record<BandWhat, Setting> = {
-  freq: { scale: KNOBS.freq.scale, get: (b) => b.freq, set: movedTo, show: hertz, step: (v, by) => v * 1.03 ** by },
+  freq: { scale: KNOBS.freq.scale, get: (b) => b.freq, set: movedTo, show: hz, step: (v, by) => v * 1.03 ** by },
   q: { scale: { lo: 0.3, hi: 8, log: true }, get: (b) => q(b, 1), set: (b, v) => ({ ...b, bw: widthOf(v, b.freq) }), show: (v) => v.toFixed(2), step: (v, by) => v * 1.05 ** by },
-  gain: { scale: KNOBS.gain.scale, get: (b) => b.gain, set: (b, gain) => ({ ...b, gain }), show: gained, step: (v, by) => v + 0.5 * by },
+  gain: { scale: KNOBS.gain.scale, get: (b) => b.gain, set: (b, gain) => ({ ...b, gain }), show: db, step: (v, by) => v + 0.5 * by },
 }
 const inside = (what: BandWhat, v: number) => clamp(v, NUMBERS[what].scale.lo, NUMBERS[what].scale.hi)
 
 /** What can be done to the bands, whether by their squares or by their cards. */
 function bandsOf({ rack, turn }: Hands) {
   const at = (i: number) => rack.desk.value.eq[i]
-  const put = (eq: Band[]) => turn({ ...rack.desk.value, eq })
+  const put = (eq: Band[], typed: string) => turn({ ...rack.desk.value, eq }, typed)
   function change(i: number, to: (band: Band) => Band) {
+    const was = at(i)
+    if (!was) return
     rack.band.value = i
-    put(rack.desk.value.eq.map((band, j) => (i === j ? to(band) : band)))
+    const next = to(was)
+    put(rack.desk.value.eq.map((band, j) => (i === j ? next : band)), `${i + 1} ${shownBand(next)}`)
   }
   return {
     at,
@@ -62,12 +59,12 @@ function bandsOf({ rack, turn }: Hands) {
     drop: (i: number) => {
       if (rack.desk.value.eq.length < 2) return
       rack.band.value = Math.max(0, i - 1)
-      put(rack.desk.value.eq.filter((_, j) => j !== i))
+      put(rack.desk.value.eq.filter((_, j) => j !== i), `- ${i + 1}`)
     },
     add: (band: Band) => {
       const { eq } = rack.desk.value
       if (eq.length >= BANDS) return
-      put([...eq, band])
+      put([...eq, band], `+ ${shownBand(band)}`)
       rack.band.value = eq.length
     },
   }
@@ -76,7 +73,12 @@ type Bands = ReturnType<typeof bandsOf>
 
 /** `goal` is where meek would have this band. Nothing when meek can't tell. */
 function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: number; goal: Band | undefined }): EditorBand {
-  const { rack } = hands
+  const { rack, type } = hands
+  /** The band as it is typed, with one of its numbers picked out. */
+  function typing(what: BandWhat) {
+    const [words, typed] = [bandWords(one), `${i + 1} ${shownBand(one)}`]
+    type?.(typed, numberAt(words[what], typed.indexOf(words[what], String(i + 1).length)))
+  }
   const number = (what: BandWhat) => {
     const { scale, get, show } = NUMBERS[what]
     const [text, target] = [show(get(one)), goal ? show(get(goal)) : undefined]
@@ -95,6 +97,7 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
     onDrop: rack.desk.value.eq.length > 1 ? () => bands.drop(i) : undefined,
     'onUpdate:modelValue': (picked) => bands.change(i, (b) => ({ ...b, kind: KINDS.find((kind) => kind === picked) ?? b.kind })),
     onPick: () => (rack.band.value = i),
+    ...(type ? { onType: typing } : {}),
     onGrab: (what) => hands.grab([place(NUMBERS[what].scale, NUMBERS[what].get(one)), 0]),
     onTurn: (what, travel) => {
       const from = hands.held()?.[0]
@@ -113,7 +116,7 @@ function card(hands: Hands, bands: Bands, { one, i, goal }: { one: Band; i: numb
 
 function points(eq: readonly Band[], chosen: number): PlotPoint[] {
   return eq.map(({ freq, gain }, i) => {
-    const said = `${hertz(freq)}, ${gained(gain)}`
+    const said = `${hz(freq)}, ${db(gain)}`
     return { n: i + 1, x: across(freq, 1), y: curves.gainUp(gain), label: `band ${i + 1}, ${said}`, tip: said, isChosen: chosen === i }
   })
 }
@@ -154,7 +157,7 @@ function adding(hands: Hands, bands: Bands, paired: readonly (Band | undefined)[
   const missing = hands.rack.known('eq') ? doing(hands.rack.marks.value.eq).filter((m) => !paired.includes(m)) : []
   const fresh = [['bell', 1000], ['low shelf', 150], ['high shelf', 8000]] as const
   return [
-    ...missing.map((m) => ({ name: `→ ${gained(m.gain)} at ${hertz(m.freq)}`, onPick: () => bands.add(m) })),
+    ...missing.map((m) => ({ name: `→ ${db(m.gain)} at ${hz(m.freq)}`, onPick: () => bands.add(m) })),
     ...fresh.map(([kind, freq]) => ({ name: `+ ${kind}`, onPick: () => bands.add({ kind, freq, gain: 0, bw: 1 }) })),
   ]
 }

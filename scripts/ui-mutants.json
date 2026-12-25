@@ -964,5 +964,11 @@
     "file": "ui/src/parts/drag.ts",
     "old": "if (event.type === 'pointercancel' && isAcross !== null) cancel?.()",
     "new": "if (event.type === 'pointercancel' && isAcross !== null) return"
+  },
+  {
+    "name": "a drag in the open block is one step",
+    "file": "ui/src/open-page.ts",
+    "old": "line.act(name(), typed, hold.goesOn())",
+    "new": "line.act(name(), typed)"
   }
 ]

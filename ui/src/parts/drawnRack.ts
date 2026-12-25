@@ -3,7 +3,8 @@ import { ref, shallowRef } from 'vue'
 import type { Played } from '../brain'
 import { type Desk, withUnit } from '../desk'
 import { report } from '../fixtures'
-import { type OpenRack, openBlock } from '../open'
+import type { Rack } from '../rack'
+import { type Doing, type OpenRack, openBlock } from '../open'
 import { CENTERS, response } from '../pictures'
 import type { Phrase, Unit } from '../types'
 
@@ -41,7 +42,21 @@ function played(desk: Desk): Played {
   }
 }
 
-export function drawnRack(): OpenRack {
+/** An open block's rack, which takes what is turned by itself. */
+export type DrawnRack = OpenRack & Pick<Rack, 'turn' | 'fix' | 'flip' | 'out'>
+
+/** Without a page there is no line, so what is turned goes straight into the rack. */
+export function onRack(rack: DrawnRack, unit: () => Unit): Doing {
+  return {
+    turn: (desk) => rack.turn(desk, unit()),
+    actions: () => [
+      { name: 'match', isMain: true, onPick: () => void rack.fix(unit()) },
+      { name: rack.out.value.has(unit()) ? 'turn on' : 'turn off', onPick: () => rack.flip(unit()) },
+    ],
+  }
+}
+
+export function drawnRack(): DrawnRack {
   const desk = shallowRef(START)
   const now = shallowRef(played(START))
   const out = shallowRef(new Set<Unit>())
@@ -58,12 +73,16 @@ export function drawnRack(): OpenRack {
     out,
     known: () => true,
     turn,
-    fix: async (unit) => turn(withUnit(desk.value, unit, MEEK)),
+    fix: async (unit) => {
+      turn(withUnit(desk.value, unit, MEEK))
+      return null
+    },
     flip: (unit) => void (out.value = new Set(out.value.has(unit) ? [...out.value].filter((u) => u !== unit) : [...out.value, unit])),
   }
 }
 
 export function drawnBlock(unit: Unit) {
   const time = ref(9)
-  return openBlock(drawnRack(), () => unit, { time: () => time.value, seek: (t) => void (time.value = t) })
+  const rack = drawnRack()
+  return openBlock(rack, () => unit, { time: () => time.value, seek: (t) => void (time.value = t) }, onRack(rack, () => unit))
 }

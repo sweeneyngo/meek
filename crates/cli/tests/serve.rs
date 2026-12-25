@@ -161,6 +161,9 @@ fn scratch(name: &str) -> Scratch {
 fn requests_that_come_at_once_are_all_answered() {
     let dir = scratch("at-once");
     let server = Server::start(&dir.join("home"));
+    // They share a line in the code, and tiny_http throws away without a word what it can't read.
+    let head = server.get("/api/songs").head;
+    assert!(head.contains("\r\nCache-Control: no-store\r\nConnection: close"), "{head}");
     let ask = || -> std::io::Result<Option<TcpStream>> {
         let mut open = TcpStream::connect(("127.0.0.1", server.port))?;
         open.set_read_timeout(Some(Duration::from_secs(2)))?;

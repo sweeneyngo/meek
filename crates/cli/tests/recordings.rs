@@ -20,12 +20,14 @@ use mixing::{decode, limiter, load, ride, run, save, sends, strip};
 /// Which of vocadito's recordings are sung over the song, how loud they are against it in dB, and what the voices are sent to:
 /// a reverb by its decay, and maybe a delay. The two delays are a dotted eighth and an eighth of the song's tempo. No singer
 /// is in two of the four.
+/// How loud they are also keeps each mix 1 dB or more from where meek goes silent: 16 dB of reverb over the music left over,
+/// and 6 dB for the reverb itself. Any closer, and a reading would be there on one computer and missing on another.
 type Song = (&'static str, &'static [usize], f64, f64, Option<[f64; 3]>);
 const SONGS: [Song; 4] = [
-    ("low voices", &[8, 28, 23, 10, 18, 33, 19], -1.5, 1.6, Some([0.413, -14.0, -6.0])),
+    ("low voices", &[8, 28, 23, 10, 18, 33, 19], -1.0, 1.6, Some([0.413, -12.0, -6.0])),
     ("middle voices", &[30, 27, 24, 22, 32, 11, 20, 14], -4.5, 2.4, None),
-    ("high voices", &[40, 7, 25, 17, 38, 2], -6.5, 1.0, Some([0.275, -11.0, -6.0])),
-    ("noisy recordings", &[35, 34, 29, 21, 4, 6], -2.5, 1.6, None),
+    ("high voices", &[40, 7, 25, 17, 38, 2], 1.0, 1.0, Some([0.275, -11.0, -6.0])),
+    ("noisy recordings", &[35, 34, 29, 21, 4, 6], -1.5, 1.6, None),
 ];
 const TEMPO: f64 = 108.95;
 
@@ -509,7 +511,7 @@ fn the_table_in_trust_md_is_whole_and_holds_meek_to_its_numbers() {
     assert!(show(&page, &today).is_empty());
     for (row, (name, ..)) in ROWS.iter().enumerate() {
         let room = numbers(&page, name).1;
-        for kind in 0..KINDS.len() {
+        for (kind, (file, ..)) in KINDS.iter().enumerate() {
             // A little too much, no number at all, and one that went silent. Or one where the table has a dash.
             let bad = match today[row][kind] {
                 Some(Off { by, .. }) => vec![Some(off(by + room + 0.01)), Some(off(f64::NAN)), None],
@@ -519,10 +521,7 @@ fn the_table_in_trust_md_is_whole_and_holds_meek_to_its_numbers() {
                 let mut now = today.clone();
                 now[row][kind] = bad;
                 let said = show(&page, &now);
-                assert!(
-                    said.len() == 1 && said[0].starts_with(&format!("{name} from {}", KINDS[kind].0)),
-                    "{said:?}"
-                );
+                assert!(said.len() == 1 && said[0].starts_with(&format!("{name} from {file}")), "{said:?}");
             }
         }
     }

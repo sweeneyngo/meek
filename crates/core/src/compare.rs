@@ -17,7 +17,8 @@ const RIDE_MIN: f64 = 1.5;
 const MISSING: f64 = 20.0;
 /// How far a reverb has to be over the music left over for its tone, and to say that there is no delay in it.
 const TAIL_ROOM: f64 = 12.0;
-/// The same for its decay, which is followed to 6 dB over the music and needs 10 dB of fall until then.
+/// The same for its decay, which is followed to 6 dB over the music and needs 10 dB of fall until then, and for its width,
+/// which what is left of the music changes the most.
 pub(crate) const DECAY_ROOM: f64 = 16.0;
 /// How far a reverb has to be over the music left over to be one at all.
 const REVERB_ROOM: f64 = 6.0;
@@ -255,7 +256,7 @@ pub(crate) fn repeats_fill(p: &Profile) -> bool {
 }
 
 /// Whether the sides of the rests are as clear of the music left over as a reverb has to be. What is left of the music is
-/// wide, so it drowns the sides of a narrow reverb first, and that reads wider than it is.
+/// mostly wide, so it drowns the sides of a narrow reverb first, and that reads wider than it is.
 pub(crate) fn sides_clear(s: &Space) -> bool {
     s.tail_early + s.tail_width.min(0.0) >= s.tail_floor + REVERB_ROOM
 }
@@ -281,13 +282,12 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
         return Why::Unmeasured;
     }
     let room = match key {
-        "tail_early" | "tail_width" => REVERB_ROOM,
-        "tail_rt60" => DECAY_ROOM,
+        "tail_early" => REVERB_ROOM,
+        "tail_rt60" | "tail_width" => DECAY_ROOM,
         _ => TAIL_ROOM,
     };
-    // One that reads narrower than yours is narrower, however much of it is the music. And a dry original has no sides.
-    let narrower = us.tail_width > rs.tail_width || at_floor(r, "tail_early");
-    let blurred = key == "tail_width" && !narrower && !sides_clear(rs);
+    // A dry original has no reverb whose sides could drown.
+    let blurred = key == "tail_width" && !sides_clear(rs) && !at_floor(r, "tail_early");
     if rs.tail_early < rs.tail_floor + room || blurred {
         return Why::Bleedy;
     }

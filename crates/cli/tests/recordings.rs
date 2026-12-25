@@ -21,8 +21,8 @@ use mixing::{decode, limiter, load, ride, run, save, sends, strip};
 /// a reverb by its decay, and maybe a delay. The two delays are a dotted eighth and an eighth of the song's tempo. No singer
 /// is in two of the four.
 /// How loud they are also keeps each mix 1 dB or more from where meek goes silent: 16 dB of reverb over the music left over
-/// for its decay, 12 for its tone and to say that there is no delay, and 6 for the reverb itself and for its sides. Any
-/// closer, and a reading would be there on one computer and missing on another.
+/// for its decay and its width, 12 for its tone and to say that there is no delay, and 6 for the reverb itself and for its
+/// sides. Any closer, and a reading would be there on one computer and missing on another.
 type Song = (&'static str, &'static [usize], f64, f64, Option<[f64; 3]>);
 const SONGS: [Song; 4] = [
     ("low voices", &[8, 28, 23, 10, 18, 33, 19], -1.0, 1.6, Some([0.413, -12.0, -6.0])),

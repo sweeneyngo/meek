@@ -128,7 +128,7 @@ How wide the reverb is by itself.
 - **Close enough:** 3 dB
 - **Lamp:** `Too narrow` `Too wide`
 - **Turns:** the reverb's width. If something hides the rests, that stays at 100 %. Under a delay this reading sets the decay instead, because the repeats stay where the voice is and only the reverb is wide.
-- **Stays quiet:** when the original's reverb is within 6 dB of the music left over, or its sides are by themselves. Then it only speaks up if yours is wider still.
+- **Stays quiet:** when the original's reverb is within 16 dB of the music left over, or its sides by themselves within 6 dB.
 - **In the code:** `tail_width`
 
 ### delay

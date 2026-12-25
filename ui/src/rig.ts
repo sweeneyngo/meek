@@ -4,7 +4,7 @@ import type { Room, Settings, Unit } from './types'
 export type Question =
   | { ask: 'recipe' }
   | { ask: 'solve'; settings: Settings; unit: Unit }
-  | { ask: 'play'; settings: Settings }
+  | { ask: 'play'; settings: Settings; whole?: boolean }
   | { ask: 'impulse'; room: Room }
 
 export type Answer = { value: unknown; floats: Float32Array<ArrayBuffer> }

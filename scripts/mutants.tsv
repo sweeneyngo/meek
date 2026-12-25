@@ -17,7 +17,9 @@ crates/core/src/features.rs	if lo > 0 && hi < b - a && (hi - lo) as f64 >= 0.4 *
 crates/core/src/space.rs	if slope < 0.0 { -60.0 / slope }	if slope < 0.0 { 60.0 / slope }	rt60 sign
 crates/core/src/space.rs	part(4000.0, 13000.0) - mids	part(4000.0, 13000.0)	reverb tone relative to mids
 crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0;	delay needs echoes that correlate with the phrase
-crates/core/src/compare.rs	const TAIL_ROOM: f64 = 16.0;	const TAIL_ROOM: f64 = 6.0;	decay, tone and delay need tail room over the bleed
+crates/core/src/compare.rs	const TAIL_ROOM: f64 = 12.0;	const TAIL_ROOM: f64 = 6.0;	tone and delay need tail room over the bleed
+crates/core/src/compare.rs	s.tail_early + s.tail_width.min(0.0) >= s.tail_floor + REVERB_ROOM	s.tail_early >= s.tail_floor + REVERB_ROOM	a narrow reverb is not read by the sides of the music left over
+crates/core/src/compare.rs	"tail_rt60" | "tail_width" => DECAY_ROOM,	"tail_rt60" => DECAY_ROOM, "tail_width" => REVERB_ROOM,	the width of a reverb needs more room than the reverb itself
 crates/core/src/compare.rs	(None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS	(None, _) if r.rests < ECHO_RESTS	a delay that no clean rest could show is not called missing
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time
 crates/core/src/space.rs	tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER	false	a loud echo is not taken for a reverb
@@ -48,8 +50,8 @@ crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, f
 crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice
 crates/core/src/recipe.rs	for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {	for unit in [Unit::Comp, Unit::Eq, Unit::Room, Unit::Delay, Unit::Level] {	space before the compressor
 crates/core/src/recipe.rs	const PASSES: usize = 2;	const PASSES: usize = 1;	a second round, now that all are in place
-crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	let clear = false;	the reverb's length under an echo
-crates/core/src/recipe.rs	 && orig.tail_early >= orig.tail_floor + TAIL_ROOM;	;	a tail that the bleed drowns says nothing
+crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);	let clear = false;	the reverb's length under an echo
+crates/core/src/recipe.rs	 && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);	;	a tail that the bleed drowns says nothing
 crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt6" && (rs.delay	no decay advice under echoes
 crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed
 crates/core/src/recipe.rs	if (need - lifted).abs() >= RIDE_MIN {	if need.abs() >= RIDE_MIN {	no phrase move where the section's does it
@@ -72,7 +74,9 @@ crates/core/src/mixer.rs	ride.reduction.get(j).copied()).fold(0.0, f32::min);	ri
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
 crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
-crates/core/src/compare.rs	(&r.over(&counts), &u.over(&counts))	(&r.clone(), &u.over(&counts))	the original is read over only the lines you sing
+crates/core/src/compare.rs	(&*r.over(&counts), &*u.over(&counts))	(r, &*u.over(&counts))	the original is read over only the lines you sing
+crates/core/src/parts.rs	if song && rest.off(key).is_some()	if false && song && rest.off(key).is_some()	what is off all through the song is not blamed on a part
+crates/core/src/parts.rs	other != name && !part.shares(heard, key)	other != name	two parts that share what is off do not hide it for each other
 crates/core/src/dsp.rs	(ride, 1.0 / left.max(1e-20))	(ride, 1.0)	a moment counts for the gain by how little is left over in it
 crates/core/src/dsp.rs	const AGAIN: usize = 2;	const AGAIN: usize = 1;	the gain is fitted again twice
 crates/core/src/dsp.rs	let ic = wide(i[c][k]) * ride;	let ic = wide(i[c][k]);	a gain fitted again follows the gain ride

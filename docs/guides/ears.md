@@ -117,7 +117,7 @@ Whether the reverb is darker or thinner than the voice that feeds it.
 - **Close enough:** 2 dB
 - **Lamp:** `Too dark` `Too bright` `Too thin` `Too muddy`
 - **Turns:** the reverb's high cut and low cut. If something hides the rests, they stay at 7 kHz and 200 Hz.
-- **Stays quiet:** when the original's reverb is within 16 dB of the music left over. And about the lows or the highs alone when the music may hide a part of them, as a loud bass does.
+- **Stays quiet:** when the original's reverb is within 12 dB of the music left over. And about the lows or the highs alone when the music may hide a part of them, as a loud bass does.
 - **In the code:** `tail_highs` `tail_lows`
 
 ### reverb width
@@ -128,7 +128,7 @@ How wide the reverb is by itself.
 - **Close enough:** 3 dB
 - **Lamp:** `Too narrow` `Too wide`
 - **Turns:** the reverb's width. If something hides the rests, that stays at 100 %. Under a delay this reading sets the decay instead, because the repeats stay where the voice is and only the reverb is wide.
-- **Stays quiet:** when the original's reverb is within 16 dB of the music left over.
+- **Stays quiet:** when the original's reverb is within 16 dB of the music left over, or its sides by themselves within 6 dB.
 - **In the code:** `tail_width`
 
 ### delay
@@ -139,7 +139,7 @@ The end of a line coming back.
 - **Close enough:** 5 % in time, 4 dB in amount, 3 dB in feedback
 - **Lamp:** `Missing` `Different` `Not in the original`
 - **Turns:** the delay's time, amount and feedback
-- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 16 dB of the music left over, which could hide one, or fewer than 3 lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read. Or when the original has one, you have sung only some of the lines, and fewer than 3 of them have a rest to hear yours in, unless yours is dry.
+- **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 12 dB of the music left over, which could hide one, or fewer than 3 lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read. Or when the original has one, you have sung only some of the lines, and fewer than 3 of them have a rest to hear yours in, unless yours is dry.
 - **In the code:** `delay`
 
 ## What else it hears
@@ -147,6 +147,8 @@ The end of a line coming back.
 **Pitch.** Your voicebank may sing an octave or more away from the original singer. The pitch of both voices decides where tone starts to count. Your lowest note decides how high a low cut may go.
 
 **Lines you leave out.** A line with no voice in it is left out of your readings, and out of the original's too. So an unfinished take gets the advice that the finished one would get for the lines that are sung. A song that an older meek measured still has the original read over all of its lines, until you measure the original again.
+
+**One part by itself.** All units but the level are set once for the whole song. So once the song matches, meek reads evenness, tone, width and everything after a line again in each part. Parts with the same name are read together. If one is off and the rest of the song isn't, or not half as far, its lamp says `Not in the Verse`, with the name you gave it. Two verses with names of their own can share what is off: neither counts as the rest for the other. But what the whole song clearly has, and the rest of it too, is the song's, and no part is named for it. A singer who is brighter in the chorus than the original looks the same as a mix that is, so meek says how that part differs, and what to change in your project if it isn't on purpose. A part has fewer lines than a song, so each reading is less sure. That is why it has to be off by 2 times what is close enough, or by an EQ band of 3 dB, and still be off without any one of its lines. After a match the song is in the middle between its parts, so the part that is further off is also held against the rest: that far from it counts too. So a part you sing only one line of is never named, and neither is one that you haven't sung. If the song only has letters, it says `Not in A`.
 
 **Tempo.** It is found from the off-vocal, so that a delay can be named as a note: 370 ms at 120 BPM is a dotted eighth.
 

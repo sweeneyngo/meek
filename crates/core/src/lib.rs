@@ -4,6 +4,7 @@ pub mod dsp;
 pub mod features;
 pub mod fmt;
 pub mod mixer;
+pub mod parts;
 pub mod plot;
 pub mod recipe;
 pub mod sections;

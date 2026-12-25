@@ -238,9 +238,11 @@ export function changesFrom(a: Setup, b: Setup, units: readonly Unit[] = UNITS):
 }
 
 /** Why a match wouldn't set a block, and what to do instead. */
-export function whyNot({ out, known }: Rack, unit: Unit): string {
+export function whyNot({ out, known, words }: Rack, unit: Unit): string {
   const { name } = BLOCKS[unit]
   if (out.value.has(unit)) return `${name} is off, so switch it on first`
+  const { song, ask } = words.value[unit]
+  if (song && ask !== undefined) return ask
   return known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`
 }
 

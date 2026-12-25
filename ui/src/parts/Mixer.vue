@@ -158,10 +158,10 @@ function dial(at: number) {
     <!-- On a phone: every plug-in, track by track. -->
     <div v-if="isPhone" class="tracks">
       <section v-for="t in tracks" :key="t.name" :aria-label="t.name">
-        <h2>{{ t.name }}</h2>
+        <h4>{{ t.name }}</h4>
         <div v-for="p in t.plugins" :key="p.unit" class="plugin">
           <!-- The fader is no plug-in: it is named after the desk it is on. -->
-          <h3>{{ p.unit === 'level' ? p.maker : p.name }} <span>{{ kind(p.unit) }}</span></h3>
+          <h5>{{ p.unit === 'level' ? p.maker : p.name }} <span>{{ kind(p.unit) }}</span></h5>
           <template v-for="(controls, band) in p.bands" :key="band">
             <p v-if="p.bands.length > 1" class="band">band {{ band + 1 }}</p>
             <dl class="pairs">
@@ -175,7 +175,7 @@ function dial(at: number) {
         </div>
       </section>
       <section :aria-label="MUSIC">
-        <h2>{{ MUSIC }}</h2>
+        <h4>{{ MUSIC }}</h4>
         <dl class="pairs">
           <div>
             <dt>{{ rest.name }}</dt>
@@ -239,7 +239,7 @@ function dial(at: number) {
     </div>
 
     <section v-if="moves.length > 0" class="moves" :class="{ phone: isPhone }" aria-label="Volume moves">
-      <h2>Volume moves</h2>
+      <h4>Volume moves</h4>
       <ol>
         <li v-for="[from, to, db] in moves" :key="from">
           <button type="button" @click="emit('listen', from)">
@@ -263,19 +263,20 @@ function dial(at: number) {
   align-content: start;
   gap: var(--space-10);
 }
-h2 {
+h4 {
+  margin: 0;
   color: var(--you);
   font: var(--title-weight) var(--title-width) var(--title-size) / 20px var(--title-font);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
-h3,
+h5,
 dt,
 dd {
   margin: 0;
   font: inherit;
 }
-h3 span,
+h5 span,
 dt,
 .band,
 .note,

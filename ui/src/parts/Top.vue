@@ -46,8 +46,8 @@ function pick(action: BlockAction) {
 </script>
 
 <template>
-  <div class="top">
-    <header class="bar">
+  <header class="top">
+    <div class="bar">
       <div class="what">
         <h1 v-if="items.length === 0" class="name"><span>{{ title }}</span></h1>
         <h1 v-else>
@@ -61,14 +61,14 @@ function pick(action: BlockAction) {
           <path d="M0 0h2v2h2v2h2V2h2V0h2v2H8v2H6v2h2v2h2v2H8V8H6V6H4v2H2v2H0V8h2V6h2V4H2V2H0z" />
         </svg>
       </button>
-    </header>
+    </div>
     <div v-if="$slots['default']" class="end"><slot /></div>
     <!-- A press beside the list closes it, and does nothing else. -->
     <div v-if="isOpen" class="behind" @click="isOpen = false" />
     <div v-if="isOpen" class="list" role="group" :aria-label="`What to do with ${title}`">
       <button v-for="action in items" :key="action.name" type="button" :class="{ first: action.isMain }" @click="pick(action)">{{ action.name }}</button>
     </div>
-  </div>
+  </header>
 </template>
 
 <style scoped>

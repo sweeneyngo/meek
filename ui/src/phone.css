@@ -35,6 +35,9 @@ html:has(.phone) {
 }
 .phone > .top {
   grid-area: top;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
 }
 .phone > .oops {
   grid-area: oops;

@@ -200,10 +200,11 @@ export async function lookAround(here, { width }) {
   const { page, see, wears, pick } = here
   await goAround(here)
   if (width < 375) {
-    const faces = await pick('look').then(() => page.getByLabel('Typefaces', { exact: true }).locator('option').allTextContents())
-    for (const face of faces) {
-      await pick('look').catch(() => {})
-      await page.getByLabel('Typefaces', { exact: true }).selectOption(face)
+    const list = page.getByLabel('Typefaces', { exact: true })
+    await pick('look')
+    for (const face of await list.locator('option').allTextContents()) {
+      if ((await list.count()) === 0) await pick('look')
+      await list.selectOption(face)
       await wears(face)
       for (const name of ['verb', 'eq', 'mix']) {
         await word(page, name).tap()

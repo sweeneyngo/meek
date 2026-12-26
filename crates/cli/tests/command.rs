@@ -199,7 +199,12 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     refused(&["song", "--vocal", "take.wav"], "doesn't know 'song'");
 
     let told = said(&finish(&new("full.wav", "off.wav", "rough.wav")));
-    for what in ["only on one side", "clipped in", "there is noise", "in the middle of a note at 0:"] {
+    for what in [
+        "only on one side",
+        "clipped in",
+        "it is off in the longer rests",
+        "in the middle of a note at 0:",
+    ] {
         assert!(told.contains(what), "no '{what}' in: {told}");
     }
     // A check takes it in the same way, and both keep what only its file tells.

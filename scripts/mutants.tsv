@@ -169,6 +169,7 @@ crates/core/src/take.rs	self.all.iter().cloned().flatten()	self.all.iter().clone
 crates/core/src/take.rs	const FALLS: f64 = 4.0;	const FALLS: f64 = 400.0;	finished: the last repeats of a voice that has an echo are lost to a check
 crates/core/src/take.rs	const STANDS: f64 = 10.0;	const STANDS: f64 = 0.0;	finished: hiss is taken for music from headphones
 crates/core/src/take.rs	const SINGS: f64 = 20.0;	const SINGS: f64 = 0.0;	finished: a soft second voice in the rests is told as noise
+crates/core/src/finish.rs	let rests = if hushed {	let rests = if false {	finished: nobody hears that the noise is off in the rests
 crates/core/src/mixer.rs	.map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)	.enumerate().map(|(j, (l, r))| if voice.k[j / PER_FRAME] == 0.0 { 0.0 } else { l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32 })	finished: lines that only you sing are not squeezed
 crates/cli/src/main.rs	pauses.silence(&mut vt);	let _ = (&pauses, &mut vt);	finished: a check takes noise in the rests for a reverb
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line

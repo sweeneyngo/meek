@@ -166,11 +166,11 @@ crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.o
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note	finish::a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it	finish::a_take_is_silent_where_nobody_sings_and_untouched_where_somebody_does
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line	finish::a_word_held_longer_stays_as_quiet_as_its_line
-crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved
-crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew
-crates/cli/src/finish.rs	        aside,	        aside: None,	finished: a check forgets what the file of a take told
+crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved	finish::what_you_set_stays_and_the_rest_is_found
+crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew	finish::what_you_set_stays_and_the_rest_is_found
+crates/cli/src/finish.rs	        aside,	        aside: None,	finished: a check forgets what the file of a take told	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it	finish::a_reverb_that_is_hard_to_read_is_never_far_off
-crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	finished: a second reverb is set beside one that is a guess
+crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	finished: a second reverb is set beside one that is a guess	finish::a_reverb_that_is_hard_to_read_is_never_far_off
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb	finish::a_reverb_that_is_hard_to_read_is_never_far_off
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short	finish::a_reverb_that_is_hard_to_read_is_never_far_off
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come	finish::the_wrong_files_are_noticed
@@ -179,11 +179,11 @@ crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a
 crates/cli/src/store.rs	.filter(|(_, was, _)| !Path::new(was).is_file())	.filter(|_| true)	finished: a song forgets its own files for copies of them	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/cli/src/finish.rs	if lost && placed.from_start {	if false {	finished: a take sung freely is put into another verse	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).is_err());	let new = files;	finished: the same files again undo how a song was set up	command::a_rough_take_is_told_and_a_wrong_file_is_refused
-crates/cli/src/store.rs	for file in FINISHED.iter().rev() {	for file in FINISHED.iter().take(0) {	finished: the song on the page stays when its take goes
-crates/cli/src/door.rs	if check.time != take {	if false {	finished: the page gets a song of another take than it shows
-crates/cli/src/store.rs	fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;	fs::rename(sound_tmp, &sound).and_then(|()| fs::copy(&sound, sound_tmp)).map_err(io)?; fs::write(last_tmp, &text).map_err(io)?;	finished: a check that fails leaves its sound beside the last one
-crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))	.filter(|vocal| vocal.len() > 0)	finished: the sound of one take is mixed by the numbers of another
-crates/cli/src/door.rs	crate::listen_again(name, &check, &own).is_ok()	false	finished: a take that an older meek heard is taken as it left it
-crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {	finished: another file that has the name of the original tells how loud the song is
-crates/cli/src/door.rs	if let Some(wrong) = stored.meta.wrong.flatten() {	if let Some(wrong) = None::<Wrong> {	finished: the page makes a song of files that looked wrong
-crates/cli/src/door.rs	is_some_and(|kept| kept.id == id)	is_some()	finished: the page saves a song that took the place of its own
+crates/cli/src/store.rs	for file in FINISHED.iter().rev() {	for file in FINISHED.iter().take(0) {	finished: the song on the page stays when its take goes	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
+crates/cli/src/door.rs	if check.time != take {	if false {	finished: the page gets a song of another take than it shows	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
+crates/cli/src/store.rs	fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;	fs::rename(sound_tmp, &sound).and_then(|()| fs::copy(&sound, sound_tmp)).map_err(io)?; fs::write(last_tmp, &text).map_err(io)?;	finished: a check that fails leaves its sound beside the last one	serve::a_failed_check_keeps_the_last_good_mix
+crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))	.filter(|vocal| vocal.len() > 0)	finished: the sound of one take is mixed by the numbers of another	serve::a_song_that_the_page_cannot_finish_says_why
+crates/cli/src/door.rs	crate::listen_again(name, &check, &own).is_ok()	false	finished: a take that an older meek heard is taken as it left it	serve::a_song_that_the_page_cannot_finish_says_why
+crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {	finished: another file that has the name of the original tells how loud the song is	serve::a_song_that_the_page_cannot_finish_says_why
+crates/cli/src/door.rs	if let Some(wrong) = stored.meta.wrong.flatten() {	if let Some(wrong) = None::<Wrong> {	finished: the page makes a song of files that looked wrong	serve::a_song_that_the_page_cannot_finish_says_why
+crates/cli/src/door.rs	is_some_and(|kept| kept.id == id)	is_some()	finished: the page saves a song that took the place of its own	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take

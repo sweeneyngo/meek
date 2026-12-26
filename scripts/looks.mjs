@@ -79,7 +79,8 @@ const takeNotes = () => {
     const note = ({ target }) => {
       if (type === 'pointerdown') notes.press = []
       if (type === 'click') notes.clicks += 1
-      notes.press.push([type, performance.now(), target.ariaLabel ?? target.closest?.('button')?.textContent.trim() ?? target.className])
+      const on = target.closest?.('button, [aria-label]') ?? target
+      notes.press.push([type, performance.now(), on.ariaLabel || on.textContent?.trim().slice(0, 30)])
     }
     window.addEventListener(type, note, { capture: true, passive: true })
   }

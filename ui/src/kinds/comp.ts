@@ -66,6 +66,7 @@ export const comp: Kind<Comp, 'threshold' | 'ratio'> = {
     }
   },
   judge,
+  lacks: 'Uneven',
   hears: ['micro'],
   differs: (part, { diff }) => voiceIn(part, (diff ?? 0) < 0 ? 'more squashed' : 'less even', 'compressor'),
   redo: 'Use less compression or reverb in your project',

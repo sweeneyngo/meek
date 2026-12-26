@@ -2,11 +2,12 @@
 import type { Knob, Kind } from './kind'
 import { comp } from './comp'
 import { delay } from './delay'
+import { eq } from './eq'
 import { level } from './level'
 import { room } from './room'
 
 /** A new kind is a file beside this one, and a line in this list. */
-const LIST = { comp, room, delay, level }
+const LIST = { eq, comp, room, delay, level }
 
 export type Unit = keyof typeof LIST
 /** How the knobs of each kind are set. */

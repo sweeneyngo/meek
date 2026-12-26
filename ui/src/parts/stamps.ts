@@ -1,33 +1,15 @@
 import { BLOCKS, MAIN } from '../blocks'
 import { type Desk, setOf } from '../desk'
-import { ALL, type Unit as Found, perKind } from '../kinds/all'
-import { clamp } from '../knobs'
-import { freqAt, response } from '../pictures'
+import { ALL } from '../kinds/all'
 import type { Rack } from '../rack'
 import type { Unit } from '../types'
-import type { Paint, Screen } from './screen'
-import type { Color } from './themes'
+import type { Paint } from './screen'
 
 /** What a picture of a block shows. `cut` is how far the compressor turns the voice down, in dB, over the song. */
 type Doing = { desk: Desk; cut: ArrayLike<number>; isOn: boolean }
-type Stamp = (screen: Screen, doing: Doing, color: Color) => void
-
-const columns = ({ w }: Screen, at: (u: number) => number) => Array.from({ length: w }, (_, x) => at((x + 0.5) / w))
-
-const eq: Stamp = (screen, { desk }, color) => {
-  const { w, h } = screen
-  const middle = (h - 1) / 2
-  const curve = columns(screen, (u) => clamp(middle - (response(desk.eq, freqAt(u * w, w)) / 12) * middle, 0, h - 1))
-  screen.row(middle, 'line', 2)
-  curve.forEach((y, x) => screen.box({ x, y: Math.min(y, middle), w: 1, h: Math.abs(y - middle) }, color, 0.35))
-  screen.line(curve, color)
-}
-
-const stampFrom = <U extends Found>(unit: U): Stamp => (screen, { desk, cut }, color) => ALL[unit].stamp(screen, { set: setOf(desk, unit), cut }, color)
-const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq }
 
 /** What a block does with its settings as they are, at the size of a stamp. One that is off steps back. */
-const stampOf = (unit: Unit, doing: Doing): Paint => (screen) => STAMPS[unit](screen, doing, doing.isOn ? 'ink' : 'line')
+const stampOf = <U extends Unit>(unit: U, { desk, cut, isOn }: Doing): Paint => (screen) => ALL[unit].stamp(screen, { set: setOf(desk, unit), cut }, isOn ? 'ink' : 'line')
 
 /** A block of the chain, as it stands on the screen. */
 export type Block = {
@@ -50,7 +32,7 @@ export const blockOf = (unit: Unit, { word, ...now }: Doing & { word: string }):
 })
 
 /** The blocks that run beside the voice. They come after `>`. */
-export const SENDS = ['verb', 'echo']
+export const SENDS = Object.values(ALL).filter(({ isSend }) => isSend).map(({ name }) => name)
 
 /** The chain as it is now, in the order the sound takes. */
 export const chainOf = ({ units, desk, out, words, played }: Rack): Block[] =>

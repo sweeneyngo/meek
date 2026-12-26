@@ -135,6 +135,7 @@ export const room: Kind<Room, Id> = {
     }
   },
   judge,
+  lacks: 'Dry',
   hears: TAILS.map(([key]) => key),
   differs,
   besides(r, odd) {

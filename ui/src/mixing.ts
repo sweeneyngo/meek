@@ -1,7 +1,7 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { UNITS } from './desk'
-import { ALL, perKind } from './kinds/all'
+import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
 import { type Page, firstForBlocks, picks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
@@ -45,7 +45,7 @@ function block(unit: Unit, page: Page): Command {
     verb: name,
     takes: '<setting>',
     alone: 'open it',
-    about: `set it, such as ${{ ...perKind((one) => ALL[one].such), eq: 'eq 1 3.2k +2' }[unit]}`,
+    about: `set it, such as ${ALL[unit].such}`,
     isStep: (value) => value !== '',
     needs() {
       const units = ready()?.rack.units ?? UNITS

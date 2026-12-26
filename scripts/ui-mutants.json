@@ -211,13 +211,13 @@
   },
   {
     "name": "which way your tone is off",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "word: mean < 0 ? words[0] : words[1]",
     "new": "word: mean > 0 ? words[0] : words[1]"
   },
   {
     "name": "the furthest part of your tone",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "(Math.abs(b.mean) > Math.abs(a.mean) ? b : a)",
     "new": "(b.mean > a.mean ? b : a)"
   },
@@ -247,7 +247,7 @@
   },
   {
     "name": "a cut does something without a gain",
-    "file": "ui/src/desk.ts",
+    "file": "ui/src/kinds/bands.ts",
     "old": "=> cuts(b.kind) || Math.abs(b.gain) >= 0.05",
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
@@ -265,13 +265,13 @@
   },
   {
     "name": "an EQ without cuts goes by its bands too",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
     "new": ""
   },
   {
     "name": "beside a cut the word goes by the numbers that are left",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": ": fromMeeks(bands, asked, song.word)",
     "new": ": song.word"
   },
@@ -284,12 +284,12 @@
   {
     "name": "one unit at a time",
     "file": "ui/src/desk.ts",
-    "old": "return { ...d, [unit]: to[unit] }",
-    "new": "return { ...to, [unit]: to[unit] }"
+    "old": "=> withSet(d, unit, setOf(to, unit))",
+    "new": "=> withSet(to, unit, setOf(to, unit))"
   },
   {
     "name": "FabFilter's Q",
-    "file": "ui/src/daw.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "num(q(b, Math.SQRT2))",
     "new": "num(q(b, 1))"
   },
@@ -421,7 +421,7 @@
   },
   {
     "name": "a shelf's width in REAPER",
-    "file": "ui/src/daw.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "b.kind === 'bell' ? b.bw : SHELF",
     "new": "b.bw"
   },

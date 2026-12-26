@@ -79,6 +79,7 @@ export const delay: Kind<Repeats, Id> = {
     }
   },
   judge,
+  lacks: 'Missing',
   hears: ['delay'],
   differs: (part, odd) => differs(part, odd.delay),
   redo: 'Turn the delay in your project off',

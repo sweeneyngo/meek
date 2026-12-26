@@ -1,4 +1,4 @@
-import { cuts } from './desk'
+import { cuts } from './kinds/bands'
 import type { Band } from './types'
 
 const RATE = 48000

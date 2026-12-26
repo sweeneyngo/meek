@@ -70,6 +70,8 @@ export type Kind<S, Id extends string = string> = {
   /** Its small picture. `cut` is how far the compressor turns the voice down, in dB, over the song. */
   stamp: (screen: Screen, now: { set: S; cut: ArrayLike<number> }, color: Color) => void
   judge: (r: Report) => Verdict
+  /** Its word for too little of what it adds, which more of it can put right. */
+  lacks?: string
   /** The readings that it goes by in one part of the song, the one that counts first. */
   hears: readonly string[]
   /** How one part differs, and what would change that. */

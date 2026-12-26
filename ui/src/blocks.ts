@@ -1,29 +1,26 @@
 import { readOnly } from './api'
-import { q, widthOf } from './daw'
-import { type Desk, UNITS, clean, cuts, isDoing, setOf, withSet } from './desk'
-import { BANDS } from './graph'
-import { ALL, type Sets, type Unit as Found, namesIn, perKind, tableOf } from './kinds/all'
-import type { Kind, Setting as OneSetting, Typed } from './kinds/kind'
-import { db, hz, numberIn, typedKnob } from './kinds/typing'
+import { type Desk, UNITS, setOf, withSet } from './desk'
+import { ALL, type Sets, namesIn, perKind, tableOf } from './kinds/all'
+import { counted } from './kinds/eq'
+import type { Kind, Setting as SettingOf, Typed } from './kinds/kind'
+import { typedKnob } from './kinds/typing'
 import { KNOBS, KNOBS_OF, type KnobId } from './knobs'
 import { listed } from './line'
 import type { Rack, Setup } from './rack'
-import type { Band, Unit } from './types'
+import type { Unit } from './types'
 import { redo } from './verdict'
 
+export { KINDS, bandWords, has, shownBand } from './kinds/bands'
 export { db, hz } from './kinds/typing'
 
 /** What each unit is called as a block: the word you type for it, and the Japanese one for the same thing. */
-export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
-  ...perKind((unit) => ({ name: ALL[unit].name, jp: ALL[unit].jp })),
-  eq: { name: 'eq', jp: '音色' },
-}
+export const BLOCKS: Record<Unit, { name: string; jp: string }> = perKind((unit) => ({ name: ALL[unit].name, jp: ALL[unit].jp }))
 
 /** Its name in full. */
-export const TITLES: Record<Unit, string> = { ...perKind((unit) => ALL[unit].title), eq: 'EQ' }
+export const TITLES: Record<Unit, string> = perKind((unit) => ALL[unit].title)
 
 /** One thing to set in a block, the way it is typed. */
-export type Setting = OneSetting<Desk>
+export type Setting = SettingOf<Desk>
 
 /** A knob that is typed by its name. Those of an EQ are typed as a band. */
 type Named = Exclude<KnobId, 'freq' | 'gain'>
@@ -34,108 +31,11 @@ export const TYPED: Record<Named, Typed> = tableOf(
     return typed && isNamed(id) ? [[id, typed] as const] : []
   }),
 )
+/** The knobs of each block that are typed by their names. */
 export const KNOBS_IN: Record<Unit, Named[]> = tableOf(UNITS.map((unit) => [unit, KNOBS_OF[unit].filter(isNamed)]))
 
-const isGain = (word: string) => /^[+-]|db$/.test(word)
-/** The one number among these words, or how it `was` where there is none. */
-function only(words: readonly string[], unit: string, was: number, { lo, hi }: { lo: number; hi: number }): number | null {
-  const [first, ...more] = words
-  if (first === undefined) return was
-  const n = numberIn(first, unit)
-  return more.length === 0 && n !== null && n >= lo && n <= hi ? n : null
-}
-
-export const KINDS: Band['kind'][] = ['bell', 'low shelf', 'high shelf', 'low cut', 'high cut']
-/** What can be typed for a band. meek's lowest one is under what the knob reaches. */
-const FREQ = { lo: 79, hi: KNOBS.freq.scale.hi }
-const Q = { lo: 0.1, hi: 20 }
-
-/** Every band has a frequency. A cut has no gain, and only a bell has a Q. */
-export const has = ({ kind }: Pick<Band, 'kind'>, what: 'freq' | 'gain' | 'q') => what === 'freq' || (what === 'gain' ? !cuts(kind) : kind === 'bell')
-
-/** What each number of a band reads as, in the order it is typed. A bell doesn't say its kind. */
-export const bandWords = (b: Band) => ({
-  kind: b.kind === 'bell' ? '' : b.kind,
-  freq: hz(b.freq),
-  gain: has(b, 'gain') ? db(b.gain) : '',
-  q: has(b, 'q') ? `q${q(b, 1).toFixed(2)}` : '',
-})
-export const shownBand = (b: Band) => Object.values(bandWords(b)).filter(Boolean).join(' ')
-
-const isWidth = (word: string) => word.startsWith('q')
-
-/** The kind a band `was` or is to be, and the numbers typed for it. The reverb's cuts are typed `low-cut`, so a band's can be too. */
-function wordsOf(typed: string, was: Band['kind']) {
-  const text = typed.replace(/\b(low|high)-cut\b/, '$1 cut')
-  const named = KINDS.find((one) => text.includes(one))
-  const words = text.replace(named ?? '', '').replace(/ (?=k?hz|db)/g, '').replace(/\bq /, 'q').split(' ').filter(Boolean)
-  const [gains, widths] = [words.filter(isGain), words.filter(isWidth)]
-  // Only a bell is typed with a Q.
-  const kind = named ?? (widths.length > 0 ? 'bell' : was)
-  return {
-    isNothing: words.length === 0 && named === undefined,
-    kind,
-    hz: words.filter((word) => !isGain(word) && !isWidth(word)),
-    gain: gains,
-    q: widths.map((word) => word.slice(1)),
-  }
-}
-
-/** A band with what is typed in it. What isn't typed stays as it `was`. */
-function readBand(text: string, was: Band): Band | null {
-  const typed = wordsOf(text, was.kind)
-  const f = only(typed.hz, 'hz', was.freq, FREQ)
-  const g = only(typed.gain, 'db', was.gain, KNOBS.gain.scale)
-  const width = only(typed.q, '', 1, Q)
-  const isTooMuch = (['gain', 'q'] as const).some((what) => typed[what].length > 0 && !has(typed, what))
-  if (typed.isNothing || isTooMuch || f === null || g === null || width === null) return null
-  return clean({ ...was, kind: typed.kind, freq: f, gain: g, bw: typed.q.length > 0 ? widthOf(width, f) : was.bw })
-}
-
-/** `3.2k +2 q1.1` moves a band there. Any of the three, or a kind, only does that one. */
-function band(i: number): Setting {
-  const { gain } = KNOBS
-  return {
-    name: String(i + 1),
-    takes: '<Hz> <dB>',
-    range: `such as 3.2k +2 q1.1 or low cut 80, from ${hz(FREQ.lo)} to ${hz(FREQ.hi)} and ${db(gain.scale.lo)} to ${db(gain.scale.hi)}. Only a bell has a q, and a cut has no gain`,
-    show: ({ eq }) => (eq[i] ? shownBand(eq[i]) : ''),
-    read(text, d) {
-      const was = d.eq[i]
-      const next = was ? readBand(text, was) : null
-      return next && { ...d, eq: d.eq.map((one, j) => (i === j ? next : one)) }
-    },
-  }
-}
-
-/** One band more, at the end: `eq + bell 3.2k +2 q1.1`. */
-const ADD: Setting = {
-  name: '+',
-  takes: '<band>',
-  range: `such as + bell 3.2k +2 q1.1 or + low cut 80, up to ${BANDS} bands`,
-  show: () => '',
-  read(text, d) {
-    const next = d.eq.length < BANDS ? readBand(text, { kind: 'bell', freq: Number.NaN, gain: 0, bw: 1 }) : null
-    return next && Number.isFinite(next.freq) ? { ...d, eq: [...d.eq, next] } : null
-  },
-  said: ({ eq }) => eq.slice(-1).map(shownBand).join(''),
-}
-
-/** One band less: `eq - 2`. There is always one left. */
-const drop = (bands: number): Setting => ({
-  name: '-',
-  takes: '<band>',
-  range: `takes out a band from 1 to ${bands}, as long as one is left`,
-  show: () => '',
-  read(text, d) {
-    const at = Number(text) - 1
-    return d.eq.length > 1 && d.eq[at] ? { ...d, eq: d.eq.filter((_, j) => j !== at) } : null
-  },
-  said: (_, text) => text,
-})
-
 /** What can be typed for a block besides its knobs. */
-function moreIn<U extends Found>(unit: U, desk: Desk, goal: Desk): Setting[] {
+function moreIn<U extends Unit>(unit: U, desk: Desk, goal: Desk): Setting[] {
   const { more }: Kind<Sets[U]> = ALL[unit]
   return (more?.(setOf(desk, unit), setOf(goal, unit)) ?? []).map(({ show, read, said, ...one }) => ({
     ...one,
@@ -150,23 +50,18 @@ function moreIn<U extends Found>(unit: U, desk: Desk, goal: Desk): Setting[] {
 
 /** Everything there is to set in a block. `goal` is where meek would put it all. */
 export function settingsOf(unit: Unit, desk: Desk, goal: Desk): Setting[] {
-  if (unit === 'eq') return [...desk.eq.map((_, i) => band(i)), ADD, drop(desk.eq.length)]
   const knobs = KNOBS_IN[unit].map((id) => typedKnob(KNOBS[id], TYPED[id], goal))
   return [...knobs, ...moreIn(unit, desk, goal)]
 }
 
-const bandsIn = (desk: Desk) => desk.eq.filter(isDoing).length
-const counted = (bands: number) => (bands === 1 ? '1 band' : `${bands} bands`)
+const mainOf = <U extends Unit>(unit: U) => (d: Desk) => ALL[unit].main(setOf(d, unit))
+/** The one setting people ask about first. */
+export const MAIN: Record<Unit, (d: Desk) => string> = perKind((unit) => mainOf(unit))
+
 /** From how many bands to how many. A flat one counts for nothing on the block, so then it is how many there are. */
 function countsFrom(a: Desk, b: Desk): string {
   const [was, is] = [MAIN.eq(a), MAIN.eq(b)]
   return was === is ? `${counted(a.eq.length)} → ${counted(b.eq.length)}` : `${was} → ${is}`
-}
-const mainOf = <U extends Found>(unit: U) => (d: Desk) => ALL[unit].main(setOf(d, unit))
-/** The one setting people ask about first. */
-export const MAIN: Record<Unit, (d: Desk) => string> = {
-  ...perKind((unit) => mainOf(unit)),
-  eq: (d) => counted(bandsIn(d)),
 }
 
 /** Whether this changes anything. What leaves no setting behind, such as one band more, always does. */
@@ -183,8 +78,8 @@ export function wentTo({ show, said }: Setting, from: Desk, to: Desk, text: stri
 export type Change = { name: string; was: string; is: string }
 /** What is different in one block. Bands that only one of the two has are listed too. */
 export function changesIn(unit: Unit, a: Desk, b: Desk): Change[] {
-  const longer = a.eq.length > b.eq.length ? a : b
-  const all = unit === 'eq' ? longer.eq.map((_, i) => band(i)) : settingsOf(unit, b, a)
+  const [before, after] = [settingsOf(unit, a, b), settingsOf(unit, b, a)]
+  const all = before.length > after.length ? before : after
   return all.map(({ name, show }) => ({ name, was: show(a), is: show(b) })).filter(({ was, is }) => was !== is)
 }
 

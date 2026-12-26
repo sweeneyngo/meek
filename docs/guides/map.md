@@ -172,8 +172,11 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 | File | What it does |
 |---|---|
-| [main](../../crates/cli/src/main.rs) | the command line: `reference`, `check`, `baseline`, `serve` |
+| [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
+| [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
+| [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
+| [door](../../crates/cli/src/door.rs) | makes the finished song that the page asks for, keeps it beside its take, and says why when it can't |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
@@ -198,6 +201,12 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
 | [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
+| [finish](../../crates/core/src/finish.rs) | a finished song from one take, what you have set yourself left as it is, and what it says it can't do |
+| [careful](../../crates/core/src/careful.rs) | the match for a finished song: no reverb that is far off, volume moves that hold until the next phrase, and how your voice goes with the original's from moment to moment |
+| [files](../../crates/core/src/files.rs) | whether an original, its off-vocal and a vocal are what they are given as |
+| [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: the voice in the middle, silence where nobody sings, a fade where it is cut off, and where it is clipped |
+| [sound](../../crates/core/src/sound.rs) | your vocal through a chain, as sound |
+| [last](../../crates/core/src/last.rs) | voice and off-vocal as one finished song, as loud as the original |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
 | [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |
 | [stats](../../crates/core/src/stats.rs) | medians and decibels |
@@ -229,8 +238,8 @@ If you drop the singer's own track too, `align_to` lines it up, and there is not
 3. [adding](../../ui/src/adding.ts) `start` has it checked
 4. [session](../../ui/src/session.ts) `runCheck` one check per song at a time
 5. [api](../../ui/src/api.ts) `upload` `check` sends it
-6. [serve](../../crates/cli/src/serve.rs) `run_check` hands it over
-7. [main](../../crates/cli/src/main.rs) `check` lines it up with the original
+6. [serve](../../crates/cli/src/serve.rs) `run_check` hands it over, and [apart](../../crates/cli/src/apart.rs) `run` to a second meek
+7. [main](../../crates/cli/src/main.rs) `check` and [finish](../../crates/cli/src/finish.rs) `taken_in` put it in the middle and at its place in the song, and keep what only the file tells
 8. [features](../../crates/core/src/features.rs) `profile` measures it at the same moments as the original
 9. [compare](../../crates/core/src/compare.rs) `analyse` eleven readings, each with its own room for error
 10. [mixer](../../crates/core/src/mixer.rs) `Rig` packs what the page needs to try settings on it
@@ -374,13 +383,27 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
 5. [room](../../ui/src/kinds/room.ts) `panels` the pre-delay, written out for your DAW
 
+### how a finished song ends up
+
+1. [finish](../../crates/core/src/finish.rs) `finish` the steps, and their order. `Yours` is what you have set of the fader
+2. [finish](../../crates/cli/src/finish.rs) `taken_in` and [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first, and `Found` what only its file tells
+3. [careful](../../crates/core/src/careful.rs) `careful` `LENGTHS` `SOONER` when the original's reverb is a guess, and what your voice gets then
+4. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
+5. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
+6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
+7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on
+8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/core/src/finish.rs) `refused` which files it refuses
+9. [door](../../crates/cli/src/door.rs) `finish` `Refused` the same for the page, and what it answers when it can't
+10. [main](../../crates/cli/src/main.rs) `listen_again` a take that an older meek heard, listened to once more
+
 ### what a song keeps
 
-1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` what meek measured, and the sound it made
+1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` `is_of` what meek measured, and the sound it made, which has to be of the same take
 2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
 3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
 4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.
 5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
+6. [store](../../crates/cli/src/store.rs) `save_finished` `unfinished` the song that the page finished last, and when it goes
 
 Songs measured by an older meek have to keep opening, or say what to do instead.
 
@@ -431,8 +454,9 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 6. [chain](../../ui/src/chain.ts) `UNITS` `BYPASS` `ID` `fromSettings` `toCoreBlock` `fromCore` its place in the chain, and in those settings
 7. [desk](../../ui/src/desk.ts) `Desk` `deskFor` `uses` `without` its knobs on the desk
 8. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
-9. [graph](../../ui/src/graph.ts) `chain` how it sounds
-10. [open](../../ui/src/open.ts) `openBlock` the block when it is open
+9. [graph](../../ui/src/graph.ts) `chain` how it sounds on the page
+10. [sound](../../crates/core/src/sound.rs) `beside` `add_to` `dry` how it sounds in a finished song
+11. [open](../../ui/src/open.ts) `openBlock` the block when it is open
 
 ## After a change
 
@@ -455,8 +479,9 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
 | [recordings.sh](../../scripts/recordings.sh), [recordings.tsv](../../scripts/recordings.tsv) | fetches real singers and a real song, and shows how well meek reads them |
 | [recordings.rs](../../crates/cli/tests/recordings.rs) | mixes them in known ways, and holds meek to the table in [trust.md](trust.md#real-recordings-every-week) |
+| [command.rs](../../crates/cli/tests/command.rs) | runs `meek finish` on a made-up song, and looks at what it prints |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
-| [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for both |
+| [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for all three |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
 | [heard.test.ts](../../ui/src/heard.test.ts), [fake-song.ts](../../ui/src/fake-song.ts) | types lines into the page with the real core behind it, and holds what is heard after each. The second one makes up its song. |
 | [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |

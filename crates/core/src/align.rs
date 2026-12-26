@@ -48,6 +48,8 @@ pub struct Place {
     pub corr: f64,
     /// Whether this is the place. If not, the take fits more than one part of the song about as well.
     pub sure: bool,
+    /// Whether the take looks rendered from the start of the song, wherever it fits.
+    pub from_start: bool,
 }
 
 /// Where a take belongs in the song, from the loudness of both. It may be a piece from anywhere in it, so every
@@ -74,6 +76,7 @@ pub fn place(target_env: &[f64], x_env: &[f64]) -> Place {
             lag: 0,
             corr: 0.0,
             sure: true,
+            from_start: true,
         };
     }
     let start = top(&|i| near(i, 0, AT_START));
@@ -84,12 +87,14 @@ pub fn place(target_env: &[f64], x_env: &[f64]) -> Place {
     let first = sung(target_env).next().unwrap_or(0) as isize - AT_START as isize;
     let early = sung(&x_env).filter(|&i| (i as isize) + lag(start) < first).count();
     let quiet = sung(&x_env).next().unwrap_or(0) as isize >= LEAD_IN;
-    let from_start = open && quiet && early < EARLY && fits[start] >= START_ENOUGH * fits[best];
-    let at = if from_start { start } else { best };
+    let from_start = quiet && early < EARLY;
+    let is_start = open && from_start && fits[start] >= START_ENOUGH * fits[best];
+    let at = if is_start { start } else { best };
     Place {
         lag: lag(at) * HOP as isize,
         corr: fits[at],
-        sure: !open || from_start,
+        sure: !open || is_start,
+        from_start,
     }
 }
 
@@ -97,9 +102,12 @@ fn loudest(e: &[f64]) -> f64 {
     e.iter().copied().fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// The frames where a voice is heard. It goes by the loudest moment, because a take of one line is mostly silence.
+/// The frames where a voice is heard. It goes by the loudest third of a second, because a take of one line is mostly silence, and a
+/// drum that is left over in the original's voice can be far louder than that.
 fn sung(e: &[f64]) -> impl Iterator<Item = usize> + '_ {
-    let loud = loudest(e) - 20.0;
+    let mut levels = e.to_vec();
+    levels.sort_by(|a, b| b.total_cmp(a));
+    let loud = levels.get(FPS as usize / 3).map_or(f64::INFINITY, |l| l - 20.0);
     e.iter().enumerate().filter(move |&(_, &l)| l > loud).map(|(i, _)| i)
 }
 

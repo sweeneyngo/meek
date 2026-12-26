@@ -117,7 +117,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
-| [rack](../../ui/src/rack.ts) | the chain as it is set, what a match does next, and what it can't do |
+| [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
@@ -193,10 +193,11 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
-| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song |
+| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song, and which parts get a reverb or an echo of their own |
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
+| [places](../../crates/core/src/places.rs) | which values of a chain hold in which part of the song |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
-| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
+| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps, for the song and for a part |
 | [finish](../../crates/core/src/finish.rs) | a finished song from one take, what you have set yourself left as it is, and what it says it can't do |
 | [careful](../../crates/core/src/careful.rs) | the match for a finished song: no reverb that is far off, volume moves that hold until the next phrase, and how your voice goes with the original's from moment to moment |
 | [files](../../crates/core/src/files.rs) | whether an original, its off-vocal and a vocal are what they are given as |
@@ -334,8 +335,9 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [rack](../../ui/src/rack.ts) `match` `fits` one unit after another, and which one is next
 2. [rack](../../ui/src/rack.ts) `helps` `TRIES` when a unit can still get closer, and when to give up
-3. [rack](../../ui/src/rack.ts) `stuck` what only you can put right, in your project
-4. [blocks](../../ui/src/blocks.ts) `forYou` `whyNot` `cameOf` how the line says all of that
+3. [rack](../../ui/src/rack.ts) `taken` `given` what is yours once you turn it, and meek's again once a match does
+4. [rack](../../ui/src/rack.ts) `stuck` what only you can put right, in your project
+5. [blocks](../../ui/src/blocks.ts) `forYou` `whyNot` `cameOf` how the line says all of that
 
 ### the words for a DAW
 

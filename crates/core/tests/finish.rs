@@ -4,7 +4,7 @@ mod common;
 use common::*;
 use meek_core::align::separate;
 use meek_core::careful::Guess;
-use meek_core::chain::{Chain, Does, Fader};
+use meek_core::chain::{Block, Chain, Does, Fader};
 use meek_core::compare::{Band, Kind, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{profile, track};
@@ -136,6 +136,21 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
         let apart = [room.decay - clean.decay, (room.send - clean.send) / 10.0];
         assert!(apart.iter().all(|x| x.abs() < 0.4), "with {what} {room:?} instead of {clean:?}");
     }
+
+    // Where music is left over, a loud reverb is only answered with an ordinary one. Another that is open doesn't add the rest.
+    let mut rig = rig(&reverb(&dry, 1.4, -4.0, 1, -4.0), &dry, &inst);
+    rig.reference.bleed = -30.0;
+    rig.reference.space.tail_floor = rig.reference.space.tail_early - 10.0;
+    let mut two = Chain::usual();
+    let first = two.sends[0].clone();
+    two.sends.push(Block { id: 8, ..first });
+    let (chain, guess) = rig.careful(&two).expect("a match");
+    let loud = chain.sends.iter().filter(|b| matches!(b.does, Does::Verb(_)) && b.works());
+    assert!(
+        guess == Some(Guess::Files) && loud.map(|b| b.id).eq([8]),
+        "{guess:?} {:?}",
+        chain.sends
+    );
 
     // Two rests are enough for a long reverb that falls in a straight line, and it is still a guess whether an echo is missing.
     let few = |x: &Audio| Audio(x.0.each_ref().map(|side| side[..(phrases[2].0 * SR as f64) as usize].to_vec()));
@@ -357,7 +372,7 @@ fn every_sound_is_where_and_as_loud_as_the_settings_say() {
         }),
     ]);
     let both = sound(&[voice(&roomy)], 1200);
-    let [first, second] = [impulse(&room), impulse(&Room { decay: 0.4, ..room })];
+    let [first, second] = [impulse(&room, 0), impulse(&Room { decay: 0.4, ..room }, 0)];
     // It ends where the reverb is 60 dB down, which is well before this one is over.
     assert!(
         (7000..14_400).contains(&(both.len() - 1000)),

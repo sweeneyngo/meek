@@ -44,9 +44,9 @@ crates/core/src/mixer.rs	T.centers.map(|f| one_pole(corner, f)[0])	T.centers.map
 crates/core/src/mixer.rs	f64::from(k + 1) * d.ms / 1000.0 * FPS	f64::from(k) * d.ms / 1000.0 * FPS	when an echo comes
 crates/core/src/mixer.rs	if mid + side > 0.0 { mid / (mid + side) } else { 1.0 }	if mid + side > 0.0 { 1.0 } else { 1.0 }	a reverb hears in mono
 crates/core/src/mixer.rs	width * width / (1.0 + width * width)	width / (1.0 + width)	a reverb's width
-crates/core/src/mixer.rs	let tilt = self.tilt(gain, &T.k_band);	let tilt = self.tilt(gain, &[1.0; NB]);	loudness after an EQ
+crates/core/src/mixer.rs	let tilt = self.tilt(places, gain, &T.k_band);	let tilt = self.tilt(places, gain, &[1.0; NB]);	loudness after an EQ
 crates/core/src/mixer.rs	10f64.powf((squeezed + moved) / 20.0) as f32	10f64.powf(squeezed / 20.0) as f32	the gain curve has the volume moves
-crates/core/src/mixer.rs	let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };	let want = (c.threshold - db(p)) * slope;	a compressor only turns down
+crates/core/src/mixer.rs	let want = if p > open { (threshold - db(p)) * slope } else { 0.0 };	let want = if threshold.is_finite() { (threshold - db(p)) * slope } else { 0.0 };	a compressor only turns down
 crates/core/src/recipe.rs	let hidden = orig.delay.is_finite() ||	let hidden = false &&	a reverb the backing hides
 crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {	let (Status::Fix, Some(orig), _) = (found.status, found.orig, found.yours) else {	no second delay
 crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice
@@ -106,7 +106,7 @@ crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_G
 crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).max(USUAL.decay)	a doubled voice of yours does not make the reverb endless
 crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Default::default(),	the page knows how much music is left in your voice
 crates/core/src/mixer.rs	if older { OLDER } else { MAGIC }	MAGIC	a rig of an older meek still opens
-crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1.0; NB], &[1.0; NB]);	a compressor hears the EQs before it
+crates/core/src/mixer.rs	self.tilt(places, &equalise(&bands), &[1.0; NB]);	self.tilt(places, &vec![[1.0; NB]; bands.len()], &[1.0; NB]);	a compressor hears the EQs before it
 crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
 crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10()	10.0 * (10f64.powf(*sum / 10.0) + 10f64.powf(level / 10.0)).log10()	two echoes of one time are one sound
 crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
@@ -121,7 +121,22 @@ crates/core/src/space.rs	 + ECHO_EARLY * FPS	 + 0.0	an echo a step too long is n
 crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 2.0 * ms);	an echo is fitted at the original's time and not at twice that
 crates/core/src/recipe.rs	sides(orig.tail_early, orig.tail_width) - sides(now[0], now[5])	orig.tail_width - now[5]	a reverb gets no longer to make up for an echo that is too loud
 crates/core/src/recipe.rs	[(level - ECHO_ROOM).clamp(FAINTEST_ECHO, 0.0), 0.0]	[FAINTEST_ECHO, 0.0]	an echo that hardly follows its knob is not turned down without end
-crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood
+crates/core/src/recipe.rs	s = s.rested(&ids);	s = s.rested(&[]);	a match begins at rest, wherever the knobs stood
+crates/core/src/recipe.rs	|(line, away)| *line &= !away	|(line, away)| *line &= *line || !away	the song's reverb goes by the parts that have none of their own
+crates/core/src/chain.rs	own.set.retain(|name, _| !auto.contains(name));	own.set.retain(|_, _| false);	a match takes back only what it gave a part
+crates/core/src/parts.rs	!has_echo && is_odd(&TAILS)	!has_echo && (is_odd(&TAILS) || is_odd(&["width"]))	doubles do not get a part a reverb of its own
+crates/core/src/mixer.rs	there.iter().map(|x| *x == Some(room)).collect();	there.iter().map(|_| true).collect();	a reverb of one part doesn't hear the others
+crates/core/src/mixer.rs	set[place].map_or(f64::INFINITY, |c| c.threshold);	set[0].map_or(f64::INFINITY, |c| c.threshold);	a compressor has a threshold of its own in a part
+crates/core/src/mixer.rs	.wrapping_mul(seed.wrapping_mul(2).wrapping_add(1));	.wrapping_mul(seed.wrapping_mul(0).wrapping_add(1));	every reverb has a noise of its own
+crates/core/src/places.rs	at.max(end + clear).min(start - clear)	at.max((end + clear).min(at)).min((start - clear).max(at))	a line over a border keeps one sound
+crates/core/src/recipe.rs	room.send < FAINTEST && self.part.is_none()	room.send < FAINTEST	a part keeps a reverb that is too faint for a song
+crates/core/src/recipe.rs	const LINES: usize = 2;	const LINES: usize = 1;	one line gets no reverb of its own
+crates/core/src/recipe.rs	self.settled(chain, chain.has_auto(|b| !b.lock));	self.settled(chain, false);	what a match gave a part goes with the song's
+crates/core/src/recipe.rs	if odd.is_empty() {	if odd.is_empty() || true {	a part that still sounds wrong keeps nothing
+crates/core/src/parts.rs	under("tail_early", TOO_DRY) && under("width", 0.0)	false	a reverb that fills the rests of its part is heard there
+crates/core/src/parts.rs	let hidden = !differs	let hidden = false && !differs	a part whose dry rests the music hides isn't left too wet
+crates/core/src/mixer.rs	if lines.contains(&true) && lines != self.counts {	if false {	an echo of one part is not missing from the song
+crates/core/src/mixer.rs	ears.get(j / PER_FRAME) == Some(&true)	ears.get(j / PER_FRAME).is_some()	the compressor of a part doesn't hear the others
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left[b] >= 8.0	left[b] >= 6.0	a band of the tone has room for what an encoder leaves
 crates/core/src/compare.rs	miss <= gone::FITS && (nothing(third) || falls)	miss <= 2.0 * gone::FITS || falls	a gap that stays flat is no cut
@@ -163,6 +178,7 @@ crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	fini
 crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew
 crates/cli/src/finish.rs	        aside,	        aside: None,	finished: a check forgets what the file of a take told
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
+crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	finished: a second reverb is set beside one that is a guess
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come

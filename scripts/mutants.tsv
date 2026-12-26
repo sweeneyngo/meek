@@ -151,6 +151,8 @@ crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.o
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
+crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved
+crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short

@@ -92,7 +92,11 @@ impl Rig {
 
     /// `chain` with volume moves that hold until the next phrase, or until the song is over. A match lets one go soon after the
     /// original's phrase, and a word that you hold longer would jump back in the middle.
+    /// A fader that is locked or off is somebody else's, and stays as it is.
     fn held(&self, mut chain: Chain) -> Chain {
+        if !chain.fader.is_open() {
+            return chain;
+        }
         if let Does::Fader(fader) = &mut chain.fader.does {
             let phrases = &self.reference.phrases;
             for [_, end, _] in &mut fader.moves {

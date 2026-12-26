@@ -5,6 +5,7 @@ pub mod compare;
 pub mod dsp;
 pub mod features;
 pub mod files;
+pub mod finish;
 pub mod fmt;
 pub mod last;
 pub mod mixer;

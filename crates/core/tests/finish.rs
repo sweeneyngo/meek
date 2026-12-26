@@ -9,11 +9,12 @@ use meek_core::compare::{Band, Kind, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{profile, track};
 use meek_core::files::{Wrong, alike, wrong};
+use meek_core::finish::{Done, Wanted, Yours};
 use meek_core::last::{finish, loudness, sits};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
-use meek_core::take::{Aside, centred, clipped, faded, flat_topped, hush};
+use meek_core::take::{Aside, Found, centred, clipped, faded, flat_topped, hush};
 
 const MS: usize = SR / 1000;
 
@@ -180,6 +181,92 @@ fn a_word_held_longer_stays_as_quiet_as_its_line() {
         line[2] < -5.0 && (0.0..0.3).contains(&until),
         "{moves:?}, and the next line starts at {next}"
     );
+}
+
+/// What you have set stays, everything beside it is found, and the page can open what is wrong.
+#[test]
+fn what_you_set_stays_and_the_rest_is_found() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let mut soft = tone.clone();
+    let (a, b) = phrases[4];
+    for side in &mut soft.0 {
+        let line = (a * SR as f64) as usize..(b * SR as f64) as usize;
+        side[line].iter_mut().for_each(|x| *x *= 0.4);
+    }
+    let rig = rig(&soft, &tone, &inst);
+    let looked = Found {
+        looked: true,
+        clipped: vec![1.0],
+        moved: 2 * SR as isize,
+        ..Found::default()
+    };
+    let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
+        let (chain, goal) = (chain.clone(), loudness(&mix(&soft, &inst)));
+        meek_core::finish::finish(Wanted {
+            rig: &rig,
+            vocal: &tone,
+            inst: &inst,
+            sits: 0.0,
+            goal,
+            chain,
+            yours,
+            file,
+        })
+        .expect("a song")
+    };
+    let mut chain = Chain::usual();
+    chain.steps[0].on = false;
+    chain.steps[1].lock = true;
+    chain.steps[1].does = Does::Comp(Comp {
+        threshold: -20.0,
+        ratio: 3.0,
+    });
+    let fader = |done: &Done| match &done.chain.fader.does {
+        Does::Fader(fader) => fader.clone(),
+        other => panic!("{other:?} in the place of the fader"),
+    };
+    let level = Some(6.0);
+    let found = made(&chain, Yours::default(), &looked);
+    let louder = made(&chain, Yours { level, moves: None }, &looked);
+    assert_eq!(louder.chain.steps, chain.steps, "off stays off, and locked stays as it is");
+    let (is, yours) = (fader(&found), fader(&louder));
+    assert!(
+        yours.level == 6.0 && !is.moves.is_empty() && yours.moves == is.moves,
+        "{is:?} and {yours:?}"
+    );
+
+    // Without moves the level is found for a voice without them.
+    let still = made(
+        &chain,
+        Yours {
+            level: None,
+            moves: Some(Vec::new()),
+        },
+        &looked,
+    );
+    let left = rig.report(&still.chain).expect("a report").level;
+    assert!(
+        fader(&still).moves.is_empty() && left.abs() < 0.5,
+        "{left} dB off, {:?}",
+        fader(&still)
+    );
+    let mut locked = chain.clone();
+    locked.fader.lock = true;
+    locked.fader.does = Does::Fader(Fader {
+        level: 2.0,
+        moves: vec![[a, b + 0.1, 3.0]],
+    });
+    let older = made(&locked, Yours::default(), &Found::default());
+    assert_eq!(older.chain.fader, locked.fader);
+
+    // A second into a file that starts two seconds into the song.
+    let clipped = &found.says[0];
+    assert!(
+        clipped.text.contains("clipped once at 0:01") && clipped.line.as_deref() == Some("go 0:03"),
+        "{clipped:?}"
+    );
+    let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
+    assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }
 
 #[test]

@@ -119,11 +119,13 @@ pub fn low_cut(corner: f64) -> [f64; NB] {
     T.centers.map(|f| one_pole(corner, f)[1])
 }
 
-/// The reverb as sound: decaying stereo noise whose energy is 1 before its cuts, 20 ms after the voice.
-pub fn impulse(room: &Room) -> [Vec<f32>; 2] {
+/// The reverb as sound: decaying stereo noise whose energy is 1 before its cuts, 20 ms after the voice. Two reverbs of the same
+/// noise would add up as one sound, 3 dB louder than two, so each `seed` has a noise of its own.
+pub fn impulse(room: &Room, seed: u32) -> [Vec<f32>; 2] {
     let len = (SR as f64 * (3.0 * room.decay).clamp(0.3, 6.0)) as usize;
     let start = PREDELAY * HOP;
-    let mut seed = 0x9E37_79B9u32;
+    // An odd number times an odd one is never 0, which would be silence.
+    let mut seed = 0x9E37_79B9u32.wrapping_mul(seed.wrapping_mul(2).wrapping_add(1));
     let mut noise = || {
         seed ^= seed << 13;
         seed ^= seed >> 17;

@@ -45,8 +45,11 @@ enum Ask {
         #[serde(default)]
         whole: bool,
     },
+    /// Every `seed` has a noise of its own. Without one it is that of meek's own reverb.
     Impulse {
         room: Room,
+        #[serde(default)]
+        seed: u32,
     },
 }
 
@@ -159,7 +162,7 @@ impl Desk {
             Ask::Recipe { chain, part } => recipe(rig?, chain, part.as_deref()),
             Ask::Solve(what) => solve(rig?, what),
             Ask::Play { settings, chain, whole } => play(rig?, about(settings, chain)?, whole),
-            Ask::Impulse { room } => Ok((Value::Null, impulse(&room).concat())),
+            Ask::Impulse { room, seed } => Ok((Value::Null, impulse(&room, seed).concat())),
         }
     }
 

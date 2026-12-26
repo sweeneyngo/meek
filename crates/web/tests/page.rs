@@ -177,8 +177,26 @@ fn the_page_gets_meeks_own_answers() {
     }
 
     let room = json!({ "decay": 1.0, "send": -10.0, "high_cut": 6000.0, "low_cut": 200.0, "width": 1.0 });
-    let sides = question(&json!({ "ask": "impulse", "room": room })).expect("impulse").1;
-    assert_eq!(sides, impulse(&serde_json::from_value(room).expect("room")).concat());
+    let noise = |seed: Option<u32>| {
+        let asked = json!({ "ask": "impulse", "room": room, "seed": seed.unwrap_or(0) });
+        let asked = if seed.is_some() {
+            asked
+        } else {
+            json!({ "ask": "impulse", "room": room })
+        };
+        question(&asked).expect("impulse").1
+    };
+    let sides = noise(None);
+    assert_eq!(sides, impulse(&serde_json::from_value(room.clone()).expect("room"), 0).concat());
+    // Two reverbs have nothing in common, or they would add up as one.
+    let shared = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| f64::from(a * b)).sum::<f64>();
+    let alike = |a: &[f32], b: &[f32]| shared(a, b) / (shared(a, a) * shared(b, b)).sqrt();
+    let others: Vec<Vec<f32>> = [6, 7, 8, 4_000_000_000].map(|seed| noise(Some(seed))).into();
+    for (n, other) in others.iter().enumerate() {
+        let others = others[..n].iter().chain([&sides]);
+        let most = others.map(|x| alike(x, other).abs()).fold(0.0, f64::max);
+        assert!(most < 0.1, "{most}");
+    }
 
     assert_eq!(question(&json!({ "ask": "recipe" })).expect("still open").0, recipe);
 }

@@ -58,35 +58,28 @@ fn feed(x: &Audio, d: &Repeats) -> Audio {
 /// Puts the vocal through real effects, the way the page plays them.
 fn render<'a>(x: &Audio, chain: impl Into<Cow<'a, Chain>>) -> Audio {
     let chain = &*chain.into();
-    let on = |blocks: &[Block]| -> Vec<Does> { blocks.iter().filter(|b| b.works()).map(|b| b.does.clone()).collect() };
-    let mut dry = on(&chain.steps).iter().fold(x.clone(), |x, does| match does {
+    let on = |blocks: &[Block]| -> Vec<Block> { blocks.iter().filter(|b| b.works()).cloned().collect() };
+    let mut dry = on(&chain.steps).iter().fold(x.clone(), |x, block| match &block.does {
         Does::Eq { bands } => eq(&x, bands),
         Does::Comp(c) => compress(&x, c.threshold, c.ratio),
-        _ => panic!("{does:?} in the line"),
+        does => panic!("{does:?} in the line"),
     });
     if let (true, Does::Fader(Fader { level, moves })) = (chain.fader.on, &chain.fader.does) {
         dry = scale(&ride(&dry, moves), *level);
     }
-    let (mut out, mut is_second) = (dry.clone(), false);
-    for does in on(&chain.sends) {
-        match does {
-            Does::Echo(d) => out = mix(&out, &feed(&dry, &d)),
+    let mut out = dry.clone();
+    for block in on(&chain.sends) {
+        match &block.does {
+            Does::Echo(d) => out = mix(&out, &feed(&dry, d)),
             Does::Verb(room) => {
                 let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
                 let g = 10f64.powf(room.send / 20.0);
-                let mut noise = impulse(&room);
-                // Two reverbs have nothing in common, and nor have the middle and the sides of a wide one. So a second one gets
-                // those swapped.
-                if is_second {
-                    noise.reverse();
-                    noise[0].iter_mut().for_each(|x| *x = -*x);
-                }
-                is_second = true;
-                for (ch, ir) in out.0.iter_mut().zip(noise) {
+                let seed = if block.id == 3 { 0 } else { block.id };
+                for (ch, ir) in out.0.iter_mut().zip(impulse(room, seed)) {
                     ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
                 }
             }
-            _ => panic!("{does:?} beside the voice"),
+            does => panic!("{does:?} beside the voice"),
         }
     }
     out

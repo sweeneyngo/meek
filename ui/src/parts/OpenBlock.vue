@@ -1,17 +1,15 @@
 <script lang="ts">
 import { computed, reactive } from 'vue'
-import type { Unit } from '../types'
+import { unitCalled } from '../blocks'
 import { drawnBlock } from './drawnRack'
 import type { EditorProps } from './Editor.vue'
 import type { Part } from './part'
-
-const UNITS: Partial<Record<string, Unit>> = { eq: 'eq', comp: 'comp', verb: 'room', echo: 'delay', fader: 'level' }
 
 export const part: Part = {
   about: 'A block, open on a phone: its picture, the knob in hand, and all its knobs. Nothing in it scrolls.',
   start: 'row\n  openblock comp\n  openblock verb',
   read(rest) {
-    const unit = UNITS[rest]
+    const unit = unitCalled(rest)
     if (!unit) return 'openblock comp'
     const block = drawnBlock(unit)
     const from = <K extends keyof EditorProps>(key: K) => computed(() => block.value[key])

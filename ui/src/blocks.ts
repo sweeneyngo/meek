@@ -16,6 +16,9 @@ export { db, hz } from './kinds/typing'
 /** What each unit is called as a block: the word you type for it, and the Japanese one for the same thing. */
 export const BLOCKS: Record<Unit, { name: string; jp: string }> = perKind((unit) => ({ name: ALL[unit].name, jp: ALL[unit].jp }))
 
+/** The unit that goes by this name. */
+export const unitCalled = (name: string): Unit | undefined => namesIn(ALL).find((unit) => ALL[unit].name === name)
+
 /** Its name in full. */
 export const TITLES: Record<Unit, string> = perKind((unit) => ALL[unit].title)
 

@@ -234,7 +234,7 @@ const REPEATED = [
   ['its sides have to be # dB over the music by themselves', COMPARE, 'const REVERB_ROOM: f64 = #'],
   ['A band of the tone takes # dB', COMPARE, re`p\.band_snr\[b\] - left\[b\] >= #`],
   ['they have to fall by at least # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
-  ['Over # s meek finds none', SPACE, re`\(frames\(0\.06\)\.\.frames\(#\)\)`],
+  ['Over # s meek finds none', SPACE, re`frames\(0\.06\)\.\.frames\(#\)`],
 ]
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -91,7 +91,8 @@ export type Source = 'vocal' | 'mix'
 export type AudioName = 'original' | 'inst' | 'vocal' | 'voice'
 export type AudioInfo = { available: boolean; offset: number }
 export type Section = [number, number, string, Num]
-export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num }
+/** `looked` is false for a take that an older meek heard. Its first `finish` listens to it once more. */
+export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num; looked?: boolean }
 
 /** What the server can't read: the whole song, or only its last check. `why` names the file. */
 export type Damaged = { what: 'song' | 'check'; why: string }
@@ -116,8 +117,8 @@ export type Song = {
   unheard?: Unheard | null
   /** The song that was finished from this take, or null. Only a meek that can finish songs says either of these two. */
   finished?: unknown
-  /** How much louder the off-vocal is in the original than in its own file, in dB. */
-  music?: number[]
+  /** How much louder the off-vocal is in the original than in its own file, in dB. Null until a song that an older meek measured is finished. */
+  music?: number[] | null
 }
 
 /** A line about a finished song, and what to type to see what it is about. */

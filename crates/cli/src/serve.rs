@@ -326,6 +326,8 @@ fn detail(name: &str) -> Answer {
         "rig": there("rig.bin"),
         "check": check.as_ref().map(|c| json!({
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
+            // Not so for a take from an older meek. Its first `finish` listens to it once more, and then the page needs it anew.
+            "looked": c.found.looked,
         })),
         "report": report,
         "finished": check.as_ref().and_then(|c| door::finished(name, c)),

@@ -70,7 +70,6 @@ const care = createCare({ api, session, adding, sound, listen: listenAgain, move
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const takes = createTakes(song)
-const finishing = createFinishing({ api, view, opened: rackOf, adding, sound, isTyping: () => line.typed.value !== null, demo: readOnly ? DEMO_ONLY : undefined })
 const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : null))
 /** What needs the blocks has its place while they still open. If it came with them, all of the header would move under a press. */
 const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
@@ -97,6 +96,14 @@ const turned = () => (isNarrow.value = !wideEnough.matches)
 const layouts = createLayouts(isNarrow)
 const isThere = (name: PaneName | LittlePane) => layouts.panes.value.includes(name)
 const review = createReview(rackOf, computed(() => isThere('suggestions') && !adding.shown.value))
+
+/** The same take, which meek has listened to once more. What you have set and the way back stay. */
+function heardAgain(now: Song) {
+  session.retell(now)
+  void sound.renew(now)
+  listenAgain(now)
+}
+const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, refreshList: session.refreshList, isTyping: () => line.typed.value !== null, demo: readOnly ? DEMO_ONLY : undefined })
 
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */

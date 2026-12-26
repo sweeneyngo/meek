@@ -9,7 +9,7 @@ import { type Deferred, deferred, song } from './fixtures'
 import type { Glide } from './glide'
 import { KNOBS } from './knobs'
 import { isSame } from './rack'
-import type { CoreBlock, Finished, Unit, Wanted } from './types'
+import type { CoreBlock, Finished, Song, Unit, Wanted } from './types'
 import { createUndo } from './undo'
 
 beforeEach(() => void installAudio(60))
@@ -17,8 +17,10 @@ afterEach(() => void vi.unstubAllGlobals())
 
 const GOES = toCore(fromSettings(GOAL))
 /** What meek makes of what it is asked: its own knobs, or `other moves`, but for a block that is locked and what of the fader is yours. */
+const OWN = [{ part: 'Chorus', set: { send: -8 }, auto: ['send'] }]
 function answerTo({ chain, yours }: Wanted, id: string): Finished {
-  const set = (b: CoreBlock) => (b.lock ? b : ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b))
+  const found = (b: CoreBlock) => (id === 'own' && b.kind === 'verb' ? { ...b, own: OWN } : b)
+  const set = (b: CoreBlock) => (b.lock ? b : found( ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
   const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
   return { id, seconds: 72, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader } }
 }
@@ -165,6 +167,52 @@ it('knows what you have set: it stays, and with any of it a new take has to wait
   await answer('no moves')
   expect(type('fader moves on')).toBe('fader  moves off → on')
   expect(rack.moves.value, 'the ones there were').toEqual(GOAL.moves)
+})
+
+it('what you keep stays, also what you never touched, and what a part has of its own goes out as it came', async () => {
+  const { type, asked, answer, rack, finishing, turn } = await bench()
+  turn('level', (d) => KNOBS.level.set(d, 3, 0))
+  expect([type('keep comp'), type('keep fader'), finishing.isFree.value]).toEqual(['keep comp', 'keep fader', false])
+  type('finish')
+  const sent = () => asked.at(-1)
+  expect([sent()?.chain.steps.map(({ lock }) => lock), sent()?.yours]).toEqual([[false, true], { level: 3, moves: [] }])
+  const kept = [rack.desk.value.comp, rack.words.value.comp.word]
+  await answer('own')
+  expect([rack.desk.value.comp, rack.words.value.comp.word, rack.desk.value.level, rack.moves.value], 'as it was').toEqual([...kept, 3, []])
+
+  turn('eq', (d) => KNOBS.gain.set(d, 1, 0))
+  type('finish')
+  expect(sent()?.chain.sends.map(({ own }) => own)).toEqual([OWN, undefined])
+  expect(sent()?.chain.steps.map(({ lock }) => lock), 'it is still kept').toEqual([true, true])
+  type('keep verb')
+  await answer('own')
+  expect(type('comp ratio 3').startsWith('comp  ratio'), 'and turned, it is only yours').toBe(true)
+})
+
+it('has the take anew once meek has listened to it again, whatever came of the song', async () => {
+  const { type, answer, answers, view, meek } = await bench()
+  const old = (looked: boolean): Song => {
+    const { song: one } = taken('v2')
+    return { ...one, ...(one.check && { check: { ...one.check, looked } }) }
+  }
+  const [anew, at]: [Song[], { now: Song }] = [[], { now: old(false) }]
+  meek.heardAgain = (one) => {
+    anew.push(one)
+    view.value = { kind: 'song', song: one }
+  }
+  meek.api.song = async () => at.now
+  view.value = { kind: 'song', song: old(false) }
+  type('finish')
+  await answer('its file is gone')
+  expect(anew, 'nobody listened').toEqual([])
+  type('comp ratio 2')
+  type('finish')
+  at.now = old(true)
+  answers.at(-1)?.reject(new Refused('music in your vocal', { says: [] }))
+  await settle()
+  expect(anew).toEqual([at.now])
+  type('finish anyway')
+  expect([await answer('finished'), anew.length], 'and it stays the same take').toEqual(['finish  1:12, as loud as the original, 1 thing stays', 1])
 })
 
 it('one undo takes the song back, also when you turned something and back again meanwhile', async () => {

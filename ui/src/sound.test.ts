@@ -81,6 +81,17 @@ describe('sound', () => {
     expect(heard(card.context()), 'another song has none').toEqual(['inst', 'vocal'])
   })
 
+  it('plays your vocal anew from the same moment once meek has listened to it again', async () => {
+    let isAgain = false
+    card = installAudio(60, async (url) => `${url.replace(/^.*audio\/(\w+).*$/, '$1')}${isAgain ? ' again' : ''}`)
+    const sound = await playing()
+    card.run(3.06)
+    isAgain = true
+    await sound.renew(song('A'))
+    expect(heard(card.context())).toEqual(['inst', 'vocal again'])
+    expect(starts(card.context(), 'vocal again')[0]).toBeCloseTo(3, 1)
+  })
+
   it('starts once the song has been read, if you press play too early', async () => {
     const files: Deferred<string>[] = []
     card = installAudio(60, () => {

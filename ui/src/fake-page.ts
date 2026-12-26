@@ -25,11 +25,12 @@ const nothing = () => undefined
 
 type Given = Parameters<typeof createCare>[0]
 /** What meek does about the songs. A test that asks for it puts its own in. */
-const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finished'> } & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
+const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finished'>; heardAgain: Parameters<typeof createFinishing>[0]['heardAgain'] } & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
   api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked, finish: unasked, finished: unasked },
   refreshList: unasked,
   open: unasked,
   retell: nothing,
+  heardAgain: nothing,
 })
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
@@ -62,8 +63,9 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
   const saved = ref<string[]>([])
   const finishing = createFinishing({
-    api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id) },
-    view, opened, adding, sound, isTyping: () => line.typed.value !== null,
+    api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), song: (name) => meek.api.song(name) },
+    heardAgain: (one) => meek.heardAgain(one), refreshList: () => meek.refreshList(),
+    view, opened, adding, review, sound, isTyping: () => line.typed.value !== null,
     hand: (_, name) => void saved.value.push(name),
   })
   const commands = commandsOf({ adding, care, takes, finishing, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })

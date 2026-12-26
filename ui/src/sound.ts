@@ -177,6 +177,23 @@ export function createSound() {
     }
   }
 
+  /** The same take, whose sound is new because meek has listened to it once more. The old one plays until the new one is here. */
+  async function renew(next: Song) {
+    const isHere = state.value === 'ready'
+    retell(next)
+    if (!isHere) return
+    try {
+      const vocal = await fetchTrack(next, 'vocal')
+      if (song !== next) return
+      tracks.vocal = vocal
+      if (!graph) return
+      time.value = now()
+      start()
+    } catch (e) {
+      if (song === next) fail(e)
+    }
+  }
+
   function fail(e: unknown) {
     pause()
     error.value = e instanceof Error ? e.message : String(e)
@@ -222,6 +239,7 @@ export function createSound() {
     loading: computed(() => state.value === 'loading'),
     load,
     retell,
+    renew,
     play,
     pause,
     seek,

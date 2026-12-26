@@ -48,6 +48,18 @@ describe('going to a song', () => {
     expect([asked, loaded], 'each is asked for once, and none of them stops').toEqual([['Night train', 'スノハレ'], [null, 'Night train', null, 'スノハレ']])
   })
 
+  it('asks again for one that has another vocal by now', async () => {
+    const { session, asked, goTo } = page()
+    await session.open('Night train')
+    const listed = (checked: string) => (session.songs.value = [{ name: 'Night train', phrases: 1, checked, level: null, fixes: null }])
+    listed('v0')
+    await goTo('Night train')
+    expect(asked.length, 'the list has the same one').toBe(1)
+    listed('v1')
+    await goTo('Night train')
+    expect(asked.length).toBe(2)
+  })
+
   it('waits for one that is still on its way', async () => {
     const { session, asked, goTo } = page()
     void session.open('Night train')

@@ -27,15 +27,16 @@ export async function ask(path: string, init?: RequestInit): Promise<Response> {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** An answer that is no refusal. Of one that is, only what it says is left. */
+async function answered(path: string, init?: RequestInit): Promise<Response> {
   const res = await ask(path, init)
+  if (res.ok) return res
   const body: unknown = await res.json().catch(() => null)
-  if (!res.ok) {
-    const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[] }
-    throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
-  }
-  return body as T
+  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[] }
+  throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
 }
+
+const call = async <T>(path: string, init?: RequestInit) => (await (await answered(path, init)).json().catch(() => null)) as T
 
 async function bytes(path: string): Promise<ArrayBuffer> {
   const res = await ask(path)
@@ -52,10 +53,10 @@ const post = (body: object): RequestInit => ({
 /** A song of four minutes takes about two seconds, and may have to wait until meek has listened to another one. After this long, in ms, nothing will come. */
 const LONGEST = 120000
 
-/** The finished song as a file. It is read once, to play it and to save it. */
+/** The finished song as a file. It is read once, to play it and to save it. It is gone when another window has finished one meanwhile, and the server says what to do then. */
 async function finished(name: string, id: string): Promise<Blob> {
-  const res = await ask(`/api/songs/${enc(name)}/finished?id=${enc(id)}`, { signal: AbortSignal.timeout(LONGEST) })
-  const file = res.ok ? await res.blob().catch(() => null) : null
+  const res = await answered(`/api/songs/${enc(name)}/finished?id=${enc(id)}`, { signal: AbortSignal.timeout(LONGEST) })
+  const file = await res.blob().catch(() => null)
   if (!file) throw new Error('The finished song didn’t get here. Press finish once more.')
   return file
 }

@@ -1082,7 +1082,7 @@
   {
     "name": "the song that is open is left alone",
     "file": "ui/src/address.ts",
-    "old": "  if (name === selected.value && view.value.kind !== 'failed') return\n",
+    "old": "  if (name === selected.value && view.value.kind !== 'failed' && !isBehind(session)) return\n",
     "new": ""
   },
   {
@@ -1274,8 +1274,8 @@
   {
     "name": "an answer for other knobs is dropped",
     "file": "ui/src/finishing.ts",
-    "old": "=== null && isSame(now, setup) && same(yoursIn(now), yoursIn(setup))",
-    "new": "=== null"
+    "old": "    return isSame(now, setup) && same([sorted(now.yours), sorted(review.held.value)], [sorted(setup.yours), sorted(held)])",
+    "new": "    return true"
   },
   {
     "name": "your voice alone is not in the finished song",
@@ -1292,7 +1292,19 @@
   {
     "name": "what is yours or switched off makes a new take wait",
     "file": "ui/src/finishing.ts",
-    "old": "isThere.value && (rack.value === null || !isSet(rack.value))",
+    "old": "isThere.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))",
     "new": "isThere.value"
+  },
+  {
+    "name": "what you keep goes out locked",
+    "file": "ui/src/finishing.ts",
+    "old": "(yours.has(b.unit) || held.has(b.unit))",
+    "new": "yours.has(b.unit)"
+  },
+  {
+    "name": "a take that was listened to once more is fetched anew",
+    "file": "ui/src/finishing.ts",
+    "old": "        if (open.check?.looked === false) void",
+    "new": "        if (open.check === undefined) void"
   }
 ]

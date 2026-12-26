@@ -1276,7 +1276,7 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     forget("reference.json", "/meta", &["loudness", "sits", "wrong"]);
     forget("check.json", "", &["found"]);
     let now = || server.get("/api/songs/one").json();
-    assert!(now()["music"].is_null());
+    assert!(now()["music"].is_null() && now()["check"]["looked"] == false, "the page has to know");
     let upload = |role: &str| {
         let mut all = std::fs::read_dir(folder.join("files")).expect("files").flatten().map(|e| e.path());
         all.find(|p| p.display().to_string().contains(role)).expect("an upload")

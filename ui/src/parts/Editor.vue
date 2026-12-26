@@ -1,6 +1,6 @@
 <script lang="ts">
 import { computed, reactive } from 'vue'
-import type { Unit } from '../types'
+import { unitCalled } from '../blocks'
 import type { BandProps, BandWhat } from './Band.vue'
 import type { BlockInfoProps } from './BlockInfo.vue'
 import { drawnBlock } from './drawnRack'
@@ -47,13 +47,11 @@ export type EditorProps = {
   adds?: { key: string; name: string; onPick: () => void }[] | undefined
 }
 
-const UNITS: Partial<Record<string, Unit>> = { eq: 'eq', comp: 'comp', verb: 'room', echo: 'delay', fader: 'level' }
-
 export const part: Part = {
   about: 'A block, open: its picture of both voices, and under it every knob it has.',
   start: 'editor eq\neditor comp\neditor verb\neditor echo\neditor fader',
   read(rest) {
-    const unit = UNITS[rest]
+    const unit = unitCalled(rest)
     if (!unit) return 'editor comp'
     const block = drawnBlock(unit)
     /** A kind picked here has no line to be written to, so a band offers only its own. The part `band` has them all. */

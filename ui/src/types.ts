@@ -1,3 +1,7 @@
+import type { Unit } from './kinds/all'
+
+export type { Unit }
+
 export type Num = number | null
 export type Status = 'ok' | 'fix' | 'unknown'
 
@@ -63,7 +67,6 @@ export type Report = {
   phrases: Phrase[]
 }
 
-export type Unit = 'eq' | 'comp' | 'room' | 'delay' | 'level'
 export type Comp = { threshold: number; ratio: number }
 export type Room = { decay: number; send: number; high_cut: number; low_cut: number; width: number }
 export type Repeats = { ms: number; level: number; feedback: number }

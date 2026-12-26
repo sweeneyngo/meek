@@ -189,9 +189,9 @@ fn cant_save(report: &Report, original: &Profile, cuts: &[f64], noise: f64, chai
     let most = bands.flatten().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs()));
     if let Some(band) = most.filter(|b| b.gain.abs() > FAR) {
         lines.push(format!(
-            "the eq goes {} dB at {} Hz to sound like the original. some of that is the other singer's own voice, and may not suit yours",
+            "the eq goes {} dB at {} kHz to sound like the original. some of that is the other singer's own voice, and may not suit yours",
             signed(band.gain, 1),
-            num(band.freq, 0)
+            num(band.freq / 1000.0, 2)
         ));
     }
     lines.extend(unheard(original).map(|found| found.full()));

@@ -253,26 +253,22 @@ async function openOthers(width) {
   const long = { ...song, name: 'A very long name of a song that goes on and on until 64 letters.', sections: Array.from({ length: 24 }, (_, i) => [i * 3, (i + 1) * 3, i % 2 ? 'Pre-Chorus' : 'Verse', null]) }
   const bare = { ...song, sections: [] }
   const unsung = { ...song, envelope: { ...song.envelope, yours: null }, audio: { ...song.audio, vocal: { available: false, offset: 0 } }, check: null, rig: false }
-  const found = await Promise.all(
-    Object.entries({ long, bare, unsung }).map(async ([name, json]) => {
-      const here = await withSong(width, { json })
-      await here.look(name)
-      here.expect((await here.page.getByText('Your vocal isn’t in this song yet').count()) === (name === 'unsung' ? 1 : 0), `${name}: the word about a missing vocal is wrong`)
-      if (width < 1080) await playOnPhone(here, name)
-      else await start(here, name)
-      return here.leave()
-    }),
-  )
+  const found = []
+  for (const [name, json] of Object.entries({ long, bare, unsung })) {
+    const here = await withSong(width, { json })
+    await here.look(name)
+    here.expect((await here.page.getByText('Your vocal isn’t in this song yet').count()) === (name === 'unsung' ? 1 : 0), `${name}: the word about a missing vocal is wrong`)
+    await takeSteps(here, [width < 1080 ? playOnPhone : start], name)
+    found.push(...(await here.leave()))
+  }
   const broken = await withSong(width, { status: 500, json: { error: 'its file is damaged' } })
   broken.expect((await broken.page.getByRole('alert').innerText()) === '! its file is damaged', 'a song that can’t be read doesn’t say why')
   await broken.look('a broken song')
-  return [...found.flat(), ...(await broken.leave()).filter((what) => !what.includes('500'))]
+  return [...found, ...(await broken.leave()).filter((what) => !what.includes('500'))]
 }
 
 /** A drag a pixel at a time goes one way and is one step, also with Shift let go halfway. And a pressed frequency takes another one typed over it. */
-async function turnByHand() {
-  const here = await visit(site, { width: 1440 })
-  const { page, expect } = here
+async function turnByHand({ page, expect }) {
   await page.getByRole('button', { name: /^open comp,/ }).click()
   const knob = page.getByRole('slider', { name: 'comp ratio', exact: true })
   const reads = async () => Number.parseFloat(await knob.getAttribute('aria-valuetext'))
@@ -296,6 +292,10 @@ async function turnByHand() {
   await page.keyboard.type('800')
   await page.keyboard.press('Enter')
   expect((await frequency.getAttribute('aria-valuetext')) === '800 Hz', `800 typed over a pressed frequency leaves ${await frequency.getAttribute('aria-valuetext')}`)
+}
+async function turnAt(width) {
+  const here = await visit(site, { width })
+  await takeSteps(here, [turnByHand])
   return here.leave()
 }
 
@@ -321,7 +321,21 @@ async function typeAt(width, height) {
   return (await here.leave()).filter((what) => !what.includes('status of 500'))
 }
 
-const wrong = (await Promise.all([...WIDTHS.map(walk), openOthers(1440), openOthers(320), ...PHONES.map(carry), turnByHand(), followAnOldLink(), typeAt(1080, 640)])).flat()
+/**
+ * The next visit starts when one of the `atOnce` before it is over. All at once they were 14 pages, and each listens to
+ * the vocal and draws at the same time: on the four cores of GitHub a press then took longer than the 8 seconds it has.
+ */
+async function inTurn(visits, atOnce) {
+  const [waiting, found] = [[...visits], []]
+  const goOn = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) found.push(...(await next()))
+  }
+  await Promise.all(Array.from({ length: atOnce }, goOn))
+  return found
+}
+
+// The one that types takes as long as all the others together, so it goes first.
+const wrong = await inTurn([() => typeAt(1080, 640), ...PHONES.map((size) => () => carry(size)), ...WIDTHS.map((width) => () => walk(width)), () => openOthers(1440), () => openOthers(320), () => turnAt(1440), followAnOldLink], 4)
 await site.close()
 console.log(wrong.length ? [...new Set(wrong)].join('\n') : `nothing broke at ${[...WIDTHS, ...PHONES.map(([width]) => width)].join(', ')}px`)
 process.exit(wrong.length ? 1 : 0)

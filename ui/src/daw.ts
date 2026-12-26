@@ -2,9 +2,8 @@ import { type Desk, cuts, setOf } from './desk'
 import { hz, num } from './format'
 import { ALL, type Unit as Found, perKind } from './kinds/all'
 import type { Daw, Panel } from './kinds/kind'
-import { full, like as likeOne, only, send as sendOne, set } from './kinds/panel'
-import { db } from './kinds/scale'
-import { KNOBS, type KnobId, percent } from './knobs'
+import { full, like as likeOne, only, set } from './kinds/panel'
+import { KNOBS, type KnobId } from './knobs'
 import type { Band, Unit } from './types'
 
 export type { Control, Daw, Panel } from './kinds/kind'
@@ -19,8 +18,6 @@ type Show = (d: Desk, band: number) => Panel
 
 /** A control that sits where one of the rack's own knobs does. */
 const like = (id: KnobId, d: Desk, name: string, more?: { value?: string; band?: number; rough?: boolean }) => likeOne(KNOBS[id], d, name, more)
-const send = (d: Desk, id: 'echo') => sendOne(KNOBS[id], d)
-
 /** How wide REAPER would call a shelf as gentle as meek's, or a cut, by its own way of counting bells. */
 const SHELF = 1.9
 
@@ -70,49 +67,16 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
   reaper: {
     ...panelsIn('reaper'),
     eq: eqPanel('reaper', 'ReaEQ', 'REAPER'),
-    delay: (d) => ({
-      plugin: 'ReaDelay',
-      maker: 'REAPER',
-      controls: [
-        send(d, 'echo'),
-        set('Wet', '0 dB', 0.8),
-        set('Dry', '−inf dB', 0),
-        like('ms', d, 'Length (time)'),
-        // A new ReaDelay has 4.00 here, and adds it to the time.
-        set('Length (musical)', '0', 0),
-        like('feedback', d, 'Feedback', { value: db(d.delay.feedback) }),
-      ],
-    }),
     level: LEVEL,
   },
   plugins: {
     ...panelsIn('plugins'),
     eq: eqPanel('plugins', 'Pro-Q 4', 'FabFilter'),
-    delay: (d) => ({
-      plugin: 'ValhallaDelay',
-      maker: 'Valhalla',
-      controls: [
-        send(d, 'echo'),
-        set('Mix', '100%', 1),
-        like('ms', d, 'Delay'),
-        like('feedback', d, 'Feedback', { value: `${percent(d.delay.feedback)}%`, rough: true }),
-      ],
-    }),
     level: LEVEL,
   },
   live: {
     ...panelsIn('live'),
     eq: eqPanel('live', 'EQ Eight', 'Ableton Live'),
-    delay: (d) => ({
-      plugin: 'Delay',
-      maker: 'Ableton Live',
-      controls: [
-        send(d, 'echo'),
-        set('Dry/Wet', '100%', 1),
-        like('ms', d, 'Time'),
-        like('feedback', d, 'Feedback', { value: `${percent(d.delay.feedback)}%` }),
-      ],
-    }),
     level: LEVEL,
   },
 }

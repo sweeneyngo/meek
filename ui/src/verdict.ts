@@ -4,7 +4,7 @@ import { ALL, perKind } from './kinds/all'
 import { EAR, MATCH, gap, inSong, near, off, row, said, voiceIn } from './kinds/judging'
 import type { Verdict } from './kinds/kind'
 import { CENTERS, response } from './pictures'
-import type { Band, Delay, Echo, Fit, Odd, Report, Unit } from './types'
+import type { Band, Fit, Odd, Report, Unit } from './types'
 
 export { FLOOR, inSong } from './kinds/judging'
 export type { Verdict } from './kinds/kind'
@@ -36,18 +36,6 @@ function eq(r: Report): Verdict {
   return { status: 'fix', word: region(fit), near: fit.bands.every((b) => !cuts(b.kind) && Math.abs(b.gain) < 3) }
 }
 
-const apart = (a: number | null, b: number | null) => Math.abs((a ?? 0) - (b ?? 0))
-
-/** Whether two echoes would pass for each other: the same time, and about as loud and as many. */
-const alike = (a: Echo, b: Echo) => Math.abs(a.ms / b.ms - 1) <= 0.05 && apart(a.level, b.level) < 8 && apart(a.feedback, b.feedback) < 6
-
-function delay({ delay: { status, orig, yours: mine } }: { delay: Delay }): Verdict {
-  if (status === 'ok') return MATCH
-  if (status === 'unknown') return EAR
-  if (orig === null) return { status, word: 'Not in the original' }
-  return mine === null ? { status, word: 'Missing' } : { status, word: 'Different', near: alike(orig, mine) }
-}
-
 function level(r: Report): Verdict {
   const jumps = [...r.rides.map((x) => x.db), ...r.sections.filter((s) => s.status === 'fix').map((s) => s.diff ?? 0)]
   const word = off(r, 'level', ['Too quiet', 'Too loud']) ?? (jumps.length > 0 ? 'Jumps around' : null)
@@ -55,9 +43,9 @@ function level(r: Report): Verdict {
   return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'level').every(near) && jumps.every((db) => Math.abs(db) < 3) }
 }
 
-const JUDGES: Record<Unit, (r: Report) => Verdict> = { ...perKind((unit) => ALL[unit].judge), eq, delay, level }
+const JUDGES: Record<Unit, (r: Report) => Verdict> = { ...perKind((unit) => ALL[unit].judge), eq, level }
 
-const HEARS: Record<Unit, readonly string[]> = { ...perKind((unit) => ALL[unit].hears), eq: ['tone'], delay: ['delay'], level: [] }
+const HEARS: Record<Unit, readonly string[]> = { ...perKind((unit) => ALL[unit].hears), eq: ['tone'], level: [] }
 
 /** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */
 const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
@@ -72,18 +60,10 @@ const THAN: Record<string, string> = {
   Muddy: 'muddier',
 }
 
-/** How a delay differs in a part, and what would change that. Either may be the only one that has one. */
-function delayIn(part: string, { orig, yours: mine }: Delay): [string, string] {
-  if (orig === null) return [`In ${part} the original has no delay, and yours has`, 'switch yours off there']
-  if (mine === null) return [`In ${part} the original has a delay, and yours has none`, 'add one there']
-  return [`In ${part} your delay is not the original's`, 'give that part its own delay']
-}
-
 /** How one part differs, and what would change that. */
 function differs(unit: Unit, odd: Odd): [string, string] {
   const part = called(odd.part)
-  if (unit === 'comp' || unit === 'room') return ALL[unit].differs?.(part, odd) ?? ['', '']
-  if (odd.delay) return delayIn(part, odd.delay)
+  if (unit !== 'eq' && unit !== 'level') return ALL[unit].differs?.(part, odd) ?? ['', '']
   return voiceIn(part, (odd.fit && THAN[region(odd.fit)]) ?? 'different', 'EQ')
 }
 
@@ -147,7 +127,6 @@ export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   const what: Record<Unit, string> = {
     eq: 'Ease the EQ in your project',
     ...perKind((one) => ALL[one].redo),
-    delay: 'Turn the delay in your project off',
     level: 'Even out the volume in your project',
   }
   return `${v.ask ?? what[unit]}${drop ? ', then drop a new render' : ''}.`
@@ -160,13 +139,11 @@ export const outdated = (r: Report): string | null =>
 /** What to know in your DAW beside a unit's settings, once they match. `asked` is the EQ meek asks for: how far a low cut is safe would contradict one. */
 export function tips(r: Report, asked: Band[] = []): Record<Unit, string[]> {
   const { highpass } = r.voice
-  const beat = (r.delay.status !== 'unknown' && r.delay.orig?.note) || 'free time'
   const wrong = (key: string) => (row(r, key)?.status === 'fix' ? gap(r, key) : 0)
   const [esses, buried] = [wrong('sib_peak'), wrong('presence_p10')]
   return {
     eq: said(highpass !== null && !asked.some(({ kind }) => kind === 'low cut'), `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
     ...perKind((unit) => ALL[unit].tips?.(r, asked) ?? []),
-    delay: said(!beat.startsWith('free time'), `Synced to the song: ${beat}.`),
     level: [
       ...said(esses > 0, `De-ess: your esses are ${num(esses, 0)} dB hotter.`),
       ...said(buried < 0, `Duck the music's 1–5 kHz under the voice: it gets buried by ${num(-buried, 0)} dB.`),

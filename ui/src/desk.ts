@@ -1,5 +1,4 @@
 import { ALL, type Sets, type Unit as Known } from './kinds/all'
-import { SILENT } from './kinds/scale'
 import type { Band, Comp, Move, Repeats, Room, Settings, Unit } from './types'
 
 export { SILENT } from './kinds/scale'
@@ -10,7 +9,6 @@ export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
 export type Desk = { eq: Band[]; comp: Comp; room: Room; delay: Repeats; level: number; riding: boolean }
 
 export const FLAT: Band = { kind: 'bell', freq: 3000, gain: 0, bw: 1 }
-const DELAY: Repeats = { ms: 350, level: SILENT, feedback: -8 }
 
 /** The knobs at `s`. What `s` leaves out sits at a usual value and does nothing. */
 export function deskFor(s: Settings): Desk {
@@ -18,7 +16,7 @@ export function deskFor(s: Settings): Desk {
     eq: s.eq.length > 0 ? s.eq : [FLAT],
     comp: s.comp ?? ALL.comp.rest,
     room: s.room ?? ALL.room.rest,
-    delay: s.delay ?? DELAY,
+    delay: s.delay ?? ALL.delay.rest,
     level: s.level,
     riding: s.moves.length > 0,
   }
@@ -41,7 +39,7 @@ export function untouched(d: Desk): Desk {
     eq: d.eq.map(flat),
     comp: ALL.comp.untouched(d.comp),
     room: ALL.room.untouched(d.room),
-    delay: { ...d.delay, level: SILENT },
+    delay: ALL.delay.untouched(d.delay),
     level: 0,
     riding: false,
   }
@@ -56,7 +54,7 @@ const PART: Record<Unit, (d: Desk, moves: Move[]) => Partial<Settings>> = {
   eq: (d) => ({ eq: d.eq.some(isDoing) ? d.eq : [] }),
   comp: (d) => ({ comp: ALL.comp.isDoing(d.comp) ? d.comp : null }),
   room: (d) => ({ room: ALL.room.isDoing(d.room) ? d.room : null }),
-  delay: (d) => ({ delay: d.delay.level > SILENT + 0.2 ? d.delay : null }),
+  delay: (d) => ({ delay: ALL.delay.isDoing(d.delay) ? d.delay : null }),
   level: (d, moves) => ({ level: d.level, moves: d.riding ? moves : [] }),
 }
 

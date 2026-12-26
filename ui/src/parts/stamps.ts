@@ -1,8 +1,7 @@
 import { BLOCKS, MAIN } from '../blocks'
-import { type Desk, SILENT, setOf } from '../desk'
+import { type Desk, setOf } from '../desk'
 import { ALL, type Unit as Found, perKind } from '../kinds/all'
 import { clamp } from '../knobs'
-import { DEEP, WIDE } from '../kinds/scale'
 import { freqAt, response } from '../pictures'
 import type { Rack } from '../rack'
 import type { Unit } from '../types'
@@ -24,18 +23,6 @@ const eq: Stamp = (screen, { desk }, color) => {
   screen.line(curve, color)
 }
 
-/** The word itself, then every time it comes back. */
-const delay: Stamp = (screen, { desk: { delay: { ms, level, feedback } } }, color) => {
-  const { w, h } = screen
-  screen.row(h - 1, 'line', 2)
-  screen.box({ x: 0, y: 0, w: 3, h }, color)
-  const times = level > SILENT ? Math.floor((WIDE * 1000) / ms) : 0
-  for (let n = 1; n <= times; n++) {
-    const y = clamp(-(level + feedback * (n - 1)) / DEEP, 0, 1) * h
-    screen.box({ x: ((n * ms) / 1000 / WIDE) * w, y, w: 3, h: h - y }, color, 0.6)
-  }
-}
-
 const level: Stamp = (screen, { desk }, color) => {
   const { w, h } = screen
   const x = clamp((desk.level + 24) / 48, 0, 1) * (w - 2)
@@ -45,7 +32,7 @@ const level: Stamp = (screen, { desk }, color) => {
 }
 
 const stampFrom = <U extends Found>(unit: U): Stamp => (screen, { desk, cut }, color) => ALL[unit].stamp(screen, { set: setOf(desk, unit), cut }, color)
-const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq, delay, level }
+const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq, level }
 
 /** What a block does with its settings as they are, at the size of a stamp. One that is off steps back. */
 const stampOf = (unit: Unit, doing: Doing): Paint => (screen) => STAMPS[unit](screen, doing, doing.isOn ? 'ink' : 'line')

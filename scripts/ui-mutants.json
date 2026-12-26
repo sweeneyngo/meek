@@ -313,7 +313,7 @@
   },
   {
     "name": "a delay off the beat isn't called synced",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/delay.ts",
     "old": "said(!beat.startsWith('free time'), ",
     "new": "said(true, "
   },

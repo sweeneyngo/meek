@@ -1,10 +1,11 @@
 /** Every kind of block, and tables made from them. */
 import type { Knob, Kind } from './kind'
 import { comp } from './comp'
+import { delay } from './delay'
 import { room } from './room'
 
 /** A new kind is a file beside this one, and a line in this list. */
-const LIST = { comp, room }
+const LIST = { comp, room, delay }
 
 export type Unit = keyof typeof LIST
 /** How the knobs of each kind are set. */

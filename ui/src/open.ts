@@ -32,6 +32,5 @@ export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock, doing:
 const JOBS: Record<Unit, string> = {
   ...perKind((unit) => ALL[unit].about),
   eq: 'shapes the tone',
-  delay: 'repeats in time',
   level: 'level of the voice',
 }

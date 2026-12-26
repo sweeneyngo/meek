@@ -1,8 +1,8 @@
 import { type Desk, setOf, withSet } from './desk'
-import { hz, num } from './format'
+import { hz } from './format'
 import { type Unit as Known, type KnobId as KnownId, knobsOf, namesIn, perKind, tableOf, ALL } from './kinds/all'
 import type { Knob as OneKnob, Scale } from './kinds/kind'
-import { SILENT, db, percent, reaching, sent } from './kinds/scale'
+import { db, reaching } from './kinds/scale'
 import * as typing from './kinds/typing'
 import type { Unit } from './types'
 
@@ -55,30 +55,6 @@ export const KNOBS: Record<KnobId, Knob> = {
     get: (d, i) => d.eq[i]?.gain ?? 0,
     set: (d, gain, i) => band(d, i, { gain }),
   },
-  ms: {
-    name: 'Time',
-    scale: { lo: 60, hi: 1000, log: true },
-    show: (v) => `${num(v, 0)} ms`,
-    typed: { name: 'time', unit: 'ms', show: (v) => `${v.toFixed(0)} ms` },
-    get: (d) => d.delay.ms,
-    set: (d, ms) => ({ ...d, delay: { ...d.delay, ms } }),
-  },
-  echo: {
-    name: 'Amount',
-    scale: { lo: SILENT, hi: 0 },
-    show: sent,
-    typed: { name: 'send', unit: 'dB', show: typing.sent },
-    get: (d) => d.delay.level,
-    set: (d, level) => ({ ...d, delay: { ...d.delay, level } }),
-  },
-  feedback: {
-    name: 'Feedback',
-    scale: { lo: -30, hi: -1 },
-    show: (v) => `${percent(v)}%`,
-    typed: { name: 'feedback', unit: '%', show: (v) => `${percent(v)} %`, from: (n) => 20 * Math.log10(n / 100) },
-    get: (d) => d.delay.feedback,
-    set: (d, feedback) => ({ ...d, delay: { ...d.delay, feedback } }),
-  },
   level: {
     name: 'Vocal volume',
     scale: { lo: -24, hi: 24 },
@@ -93,7 +69,6 @@ export const KNOBS: Record<KnobId, Knob> = {
 export const KNOBS_OF: Record<Unit, KnobId[]> = {
   ...perKind<KnobId[]>((unit) => knobsOf(unit).map(([id]) => id)),
   eq: ['freq', 'gain'],
-  delay: ['ms', 'echo', 'feedback'],
   level: ['level'],
 }
 

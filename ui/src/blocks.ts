@@ -17,12 +17,11 @@ export { db, hz } from './kinds/typing'
 export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
   ...perKind((unit) => ({ name: ALL[unit].name, jp: ALL[unit].jp })),
   eq: { name: 'eq', jp: '音色' },
-  delay: { name: 'echo', jp: '遅延' },
   level: { name: 'fader', jp: '音量' },
 }
 
 /** Its name in full. */
-export const TITLES: Record<Unit, string> = { ...perKind((unit) => ALL[unit].title), eq: 'EQ', delay: 'Delay', level: 'Level' }
+export const TITLES: Record<Unit, string> = { ...perKind((unit) => ALL[unit].title), eq: 'EQ', level: 'Level' }
 
 /** One thing to set in a block, the way it is typed. */
 export type Setting = OneSetting<Desk>
@@ -164,7 +163,6 @@ const mainOf = <U extends Found>(unit: U) => (d: Desk) => ALL[unit].main(setOf(d
 export const MAIN: Record<Unit, (d: Desk) => string> = {
   ...perKind((unit) => mainOf(unit)),
   eq: (d) => counted(bandsIn(d)),
-  delay: (d) => TYPED.ms.show(d.delay.ms),
   level: (d) => db(d.level),
 }
 

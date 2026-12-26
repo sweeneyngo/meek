@@ -91,7 +91,7 @@ export type Source = 'vocal' | 'mix'
 export type AudioName = 'original' | 'inst' | 'vocal' | 'voice'
 export type AudioInfo = { available: boolean; offset: number }
 export type Section = [number, number, string, Num]
-/** `looked` is false for a take that an older meek heard. Its first `finish` listens to it once more. */
+/** `looked` is false for a whole mix, and for a take that an older meek heard. The first `finish` of that one listens to it once more. */
 export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num; looked?: boolean }
 
 /** What the server can't read: the whole song, or only its last check. `why` names the file. */

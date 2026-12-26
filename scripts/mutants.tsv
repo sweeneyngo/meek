@@ -182,6 +182,9 @@ crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).
 crates/cli/src/store.rs	for file in FINISHED.iter().rev() {	for file in FINISHED.iter().take(0) {	finished: the song on the page stays when its take goes
 crates/cli/src/door.rs	if check.time != take {	if false {	finished: the page gets a song of another take than it shows
 crates/cli/src/store.rs	fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;	fs::rename(sound_tmp, &sound).and_then(|()| fs::copy(&sound, sound_tmp)).map_err(io)?; fs::write(last_tmp, &text).map_err(io)?;	finished: a check that fails leaves its sound beside the last one
+crates/cli/src/store.rs	let gone = match fs::remove_file(&last) {	let gone = match fs::metadata(&last).map(drop) {	finished: a check that ends halfway leaves its sound beside the last one's numbers
+crates/cli/src/door.rs	.filter(|rig| check.is_of(&rig.play(&Chain::usual()).track.k))	.filter(|_| true)	finished: a take is set by the pack of another
+crates/cli/src/main.rs	if !was.is_of(&track(&there, false).k) {	if false {	finished: another file with the name of an older take is taken for it
 crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))	.filter(|vocal| vocal.len() > 0)	finished: the sound of one take is mixed by the numbers of another
 crates/cli/src/door.rs	crate::listen_again(name, &check, &own).is_ok()	false	finished: a take that an older meek heard is taken as it left it
 crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {	finished: another file that has the name of the original tells how loud the song is

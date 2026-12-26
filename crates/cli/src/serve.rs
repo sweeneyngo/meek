@@ -305,7 +305,9 @@ fn detail(name: &str) -> Answer {
     }
     let meta = &stored.meta;
     let there = |file: &str| made(name, file).is_ok_and(|p| p.is_file());
-    let own = |file: &str| json!({ "available": there(file), "offset": 0.0 });
+    let own = |is_there: bool| json!({ "available": is_there, "offset": 0.0 });
+    // Without a check beside them, they were left by one that was ended while it saved them.
+    let taken = |file: &str| there("check.json") && there(file);
     ok_json(&json!({
         "name": name,
         "duration": inst.k.len() as f64 / FPS,
@@ -320,13 +322,14 @@ fn detail(name: &str) -> Answer {
         "audio": {
             "original": { "available": exists(&meta.full), "offset": -meta.lag_ms / 1000.0 },
             "inst": { "available": exists(&meta.inst), "offset": 0.0 },
-            "vocal": own("vocal.wav"),
-            "voice": own("voice.wav"),
+            "vocal": own(taken("vocal.wav")),
+            "voice": own(there("voice.wav")),
         },
-        "rig": there("rig.bin"),
+        "rig": taken("rig.bin"),
         "check": check.as_ref().map(|c| json!({
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
-            // Not so for a take from an older meek. Its first `finish` listens to it once more, and then the page needs it anew.
+            // Not so for a whole mix, or for a take from an older meek. The first `finish` of that one listens to it once more, and
+            // then the page needs it anew.
             "looked": c.found.looked,
         })),
         "report": report,

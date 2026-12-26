@@ -281,9 +281,9 @@ pub fn takes(name: &str) -> impl Iterator<Item = (u32, Check)> {
     })
 }
 
-/// Adds a take and says where. Another meek may be adding one at the same moment, so the number is claimed with an
-/// empty file first, and one that is there is never written over.
-fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
+/// The file of the next take, still empty. Another meek may be adding one at the same moment, so this claims the number, and a
+/// take that is there is never written over.
+fn next_take(dir: &Path) -> Result<PathBuf, String> {
     let takes = dir.join("takes");
     fs::create_dir_all(&takes).map_err(|e| cant_save(&takes, e))?;
     let file = |n: u32| takes.join(format!("{n}.json"));
@@ -295,15 +295,7 @@ fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
     loop {
         let path = file(n);
         match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => {
-                return match write(&path, text) {
-                    Ok(()) => Ok(path),
-                    Err(e) => {
-                        let _ = fs::remove_file(&path);
-                        Err(e)
-                    }
-                };
-            }
+            Ok(_) => return Ok(path),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => n = after(n)?,
             Err(e) => return Err(cant_save(&path, e)),
         }
@@ -318,7 +310,9 @@ fn keep_last(dir: &Path) -> Result<(), String> {
     let newest: Vec<_> = kept(takes, all).take(NEWEST).collect();
     if let Some(mut last) = loose(dir, &newest) {
         last.inst = last.inst.or_else(|| stamp_here(dir));
-        add_take(dir, &serde_json::to_string(&last).map_err(io)?)?;
+        let text = serde_json::to_string(&last).map_err(io)?;
+        let take = next_take(dir)?;
+        write(&take, text).inspect_err(|_| drop(fs::remove_file(&take)))?;
     }
     Ok(())
 }
@@ -373,19 +367,28 @@ const LEFT_BEHIND: Duration = Duration::from_secs(600);
 /// A finished song, and what is said about it.
 pub const FINISHED: [&str; 2] = ["finished.wav", "finished.json"];
 
+/// Throws away what a meek left behind that was ended in the middle of its work: a sound is as large as a song, and nobody would ever
+/// look for it. A take that got a number and no words is of no use either.
+fn tidy(dir: &Path) {
+    for (folder, is_takes) in [(dir.to_path_buf(), false), (dir.join("takes"), true)] {
+        for file in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let Ok(about) = file.metadata() else { continue };
+            let written = about.modified().ok().and_then(|at| at.elapsed().ok());
+            let is_left = file.file_name().to_string_lossy().starts_with(".tmp-") || (is_takes && about.len() == 0);
+            if is_left && written.is_some_and(|ago| ago > LEFT_BEHIND) {
+                let _ = fs::remove_file(file.path());
+            }
+        }
+    }
+}
+
 /// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
-/// beside each other, wherever this stops. Without room for both, the one before stays.
+/// beside each other, wherever this stops. Without room for both, the one before stays. Ended between the two, there is none, and
+/// `finish` makes it again.
 pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
     let [sound, words] = FINISHED.map(|file| song_file(name, file));
     let (sound, words) = (sound?, words?);
-    // What a meek left behind that was ended in the middle of its work. It is as large as a song, and nobody would ever look for it.
-    for file in fs::read_dir(song_dir(name)?).into_iter().flatten().flatten() {
-        let written = file.metadata().and_then(|about| about.modified()).ok();
-        let is_old = written.and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago > LEFT_BEHIND);
-        if is_old && file.file_name().to_string_lossy().starts_with(".tmp-") {
-            let _ = fs::remove_file(file.path());
-        }
-    }
+    tidy(&song_dir(name)?);
     replace(&words, |tmp| {
         fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
         replace(&sound, |tmp| {
@@ -575,11 +578,14 @@ pub fn utc_now() -> String {
 const CHECKED: [&str; 2] = ["vocal.wav", "rig.bin"];
 
 /// Keeps a check with its sound and its pack, which `fill` writes: it is told where they are to be, and where to write them. All of it
-/// is written before any of it takes the place of the last check, so one that fails leaves that one whole.
+/// is written before any of it takes the place of the last check, so one that fails leaves that one whole. The words of the last check
+/// go first then, and the new ones come last, so that they are never beside the sound of another take. Ended right between, the song
+/// has no vocal until it is dropped again.
 pub fn save_check(name: &str, check: &Check, fill: impl FnOnce([&Path; 2], [&Path; 2]) -> Result<(), String>) -> Result<(), String> {
     let dir = song_dir(name)?;
     let [sound, pack] = CHECKED.map(|file| dir.join(file));
     let last = dir.join("check.json");
+    tidy(&dir);
     keep_last(&dir)?;
     let text = serde_json::to_string(check).map_err(io)?;
     // A take that was listened to once more stays the take it is.
@@ -592,15 +598,20 @@ pub fn save_check(name: &str, check: &Check, fill: impl FnOnce([&Path; 2], [&Pat
                 fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;
                 let all = [(sound_tmp, &sound), (pack_tmp, &pack), (last_tmp, &last)];
                 all.iter().try_for_each(|(tmp, path)| sync(tmp).map_err(|e| cant_save(path, e)))?;
-                let take = match &again {
-                    Some(take) => write(take, &text).map(|()| None)?,
-                    None => Some(add_take(&dir, &text)?),
+                // A folder that takes no more is found out while the last check is still whole.
+                let take = again.clone().map_or_else(|| next_take(&dir), Ok)?;
+                let gone = match fs::remove_file(&last) {
+                    Err(e) if e.kind() != ErrorKind::NotFound => Err(cant_save(&last, e)),
+                    _ => Ok(()),
                 };
-                let moved = all
-                    .iter()
-                    .try_for_each(|(tmp, path)| fs::rename(tmp, path).map_err(|e| cant_save(path, e)));
+                let moved = gone.and_then(|()| {
+                    all.iter()
+                        .try_for_each(|(tmp, path)| fs::rename(tmp, path).map_err(|e| cant_save(path, e)))
+                });
                 // The person is told that this check failed, so it can't stand among the takes.
-                moved.inspect_err(|_| drop(take.map(fs::remove_file)))
+                moved.inspect_err(|_| drop(again.is_none().then(|| fs::remove_file(&take))))?;
+                // Ended before this, the last check is in no take, and is made one before the next.
+                write(&take, &text)
             })
         })
     })?;

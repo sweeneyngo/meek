@@ -74,6 +74,17 @@ export type Repeats = { ms: number; level: number; feedback: number }
 export type Move = [number, number, number]
 export type Settings = { eq: Band[]; comp: Comp | null; room: Room | null; delay: Repeats | null; level: number; moves: Move[] }
 
+/** One block as core writes it, a `Block` in `chain.rs`. Core fills in what is missing without a word, so nothing here may be. */
+export type CoreBlock = { id: number; on: boolean; lock: boolean } & (
+  | { kind: 'eq'; set: { bands: Band[] } }
+  | { kind: 'comp'; set: Comp }
+  | { kind: 'verb'; set: Room }
+  | { kind: 'echo'; set: Repeats }
+  | { kind: 'fader'; set: { level: number; moves: Move[] } }
+)
+/** `steps` are EQs and compressors, one after the other. `sends` run beside the voice after them. */
+export type CoreChain = { steps: CoreBlock[]; sends: CoreBlock[]; fader: CoreBlock }
+
 export type Source = 'vocal' | 'mix'
 export type AudioName = 'original' | 'inst' | 'vocal' | 'voice'
 export type AudioInfo = { available: boolean; offset: number }

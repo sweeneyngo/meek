@@ -18,8 +18,9 @@ async function solve(s: Settings, unit: Unit): Promise<Settings> {
 }
 
 async function mix() {
-  const rack = await harness({ solve }).rack()
-  return { rack, ...page(undefined, undefined, undefined, { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }) }
+  const { asked, rack: open } = harness({ solve })
+  const rack = await open()
+  return { rack, asked, ...page(undefined, undefined, undefined, { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }) }
 }
 /** Until meek has listened again, and has worked out what would help now. */
 const listen = async () => {
@@ -27,7 +28,7 @@ const listen = async () => {
 }
 
 it('taking everything that review suggests ends where a match ends, and each does what it says', async () => {
-  const [matched, { rack, type, line, review }] = [await mix(), await mix()]
+  const [matched, { rack, asked, type, line, review }] = [await mix(), await mix()]
   matched.type('match')
   await listen()
 
@@ -56,6 +57,10 @@ it('taking everything that review suggests ends where a match ends, and each doe
   isTheSame()
   const best = all().map(({ name, changes, fewer }) => [name, changes[0]?.is, fewer])[0]
   expect(best, 'it goes by what was typed for another block, and best first').toEqual(['fader', '+4.0 dB', 2])
+  const before = asked.length
+  type('comp')
+  await listen()
+  expect(asked.length - before, 'opening a block that was turned is no reason to work everything out again').toBe(0)
   type('undo')
   await listen()
 

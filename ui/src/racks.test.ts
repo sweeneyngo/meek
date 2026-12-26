@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Played } from './brain'
-import { BYPASS } from './desk'
+import { BYPASS, toSettings } from './chain'
 import { GOAL, fakeBrain, measured, played, settle } from './fake-brain'
 import { type Deferred, deferred, song } from './fixtures'
 import { createRacks } from './racks'
@@ -16,7 +16,7 @@ it('another song has a way back of its own, and the one before stays silent', as
     return late.at(-1)?.promise ?? played(measured(s))
   }
   const rooms: string[] = []
-  const { opened, load } = createRacks(async () => new ArrayBuffer(0), { set: (s) => sent.push(s), curve: () => undefined, room: () => rooms.push('room') }, () => fakeBrain({ play }).brain)
+  const { opened, load } = createRacks(async () => new ArrayBuffer(0), { set: (chain) => sent.push(toSettings(chain)), curve: () => undefined, room: () => rooms.push('room') }, () => fakeBrain({ play }).brain)
   const ready = () => {
     if (opened.value.kind !== 'ready') throw new Error(`it is ${opened.value.kind}`)
     return opened.value
@@ -60,20 +60,14 @@ it('says that a vocal can’t be opened, unless you have moved on', async () => 
   expect([opened.value.kind, answers.length], 'without a vocal there is nothing to open').toEqual(['none', 2])
 })
 
-it('the same take opened anew keeps what you turned, and its way back', async () => {
+it('the same take opened anew keeps the block you have open', async () => {
   const { opened, load, again } = createRacks(async () => new ArrayBuffer(0), { set: () => undefined, curve: () => undefined, room: () => undefined }, () => fakeBrain().brain)
-  const ready = () => {
-    if (opened.value.kind !== 'ready') throw new Error(`it is ${opened.value.kind}`)
-    return opened.value
-  }
-  const send = () => ready().rack.desk.value.room.send
+  const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
   load(song('A'))
   await settle()
-  const [first, before] = [ready().rack, send()]
-  ready().undo.begin()
-  first.turn({ ...first.desk.value, room: { ...first.desk.value.room, send: -10 } }, 'room')
+  const first = rack()
+  first?.show('room')
   again(song('A'))
   await settle()
-  expect([ready().rack === first, send()]).toEqual([false, -10])
-  expect([ready().undo.undo(), send()]).toEqual([true, before])
+  expect([rack() === first, rack()?.open.value]).toEqual([false, 'room'])
 })

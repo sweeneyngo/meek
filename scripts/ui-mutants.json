@@ -141,7 +141,7 @@
     "name": "a unit is judged with the others set right",
     "file": "ui/src/goal.ts",
     "old": "say((await brain.play(rest)).report, unit, rest)",
-    "new": "say((await brain.play(BYPASS)).report, unit, rest)"
+    "new": "say((await brain.play(FIVE)).report, unit, rest)"
   },
   {
     "name": "the level goes by what you hear",
@@ -150,10 +150,22 @@
     "new": "told.value = each(word)"
   },
   {
+    "name": "what is right without a unit can be off later",
+    "file": "ui/src/rack.ts",
+    "old": "live: new Set(fine)",
+    "new": "live: new Set()"
+  },
+  {
+    "name": "a turn is measured once where that says it all",
+    "file": "ui/src/rack.ts",
+    "old": "isHeard ? mine : await brain.play(all)",
+    "new": "await brain.play(all)"
+  },
+  {
     "name": "a match leaves out what a block that is off would do",
     "file": "ui/src/rack.ts",
-    "old": "return out.value.has(u) ? null : desk.value",
-    "new": "return desk.value"
+    "old": "(live.value.has(b.unit) ? b : blockIn",
+    "new": "(live.value.has(b.unit) ? { ...b, on: true } : blockIn"
   },
   {
     "name": "what the compressor does now is heard",
@@ -170,14 +182,14 @@
   {
     "name": "too much already is not a match",
     "file": "ui/src/rack.ts",
-    "old": "(verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !adds(u)))",
+    "old": "(verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !works(at(u))))",
     "new": "verdicts.value[u].song !== undefined"
   },
   {
     "name": "a new room only for a new sound",
     "file": "ui/src/rack.ts",
-    "old": "if (now.room && shape(now.room) !== sounding) {",
-    "new": "if (now.room) {"
+    "old": "if (room && shape(room) !== sounding) {",
+    "new": "if (room) {"
   },
   {
     "name": "your hand stops a knob that turns itself",
@@ -254,8 +266,14 @@
   {
     "name": "nothing touched, nothing changed",
     "file": "ui/src/kinds/level.ts",
-    "old": "untouched: () => ({ level: 0, riding: false })",
+    "old": "untouched: (f) => ({ ...f, level: 0, riding: false })",
     "new": "untouched: (f) => ({ ...f, riding: false })"
+  },
+  {
+    "name": "a fader without moves changes nothing",
+    "file": "ui/src/kinds/level.ts",
+    "old": "(f.riding && f.moves.length > 0)",
+    "new": "f.riding"
   },
   {
     "name": "a cut does something without a gain",
@@ -266,14 +284,14 @@
   {
     "name": "lows that are still there are a match",
     "file": "ui/src/rack.ts",
-    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, judged().eq, marks.value.eq) } : told.value",
+    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value",
     "new": "told.value"
   },
   {
     "name": "a match takes the band you pressed out of hand",
     "file": "ui/src/rack.ts",
-    "old": "change(withUnit(desk.value, unit, to), unit)",
-    "new": "change(withUnit(desk.value, unit, to), unit, true)"
+    "old": "    change(to, unit)\n",
+    "new": "    change(to, unit, true)\n"
   },
   {
     "name": "an EQ without cuts goes by its bands too",
@@ -298,6 +316,36 @@
     "file": "ui/src/desk.ts",
     "old": "=> withSet(d, unit, setOf(to, unit))",
     "new": "=> withSet(to, unit, setOf(to, unit))"
+  },
+  {
+    "name": "a hand on the fader leaves the volume moves",
+    "file": "ui/src/desk.ts",
+    "old": "set: { ...b.set, level: d.level, riding: d.riding }",
+    "new": "set: { moves: [], level: d.level, riding: d.riding }"
+  },
+  {
+    "name": "a mark never says a knob of yours that does nothing",
+    "file": "ui/src/chain.ts",
+    "old": "=> (isDoing(b) ? b : usual(b))",
+    "new": "=> b"
+  },
+  {
+    "name": "a second compressor makes no song longer",
+    "file": "ui/src/brain.ts",
+    "old": "(1 + 2 * comps.length) * frames",
+    "new": "3 * frames"
+  },
+  {
+    "name": "an answer sets the block that has its id",
+    "file": "ui/src/chain.ts",
+    "old": "to.find((one) => one.id === b.id)",
+    "new": "to.find((one) => one.unit === b.unit)"
+  },
+  {
+    "name": "an answer switches no block on",
+    "file": "ui/src/chain.ts",
+    "old": "{ ...next, on: b.on, lock: b.lock }",
+    "new": "next"
   },
   {
     "name": "FabFilter's Q",
@@ -374,8 +422,26 @@
   {
     "name": "opening the level changes nothing you hear",
     "file": "ui/src/rack.ts",
-    "old": "    if (!desk.value.riding) moves.value = fitting\n",
-    "new": "    moves.value = fitting\n"
+    "old": "    if (!setIn(chain.value, 'level').riding) ride()\n",
+    "new": "    ride()\n"
+  },
+  {
+    "name": "volume moves that are set fit what is heard now",
+    "file": "ui/src/rack.ts",
+    "old": "    if (unit === 'level') ride()\n",
+    "new": ""
+  },
+  {
+    "name": "a block that is opened changes nothing for the review",
+    "file": "ui/src/rack.ts",
+    "old": "    if (moves !== movesIn(chain.value)) chain",
+    "new": "    chain"
+  },
+  {
+    "name": "the start has its own volume moves",
+    "file": "ui/src/rack.ts",
+    "old": "    marks.value = withMoves(marks.value, movesIn(to.chain))\n",
+    "new": ""
   },
   {
     "name": "no band past the last",
@@ -386,7 +452,7 @@
   {
     "name": "the level makes up for a unit left out",
     "file": "ui/src/goal.ts",
-    "old": "spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest",
+    "old": "spare.some((u) => u !== 'level') ? withSets(rest, [await brain.solve(rest, ID.level)]) : rest",
     "new": "rest"
   },
   {
@@ -456,9 +522,15 @@
     "new": "!settled"
   },
   {
+    "name": "a unit is set again once another one has moved it",
+    "file": "ui/src/rack.ts",
+    "old": "const TRIES = 2",
+    "new": "const TRIES = 1"
+  },
+  {
     "name": "echoes don't make a dry voice wet",
     "file": "ui/src/goal.ts",
-    "old": "now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now",
+    "old": "now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(chain, u) ? inSong(own[u]) : now",
     "new": "now"
   },
   {
@@ -1090,6 +1162,12 @@
     "file": "ui/src/rack.ts",
     "old": "const goes = await belongs(unit)",
     "new": "const goes = await belongs(unit, judged())"
+  },
+  {
+    "name": "a suggestion leaves out what you switched off meanwhile",
+    "file": "ui/src/rack.ts",
+    "old": "withSets(chain.value, withSets(from, [goes]))",
+    "new": "withSets(from, [goes])"
   },
   {
     "name": "the way back on a phone skips a block that is gone",

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { type Brain, type Impulse, createBrain } from './brain'
+import { type Impulse, createBrain } from './brain'
+import { FIVE, ID, fromSettings, toSettings } from './chain'
 import { installAudio } from './fake-audio'
 import { page } from './fake-page'
 import { fakeSong } from './fake-song'
@@ -54,13 +55,20 @@ async function openDoor() {
   vi.stubGlobal('Worker', Here)
   // Then a knob that turns by itself is there at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
-  const core = createBrain()
+  const brain = createBrain()
+  const core = {
+    open: brain.open,
+    recipe: async () => toSettings(await brain.recipe(FIVE)),
+    solve: async (s: Settings, block: Block) => toSettings([...fromSettings(s).filter((b) => b.unit !== block), await brain.solve(fromSettings(s), ID[block])]),
+    play: (s: Settings, whole?: boolean) => brain.play(fromSettings(s), whole),
+    impulse: brain.impulse,
+  }
   const rig = await fakeSong(core)
   await core.open(rig)
   const heard: Settings[] = []
   let gain: Float32Array | undefined
   let sides: Impulse | undefined
-  const racks = createRacks(async () => rig, { set: (s) => heard.push(s), curve: (g) => void (gain = g), room: (x) => void (sides = x) })
+  const racks = createRacks(async () => rig, { set: (chain) => heard.push(toSettings(chain)), curve: (g) => void (gain = g), room: (x) => void (sides = x) })
   const now = () => heard.at(-1) ?? NOTHING
 
   /** Once core has answered everything: the compressor, the volume moves and the reverb are heard through what it made of them. */
@@ -91,6 +99,7 @@ async function openDoor() {
   return { core, open, now }
 }
 
+type Core = Awaited<ReturnType<typeof openDoor>>['core']
 const BLOCKS = ['eq', 'comp', 'room', 'delay', 'level'] as const
 type Block = (typeof BLOCKS)[number]
 const NOTHING: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
@@ -98,7 +107,7 @@ const NOTHING: Settings = { eq: [], comp: null, room: null, delay: null, level: 
 const withBlock = (s: Settings, block: Block, from: Settings): Settings => ({ ...s, ...(block === 'level' ? { level: from.level, moves: from.moves } : { [block]: from[block] }) })
 
 /** What core makes of the song. It has to ask something of every block, or a step below holds nothing. */
-async function needed(core: Brain) {
+async function needed(core: Core) {
   const recipe = await core.recipe()
   const { comp, room, delay, moves } = recipe
   const { report } = await core.play(recipe)
@@ -137,7 +146,12 @@ it('what is heard after each step is what core says, with the others around it',
   const verb = withBlock(mine, 'room', wet)
   await step('match verb', verb)
   // Only the fader goes by what you hear now.
-  await step('match fader', withBlock(verb, 'level', await answer('level', verb)))
+  const louder = withBlock(verb, 'level', await answer('level', verb))
+  await step('match fader', louder)
+  await step('reset', NOTHING)
+  // The start has its own volume moves, whatever a match has made of them since.
+  expect(louder.moves, 'which makes a difference here').not.toEqual(moves)
+  await step('fader moves on', { ...NOTHING, moves })
   await step('reset', NOTHING)
   // Those knobs follow what you have turned: a reverb beside a softer echo is a shorter one.
   const soft = { ...NOTHING, delay: { ...delay, level: -20 } }

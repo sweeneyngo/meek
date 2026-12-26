@@ -129,7 +129,7 @@ const delayOf = ({ delay }) => ({
 })
 
 /** What a desk really does: a send that is all the way down is no reverb or delay at all. */
-const inUse = (desk) => settingsFrom(() => desk, [])
+const inUse = (desk) => settingsFrom(desk, [])
 /** What a filter of 6 dB an octave keeps, so many times past its corner, in dB. */
 const cut = (times) => -10 * Math.log10(1 + times ** 2)
 /** How loud a reverb is at a frequency, so long after a word. */

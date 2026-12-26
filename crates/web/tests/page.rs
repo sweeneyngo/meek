@@ -186,6 +186,42 @@ fn the_page_gets_meeks_own_answers() {
     assert_ne!(verse.0["report"], whole.0["report"]);
     assert_eq!(verse.1, whole.1);
 
+    // A match of all the song may give parts their own values if it is asked to, and one of a part sets only that part. An echo that
+    // is on in the verse alone is read by the verse.
+    let mut parted = any.clone();
+    parted.sends[1].own = serde_json::from_value(json!([own("Verse", json!({ "level": -9.0 }))])).expect("own");
+    let said = question(&json!({ "ask": "play", "chain": parted, "whole": true })).expect("play").0;
+    assert_eq!(said["report"]["delay"], as_text(&rig.report(&parted).expect("report").delay));
+    assert_ne!(said["report"]["delay"], whole.0["report"]["delay"]);
+    let by_part = rig.matched_by_part(&parted).expect("matched");
+    let in_verse = rig.matched(&parted, Some("Verse")).expect("matched");
+    assert!(by_part != rig.matched(&parted, None).expect("matched") && in_verse != by_part);
+    let blocks = |all: Vec<Block>| as_text(&all);
+    for (asked, answer) in [
+        (json!({ "ask": "recipe", "parts": true }), as_text(&by_part)),
+        (json!({ "ask": "recipe", "part": "Verse" }), as_text(&in_verse)),
+        (
+            json!({ "ask": "solve", "kind": "verb", "parts": true }),
+            blocks(rig.solve_open_by_part(&parted, Unit::Room).expect("solve")),
+        ),
+        (
+            json!({ "ask": "solve", "kind": "comp", "part": "Verse" }),
+            blocks(rig.solve_open(&parted, Unit::Comp, Some("Verse")).expect("solve")),
+        ),
+        (
+            json!({ "ask": "solve", "id": 3, "parts": true }),
+            as_text(&rig.solve_by_part(&parted, 3).expect("solve")),
+        ),
+        (
+            json!({ "ask": "solve", "id": 5, "part": "Verse" }),
+            as_text(&rig.solve(&parted, 5, Some("Verse")).expect("solve")),
+        ),
+    ] {
+        let mut asked = asked;
+        asked["chain"] = as_text(&parted);
+        assert_eq!(question(&asked).expect("an answer").0, answer, "{}", asked["ask"]);
+    }
+
     let mut twice = chain.clone();
     twice.steps.push(block(7, None));
 
@@ -198,6 +234,19 @@ fn the_page_gets_meeks_own_answers() {
         (json!({ "ask": "solve", "settings": bare }), "which `unit`"),
         (
             json!({ "ask": "solve", "settings": bare, "unit": "eq", "part": "Verse" }),
+            "nothing else",
+        ),
+        (json!({ "ask": "recipe", "parts": true }), "only a `chain`"),
+        (
+            json!({ "ask": "recipe", "chain": chain, "part": "Verse", "parts": true }),
+            "not for both",
+        ),
+        (
+            json!({ "ask": "solve", "chain": chain, "id": 3, "part": "Verse", "parts": true }),
+            "not for both",
+        ),
+        (
+            json!({ "ask": "solve", "settings": bare, "unit": "eq", "parts": true }),
             "nothing else",
         ),
         (json!({ "ask": "solve", "chain": chain }), "by its `id`, or a `kind`"),

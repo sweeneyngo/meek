@@ -29,13 +29,16 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
 });
 
 /// A question is about meek's five blocks as `settings`, or about any `chain`, and the answer comes in the same shape. What
-/// doesn't fit together is refused in words that say what does, and so is a field that meek doesn't know.
+/// doesn't fit together is refused in words that say what does, and so is a field that meek doesn't know. With `parts`, a part
+/// whose reverb or echo is another one in the original gets its own values. With a `part`, only that part is set.
 #[derive(Deserialize)]
 #[serde(tag = "ask", rename_all = "lowercase", deny_unknown_fields)]
 enum Ask {
     Recipe {
         chain: Option<Chain>,
         part: Option<String>,
+        #[serde(default)]
+        parts: bool,
     },
     Solve(What),
     /// `whole` leaves out what only one part has, which takes the longest. With a `part`, the readings are of its lines alone, and
@@ -66,6 +69,8 @@ struct What {
     id: Option<u32>,
     kind: Option<Unit>,
     part: Option<String>,
+    #[serde(default)]
+    parts: bool,
 }
 
 enum About {
@@ -112,7 +117,7 @@ fn play(rig: &Rig, about: About, part: Option<&str>, whole: bool) -> Answer {
         heard.measure(&take)?
     };
     let tone = json!({ "orig": heard.reference.tone, "yours": yours.tone });
-    let mut answer = json!({ "report": heard.compare(&yours), "tone": tone, "frames": take.track.k.len() });
+    let mut answer = json!({ "report": heard.judge(&chain, &take, &yours)?, "tone": tone, "frames": take.track.k.len() });
     if is_any {
         let places = rig.places(&chain);
         answer["comps"] = take.meters.iter().map(|m| m.id).collect();
@@ -131,27 +136,39 @@ fn play(rig: &Rig, about: About, part: Option<&str>, whole: bool) -> Answer {
     Ok((answer, curves))
 }
 
-fn recipe(rig: &Rig, chain: Option<Chain>, part: Option<&str>) -> Answer {
-    match (chain, part) {
-        (Some(chain), part) => {
-            chain.check()?;
-            said(rig.matched(&chain, part)?)
-        }
-        (None, None) => said(rig.targets()?),
-        (None, Some(_)) => Err("only a `chain` can be matched in one `part`".into()),
+fn recipe(rig: &Rig, chain: Option<Chain>, part: Option<&str>, parts: bool) -> Answer {
+    let Some(chain) = chain else {
+        return match (part, parts) {
+            (None, false) => said(rig.targets()?),
+            (Some(_), _) => Err("only a `chain` can be matched in one `part`".into()),
+            (None, true) => Err("only a `chain` can have values for its `parts`".into()),
+        };
+    };
+    chain.check()?;
+    match (part, parts) {
+        (Some(_), true) => Err(EITHER.into()),
+        (None, true) => said(rig.matched_by_part(&chain)?),
+        (part, false) => said(rig.matched(&chain, part)?),
     }
 }
 
+const EITHER: &str = "ask for one `part`, or for all the `parts` that need it, not for both";
+
 /// Settings come back as a whole, and of a chain only what was set.
 fn solve(rig: &Rig, what: What) -> Answer {
-    let part = what.part.as_deref();
+    let (part, parts) = (what.part.as_deref(), what.parts);
+    if part.is_some() && parts {
+        return Err(EITHER.into());
+    }
     match (about(what.settings, what.chain)?, what.unit, what.id, what.kind) {
-        (About::Five(settings), Some(unit), None, None) if part.is_none() => {
+        (About::Five(settings), Some(unit), None, None) if part.is_none() && !parts => {
             let five = Chain::from(&settings);
             let block = rig.solve(&five, unit.id(), None)?;
             said(Settings::from(five.with(block)))
         }
+        (About::Any(chain), None, Some(id), None) if parts => said(rig.solve_by_part(&chain, id)?),
         (About::Any(chain), None, Some(id), None) => said(rig.solve(&chain, id, part)?),
+        (About::Any(chain), None, None, Some(kind)) if parts => said(rig.solve_open_by_part(&chain, kind)?),
         (About::Any(chain), None, None, Some(kind)) => said(rig.solve_open(&chain, kind, part)?),
         (About::Five(_), ..) => Err("with `settings`, say which `unit` to set, and nothing else".into()),
         (About::Any(_), ..) => Err("with a `chain`, say what to set: one block by its `id`, or a `kind`, and not both".into()),
@@ -174,7 +191,7 @@ impl Desk {
         let ask: Ask = serde_json::from_slice(&self.input).map_err(text_of)?;
         let rig = self.rig.as_ref().ok_or("open a rig first");
         match ask {
-            Ask::Recipe { chain, part } => recipe(rig?, chain, part.as_deref()),
+            Ask::Recipe { chain, part, parts } => recipe(rig?, chain, part.as_deref(), parts),
             Ask::Solve(what) => solve(rig?, what),
             Ask::Play {
                 settings,

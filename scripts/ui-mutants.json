@@ -266,7 +266,7 @@
   {
     "name": "nothing touched, nothing changed",
     "file": "ui/src/kinds/level.ts",
-    "old": "untouched: () => ({ level: 0, riding: false })",
+    "old": "untouched: (f) => ({ ...f, level: 0, riding: false })",
     "new": "untouched: (f) => ({ ...f, riding: false })"
   },
   {
@@ -310,6 +310,18 @@
     "file": "ui/src/desk.ts",
     "old": "=> withSet(d, unit, setOf(to, unit))",
     "new": "=> withSet(to, unit, setOf(to, unit))"
+  },
+  {
+    "name": "a mark never says a knob of yours that does nothing",
+    "file": "ui/src/chain.ts",
+    "old": "=> (isDoing(b) ? b : usual(b))",
+    "new": "=> b"
+  },
+  {
+    "name": "an answer sets the block that has its id",
+    "file": "ui/src/chain.ts",
+    "old": "to.find((one) => one.id === b.id)",
+    "new": "to.find((one) => one.unit === b.unit)"
   },
   {
     "name": "FabFilter's Q",

@@ -1,13 +1,13 @@
 import { num } from '../format'
-import type { Report } from '../types'
+import type { Move, Report } from '../types'
 import { MATCH, gap, near, off, row, said } from './judging'
 import type { Kind, Panel, Setting, Verdict } from './kind'
 import { like } from './panel'
 import { clamp, db } from './scale'
 import * as typing from './typing'
 
-/** The volume moves are the song's own, and on or off as a whole. */
-type Fader = { level: number; riding: boolean }
+/** The volume moves are the song's own, and on or off as a whole. They stay while they are off, so that the same ones come back. */
+type Fader = { level: number; riding: boolean; moves: Move[] }
 
 const knobs: Kind<Fader, 'level'>['knobs'] = {
   level: {
@@ -46,8 +46,8 @@ export const level: Kind<Fader, 'level'> = {
   about: 'level of the voice',
   such: 'fader level -2',
   isSend: false,
-  rest: { level: 0, riding: false },
-  untouched: () => ({ level: 0, riding: false }),
+  rest: { level: 0, riding: false, moves: [] },
+  untouched: (f) => ({ ...f, level: 0, riding: false }),
   isDoing: (f) => f.level !== 0 || f.riding,
   knobs,
   more: (f, goal) => (f.riding || goal.riding ? [MOVES] : []),

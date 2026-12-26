@@ -1,11 +1,10 @@
+import { BYPASS, UNITS } from './chain'
 import { ALL, type Sets, namesIn } from './kinds/all'
 import type { Band, Comp, Move, Repeats, Room, Settings, Unit } from './types'
 
+export { BYPASS, UNITS } from './chain'
 export { FLAT, clean, cuts, flat, isDoing } from './kinds/bands'
 export { SILENT } from './kinds/scale'
-
-/** The five blocks of a song, in the order the sound takes. */
-export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
 
 /** Every knob's position, whether it does anything or not. `Settings` only has what is switched on. */
 export type Desk = { eq: Band[]; comp: Comp; room: Room; delay: Repeats; level: number; riding: boolean }
@@ -22,20 +21,18 @@ export function deskFor(s: Settings): Desk {
   }
 }
 
-/** The desk block by block. The volume moves are the level's. */
-const setsOf = (d: Desk): Sets => ({ ...d, level: { level: d.level, riding: d.riding } })
+/** The desk block by block. A desk only knows whether the volume moves are on, and the rack has them. */
+const setsOf = (d: Desk): Sets => ({ ...d, level: { level: d.level, riding: d.riding, moves: [] } })
 /** How one block's knobs are set, and the desk with other ones there. */
 export const setOf = <U extends Unit>(d: Desk, unit: U): Sets[U] => setsOf(d)[unit]
 export function withSet<U extends Unit>(d: Desk, unit: U, set: Sets[U]): Desk {
-  const sets: Sets = { ...setsOf(d), [unit]: set }
-  return { ...sets, ...sets.level }
+  const { level, ...sets }: Sets = { ...setsOf(d), [unit]: set }
+  return { ...sets, level: level.level, riding: level.riding }
 }
 
 const turnedDown = <U extends Unit>(d: Desk, unit: U) => withSet(d, unit, ALL[unit].untouched(setOf(d, unit)))
 /** The same knobs turned down until they change nothing: only the amounts are left to find. */
 export const untouched = (d: Desk): Desk => namesIn(ALL).reduce((now, unit) => turnedDown(now, unit), d)
-
-export const BYPASS: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
 
 const isUsed = <U extends Unit>(d: Desk, unit: U) => ALL[unit].isDoing(setOf(d, unit))
 /** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */

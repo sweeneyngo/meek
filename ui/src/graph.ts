@@ -1,6 +1,6 @@
 import type { Impulse } from './brain'
-import { FLAT, cuts, flat } from './desk'
 import { after, relay } from './fade'
+import { BANDS, FLAT, cuts, flat } from './kinds/bands'
 import type { AudioName, Band, Settings } from './types'
 
 /** Start and end in seconds. */
@@ -28,7 +28,6 @@ const FADE = 0.03
 /** How long the sound dips for where a loop goes round, and for how many rounds that is planned ahead. */
 const SEAM = 0.006
 const ROUNDS = 400
-export const BANDS = 4
 const LONGEST_ECHO = 1.5
 const SHAPES = { bell: 'peaking', 'low shelf': 'lowshelf', 'high shelf': 'highshelf', 'low cut': 'highpass', 'high cut': 'lowpass' } as const
 /** The browser counts a cut's Q in dB: this is 3 dB down at its frequency, with no bump before it. */

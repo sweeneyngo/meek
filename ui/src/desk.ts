@@ -1,76 +1,56 @@
+import { ALL, type Sets, namesIn } from './kinds/all'
 import type { Band, Comp, Move, Repeats, Room, Settings, Unit } from './types'
 
+export { FLAT, clean, cuts, flat, isDoing } from './kinds/bands'
+export { SILENT } from './kinds/scale'
+
+/** The five blocks of a song, in the order the sound takes. */
 export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
 
 /** Every knob's position, whether it does anything or not. `Settings` only has what is switched on. */
 export type Desk = { eq: Band[]; comp: Comp; room: Room; delay: Repeats; level: number; riding: boolean }
 
-/** At or under this, a send is off. */
-export const SILENT = -40
-export const FLAT: Band = { kind: 'bell', freq: 3000, gain: 0, bw: 1 }
-const COMP: Comp = { threshold: 0, ratio: 3 }
-const ROOM: Room = { decay: 1.5, send: SILENT, high_cut: 7000, low_cut: 200, width: 1 }
-const DELAY: Repeats = { ms: 350, level: SILENT, feedback: -8 }
-
 /** The knobs at `s`. What `s` leaves out sits at a usual value and does nothing. */
 export function deskFor(s: Settings): Desk {
   return {
-    eq: s.eq.length > 0 ? s.eq : [FLAT],
-    comp: s.comp ?? COMP,
-    room: s.room ?? ROOM,
-    delay: s.delay ?? DELAY,
+    eq: s.eq.length > 0 ? s.eq : ALL.eq.rest,
+    comp: s.comp ?? ALL.comp.rest,
+    room: s.room ?? ALL.room.rest,
+    delay: s.delay ?? ALL.delay.rest,
     level: s.level,
     riding: s.moves.length > 0,
   }
 }
 
-/** A cut takes everything past its frequency away, and has no gain and no width. */
-export const cuts = (kind: Band['kind']) => kind === 'low cut' || kind === 'high cut'
-/** A band without what its kind can't have. A gain that a cut kept would come back unseen with the next bell. */
-export const clean = (b: Band): Band => (cuts(b.kind) ? { ...b, gain: 0, bw: 1 } : b)
-/** The band where it changes nothing. A cut always does something, so it becomes a bell. */
-export const flat = (b: Band): Band => ({ ...b, kind: cuts(b.kind) ? 'bell' : b.kind, gain: 0 })
+/** The desk block by block. The volume moves are the level's. */
+const setsOf = (d: Desk): Sets => ({ ...d, level: { level: d.level, riding: d.riding } })
+/** How one block's knobs are set, and the desk with other ones there. */
+export const setOf = <U extends Unit>(d: Desk, unit: U): Sets[U] => setsOf(d)[unit]
+export function withSet<U extends Unit>(d: Desk, unit: U, set: Sets[U]): Desk {
+  const sets: Sets = { ...setsOf(d), [unit]: set }
+  return { ...sets, ...sets.level }
+}
 
+const turnedDown = <U extends Unit>(d: Desk, unit: U) => withSet(d, unit, ALL[unit].untouched(setOf(d, unit)))
 /** The same knobs turned down until they change nothing: only the amounts are left to find. */
-export function untouched(d: Desk): Desk {
-  return {
-    eq: d.eq.map(flat),
-    comp: { ...d.comp, threshold: 0 },
-    room: { ...d.room, send: SILENT },
-    delay: { ...d.delay, level: SILENT },
-    level: 0,
-    riding: false,
-  }
-}
-
-/** Whether a band changes anything that can be heard. */
-export const isDoing = (b: Band) => cuts(b.kind) || Math.abs(b.gain) >= 0.05
-
-/** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */
-const PART: Record<Unit, (d: Desk, moves: Move[]) => Partial<Settings>> = {
-  // Each band has its own filter, by its place. So a flat one stays, or those after it would move while it is dragged.
-  eq: (d) => ({ eq: d.eq.some(isDoing) ? d.eq : [] }),
-  comp: (d) => ({ comp: d.comp.threshold < -0.1 && d.comp.ratio > 1.02 ? d.comp : null }),
-  room: (d) => ({ room: d.room.send > SILENT + 0.2 ? d.room : null }),
-  delay: (d) => ({ delay: d.delay.level > SILENT + 0.2 ? d.delay : null }),
-  level: (d, moves) => ({ level: d.level, moves: d.riding ? moves : [] }),
-}
+export const untouched = (d: Desk): Desk => namesIn(ALL).reduce((now, unit) => turnedDown(now, unit), d)
 
 export const BYPASS: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
+
+const isUsed = <U extends Unit>(d: Desk, unit: U) => ALL[unit].isDoing(setOf(d, unit))
+/** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */
+const partOf = (d: Desk, unit: Unit, moves: Move[]): Partial<Settings> => (unit === 'level' ? { level: d.level, moves: d.riding ? moves : [] } : { [unit]: d[unit] })
 
 /** Settings made of one desk per unit, or none where the unit is out. */
 export function settingsFrom(deskOf: (unit: Unit) => Desk | null, moves: Move[]): Settings {
   return UNITS.reduce<Settings>((s, unit) => {
     const desk = deskOf(unit)
-    return desk ? { ...s, ...PART[unit](desk, moves) } : s
+    return desk && isUsed(desk, unit) ? { ...s, ...partOf(desk, unit, moves) } : s
   }, BYPASS)
 }
 
 /** `d` with one unit's knobs where `to` has them. */
-export function withUnit(d: Desk, unit: Unit, to: Desk): Desk {
-  if (unit === 'level') return { ...d, level: to.level, riding: to.riding }
-  return { ...d, [unit]: to[unit] }
-}
+export const withUnit = (d: Desk, unit: Unit, to: Desk): Desk => withSet(d, unit, setOf(to, unit))
 
 /** Whether `s` asks for anything from a unit. */
 export const uses = (s: Settings, unit: Unit) =>

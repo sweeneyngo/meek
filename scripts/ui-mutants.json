@@ -150,6 +150,18 @@
     "new": "told.value = each(word)"
   },
   {
+    "name": "a match leaves out what a block that is off would do",
+    "file": "ui/src/rack.ts",
+    "old": "return out.value.has(u) ? null : desk.value",
+    "new": "return desk.value"
+  },
+  {
+    "name": "what the compressor does now is heard",
+    "file": "ui/src/rack.ts",
+    "old": "sink.curve(mine.gain)",
+    "new": "sink.curve(bare.gain)"
+  },
+  {
     "name": "set as well as it can be is close",
     "file": "ui/src/rack.ts",
     "old": "!tired(u) && !settled.value.has(state(u)) &&",
@@ -205,19 +217,19 @@
   },
   {
     "name": "which way a reading is off",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/judging.ts",
     "old": "return x.diff < 0 ? under : over",
     "new": "return x.diff > 0 ? under : over"
   },
   {
     "name": "which way your tone is off",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "word: mean < 0 ? words[0] : words[1]",
     "new": "word: mean > 0 ? words[0] : words[1]"
   },
   {
     "name": "the furthest part of your tone",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "(Math.abs(b.mean) > Math.abs(a.mean) ? b : a)",
     "new": "(b.mean > a.mean ? b : a)"
   },
@@ -229,25 +241,25 @@
   },
   {
     "name": "no reverb is dry, not dark",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/room.ts",
     "old": "  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }\n",
     "new": ""
   },
   {
     "name": "lines that stick out are not a match",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/level.ts",
     "old": "[...r.rides.map((x) => x.db), ...r.sections",
     "new": "[...r.sections"
   },
   {
     "name": "nothing touched, nothing changed",
-    "file": "ui/src/desk.ts",
-    "old": "    level: 0,\n    riding: false,\n",
-    "new": "    level: d.level,\n    riding: false,\n"
+    "file": "ui/src/kinds/level.ts",
+    "old": "untouched: () => ({ level: 0, riding: false })",
+    "new": "untouched: (f) => ({ ...f, riding: false })"
   },
   {
     "name": "a cut does something without a gain",
-    "file": "ui/src/desk.ts",
+    "file": "ui/src/kinds/bands.ts",
     "old": "=> cuts(b.kind) || Math.abs(b.gain) >= 0.05",
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
@@ -265,13 +277,13 @@
   },
   {
     "name": "an EQ without cuts goes by its bands too",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
     "new": ""
   },
   {
     "name": "beside a cut the word goes by the numbers that are left",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": ": fromMeeks(bands, asked, song.word)",
     "new": ": song.word"
   },
@@ -284,18 +296,18 @@
   {
     "name": "one unit at a time",
     "file": "ui/src/desk.ts",
-    "old": "return { ...d, [unit]: to[unit] }",
-    "new": "return { ...to, [unit]: to[unit] }"
+    "old": "=> withSet(d, unit, setOf(to, unit))",
+    "new": "=> withSet(to, unit, setOf(to, unit))"
   },
   {
     "name": "FabFilter's Q",
-    "file": "ui/src/daw.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "num(q(b, Math.SQRT2))",
     "new": "num(q(b, 1))"
   },
   {
     "name": "a silent send",
-    "file": "ui/src/daw.ts",
+    "file": "ui/src/kinds/panel.ts",
     "old": "(v <= SILENT + 0.2 ? '−inf dB' : db(v))",
     "new": "db(v)"
   },
@@ -313,13 +325,13 @@
   },
   {
     "name": "a delay off the beat isn't called synced",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/delay.ts",
     "old": "said(!beat.startsWith('free time'), ",
     "new": "said(true, "
   },
   {
     "name": "only an ess that is too hot needs taming",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/level.ts",
     "old": "said(esses > 0, ",
     "new": "said(esses !== 0, "
   },
@@ -331,7 +343,7 @@
   },
   {
     "name": "reverb in mono is still reverb",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/room.ts",
     "old": "yours(r, 'tail_early') < FLOOR\n",
     "new": "(yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR)\n"
   },
@@ -421,7 +433,7 @@
   },
   {
     "name": "a shelf's width in REAPER",
-    "file": "ui/src/daw.ts",
+    "file": "ui/src/kinds/eq.ts",
     "old": "b.kind === 'bell' ? b.bw : SHELF",
     "new": "b.bw"
   },
@@ -451,7 +463,7 @@
   },
   {
     "name": "a dry original has no reverb to miss",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/room.ts",
     "old": "row(r, 'tail_early')?.status !== 'ok' && ",
     "new": ""
   },
@@ -1036,6 +1048,12 @@
     "file": "ui/src/parts/drag.ts",
     "old": "if (event.type === 'pointercancel' && isAcross !== null) cancel?.()",
     "new": "if (event.type === 'pointercancel' && isAcross !== null) return"
+  },
+  {
+    "name": "a quick drag is not taken for a throw",
+    "file": "ui/src/parts/drag.ts",
+    "old": "if (e.cancelable) e.preventDefault()",
+    "new": "void e"
   },
   {
     "name": "a drag in the open block is one step",

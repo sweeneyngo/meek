@@ -521,7 +521,7 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
     }
 }
 
-/// The page counts the same blocks as off, in `desk.ts`.
+/// The page counts the same blocks as off, in `ui/src/kinds`.
 #[test]
 fn a_block_rests_where_the_page_counts_it_as_off() {
     let eq = |gain: f64| Does::Eq {

@@ -1,5 +1,5 @@
-import { BLOCKS } from '../blocks'
-import { type Desk, UNITS } from '../desk'
+import { unitCalled } from '../blocks'
+import type { Desk } from '../desk'
 import { type Given, readChoices } from './part'
 import { type Block, blockOf } from './stamps'
 
@@ -17,7 +17,7 @@ const CUT = Array.from({ length: 200 }, (_, i) => -9 * Math.max(0, Math.sin(i * 
 
 /** `comp`, and the word that it says. `off` switches it off. */
 export function drawnBlock(name: string, word: string): Block | null {
-  const unit = UNITS.find((one) => BLOCKS[one].name === name)
+  const unit = unitCalled(name)
   if (!unit) return null
   return blockOf(unit, { desk: DESK, cut: CUT, word, isOn: word !== 'off' })
 }

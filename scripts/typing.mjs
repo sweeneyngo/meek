@@ -1,6 +1,6 @@
 // Types on the last line of the page, for page-check.mjs. Whatever can be pressed there has to be a command too.
 import { differs, enter, goInAndOut, holdKeys, isOpen, isTurn, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
-import { nextFrame, visit } from './looks.mjs'
+import { nextFrame, takeSteps, visit } from './looks.mjs'
 
 /** Names that make it hard: a second song, one in Japanese, one that looks like a command, and the longest there can be. */
 const NAMES = ['Demo song', 'Night train (TV size)', 'スノハレ', 'theme amber', 'A very long name of a song that goes on and on until 64 letters.']
@@ -217,8 +217,6 @@ export async function typeOn(site, { width, height, song }) {
     })
   }
   const here = await visit(site, { path: '#/song/Demo%20song', width, height, before })
-  for (const step of [typeEverything, matchAll, review, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain]) {
-    await step(here, server).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
-  }
+  await takeSteps(here, [typeEverything, matchAll, review, refuse, useTheList, goInAndOut, holdKeys, loseTheLine, sayAloud, typeJapanese, typeTooEarly, openAgain], server)
   return here
 }

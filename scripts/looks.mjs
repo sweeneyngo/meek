@@ -1,4 +1,5 @@
-// What a page has to get right whatever is on it, for the checks that open one in Chrome.
+// What a page has to get right whatever is on it, for the checks that open one in Chrome, and what it was doing when it didn't.
+import { join } from 'node:path'
 
 /* ---------- what can be wrong, whatever was picked. These run in the page. ---------- */
 const looksWrong = () => {
@@ -69,9 +70,47 @@ const notLoaded = () => {
   return asked.filter((family) => !came.has(family))
 }
 
-/** Opens a page at a width and writes down whatever goes wrong on it, until you `leave`. */
-export async function visit({ address, chrome }, { path = '', width, height = 900, before = () => {}, isPhone = false }) {
-  const wrong = new Set()
+/* ---------- what a page was doing when a step failed ---------- */
+/** Runs in the page before anything of its own: what became of the last press, and when nothing else could run. */
+const takeNotes = () => {
+  window.notes = { clicks: 0, press: [], busy: [] }
+  new PerformanceObserver((list) => notes.busy.push(...list.getEntries().map(({ startTime, duration }) => [startTime, duration]))).observe({ type: 'longtask' })
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'contextmenu', 'click']) {
+    const note = ({ target }) => {
+      if (type === 'pointerdown') notes.press = []
+      if (type === 'click') notes.clicks += 1
+      const on = target.closest?.('button, [aria-label]') ?? target
+      notes.press.push([type, performance.now(), on.ariaLabel || on.textContent?.trim().slice(0, 30)])
+    }
+    window.addEventListener(type, note, { capture: true, passive: true })
+  }
+}
+const sayNow = async () => {
+  const [now, { press, busy }] = [performance.now(), notes]
+  const frame = await Promise.race([new Promise((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready(`${Math.round(performance.now() - now)} ms`)))), new Promise((ready) => setTimeout(ready, 2000, 'more than 2 s'))])
+  const longest = Math.max(0, ...busy.filter(([at, took]) => at + took > now - 10000).map(([, took]) => took))
+  const text = (one) => document.querySelector(one)?.innerText.replace(/\s+/g, ' ').trim()
+  const became = press.map(([type, at], i) => (i === 0 ? type : `${type} ${Math.round(at - press[0][1])} ms later`)).join(', ')
+  return [
+    `the title says "${text('.top .name') ?? document.title}"`,
+    `it shows ${[...document.querySelectorAll('[data-pane]')].map((one) => one.dataset.pane).join(', ') || 'no pane'}${text('.note') ? ` with "${text('.note')}"` : ''}`,
+    `in the last 10 s its main thread was blocked for ${Math.round(longest)} ms at most`,
+    `two frames take ${frame}`,
+    press.length > 0 ? `the last press was on "${press[0][2]}", ${((now - press[0][1]) / 1000).toFixed(1)} s ago: ${became}` : 'nothing was pressed',
+  ].join('; ')
+}
+/** The state of a page in words. One that hangs doesn't answer at all. */
+async function stateOf(page) {
+  const asked = Date.now()
+  const said = page.evaluate(sayNow).then((state) => `the page answered after ${Date.now() - asked} ms: ${state}`, (error) => `the page could not be asked: ${error.message}`)
+  return Promise.race([said, new Promise((ready) => setTimeout(ready, 5000, 'the page did not answer for 5 s'))])
+}
+
+/** So that no picture lies over another. */
+let pictured = 0
+/** Opens a page at a width and writes down whatever goes wrong on it, until you `leave`. With a folder in `failed`, what goes wrong first also leaves a picture there. */
+export async function visit({ address, chrome, failed }, { path = '', width, height = 900, before = () => {}, isPhone = false }) {
+  const [wrong, states] = [new Set(), []]
   const context = await chrome.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(isPhone && { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }) })
   // What is copied is only noted down, so that the clipboard of whoever runs this stays as it is.
   await context.addInitScript(() => {
@@ -84,7 +123,20 @@ export async function visit({ address, chrome }, { path = '', width, height = 90
       }
     }
   })
+  await context.addInitScript(takeNotes)
   const page = await context.newPage()
+  /** Asks right away, because the next step changes the page. The first few are enough to go by. */
+  async function keepState(what) {
+    const state = await stateOf(page)
+    const path = failed && join(failed, `failed-${width}-${(pictured += 1)}.png`)
+    const picture = path ? await page.screenshot({ path, timeout: 5000 }).then(() => `, picture ${path}`, () => ', and no picture could be taken') : ''
+    return `after "${what.split('\n', 1)[0]}": ${state}${picture}`
+  }
+  const expect = (fine, what) => {
+    if (fine || wrong.has(what)) return
+    wrong.add(what)
+    if (states.length < 3) states.push(keepState(what))
+  }
   page.on('pageerror', (error) => wrong.add(error.message))
   page.on('console', (message) => message.type() === 'error' && wrong.add(message.text()))
   page.on('request', (request) => /^(data|blob):/.test(request.url()) || request.url().startsWith(address) || wrong.add(`asks another site for ${request.url()}`))
@@ -93,8 +145,11 @@ export async function visit({ address, chrome }, { path = '', width, height = 90
   await page.evaluate(() => document.fonts.ready)
   return {
     page,
-    expect: (fine, what) => fine || wrong.add(what),
-    look: async (when) => (await page.evaluate(looksWrong)).forEach((what) => wrong.add(`${when}: ${what}`)),
+    expect,
+    look: async (when) => {
+      await nextFrame(page)
+      for (const what of await page.evaluate(looksWrong)) wrong.add(`${when}: ${what}`)
+    },
     /** Typefaces that a look asks for have to come with the page. */
     wears: async (name) => {
       await page.evaluate(() => document.fonts.ready)
@@ -102,10 +157,15 @@ export async function visit({ address, chrome }, { path = '', width, height = 90
       if (missing.length > 0) wrong.add(`${name}: ${missing.join(', ')} did not come with the page`)
     },
     leave: async () => {
+      const asked = await Promise.all(states)
       await context.close()
-      return [...wrong].map((what) => `${width}px: ${what}`)
+      return [...wrong, ...asked].map((what) => `${width}px: ${what}`)
     },
   }
+}
+/** One step after the other. One that throws is written down, and the next goes on from wherever the page is then. */
+export async function takeSteps(here, steps, ...given) {
+  for (const step of steps) await step(here, ...given).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
 }
 export const isOn = async (button) => (await button.getAttribute('aria-pressed')) === 'true'
 /** A picture is drawn once the browser has found its size, which takes a frame. */

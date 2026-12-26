@@ -121,7 +121,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
-| [blocks](../../ui/src/blocks.ts) | each unit as a block: its name, what can be typed for it, its main setting, and what only you can put right |
+| [blocks](../../ui/src/blocks.ts) | what can be typed for a block, what changed in one, and what only you can put right |
 | [open-page](../../ui/src/open-page.ts) | the open block: what is done in it is typed into the line, and a drag is one step |
 | [daw-page](../../ui/src/daw-page.ts) | which DAW you mix in |
 | [layouts](../../ui/src/layouts.ts) | which pane stands where: the four layouts, what was dragged or turned in them, and the one pane of a narrow screen |
@@ -133,9 +133,21 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |
 | [open-time](../../ui/src/open-time.ts) | the other open blocks: compressor, reverb, delay and level |
 | [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
-| [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
+| [knobs](../../ui/src/knobs.ts) | every knob, and how it turns on the desk |
+| [all](../../ui/src/kinds/all.ts) | the list of every kind of block, and how a table is made from it |
+| [kind](../../ui/src/kinds/kind.ts) | what a kind of block says about itself |
+| [the EQ](../../ui/src/kinds/eq.ts) | the EQ: its names, its knobs, what can be typed for it, its small picture, its words and its plug-in in each DAW |
+| [bands](../../ui/src/kinds/bands.ts) | one band of an EQ: what each kind of band can have, and how a band is typed |
+| [comp](../../ui/src/kinds/comp.ts) | all of that for the compressor |
+| [room](../../ui/src/kinds/room.ts) | for the reverb |
+| [delay](../../ui/src/kinds/delay.ts) | for the delay |
+| [level](../../ui/src/kinds/level.ts) | for the fader, with the volume moves |
+| [scale](../../ui/src/kinds/scale.ts) | where a value sits on its knob |
+| [typing](../../ui/src/kinds/typing.ts) | a knob as something to type |
+| [judging](../../ui/src/kinds/judging.ts) | what every kind reads a report with |
+| [panel](../../ui/src/kinds/panel.ts) | what the plug-ins of a DAW are put together from |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
-| [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match. And what to change in your project |
+| [verdict](../../ui/src/verdict.ts) | one word per unit, or the one part of the song that is off, and what to change in your project |
 | [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
@@ -145,7 +157,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [rig.worker](../../ui/src/rig.worker.ts) | the thread those questions run on |
 | [rig](../../ui/src/rig.ts) | the door to core in the browser |
 | [api](../../ui/src/api.ts) | questions for the server, or for the hosted demo's files |
-| [daw](../../ui/src/daw.ts) | the settings in each DAW's words |
+| [daw](../../ui/src/daw.ts) | the DAWs, and which track each unit sits on |
 | [pictures](../../ui/src/pictures.ts) | what an EQ does to each frequency, and other curves to draw |
 | [size](../../ui/src/size.ts) | how big a screen is |
 | [line](../../ui/src/line.ts) | what a typed line means, what fits it, and what a command did last |
@@ -286,21 +298,26 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
-6. [verdict](../../ui/src/verdict.ts) `near` `alike` `eq` `level` `withCuts` what still counts as Close, and what a missing or too high cut is called
-7. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
+6. [judging](../../ui/src/kinds/judging.ts) `near` what still counts as Close
+7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `withCuts` the same for an EQ, and what a missing or too high cut is called
+8. [delay](../../ui/src/kinds/delay.ts) `alike` the same for an echo
+9. [level](../../ui/src/kinds/level.ts) `judge` the same for lines that stick out
+10. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
 
 ### the word on a block
 
-1. [verdict](../../ui/src/verdict.ts) `REGIONS` `TAILS` `comp` `delay` `level` Dull, Too dry, Uneven and the rest
-2. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
-3. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
-4. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
-5. [verdict](../../ui/src/verdict.ts) `called` `THAN` `differs` how a block names that part, how it differs, and what would change that
+1. [the EQ](../../ui/src/kinds/eq.ts) `REGIONS` Dull, Harsh and the rest of a tone
+2. [room](../../ui/src/kinds/room.ts) `TAILS` Too dry and the rest of a reverb
+3. [comp](../../ui/src/kinds/comp.ts) `judge` Uneven and Squashed. The delay's and the level's are in the same place in [delay](../../ui/src/kinds/delay.ts) and [level](../../ui/src/kinds/level.ts)
+4. [kind](../../ui/src/kinds/kind.ts) `redo` `tips` `differs` what each of these files tells you to do in your project, and how one part differs
+5. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
+6. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
+7. [verdict](../../ui/src/verdict.ts) `called` `judge` how a block names that part
 
 ### a knob
 
-1. [knobs](../../ui/src/knobs.ts) `KNOBS` its name, its range and how it reads
-2. [desk](../../ui/src/desk.ts) `FLAT` `COMP` `ROOM` `DELAY` where it rests when meek has no use for its unit
+1. [comp](../../ui/src/kinds/comp.ts) `knobs` its name, its range, how it reads and how it is typed. Each kind of block has its own file, and this is the compressor's
+2. [comp](../../ui/src/kinds/comp.ts) `rest` where it rests when meek has no use for its unit. An EQ's band is `FLAT` in [bands](../../ui/src/kinds/bands.ts)
 3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
 4. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` the same for the EQ's knobs, and where it cuts
 
@@ -313,10 +330,12 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 ### the words for a DAW
 
-1. [daw](../../ui/src/daw.ts) `Daw` `DAWS` its name, for a new one too
-2. [daw](../../ui/src/daw.ts) `PANELS` its plug-in for each unit, and what each control is called
-3. [daw](../../ui/src/daw.ts) `eqPanel` `SHAPE` `q` its names for EQ shapes, how steep a cut is, and how it counts a width
-4. [daw](../../ui/src/daw.ts) `TRACKS` which track each unit sits on
+1. [daw](../../ui/src/daw.ts) `DAWS` `PANELS` its name, and a line for a new one
+2. [kind](../../ui/src/kinds/kind.ts) `Daw` a new one goes here too, and then every kind of block asks for its plug-in there
+3. [room](../../ui/src/kinds/room.ts) `panels` the reverb's plug-in in each DAW, and what each control is called. Every kind of block has the same in its own file
+4. [the EQ](../../ui/src/kinds/eq.ts) `eqPanel` `SHAPE` the names for EQ shapes, and how steep a cut is
+5. [bands](../../ui/src/kinds/bands.ts) `q` `widthOf` how each DAW counts a width
+6. [daw](../../ui/src/daw.ts) `TRACKS` which track each unit sits on
 
 ### when a line counts as sung
 
@@ -328,7 +347,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [recipe](../../crates/core/src/recipe.rs) `RATIOS` `DEEPEST_DIP` which ratios it tries, and how hard it may push
 2. [mixer](../../crates/core/src/mixer.rs) `ATTACK_MS` `RELEASE_MS` how fast the compressor is, for the readings and for your ears
-3. [daw](../../ui/src/daw.ts) `compPanel` the same two times, written out for your DAW
+3. [comp](../../ui/src/kinds/comp.ts) `compPanel` the same two times, written out for your DAW
 
 ### how the reverb sounds
 
@@ -336,7 +355,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 2. [mixer](../../crates/core/src/mixer.rs) `wash` `high_cut` `low_cut` the same room for the readings. Change both together.
 3. [mixer](../../crates/core/src/mixer.rs) `PREDELAY` the gap before it, for both
 4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
-5. [daw](../../ui/src/daw.ts) `PANELS` the pre-delay, written out for your DAW
+5. [room](../../ui/src/kinds/room.ts) `panels` the pre-delay, written out for your DAW
 
 ### what a song keeps
 
@@ -372,7 +391,7 @@ Then give it a row in [Commands and keys](../style-guide/commands.md). A test as
 
 1. [themes](../../ui/src/parts/themes.ts) `THEMES` the five colors of each theme
 2. [typefaces](../../ui/src/parts/typefaces.ts) `PAIRS` the two typefaces that go together
-3. [stamps](../../ui/src/parts/stamps.ts) `STAMPS` the small picture on each block
+3. [the EQ](../../ui/src/kinds/eq.ts) `stamp` the small picture on a block, in the file of its kind
 4. [curves](../../ui/src/parts/curves.ts) `compPaint` `tailPaint` `echoPaint` `linesPaint` the large ones
 
 Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each part keeps its own styles at its end. What all of it should look like is in the [style guide](../style-guide/README.md).
@@ -383,22 +402,19 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 2. [compare](../../crates/core/src/compare.rs) `tol` `advise` `analyse` give it room for error, words and a row
 3. [mixer](../../crates/core/src/mixer.rs) `play` what each setting does to it
 4. [recipe](../../crates/core/src/recipe.rs) `solve` which unit should bring it closer
-5. [verdict](../../ui/src/verdict.ts) `comp` `TAILS` `level` the unit whose word should say so
+5. [comp](../../ui/src/kinds/comp.ts) `judge` `hears` the kind of block whose word should say so, in its own file
 
 ### add a unit
 
 1. [mixer](../../crates/core/src/mixer.rs) `Settings` `play` what it does to the readings
 2. [recipe](../../crates/core/src/recipe.rs) `Unit` `UNITS` `targets` `solve` how meek sets it, and when
-3. [types](../../ui/src/types.ts) `Unit` `Settings` the same names for the page
-4. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `untouched` `PART` `uses` `without` its knobs, and what they add
-5. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
-6. [knobs](../../ui/src/knobs.ts) `KNOBS` `KNOBS_OF` each knob
-7. [graph](../../ui/src/graph.ts) `chain` how it sounds
-8. [verdict](../../ui/src/verdict.ts) `JUDGES` its words
-9. [blocks](../../ui/src/blocks.ts) `BLOCKS` `TITLES` `KNOBS_IN` `MAIN` its names, what can be typed for it, and its main setting
-10. [open](../../ui/src/open.ts) `openBlock` `JOBS` the block when it is open, and what it is for
-11. [stamps](../../ui/src/parts/stamps.ts) `STAMPS` its small picture
-12. [daw](../../ui/src/daw.ts) `PANELS` `TRACKS` its plug-in in each DAW
+3. [kind](../../ui/src/kinds/kind.ts) `Kind` what the page has to know about it, in a file of its own beside this one
+4. [all](../../ui/src/kinds/all.ts) `LIST` a line for that file. Its names, its knobs, what can be typed, its small picture, its words and its plug-ins come from there
+5. [types](../../ui/src/types.ts) `Settings` how core gets it
+6. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `BYPASS` `uses` `without` its place in the chain, and in those settings
+7. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
+8. [graph](../../ui/src/graph.ts) `chain` how it sounds
+9. [open](../../ui/src/open.ts) `openBlock` the block when it is open
 
 ## After a change
 
@@ -424,5 +440,6 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
 | [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for both |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
+| [heard.test.ts](../../ui/src/heard.test.ts), [fake-song.ts](../../ui/src/fake-song.ts) | types lines into the page with the real core behind it, and holds what is heard after each. The second one makes up its song. |
 | [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
 | [build.rs](../../crates/cli/build.rs) | puts the built page inside the `meek` program |

@@ -5,7 +5,8 @@ import type { Band, Unit } from './types'
 /** Calls `step` from 0 to 1 and returns a way to stop it. */
 export type Glide = (step: (at: number) => void) => () => void
 
-const SLOW = 900
+/** How long a block's knobs turn, in ms. A match does five in a row, and someone waits for all of them. */
+const TURN = 300
 export const still = () => undefined
 
 /** Turns the knobs by themselves, slowly enough to follow with eyes and ears. */
@@ -17,8 +18,9 @@ export const animate: Glide = (step) => {
   const begun = performance.now()
   let frame = 0
   const next = (t: number) => {
-    const x = Math.min(1, Math.max(0, t - begun) / SLOW)
-    step(x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2)
+    const x = Math.min(1, Math.max(0, t - begun) / TURN)
+    // Soft at both ends. Any softer, and most of so short a turn would stand still.
+    step(x * x * (3 - 2 * x))
     if (x < 1) frame = requestAnimationFrame(next)
   }
   frame = requestAnimationFrame(next)

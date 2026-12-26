@@ -6,7 +6,10 @@ import { type Deferred, deferred } from './fixtures'
 import { animate, between } from './glide'
 import type { Settings } from './types'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('turning by itself', () => {
   it('moves the way the knob does, and ends exactly where it should', () => {
@@ -29,6 +32,17 @@ describe('turning by itself', () => {
     const steps: number[] = []
     animate((at) => void steps.push(at))
     expect(steps).toEqual([1])
+  })
+
+  it('is there after 0.3 seconds, however few pictures there are', () => {
+    const frames: ((t: number) => void)[] = []
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.stubGlobal('requestAnimationFrame', (next: (t: number) => void) => frames.push(next))
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const steps: number[] = []
+    animate((at) => void steps.push(at))
+    for (const t of [1150, 1300]) frames.shift()?.(t)
+    expect([steps, frames.length]).toEqual([[0.5, 1], 0])
   })
 
   /** A rack whose knobs turn when the test says so, how many are turning, and all it asked core to play. */

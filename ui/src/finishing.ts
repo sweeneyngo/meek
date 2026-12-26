@@ -2,11 +2,12 @@
 import { type Ref, type ShallowRef, computed, ref, shallowRef, watch } from 'vue'
 import type { Adding, AddingState } from './adding'
 import { Refused, type api as realApi } from './api'
-import { BLOCKS, changesFrom } from './blocks'
-import { type Block, type Chain, fromCore, toCore, withSets } from './chain'
+import { BLOCKS } from './blocks'
+import { type Block, type Chain, blockIn, fromCore, toCore, withSets } from './chain'
 import { same } from './goal'
 import { clock } from './format'
 import type { Command } from './line'
+import { changed } from './mixing'
 import { type Page, firstForBlocks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
@@ -76,6 +77,18 @@ function summed({ seconds, loud, says }: Pick<Made, 'seconds' | 'loud' | 'says'>
 /** What to save it as: a song that was renamed since has its new name. */
 const calledNow = ({ file, song }: Made, name = song) => (file.startsWith(song) ? name + file.slice(song.length) : file)
 
+/** The same setup, but for the knobs of what is off: nobody hears those. */
+function heardOf(setup: Setup): Setup {
+  const off = setup.chain.filter(({ on }) => !on).map(({ unit }) => unit)
+  return { ...setup, live: new Set([...setup.live].filter((unit) => !off.includes(unit))) }
+}
+
+/** Whether you have set anything: turned a knob, or switched a block off. A new take has all of them on again. */
+function isSet({ now, start }: Rack): boolean {
+  const { chain, yours } = now()
+  return yours.size > 0 || chain.some(({ id, on }) => on !== blockIn(start.chain, id).on)
+}
+
 const yoursIn = ({ yours }: Setup) => [...yours].toSorted()
 
 /** What is there of the open take, and whether it is still what the blocks are set to. */
@@ -98,7 +111,7 @@ function createKept({ view, opened, sound }: Given) {
     return now !== undefined && of === visit.value && rack.value?.matching.value === null && isSame(now, setup) && same(yoursIn(now), yoursIn(setup))
   }
   const isWorking = computed(() => asked.value !== null && isStill(asked.value))
-  const fits = computed(() => made.value !== null && rack.value !== null && made.value.visit === visit.value && isSame(rack.value.now(), made.value.setup))
+  const fits = computed(() => made.value !== null && rack.value !== null && made.value.visit === visit.value && isSame(heardOf(rack.value.now()), heardOf(made.value.setup)))
   // `you` is the file for as long as it fits. A knob is heard the moment it turns, so this can't wait.
   watch(
     () => (fits.value ? (made.value?.sound ?? null) : null),
@@ -110,7 +123,7 @@ function createKept({ view, opened, sound }: Given) {
 type Kept = ReturnType<typeof createKept>
 
 /** Has meek make the song. Nothing on the page changes before all of it is here. */
-function createMaking({ api }: Given, { song, take, visit, rack, asked, made, refused, isStill }: Kept, show: (isSong: boolean) => boolean) {
+function createMaking({ api, opened }: Given, { song, take, visit, rack, asked, made, refused, isStill }: Kept, show: (isSong: boolean) => void) {
   /** Why it didn't work, until you do something else. */
   const wrong = ref('')
   /** You have said of this take that meek is wrong about its files. */
@@ -129,12 +142,16 @@ function createMaking({ api }: Given, { song, take, visit, rack, asked, made, re
   function arrive(now: Rack, from: From, came: { answer: Finished; blob: Blob; sound: AudioBuffer | null }): string {
     const { chain, ...about } = came.answer
     const isAgain = made.value !== null
+    // You may have turned something and back again meanwhile. The way back leads to before the song, and not to there.
+    if (opened.value.kind === 'ready') opened.value.undo.begin()
     now.go(setBy(now.now(), chain))
     made.value = { ...about, ...from, setup: now.now(), blob: came.blob, sound: came.sound }
     refused.value = null
-    const moved = now.units.filter((unit) => changesFrom(from.setup, now.now(), [unit]).length > 0).map((unit) => BLOCKS[unit].name)
-    const others = isAgain && moved.length > 0 ? `. ${moved.join(', ')} moved too` : ''
-    return `finish  ${summed(about)}${others}${show(true) ? '' : '. type finished'}`
+    const moved = now.units.filter((unit) => changed(from.setup, now.now(), [unit]).length > 0).map((unit) => BLOCKS[unit].name)
+    show(true)
+    // A phone has room for the start of it, and the rest is in the pane.
+    const others = isAgain && moved.length > 0 ? `${moved.join(', ')} moved too. ` : ''
+    return `finish  ${others}${summed(about)}`
   }
 
   async function make(from: From): Promise<string | null> {
@@ -185,12 +202,11 @@ export function createFinishing(given: Given) {
   /** The pane opens by itself for the first song of a take, and whenever there is none. Not while you are busy with something else. */
   let hasOpened = false
   const isOpen = () => adding.shown.value === 'finished'
-  function show(isSong: boolean): boolean {
+  function show(isSong: boolean) {
     const isFree = adding.shown.value === null && !isTyping()
-    if (!isOpen() && (!isFree || (isSong && hasOpened))) return false
+    if (!isOpen() && (!isFree || (isSong && hasOpened))) return
     hasOpened ||= isSong
     adding.open('finished')
-    return true
   }
   const { wrong, isAnyway, start } = createMaking(given, kept, show)
 
@@ -231,7 +247,9 @@ export function createFinishing(given: Given) {
     /** What the one button says. */
     word: computed(() => (fits.value ? 'save' : 'finish')),
     /** Whether a new take can be listened to at once: nothing that you have set would be lost. */
-    isFree: computed(() => isThere.value && (rack.value?.now().yours.size ?? 0) === 0),
+    isFree: computed(() => isThere.value && (rack.value === null || !isSet(rack.value))),
+    /** Whether the pane has something to say: about a song, or why there is none. */
+    hasPane: computed(() => made.value !== null || refused.value !== null),
     title: computed(() => (refused.value ? 'not finished' : 'finished')),
     isWorking,
     fits,
@@ -245,6 +263,9 @@ export function createFinishing(given: Given) {
 }
 export type Finishing = ReturnType<typeof createFinishing>
 
+/** What can come after `finish`. */
+const isKnown = (value: string) => value === '' || value === 'anyway'
+
 /** What the last line can do about the finished song. */
 export function finishCommands(page: Page): Command[] {
   const { finishing, adding, opened, view } = page
@@ -252,6 +273,8 @@ export function finishCommands(page: Page): Command[] {
     if (finishing.demo !== undefined) return finishing.demo
     return firstForBlocks(page) ?? (finishing.isThere.value ? undefined : 'this meek is too old for it. get the newest one')
   }
+  /** What stands in the way of a new song. */
+  const needsFirst = () => needs() ?? (view.value.kind === 'song' && view.value.song.check?.source === 'mix' ? 'drop your vocal alone' : undefined)
   /** Why there is no song to save or to read about. */
   const needsSong = () => needs() ?? (finishing.isWorking.value ? 'wait until the song is made' : 'type finish first')
   const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
@@ -262,20 +285,21 @@ export function finishCommands(page: Page): Command[] {
       alone: 'make the song: your voice on the off-vocal, as close to the original as meek gets it',
       about: 'also from files that look wrong',
       isStep: () => true,
-      ahead() {
+      ahead(value) {
         const now = rack()
-        if (!now?.matching.value) return
+        // What is refused leaves everything as it is.
+        if (!now?.matching.value || !isKnown(value) || needsFirst() !== undefined) return
         // A match ends here. A block that turns gets there first, so that no knob is left halfway.
         now.finish()
         now.stop()
       },
-      needs: () => needs() ?? (view.value.kind === 'song' && view.value.song.check?.source === 'mix' ? 'drop your vocal alone' : undefined),
-      run: (value) => (value === '' || value === 'anyway' ? finishing.finish(value === 'anyway') : 'nothing or anyway comes after it'),
+      needs: needsFirst,
+      run: (value) => (isKnown(value) ? finishing.finish(value === 'anyway') : 'nothing or anyway comes after it'),
     },
     {
       verb: 'finished',
       about: 'the finished song, and what meek can’t change about it',
-      needs: () => (finishing.made.value || finishing.refused.value ? undefined : needsSong()),
+      needs: () => (finishing.hasPane.value ? undefined : needsSong()),
       run: () => adding.open('finished'),
     },
     {

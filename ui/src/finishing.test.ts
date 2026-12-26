@@ -6,6 +6,7 @@ import { installAudio } from './fake-audio'
 import { GOAL, harness, settle } from './fake-brain'
 import { page } from './fake-page'
 import { type Deferred, deferred, song } from './fixtures'
+import type { Glide } from './glide'
 import { KNOBS } from './knobs'
 import { isSame } from './rack'
 import type { CoreBlock, Finished, Unit, Wanted } from './types'
@@ -15,10 +16,10 @@ beforeEach(() => void installAudio(60))
 afterEach(() => void vi.unstubAllGlobals())
 
 const GOES = toCore(fromSettings(GOAL))
-/** What meek makes of what it is asked: its own knobs, but for a block that is locked and what of the fader is yours. */
+/** What meek makes of what it is asked: its own knobs, or `other moves`, but for a block that is locked and what of the fader is yours. */
 function answerTo({ chain, yours }: Wanted, id: string): Finished {
   const set = (b: CoreBlock) => (b.lock ? b : ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b))
-  const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? GOAL.moves } }
+  const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
   return { id, seconds: 72, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader } }
 }
 
@@ -26,8 +27,8 @@ function answerTo({ chain, yours }: Wanted, id: string): Finished {
 const taken = (time: string, name = 'night-train') => ({ kind: 'song' as const, song: song(name, { finished: null, check: { time, input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 } }) })
 
 /** The page with a take on it, and a meek that answers when the test says so. */
-async function bench() {
-  const rack = await harness().rack()
+async function bench(glide?: Glide) {
+  const rack = await harness().rack(glide)
   const undo = createUndo({ now: rack.now, go: rack.go, isSame })
   const here = page(taken('v2'), ['night-train', 'kite'], 'night-train', { kind: 'ready', rack, undo })
   const [asked, answers, heard]: [Wanted[], Deferred<Finished>[], string[]] = [[], [], []]
@@ -82,7 +83,7 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect([type('undo').startsWith('undo  comp ratio'), you(), finishing.word.value], 'turned back, it is that song again').toEqual([true, file('finished'), 'save'])
   type('redo')
   type('finish')
-  expect(await answer('finished 2')).toBe('finish  1:12, as loud as the original, 1 thing stays. type finished')
+  expect(await answer('finished 2')).toBe('finish  1:12, as loud as the original, 1 thing stays')
   expect([you(), went.value.length, rack.desk.value.comp.ratio], 'the pane opens by itself once').toEqual([file('finished 2'), 1, 2])
   expect(line.record.value.filter(({ text }) => text === 'finish').length).toBe(3)
 })
@@ -132,9 +133,72 @@ it('says why there is no song, and what is left where it can’t be played', asy
   type('play')
   expect(finishing.wrong.value).toBe('')
 
+  view.value = taken('v3')
+  type('finish')
+  expect(asked.at(-1)?.anyway, 'and not of the next one').toBe(false)
+
   const mix = taken('v4')
   view.value = { ...mix, song: { ...mix.song, check: { ...mix.song.check, time: 'v4', input: '', source: 'mix', lag_ms: 0, corr: 1 } } }
   expect(type('finish')).toBe('! finish: drop your vocal alone')
   view.value = { kind: 'song', song: song('night-train') }
   expect([finishing.first.value, finishing.isThere.value, type('finish')], 'an older meek').toEqual(['match', false, '! finish: this meek is too old for it. get the newest one'])
+})
+
+it('knows what you have set: it stays, and with any of it a new take has to wait', async () => {
+  const { type, asked, answer, you, rack, finishing } = await bench()
+  const free = () => finishing.isFree.value
+  expect([free(), type('bypass comp'), free()], 'a new take would have it on again').toEqual([true, 'bypass comp', false])
+  type('finish')
+  await answer('without comp')
+  const ratio = rack.desk.value.comp.ratio
+  type('comp ratio 2')
+  type(`comp ratio ${ratio}`)
+  expect([you(), finishing.word.value], 'nobody hears a knob of what is off').toEqual([file('without comp'), 'save'])
+  type('undo')
+  type('undo')
+  type('bypass comp')
+  type('fader moves off')
+  expect(finishing.isFree.value).toBe(false)
+
+  type('finish')
+  expect(asked.at(-1)?.yours).toEqual({ moves: [] })
+  await answer('no moves')
+  expect(type('fader moves on')).toBe('fader  moves off → on')
+  expect(rack.moves.value, 'the ones there were').toEqual(GOAL.moves)
+})
+
+it('one undo takes the song back, also when you turned something and back again meanwhile', async () => {
+  const { type, answer, rack } = await bench()
+  type('fader level 6')
+  type('finish')
+  type('fader level 7')
+  type('fader level 6')
+  expect(await answer('finished')).toBe('finish  1:12, as loud as the original, 1 thing stays')
+  const at = () => [rack.desk.value.level, rack.desk.value.comp.threshold]
+  expect([at(), type('undo').startsWith('undo  '), at()]).toEqual([[6, -24], true, [6, 0]])
+
+  type('redo')
+  type('comp ratio 2')
+  type('finish')
+  expect([await answer('other moves'), type('undo')], 'where only the volume moves are others').toEqual(['finish  fader moved too. 1:12, as loud as the original, 1 thing stays', 'undo  fader moves'])
+})
+
+it('ends a match, unless it is refused, and a match that begins meanwhile turns the answer away', async () => {
+  // Every block gets halfway and stays there.
+  const { type, answer, rack, view, asked, finishing } = await bench((step) => {
+    step(0.5)
+    return () => undefined
+  })
+  const isMatching = () => rack.matching.value !== null
+  const alone = view.value
+  const mix = taken('v2')
+  view.value = { ...mix, song: { ...mix.song, check: { time: 'v2', input: 'x.wav', source: 'mix', lag_ms: 0, corr: 1 } } }
+  type('match')
+  await settle()
+  expect([type('finish'), type('finish loud'), isMatching()]).toEqual(['! finish: drop your vocal alone', '! finish: drop your vocal alone', true])
+  view.value = alone
+  expect([type('finish loud'), isMatching(), type('finish'), isMatching(), asked.length]).toEqual(['! finish: nothing or anyway comes after it', true, 'finish  making the song', false, 1])
+  type('match')
+  expect(finishing.isWorking.value, 'before a knob has turned').toBe(false)
+  expect(await answer('late')).toBe('finish  dropped, you changed something. finish again')
 })

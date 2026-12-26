@@ -1,6 +1,8 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
+import { ridden, setIn } from './chain'
 import { UNITS, deskOf } from './desk'
+import { same } from './goal'
 import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
 import { type Page, firstForBlocks, picks } from './page'
@@ -95,6 +97,13 @@ function reset(page: Page): Command {
   }
 }
 
+/** What is different from one setup to another. It says so too when a fader only has other volume moves. */
+export function changed(a: Setup, b: Setup, units: readonly Unit[] = UNITS): string[] {
+  const [was, is] = [setIn(a.chain, 'level'), setIn(b.chain, 'level')]
+  const isMoved = units.includes('level') && was.riding && is.riding && !same(ridden(was), ridden(is))
+  return [...changesFrom(a, b, units), ...(isMoved ? [`${BLOCKS.level.name} moves`] : [])]
+}
+
 /** One step on the open rack, and what it has changed. Nothing when there was none to take. */
 function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
   if (page.opened.value.kind !== 'ready') return undefined
@@ -102,7 +111,7 @@ function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
   const before = rack.now()
   if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) return stopped(rack, verb)
   if (!undo[verb]()) return undefined
-  return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
+  return { done: [verb, listed(changed(before, rack.now()))].filter(Boolean).join('  ') }
 }
 
 /** One step back or on again. Right after a song was deleted, `undo` brings that back first. */

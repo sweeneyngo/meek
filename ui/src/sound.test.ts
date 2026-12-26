@@ -73,6 +73,9 @@ describe('sound', () => {
     finish(true)
     sound.seek(20)
     expect([heard(card.context()), starts(card.context(), 'finished').at(-1)]).toEqual([['finished'], 20])
+    // @ts-expect-error A fake file.
+    sound.finished(new FakeBuffer({ length: 60 * 48000, numberOfChannels: 2, sampleRate: 48000 }, 'finished 2'))
+    expect(heard(card.context()), 'the one before it is over').toEqual(['finished 2'])
     sound.load(song('B'))
     await sound.play()
     expect(heard(card.context()), 'another song has none').toEqual(['inst', 'vocal'])

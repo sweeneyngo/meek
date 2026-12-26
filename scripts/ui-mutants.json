@@ -1268,7 +1268,7 @@
   {
     "name": "the finished song is only heard while it fits the knobs",
     "file": "ui/src/finishing.ts",
-    "old": "made.value.visit === visit.value && isSame(rack.value.now(), made.value.setup)",
+    "old": "made.value.visit === visit.value && isSame(heardOf(rack.value.now()), heardOf(made.value.setup))",
     "new": "made.value.visit === visit.value"
   },
   {
@@ -1288,5 +1288,11 @@
     "file": "ui/src/AddPane.vue",
     "old": "const isNext = () => props.isFree && ",
     "new": "const isNext = () => "
+  },
+  {
+    "name": "what is yours or switched off makes a new take wait",
+    "file": "ui/src/finishing.ts",
+    "old": "isThere.value && (rack.value === null || !isSet(rack.value))",
+    "new": "isThere.value"
   }
 ]

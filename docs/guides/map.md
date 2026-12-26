@@ -390,7 +390,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` `is_of` what meek measured, and the sound it made, which has to be of the same take
 2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
 3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
-4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.
+4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark, but not for one more name in `Kept`: an older meek passes over that.
 5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
 6. [store](../../crates/cli/src/store.rs) `save_finished` `unfinished` the song that the page finished last, and when it goes
 

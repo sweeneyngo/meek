@@ -278,6 +278,16 @@ pub struct Checked {
     pub corr: f64,
 }
 
+/// The same in a rig's bytes, with meek's own EQ if there is one. That has a name because an older meek passes over names it
+/// doesn't know, and so still opens the rig.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    #[serde(flatten)]
+    checked: Checked,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has: Option<Vec<Band>>,
+}
+
 /// A vocal, the backing it sings over, and the original it should match, ready to try settings on. What is the same for every
 /// part of the song is shared, so a rig that listens to one part is a small thing.
 #[derive(Clone)]
@@ -467,7 +477,11 @@ impl Rig {
 
     /// Everything but the audio, so a page can go on where the measuring stopped.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
-        let about = serde_json::to_vec(&(&self.reference, &self.checked, &self.has)).map_err(|e| e.to_string())?;
+        let kept = Kept {
+            checked: self.checked.clone(),
+            has: self.has.clone(),
+        };
+        let about = serde_json::to_vec(&(&self.reference, kept)).map_err(|e| e.to_string())?;
         let mut out = MAGIC.to_vec();
         out.extend((about.len() as u32).to_le_bytes());
         out.extend(about);
@@ -485,11 +499,7 @@ impl Rig {
         let older = bytes.starts_with(OLDER);
         let mut rest = bytes.strip_prefix(if older { OLDER } else { MAGIC }).ok_or("not a meek rig")?;
         let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
-        // A rig from before meek knew its own EQ has only the first two.
-        let parsed = serde_json::from_slice::<(Profile, Checked, Option<Vec<Band>>)>(about);
-        let (reference, checked, has) = parsed
-            .or_else(|_| serde_json::from_slice(about).map(|(reference, checked)| (reference, checked, None)))
-            .map_err(|e| e.to_string())?;
+        let (reference, kept): (Profile, Kept) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
         let mut next = || take(&mut rest).ok_or("the rig is cut short");
         let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
         let mut voice = Track {
@@ -510,7 +520,7 @@ impl Rig {
         if !older {
             voice.left = [next()?, next()?];
         }
-        Ok(Rig::of([voice, inst], power, original, reference, checked).with_eq(has))
+        Ok(Rig::of([voice, inst], power, original, reference, kept.checked).with_eq(kept.has))
     }
 
     pub fn frames(&self) -> usize {

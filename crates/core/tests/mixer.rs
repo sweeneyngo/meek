@@ -1589,6 +1589,13 @@ fn a_rig_survives_the_trip_to_the_page() {
     assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
     assert!(Rig::from_bytes(b"MEEKRIG2").is_err());
     assert!(Rig::from_bytes(b"something else").is_err());
+
+    // meek's own EQ goes along, where a meek that has no word for it passes over it.
+    let render = c.rig.with_eq(Some(vec![band(Kind::Bell, 1000.0, 4.0)])).to_bytes().expect("bytes");
+    let size = u32::from_le_bytes(render[8..12].try_into().expect("a size")) as usize;
+    serde_json::from_slice::<(Profile, Checked)>(&render[12..12 + size]).expect("what an older meek reads");
+    let there = Rig::from_bytes(&render).expect("rig").report(&Settings::default()).expect("report");
+    assert!(there.tone.fit.is_some_and(|fit| fit.has_eq));
 }
 
 /// Your whole mix, 6 dB louder and with a level that jumps by 1 dB, as under a limiter that only rests in the last lines.

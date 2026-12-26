@@ -167,6 +167,7 @@ crates/cli/src/store.rs	Err(e) => return Err(cant(e)),	Err(_) => Vec::new(),	a f
 crates/cli/src/store.rs	self.inst.is_none_or(|made_with| made_with == stamp(&inst.k))	true	a take against another off-vocal is shown beside the rest
 crates/cli/src/serve.rs	.is_some_and(|f| !f.bands.is_empty()))	.is_some_and(|f| f.left.is_some()))	what the EQ leaves of the tone is not counted as something to fix
 crates/cli/src/main.rs	mixed: rig.mixed().ok(),	mixed: None,	a check tells the next one which EQ it asked for
+crates/core/src/mixer.rs	&(&self.reference, kept)	&(&self.reference, kept, 0)	an older meek still opens the rig of a newer one
 crates/cli/src/serve.rs	.take(TAKES)	.take(TAKES + 1)	more than the last 12 takes are shown
 crates/cli/src/care.rs	make_way(&found.name)?;	let _ = &found.name;	a folder that an upload left keeps a deleted song from coming back
 crates/cli/src/care.rs	e.file_name().to_string_lossy().starts_with('.')	e.path().exists()	a song that lost its saved original makes way and is gone after 30 days

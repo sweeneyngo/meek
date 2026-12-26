@@ -9,5 +9,6 @@ One short page for each big choice: the options, the pick and why. If a choice c
 | 24 December 2026 | [What is meek's logo?](logo.md) | a star in two halves, yours and the original's |
 | 24 December 2026 | [How does meek work on a phone?](phone.md) | one pane at a time, and the chain is the way from one to the next |
 | 25 December 2026 | [How far does meek follow your chain?](chain.md) | you build it and lock what you like, meek sets the rest and says what is still off |
+| 26 December 2026 | [How much of another singer's tone does the EQ take on?](tone.md) | 0.4 of it, and meek says what it leaves |
 
 To add one, copy a page and keep its headings.

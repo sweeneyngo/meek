@@ -113,8 +113,12 @@ const REPEATED = [
   ['the #th percentile minus the #th of loudness', FEATURES, re`percentile\(&kept, #\) - percentile\(&kept, #\)`],
   ['more than # dB under the middle of their line', FEATURES, re`let cut = median\(seg\) - #;\s+let kept`],
   ['at # times the higher of the two middle pitches', TONE, re`if pitched \{ # \* pymax`],
-  ['no band of # dB or more', COMPARE, re`const WORTH: \[f64; 2\] = \[#, `],
-  ['at least # dB closer', COMPARE, re`const WORTH: \[f64; 2\] = \[[\d.]+, #\]`],
+  ['only goes # of the way', TONE, 'pub const SHARE: f64 = #'],
+  ['count for more than # dB, fits up to', TONE, 'const MOST: f64 = #'],
+  ['the highs are # dB or more off, which two voices', TONE, 'pub const VOICES: f64 = #'],
+  ['If your vocal was # dB or more off', TONE, 'pub const VOICES: f64 = #'],
+  ['no band under # dB', COMPARE, re`const WORTH: \[f64; 2\] = \[#, `],
+  ['less than # dB closer', COMPARE, re`const WORTH: \[f64; 2\] = \[[\d.]+, #\]`],
   ['A high cut needs # bands in a row', COMPARE, 'pub const BANDS: usize = #'],
   ['are # dB or more under yours', COMPARE, 'pub const UNDER: f64 = #'],
   ['within # semitones of each other', COMPARE, 'pub const SEMITONES: f64 = #'],
@@ -198,6 +202,8 @@ export async function readReadings() {
     ...readings.flatMap((one) => gapsIn(one, code)),
     ...code.rows.filter((key) => !told.includes(key)).map((key) => `core reads ${key}, and ears.md doesn't say so`),
     ...staleNumbers('docs/guides/ears.md', REPEATED),
+    // The page has this one for itself, for a tone that was turned too far by hand.
+    ...staleNumbers('ui/src/kinds/eq.ts', [['const VOICES = #\n', TONE, 'pub const VOICES: f64 = #']]),
   ]
   return { readings, verdict: code.verdict, wrong }
 }
@@ -345,8 +351,11 @@ function saysAbout({ judge }, { name, keys, word }, { report }) {
   if (name === 'swing') Object.assign(alone, { rides: report.rides, sections: report.sections })
   if (name === 'tone') alone.tone = report.tone
   if (name === 'delay') alone.delay = report.delay
-  const off = UNITS.map((unit) => judge(alone, unit)).find(({ status }) => status === 'fix')
-  if (word.length) return { word: off?.word ?? 'Match', advice: null }
+  const all = UNITS.map((unit) => judge(alone, unit))
+  const off = all.find(({ status }) => status === 'fix')
+  // An EQ that is as far as meek goes has a word for that, and says what is left.
+  const left = all.find((one) => one.word !== 'Match')
+  if (word.length) return { word: (off ?? left)?.word ?? 'Match', advice: null }
   return { word: null, advice: dynamics[0].advice }
 }
 

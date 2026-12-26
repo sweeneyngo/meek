@@ -121,9 +121,11 @@ const row = (...cells) => `| ${cells.join(' | ')} |`
 /** Lines that meek hears too many or too few of. The singer's own track has them all. */
 const linesOff = ({ lines }, own) => (lines === own.lines ? [] : [`${lines} lines for ${own.lines}`])
 
-/** Mixes that are not close although every block says Match, so meek doesn't notice. */
+/** What a block says when it asks for nothing. */
+const DONE = ['Match', 'Set']
+/** Mixes that are not close although no block asks for anything, so meek doesn't notice. */
 const unnoticedIn = ({ chains, close }) =>
-  chains.filter(({ after, lamps }) => after > close && lamps.every((word) => word === 'Match')).map(({ name }) => name)
+  chains.filter(({ after, lamps }) => after > close && lamps.every((word) => DONE.includes(word))).map(({ name }) => name)
 
 /** The two tables of trust.md, and a sentence under the second, as this build measured them. */
 export function tablesOf({ files, chains, unnoticed }) {
@@ -136,7 +138,7 @@ export function tablesOf({ files, chains, unnoticed }) {
       (one) =>
       row(one.name, `\`${one.is.replaceAll('|', '\\|')}\``, `${one.before.toFixed(1)} dB`, `${one.after.toFixed(1)} dB`, lampsSaid(one)), // prettier-ignore
     ),
-    said: [`Not close, although every block says \`Match\`: ${listed(unnoticed)}.`],
+    said: [`Not close, although no block asks for anything: ${listed(unnoticed)}.`],
   }
 }
 
@@ -234,6 +236,7 @@ const REPEATED = [
   ['its sides have to be # dB over the music by themselves', COMPARE, 'const REVERB_ROOM: f64 = #'],
   ['A band of the tone takes # dB', COMPARE, re`p\.band_snr\[b\] - left\[b\] >= #`],
   ['they have to fall by at least # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
+  ['So meek goes # of the way', 'crates/core/src/tone.rs', 'pub const SHARE: f64 = #'],
   ['Over # s meek finds none', SPACE, re`frames\(0\.06\)\.\.frames\(#\)`],
 ]
 

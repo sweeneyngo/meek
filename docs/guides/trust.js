@@ -1,6 +1,7 @@
 /* How far to trust it: meek on better and worse files, and on chains it doesn't have. Every number comes from trust.mjs. */
 const { files: TRIED, chains: MIXED, lamps: LAMP_NAMES, close: CLOSE, unnoticed: UNNOTICED } = TRUST
-const isRight = (word) => word === 'Match'
+/** `Set` is as far as meek goes, and nothing is left to do for it. */
+const isRight = (word) => word === 'Match' || word === 'Set'
 /** What a block says when it can't tell. That is no mistake. */
 const isUnsure = (word) => word === 'By ear'
 /** The five blocks as small lamps: a letter each. It is filled if meek hears a mistake, and in a frame if it can't tell. */
@@ -18,7 +19,7 @@ const lampRow = (words) =>
 /** What the lamps that don't say Match say, each in its own color. */
 function lampsSay(words) {
   const off = words.flatMap((word, i) =>
-    isRight(word) ? [] : [span(isUnsure(word) ? 'is-dim' : 'is-you', `${LAMP_NAMES[i]} ${word}`)],
+    word === 'Match' ? [] : [span(isUnsure(word) ? 'is-dim' : isRight(word) ? '' : 'is-you', `${LAMP_NAMES[i]} ${word}`)],
   )
   return off.length ? off.flatMap((one, i) => (i ? [', ', one] : [one])) : ['Match on all five blocks']
 }
@@ -286,7 +287,7 @@ const quoted = (names) => names.map((name) => `“${name}”`).join(' and ')
 const yourEars = () =>
   facts(
     ...(UNNOTICED.length
-      ? [['five times Match', `is no proof. It says so for ${quoted(UNNOTICED)} too, and that isn’t close.`]]
+      ? [['nothing to do', `is no proof. No block asks for anything in ${quoted(UNNOTICED)} either, and that isn’t close.`]]
       : []),
     [
       'what comes and goes',
@@ -303,7 +304,7 @@ const yourEars = () =>
     ],
     [
       'the singer',
-      'The tone is only compared from 1.5 times the higher middle pitch. Below that you hear the singer, and yours stays yours. Only the original’s low cut reaches lower.',
+      'has a tone that no mix gave them, and nobody can hear in one song which part of it that is. So the EQ goes 0.4 of the way and says what it leaves. With another singer on an ordinary vocal, that came out no better than no EQ at all.',
     ],
   )
 

@@ -41,25 +41,43 @@ meek never sees how the original was mixed. It has an EQ, one compressor, a reve
 
 | The original | Its chain | Before | After | What the blocks say then |
 |---|---|---|---|---|
-| textbook | `eq \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
-| two compressors | `eq \| comp \| comp > verb` | 14.0 dB | 2.5 dB | all Match |
-| parallel compression | `eq \| dry + comp > verb` | 13.8 dB | 2.3 dB | all Match |
-| four EQs, a de-esser | `eq \| eq \| comp \| eq \| eq \| deess > verb` | 13.9 dB | 2.9 dB | all Match |
-| doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 5.8 dB | reverb Not in the Chorus |
-| wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.7 dB | reverb Not in the Verse |
-| echo on last words | `eq \| comp > verb > echo on the end of a line` | 14.7 dB | 3.4 dB | compressor Uneven, reverb Too muddy |
-| loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 4.2 dB | reverb Too wet |
-| phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.5 dB | EQ Not in the Verse |
-| an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 2.9 dB | compressor Uneven |
+| textbook | `eq \| comp > verb` | 14.0 dB | 2.6 dB | all Match |
+| two compressors | `eq \| comp \| comp > verb` | 14.0 dB | 2.8 dB | all Match |
+| parallel compression | `eq \| dry + comp > verb` | 13.8 dB | 2.7 dB | all Match |
+| four EQs, a de-esser | `eq \| eq \| comp \| eq \| eq \| deess > verb` | 13.9 dB | 2.8 dB | all Match |
+| doubled chorus | `eq \| comp \| double in the chorus > verb` | 14.8 dB | 6.2 dB | reverb Not in the Chorus |
+| wet chorus, dry verse | `eq \| comp > verb, louder and longer in the chorus` | 13.8 dB | 5.9 dB | reverb Not in the Verse |
+| echo on last words | `eq \| comp > verb > echo on the end of a line` | 14.7 dB | 3.5 dB | compressor Uneven, reverb Too muddy |
+| loud echo on last words | `eq \| comp > verb > echo on the end of a line, 3 dB louder and longer` | 15.0 dB | 4.4 dB | reverb Too wet |
+| phone voice in the verse | `eq \| comp \| phone in the verse > verb` | 13.7 dB | 5.2 dB | EQ Not in the Verse |
+| an amp on everything | `eq \| comp \| amp \| eq > verb` | 14.2 dB | 3.1 dB | compressor Uneven |
 
-Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. meek has every unit of the textbook chain, so that one is about as close as it gets.
+Before and after say how far the two mixes are apart once both are equally loud: in twelve bands, moment by moment in the middle and over a second at the sides. At 0 dB nothing would be left to measure. meek has every unit of the textbook chain, so that one is about as close as it gets. The singer is the same here, so taking on all of the original's tone would come a little closer, by 0.15 dB on average. meek can't know that, and [leaves a part](#another-singer).
 
 - **Other tools, same sound.** A second compressor, parallel compression, more EQs or an amp end about as close as the textbook chain.
-- **A phone voice all through the song** it can copy, with a low cut and a high cut, if neither of you sings low. The one above, on the whole song, ends 3.1 dB away. With bells and shelves alone it ended at 5.9.
+- **A phone voice all through the song** it can copy, with a low cut and a high cut, if neither of you sings low. The one above, on the whole song, ends 3.3 dB away. With bells and shelves alone it ended at 5.9.
 - **A phone voice that is sung low** gets those bells and shelves, and no cut or only the high one. That is so with a middle pitch under about 150 Hz, as most men sing, and for a phone as narrow as the one above from about 190 Hz down. What the phone took from the lows then counts as a gap in the tone, and no high cut fits that.
-- **A telephone that ends in a wall** gets a high cut up to 1.3 octaves under the wall, and a bell of up to +12 dB that makes up for it. Take both or neither: the cut alone leaves you far too dull. `meek check` may then say that the shape is further off with these bands than before.
-- **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The block then names the part, and says how it differs and what would change that in your project. Of the wet chorus it names the dry verse, where meek's reverb is 15 dB too loud. Not close, although every block says `Match`: nothing.
+- **A telephone that ends in a wall** gets a high cut up to 1.3 octaves under the wall, and a bell of +4.8 dB at most that makes up for a part of it. Take both or neither: the cut alone leaves you far too dull, and with both the last third under the wall was still 6 dB down in one try. `meek check` may then say that the shape is further off with these bands than before.
+- **What only one part has, meek can't copy.** Every unit is set once for the whole song, so it leaves that out, or spreads a little of it over every part. The block then names the part, and says how it differs and what would change that in your project. Of the wet chorus it names the dry verse, where meek's reverb is 15 dB too loud. Not close, although no block asks for anything: nothing.
 - **An echo on last words becomes a delay on every word**, which comes fairly close. A loud one joins the lines, so meek hears it in fewer rests, and sets no compressor. If it can't read the echo's time in those, it can't tell the delay, the reverb or the compressor, and you set them by ear. What gives such an echo away is that it is narrower than the voice. A voice in plain mono, without any width, still gets a reverb about as loud as itself. If you see a reverb near 0 dB, mix that song by ear.
+
+## Another singer
+
+In both tests above the singer is the same as the original's. A cover isn't sung by that singer, and two voices never have the same tone: thirds of an octave are often 4 dB apart or more, and most mixes turn less than that. Nobody can hear in one song which part of the difference is the mix. So meek goes 0.4 of the way, and says what it leaves.
+
+That was tried with real singers. Each pair is mixed the same known way, so it is known what the second singer should sound like. This is how far off the tone ended:
+
+| Your vocal | No EQ | meek's EQ | The other singer's tone, copied all the way |
+|---|---|---|---|
+| nine ordinary ones | 1.9 dB | 2.1 dB | 5.1 dB |
+| four dull ones | 4.8 dB | 3.7 dB | 5.7 dB |
+| five covers, with everything else that meek sets | 1.7 dB | 1.6 dB | 2.9 dB |
+
+- **On an ordinary vocal the EQ is no better than none.** In five of the nine it was a little worse. It pays when yours is duller than the original's, from a microphone or a room.
+- **One of the five covers came out clearly further off with it,** 2.3 dB and not 1.5. Its original is a very bright recording.
+- **Nobody has listened to these yet.** The numbers were read off by hand on 26 December 2026, from few voices, and nothing runs them again. If you like the song better with the EQ switched off, trust that.
+
+The first two rows are rms over thirds of an octave from 400 Hz to 6.3 kHz, and the last one is the mean over all 24.
 
 ## Where to use your ears
 
@@ -68,7 +86,7 @@ Before and after say how far the two mixes are apart once both are equally loud:
 - **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
 - **Long delays.** Over 1 s meek finds none. From 0.75 s on it misses one if the rests are shorter than two repeats.
 - **Very wet voices.** Lines less than about a second apart can run together under a long reverb, and then there is no rest to read it in.
-- **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours. Only the original's low cut reaches lower.
+- **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours. Only the original's low cut reaches lower. From there up meek [goes a part of the way](#another-singer), and what is left may be your voice.
 
 ## Real recordings, every week
 

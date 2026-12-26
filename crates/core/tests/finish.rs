@@ -3,15 +3,17 @@ mod common;
 
 use common::*;
 use meek_core::align::separate;
+use meek_core::careful::Guess;
 use meek_core::chain::{Chain, Does, Fader};
 use meek_core::compare::{Band, Kind, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{profile, track};
+use meek_core::files::{Wrong, alike, wrong};
 use meek_core::last::{finish, loudness, sits};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
-use meek_core::take::{centred, clipped, hush};
+use meek_core::take::{Aside, centred, clipped, faded, flat_topped, hush};
 
 const MS: usize = SR / 1000;
 
@@ -25,13 +27,9 @@ fn rms(x: &Audio, from: f64, to: f64) -> f64 {
     db(power / (2 * range.len()) as f64)
 }
 
-/// Every reading of the sound itself is what `play` said it would be, with every kind of block at work.
-#[test]
-fn a_vocal_sounds_as_its_settings_read() {
-    let (inst, tone, _) = synth_song(40.0, 7);
-    let dry = mix(&tone, &breath(&tone));
-    let it = track(&inst, false);
-    let original = track(&reverb(&dry, 1.4, -12.0, 1, -4.0), true);
+/// `yours`, ready to be matched to an original over the same music.
+fn rig(original: &Audio, yours: &Audio, inst: &Audio) -> Rig {
+    let (it, original) = (track(inst, false), track(original, true));
     let reference = profile(&original, &it, -120.0, None, None).expect("reference");
     let checked = Checked {
         bleed: -120.0,
@@ -39,7 +37,17 @@ fn a_vocal_sounds_as_its_settings_read() {
         lag_ms: 0.0,
         corr: 1.0,
     };
-    let rig = Rig::new(&dry, track(&dry, true), it.clone(), original.k, reference.clone(), checked);
+    Rig::new(yours, track(yours, true), it, original.k, reference, checked)
+}
+
+/// Every reading of the sound itself is what `play` said it would be, with every kind of block at work.
+#[test]
+fn a_vocal_sounds_as_its_settings_read() {
+    let (inst, tone, _) = synth_song(40.0, 7);
+    let dry = mix(&tone, &breath(&tone));
+    let it = track(&inst, false);
+    let rig = rig(&reverb(&dry, 1.4, -12.0, 1, -4.0), &dry, &inst);
+    let reference = rig.reference.clone();
     let band = |kind, freq, gain| Band { kind, freq, gain, bw: 1.0 };
     let chain = Chain::from(&Settings {
         eq: vec![
@@ -85,6 +93,75 @@ fn a_vocal_sounds_as_its_settings_read() {
             b.yours
         );
     }
+}
+
+/// Nobody turns a knob after `careful`: what it can't read must not end up far off, and it has to say so.
+#[test]
+fn a_reverb_that_is_hard_to_read_is_never_far_off() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let dry = mix(&tone, &breath(&tone));
+    let found = |original: &Audio, yours: &Audio, inst: &Audio| {
+        let (chain, guess) = rig(original, yours, inst).careful(&Chain::usual()).expect("a match");
+        (Settings::from(chain), guess)
+    };
+    let wet = reverb(&dry, 1.4, -12.0, 1, -4.0);
+    let (clean, guess) = found(&wet, &dry, &inst);
+    let clean = clean.room.expect("a reverb");
+    assert!(guess.is_none() && (clean.decay - 1.4).abs() < 0.2, "{guess:?} {clean:?}");
+
+    // Noise in the rests hides what a reverb adds to a take, and so do notes that are held longer.
+    let hiss = shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003);
+    let mut held = dry.clone();
+    for &(_, end) in &phrases {
+        for s in (end * SR as f64) as usize..((end + 0.7) * SR as f64) as usize {
+            held.0.iter_mut().for_each(|side| side[s] += 0.1 * (s as f32 * 0.03).sin());
+        }
+    }
+    for (what, yours) in [("noise", mix(&dry, &hiss)), ("held notes", held)] {
+        let room = found(&wet, &yours, &inst).0.room.unwrap_or_else(|| panic!("no reverb with {what}"));
+        let apart = [room.decay - clean.decay, (room.send - clean.send) / 10.0];
+        assert!(apart.iter().all(|x| x.abs() < 0.4), "with {what} {room:?} instead of {clean:?}");
+    }
+
+    // Two rests say little, whatever they seem to say.
+    let few = |x: &Audio| Audio(x.0.each_ref().map(|side| side[..(phrases[2].0 * SR as f64) as usize].to_vec()));
+    let (short, guess) = found(&few(&reverb(&dry, 5.0, -12.0, 1, -4.0)), &few(&dry), &few(&inst));
+    let room = short.room.expect("a reverb");
+    assert!(guess == Some(Guess::Rests(2)) && room.decay <= 2.0, "{guess:?} {room:?}");
+}
+
+/// The original's last word is soft, and you sing it louder and hold it longer.
+#[test]
+fn a_word_held_longer_stays_as_quiet_as_its_line() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let &(a, b) = phrases.last().expect("a line");
+    let mut soft = tone.clone();
+    for side in &mut soft.0 {
+        side[(a * SR as f64) as usize..].iter_mut().for_each(|x| *x *= 0.4);
+    }
+    let (chain, _) = rig(&soft, &tone, &inst).careful(&Chain::usual()).expect("a match");
+    let moves = Settings::from(chain).moves;
+    let last = moves.last().expect("a move");
+    assert!(
+        last[0] < a && last[1] > 39.9 && last[2] < -5.0,
+        "{moves:?}, and the line ends at {b}"
+    );
+}
+
+#[test]
+fn the_wrong_files_are_noticed() {
+    let (inst, vocal, _) = synth_song(30.0, 5);
+    let (other, _, _) = synth_song(30.0, 6);
+    let song = mix(&inst, &vocal);
+    let pressed = compress(&song, rms(&song, 0.0, 30.0) - 6.0, 8.0);
+    let off = compress(&inst, rms(&inst, 0.0, 30.0) - 6.0, 8.0);
+    assert_eq!([wrong(&song, &inst), wrong(&pressed, &scale(&off, -6.0))], [None; 2]);
+    assert_eq!(wrong(&inst, &song), Some(Wrong::Swapped));
+    assert_eq!(
+        [wrong(&song, &other), wrong(&song, &vocal)].map(|x| x == Some(Wrong::Strangers)),
+        [true, false]
+    );
+    assert!(alike(&vocal, &inst) < 0.1 && alike(&song, &inst) > 0.5);
 }
 
 /// A click shows where everything comes out, and how loud.
@@ -226,10 +303,22 @@ fn a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling() 
         "it ends quieter than it was asked to: from {before} to {}",
         full.loudness
     );
+    let long = |gain: &[f32]| gain.split(|&g| g >= 10f32.powf(-3.0 / 20.0)).map(<[f32]>::len).max();
+    let longest = long(&full.gain).unwrap_or_default();
     assert!(
-        (0.04..=0.05).contains(&deep),
-        "the limiter is over 3 dB down for {deep} of the time"
+        deep <= 0.05 && longest <= 400 && (deep >= 0.04 || longest >= 300),
+        "the limiter is over 3 dB down for {deep} of the time, and for {longest} ms at once"
     );
+
+    // One long loud note is far less than a twentieth of the song, and the music would duck under all of it.
+    let mut shout = vocal.clone();
+    for side in &mut shout.0 {
+        for (s, x) in side.iter_mut().enumerate().skip(8 * SR).take(SR * 9 / 10) {
+            *x = 0.9 * (s as f32 * 0.03).sin();
+        }
+    }
+    let done = finish(shout, &inst, 0.0, before + 6.0);
+    assert!(long(&done.gain) <= Some(400), "{:?} ms at once", long(&done.gain));
 }
 
 /// The voice has to sit in the music as it does in the original, whatever was done to the two files.
@@ -280,9 +369,49 @@ fn a_take_is_silent_where_nobody_sings_and_untouched_where_somebody_does() {
         "it falls silent without a click"
     );
 
+    // The same take out of a program that writes nothing at all before the first line and after the last.
+    let mut bare = take.clone();
+    for side in &mut bare.0 {
+        side[..5 * SR / 2].fill(0.0);
+        side[17 * SR..].fill(0.0);
+    }
+    let mut gain = vec![1f32; 20_000];
+    let same = hush(&bare, &lines, &mut gain);
+    assert!(
+        (same - noise).abs() < 1.0 && gain[9500] == 0.0,
+        "{same} dB under the voice instead of {noise}, {} between two lines",
+        gain[9500]
+    );
+
     let mut left = Audio([take.0[0].clone(), vec![0.0; take.len()]]);
-    assert!(centred(&mut left) && left.0[1] == take.0[0], "a voice on one side goes to both");
-    assert!(!centred(&mut take), "one on both stays as it is");
+    assert!(
+        centred(&mut left) == Some(Aside::OneSide) && left.0[1] == take.0[0],
+        "a voice on one side goes to both"
+    );
+    let mut leaning = Audio([take.0[0].clone(), take.0[1].iter().map(|x| x / 2.0).collect()]);
+    assert_eq!(centred(&mut leaning), Some(Aside::Leaning));
+    let apart = leaning.0[0]
+        .iter()
+        .zip(&leaning.0[1])
+        .map(|(l, r)| (l - r).abs())
+        .fold(0.0, f32::max);
+    assert!(apart < 0.01, "a voice that leans is {apart} apart after it");
+    assert!(centred(&mut take).is_none(), "one in the middle stays as it is");
+
+    // It ends at 8 s, or it is cut off a second before that, in the middle of a note.
+    let before = take.clone();
+    assert!(
+        !faded(&mut take, 10 * SR) && take.0 == before.0,
+        "a take that has ended is left alone"
+    );
+    assert!(faded(&mut take, 7 * SR));
+    let near = |s: f64| {
+        take.0[0][(s * SR as f64) as usize..]
+            .iter()
+            .take(480)
+            .fold(0f32, |top, x| top.max(x.abs()))
+    };
+    assert!(near(6.79) > 0.09 && (0.03..0.07).contains(&near(6.9)) && near(6.99) < 0.001);
 
     let loud: Vec<f32> = (0..SR).map(|s| 1.4 * (s as f32 * 0.03).sin()).collect();
     let cut = |from: usize| {
@@ -297,4 +426,17 @@ fn a_take_is_silent_where_nobody_sings_and_untouched_where_somebody_does() {
     );
     let places = clipped(&Audio([vec![0.0; SR], cut(SR / 2)]), SR as f64);
     assert!(places.len() == 1 && (0.5..0.51).contains(&places[0]), "{places:?}");
+
+    // An mp3 moves every sample a little, and then no two are the same.
+    let mut rng = Rng::new(4);
+    let mut small = |x: &Audio| {
+        Audio(
+            x.0.each_ref()
+                .map(|side| side.iter().map(|v| v + rng.normal() as f32 * 0.001).collect()),
+        )
+    };
+    let (_, voice, _) = synth_song(20.0, 3);
+    let pressed = Audio(voice.0.each_ref().map(|side| side.iter().map(|v| v.clamp(-0.1, 0.1)).collect()));
+    let [whole, flat] = [small(&voice), small(&pressed)];
+    assert!(clipped(&flat, SR as f64).is_empty() && flat_topped(&flat) && !flat_topped(&whole));
 }

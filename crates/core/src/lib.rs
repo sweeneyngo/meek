@@ -1,8 +1,10 @@
 pub mod align;
+pub mod careful;
 pub mod chain;
 pub mod compare;
 pub mod dsp;
 pub mod features;
+pub mod files;
 pub mod fmt;
 pub mod last;
 pub mod mixer;

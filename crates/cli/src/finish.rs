@@ -42,7 +42,7 @@ pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: 
     let ((stored, it, ref_k), inst) = known?;
     let (mut take, cuts) = take?;
     let (sits, goal) = stands(song, &stored, &inst)?;
-    let was_on_one_side = centred(&mut take);
+    let was_aside = centred(&mut take).is_some();
     let take = placed(&take, &ref_k, LEAVE_MS * SR as isize / 1000)?;
     let moved = take.lag;
     let original = stored.profile.clone();
@@ -56,8 +56,8 @@ pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: 
     let mut gain = heard.rig.play(&chain).gain;
     let noise = hush(&heard.vocal, &original.spans, &mut gain);
     let mut stays = Vec::new();
-    if was_on_one_side {
-        stays.push("your voice was only on one side of the file. it is in the middle now".into());
+    if was_aside {
+        stays.push("your voice was not in the middle of the file. it is now".into());
     }
     if moved != 0 {
         let ms = 1000.0 * moved as f64 / SR as f64;

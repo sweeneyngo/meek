@@ -1,20 +1,64 @@
 //! What a recording needs before it is mixed, whatever the original sounds like.
 
-use crate::dsp::{Audio, HOP};
-use crate::sound::MS;
+use crate::dsp::{Audio, HOP, SR};
+use crate::sound::{MS, amp};
 use crate::stats::{db, median, percentile, runs};
 
-/// One side this far under the other has nothing of the voice, in dB.
+/// One side this far under the other has nothing of the voice, in dB. From the second one on, a voice leans.
 const ONE_SIDE: f64 = 20.0;
+const LEANS: f64 = 1.5;
 
-/// Puts a voice that was recorded on one side of a stereo file only into the middle. Whether it was one.
-pub fn centred(vocal: &mut Audio) -> bool {
+/// Where a voice was in its file, if not in the middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aside {
+    OneSide,
+    Leaning,
+}
+
+/// Puts a voice into the middle that was recorded on one side of a stereo file only, or louder on one side. Which of the two it was.
+pub fn centred(vocal: &mut Audio) -> Option<Aside> {
     let [left, right] = vocal.0.each_ref().map(|side| db(side.iter().map(|v| f64::from(v * v)).sum()));
-    if (left - right).abs() < ONE_SIDE {
+    let apart = left - right;
+    if apart.abs() >= ONE_SIDE {
+        let from = usize::from(right > left);
+        vocal.0[1 - from] = vocal.0[from].clone();
+        return Some(Aside::OneSide);
+    }
+    if apart.abs() < LEANS {
+        return None;
+    }
+    for (side, by) in vocal.0.iter_mut().zip([-apart / 2.0, apart / 2.0]) {
+        let gain = amp(by) as f32;
+        side.iter_mut().for_each(|x| *x *= gain);
+    }
+    Some(Aside::Leaning)
+}
+
+/// How long a voice takes to fade out that is cut off, in samples.
+const FADE: usize = SR / 5;
+/// What is this far under the voice as a whole where a recording ends is no note, in dB.
+const ENDED: f64 = 15.0;
+
+/// Fades a voice out whose recording ends at sample `end` while it still sings. Whether it does.
+pub fn faded(vocal: &mut Audio, end: usize) -> bool {
+    let end = end.min(vocal.len());
+    let power = |from: usize| {
+        db(vocal
+            .0
+            .iter()
+            .flat_map(|side| &side[from..end])
+            .map(|v| f64::from(v * v))
+            .sum::<f64>()
+            / (end - from).max(1) as f64)
+    };
+    if end < FADE || power(end - HOP) < power(0) - ENDED {
         return false;
     }
-    let from = usize::from(right > left);
-    vocal.0[1 - from] = vocal.0[from].clone();
+    for side in &mut vocal.0 {
+        for (i, x) in side[end - FADE..end].iter_mut().enumerate() {
+            *x *= (0.5 + 0.5 * (std::f32::consts::PI * (i + 1) as f32 / FADE as f32).cos()).max(0.0);
+        }
+    }
     true
 }
 
@@ -44,11 +88,28 @@ pub fn clipped(vocal: &Audio, rate: f64) -> Vec<f64> {
     all
 }
 
+/// The top of a voice is this much of its highest peak and more, and it is there for less than this share of the time: 0.0011 in 39
+/// real recordings, and 0.02 in one that was clipped. A clipped voice made into an mp3 is there for 0.03.
+const HIGH: f32 = 0.9;
+const RARE: usize = 200;
+
+/// Whether a voice stays at its top far too often. What makes a file small moves every sample a little, so there `clipped` finds
+/// nothing.
+pub fn flat_topped(vocal: &Audio) -> bool {
+    let top = vocal.0.iter().flatten().fold(0f32, |top, v| top.max(v.abs()));
+    let high = vocal.0.iter().flatten().filter(|v| v.abs() > HIGH * top).count();
+    top > 0.0 && high * RARE > 2 * vocal.len()
+}
+
 /// The level of a take is read over this many frames, half a tenth of a second.
 const OVER: usize = 5;
 /// How far over the quiet of the room a sound is, and how far under the loud moments of the voice, in dB.
 const OVER_NOISE: f64 = 8.0;
 const UNDER_VOICE: f64 = 12.0;
+/// A program writes this, a room is never so quiet, in dB.
+const DIGITAL: f64 = -100.0;
+/// The quiet moments of a recording are its noise if they are as alike as this, in dB. Those of a voice are further apart.
+const ALIKE: f64 = 3.0;
 /// How long nobody has to sing, in frames, and how much of the quiet is left after a line and before the next.
 const LONG: usize = 100;
 const AFTER: usize = 25;
@@ -71,7 +132,10 @@ pub fn hush(vocal: &Audio, lines: &[[usize; 3]], gain: &mut [f32]) -> f64 {
         .map(|t| db(near(t).iter().sum::<f64>() / near(t).len() as f64))
         .collect();
     let loud = percentile(&level, 95.0);
-    let least = (percentile(&level, 10.0) + OVER_NOISE).min(loud - UNDER_VOICE);
+    // Digital silence before and after the lines says nothing about the room they were sung in.
+    let heard: Vec<f64> = level.iter().copied().filter(|&l| l > DIGITAL).collect();
+    let steady = percentile(&heard, 10.0) - percentile(&heard, 2.0) < ALIKE;
+    let least = (percentile(if steady { &heard } else { &level }, 10.0) + OVER_NOISE).min(loud - UNDER_VOICE);
     let sings = |t: usize| lines.iter().any(|&[a, b, _]| (a..b).contains(&t));
     let quiet: Vec<bool> = (0..level.len()).map(|t| level[t] < least && !sings(t)).collect();
     let per_frame = HOP / MS;
@@ -84,7 +148,7 @@ pub fn hush(vocal: &Audio, lines: &[[usize; 3]], gain: &mut [f32]) -> f64 {
         if b - a < LONG || from >= to {
             continue;
         }
-        noise.extend(&level[from..to]);
+        noise.extend(level[from..to].iter().filter(|&&l| l > DIGITAL));
         let (from, to) = (from * per_frame, (to * per_frame).min(gain.len()));
         for (j, g) in gain.iter_mut().enumerate().take(to).skip(from) {
             let falls = if a == 0 { 0.0 } else { 1.0 - (j - from + 1) as f32 / DOWN as f32 };

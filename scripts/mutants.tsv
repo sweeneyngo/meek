@@ -141,3 +141,9 @@ crates/cli/src/finish.rs	write(true).create_new(true)	write(true).create(true)	f
 crates/cli/src/finish.rs	&inst, sits, goal)	&inst, 0.0, goal)	finished: a quieter off-vocal is as loud as the one in the song
 crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	finished: a take that was sung a little late is not moved
 crates/cli/src/finish.rs	eqs.for_each(|b| b.on = eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq
+crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note
+crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it
+crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
+crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
+crates/core/src/careful.rs	let odd = guess.is_some() &&	let odd = false &&	finished: a reverb read in two rests may be any length
+crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come

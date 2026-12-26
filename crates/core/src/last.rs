@@ -12,6 +12,8 @@ const CEILING: f64 = -1.0;
 /// at work, so the song ends quieter instead.
 const DEEPEST: f64 = 3.0;
 const SELDOM: usize = 20;
+/// Nor for longer than this at once, in milliseconds: the music would duck under one long loud note.
+const AT_ONCE: usize = 400;
 /// The limiter begins to turn down this many milliseconds before a peak.
 const AHEAD: usize = 3;
 /// How fast it lets go again, in milliseconds.
@@ -128,7 +130,8 @@ fn limiter(peaks: &[f32], drive: f64) -> Vec<f32> {
 /// Whether the limiter works so hard that it can be heard.
 fn strains(gain: &[f32]) -> bool {
     let deep = amp(-DEEPEST) as f32;
-    gain.iter().filter(|&&g| g < deep).count() * SELDOM > gain.len()
+    let mut stretches = gain.split(|&g| g >= deep).map(<[f32]>::len);
+    gain.iter().filter(|&&g| g < deep).count() * SELDOM > gain.len() || stretches.any(|long| long > AT_ONCE)
 }
 
 /// How far to turn the song up, and what the limiter does then: as near to `goal` as it gets without straining.

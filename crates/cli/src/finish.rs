@@ -119,7 +119,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
     eprintln!("making the song");
     let voice = Voice {
         vocal: &heard.vocal,
-        chain: &chain,
+        places: &heard.rig.places(&chain),
         gain: &gain,
     };
     let done = meek_core::last::finish(sound(&[voice], inst.len()), &inst, sits, goal);

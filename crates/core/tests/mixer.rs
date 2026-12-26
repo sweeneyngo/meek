@@ -10,6 +10,7 @@ use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Profile, Track, profile, track};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
 use meek_core::sections::{Section, parse};
+use meek_core::sound::{Voice, sound};
 use meek_core::stats::{db, percentile};
 use realfft::RealFftPlanner;
 use serde_json::{Value, json};
@@ -607,8 +608,6 @@ fn a_part_sounds_as_it_reads() {
         fader: with(block(5, fader), own("Chorus", None, json!({ "level": 5.0 }))),
     };
     chain.check().expect("a chain that fits");
-    let heard = render_in(&c.vocal, &chain, &parts);
-    let real = against(c.it.clone(), c.reference.clone(), c.rig.original.clone(), heard).rig;
     let agree = |name: &str, said: &Report, real: &Report| {
         let gap = widest_gap(said, real);
         assert!(gap.1 < 0.8, "{name}: {gap:?}");
@@ -621,14 +620,25 @@ fn a_part_sounds_as_it_reads() {
         }
     };
     let bare = Settings::default();
-    agree("the song", &c.rig.report(&chain).expect("said"), &real.report(&bare).expect("real"));
-    let tails = ["Verse", "Chorus"].map(|part| {
-        let of = |rig: &Rig, chain: &Chain| rig.within(part).expect("a part").report(chain).expect("report");
-        let (said, real) = (of(&c.rig, &chain), of(&real, &Chain::from(&bare)));
-        agree(part, &said, &real);
-        said.space.iter().find(|row| row.key == "tail_rt60").expect("a row").yours
-    });
-    assert!(tails[1] > 1.8, "{tails:?}");
+    let voice = Voice {
+        vocal: &c.vocal,
+        places: &c.rig.places(&chain),
+        gain: &c.rig.play(&chain).gain,
+    };
+    let mut finished = sound(&[voice], c.vocal.len());
+    finished.0.iter_mut().for_each(|side| side.truncate(c.vocal.len()));
+    // Through real effects, and as `meek finish` would play it.
+    for heard in [render_in(&c.vocal, &chain, &parts), finished] {
+        let real = against(c.it.clone(), c.reference.clone(), c.rig.original.clone(), heard).rig;
+        agree("the song", &c.rig.report(&chain).expect("said"), &real.report(&bare).expect("real"));
+        let tails = ["Verse", "Chorus"].map(|part| {
+            let of = |rig: &Rig, chain: &Chain| rig.within(part).expect("a part").report(chain).expect("report");
+            let (said, real) = (of(&c.rig, &chain), of(&real, &Chain::from(&bare)));
+            agree(part, &said, &real);
+            said.space.iter().find(|row| row.key == "tail_rt60").expect("a row").yours
+        });
+        assert!(tails[1] > 1.8, "{tails:?}");
+    }
 
     // With the song's own values in a part, nothing changes at all.
     let mut alike = chain.clone();

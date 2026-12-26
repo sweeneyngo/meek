@@ -201,7 +201,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [careful](../../crates/core/src/careful.rs) | the match for a finished song: no reverb that is far off, volume moves that hold until the next phrase, and how your voice goes with the original's from moment to moment |
 | [files](../../crates/core/src/files.rs) | whether an original, its off-vocal and a vocal are what they are given as |
 | [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: the voice in the middle, silence where nobody sings, a fade where it is cut off, and where it is clipped |
-| [sound](../../crates/core/src/sound.rs) | your vocal through a chain, as sound |
+| [sound](../../crates/core/src/sound.rs) | your vocal through a chain, as sound, with what a part has of its own |
 | [last](../../crates/core/src/last.rs) | voice and off-vocal as one finished song, as loud as the original |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
 | [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |

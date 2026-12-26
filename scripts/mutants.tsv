@@ -155,6 +155,9 @@ crates/cli/src/serve.rs	.take(TAKES)	.take(TAKES + 1)	more than the last 12 take
 crates/cli/src/care.rs	make_way(&found.name)?;	let _ = &found.name;	a folder that an upload left keeps a deleted song from coming back
 crates/cli/src/care.rs	e.file_name().to_string_lossy().starts_with('.')	e.path().exists()	a song that lost its saved original makes way and is gone after 30 days
 crates/core/src/sound.rs	(toned * (from + (to - from) * i as f64 / MS as f64)) as f32	(toned * from) as f32	finished: a gain goes in a straight line
+crates/core/src/sound.rs	const FADE: usize = 20;	const FADE: usize = 1;	finished: a note held over a border clicks
+crates/core/src/sound.rs	let gate = Gate::of(holds);	let gate = Gate::of(holds.filter(|_| false));	finished: the chorus's own reverb is heard all through the song
+crates/core/src/sound.rs	*wet = level * x + again * *wet;	*wet = if x == 0.0 { 0.0 } else { level * x + again * *wet };	finished: an echo stops where its part ends
 crates/core/src/last.rs	(0..held.len()).map(|j| mean(&held[j.saturating_sub(AHEAD)..=j])).collect()	held.iter().map(|&g| mean(&[g])).collect()	finished: the limiter goes down before a peak
 crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(heard, middle) <= goal	finished: a song with too little room ends quieter
 crates/core/src/last.rs	if gain > 0.0 { 2.0 * db(gain) } else { 0.0 }	0.0 * gain	finished: the off-vocal is as loud as it is in the song

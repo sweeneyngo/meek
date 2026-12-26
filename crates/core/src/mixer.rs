@@ -603,6 +603,11 @@ impl Rig {
         })
     }
 
+    /// The original's phrases, and whether your voice sings them.
+    pub(crate) fn lines(&self) -> Vec<([usize; 3], bool)> {
+        self.reference.spans.iter().copied().zip(self.sung.iter().copied()).collect()
+    }
+
     /// The phrases your voice sings that count.
     fn voiced(&self) -> Vec<[usize; 3]> {
         let all = self.reference.spans.iter().zip(&self.counts);

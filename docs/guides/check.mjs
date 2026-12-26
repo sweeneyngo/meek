@@ -208,6 +208,18 @@ async function pressCards({ page, state, sounds, expect }) {
   expect((await state(() => heard)) === null, 'pressing a sound again does not stop it')
 }
 
+/**
+ * The readings that each unit sets. In the second round, a step may leave its unit alone and sound like the line before if these were
+ * right already. Any other step that changes nothing is a mistake, and so are two: then the second round is hardly one.
+ */
+const TURNS = {
+  delay: ['delay'],
+  room: ['reverb', 'width'],
+  eq: ['presence', 'esses'],
+  comp: ['evenness'],
+  level: ['level', 'swing'],
+}
+
 /** Every line has its readings, your voice follows the line, and the last two match. */
 async function pressLines({ page, state, sounds, expect, keep, button }) {
   await button('you', '.matching__bar').click()
@@ -237,14 +249,26 @@ async function pressLines({ page, state, sounds, expect, keep, button }) {
   await sounds('heard-original')
   await button('original', '.matching__bar').click()
   expect((await state(() => heard)) === null, 'the original does not stop')
-  const [clipsHeard, different] = await state(async () => {
+  const [clipsHeard, different, still, mistaken] = await state(async (turns) => {
     const buffers = await Promise.all(clips.values())
-    const prints = buffers.map((buffer) =>
-      buffer.getChannelData(0).reduce((sum, value, i) => sum + value * (i % 97), 0),
-    )
-    return [clips.size, new Set(prints).size]
-  })
-  expect(clipsHeard === last + 4 && different === clipsHeard, `${clipsHeard} clips, ${different} of them different`)
+    const printOf = (buffer) => buffer.getChannelData(0).reduce((sum, value, i) => sum + value * (i % 97), 0)
+    const prints = await Promise.all(SONG.steps.map(async (_, i) => printOf(await clipOf(`heard-${i + 1}`))))
+    const says = [...document.querySelectorAll('.line__did')].map((one) => one.textContent === 'nothing left to change')
+    const [still, mistaken] = [[], []]
+    for (const [i, { unit, settings }] of SONG.steps.entries()) {
+      const before = SONG.steps[i - 1]
+      const isStill = JSON.stringify(settings) === JSON.stringify(before?.settings)
+      const wasRight = i >= SONG.steps.length / 2 && turns[unit].every((name) => before.readings.find((one) => one.name === name).ok)
+      if (isStill) still.push(i + 1)
+      if (says[i + 1] !== isStill || (prints[i] === prints[i - 1]) !== isStill || (isStill && !wasRight)) mistaken.push(i + 1)
+    }
+    return [clips.size, new Set(buffers.map(printOf)).size, still.length, mistaken]
+  }, TURNS)
+  expect(!mistaken.length, `line ${mistaken.join()} changes nothing by mistake, or says so and does`)
+  expect(
+    clipsHeard === last + 4 && different === clipsHeard - still && still < 2,
+    `${clipsHeard} clips, ${different} of them different, and nothing left to change in ${still}`,
+  )
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await button('match', '.matching__bar').click()
   expect(await isPressed(lines.nth(last - 1)), 'without motion, match does not go straight to the end')

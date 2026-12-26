@@ -339,13 +339,20 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
     })
 }
 
-/// Writes down where a song's two files are now.
-pub fn moved(name: &str, full: &str, inst: &str) -> Result<(), String> {
+/// Writes down where a song's two files are now, each only if it is gone from where it was: that may be the song's own upload, which
+/// the page throws away once nothing names it.
+pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), String> {
+    let mut gone = [("full", &was.full, full), ("inst", &was.inst, inst)]
+        .into_iter()
+        .filter(|(_, was, _)| !Path::new(was).is_file())
+        .peekable();
+    if gone.peek().is_none() {
+        return Ok(());
+    }
     let path = song_file(name, "reference.json")?;
     let broken = |e: serde_json::Error| damaged(name, "reference.json", e);
     let mut stored: Value = serde_json::from_slice(&fs::read(&path).map_err(io)?).map_err(broken)?;
-    stored["meta"]["full"] = full.into();
-    stored["meta"]["inst"] = inst.into();
+    gone.for_each(|(file, _, now)| stored["meta"][file] = now.into());
     write(&path, serde_json::to_string_pretty(&stored).map_err(io)?)
 }
 

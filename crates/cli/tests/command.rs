@@ -203,14 +203,19 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     let insisted = said(&finish(&["song", "--vocal", "another voice.wav", "--anyway"]));
     assert!(!insisted.contains("moved") && !insisted.contains("you sing about"), "{insisted}");
 
-    // The same files again leave the song as it was set up, and other ones never take its place.
+    // The same files again, from another folder too, leave the song as it was set up, and other ones never take its place.
     let parts = "0:00 Start, 0:20 Rest";
     let set_up = ["reference", "song", "--full", "full.wav", "--inst", "off.wav", "--sections", parts];
     said(&meek(&dir, &set_up));
-    said(&finish(&new("full.wav", "off.wav", "take.wav")));
+    std::fs::create_dir(dir.join("copies")).expect("a folder");
+    for file in ["full.wav", "off.wav"] {
+        std::fs::copy(dir.join(file), dir.join("copies").join(file)).expect("a copy");
+    }
+    said(&finish(&new("copies/full.wav", "copies/off.wav", "take.wav")));
     let kept = || std::fs::read_to_string(dir.join("home/songs/song/reference.json")).expect("the song");
     let before = kept();
     assert!(before.contains("Rest"), "the named parts are gone");
+    assert!(!before.contains("copies"), "it left files that are still there");
     refused(&new("take.wav", "another song.wav", "take.wav"), "from other files");
     assert!(kept() == before);
     std::fs::rename(dir.join("another song.wav"), dir.join("off.wav")).expect("another off-vocal with the old name");

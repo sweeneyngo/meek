@@ -232,7 +232,7 @@ fn kept(song: &str, files: Option<(&str, &str)>) -> Result<Song, String> {
                 "meek knows '{song}' already, from other files. give this song another name, or {again}"
             ));
         }
-        store::moved(song, full, at)?;
+        store::moved(song, meta, full, at)?;
     } else if !same {
         return Err(format!(
             "the off-vocal at {at} is not the one that '{song}' was measured with. {again}"
@@ -344,6 +344,7 @@ fn guessed(guess: Guess, original: &Profile) -> String {
             )
         }
         Guess::Drowned => "the original's reverb is hardly louder than what is left of its music, so how long it is is a guess".into(),
+        Guess::Misread => "something else sounds in the original's rests, such as a breath, so how long its reverb is is a guess".into(),
     }
 }
 
@@ -360,7 +361,6 @@ fn cant_save(report: &Report, cuts: &[f64], noise: f64, chain: &Chain) -> Vec<St
         for &[a, b] in &report.missing {
             match gaps.last_mut() {
                 Some(gap) if a - gap[1] < 3.0 => gap[1] = b,
-        Guess::Misread => "something else sounds in the original's rests, such as a breath, so how long its reverb is is a guess".into(),
                 _ => gaps.push([a, b]),
             }
         }

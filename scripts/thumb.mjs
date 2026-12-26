@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromeAt, openSite } from './chrome.mjs'
-import { nextFrame, tabThrough, visit } from './looks.mjs'
+import { nextFrame, tabThrough, takeSteps, visit } from './looks.mjs'
 
 /** The first is a phone, the second the smallest one that is sold, and the third a tablet. */
 export const PHONES = [[375, 812], [320, 568], [820, 1180]]
@@ -254,9 +254,7 @@ async function matchAll({ page, expect, see }) {
 
 /** All of it, from a song with a vocal on. */
 export async function walkByThumb(here, size) {
-  for (const step of [turnKnobs, goAround, goBack, goSmall, makeRoom, matchAll]) {
-    await step(here, size).catch((error) => here.expect(false, `${step.name}: ${error.message}`))
-  }
+  await takeSteps(here, [turnKnobs, goAround, goBack, goSmall, makeRoom, matchAll], size)
 }
 
 /** Every pane, in every typeface on the smallest phone, and by keyboard on a tablet. */
@@ -337,10 +335,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!pictures) throw new Error('say where meek or its built page is, which folder has the demo song, and where the pictures go')
   mkdirSync(pictures, { recursive: true })
   const isReal = meek.startsWith('http')
-  const site = isReal ? await chromeAt(meek) : await openSite(meek)
+  const site = { ...(isReal ? await chromeAt(meek) : await openSite(meek)), failed: pictures }
   const size = { width: 375, height: 812 }
   const here = await onPhone(site, { ...size, pictures, ...(!isReal && { before: (page) => pretend(page, files) }) })
-  await addSong(here, files).catch((error) => here.expect(false, `addSong: ${error.message}`))
+  await takeSteps(here, [addSong], files)
   await walkByThumb(here, size)
   const wrong = await here.leave()
   await site.close()

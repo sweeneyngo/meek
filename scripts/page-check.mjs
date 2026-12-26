@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openSite } from './chrome.mjs'
-import { isOn, nextFrame, tabThrough, visit } from './looks.mjs'
+import { isOn, nextFrame, tabThrough, takeSteps, visit } from './looks.mjs'
 import { PHONES, lookAround, onPhone, walkByThumb } from './thumb.mjs'
 import { typeOn } from './typing.mjs'
 
@@ -15,7 +15,7 @@ mkdirSync(pictures, { recursive: true })
 const WIDTHS = [1440, 1080]
 /** The open block has a picture too. */
 const CLOSE_UP = '[data-pane="close up"] .plot'
-const site = await openSite(built)
+const site = { ...(await openSite(built)), failed: pictures }
 const song = JSON.parse(readFileSync(join(built, 'demo/song.json'), 'utf8'))
 /** Opens the page with something else in the song's file. */
 const withSong = (width, answer) => {
@@ -228,14 +228,9 @@ async function walk(width) {
   const here = await visit(site, { width })
   await here.look('at first')
   here.expect((await here.page.title()) === `${song.name} · meek`, `the tab says "${await here.page.title()}"`)
-  await play(here)
+  await takeSteps(here, [play])
   await here.page.screenshot({ path: join(pictures, `new-${width}.png`), fullPage: true })
-  await goAnywhere(here)
-  await repeatPart(here)
-  await wearEverything(here)
-  await comeBack(here)
-  await arrange(here)
-  await goByKeyboard(here)
+  await takeSteps(here, [goAnywhere, repeatPart, wearEverything, comeBack, arrange, goByKeyboard])
   return here.leave()
 }
 
@@ -243,7 +238,7 @@ async function walk(width) {
 async function carry([width, height]) {
   const here = await onPhone(site, { width, height, ...(width === 375 && { pictures }) })
   if (width === 375) await walkByThumb(here, { width, height })
-  else await lookAround(here, { width }).catch((error) => here.expect(false, `a look around: ${error.message}`))
+  else await takeSteps(here, [lookAround], { width })
   return here.leave()
 }
 async function playOnPhone({ page, expect }, what) {
@@ -317,7 +312,7 @@ async function followAnOldLink() {
 /** Everything again on the last line. */
 async function typeAt(width, height) {
   const here = await typeOn(site, { width, height, song })
-  await goByKeyboard(here)
+  await takeSteps(here, [goByKeyboard])
   await here.page.keyboard.press('/')
   await here.page.keyboard.insertText('song ')
   await here.look('a list of songs')

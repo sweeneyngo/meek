@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::chain::{Block, Chain, Does, Fader, NO_PARTS};
-use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Report, Status, WORTH, repeats_fill, sides_clear, tone};
+use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Report, Status, WORTH, repeats_fill, sides, sides_clear, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
@@ -34,6 +34,9 @@ const LOUDEST: f64 = 0.0;
 const FAINTEST: f64 = -26.0;
 /// As quiet as an echo gets.
 const FAINTEST_ECHO: f64 = -36.0;
+/// The reverb and the end of a word sound at an echo's time too, so it reads louder than it is. It is taken to be at most this much
+/// softer than it was read, in dB.
+const ECHO_ROOM: f64 = 4.0;
 /// Beside one that the chain has already, an echo this far under the original's is not worth adding: three quarters are there.
 const NEXT_TO_NOTHING: f64 = 12.0;
 const CUTS: [[f64; 2]; 2] = [[2000.0, 20_000.0], [20.0, 600.0]];
@@ -115,7 +118,7 @@ fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
     room
 }
 
-/// A step from `decay` towards the reverb that is as wide as it should be, `by` dB from here.
+/// A step from `decay` towards the reverb whose sides, or whose width, are as they should be, `by` dB from here.
 fn longer(decay: f64, by: f64) -> f64 {
     let by = if by.is_finite() { by } else { 0.0 };
     (decay * (by / 20.0).exp().clamp(0.6, 1.6)).clamp(0.2, 8.0)
@@ -223,8 +226,8 @@ impl Rig {
     }
 
     /// A reverb that brings the tails to the original's. Where they can't be read, because a delay or the
-    /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the width of the
-    /// tails sets how long, and the rest stays as usual. Where only their fall can't be read, a voice that gets
+    /// backing fills the gaps, the width of the whole voice sets how much. Under a delay the sides of the
+    /// tails set how long, and the rest stays as usual. Where only their fall can't be read, a voice that gets
     /// too wide needs less of a longer reverb. That has an end, because either voice may just be doubled.
     fn solve_room(&self, bare: &Chain, id: u32) -> Result<Option<Room>, String> {
         let report = self.whole(bare)?;
@@ -238,7 +241,9 @@ impl Rig {
         if !hidden && orig.tail_rt60.is_finite() {
             room.decay = orig.tail_rt60;
         }
-        // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb.
+        // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb. It gets no longer than it takes
+        // to make the sides as loud as the original's. How wide the rests are must not decide that: too loud an echo makes them
+        // narrower, and no reverb is long enough to make up for it.
         let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
         let alone = self.play(bare).track;
@@ -246,9 +251,9 @@ impl Rig {
         for _ in 0..8 {
             let with = bare.set(id, Does::Verb(room.clone()));
             let more = if hidden {
-                let wider = orig.tail_width - self.tails(&self.play(&with).track)[5];
                 if clear {
-                    room.decay = longer(room.decay, wider);
+                    let now = self.tails(&self.play(&with).track);
+                    room.decay = longer(room.decay, sides(orig.tail_early, orig.tail_width) - sides(now[0], now[5]));
                 }
                 self.reference.width - self.read(&self.play(&with))?.width
             } else {
@@ -317,15 +322,16 @@ impl Rig {
         // which would only blur what the rests say about this one.
         let blurred = !alone && there.is_empty();
         let tries = if blurred || self.rests().len() < ECHO_RESTS { 0 } else { 5 };
-        let loudest = if alone { 0.0 } else { level.clamp(FAINTEST_ECHO, 0.0) };
+        // Under a long reverb or in short rests the reading hardly follows the echo, which would then be turned down without end.
+        let [faintest, loudest] = if alone {
+            [(level - ECHO_ROOM).clamp(FAINTEST_ECHO, 0.0), 0.0]
+        } else {
+            [FAINTEST_ECHO, level.clamp(FAINTEST_ECHO, 0.0)]
+        };
         for _ in 0..tries {
             let with = bare.set(id, Does::Echo(d.clone()));
-            let [_, now, repeats] = if alone {
-                self.echoes(&with)
-            } else {
-                self.echoes_at(&with, orig.ms)
-            };
-            d.level = (d.level + (level - or(now, level - 3.0)).clamp(-6.0, 6.0)).clamp(FAINTEST_ECHO, loudest);
+            let [now, repeats] = self.echo_at(&with, orig.ms);
+            d.level = (d.level + (level - or(now, level)).clamp(-6.0, 6.0)).clamp(faintest, loudest);
             d.feedback = (d.feedback + (feedback - or(repeats, feedback)).clamp(-4.0, 4.0)).clamp(-30.0, -1.0);
         }
         if !there.is_empty() && d.level <= (level - NEXT_TO_NOTHING).max(FAINTEST_ECHO) {

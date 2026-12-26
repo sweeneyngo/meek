@@ -221,7 +221,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         let file = file_name(mix_path.or(vocal_path).unwrap_or_default());
         format!("{file} has no voice where the original sings. Is it the right file?")
     };
-    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(stored.profile.spans.clone())).map_err(nobody)?;
+    let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
     let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);

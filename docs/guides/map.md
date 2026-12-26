@@ -136,7 +136,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [knobs](../../ui/src/knobs.ts) | every knob, and how it turns on the desk |
 | [all](../../ui/src/kinds/all.ts) | the list of every kind of block, and how a table is made from it |
 | [kind](../../ui/src/kinds/kind.ts) | what a kind of block says about itself |
-| [eq](../../ui/src/kinds/eq.ts) | the EQ: its names, its knobs, what can be typed for it, its small picture, its words and its plug-in in each DAW |
+| [the EQ](../../ui/src/kinds/eq.ts) | the EQ: its names, its knobs, what can be typed for it, its small picture, its words and its plug-in in each DAW |
 | [bands](../../ui/src/kinds/bands.ts) | one band of an EQ: what each kind of band can have, and how a band is typed |
 | [comp](../../ui/src/kinds/comp.ts) | all of that for the compressor |
 | [room](../../ui/src/kinds/room.ts) | for the reverb |
@@ -299,14 +299,14 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
 6. [judging](../../ui/src/kinds/judging.ts) `near` what still counts as Close
-7. [eq](../../ui/src/kinds/eq.ts) `judge` `withCuts` the same for an EQ, and what a missing or too high cut is called
+7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `withCuts` the same for an EQ, and what a missing or too high cut is called
 8. [delay](../../ui/src/kinds/delay.ts) `alike` the same for an echo
 9. [level](../../ui/src/kinds/level.ts) `judge` the same for lines that stick out
 10. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
 
 ### the word on a block
 
-1. [eq](../../ui/src/kinds/eq.ts) `REGIONS` Dull, Harsh and the rest of a tone
+1. [the EQ](../../ui/src/kinds/eq.ts) `REGIONS` Dull, Harsh and the rest of a tone
 2. [room](../../ui/src/kinds/room.ts) `TAILS` Too dry and the rest of a reverb
 3. [comp](../../ui/src/kinds/comp.ts) `judge` Uneven and Squashed. The delay's and the level's are in the same place in [delay](../../ui/src/kinds/delay.ts) and [level](../../ui/src/kinds/level.ts)
 4. [kind](../../ui/src/kinds/kind.ts) `redo` `tips` `differs` what each of these files tells you to do in your project, and how one part differs
@@ -333,7 +333,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [daw](../../ui/src/daw.ts) `DAWS` `PANELS` its name, and a line for a new one
 2. [kind](../../ui/src/kinds/kind.ts) `Daw` a new one goes here too, and then every kind of block asks for its plug-in there
 3. [room](../../ui/src/kinds/room.ts) `panels` the reverb's plug-in in each DAW, and what each control is called. Every kind of block has the same in its own file
-4. [eq](../../ui/src/kinds/eq.ts) `eqPanel` `SHAPE` the names for EQ shapes, and how steep a cut is
+4. [the EQ](../../ui/src/kinds/eq.ts) `eqPanel` `SHAPE` the names for EQ shapes, and how steep a cut is
 5. [bands](../../ui/src/kinds/bands.ts) `q` `widthOf` how each DAW counts a width
 6. [daw](../../ui/src/daw.ts) `TRACKS` which track each unit sits on
 
@@ -391,7 +391,7 @@ Then give it a row in [Commands and keys](../style-guide/commands.md). A test as
 
 1. [themes](../../ui/src/parts/themes.ts) `THEMES` the five colors of each theme
 2. [typefaces](../../ui/src/parts/typefaces.ts) `PAIRS` the two typefaces that go together
-3. [eq](../../ui/src/kinds/eq.ts) `stamp` the small picture on a block, in the file of its kind
+3. [the EQ](../../ui/src/kinds/eq.ts) `stamp` the small picture on a block, in the file of its kind
 4. [curves](../../ui/src/parts/curves.ts) `compPaint` `tailPaint` `echoPaint` `linesPaint` the large ones
 
 Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each part keeps its own styles at its end. What all of it should look like is in the [style guide](../style-guide/README.md).

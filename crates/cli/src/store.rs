@@ -382,13 +382,72 @@ fn tidy(dir: &Path) {
     }
 }
 
+/// A take that became a song. Its place among them is the number a person knows it by, so one that was refused or replaced has none.
+/// `saved` is the song of it that was handed out last.
+#[derive(Serialize, Deserialize)]
+pub struct Made {
+    pub take: String,
+    #[serde(default)]
+    pub saved: Option<String>,
+}
+
+const MADE: &str = "made.json";
+
+/// The takes of a song that became one, in that order. It is written whole, so one that can't be read is one nobody has written.
+pub fn made(name: &str) -> Vec<Made> {
+    song_dir(name).map_or_else(|_| Vec::new(), |dir| made_in(&dir))
+}
+
+fn made_in(dir: &Path) -> Vec<Made> {
+    let text = fs::read(dir.join(MADE)).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// The number of a take, or the one it gets once it is a song.
+pub fn number(made: &[Made], take: &str) -> usize {
+    1 + made.iter().position(|one| one.take == take).unwrap_or(made.len())
+}
+
+/// Gives the take of the finished song its number. That is asked for once there is one and again before it goes, so a meek that was
+/// ended between, or an older one, leaves none without.
+fn count(dir: &Path) {
+    let words = fs::read(dir.join(FINISHED[1])).unwrap_or_default();
+    let Some(take) = serde_json::from_slice::<Value>(&words)
+        .ok()
+        .and_then(|words| Some(words["take"].as_str()?.to_string()))
+    else {
+        return;
+    };
+    let mut made = made_in(dir);
+    if made.iter().all(|one| one.take != take) {
+        made.push(Made { take, saved: None });
+        let _ = keep_made(dir, &made);
+    }
+}
+
+fn keep_made(dir: &Path, made: &[Made]) -> Result<(), String> {
+    write(&dir.join(MADE), serde_json::to_string(made).map_err(io)?)
+}
+
+/// Writes down that the page has handed out a song of this take. False if no song was made of it.
+pub fn saved(name: &str, take: &str, id: &str) -> Result<bool, String> {
+    let dir = song_dir(name)?;
+    let mut made = made_in(&dir);
+    let Some(one) = made.iter_mut().find(|one| one.take == take) else {
+        return Ok(false);
+    };
+    one.saved = Some(id.into());
+    keep_made(&dir, &made).map(|()| true)
+}
+
 /// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
 /// beside each other, wherever this stops. Without room for both, the one before stays. Ended between the two, there is none, and
 /// `finish` makes it again.
 pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
     let [sound, words] = FINISHED.map(|file| song_file(name, file));
-    let (sound, words) = (sound?, words?);
-    tidy(&song_dir(name)?);
+    let (sound, words, dir) = (sound?, words?, song_dir(name)?);
+    tidy(&dir);
+    count(&dir);
     replace(&words, |tmp| {
         fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
         replace(&sound, |tmp| {
@@ -398,11 +457,14 @@ pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) ->
                 _ => Ok(()),
             }
         })
-    })
+    })?;
+    count(&dir);
+    Ok(())
 }
 
-/// A finished song goes with the take it was made from.
+/// A finished song goes with the take it was made from, which keeps its number.
 fn unfinished(dir: &Path) {
+    count(dir);
     for file in FINISHED.iter().rev() {
         let _ = fs::remove_file(dir.join(file));
     }

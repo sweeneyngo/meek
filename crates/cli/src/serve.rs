@@ -165,12 +165,27 @@ fn exists(path: &str) -> bool {
     Path::new(path).is_file()
 }
 
-fn fixes(rep: &Report) -> usize {
-    let rows = rep.dynamics.iter().chain(&rep.space).map(|r| r.status);
-    let sections = rep.sections.iter().map(|s| s.status);
-    rows.chain(sections).chain([rep.delay.status]).filter(|s| *s == Status::Fix).count()
-        + rep.tone.fit.as_ref().map_or(0, |f| f.bands.len())
-        + rep.rides.len()
+/// How many of the twelve readings are off, counted as the page does (`readings.ts`), so that the list of songs has the number that
+/// stands over the open one.
+pub(crate) fn off_in(rep: &Report) -> usize {
+    let status = |key: &str| rep.dynamics.iter().chain(&rep.space).find(|r| r.key == key).map(|r| r.status);
+    let is_off = |key: &&str| status(key) == Some(Status::Fix);
+    let alone = [
+        "presence_p10",
+        "sib_peak",
+        "micro",
+        "tail_early",
+        "tail_rt60",
+        "tail_width",
+        "width",
+        "level",
+    ];
+    let tail = ["tail_highs", "tail_lows"].iter().any(is_off);
+    let tone = rep.tone.fit.as_ref().is_some_and(|fit| !fit.bands.is_empty());
+    let sticks = !rep.rides.is_empty() || rep.sections.iter().any(|s| s.status == Status::Fix);
+    let swing = sticks && status("spread").is_some_and(|spread| spread != Status::Unknown);
+    let rest = [tail, tone, swing, rep.delay.status == Status::Fix];
+    alone.iter().filter(|key| is_off(key)).count() + rest.iter().filter(|is| **is).count()
 }
 
 /// The report on a check, or what is damaged. Saved numbers that don't fit together can panic the analysis, and
@@ -255,13 +270,19 @@ fn songs() -> Answer {
             .as_ref()
             .zip(check.as_ref())
             .and_then(|(p, c)| report(&name, p, c, house.as_ref(), n).map_err(|why| wrong = Some(why)).ok());
+        let (finished, saved) = door::listed(&name, check.as_ref());
+        // Of a finished song it is those that are still off in it.
+        let off = finished["off"].as_u64().map(|off| off as usize).or(rep.as_ref().map(off_in));
         list.push(json!({
             "name": name,
             "unheard": prof.as_ref().and_then(unheard_in),
             "phrases": prof.map_or(0, |p| p.phrases.len()),
             "checked": check.as_ref().map(|c| c.time.clone()),
             "level": rep.as_ref().map(|r| r.level),
-            "fixes": rep.as_ref().map(fixes),
+            "fixes": off,
+            "source": check.as_ref().map(|c| c.source),
+            "finished": finished,
+            "saved": saved,
             "damaged": wrong,
         }));
     }
@@ -337,6 +358,8 @@ fn detail(name: &str) -> Answer {
         // How much louder the off-vocal is in the original than in its own file, in dB, spread evenly over the song. One number
         // for all of it so far, and none for a song that an older meek measured and that nobody has finished since.
         "music": stored.meta.sits.map(|db| [db]),
+        // The takes that became a song, by the time of their check. Their place in here is their number.
+        "numbered": store::made(name).into_iter().map(|one| one.take).collect::<Vec<_>>(),
         "takes": takes(name, &stored.profile, &inst, house.as_ref(), n),
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,
@@ -484,6 +507,12 @@ struct PartsBody {
 }
 
 #[derive(Deserialize)]
+struct SavedBody {
+    take: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
 struct CheckBody {
     source: Source,
 }
@@ -585,11 +614,18 @@ fn finish(name: &str, body: &mut dyn Read) -> Answer {
 fn finished(name: &str, query: &str, range: Option<&str>) -> Answer {
     let id = query.split('&').find_map(|kv| kv.strip_prefix("id=")).unwrap_or_default();
     // Opened before it is asked for by its id: another song may take its place at any moment, and an open file stays what it was.
-    let song = file(&made(name, FINISHED[0])?, range);
-    if door::is_kept(name, id) {
-        song
+    let song = file(&made(name, FINISHED[0])?, range).ok().filter(|_| door::is_kept(name, id));
+    song.ok_or_else(|| (404, "this finished song is no longer there. press finish once more".into()))
+}
+
+/// The page has handed out a finished song. Only the page knows that.
+fn saved(name: &str, body: &mut dyn Read) -> Answer {
+    let req: SavedBody = read_json(body)?;
+    let _guard = work();
+    if store::saved(name, &req.take, &req.id).map_err(bad(500))? {
+        ok_json(&json!({ "name": name }))
     } else {
-        Err((404, "this finished song is no longer there. press finish once more".into()))
+        Err((404, "no song was finished from this take".into()))
     }
 }
 
@@ -672,6 +708,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Post, ["api", "songs", name, "reference"]) => run_reference(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "check"]) => run_check(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "finish"]) => finish(&song_name(name)?, req.as_reader()),
+        (Method::Post, ["api", "songs", name, "saved"]) => saved(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "name"]) => rename(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
         (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),

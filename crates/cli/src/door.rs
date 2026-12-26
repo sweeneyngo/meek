@@ -14,7 +14,7 @@ use meek_core::take::Found;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::store::{self, Check, FINISHED, Source, Stored};
+use crate::store::{self, Check, FINISHED, Made, Source, Stored};
 use crate::{encoded, finish as files, load};
 
 /// What the page asks for. `take` is the time of the check it shows.
@@ -26,6 +26,17 @@ pub struct Ask {
     yours: Yours,
     #[serde(default)]
     anyway: bool,
+    #[serde(default)]
+    mine: Option<Mine>,
+}
+
+/// Whose the blocks are, by their ids, so that the page can open the song again as it was left: those that you set, whether you switched
+/// the volume moves off, and those that you keep. It makes no difference to the song, which goes by locks and by `yours`.
+#[derive(Clone, Serialize, Deserialize)]
+struct Mine {
+    blocks: Vec<u32>,
+    moves: bool,
+    keeps: Vec<u32>,
 }
 
 /// Why there is no song.
@@ -59,9 +70,8 @@ fn cant(status: u16) -> impl Fn(String) -> Refused {
 #[derive(Serialize, Deserialize)]
 struct Kept {
     id: String,
-    /// The take it was made from, by the time of its check and by its number, and how many songs were made from it by then.
+    /// The take it was made from, by the time of its check, and how many songs were made from it by then.
     take: String,
-    no: Option<u32>,
     nth: u32,
     seconds: f64,
     loud: String,
@@ -69,37 +79,61 @@ struct Kept {
     /// As they were sent. An older meek may not know all that is in them.
     chain: Value,
     says: Value,
+    /// An older meek kept neither whose the blocks are nor how many readings are off in the song.
+    #[serde(default)]
+    mine: Option<Mine>,
+    #[serde(default)]
+    off: Option<usize>,
 }
 
 impl Kept {
+    /// Its sound may be gone by now. The words are enough to set the blocks as they were.
     fn of(name: &str) -> Option<Kept> {
-        let [sound, about] = FINISHED.map(|file| store::song_file(name, file).ok());
-        let kept = serde_json::from_slice(&std::fs::read(about?).ok()?).ok()?;
-        sound?.is_file().then_some(kept)
+        let about = store::song_file(name, FINISHED[1]).ok()?;
+        serde_json::from_slice(&std::fs::read(about).ok()?).ok()
+    }
+
+    fn from(name: &str, check: &Check) -> Option<Kept> {
+        Kept::of(name).filter(|kept| kept.take == check.time)
+    }
+
+    fn is_saved(&self, made: &[Made]) -> bool {
+        made.iter().any(|one| one.saved.as_ref() == Some(&self.id))
     }
 
     /// The answer for the page. `file` is a name to save it under.
     fn told(self, name: &str) -> Value {
         // A song that an older meek named `AC/DC` is still one file.
         let song = name.replace('/', "-");
-        let take = self.no.map_or_else(String::new, |no| format!(" take {no}"));
+        let made = store::made(name);
+        let (take, saved) = (store::number(&made, &self.take), self.is_saved(&made));
         let nth = if self.nth > 1 { format!(" {}", self.nth) } else { String::new() };
         json!({
             "id": self.id,
             "seconds": self.seconds,
-            "file": format!("{song}{take} finished{nth}.wav"),
+            "file": format!("{song} take {take} finished{nth}.wav"),
             "loud": self.loud,
             "live": self.live,
             "chain": self.chain,
             "says": self.says,
+            "mine": self.mine,
+            "saved": saved,
         })
     }
 }
 
 /// The song that was finished from this take, if there is one.
 pub fn finished(name: &str, check: &Check) -> Option<Value> {
-    let kept = Kept::of(name).filter(|kept| kept.take == check.time)?;
-    Some(kept.told(name))
+    Some(Kept::from(name, check)?.told(name))
+}
+
+/// What the list of songs says of one: the song that was finished from its last check, and the number of the take that was saved last.
+pub fn listed(name: &str, check: Option<&Check>) -> (Value, Option<usize>) {
+    let made = store::made(name);
+    let is_there = store::song_file(name, FINISHED[0]).is_ok_and(|sound| sound.is_file());
+    let kept = check.filter(|_| is_there).and_then(|check| Kept::from(name, check));
+    let song = kept.map(|kept| json!({ "no": store::number(&made, &kept.take), "saved": kept.is_saved(&made), "off": kept.off }));
+    (json!(song), made.iter().rposition(|one| one.saved.is_some()).map(|at| at + 1))
 }
 
 /// Whether the song that is kept now has this id.
@@ -118,6 +152,7 @@ fn stamp(path: &Path) -> Stamp {
 /// Makes a song and keeps it.
 pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     ask.chain.check().map_err(cant(400))?;
+    let mine = ask.mine;
     if !store::song_file(name, "reference.json").map_err(cant(400))?.is_file() {
         return Err(Refused::Cant(404, format!("there is no song called '{name}' any more")));
     }
@@ -188,27 +223,29 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
         file: &check.found,
     };
     let done = found.and_then(|found| finish_as(found, wanted)).map_err(cant(422))?;
+    let off = rig.report(&done.chain).ok().map(|report| crate::serve::off_in(&report));
     // A command in a terminal waits for nobody, and may have checked another take or measured another song meanwhile.
     let check = asked_for(name, &ask.take)?;
     if made_from() != from {
         return Err(newer());
     }
-    Ok(keep(name, &check, &done)?.told(name))
+    Ok(keep(name, &check, &done, mine, off)?.told(name))
 }
 
-fn keep(name: &str, check: &Check, done: &Done) -> Result<Kept, Refused> {
-    let before = Kept::of(name).filter(|kept| kept.take == check.time);
+fn keep(name: &str, check: &Check, done: &Done, mine: Option<Mine>, off: Option<usize>) -> Result<Kept, Refused> {
+    let before = Kept::from(name, check);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let kept = Kept {
         id: format!("{now:x}"),
         take: check.time.clone(),
-        no: store::takes(name).find(|(_, take)| take.time == check.time).map(|(no, _)| no),
         nth: before.map_or(1, |kept| kept.nth.saturating_add(1)),
         seconds: done.song.len() as f64 / SR as f64,
         loud: done.loud.clone(),
         live: done.live.clone(),
         chain: json!(done.chain),
         says: json!(done.says),
+        mine,
+        off,
     };
     let about = serde_json::to_string(&kept).map_err(|e| Refused::Cant(500, e.to_string()))?;
     store::save_finished(name, &about, |path, tmp| encoded(path, tmp, &done.song, "pcm_s24le")).map_err(cant(500))?;

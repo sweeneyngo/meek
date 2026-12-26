@@ -1203,8 +1203,12 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     let home = dir.join("home");
     let server = Server::start(&home);
     assert_eq!(measured(&server, "one", &[("full", &t.full), ("inst", &t.inst)]).status, 200);
+    // Dropped again before it became a song, so nobody ever hears of a number for it.
+    assert_eq!(checked(&server, "one", &t.vocal, "vocal").status, 200);
     let song = checked(&server, "one", &t.vocal, "vocal").json();
     assert!(song["finished"].is_null() && song["music"][0].is_number(), "{}", song["music"]);
+    let row = || server.get("/api/songs").json()["songs"][0].clone();
+    assert!(row()["finished"].is_null() && row()["saved"].is_null() && row()["fixes"].is_number());
     let take = &song["check"]["time"];
 
     // The page's blocks, with the EQ off. The command measures everything itself, in a home of its own.
@@ -1233,8 +1237,10 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!(server.get("/api/songs/one").json()["finished"], made);
 
     // What you have set stays, and there is one song at a time.
-    let louder = finished(&server, "one", take, json!({ "chain": chain, "yours": { "level": 6.0 } })).json();
-    assert_eq!(louder["chain"]["fader"]["set"]["level"], 6.0);
+    let mine = json!({ "blocks": [5], "moves": false, "keeps": [2] });
+    let how = json!({ "chain": chain, "yours": { "level": 6.0 }, "mine": mine });
+    let louder = finished(&server, "one", take, how).json();
+    assert_eq!((&louder["chain"]["fader"]["set"]["level"], &louder["mine"]), (&json!(6.0), &mine));
     assert_eq!(louder["file"], "one take 1 finished 2.wav");
     assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));
     // Without room for another one, the one before is still whole.
@@ -1265,8 +1271,29 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!(finished(&server, "one", &json!("2026-01-01T00:00:00Z"), json!({})).status, 409);
     assert_eq!(server.post("/api/songs/one/name", r#"{"to":"two"}"#).status, 200);
     assert_eq!(server.get("/api/songs/two").json()["finished"]["file"], "two take 1 finished 3.wav");
+
+    // Which song was saved only the page knows. The list says it of that song and of no other from the same take.
+    let last = server.get("/api/songs/two").json()["finished"].clone();
+    let save = |id: &Value, take: &Value| {
+        server
+            .post("/api/songs/two/saved", &json!({ "take": take, "id": id }).to_string())
+            .status
+    };
+    let state = || [&row()["finished"]["no"], &row()["finished"]["saved"], &row()["saved"]].map(Clone::clone);
+    assert_eq!((save(&louder["id"], take), state()), (200, [json!(1), json!(false), json!(1)]));
+    assert_eq!((save(&last["id"], take), state()), (200, [json!(1), json!(true), json!(1)]));
+    assert_eq!(save(&last["id"], &json!("another take")), 404);
+    // Without its sound it is no finished song, and how its blocks were set is still known.
+    std::fs::remove_file(home.join("songs/two/finished.wav")).expect("the sound");
+    assert!(row()["finished"].is_null() && server.get("/api/songs/two").json()["finished"]["chain"].is_object());
+
     let next = checked(&server, "two", &t.vocal, "vocal").json();
-    assert!(next["finished"].is_null() && !home.join("songs/two/finished.wav").exists());
+    assert!(next["finished"].is_null() && !home.join("songs/two/finished.json").exists());
+    assert_eq!((&row()["finished"], &row()["saved"]), (&Value::Null, &json!(1)));
+    let second = finished(&server, "two", &next["check"]["time"], json!({})).json();
+    assert_eq!(second["file"], "two take 2 finished.wav");
+    let numbered = &server.get("/api/songs/two").json()["numbered"];
+    assert_eq!(numbered, &json!([take, next["check"]["time"]]));
     // Two takes can come within a second, and the page asks for one of them by its time.
     let is_whole = |song: &Value| song["check"]["time"].as_str().is_none_or(|time| time.ends_with(".000Z"));
     assert!(!is_whole(&song) || !is_whole(&next), "{}", next["check"]["time"]);

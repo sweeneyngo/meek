@@ -70,6 +70,16 @@ async function headIn(page, picture) {
 }
 
 /* ---------- the visits ---------- */
+/** The numbers behind the words and the sound come down one line, so the sound is only asked for once the numbers are in. */
+async function wordsFirst({ page, expect }) {
+  const inOrder = await page.evaluate(() => {
+    const files = performance.getEntriesByType('resource')
+    const numbers = files.find(({ name }) => name.endsWith('/demo/rig.bin'))
+    const sound = files.filter(({ name }) => name.endsWith('.mp3'))
+    return sound.length === 3 && sound.every(({ startTime }) => startTime >= numbers?.responseEnd)
+  })
+  expect(inOrder, 'the sound is not asked for after the numbers behind the words')
+}
 async function play(here) {
   const { page, expect } = here
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -228,7 +238,7 @@ async function walk(width) {
   const here = await visit(site, { width })
   await here.look('at first')
   here.expect((await here.page.title()) === `${song.name} · meek`, `the tab says "${await here.page.title()}"`)
-  await takeSteps(here, [play])
+  await takeSteps(here, [wordsFirst, play])
   await here.page.screenshot({ path: join(pictures, `new-${width}.png`), fullPage: true })
   await takeSteps(here, [goAnywhere, repeatPart, wearEverything, comeBack, arrange, goByKeyboard])
   return here.leave()

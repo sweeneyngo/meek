@@ -9,6 +9,10 @@ pub const FLOOR: f64 = -60.0;
 const GAP: f64 = 0.8;
 const ECHO_CORR: f64 = 0.35;
 const ECHO_FOLLOW: f64 = 0.35;
+/// From where to where `Echoes::follow` listens: 1 is one echo after the end of the line. `REST` has the first repeat in it, and `ROW`
+/// all that matters of them. It begins before the end, because a loud first repeat counts as part of its line.
+const REST: [f64; 2] = [0.0, 1.0];
+const ROW: [f64; 2] = [-0.5, 2.0];
 /// The same where the time is known, because the original has an echo there. The onsets count for nothing then, so it takes more.
 const ECHO_SHARED: f64 = 0.6;
 /// An echo of half that time comes back at that time too, so the rests follow both alike. No shorter time may come this near.
@@ -334,13 +338,14 @@ impl<'a> Echoes<'a> {
         gaps.iter().copied().filter(quiet).collect()
     }
 
-    /// How closely the level in each gap rises and falls as the phrase's did `lag` frames before, as an echo's does.
+    /// How closely the level around the end of each line rises and falls as it did `lag` frames before, as an echo's does.
     /// `onset_match` alone can't tell: one flicker in a reverb tail lines up with any one sung note.
-    fn follow(&self, gaps: &[Rest], lag: usize) -> f64 {
+    fn follow(&self, gaps: &[Rest], lag: usize, around: [f64; 2]) -> f64 {
         let one = |&(a, end, nxt): &Rest| {
-            let src = clip(&self.steps, a.max(end.saturating_sub(frames(1.0))) as isize, end as isize);
-            let (s, h) = overlap(src, clip(&self.steps, end as isize, nxt as isize - 5), lag);
-            correlation(s, h)
+            let [from, to] = around.map(|times| end as isize + (times * lag as f64) as isize);
+            let (from, to) = (from.max((a + lag) as isize), to.min(nxt as isize - 5));
+            let back = lag as isize;
+            correlation(clip(&self.steps, from - back, to - back), clip(&self.steps, from, to))
         };
         mean(&gaps.iter().map(one).collect::<Vec<_>>())
     }
@@ -348,7 +353,7 @@ impl<'a> Echoes<'a> {
     /// Whether these rests have an echo `lag` frames after the voice, as near as a report wants it. A reverb, or an echo of another
     /// time, is followed more closely somewhere else.
     fn shows(&self, gaps: &[Rest], lag: usize) -> bool {
-        let all: Vec<f64> = lags().map(|at| self.follow(gaps, at)).collect();
+        let all: Vec<f64> = lags().map(|at| self.follow(gaps, at, REST)).collect();
         let (shorter, others) = all.split_at(lags().filter(|at| 10 * at <= 7 * lag).count());
         let best = shorter.len() + argmax(others);
         let Some(&there) = all.get(best) else { return false };
@@ -366,7 +371,18 @@ impl<'a> Echoes<'a> {
         (src.iter().sum::<f64>() > 0.0 && tail > 1e-5 * mean_at(k, a as isize, end as isize)).then_some((src, hit))
     }
 
-    /// The time that sounds strongest in these rests, if that is an echo.
+    /// The echo's own time, where the notes match best after `lag` frames. That can be two or three times as long: with the first
+    /// repeat in the line, the voice's last note is held against a later one. So it is this time, or a half or a third of it,
+    /// whichever the whole row follows best. One that is too long leaves the first repeat unexplained, and one that is too short
+    /// what comes after it.
+    fn own(&self, unsung: &[Rest], lag: usize) -> usize {
+        let near = |at: usize| at - 1..=at + 1;
+        let shorter = near((lag + 1) / 3).chain(near(lag.div_ceil(2))).filter(|at| lags().contains(at));
+        let times: Vec<usize> = shorter.chain([lag]).collect();
+        times[argmax(&times.iter().map(|&at| self.follow(unsung, at, ROW)).collect::<Vec<_>>())]
+    }
+
+    /// The time of the echo that sounds strongest in these rests, if there is one.
     fn strongest(&self, usable: &[Rest], unsung: &[Rest]) -> Option<usize> {
         let lags: Vec<usize> = lags().collect();
         let scores = |(src, hit): (&[f64], &[f64])| lags.iter().map(|&lag| onset_match(src, hit, lag)).collect::<Vec<_>>();
@@ -375,7 +391,7 @@ impl<'a> Echoes<'a> {
         let best = argmax(&total);
         let lag = lags[best];
         let clear = total[best] >= 2.0 * median(&total) && total[best] / (scores.len() as f64) >= ECHO_CORR;
-        (clear && self.follow(unsung, lag) >= ECHO_FOLLOW).then_some(lag)
+        (clear && self.follow(unsung, lag, REST) >= ECHO_FOLLOW).then(|| self.own(unsung, lag))
     }
 
     /// What one rest says about a `delay` that is in the song: how well its onsets and its level match, how loud the first
@@ -386,7 +402,7 @@ impl<'a> Echoes<'a> {
             return [f64::NAN; 4];
         };
         let [level, feedback] = repeat(self.v, rest, lag).unwrap_or([f64::NAN; 2]);
-        let follows = self.follow(&self.unsung(&[rest]), lag);
+        let follows = self.follow(&self.unsung(&[rest]), lag, REST);
         [onset_match(src, hit, lag), follows, level, feedback]
     }
 }
@@ -442,7 +458,7 @@ fn lags() -> std::ops::Range<usize> {
 }
 
 /// The echo in a voice: its time, how loud it is, and how much it falls. If it can be heard at the time `known` from the
-/// original, that is its time. Else it is the one that sounds strongest, which can be twice the echo's own.
+/// original, that is its time. Else it is that of the one that sounds strongest.
 pub fn echo(v: &Track, rests: &[Rest], least: usize, known: f64) -> [f64; 3] {
     let heard = Echoes::of(v);
     let none = [f64::NAN; 3];
@@ -580,20 +596,64 @@ mod tests {
     }
 
     #[test]
-    fn a_rest_that_repeats_only_a_quiet_onset_is_not_an_echo() {
-        // Four 2 s phrases, each ending in a loud onset and, 0.35 s later, a soft one. The rest repeats the soft one.
-        let phrase = |t: usize| match t {
+    fn an_echo_is_read_at_its_own_time_and_a_quiet_onset_is_none() {
+        // Four lines, each with a rest after it.
+        let read = |line: &dyn Fn(usize) -> f32, ends: usize| {
+            let v = Track {
+                k: (0..1200).map(|t| line(t % 300)).collect(),
+                ..Track::default()
+            };
+            let rests: Vec<Rest> = (0..4).map(|n| (n * 300, n * 300 + ends, n * 300 + 300)).collect();
+            let [delay, ..] = echo(&v, &rests, ECHO_RESTS, f64::NAN);
+            // An echo of the song is also there in one line by itself.
+            let [alone, ..] = echo_over(delay, &[&Echoes::of(&v).at(rests[0], delay)]);
+            assert!(
+                delay.is_nan() || alone == delay,
+                "an echo every {delay} s isn't heard after the first line"
+            );
+            delay
+        };
+        // Notes from one frame to another, each as loud as it says, and all of them again and again `every` so many frames.
+        let echoing = |notes: &[(usize, usize, f32)], every: f64, fall: f32, t: usize| -> f32 {
+            let sung = |back: usize| {
+                notes
+                    .iter()
+                    .filter(|n| (n.0 + back..n.1 + back).contains(&t))
+                    .map(|n| n.2)
+                    .sum::<f32>()
+            };
+            // One that comes between two frames is in both.
+            let repeat = |n: usize| {
+                let (at, part) = ((n as f64 * every) as usize, (n as f64 * every).fract() as f32);
+                fall.powi(n as i32) * (sung(at) * (1.0 - part) + sung(at + 1) * part)
+            };
+            1e-6 + (0..8).map(repeat).sum::<f32>()
+        };
+        // One repeat counts as part of the line, or two. Then the last note is held against the next one, and matches best.
+        let loud = [(20, 35, 0.5), (70, 85, 0.5), (95, 105, 0.5)];
+        for (every, ends) in [(30.5, 136), (91.0 / 3.0, 170)] {
+            let delay = read(&|t| echoing(&loud, every, 0.4, t), ends);
+            assert!((FPS * delay - every).abs() < 0.6, "heard an echo of {every} frames every {delay} s");
+        }
+        // Notes at half the echo's time, and a breath in the rest. Up to the first repeat, the level follows that time more closely.
+        let even = [(5, 16, 0.25), (20, 48, 0.25), (50, 69, 0.5)];
+        let breath = |t: usize| if (79..107).contains(&t) { 0.01 } else { 0.0 };
+        assert_eq!(read(&|t| echoing(&even, 60.0, 0.4, t) + breath(t), 69), 0.6);
+        // A breath long after the first repeat. One line by itself shows the echo only right after its end.
+        let short = [(0, 8, 0.1), (13, 46, 0.25), (48, 62, 0.1)];
+        let late = |t: usize| if (127..133).contains(&t) { 0.1 } else { 0.0 };
+        assert_eq!(read(&|t| echoing(&short, 40.0, 0.1, t) + late(t), 62), 0.4);
+        // A line that ends in a loud onset and, 0.35 s later, a soft one. The rest repeats the soft one.
+        let flicker = |t: usize| match t {
             135..140 => 1.0,
             0..145 => 0.5,
             145..160 => 0.5 * 0.02f32.powf((t - 145) as f32 / 15.0),
             170..175 => 0.1,
+            240..245 => 0.01,
+            200..300 => 0.001,
             _ => 0.01,
         };
-        let rest = |t: usize| if (40..45).contains(&t) { 0.01 } else { 0.001 };
-        let k: Vec<f32> = (0..4).flat_map(|_| (0..200).map(phrase).chain((0..100).map(rest))).collect();
-        let v = Track { k, ..Track::default() };
-        let rests: Vec<Rest> = (0..4).map(|n| (n * 300, n * 300 + 200, n * 300 + 300)).collect();
-        let [delay, ..] = echo(&v, &rests, ECHO_RESTS, f64::NAN);
+        let delay = read(&flicker, 200);
         assert!(delay.is_nan(), "heard an echo every {delay} s");
     }
 }

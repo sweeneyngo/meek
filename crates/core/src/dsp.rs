@@ -54,6 +54,38 @@ pub fn biquad_power(b: &[f64; 3], a: &[f64; 3], f: f64) -> f64 {
     (poly(b) / poly(a)).norm_sqr()
 }
 
+/// What makes a sound's power its loudness for an ear, as BS.1770 has it: a shelf for the highs, and a cut under the voice.
+pub(crate) const EAR: [([f64; 3], [f64; 3]); 2] = [
+    (
+        [1.53512485958697, -2.69169618940638, 1.19839281085285],
+        [1.0, -1.69065929318241, 0.73248077421585],
+    ),
+    ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]),
+];
+
+/// A filter that sound runs through, sample by sample.
+pub(crate) struct Filter {
+    b: [f64; 3],
+    a: [f64; 2],
+    held: [f64; 2],
+}
+
+impl Filter {
+    pub fn new((b, a): ([f64; 3], [f64; 3])) -> Filter {
+        Filter {
+            b: b.map(|v| v / a[0]),
+            a: [a[1] / a[0], a[2] / a[0]],
+            held: [0.0; 2],
+        }
+    }
+
+    pub fn next(&mut self, x: f64) -> f64 {
+        let y = self.b[0] * x + self.held[0];
+        self.held = [self.b[1] * x - self.a[0] * y + self.held[1], self.b[2] * x - self.a[1] * y];
+        y
+    }
+}
+
 pub static T: LazyLock<Tables> = LazyLock::new(|| {
     let mut planner = RealFftPlanner::<f32>::new();
     let (r2c, c2r) = (planner.plan_fft_forward(N), planner.plan_fft_inverse(N));
@@ -79,13 +111,8 @@ pub static T: LazyLock<Tables> = LazyLock::new(|| {
         .collect();
     let k_weight: Vec<f32> = (0..BINS)
         .map(|k| {
-            let shelf = biquad_power(
-                &[1.53512485958697, -2.69169618940638, 1.19839281085285],
-                &[1.0, -1.69065929318241, 0.73248077421585],
-                freq(k),
-            );
-            let hp = biquad_power(&[1.0, -2.0, 1.0], &[1.0, -1.99004745483398, 0.99007225036621], freq(k));
-            (shelf * hp) as f32
+            let [shelf, cut] = EAR.map(|(b, a)| biquad_power(&b, &a, freq(k)));
+            (shelf * cut) as f32
         })
         .collect();
     let k_band: [f64; NB] = std::array::from_fn(|b| {
@@ -130,15 +157,22 @@ impl<'a> Framer<'a> {
         }
     }
 
+    /// The spectrum of both channels in the window around sample `frame * HOP`. Beyond its two ends the song is silent.
     pub fn at(&mut self, frame: usize) -> &[Vec<C32>; 2] {
         let t = &*T;
-        let len = self.x.len() as isize;
+        // How much of the window lies before the song, and the first sample of the song that is in it.
+        let before = (N / 2).saturating_sub(frame * HOP);
+        let first = (frame * HOP).saturating_sub(N / 2);
         for c in 0..2 {
-            let ch = &self.x.0[c];
-            for (j, b) in self.buf.iter_mut().enumerate() {
-                let s = (frame * HOP + j) as isize - (N / 2) as isize;
-                *b = if (0..len).contains(&s) { ch[s as usize] * t.win[j] } else { 0.0 };
+            // The window takes the song in one run: asked sample by sample, this took far longer.
+            let song = self.x.0[c].get(first..).unwrap_or_default();
+            let (silence, rest) = self.buf.split_at_mut(before);
+            let (heard, after) = rest.split_at_mut(song.len().min(N - before));
+            silence.fill(0.0);
+            for ((b, x), w) in heard.iter_mut().zip(song).zip(&t.win[before..]) {
+                *b = x * w;
             }
+            after.fill(0.0);
             t.r2c
                 .process_with_scratch(&mut self.buf, &mut self.spec[c], &mut self.scratch)
                 .expect("frame fft");

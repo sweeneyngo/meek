@@ -35,12 +35,12 @@ export function createRacks(rigOf: (song: Song) => Promise<ArrayBuffer>, sink: S
     older = null
   }
 
-  async function openFor(song: Song, mine: Brain) {
+  async function openFor(numbers: Promise<ArrayBuffer>, mine: Brain) {
     const isMine = () => mine === brain
     /** What an older song still has to say is for nobody. */
     const own: Sink = { set: (s) => isMine() && sink.set(s), curve: (gain) => isMine() && sink.curve(gain), room: (sides) => isMine() && sink.room(sides) }
     try {
-      const rack = await openRack(mine, own, await rigOf(song))
+      const rack = await openRack(mine, own, await numbers)
       if (!isMine()) return
       if (way && onScreen()) way.follow(rack)
       else way = wayBack(rack)
@@ -53,22 +53,26 @@ export function createRacks(rigOf: (song: Song) => Promise<ArrayBuffer>, sink: S
     }
   }
 
+  /** Gives the numbers that the rack is made from, which are on their way. */
   function start(song: Song) {
     brain = brainOf()
-    void openFor(song, brain)
+    const numbers = rigOf(song)
+    void openFor(numbers, brain)
+    return numbers
   }
 
-  function load(song: Song | null) {
+  /** Answers when the song's numbers have come or failed, so that what makes no words can wait for them. */
+  function load(song: Song | null): Promise<unknown> | undefined {
     retire()
     brain?.close()
     brain = null
     opened.value = { kind: song?.rig === true ? 'opening' : 'none' }
-    if (song?.rig === true) start(song)
+    return song?.rig === true ? start(song) : undefined
   }
 
   /** The same take read by other parts. The rack on the screen stays until the new one is there. */
   function again(song: Song) {
-    if (!onScreen()) return load(song)
+    if (!onScreen()) return void load(song)
     if (older) brain?.close()
     else older = brain
     start(song)

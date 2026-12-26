@@ -358,8 +358,9 @@ fn readings_of(rig: &Rig, s: &Settings) -> Vec<f64> {
 }
 
 /// The page, the program and every saved song count on these five as they are. The numbers are from before a chain could have
-/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees. Only the second song's recipe is newer: its
-/// reverb is now 1.4 s long, as it was made, and was 1.3.
+/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees. Only the second song's recipe is newer. Its
+/// original went through a compressor and has an echo every 250 ms. meek read 500 and set no compressor, and then your quiet words
+/// sank into the music. Its reverb is now 1.4 s long, as it was made, and was 1.3.
 #[test]
 fn the_five_blocks_read_as_they_did() {
     let uneven = |x: &Audio| ride(&scale(x, -4.0), &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
@@ -403,14 +404,14 @@ fn the_five_blocks_read_as_they_did() {
         ],
     );
     let second = (
-        "verb 1.40 s -11.0 dB 7000 to 200 Hz 100 %, echo 500 ms -17.5 dB -18.0 dB, fader -5.8",
+        "comp -26.5 dB 10:1, verb 1.40 s -10.5 dB 7000 to 200 Hz 100 %, echo 250 ms -10.0 dB -9.0 dB, fader +1.6",
         [
             vec![
                 -1.4088, 1.2988, 2.8862, -0.3181, -6.6832, -60.0, none, none, none, -60.0, -60.0, 0.0, 0.0,
             ],
             vec![
-                -6.8819, 1.3169, 2.7697, -18.0512, -12.3553, -19.1829, 1.7749, 0.0770, -0.1092, -14.0792, -15.3406, 500.0, -17.8873,
-                -18.2295, 0.0, 0.0,
+                -6.9057, 0.9801, 2.8834, -13.2603, -13.4238, -19.7656, 1.6585, 0.0835, -0.0191, -13.3379, -15.2420, 250.0, -10.5217,
+                -9.1844, -9.4055, -4.7403,
             ],
             vec![
                 -3.6749, 4.0434, 3.7829, -9.8352, -3.5924, -16.7402, 3.8010, 0.1867, 0.0937, -21.8891, -18.5208, 380.0, -11.9450, -7.1091,

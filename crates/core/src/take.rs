@@ -209,7 +209,7 @@ const SHORT: usize = 10;
 const ENDS: [usize; 2] = [5, 3];
 /// Fewer frames than this say nothing about how loud a noise is.
 const ENOUGH: usize = 30;
-/// What is never this far under the voice in a rest, in dB, is somebody singing there.
+/// What is less than this far under the voice in a rest, in dB, is somebody singing there.
 const SINGS: f64 = 20.0;
 /// `DIGITAL` in the numbers of a `Track`, which are 62 dB higher.
 const NOTHING: f64 = DIGITAL + 62.0;
@@ -232,8 +232,8 @@ const NEAR: usize = 40 * SR / 1000;
 /// each of them reads as a reverb.
 #[derive(Default)]
 pub struct Pauses {
-    /// From and to, in frames, and the quietest moment in between, in dB.
-    all: Vec<(Range<usize>, f64)>,
+    /// From and to, in frames.
+    all: Vec<Range<usize>>,
     level: Vec<f64>,
 }
 
@@ -258,7 +258,7 @@ impl Pauses {
             let sunk = |t: &usize| level[*t] <= floor + SUNK;
             let from = if end == 0 { 0 } else { (end..next).find(sunk)? };
             let to = if next == n { n } else { (from..next).rfind(sunk)? + 1 };
-            (to - from > SHORT).then_some((from..to, floor))
+            (to - from > SHORT).then_some(from..to)
         };
         Pauses {
             all: ends.zip(nexts).filter_map(pause).collect(),
@@ -268,7 +268,7 @@ impl Pauses {
 
     /// Takes all that sounds in the pauses out of the numbers of a take. The sound keeps it, and so does what a compressor hears.
     pub fn silence(&self, take: &mut Track) {
-        for t in self.all.iter().flat_map(|(pause, _)| pause.clone()) {
+        for t in self.all.iter().cloned().flatten() {
             take.k[t] = 0.0;
             take.bands[t] = [0.0; NB];
             take.mid[t] = 0.0;
@@ -277,13 +277,16 @@ impl Pauses {
         }
     }
 
-    /// How far what sounds in the pauses is under the loud moments of the voice, in dB. A rest that somebody sings all through is no
-    /// noise, but music may be as loud as it likes.
+    /// How far what sounds in the pauses is under the loud moments of the voice, in dB. Somebody who sings there is no noise, but music
+    /// may be as loud as it likes.
     pub fn noise(&self, is_music: bool) -> Option<f64> {
         let loud = percentile(&self.level, 95.0);
-        let quiet = self.all.iter().filter(|(_, floor)| is_music || *floor < loud - SINGS);
-        let inside = quiet.flat_map(|(pause, _)| &self.level[pause.start + ENDS[0]..pause.end - ENDS[1]]);
-        let heard: Vec<f64> = inside.copied().filter(|&l| l > NOTHING).collect();
+        let most = if is_music { f64::INFINITY } else { loud - SINGS };
+        let inside = self
+            .all
+            .iter()
+            .flat_map(|pause| &self.level[pause.start + ENDS[0]..pause.end - ENDS[1]]);
+        let heard: Vec<f64> = inside.copied().filter(|&l| l > NOTHING && l < most).collect();
         (heard.len() > ENOUGH).then(|| loud - median(&heard))
     }
 
@@ -296,7 +299,7 @@ impl Pauses {
     /// How far the best place for the off-vocal stands out from all others, by its waves in the pauses between two frames. Every
     /// frequency counts the same, so that a hum or a loud bass has no more to say than the rest.
     fn stands(&self, take: &Audio, inst: &Audio, piece: Range<usize>) -> f64 {
-        let starts = |(pause, _): &(Range<usize>, f64)| {
+        let starts = |pause: &Range<usize>| {
             let (from, to) = (pause.start.max(piece.start) * HOP, pause.end.min(piece.end) * HOP);
             (from..(to + 1).saturating_sub(BLOCK)).step_by(BLOCK / 2)
         };

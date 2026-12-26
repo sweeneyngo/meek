@@ -152,7 +152,7 @@ crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	
 crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it
-crates/core/src/take.rs	flat_map(|(pause, _)| pause.clone())	flat_map(|(pause, _)| pause.clone()).take(0)	finished: what you sing in the original's rests is taken for a reverb
+crates/core/src/take.rs	self.all.iter().cloned().flatten()	self.all.iter().cloned().flatten().take(0)	finished: what you sing in the original's rests is taken for a reverb
 crates/core/src/finish.rs	rig.only_sung(&mut sings);	let _ = &mut sings;	finished: music from headphones holds the song's music down
 crates/core/src/take.rs	const STANDS: f64 = 10.0;	const STANDS: f64 = 0.0;	finished: hiss is taken for music from headphones
 crates/core/src/mixer.rs	.map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)	.enumerate().map(|(j, (l, r))| if voice.k[j / PER_FRAME] == 0.0 { 0.0 } else { l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32 })	finished: lines that only you sing are not squeezed

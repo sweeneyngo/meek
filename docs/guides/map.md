@@ -197,11 +197,12 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
-| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song |
+| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song, and which parts get a reverb or an echo of their own |
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
+| [places](../../crates/core/src/places.rs) | which values of a chain hold in which part of the song |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
-| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
 | [finish](../../crates/core/src/finish.rs) | a finished song from one take, what you have set yourself left as it is, and what it says it can't do |
+| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps, for the song and for a part |
 | [careful](../../crates/core/src/careful.rs) | the match for a finished song: no reverb that is far off, volume moves that hold until the next phrase, and how your voice goes with the original's from moment to moment |
 | [files](../../crates/core/src/files.rs) | whether an original, its off-vocal and a vocal are what they are given as |
 | [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: the voice in the middle, silence where nobody sings, a fade where it is cut off, and where it is clipped |

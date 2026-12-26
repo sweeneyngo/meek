@@ -408,7 +408,7 @@ impl<'a> Echoes<'a> {
 }
 
 /// How much narrower than the voice the rests are, in dB, when an echo fills them.
-const ECHO_NARROWER: f64 = 6.0;
+pub(crate) const ECHO_NARROWER: f64 = 6.0;
 /// So many rests have to show an echo, and with fewer nobody can say that there is none. But a loud one joins the lines, and
 /// leaves few of them. So two are enough where something else says that there is one.
 pub const ECHO_RESTS: usize = 3;
@@ -417,6 +417,15 @@ pub const FEW_RESTS: usize = 2;
 /// Whether an echo fills the rests: a reverb spreads, and repeats stay where the voice is.
 pub fn echoing(tail_early: f64, tail_width: f64, width: f64) -> bool {
     tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER
+}
+
+/// How many rests have to show an echo.
+pub fn enough_rests(tail_early: f64, tail_width: f64, width: f64) -> usize {
+    if echoing(tail_early, tail_width, width) {
+        FEW_RESTS
+    } else {
+        ECHO_RESTS
+    }
 }
 
 /// How loud the first repeat is in one rest, and how much the next one falls.

@@ -29,24 +29,33 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
 });
 
 /// A question is about meek's five blocks as `settings`, or about any `chain`, and the answer comes in the same shape. What
-/// doesn't fit together is refused in words that say what does, and so is a field that meek doesn't know.
+/// doesn't fit together is refused in words that say what does, and so is a field that meek doesn't know. With `parts`, a part
+/// whose reverb or echo is another one in the original gets its own values, and from then on every match of that chain sets them
+/// anew. With a `part`, only that part is set.
 #[derive(Deserialize)]
 #[serde(tag = "ask", rename_all = "lowercase", deny_unknown_fields)]
 enum Ask {
     Recipe {
         chain: Option<Chain>,
         part: Option<String>,
+        #[serde(default)]
+        parts: bool,
     },
     Solve(What),
-    /// `whole` leaves out what only one part has, which takes the longest.
+    /// `whole` leaves out what only one part has, which takes the longest. With a `part`, the readings are of its lines alone, and
+    /// the curves are still the song's.
     Play {
         settings: Option<Settings>,
         chain: Option<Chain>,
+        part: Option<String>,
         #[serde(default)]
         whole: bool,
     },
+    /// Every `seed` has a noise of its own. Without one it is that of meek's own reverb.
     Impulse {
         room: Room,
+        #[serde(default)]
+        seed: u32,
     },
 }
 
@@ -61,6 +70,8 @@ struct What {
     id: Option<u32>,
     kind: Option<Unit>,
     part: Option<String>,
+    #[serde(default)]
+    parts: bool,
 }
 
 enum About {
@@ -90,19 +101,32 @@ fn in_db(power: &[f32]) -> impl Iterator<Item = f32> {
 
 /// The curves one after the other: the gain by the millisecond, then by the frame your loudness, and for each compressor what
 /// it hears and what it takes off. A chain can have any number of those, so `comps` says whose they are, by id. `rests` are the
-/// blocks that change nothing the way they are set, whether they are on or off.
-fn play(rig: &Rig, about: About, whole: bool) -> Answer {
+/// blocks that change nothing the way they are set, whether they are on or off. Where a block has values of its own in a part,
+/// `plays` says which ways each one is set and when, and `lost` has the parts that this song doesn't have.
+fn play(rig: &Rig, about: About, part: Option<&str>, whole: bool) -> Answer {
     let (chain, is_any) = match about {
+        About::Five(_) if part.is_some() => return Err("only a `chain` can be read in one `part`".into()),
         About::Five(settings) => (Chain::from(&settings), false),
         About::Any(chain) => (chain, true),
     };
+    let there = part.map(|part| rig.within(part)).transpose()?;
     let take = rig.play(&chain);
-    let yours = if whole { rig.read(&take)? } else { rig.measure(&take)? };
-    let tone = json!({ "orig": rig.reference.tone, "yours": yours.tone });
-    let mut answer = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
+    let heard = there.as_ref().unwrap_or(rig);
+    let yours = if whole || part.is_some() {
+        heard.read(&take)?
+    } else {
+        heard.measure(&take)?
+    };
+    let tone = json!({ "orig": heard.reference.tone, "yours": yours.tone });
+    let mut answer = json!({ "report": heard.judge(&chain, &take, &yours)?, "tone": tone, "frames": take.track.k.len() });
     if is_any {
+        let places = rig.places(&chain);
         answer["comps"] = take.meters.iter().map(|m| m.id).collect();
-        answer["rests"] = chain.blocks().filter(|b| b.does.rests()).map(|b| b.id).collect();
+        answer["rests"] = json!(places.rests());
+        if chain.has_own() {
+            answer["plays"] = json!(places.ways(&chain));
+            answer["lost"] = json!(places.lost);
+        }
     }
     let mut curves = take.gain;
     curves.extend(in_db(&take.track.k));
@@ -113,27 +137,39 @@ fn play(rig: &Rig, about: About, whole: bool) -> Answer {
     Ok((answer, curves))
 }
 
-fn recipe(rig: &Rig, chain: Option<Chain>, part: Option<&str>) -> Answer {
-    match (chain, part) {
-        (Some(chain), part) => {
-            chain.check()?;
-            said(rig.matched(&chain, part)?)
-        }
-        (None, None) => said(rig.targets()?),
-        (None, Some(_)) => Err("only a `chain` can be matched in one `part`".into()),
+fn recipe(rig: &Rig, chain: Option<Chain>, part: Option<&str>, parts: bool) -> Answer {
+    let Some(chain) = chain else {
+        return match (part, parts) {
+            (None, false) => said(rig.targets()?),
+            (Some(_), _) => Err("only a `chain` can be matched in one `part`".into()),
+            (None, true) => Err("only a `chain` can have values for its `parts`".into()),
+        };
+    };
+    chain.check()?;
+    match (part, parts) {
+        (Some(_), true) => Err(EITHER.into()),
+        (None, true) => said(rig.matched_by_part(&chain)?),
+        (part, false) => said(rig.matched(&chain, part)?),
     }
 }
 
+const EITHER: &str = "ask for one `part`, or for all the `parts` that need it, not for both";
+
 /// Settings come back as a whole, and of a chain only what was set.
 fn solve(rig: &Rig, what: What) -> Answer {
-    let part = what.part.as_deref();
+    let (part, parts) = (what.part.as_deref(), what.parts);
+    if part.is_some() && parts {
+        return Err(EITHER.into());
+    }
     match (about(what.settings, what.chain)?, what.unit, what.id, what.kind) {
-        (About::Five(settings), Some(unit), None, None) if part.is_none() => {
+        (About::Five(settings), Some(unit), None, None) if part.is_none() && !parts => {
             let five = Chain::from(&settings);
             let block = rig.solve(&five, unit.id(), None)?;
             said(Settings::from(five.with(block)))
         }
+        (About::Any(chain), None, Some(id), None) if parts => said(rig.solve_by_part(&chain, id)?),
         (About::Any(chain), None, Some(id), None) => said(rig.solve(&chain, id, part)?),
+        (About::Any(chain), None, None, Some(kind)) if parts => said(rig.solve_open_by_part(&chain, kind)?),
         (About::Any(chain), None, None, Some(kind)) => said(rig.solve_open(&chain, kind, part)?),
         (About::Five(_), ..) => Err("with `settings`, say which `unit` to set, and nothing else".into()),
         (About::Any(_), ..) => Err("with a `chain`, say what to set: one block by its `id`, or a `kind`, and not both".into()),
@@ -156,10 +192,15 @@ impl Desk {
         let ask: Ask = serde_json::from_slice(&self.input).map_err(text_of)?;
         let rig = self.rig.as_ref().ok_or("open a rig first");
         match ask {
-            Ask::Recipe { chain, part } => recipe(rig?, chain, part.as_deref()),
+            Ask::Recipe { chain, part, parts } => recipe(rig?, chain, part.as_deref(), parts),
             Ask::Solve(what) => solve(rig?, what),
-            Ask::Play { settings, chain, whole } => play(rig?, about(settings, chain)?, whole),
-            Ask::Impulse { room } => Ok((Value::Null, impulse(&room).concat())),
+            Ask::Play {
+                settings,
+                chain,
+                part,
+                whole,
+            } => play(rig?, about(settings, chain)?, part.as_deref(), whole),
+            Ask::Impulse { room, seed } => Ok((Value::Null, impulse(&room, seed).concat())),
         }
     }
 

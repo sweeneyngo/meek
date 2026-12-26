@@ -350,7 +350,7 @@ fn every_sound_is_where_and_as_loud_as_the_settings_say() {
         }),
     ]);
     let both = sound(&[voice(&roomy)], 1200);
-    let [first, second] = [impulse(&room), impulse(&Room { decay: 0.4, ..room })];
+    let [first, second] = [impulse(&room, 0), impulse(&Room { decay: 0.4, ..room }, 0)];
     // It ends where the reverb is 60 dB down, which is well before this one is over.
     assert!(
         (7000..14_400).contains(&(both.len() - 1000)),

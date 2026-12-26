@@ -23,7 +23,7 @@ const TAIL_ROOM: f64 = 12.0;
 /// which what is left of the music changes the most.
 pub(crate) const DECAY_ROOM: f64 = 16.0;
 /// How far a reverb has to be over the music left over to be one at all.
-const REVERB_ROOM: f64 = 6.0;
+pub(crate) const REVERB_ROOM: f64 = 6.0;
 /// What is left of the music hardly falls from one repeat to the next, and most echoes fall by more than this.
 const ECHO_FALL: f64 = 6.0;
 /// Music alone stays as loud from one beat to the next. No echo falls by as little as this.

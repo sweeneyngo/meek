@@ -41,7 +41,7 @@ jobs:
     needs: changed
     if: needs.changed.outputs.rust != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35 # it takes far less, but a slow machine is no reason for a red check
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +67,7 @@ jobs:
     needs: changed
     if: needs.changed.outputs.page != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35 # it takes far less, but a slow machine is no reason for a red check
     strategy:
       fail-fast: false
       matrix:

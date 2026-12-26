@@ -11,7 +11,7 @@ use crate::chain::{Chain, Does};
 use crate::compare::{Band, Report, analyse, counted, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
-use crate::space::{ECHO_RESTS, Echoes, Rest, echo, gaps, reverb};
+use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
 use crate::stats::{db, nanmedian};
 
 const MS: usize = SR / 1000;
@@ -678,21 +678,16 @@ impl Rig {
         }
     }
 
-    pub(crate) fn echoes(&self, chain: &Chain) -> [f64; 3] {
-        let k = self.loud(chain);
-        echo(&Track { k, ..Track::default() }, &self.rests(), ECHO_RESTS)
-    }
-
-    /// The same for the echo that comes `ms` after the voice, whichever is the loudest. All that is in the rests counts for it.
-    pub(crate) fn echoes_at(&self, chain: &Chain, ms: f64) -> [f64; 3] {
+    /// How loud the echo that comes `ms` after the voice is, and how much it falls. All that is in the rests counts for it. Not the
+    /// one at the time that sounds strongest: from one setting to the next, that can jump to twice the echo's own.
+    pub(crate) fn echo_at(&self, chain: &Chain, ms: f64) -> [f64; 2] {
         let track = Track {
             k: self.loud(chain),
             ..Track::default()
         };
-        let (heard, seconds) = (Echoes::of(&track), ms / 1000.0);
-        let all: Vec<[f64; 4]> = self.rests().into_iter().map(|rest| heard.at(rest, seconds)).collect();
-        let [level, falls] = [2, 3].map(|n| nanmedian(&all.iter().map(|one| one[n]).collect::<Vec<_>>()));
-        [seconds, level, falls]
+        let heard = Echoes::of(&track);
+        let all: Vec<[f64; 4]> = self.rests().into_iter().map(|rest| heard.at(rest, ms / 1000.0)).collect();
+        [2, 3].map(|n| nanmedian(&all.iter().map(|one| one[n]).collect::<Vec<_>>()))
     }
 }
 

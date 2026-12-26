@@ -34,6 +34,9 @@ const LOUDEST: f64 = 0.0;
 const FAINTEST: f64 = -26.0;
 /// As quiet as an echo gets.
 const FAINTEST_ECHO: f64 = -36.0;
+/// An echo of the original has to be this far over the rest of what sounds at its time, in dB, or it is taken as it was read. A
+/// long reverb or the end of the word itself would hide how loud yours is.
+const ECHO_ROOM: f64 = 6.0;
 /// Beside one that the chain has already, an echo this far under the original's is not worth adding: three quarters are there.
 const NEXT_TO_NOTHING: f64 = 12.0;
 const CUTS: [[f64; 2]; 2] = [[2000.0, 20_000.0], [20.0, 600.0]];
@@ -312,20 +315,18 @@ impl Rig {
             d.ms = first.ms;
             d.level = 20.0 * missing.max(1e-9).log10();
         }
-        // Yours can't be heard in fewer rests. And where a loud echo joined the lines, they end in echoes and not in words,
-        // so yours has nothing there to fit. Then the delay is taken as it was read. So it is beside echoes of other times,
-        // which would only blur what the rests say about this one.
+        // Yours can't be heard in fewer rests, nor under what else sounds at that time. And where a loud echo joined the lines,
+        // they end in echoes and not in words, so yours has nothing there to fit. Then the delay is taken as it was read. So it is
+        // beside echoes of other times, which would only blur what the rests say about this one.
+        let [beside, _] = self.echo_at(&bare.off(|b| b.does.unit() == Unit::Delay), orig.ms);
         let blurred = !alone && there.is_empty();
-        let tries = if blurred || self.rests().len() < ECHO_RESTS { 0 } else { 5 };
+        let hidden = blurred || self.rests().len() < ECHO_RESTS || beside > level - ECHO_ROOM;
+        let tries = if hidden { 0 } else { 5 };
         let loudest = if alone { 0.0 } else { level.clamp(FAINTEST_ECHO, 0.0) };
         for _ in 0..tries {
             let with = bare.set(id, Does::Echo(d.clone()));
-            let [_, now, repeats] = if alone {
-                self.echoes(&with)
-            } else {
-                self.echoes_at(&with, orig.ms)
-            };
-            d.level = (d.level + (level - or(now, level - 3.0)).clamp(-6.0, 6.0)).clamp(FAINTEST_ECHO, loudest);
+            let [now, repeats] = self.echo_at(&with, orig.ms);
+            d.level = (d.level + (level - or(now, level)).clamp(-6.0, 6.0)).clamp(FAINTEST_ECHO, loudest);
             d.feedback = (d.feedback + (feedback - or(repeats, feedback)).clamp(-4.0, 4.0)).clamp(-30.0, -1.0);
         }
         if !there.is_empty() && d.level <= (level - NEXT_TO_NOTHING).max(FAINTEST_ECHO) {

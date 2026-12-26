@@ -166,8 +166,12 @@ fn bright(x: &Audio) -> Audio {
 
 /// An echo and a reverb on sends of their own, so the reverb doesn't hear the echo.
 fn both_sends(x: &Audio, decay: f64) -> Audio {
+    echo_and_reverb(x, [250.0, -8.0, -9.0], decay)
+}
+
+fn echo_and_reverb(x: &Audio, [ms, level, feedback]: [f64; 3], decay: f64) -> Audio {
     let sung = squash(x, 10.0, 3.0);
-    let echoed = delay(&sung, 0.25, -8.0, -9.0);
+    let echoed = delay(&sung, ms / 1000.0, level, feedback);
     let echoes = Audio(std::array::from_fn(|c| {
         echoed.0[c].iter().zip(&sung.0[c]).map(|(a, b)| a - b).collect()
     }));
@@ -750,8 +754,8 @@ fn music_left_where_you_have_not_sung_is_not_a_quiet_line() {
 
 #[test]
 fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
-    let look = |decay: f64| {
-        let c = case_with_stem(21, |x| both_sends(x, decay));
+    let look = |[ms, level, feedback]: [f64; 3], decay: f64| {
+        let c = case_with_stem(21, |x| echo_and_reverb(x, [ms, level, feedback], decay));
         let recipe = c.rig.targets().expect("targets");
         let (room, echo) = (recipe.room.clone().expect("a reverb"), recipe.delay.clone().expect("a delay"));
         assert!(
@@ -759,7 +763,7 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
             "{decay} s: {room:?}"
         );
         assert!(
-            (echo.ms - 250.0).abs() < 1.0 && (echo.level + 8.0).abs() < 1.6 && (echo.feedback + 9.0).abs() < 1.6,
+            (echo.ms - ms).abs() < 1.0 && (echo.level - level).abs() < 1.6 && (echo.feedback - feedback).abs() < 1.6,
             "{decay} s: {echo:?}"
         );
         let report = c.rig.report(&recipe).expect("report");
@@ -773,9 +777,12 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
     };
     std::thread::scope(|scope| {
-        scope.spawn(|| look(0.8));
+        // With the reverb in place, this echo sounds about as strong at twice its time as at its own. Fitted at whichever is the
+        // stronger, it ended at -3 dB and hardly fell, beside a reverb of 3.7 s.
+        scope.spawn(|| look([250.0, -11.0, -6.0], 1.2));
         scope.spawn(drowned);
-        look(2.4);
+        // So long a reverb is as loud as the echo in it, and says nothing of how loud that has to be.
+        look([250.0, -8.0, -9.0], 2.4);
     });
 }
 

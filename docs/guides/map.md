@@ -193,6 +193,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
 | [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song |
+| [tone](../../crates/core/src/tone.rs) | how much of another singer’s tone the EQ takes on, and what it leaves |
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
 | [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
@@ -303,7 +304,8 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `withCuts` the same for an EQ, and what a missing or too high cut is called
 8. [delay](../../ui/src/kinds/delay.ts) `alike` the same for an echo
 9. [level](../../ui/src/kinds/level.ts) `judge` the same for lines that stick out
-10. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
+10. [tone](../../crates/core/src/tone.rs) `SHARE` `VOICES` how much of a gap in tone the EQ mends, and from where on a voice alone doesn't explain it
+11. [parts](../../crates/core/src/parts.rs) `CLEARLY` when a part is off by itself: twice as far, and past Close. A tone has to be `VOICES` off
 
 ### the word on a block
 
@@ -312,15 +314,16 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [comp](../../ui/src/kinds/comp.ts) `judge` Uneven and Squashed. The delay's and the level's are in the same place in [delay](../../ui/src/kinds/delay.ts) and [level](../../ui/src/kinds/level.ts)
 4. [kind](../../ui/src/kinds/kind.ts) `redo` `tips` `differs` what each of these files tells you to do in your project, and how one part differs
 5. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
-6. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
-7. [verdict](../../ui/src/verdict.ts) `called` `judge` how a block names that part
+6. [tone](../../crates/core/src/tone.rs) `why` what the EQ leaves of the tone, and why
+7. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
+8. [verdict](../../ui/src/verdict.ts) `called` `judge` how a block names that part
 
 ### a knob
 
 1. [comp](../../ui/src/kinds/comp.ts) `knobs` its name, its range, how it reads and how it is typed. Each kind of block has its own file, and this is the compressor's
 2. [comp](../../ui/src/kinds/comp.ts) `rest` where it rests when meek has no use for its unit. An EQ's band is `FLAT` in [bands](../../ui/src/kinds/bands.ts)
 3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
-4. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` the same for the EQ's knobs, and where it cuts
+4. [tone](../../crates/core/src/tone.rs) `Aim` the same for the EQ, once and from the untouched vocal. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` has its knobs, and where it cuts
 
 ### what a match does next
 

@@ -99,7 +99,7 @@ function saidFor({ judge, tips }, key) {
 }
 
 /* ---------- numbers that the words repeat ---------- */
-const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE, PARTS] = ['compare', 'features', 'space', 'sections', 'recipe', 'parts'].map(
+const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE, PARTS, TONE] = ['compare', 'features', 'space', 'sections', 'recipe', 'parts', 'tone'].map(
   (name) => `crates/core/src/${name}.rs`,
 )
 const re = String.raw
@@ -112,7 +112,7 @@ const REPEATED = [
   ["the #th percentile of the lines' levels minus the #th", COMPARE, re`percentile\(offs, #\) - percentile\(offs, #\)`],
   ['the #th percentile minus the #th of loudness', FEATURES, re`percentile\(&kept, #\) - percentile\(&kept, #\)`],
   ['more than # dB under the middle of their line', FEATURES, re`let cut = median\(seg\) - #;\s+let kept`],
-  ['at # times the higher of the two middle pitches', COMPARE, re`if pitched \{ # \* pymax`],
+  ['at # times the higher of the two middle pitches', TONE, re`if pitched \{ # \* pymax`],
   ['no band of # dB or more', COMPARE, re`const WORTH: \[f64; 2\] = \[#, `],
   ['at least # dB closer', COMPARE, re`const WORTH: \[f64; 2\] = \[[\d.]+, #\]`],
   ['A high cut needs # bands in a row', COMPARE, 'pub const BANDS: usize = #'],
@@ -162,7 +162,7 @@ const REPEATED = [
   ['the repeats fall by less than # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
   ['or they fall by less than # dB each', COMPARE, 'const MUSIC_FALL: f64 = #'],
   ['off by # times what is close enough', PARTS, 'const CLEARLY: f64 = #'],
-  ['by an EQ band of # dB', PARTS, 'const TONE_CLEARLY: f64 = #'],
+  ['or by # dB over the lows, the middle or the highs of its tone', TONE, 'pub const VOICES: f64 = #'],
   ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],
 ]
 /* ---------- do they agree? ---------- */

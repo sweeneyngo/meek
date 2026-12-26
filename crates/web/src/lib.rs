@@ -99,7 +99,7 @@ fn play(rig: &Rig, about: About, whole: bool) -> Answer {
     let take = rig.play(&chain);
     let yours = if whole { rig.read(&take)? } else { rig.measure(&take)? };
     let tone = json!({ "orig": rig.reference.tone, "yours": yours.tone });
-    let mut answer = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
+    let mut answer = json!({ "report": rig.compare(&chain, &yours)?, "tone": tone, "frames": take.track.k.len() });
     if is_any {
         answer["comps"] = take.meters.iter().map(|m| m.id).collect();
         answer["rests"] = chain.blocks().filter(|b| b.does.rests()).map(|b| b.id).collect();

@@ -542,6 +542,20 @@ impl Profile {
         })
     }
 
+    /// This voice with some dB more in each band. Only its tone moves: what words and rests say stays as it is.
+    pub(crate) fn through(&self, by: &[f64; NB]) -> Profile {
+        let mut out = self.clone();
+        for (b, x) in by.iter().enumerate() {
+            for of in [&mut out.tone, &mut out.band_snr, &mut out.band_power] {
+                of[b] += x;
+            }
+            for sums in out.lines.iter_mut().flat_map(|line| line.sums.chunks_exact_mut(SUMS)) {
+                sums[b] *= 10f64.powf(x / 10.0);
+            }
+        }
+        out
+    }
+
     /// `over` some of the lines, and without them.
     fn some(&self, counts: &[bool]) -> Profile {
         let (cut, near) = self.cut_over(counts);

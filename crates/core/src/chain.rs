@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::compare::{Band, Kind};
+use crate::dsp::NB;
 use crate::mixer::{Comp, Repeats, Room, SILENT, Settings};
 use crate::recipe::{UNITS, Unit};
+use crate::tone::does;
 
 pub(crate) const NO_PARTS: &str = "meek can't set one part of a song by itself yet";
 
@@ -148,6 +150,16 @@ impl Chain {
 
     pub fn block(&self, id: u32) -> Option<&Block> {
         self.blocks().find(|b| b.id == id)
+    }
+
+    /// What all EQs that work do together, a third of an octave at a time.
+    pub(crate) fn eqs(&self) -> [f64; NB] {
+        let working = self.steps.iter().filter(|b| b.works());
+        let bands = working.filter_map(|b| match &b.does {
+            Does::Eq { bands } => Some(bands.as_slice()),
+            _ => None,
+        });
+        does(&bands.flatten().cloned().collect::<Vec<_>>())
     }
 
     /// The echoes that can be heard.

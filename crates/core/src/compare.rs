@@ -10,6 +10,7 @@ use crate::parts::{Odd, odd};
 use crate::sections::Section;
 use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
 use crate::stats::{db, mean, median, percentile, pymax};
+use crate::tone::{Gap, Once, does};
 
 const SECTION_MIN: f64 = 1.0;
 pub(crate) const DELAY_TIME_TOL: f64 = 0.05;
@@ -124,11 +125,11 @@ pub fn response(band: &Band) -> [f64; NB] {
     T.centers.map(|f| db(biquad_power(&b, &a, f)))
 }
 
-fn round1(x: f64) -> f64 {
+pub(crate) fn round1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
-fn rms(r: &[f64]) -> f64 {
+pub(crate) fn rms(r: &[f64]) -> f64 {
     if r.is_empty() {
         0.0
     } else {
@@ -160,7 +161,7 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> 
     fit_most(target, mask, floor_hz, worth, 4)
 }
 
-fn fit_most(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2], most: usize) -> (Vec<Band>, f64, f64) {
+pub(crate) fn fit_most(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2], most: usize) -> (Vec<Band>, f64, f64) {
     let kept_hz = || (0..NB).filter(|&b| mask[b]).map(|b| T.centers[b]);
     // A shelf with no kept band on its far side would only move a slope nobody is compared on.
     let usable = |c: &Band| match c.kind {
@@ -227,7 +228,7 @@ fn left_over(p: &Profile) -> [f64; NB] {
 /// Per band, whether the voice has something there an EQ could work on: clear of the music left over, and not so far
 /// under its own loudest band that there is nothing to boost. The quietest seconds don't show all of what is left while
 /// someone sings: an encoder leaves up to 5 dB more then.
-fn has_signal(p: &Profile) -> [bool; NB] {
+pub(crate) fn has_signal(p: &Profile) -> [bool; NB] {
     let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let left = left_over(p);
     std::array::from_fn(|b| p.band_snr[b] - left[b] >= 8.0 && p.band_power[b] >= loudest - SIGNAL_RANGE)
@@ -273,13 +274,13 @@ static CUTS: LazyLock<[Vec<Shape>; 2]> = LazyLock::new(|| {
 });
 
 /// Each band of a voice in dB under its loudest one.
-fn under_loudest(p: &Profile) -> [f64; NB] {
+pub(crate) fn under_loudest(p: &Profile) -> [f64; NB] {
     let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     std::array::from_fn(|b| p.band_power[b] - loudest)
 }
 
 /// The high cut that the original has and yours hasn't, if that is clear. `yours` is as `under_loudest` has it.
-fn high_cut(r: &Profile, yours: &[f64; NB], floor_hz: f64) -> Option<Band> {
+pub(crate) fn high_cut(r: &Profile, yours: &[f64; NB], floor_hz: f64) -> Option<Band> {
     let mut orig = under_loudest(r);
     let ends = |x: &[f64]| (1..NB).find(|&b| T.centers[b] > TREBLE && x[b] < x[b - 1] - gone::EDGE);
     let end = ends(&orig).into_iter().chain(ends(yours)).min().unwrap_or(NB);
@@ -318,7 +319,7 @@ fn high_cut(r: &Profile, yours: &[f64; NB], floor_hz: f64) -> Option<Band> {
 
 /// The low cut beside a high one, as in a phone voice. By itself nobody could tell it: a singer who whispers has no lows
 /// either, and neither has one who sings an octave higher, or a microphone far away.
-fn low_cut(r: &Profile, u: &Profile) -> Option<Band> {
+pub(crate) fn low_cut(r: &Profile, u: &Profile) -> Option<Band> {
     if (12.0 * (u.f0[1] / r.f0[1]).log2()).abs() > gone::SEMITONES {
         return None;
     }
@@ -346,13 +347,7 @@ fn level_of(bands: &[usize], alone: impl Fn(usize) -> bool, of: impl Fn(usize) -
 
 pub fn eq_level_change(bands: &[Band], band_power: &[f64]) -> f64 {
     let weighted: Vec<f64> = (0..NB).map(|b| 10f64.powf(band_power[b] / 10.0) * T.k_band[b]).collect();
-    let mut gain = [0.0; NB];
-    for band in bands {
-        for (g, r) in gain.iter_mut().zip(response(band)) {
-            *g += r;
-        }
-    }
-    db(weighted.iter().zip(gain).map(|(w, g)| w * 10f64.powf(g / 10.0)).sum()) - db(weighted.iter().sum())
+    db(weighted.iter().zip(does(bands)).map(|(w, g)| w * 10f64.powf(g / 10.0)).sum()) - db(weighted.iter().sum())
 }
 
 pub fn median_interval(x: &[f64]) -> (f64, f64) {
@@ -751,8 +746,17 @@ pub struct Fit {
     pub top_hz: f64,
     pub before: f64,
     pub after: f64,
+    /// What is still missing. Empty once an EQ is where meek would have it, though the tone may differ.
     pub bands: Vec<Band>,
     pub by_band: Vec<[f64; 2]>,
+    /// Whether the take has meek's own EQ in it already.
+    pub has_eq: bool,
+    /// Where the take, as it was sung, is further off than voices are. A match doesn't change it.
+    pub off: Option<Gap>,
+    /// Where the tone still differs most once `bands` are on. meek leaves that on purpose.
+    pub left: Option<Gap>,
+    /// Both of these in words, if there is something to say.
+    pub says: Option<String>,
 }
 
 impl Fit {
@@ -827,43 +831,6 @@ pub struct Report {
 
 pub type House = [f64; SCALARS.len()];
 
-/// The tone of two voices side by side, and the EQ that brings `u` to `r`, down to bands of `worth`.
-pub(crate) fn tone(r: &Profile, u: &Profile, worth: [f64; 2]) -> Tone {
-    let (rf0, uf0) = (r.f0[1], u.f0[1]);
-    let pitched = rf0.is_finite() && uf0.is_finite();
-    let floor_hz = if pitched { 1.5 * pymax(rf0, uf0) } else { 500.0 };
-    let target: Vec<f64> = r.tone.iter().zip(&u.tone).map(|(a, b)| a - b).collect();
-    let (orig_has, yours_has) = (has_signal(r), has_signal(u));
-    let mask: Vec<bool> = (0..NB).map(|b| T.centers[b] >= floor_hz && orig_has[b] && yours_has[b]).collect();
-    let (mut bands, before, mut after) = fit_eq(&target, &mask, floor_hz, worth);
-    // Cuts come first, and the others only make up for what they leave.
-    let mut now = under_loudest(u);
-    if let Some(high) = high_cut(r, &now, floor_hz).filter(|_| pitched) {
-        now.iter_mut().zip(response(&high)).for_each(|(x, does)| *x += does);
-        // A telephone ends in a wall, and one cut leaves some of yours behind it.
-        let steeper = high_cut(r, &now, floor_hz);
-        let cuts: Vec<Band> = [high].into_iter().chain(steeper).chain(low_cut(r, u)).collect();
-        let mut rest = target.clone();
-        for cut in &cuts {
-            rest.iter_mut().zip(response(cut)).for_each(|(gap, does)| *gap -= does);
-        }
-        (bands, _, after) = fit_most(&rest, &mask, floor_hz, worth, 4 - cuts.len());
-        bands.splice(0..0, cuts);
-    }
-    let fit = mask.contains(&true).then(|| {
-        let kept: Vec<usize> = (0..NB).filter(|&b| mask[b]).collect();
-        let m = mean(&kept.iter().map(|&b| target[b]).collect::<Vec<_>>());
-        Fit {
-            top_hz: kept.iter().map(|&b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max),
-            before,
-            after,
-            bands,
-            by_band: kept.iter().map(|&b| [T.centers[b], -(target[b] - m)]).collect(),
-        }
-    });
-    Tone { pitched, floor_hz, fit }
-}
-
 fn swing(offs: &[f64]) -> f64 {
     percentile(offs, 90.0) - percentile(offs, 10.0)
 }
@@ -900,7 +867,43 @@ pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
     (0..offs.len()).map(|p| there(p) && offs[p] >= quiet).collect()
 }
 
+/// How the tones of the two voices are read: afresh for a file, which may have meek's EQ in it already, or as worked out
+/// before for a rig, whose chain has `done` something since.
+pub(crate) enum Heard<'a> {
+    File { has: &'a [Band] },
+    Rig { once: &'a Once, done: [f64; NB] },
+}
+
+/// Presence and esses are the tone at its worst moments. While the tone differs, nobody can tell a voice's own from a fault,
+/// so nothing is asked.
+fn excused(row: Row, differs: bool) -> Row {
+    if row.status != Status::Fix || !differs {
+        return row;
+    }
+    let advice = "ok, the rest may be your voice".into();
+    Row {
+        status: Status::Ok,
+        advice,
+        ..row
+    }
+}
+
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
+    analyse_with(r, u, &[], house, house_n, lag_ms, corr)
+}
+
+/// The same for a take that `has` meek's own EQ in it, as `known` finds it.
+pub fn analyse_with(r: &Profile, u: &Profile, has: &[Band], house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
+    report(r, u, Heard::File { has }, (house, house_n), (lag_ms, corr))
+}
+
+pub(crate) fn report(
+    r: &Profile,
+    u: &Profile,
+    heard: Heard,
+    (house, house_n): (Option<&House>, usize),
+    (lag_ms, corr): (f64, f64),
+) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
     let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
     let counts = counted(&offs, &u.sung);
@@ -914,7 +917,22 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
     let ref_offsets: Vec<f64> = pairs.iter().map(|p| p.1[2]).collect();
     let (ref_level, ref_swing) = (median(&ref_offsets), swing(&ref_offsets));
 
-    let tone = tone(r, u, WORTH);
+    let odd = odd(r, u, &counts);
+    let fresh;
+    let (once, done) = match heard {
+        Heard::File { has } => {
+            fresh = Once::of(r, u, &counts, has);
+            (&fresh, [0.0; NB])
+        }
+        Heard::Rig { once, done } => (once, done),
+    };
+    // Without its lines yours can't be read over fewer of them, and then the original isn't either.
+    let can = r.lines.len() == counts.len() && u.lines.len() == counts.len();
+    let lines = if can { &once.lines } else { &counts };
+    let (rt, ut) = (&*r.over(lines), &*u.over(lines));
+    let level_t = median(&(0..all.len()).filter(|&p| lines[p]).map(|p| offs[p]).collect::<Vec<_>>());
+    let tone = once.tone(rt, ut, &done);
+    let differs = once.leaves(&tone);
     let asked = tone.fit.as_ref().map_or(&[][..], |f| f.bands.as_slice());
     let level_after_eq = level_d + eq_level_change(asked, &u.band_power);
 
@@ -924,6 +942,10 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
         ..measured(key, label, [orig, yours], diff, (r, u))
     };
     let stored = |key: &'static str, label: &'static str, diff: Option<f64>| row(key, label, r.get(key), u.get(key), diff);
+    let beside = |key: &'static str, label: &'static str| {
+        let (orig, yours) = (rt.get(key), ut.get(key));
+        excused(row(key, label, orig, yours, Some(yours - orig - level_t)), differs)
+    };
     let dynamics = vec![
         row(
             "level",
@@ -940,16 +962,8 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
             None,
         ),
         stored("micro", "Syllable dynamics (p90-p10)", None),
-        stored(
-            "presence_p10",
-            "Presence 1-5k, worst 10%, level-matched",
-            Some(u.presence_p10 - r.presence_p10 - level_d),
-        ),
-        stored(
-            "sib_peak",
-            "Esses 5-10k vs inst p99, level-matched",
-            Some(u.sib_peak - r.sib_peak - level_d),
-        ),
+        beside("presence_p10", "Presence 1-5k, worst 10%, level-matched"),
+        beside("sib_peak", "Esses 5-10k vs inst p99, level-matched"),
     ];
     let space = vec![
         stored("tail_early", "Reverb level 0.1-0.3 s after phrase (dB)", None),
@@ -974,7 +988,7 @@ pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, 
         delay: delay(r, u),
         house_n: house.map(|_| house_n),
         sections: section_rows(&r.sections, &pairs, level_d),
-        odd: odd(r, u, &counts),
+        odd,
         voice: Voice {
             orig: r.f0,
             yours: u.f0,
@@ -1136,7 +1150,7 @@ pub fn render(name: &str, rep: &Report) -> String {
             lines.extend([
                 String::new(),
                 format!(
-                    "Tone: EQ to match the original's balance, fitted {} Hz-{} kHz",
+                    "Tone: EQ towards the original's balance, fitted {} Hz-{} kHz",
                     num(tone.floor_hz, 0),
                     num(fit.top_hz / 1000.0, 1)
                 ),
@@ -1161,6 +1175,9 @@ pub fn render(name: &str, rep: &Report) -> String {
             }
             if fit.bands.is_empty() {
                 lines.push("    none needed".into());
+            }
+            if let Some(why) = &fit.says {
+                lines.push(format!("  {why}"));
             }
             let label = |f: f64| if f >= 1000.0 { format!("{}k", g3(f / 1000.0)) } else { num(f, 0) };
             let by_band: Vec<String> = fit

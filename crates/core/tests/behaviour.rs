@@ -12,6 +12,7 @@ use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
 use meek_core::stats::{db, nanmedian, percentile};
+use meek_core::tone::does;
 
 fn error_db(got: &Audio, want: &Audio, reference: &Audio) -> f64 {
     let power = |a: &Audio, b: Option<&Audio>| -> f64 {
@@ -851,9 +852,10 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             assert!(near, "{what}, {}: {:.2} and {:.2}, {}", x.key, x.diff, y.diff, y.advice);
         }
         let bands = |r: &Report| r.tone.fit.as_ref().expect("a tone").bands.clone();
-        let near = |(x, y): (&Band, &Band)| x.freq == y.freq && (x.gain - y.gain).abs() < 0.5;
+        // A shelf from 5 kHz and a wide bell at 16 kHz are nearly the same once they are this small, so it goes by what they do.
+        let near = does(&bands(a)).iter().zip(does(&bands(b))).all(|(x, y)| (x - y).abs() < 1.0);
         assert!(
-            bands(a).len() == bands(b).len() && bands(a).iter().zip(&bands(b)).all(near),
+            near && bands(a).is_empty() == bands(b).is_empty(),
             "{what}: {:?} and {:?}",
             bands(a),
             bands(b)
@@ -1006,13 +1008,16 @@ fn a_cut_is_only_asked_for_where_the_original_has_one() {
     assert!(!text.contains("high-pass around"), "a second low cut, far under the first:\n{text}");
     let after = tone(&said(&phoned, &eq(&voice, &before.bands), -120.0));
     assert!(cut(&after).is_empty(), "asked for twice: {:?}", after.bands);
+    // The cuts come whole. Of what they leave between them meek mends only a share, as anywhere: that could be the singer.
     assert!(
-        after.before < before.before / 4.0,
+        after.before < before.before / 2.0,
         "{} dB before, {} after",
         before.before,
         after.before
     );
     let verse = said(&mix(&phone(&during(&voice, true)), &during(&voice, false)), &voice, -120.0);
+    // The voice is the same all through, so the song's EQ has nothing to do with the phone.
+    assert!(tone(&verse).bands.is_empty(), "{:?}", tone(&verse).bands);
     let named = verse.odd.first().expect("the verse is off");
     assert_eq!(named.part, "Verse");
     assert!(

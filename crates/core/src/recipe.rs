@@ -4,16 +4,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::chain::{Block, Chain, Does, Fader, NO_PARTS};
-use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Report, Status, WORTH, repeats_fill, sides, sides_clear, tone};
+use crate::compare::{DECAY_ROOM, DELAY_TIME_TOL, Report, Status, repeats_fill, sides, sides_clear};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
 use crate::stats::{db, mean};
+use crate::tone::Mixed;
 
 const PASSES: usize = 2;
-/// How much of what the check lets pass an EQ may leave. No render comes out quite as meek works it out: with all of it,
-/// the check wanted one more band after every ninth recipe.
-const AIM: f64 = 0.8;
 const RATIOS: [f64; 5] = [2.0, 3.0, 4.0, 6.0, 10.0];
 const DEEPEST_DIP: f64 = 9.0;
 const UNEVEN: f64 = 1.0;
@@ -69,7 +67,7 @@ fn step(x: f64, size: f64) -> f64 {
 }
 
 /// Three digits, like the numbers people type into a plugin.
-fn tidy(hz: f64) -> f64 {
+pub(crate) fn tidy(hz: f64) -> f64 {
     step(hz, 10f64.powf(hz.log10().floor() - 2.0))
 }
 
@@ -166,7 +164,7 @@ impl Rig {
         };
         let bare = chain.off(|b| ids.contains(&b.id));
         let found = match last.does {
-            Does::Eq { .. } => self.solve_eq(&bare)?.map(|bands| Does::Eq { bands }),
+            Does::Eq { .. } => self.solve_eq(&bare)?,
             Does::Comp(_) => self.solve_comp(&bare, ids).map(Does::Comp),
             Does::Verb(_) => self.solve_room(&bare, last.id)?.map(Does::Verb),
             Does::Echo(_) => self.solve_delay(&bare, last.id)?.map(Does::Echo),
@@ -179,13 +177,23 @@ impl Rig {
         Ok(blocks.iter().map(set).collect())
     }
 
-    fn solve_eq(&self, bare: &Chain) -> Result<Option<Vec<Band>>, String> {
-        let yours = self.read(&self.play(bare))?;
-        let bands = tone(&self.reference, &yours, WORTH.map(|x| x * AIM))
-            .fit
-            .map_or_else(Vec::new, |f| f.bands);
-        let bands: Vec<Band> = bands.into_iter().map(|b| Band { freq: tidy(b.freq), ..b }).collect();
-        Ok(Some(bands).filter(|b| !b.is_empty()))
+    /// What the checks after this one have to know to find meek's own EQ in a vocal.
+    pub fn mixed(&self) -> Result<Mixed, String> {
+        let recipe = self.matched(&Chain::usual(), None)?;
+        let tone = |chain: &Chain| Ok::<_, String>(self.read(&self.play(chain))?.tone);
+        Ok(Mixed {
+            has: self.has().to_vec(),
+            asks: self.once()?.asks(&[0.0; NB]),
+            tone: tone(&recipe)?,
+            plain: tone(&recipe.off(|b| b.does.unit() == Unit::Eq))?,
+        })
+    }
+
+    /// What the other EQs leave of meek's own. It goes by the take as it was recorded, so it is the same however often it is asked,
+    /// and what the check shows is what a match sets.
+    fn solve_eq(&self, bare: &Chain) -> Result<Option<Does>, String> {
+        let bands = self.once()?.asks(&bare.eqs());
+        Ok((!bands.is_empty()).then_some(Does::Eq { bands }))
     }
 
     /// The gentlest ratio that gets words as even as the original's without squashing the loud ones. None where an echo in

@@ -4,15 +4,17 @@
 
 use std::borrow::Cow;
 use std::f64::consts::PI;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
 use crate::chain::{Chain, Does};
-use crate::compare::{Band, Report, analyse, counted, response};
+use crate::compare::{Band, Heard, Report, counted, report, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
 use crate::stats::{db, nanmedian};
+use crate::tone::Once;
 
 const MS: usize = SR / 1000;
 const PER_FRAME: usize = HOP / MS;
@@ -281,6 +283,10 @@ pub struct Rig {
     /// Which of the original's phrases your voice sings too, and which of those count.
     sung: Vec<bool>,
     counts: Vec<bool>,
+    /// meek's own EQ, if the vocal was rendered with it.
+    has: Vec<Band>,
+    /// What there is to say about the tone, once somebody has asked.
+    once: OnceLock<Once>,
 }
 
 const MAGIC: &[u8; 8] = b"MEEKRIG2";
@@ -321,6 +327,8 @@ impl Rig {
         Rig {
             sung: Vec::new(),
             counts: Vec::new(),
+            has: Vec::new(),
+            once: OnceLock::new(),
             voice,
             power,
             window: hann(),
@@ -345,7 +353,7 @@ impl Rig {
 
     /// Everything but the audio, so a page can go on where the measuring stopped.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
-        let about = serde_json::to_vec(&(&self.reference, &self.checked)).map_err(|e| e.to_string())?;
+        let about = serde_json::to_vec(&(&self.reference, &self.checked, &self.has)).map_err(|e| e.to_string())?;
         let mut out = MAGIC.to_vec();
         out.extend((about.len() as u32).to_le_bytes());
         out.extend(about);
@@ -363,7 +371,11 @@ impl Rig {
         let older = bytes.starts_with(OLDER);
         let mut rest = bytes.strip_prefix(if older { OLDER } else { MAGIC }).ok_or("not a meek rig")?;
         let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
-        let (reference, checked): (Profile, Checked) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
+        // A rig from before meek knew its own EQ has only the first two.
+        let parsed = serde_json::from_slice::<(Profile, Checked, Vec<Band>)>(about);
+        let (reference, checked, has) = parsed
+            .or_else(|_| serde_json::from_slice(about).map(|(reference, checked)| (reference, checked, Vec::new())))
+            .map_err(|e| e.to_string())?;
         let mut next = || take(&mut rest).ok_or("the rig is cut short");
         let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
         let mut voice = Track {
@@ -387,6 +399,8 @@ impl Rig {
         Ok(Rig {
             sung: Vec::new(),
             counts: Vec::new(),
+            has,
+            once: OnceLock::new(),
             voice,
             power,
             window: hann(),
@@ -609,17 +623,43 @@ impl Rig {
         all.filter(|(_, sung)| **sung).map(|(span, _)| *span).collect()
     }
 
-    pub fn compare(&self, yours: &Profile) -> Report {
-        analyse(&self.reference, yours, None, 0, self.checked.lag_ms, self.checked.corr)
+    /// The same vocal, which `has` meek's own EQ in it already. See `tone::known`.
+    #[must_use]
+    pub fn with_eq(mut self, has: Vec<Band>) -> Rig {
+        self.has = has;
+        self
+    }
+
+    pub(crate) fn has(&self) -> &[Band] {
+        &self.has
+    }
+
+    /// What there is to say about the tone. It takes the untouched vocal line by line, so it is only worked out once.
+    pub(crate) fn once(&self) -> Result<&Once, String> {
+        if let Some(once) = self.once.get() {
+            return Ok(once);
+        }
+        let untouched = self.measure(&self.play(&Settings::default()))?;
+        let yours = untouched.over(&self.counts);
+        let once = Once::of(&self.reference, &yours, &self.counts, &self.has);
+        Ok(self.once.get_or_init(|| once))
+    }
+
+    /// The report on what `chain` made of the vocal.
+    pub fn compare(&self, chain: &Chain, yours: &Profile) -> Result<Report, String> {
+        let (once, done) = (self.once()?, chain.eqs());
+        let checked = (self.checked.lag_ms, self.checked.corr);
+        Ok(report(&self.reference, yours, Heard::Rig { once, done }, (None, 0), checked))
     }
 
     pub fn report<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Result<Report, String> {
-        Ok(self.compare(&self.measure(&self.play(chain))?))
+        let chain = &*chain.into();
+        self.compare(chain, &self.measure(&self.play(chain))?)
     }
 
     /// A report without what only one part has: no setting changes that, and it takes the longest.
     pub(crate) fn whole(&self, chain: &Chain) -> Result<Report, String> {
-        Ok(self.compare(&self.read(&self.play(chain))?))
+        self.compare(chain, &self.read(&self.play(chain))?)
     }
 
     /// The loudness alone, for those who ask nothing else.

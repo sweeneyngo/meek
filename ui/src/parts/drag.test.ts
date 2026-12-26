@@ -21,6 +21,20 @@ it('turns with one thumb that means it, and says when the phone takes it away', 
   expect(move).toHaveBeenCalledTimes(2)
 })
 
+it('keeps the browser from taking a drag for a throw, which would swallow the next press', () => {
+  const [on, other] = [new EventTarget(), Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })]
+  vi.stubGlobal('getComputedStyle', () => ({ touchAction: 'pan-y' }))
+  /** Whether the browser may still make something of the finger. */
+  const goesOn = (one: EventTarget) => one.dispatchEvent(new Event('touchmove', { cancelable: true }))
+  for (const one of [on, other]) drag(finger(one), { move: vi.fn() })
+  expect(goesOn(on)).toBe(true)
+  for (const one of [on, other]) one.dispatchEvent(Object.assign(new Event('pointermove'), { pointerId: 1, clientX: 0, clientY: 20 }))
+  expect(goesOn(on)).toBe(false)
+  // Up and down on what the page scrolls under is for the page.
+  expect(goesOn(other)).toBe(true)
+  vi.unstubAllGlobals()
+})
+
 it('goes by the way a thumb set off, and four times finer with shift', () => {
   const moved = { x: 0, y: 0, stepX: 30, stepY: -15, isAcross: false, isFine: false }
   expect(travel(moved, false)).toBeCloseTo(45 / 220)

@@ -22,9 +22,14 @@ export function deskFor(s: Settings): Desk {
   }
 }
 
+/** The desk block by block. The volume moves are the level's. */
+const setsOf = (d: Desk): Sets => ({ ...d, level: { level: d.level, riding: d.riding } })
 /** How one block's knobs are set, and the desk with other ones there. */
-export const setOf = <U extends Known>(d: Desk, unit: U): Sets[U] => d[unit]
-export const withSet = <U extends Known>(d: Desk, unit: U, set: Sets[U]): Desk => ({ ...d, [unit]: set })
+export const setOf = <U extends Known>(d: Desk, unit: U): Sets[U] => setsOf(d)[unit]
+export function withSet<U extends Known>(d: Desk, unit: U, set: Sets[U]): Desk {
+  const sets: Sets = { ...setsOf(d), [unit]: set }
+  return { ...d, ...sets, ...sets.level }
+}
 
 /** A cut takes everything past its frequency away, and has no gain and no width. */
 export const cuts = (kind: Band['kind']) => kind === 'low cut' || kind === 'high cut'
@@ -40,8 +45,7 @@ export function untouched(d: Desk): Desk {
     comp: ALL.comp.untouched(d.comp),
     room: ALL.room.untouched(d.room),
     delay: ALL.delay.untouched(d.delay),
-    level: 0,
-    riding: false,
+    ...ALL.level.untouched(setOf(d, 'level')),
   }
 }
 

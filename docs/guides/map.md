@@ -139,6 +139,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [comp](../../ui/src/kinds/comp.ts) | the compressor: its names, its knobs, its picture, its words and its plug-ins |
 | [room](../../ui/src/kinds/room.ts) | the same for the reverb |
 | [delay](../../ui/src/kinds/delay.ts) | the same for the delay |
+| [level](../../ui/src/kinds/level.ts) | the same for the fader, with the volume moves |
 | [scale](../../ui/src/kinds/scale.ts) | where a value sits on its knob |
 | [typing](../../ui/src/kinds/typing.ts) | a knob as something to type |
 | [judging](../../ui/src/kinds/judging.ts) | what every kind reads a report with |
@@ -295,14 +296,14 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
-6. [verdict](../../ui/src/verdict.ts) `eq` `level` `withCuts` what still counts as Close, and what a missing or too high cut is called
-7. [judging](../../ui/src/kinds/judging.ts) `near` the same for a reading, and in [delay](../../ui/src/kinds/delay.ts) for an echo
+6. [verdict](../../ui/src/verdict.ts) `eq` `withCuts` what still counts as Close, and what a missing or too high cut is called
+7. [judging](../../ui/src/kinds/judging.ts) `near` the same for a reading. Of an echo it is in [delay](../../ui/src/kinds/delay.ts), and of a line that sticks out in [level](../../ui/src/kinds/level.ts)
 8. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
 
 ### the word on a block
 
-1. [verdict](../../ui/src/verdict.ts) `REGIONS` `level` Dull, Too loud and the rest
-2. [room](../../ui/src/kinds/room.ts) `TAILS` `judge` Too dry and the rest of a reverb. A compressor's are in [comp](../../ui/src/kinds/comp.ts), and a delay's in [delay](../../ui/src/kinds/delay.ts)
+1. [verdict](../../ui/src/verdict.ts) `REGIONS` Dull, Harsh and the rest
+2. [room](../../ui/src/kinds/room.ts) `TAILS` `judge` Too dry and the rest of a reverb. A compressor's are in [comp](../../ui/src/kinds/comp.ts), a delay's in [delay](../../ui/src/kinds/delay.ts), and a level's in [level](../../ui/src/kinds/level.ts)
 3. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
 4. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
 5. [parts](../../crates/core/src/parts.rs) `odd` what only one part has

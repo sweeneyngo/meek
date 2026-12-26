@@ -32,5 +32,4 @@ export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock, doing:
 const JOBS: Record<Unit, string> = {
   ...perKind((unit) => ALL[unit].about),
   eq: 'shapes the tone',
-  level: 'level of the voice',
 }

@@ -23,16 +23,8 @@ const eq: Stamp = (screen, { desk }, color) => {
   screen.line(curve, color)
 }
 
-const level: Stamp = (screen, { desk }, color) => {
-  const { w, h } = screen
-  const x = clamp((desk.level + 24) / 48, 0, 1) * (w - 2)
-  screen.column(w / 2, 'line', 2)
-  screen.box({ x: 0, y: h * 0.3, w: x, h: h * 0.4 }, color, 0.6)
-  screen.box({ x, y: 0, w: 2, h }, color)
-}
-
 const stampFrom = <U extends Found>(unit: U): Stamp => (screen, { desk, cut }, color) => ALL[unit].stamp(screen, { set: setOf(desk, unit), cut }, color)
-const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq, level }
+const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq }
 
 /** What a block does with its settings as they are, at the size of a stamp. One that is off steps back. */
 const stampOf = (unit: Unit, doing: Doing): Paint => (screen) => STAMPS[unit](screen, doing, doing.isOn ? 'ink' : 'line')

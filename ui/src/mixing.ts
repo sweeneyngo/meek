@@ -45,7 +45,7 @@ function block(unit: Unit, page: Page): Command {
     verb: name,
     takes: '<setting>',
     alone: 'open it',
-    about: `set it, such as ${{ ...perKind((one) => ALL[one].such), eq: 'eq 1 3.2k +2', level: 'fader level -2' }[unit]}`,
+    about: `set it, such as ${{ ...perKind((one) => ALL[one].such), eq: 'eq 1 3.2k +2' }[unit]}`,
     isStep: (value) => value !== '',
     needs() {
       const units = ready()?.rack.units ?? UNITS

@@ -58,8 +58,6 @@ function eqPanel(daw: Daw, plugin: string, maker: string): Show {
   }
 }
 
-const LEVEL: Show = (d) => ({ plugin: 'Vocal track', maker: 'Mixer', controls: [like('level', d, 'Volume')] })
-
 const panelOf = <U extends Found>(unit: U, daw: Daw): Show => (d, band) => ALL[unit].panels[daw](setOf(d, unit), band)
 const panelsIn = (daw: Daw) => perKind((unit) => panelOf(unit, daw))
 
@@ -67,17 +65,14 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
   reaper: {
     ...panelsIn('reaper'),
     eq: eqPanel('reaper', 'ReaEQ', 'REAPER'),
-    level: LEVEL,
   },
   plugins: {
     ...panelsIn('plugins'),
     eq: eqPanel('plugins', 'Pro-Q 4', 'FabFilter'),
-    level: LEVEL,
   },
   live: {
     ...panelsIn('live'),
     eq: eqPanel('live', 'EQ Eight', 'Ableton Live'),
-    level: LEVEL,
   },
 }
 

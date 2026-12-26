@@ -3,7 +3,6 @@ import { hz } from './format'
 import { type Unit as Known, type KnobId as KnownId, knobsOf, namesIn, perKind, tableOf, ALL } from './kinds/all'
 import type { Knob as OneKnob, Scale } from './kinds/kind'
 import { db, reaching } from './kinds/scale'
-import * as typing from './kinds/typing'
 import type { Unit } from './types'
 
 export type { Scale } from './kinds/kind'
@@ -55,21 +54,11 @@ export const KNOBS: Record<KnobId, Knob> = {
     get: (d, i) => d.eq[i]?.gain ?? 0,
     set: (d, gain, i) => band(d, i, { gain }),
   },
-  level: {
-    name: 'Vocal volume',
-    scale: { lo: -24, hi: 24 },
-    grows: 'both',
-    show: db,
-    typed: { name: 'level', unit: 'dB', show: typing.db },
-    get: (d) => d.level,
-    set: (d, level) => ({ ...d, level }),
-  },
 }
 
 export const KNOBS_OF: Record<Unit, KnobId[]> = {
   ...perKind<KnobId[]>((unit) => knobsOf(unit).map(([id]) => id)),
   eq: ['freq', 'gain'],
-  level: ['level'],
 }
 
 /** A knob's range, wide enough to reach `goal`: a very quiet render can need more than a fader has. */

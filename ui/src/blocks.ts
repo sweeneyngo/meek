@@ -1,9 +1,9 @@
 import { readOnly } from './api'
 import { q, widthOf } from './daw'
-import { type Desk, UNITS, clean, cuts, isDoing, setOf } from './desk'
+import { type Desk, UNITS, clean, cuts, isDoing, setOf, withSet } from './desk'
 import { BANDS } from './graph'
-import { ALL, type Unit as Found, namesIn, perKind, tableOf } from './kinds/all'
-import type { Setting as OneSetting, Typed } from './kinds/kind'
+import { ALL, type Sets, type Unit as Found, namesIn, perKind, tableOf } from './kinds/all'
+import type { Kind, Setting as OneSetting, Typed } from './kinds/kind'
 import { db, hz, numberIn, typedKnob } from './kinds/typing'
 import { KNOBS, KNOBS_OF, type KnobId } from './knobs'
 import { listed } from './line'
@@ -17,11 +17,10 @@ export { db, hz } from './kinds/typing'
 export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
   ...perKind((unit) => ({ name: ALL[unit].name, jp: ALL[unit].jp })),
   eq: { name: 'eq', jp: '音色' },
-  level: { name: 'fader', jp: '音量' },
 }
 
 /** Its name in full. */
-export const TITLES: Record<Unit, string> = { ...perKind((unit) => ALL[unit].title), eq: 'EQ', level: 'Level' }
+export const TITLES: Record<Unit, string> = { ...perKind((unit) => ALL[unit].title), eq: 'EQ' }
 
 /** One thing to set in a block, the way it is typed. */
 export type Setting = OneSetting<Desk>
@@ -135,20 +134,25 @@ const drop = (bands: number): Setting => ({
   said: (_, text) => text,
 })
 
-/** The volume moves are on or off as a whole. */
-const MOVES: Setting = {
-  name: 'moves',
-  takes: '<on>',
-  range: 'on or off',
-  show: ({ riding }) => (riding ? 'on' : 'off'),
-  read: (text, d) => (text === 'on' || text === 'off' ? { ...d, riding: text === 'on' } : null),
+/** What can be typed for a block besides its knobs. */
+function moreIn<U extends Found>(unit: U, desk: Desk, goal: Desk): Setting[] {
+  const { more }: Kind<Sets[U]> = ALL[unit]
+  return (more?.(setOf(desk, unit), setOf(goal, unit)) ?? []).map(({ show, read, said, ...one }) => ({
+    ...one,
+    show: (d) => show(setOf(d, unit)),
+    read(text, d) {
+      const next = read(text, setOf(d, unit))
+      return next && withSet(d, unit, next)
+    },
+    ...(said ? { said: (d: Desk, text: string) => said(setOf(d, unit), text) } : {}),
+  }))
 }
 
 /** Everything there is to set in a block. `goal` is where meek would put it all. */
 export function settingsOf(unit: Unit, desk: Desk, goal: Desk): Setting[] {
   if (unit === 'eq') return [...desk.eq.map((_, i) => band(i)), ADD, drop(desk.eq.length)]
   const knobs = KNOBS_IN[unit].map((id) => typedKnob(KNOBS[id], TYPED[id], goal))
-  return unit === 'level' && (desk.riding || goal.riding) ? [...knobs, MOVES] : knobs
+  return [...knobs, ...moreIn(unit, desk, goal)]
 }
 
 const bandsIn = (desk: Desk) => desk.eq.filter(isDoing).length
@@ -163,7 +167,6 @@ const mainOf = <U extends Found>(unit: U) => (d: Desk) => ALL[unit].main(setOf(d
 export const MAIN: Record<Unit, (d: Desk) => string> = {
   ...perKind((unit) => mainOf(unit)),
   eq: (d) => counted(bandsIn(d)),
-  level: (d) => db(d.level),
 }
 
 /** Whether this changes anything. What leaves no setting behind, such as one band more, always does. */

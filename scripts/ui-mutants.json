@@ -235,15 +235,15 @@
   },
   {
     "name": "lines that stick out are not a match",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/level.ts",
     "old": "[...r.rides.map((x) => x.db), ...r.sections",
     "new": "[...r.sections"
   },
   {
     "name": "nothing touched, nothing changed",
-    "file": "ui/src/desk.ts",
-    "old": "    level: 0,\n    riding: false,\n",
-    "new": "    level: d.level,\n    riding: false,\n"
+    "file": "ui/src/kinds/level.ts",
+    "old": "untouched: () => ({ level: 0, riding: false })",
+    "new": "untouched: (f) => ({ ...f, riding: false })"
   },
   {
     "name": "a cut does something without a gain",
@@ -319,7 +319,7 @@
   },
   {
     "name": "only an ess that is too hot needs taming",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/level.ts",
     "old": "said(esses > 0, ",
     "new": "said(esses !== 0, "
   },

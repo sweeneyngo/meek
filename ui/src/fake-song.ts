@@ -1,5 +1,5 @@
 /** For tests: a song that nobody ever sang, as the file that `meek check` writes for the page. */
-import type { Brain } from './brain'
+import type { Played } from './brain'
 import type { Report, Row, Settings } from './types'
 
 const FPS = 100
@@ -101,12 +101,15 @@ function rigOf(voice: number[], bright: (line: number) => number, original: Read
   return out.buffer
 }
 
+/** All it needs of core. It speaks in `Settings`, whatever the page asks with. */
+type Asks = { open: (rig: ArrayBuffer) => Promise<unknown>; play: (settings: Settings) => Promise<Pick<Played, 'report' | 'tone'>> }
+
 /**
  * Your voice, and the original it is held against: the same one through `SOUND`, as core hears it. So every block has something
  * to do. One line is too quiet, which takes a volume move, and the Verse is dull, which nothing that is set for the whole song
  * can put right.
  */
-export async function fakeSong({ open, play }: Pick<Brain, 'open' | 'play'>): Promise<ArrayBuffer> {
+export async function fakeSong({ open, play }: Asks): Promise<ArrayBuffer> {
   await open(rigOf(sing(() => 0), () => 0, { tone: colour(0).map(() => 0) }))
   const { report, tone } = await play(SOUND)
   return rigOf(sing((line) => (line === 4 ? -8 : 0)), (line) => (line < VERSE ? -9 : 0), { report, tone: tone.yours })

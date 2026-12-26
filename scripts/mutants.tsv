@@ -109,7 +109,7 @@ crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as i
 crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10()	10.0 * (10f64.powf(*sum / 10.0) + 10f64.powf(level / 10.0)).log10()	two echoes of one time are one sound
 crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
 crates/core/src/space.rs	heard.shows(&unsung, lag)	false && heard.shows(&unsung, lag)	a right echo is not called wrong for sounding stronger at twice its time
-crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 1000.0 * crate::space::echo(&track, &self.rests(), ECHO_RESTS)[0]);	an echo is fitted at the original's time and not where it sounds strongest
+crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 1000.0 * crate::space::echo(&track, &self.rests(), ECHO_RESTS, f64::NAN)[0]);	an echo is fitted at the original's time and not where it sounds strongest
 crates/core/src/recipe.rs	> level - ECHO_ROOM && feedback <= fades;	> level - ECHO_ROOM;	an echo that outlasts the reverb beside it is still fitted
 crates/core/src/recipe.rs	let clear = alone && beside <= level - ECHO_ROOM;	let clear = false;	an echo clear of the reverb is not turned down without end
 crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood

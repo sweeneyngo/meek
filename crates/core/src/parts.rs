@@ -1,12 +1,17 @@
-//! What is off in only one part of the song. Every unit is set once for the whole song, so nothing there can put it right.
+//! What is off in only one part of the song, and which parts a reverb or an echo gets values of its own in. A singer who changes
+//! there reads much like a mix that does, so everything else waits until someone asks for it.
 
 use std::cell::OnceCell;
 
 use serde::Serialize;
 
-use crate::compare::{Band, Delay, Fit, Row, Status, WORTH, delay, fit_most, has_signal, measured};
+use crate::chain::Chain;
+use crate::compare::{Band, Delay, Fit, REVERB_ROOM, Row, Status, WORTH, delay, fit_most, has_signal, measured};
 use crate::dsp::{NB, T};
 use crate::features::Profile;
+use crate::mixer::{Rig, Take};
+use crate::recipe::Unit;
+use crate::space::{ECHO_NARROWER, ECHO_RESTS, FEW_RESTS, FLOOR, echo, echoing, enough_rests, gaps};
 use crate::stats::mean;
 use crate::tone::{Gap, VOICES, cuts, does, floor_of};
 
@@ -17,6 +22,16 @@ const CLEARLY: f64 = 2.0;
 const MOST: f64 = 12.0;
 /// A band that one of two parts has lost counts as this far off at most, in dB, or it would pull all the others along.
 const GONE: f64 = 24.0;
+/// What a reverb is read by, besides its width.
+const TAILS: [&str; 4] = ["tail_early", "tail_rt60", "tail_highs", "tail_lows"];
+/// How much louder than the original's your tail has to be to be too wet for sure, in dB. What the music may hide in the original is
+/// no louder than what is read there.
+const TOO_WET: f64 = 6.0;
+/// How much softer than the original's your tail has to be to be too dry for sure where only one rest is left to hear it in, in dB.
+/// A breath of the other singer's in that rest can be as loud, but it makes no voice wider.
+const TOO_DRY: f64 = 12.0;
+/// A voice this much narrower than the original's has lost a reverb that it needs, in dB.
+const NARROW: f64 = 20.0;
 
 /// One reading that is off in one part of the song, and not in the rest of it. It may be a mix that changes there, or a singer
 /// who does, and nobody can tell those apart by the numbers.
@@ -210,12 +225,6 @@ fn count(lines: &[bool]) -> usize {
     lines.iter().filter(|line| **line).count()
 }
 
-/// Whether a line is in the part of this name.
-fn within(r: &Profile, line: usize, name: &str) -> bool {
-    let middle = f64::midpoint(r.phrases[line][0], r.phrases[line][1]);
-    r.sections.iter().any(|s| s.2 == name && s.0 <= middle && middle < s.1)
-}
-
 /// The parts whose tone is another one than the rest's. Whatever is set for the song must not go by them.
 pub(crate) fn odd_tones(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
     odd_in(r, u, counts, &["tone"])
@@ -223,7 +232,7 @@ pub(crate) fn odd_tones(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
 
 /// The lines that count, without those of odd parts.
 pub(crate) fn all_but_odd(r: &Profile, odd: &[Odd], counts: &[bool]) -> Vec<bool> {
-    let is_odd = |p: usize| odd.iter().any(|x| within(r, p, &x.part));
+    let is_odd = |p: usize| odd.iter().any(|x| r.part_of(p) == Some(x.part.as_str()));
     let rest: Vec<bool> = (0..counts.len())
         .map(|p| counts[p] && !(p < r.phrases.len() && is_odd(p)))
         .collect();
@@ -246,7 +255,7 @@ fn odd_in(r: &Profile, u: &Profile, counts: &[bool], keys: &[&'static str]) -> V
     let mut names: Vec<&str> = r.sections.iter().map(|s| s.2.as_str()).collect();
     names.sort_unstable();
     names.dedup();
-    let lines = |name: &str| -> Vec<bool> { (0..counts.len()).map(|p| counts[p] && within(r, p, name)).collect() };
+    let lines = |name: &str| -> Vec<bool> { (0..counts.len()).map(|p| counts[p] && r.part_of(p) == Some(name)).collect() };
     let sung = names
         .iter()
         .map(|name| (*name, lines(name)))
@@ -315,4 +324,164 @@ impl Odd {
             delay,
         }
     }
+}
+
+/// What the rests of each part of the original say about an echo, by themselves.
+#[derive(Clone, Debug)]
+pub(crate) struct Echoing {
+    /// By the part: its time, its level and its fall, not a number where the part shows none. And whether it has enough rests to
+    /// show one.
+    parts: Vec<(Option<String>, [f64; 3], bool)>,
+    /// The parts that have an echo which others don't have.
+    own: Vec<Option<String>>,
+    /// Whether the song as a whole shows one.
+    song: bool,
+}
+
+impl Echoing {
+    pub(crate) fn of(rig: &Rig) -> Echoing {
+        let (song, track) = (&rig.reference, rig.theirs());
+        let read = |part: Option<&str>| {
+            let lines = rig.lines_in(part);
+            let (there, rests) = (song.over(&lines), gaps(&song.spans, &lines, rig.frames()));
+            let enough = enough_rests(there.space.tail_early, there.space.tail_width, there.width);
+            let found = echo(&track, &rests, enough, song.space.delay);
+            (part.map(String::from), found, rests.len() >= ECHO_RESTS)
+        };
+        let parts: Vec<_> = rig.parts().into_iter().map(read).collect();
+        let shows = |part: Option<&str>| parts.iter().any(|(name, echo, _)| name.as_deref() == part && echo[0].is_finite());
+        // Where hardly any rests are left, a loud echo may have filled them.
+        let mut others = vec![false; song.phrases.len()];
+        for (part, ..) in parts.iter().filter(|(part, _, enough)| *enough && !shows(part.as_deref())) {
+            others
+                .iter_mut()
+                .zip(rig.lines_in(part.as_deref()))
+                .for_each(|(all, line)| *all |= line);
+        }
+        let mut own = Vec::new();
+        if others.contains(&true) && song.lines.len() == others.len() {
+            // An echo stays where the voice is. A vibrato can make a reverb look like one, but that is as wide as the others' is.
+            let others = song.over(&others);
+            let dry = others.space.tail_early <= FLOOR + 0.5;
+            let wide = if dry { others.width } else { others.space.tail_width };
+            let narrow = |part: Option<&str>| song.over(&rig.lines_in(part)).space.tail_width <= wide - ECHO_NARROWER;
+            let shown = parts.iter().map(|x| &x.0).filter(|part| shows(part.as_deref()));
+            own = shown.filter(|part| narrow(part.as_deref())).cloned().collect();
+        }
+        Echoing {
+            parts,
+            own,
+            song: song.space.delay.is_finite(),
+        }
+    }
+
+    pub(crate) fn is_own(&self, part: Option<&str>) -> bool {
+        self.own.iter().any(|own| own.as_deref() == part)
+    }
+
+    /// Whether the original echoes in this part, by itself or with all of the song.
+    pub(crate) fn has(&self, part: Option<&str>) -> bool {
+        let shows = |x: &(Option<String>, [f64; 3], bool)| x.0.as_deref() == part && x.1[0].is_finite();
+        self.is_own(part) || (self.song && self.parts.iter().any(shows))
+    }
+
+    /// Whether there is one echo all through the song, as far as anyone can tell.
+    pub(crate) fn is_everywhere(&self) -> bool {
+        self.song && self.own.is_empty() && self.parts.iter().all(|(_, echo, enough)| echo[0].is_finite() || !enough)
+    }
+
+    /// The echo of some lines, where the song's says nothing about them: that of the part that they are in, or none if none of
+    /// their parts has one.
+    pub(crate) fn over(&self, rig: &Rig, lines: &[bool]) -> Option<[f64; 3]> {
+        let mut there = (0..lines.len()).filter(|&p| lines[p]).map(|p| rig.reference.part_of(p));
+        let first = there.next().filter(|_| !self.own.is_empty())?;
+        let own = self.is_own(first);
+        if !there.all(|part| if own { part == first } else { !self.is_own(part) }) {
+            return None;
+        }
+        let found = self.parts.iter().find(|x| own && x.0.as_deref() == first);
+        Some(found.map_or([f64::NAN; 3], |x| x.1))
+    }
+}
+
+/// A part that gets a reverb or an echo of its own.
+#[derive(Clone, Debug)]
+pub(crate) struct Named {
+    pub part: String,
+    /// The music hides the original's tail there, so all that is known is that yours is too wet.
+    pub hidden: bool,
+}
+
+/// The parts where the original's reverb or echo is another one than in the rest of the song, once the song's is set in `chain`.
+/// How wide the voice or its tail is never says so: doubles read like that.
+pub(crate) fn named(rig: &Rig, chain: &Chain, unit: Unit) -> Result<Vec<Named>, String> {
+    let echoing = rig.echoing();
+    let echoes = |part: Option<&str>| !chain.within(part).echoes().is_empty();
+    let is_quiet = echoing.own.is_empty() && !echoing.is_everywhere() && !rig.parts().into_iter().any(echoes);
+    if unit == Unit::Delay && is_quiet {
+        return Ok(Vec::new());
+    }
+    let take = rig.play(chain);
+    let found = rig.compare(chain, &rig.measure(&take)?)?.odd;
+    let mut out = Vec::new();
+    for part in rig.parts().into_iter().flatten() {
+        let there = rig.within(part)?;
+        let orig = &there.reference.space;
+        let yours = there.tails(&take.track);
+        let is_odd = |keys: &[&str]| found.iter().any(|x| x.part == part && keys.contains(&x.key));
+        let too_dry = found.iter().any(|x| x.part == part && x.key == "tail_early" && x.diff < 0.0);
+        let has_echo = echoing.has(Some(part));
+        let differs = if unit == Unit::Delay {
+            let louder = too_dry && yours[5] > orig.tail_width;
+            echoing.is_own(Some(part)) || (echoing.is_everywhere() && (is_odd(&["delay"]) || louder))
+        } else {
+            !has_echo && is_odd(&TAILS)
+        };
+        // An echo that the chain has there is what is too wet, before any reverb is.
+        let mine = unit == Unit::Room || echoes(Some(part));
+        let is_hidden = orig.tail_early < orig.tail_floor + REVERB_ROOM && yours[0] - orig.tail_early >= TOO_WET;
+        let hidden = !differs && mine && !has_echo && is_hidden && there.rests().len() >= FEW_RESTS;
+        let filled = !differs && unit == Unit::Room && !has_echo && fills_its_rests(&there, chain, &take)?;
+        if differs || hidden || filled {
+            out.push(Named { part: part.into(), hidden });
+        }
+    }
+    Ok(out)
+}
+
+/// Whether a reverb of the original goes on into the next line nearly all through this part. Then `odd` has too few rests to be sure,
+/// but in the one that is left yours is far drier, and all of the voice is narrower.
+fn fills_its_rests(there: &Rig, chain: &Chain, take: &Take) -> Result<bool, String> {
+    let (space, width) = (&there.reference.space, there.reference.width);
+    if there.rests().len() >= FEW_RESTS || echoing(space.tail_early, space.tail_width, width) {
+        return Ok(false);
+    }
+    let rows = there.compare(chain, &there.read(take)?)?.space;
+    let under = |key: &str, by: f64| rows.iter().any(|x| x.key == key && x.status == Status::Fix && x.diff <= -by);
+    Ok(under("tail_early", TOO_DRY) && under("width", 0.0))
+}
+
+/// Which of these parts still sound another way than the rest, now that `chain` has values for them.
+pub(crate) fn still_odd(rig: &Rig, chain: &Chain, unit: Unit, parts: &[Named]) -> Result<Vec<String>, String> {
+    let found = if unit == Unit::Room { rig.report(chain)?.odd } else { Vec::new() };
+    let mut out = Vec::new();
+    for Named { part, .. } in parts {
+        let there = rig.within(part)?;
+        let set = chain.within(Some(part));
+        let gone = !set.sends.iter().any(|b| b.works() && b.does.unit() == unit);
+        let odd = if unit == Unit::Room {
+            let of_it = |x: &Odd| TAILS.contains(&x.key) || (["width", "tail_width"].contains(&x.key) && x.diff > 0.0);
+            // Your breath in the rests can seem to be a reverb that the original doesn't have. Without any, the voice is then far
+            // narrower than the original's.
+            let narrow = || Ok::<_, String>(there.reference.width - there.read(&rig.play(chain))?.width >= NARROW);
+            found.iter().any(|x| x.part == *part && of_it(x)) || (gone && narrow()?)
+        } else {
+            let bare = set.switched(false, |b| b.does.unit() == Unit::Room);
+            (gone && rig.echoing().is_own(Some(part))) || there.whole(&bare)?.delay.status == Status::Fix
+        };
+        if odd {
+            out.push(part.clone());
+        }
+    }
+    Ok(out)
 }

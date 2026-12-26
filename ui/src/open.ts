@@ -1,5 +1,6 @@
 import { type ComputedRef, computed } from 'vue'
 import { BLOCKS, TITLES } from './blocks'
+import { ALL, perKind } from './kinds/all'
 import { bandsBlock } from './open-eq'
 import { type Body, type Clock, type Hold, type OpenRack, handsOn } from './open-hands'
 import { compBlock, delayBlock, levelBlock, reverbBlock } from './open-time'
@@ -29,8 +30,8 @@ export function openBlock(rack: OpenRack, unit: () => Unit, clock: Clock, doing:
 }
 
 const JOBS: Record<Unit, string> = {
+  ...perKind((unit) => ALL[unit].about),
   eq: 'shapes the tone',
-  comp: 'evens out words',
   room: 'space around the voice',
   delay: 'repeats in time',
   level: 'level of the voice',

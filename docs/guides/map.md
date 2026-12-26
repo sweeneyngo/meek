@@ -134,6 +134,13 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [open-time](../../ui/src/open-time.ts) | the other open blocks: compressor, reverb, delay and level |
 | [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
 | [knobs](../../ui/src/knobs.ts) | each knob: its range, its scale, how it reads |
+| [all](../../ui/src/kinds/all.ts) | the list of every kind of block, and how a table is made from it |
+| [kind](../../ui/src/kinds/kind.ts) | what each kind says about itself |
+| [comp](../../ui/src/kinds/comp.ts) | the compressor: its names, its knobs, its picture, its words and its plug-ins |
+| [scale](../../ui/src/kinds/scale.ts) | where a value sits on its knob |
+| [typing](../../ui/src/kinds/typing.ts) | a knob as something to type |
+| [judging](../../ui/src/kinds/judging.ts) | what every kind reads a report with |
+| [panel](../../ui/src/kinds/panel.ts) | what the plug-ins of a DAW are put together from |
 | [glide](../../ui/src/glide.ts) | turns knobs by itself |
 | [verdict](../../ui/src/verdict.ts) | one word per unit: Dull, Dry, Match. And what to change in your project |
 | [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
@@ -300,7 +307,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 ### a knob
 
 1. [knobs](../../ui/src/knobs.ts) `KNOBS` its name, its range and how it reads
-2. [desk](../../ui/src/desk.ts) `FLAT` `COMP` `ROOM` `DELAY` where it rests when meek has no use for its unit
+2. [desk](../../ui/src/desk.ts) `FLAT` `ROOM` `DELAY` where it rests when meek has no use for its unit
 3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
 4. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` the same for the EQ's knobs, and where it cuts
 
@@ -328,7 +335,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [recipe](../../crates/core/src/recipe.rs) `RATIOS` `DEEPEST_DIP` which ratios it tries, and how hard it may push
 2. [mixer](../../crates/core/src/mixer.rs) `ATTACK_MS` `RELEASE_MS` how fast the compressor is, for the readings and for your ears
-3. [daw](../../ui/src/daw.ts) `compPanel` the same two times, written out for your DAW
+3. [comp](../../ui/src/kinds/comp.ts) `compPanel` the same two times, written out for your DAW
 
 ### how the reverb sounds
 

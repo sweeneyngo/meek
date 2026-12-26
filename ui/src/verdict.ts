@@ -1,31 +1,15 @@
 import { cuts } from './desk'
 import { num } from './format'
+import { ALL, perKind } from './kinds/all'
+import { EAR, FLOOR, MATCH, gap, inSong, near, off, row, said, voiceIn } from './kinds/judging'
+import type { Verdict } from './kinds/kind'
 import { CENTERS, response } from './pictures'
-import type { Band, Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
+import type { Band, Delay, Echo, Fit, Odd, Report, Unit } from './types'
 
-/**
- * How one unit compares with the original: one word for it. `near` is off by little. `ask` is what to do in the
- * project when nothing here can help. `song` is there when only one part is off, and says how the whole song compares.
- */
-export type Verdict = { status: Status; word: string; near?: boolean; ask?: string; song?: Verdict }
-
-const MATCH: Verdict = { status: 'ok', word: 'Match' }
-const EAR: Verdict = { status: 'unknown', word: 'By ear' }
-export const FLOOR = -59.5
-
-const row = (r: Report, key: string): Row | undefined => [...r.dynamics, ...r.space].find((x) => x.key === key)
+export { FLOOR, inSong } from './kinds/judging'
+export type { Verdict } from './kinds/kind'
 
 const yours = (r: Report, key: string) => row(r, key)?.yours ?? 0
-const gap = (r: Report, key: string) => row(r, key)?.diff ?? 0
-
-const near = (x: Row) => x.status !== 'fix' || Math.abs(x.diff ?? 0) < 2 * x.tol
-
-/** `[under, over]` for a reading that is off; null when it isn't. */
-function off(r: Report, key: string, [under, over]: [string, string]): string | null {
-  const x = row(r, key)
-  if (x?.status !== 'fix' || x.diff === null) return null
-  return x.diff < 0 ? under : over
-}
 
 const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 4000, words: ['Dull', 'Harsh'] },
@@ -52,12 +36,6 @@ function eq(r: Report): Verdict {
   if (fit === null) return EAR
   if (fit.bands.length === 0) return MATCH
   return { status: 'fix', word: region(fit), near: fit.bands.every((b) => !cuts(b.kind) && Math.abs(b.gain) < 3) }
-}
-
-function comp(r: Report): Verdict {
-  const word = off(r, 'micro', ['Squashed', 'Uneven'])
-  if (word === null) return row(r, 'micro')?.status === 'unknown' ? EAR : MATCH
-  return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'micro').every(near) }
 }
 
 const TAILS: [string, [string, string]][] = [
@@ -110,10 +88,9 @@ function level(r: Report): Verdict {
   return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'level').every(near) && jumps.every((db) => Math.abs(db) < 3) }
 }
 
-const JUDGES: Record<Unit, (r: Report) => Verdict> = { eq, comp, room, delay, level }
+const JUDGES: Record<Unit, (r: Report) => Verdict> = { ...perKind((unit) => ALL[unit].judge), eq, room, delay, level }
 
-const HEARS: Record<Unit, string[]> = { eq: ['tone'], comp: ['micro'], room: TAILS.map(([key]) => key), delay: ['delay'], level: [] }
-const OWN: Record<Unit, string> = { eq: 'EQ', comp: 'compressor', room: 'reverb', delay: 'delay', level: 'level' }
+const HEARS: Record<Unit, readonly string[]> = { ...perKind((unit) => ALL[unit].hears), eq: ['tone'], room: TAILS.map(([key]) => key), delay: ['delay'], level: [] }
 
 /** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */
 const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
@@ -126,8 +103,6 @@ const THAN: Record<string, string> = {
   Honky: 'more honky',
   Thin: 'thinner',
   Muddy: 'muddier',
-  Squashed: 'more squashed',
-  Uneven: 'less even',
   'Too short': 'shorter',
   'Too long': 'longer',
   'Too dark': 'darker',
@@ -141,7 +116,7 @@ const THAN: Record<string, string> = {
 /** What is off in a part, in the word its block would have if the whole song was. */
 function wordOf({ key, diff, fit }: Odd): string {
   if (fit) return region(fit)
-  const [under, over] = TAILS.find(([tail]) => tail === key)?.[1] ?? ['Squashed', 'Uneven']
+  const [under, over] = TAILS.find(([tail]) => tail === key)?.[1] ?? ['', '']
   return (diff ?? 0) < 0 ? under : over
 }
 
@@ -162,10 +137,11 @@ function roomIn(part: string, key: string, by: number, than: string): [string, s
 /** How one part differs, and what would change that. */
 function differs(unit: Unit, odd: Odd): [string, string] {
   const part = called(odd.part)
+  if (unit === 'comp') return ALL[unit].differs?.(part, odd) ?? ['', '']
   if (odd.delay) return delayIn(part, odd.delay)
   const than = THAN[wordOf(odd)] ?? 'different'
   if (unit === 'room') return roomIn(part, odd.key, odd.diff ?? 0, than)
-  return [`In ${part} your voice is ${than} than the original's`, `give that part its own ${OWN[unit]}`]
+  return voiceIn(part, than, 'EQ')
 }
 
 /** What to do about one part in the project: a unit here is set once for the whole song. */
@@ -190,9 +166,6 @@ export function judge(r: Report, unit: Unit): Verdict {
   const first = HEARS[unit].flatMap((key) => odd.filter((one) => one.key === key && one.part === worst.part))[0] ?? worst
   return { status: 'fix', word: `Not in ${called(worst.part)}`, ask: askPart(unit, first), song }
 }
-
-/** What a unit says about the song as a whole, which is all that its knobs can change. */
-export const inSong = (v: Verdict): Verdict => v.song ?? v
 
 /** Whether your low cuts and low shelves take less than half of what meek's low cut takes an octave under it. A bell only digs a hole there. */
 function lacksLowCut(bands: Band[], asked: Band[]): boolean {
@@ -236,7 +209,7 @@ export const inRender = (own: Verdict, now: Verdict) => over(own) && over(now)
 export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   const what: Record<Unit, string> = {
     eq: 'Ease the EQ in your project',
-    comp: 'Use less compression or reverb in your project',
+    ...perKind((one) => ALL[one].redo),
     room: 'Change the reverb in your project',
     delay: 'Turn the delay in your project off',
     level: 'Even out the volume in your project',
@@ -248,8 +221,6 @@ export function redo(unit: Unit, v: Verdict, drop: boolean): string {
 export const outdated = (r: Report): string | null =>
   r.stale === true ? 'An older meek listened to this song, so the lines you haven’t sung still count. Add it once more to leave them out.' : null
 
-const said = (when: boolean, text: string) => (when ? [text] : [])
-
 /** What to know in your DAW beside a unit's settings, once they match. `asked` is the EQ meek asks for: how far a low cut is safe would contradict one. */
 export function tips(r: Report, asked: Band[] = []): Record<Unit, string[]> {
   const { highpass } = r.voice
@@ -258,7 +229,7 @@ export function tips(r: Report, asked: Band[] = []): Record<Unit, string[]> {
   const [esses, buried] = [wrong('sib_peak'), wrong('presence_p10')]
   return {
     eq: said(highpass !== null && !asked.some(({ kind }) => kind === 'low cut'), `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
-    comp: [],
+    ...perKind((unit) => ALL[unit].tips?.(r, asked) ?? []),
     room: [],
     delay: said(!beat.startsWith('free time'), `Synced to the song: ${beat}.`),
     level: [

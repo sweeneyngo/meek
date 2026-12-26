@@ -205,7 +205,7 @@
   },
   {
     "name": "which way a reading is off",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/judging.ts",
     "old": "return x.diff < 0 ? under : over",
     "new": "return x.diff > 0 ? under : over"
   },
@@ -295,7 +295,7 @@
   },
   {
     "name": "a silent send",
-    "file": "ui/src/daw.ts",
+    "file": "ui/src/kinds/panel.ts",
     "old": "(v <= SILENT + 0.2 ? '−inf dB' : db(v))",
     "new": "db(v)"
   },

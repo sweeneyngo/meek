@@ -1,5 +1,6 @@
 import { BLOCKS, MAIN } from '../blocks'
-import { type Desk, SILENT } from '../desk'
+import { type Desk, SILENT, setOf } from '../desk'
+import { ALL, type Unit as Found, perKind } from '../kinds/all'
 import { clamp } from '../knobs'
 import { freqAt, response } from '../pictures'
 import type { Rack } from '../rack'
@@ -24,18 +25,6 @@ const eq: Stamp = (screen, { desk }, color) => {
   screen.row(middle, 'line', 2)
   curve.forEach((y, x) => screen.box({ x, y: Math.min(y, middle), w: 1, h: Math.abs(y - middle) }, color, 0.35))
   screen.line(curve, color)
-}
-
-/** Hangs from the top, as far down as each moment is turned down. */
-const comp: Stamp = (screen, { cut }, color) => {
-  const { w, h } = screen
-  const teeth = Math.ceil(w / 2)
-  const size = cut.length / teeth
-  for (let i = 0; i < teeth; i++) {
-    let deepest = 0
-    for (let j = Math.floor(i * size); j < (i + 1) * size; j++) deepest = Math.min(deepest, cut[j] ?? 0)
-    screen.box({ x: 2 * i, y: 0, w: 1, h: clamp((-deepest / 14) * h, 1, h) }, color)
-  }
 }
 
 const room: Stamp = (screen, { desk: { room: { send, decay } } }, color) => {
@@ -69,7 +58,8 @@ const level: Stamp = (screen, { desk }, color) => {
   screen.box({ x, y: 0, w: 2, h }, color)
 }
 
-const STAMPS: Record<Unit, Stamp> = { eq, comp, room, delay, level }
+const stampFrom = <U extends Found>(unit: U): Stamp => (screen, { desk, cut }, color) => ALL[unit].stamp(screen, { set: setOf(desk, unit), cut }, color)
+const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq, room, delay, level }
 
 /** What a block does with its settings as they are, at the size of a stamp. One that is off steps back. */
 const stampOf = (unit: Unit, doing: Doing): Paint => (screen) => STAMPS[unit](screen, doing, doing.isOn ? 'ink' : 'line')

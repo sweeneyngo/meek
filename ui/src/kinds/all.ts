@@ -1,0 +1,30 @@
+/** Every kind of block, and tables made from them. */
+import type { Knob, Kind } from './kind'
+import { comp } from './comp'
+
+/** A new kind is a file beside this one, and a line in this list. */
+const LIST = { comp }
+
+export type Unit = keyof typeof LIST
+/** How the knobs of each kind are set. */
+export type Sets = { [U in Unit]: (typeof LIST)[U]['rest'] }
+type Ids = { [U in Unit]: keyof (typeof LIST)[U]['knobs'] }
+export type KnobId = Ids[Unit]
+
+export const ALL: { [U in Unit]: Kind<Sets[U], Ids[U]> } = LIST
+
+/** The names in a table, and a table by names. TypeScript forgets on the way which names there are, so the first line of each says it. */
+export function namesIn<K extends string>(table: Readonly<Record<K, unknown>>): K[]
+export function namesIn(table: object): string[] {
+  return Object.keys(table)
+}
+export function tableOf<K extends string, V>(rows: readonly (readonly [K, V])[]): Record<K, V>
+export function tableOf<V>(rows: readonly (readonly [string, V])[]): Record<string, V> {
+  return Object.fromEntries(rows)
+}
+
+/** One thing of every kind. */
+export const perKind = <T>(of: (unit: Unit) => T): Record<Unit, T> => tableOf(namesIn(ALL).map((unit) => [unit, of(unit)]))
+
+/** The knobs of one kind, by their names. */
+export const knobsOf = <U extends Unit>(unit: U): [Ids[U], Knob<Sets[U]>][] => namesIn(ALL[unit].knobs).map((id) => [id, ALL[unit].knobs[id]])

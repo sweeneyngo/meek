@@ -1,7 +1,13 @@
-import type { Desk } from './desk'
-import { SILENT } from './desk'
-import { hz, num, signed } from './format'
+import { type Desk, setOf, withSet } from './desk'
+import { hz, num } from './format'
+import { type Unit as Known, type KnobId as KnownId, knobsOf, namesIn, perKind, tableOf, ALL } from './kinds/all'
+import type { Knob as OneKnob, Scale } from './kinds/kind'
+import { SILENT, db, percent, reaching, sent } from './kinds/scale'
+import * as typing from './kinds/typing'
 import type { Unit } from './types'
+
+export type { Scale } from './kinds/kind'
+export { clamp, percent, place, valueAt } from './kinds/scale'
 
 export type KnobId =
   | 'freq'
@@ -18,28 +24,23 @@ export type KnobId =
   | 'feedback'
   | 'level'
 
-export type Scale = { lo: number; hi: number; log?: boolean }
-
-export type Knob = {
-  name: string
-  scale: Scale
-  show: (v: number) => string
-  get: (d: Desk, band: number) => number
-  set: (d: Desk, v: number, band: number) => Desk
-}
-
-const db = (v: number) => `${signed(v)} dB`
-const sent = (v: number) => (v <= SILENT + 0.2 ? 'Off' : db(v))
-export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
-/** A gain in dB as the percentage most delays show. */
-export const percent = (v: number) => Math.round(100 * 10 ** (v / 20))
+/** A knob, with the desk it is on. */
+export type Knob = OneKnob<Desk>
 
 const band = (d: Desk, i: number, change: { freq?: number; gain?: number }): Desk => ({
   ...d,
   eq: d.eq.map((b, j) => (i === j ? { ...b, ...change } : b)),
 })
 
+/** One kind's knobs, on the desk. */
+const onDesk = <U extends Known>(unit: U): [KnownId, Knob][] =>
+  knobsOf(unit).map(([id, knob]) => [
+    id,
+    { ...knob, get: (d, i) => knob.get(setOf(d, unit), i), set: (d, v, i) => withSet(d, unit, knob.set(setOf(d, unit), v, i)) },
+  ])
+
 export const KNOBS: Record<KnobId, Knob> = {
+  ...tableOf(namesIn(ALL).flatMap(onDesk)),
   freq: {
     name: 'Frequency',
     scale: { lo: 80, hi: 18000, log: true },
@@ -54,24 +55,11 @@ export const KNOBS: Record<KnobId, Knob> = {
     get: (d, i) => d.eq[i]?.gain ?? 0,
     set: (d, gain, i) => band(d, i, { gain }),
   },
-  threshold: {
-    name: 'Threshold',
-    scale: { lo: -60, hi: 0 },
-    show: db,
-    get: (d) => d.comp.threshold,
-    set: (d, threshold) => ({ ...d, comp: { ...d.comp, threshold } }),
-  },
-  ratio: {
-    name: 'Ratio',
-    scale: { lo: 1, hi: 12, log: true },
-    show: (v) => `${num(v)} : 1`,
-    get: (d) => d.comp.ratio,
-    set: (d, ratio) => ({ ...d, comp: { ...d.comp, ratio } }),
-  },
   decay: {
     name: 'Decay',
     scale: { lo: 0.2, hi: 8, log: true },
     show: (v) => `${num(v, 2)} s`,
+    typed: { name: 'decay', unit: 's', show: (v) => `${v.toFixed(2)} s` },
     get: (d) => d.room.decay,
     set: (d, decay) => ({ ...d, room: { ...d.room, decay } }),
   },
@@ -79,6 +67,7 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'Amount',
     scale: { lo: SILENT, hi: 0 },
     show: sent,
+    typed: { name: 'send', unit: 'dB', show: typing.sent },
     get: (d) => d.room.send,
     set: (d, send) => ({ ...d, room: { ...d.room, send } }),
   },
@@ -86,6 +75,7 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'High cut',
     scale: { lo: 1000, hi: 20000, log: true },
     show: hz,
+    typed: { name: 'high-cut', unit: 'Hz', show: typing.hz },
     get: (d) => d.room.high_cut,
     set: (d, high_cut) => ({ ...d, room: { ...d.room, high_cut } }),
   },
@@ -93,6 +83,7 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'Low cut',
     scale: { lo: 20, hi: 1000, log: true },
     show: hz,
+    typed: { name: 'low-cut', unit: 'Hz', show: typing.hz },
     get: (d) => d.room.low_cut,
     set: (d, low_cut) => ({ ...d, room: { ...d.room, low_cut } }),
   },
@@ -100,6 +91,7 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'Width',
     scale: { lo: 0, hi: 1 },
     show: (v) => `${num(100 * v, 0)}%`,
+    typed: { name: 'width', unit: '%', show: (v) => `${(100 * v).toFixed(0)} %`, from: (n) => n / 100 },
     get: (d) => d.room.width,
     set: (d, width) => ({ ...d, room: { ...d.room, width } }),
   },
@@ -107,6 +99,7 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'Time',
     scale: { lo: 60, hi: 1000, log: true },
     show: (v) => `${num(v, 0)} ms`,
+    typed: { name: 'time', unit: 'ms', show: (v) => `${v.toFixed(0)} ms` },
     get: (d) => d.delay.ms,
     set: (d, ms) => ({ ...d, delay: { ...d.delay, ms } }),
   },
@@ -114,6 +107,7 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'Amount',
     scale: { lo: SILENT, hi: 0 },
     show: sent,
+    typed: { name: 'send', unit: 'dB', show: typing.sent },
     get: (d) => d.delay.level,
     set: (d, level) => ({ ...d, delay: { ...d.delay, level } }),
   },
@@ -121,40 +115,28 @@ export const KNOBS: Record<KnobId, Knob> = {
     name: 'Feedback',
     scale: { lo: -30, hi: -1 },
     show: (v) => `${percent(v)}%`,
+    typed: { name: 'feedback', unit: '%', show: (v) => `${percent(v)} %`, from: (n) => 20 * Math.log10(n / 100) },
     get: (d) => d.delay.feedback,
     set: (d, feedback) => ({ ...d, delay: { ...d.delay, feedback } }),
   },
   level: {
     name: 'Vocal volume',
     scale: { lo: -24, hi: 24 },
+    grows: 'both',
     show: db,
+    typed: { name: 'level', unit: 'dB', show: typing.db },
     get: (d) => d.level,
     set: (d, level) => ({ ...d, level }),
   },
 }
 
 export const KNOBS_OF: Record<Unit, KnobId[]> = {
+  ...perKind<KnobId[]>((unit) => namesIn(ALL[unit].knobs)),
   eq: ['freq', 'gain'],
-  comp: ['threshold', 'ratio'],
   room: ['decay', 'send', 'high_cut', 'low_cut', 'width'],
   delay: ['ms', 'echo', 'feedback'],
   level: ['level'],
 }
 
 /** A knob's range, wide enough to reach `goal`: a very quiet render can need more than a fader has. */
-export function scaleOf(id: KnobId, goal: number): Scale {
-  const scale = KNOBS[id].scale
-  if (id !== 'level' && id !== 'threshold') return scale
-  const reach = Math.ceil(Math.abs(goal) / 6 + 1) * 6
-  return { lo: Math.min(scale.lo, -reach), hi: id === 'level' ? Math.max(scale.hi, reach) : scale.hi }
-}
-
-/** Where a value sits on its scale, from 0 to 1. */
-export function place({ lo, hi, log = false }: Scale, v: number): number {
-  return clamp(log ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo), 0, 1)
-}
-
-export function valueAt({ lo, hi, log = false }: Scale, at: number): number {
-  const p = clamp(at, 0, 1)
-  return log ? lo * (hi / lo) ** p : lo + (hi - lo) * p
-}
+export const scaleOf = (id: KnobId, goal: number): Scale => reaching(KNOBS[id], goal)

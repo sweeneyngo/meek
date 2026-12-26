@@ -1,81 +1,43 @@
 import { readOnly } from './api'
 import { q, widthOf } from './daw'
-import { type Desk, SILENT, UNITS, clean, cuts, isDoing } from './desk'
-import { signed } from './format'
-import { KNOBS, type KnobId, clamp, percent, scaleOf } from './knobs'
-import { listed } from './line'
+import { type Desk, UNITS, clean, cuts, isDoing, setOf } from './desk'
 import { BANDS } from './graph'
+import { ALL, type Unit as Found, namesIn, perKind, tableOf } from './kinds/all'
+import type { Setting as OneSetting, Typed } from './kinds/kind'
+import { db, hz, numberIn, typedKnob } from './kinds/typing'
+import { KNOBS, KNOBS_OF, type KnobId } from './knobs'
+import { listed } from './line'
 import type { Rack, Setup } from './rack'
 import type { Band, Unit } from './types'
 import { redo } from './verdict'
 
+export { db, hz } from './kinds/typing'
+
 /** What each unit is called as a block: the word you type for it, and the Japanese one for the same thing. */
 export const BLOCKS: Record<Unit, { name: string; jp: string }> = {
+  ...perKind((unit) => ({ name: ALL[unit].name, jp: ALL[unit].jp })),
   eq: { name: 'eq', jp: '音色' },
-  comp: { name: 'comp', jp: '圧縮' },
   room: { name: 'verb', jp: '残響' },
   delay: { name: 'echo', jp: '遅延' },
   level: { name: 'fader', jp: '音量' },
 }
 
 /** Its name in full. */
-export const TITLES: Record<Unit, string> = { eq: 'EQ', comp: 'Compressor', room: 'Reverb', delay: 'Delay', level: 'Level' }
+export const TITLES: Record<Unit, string> = { ...perKind((unit) => ALL[unit].title), eq: 'EQ', room: 'Reverb', delay: 'Delay', level: 'Level' }
 
 /** One thing to set in a block, the way it is typed. */
-export type Setting = {
-  name: string
-  takes: string
-  /** What works. */
-  range: string
-  show: (d: Desk) => string
-  /** The desk with this in it, or nothing when it can't be read or doesn't go that far. */
-  read: (text: string, d: Desk) => Desk | null
-  /** For a change that leaves no setting behind, such as one band more: what the line says after its name. */
-  said?: (next: Desk, text: string) => string
-}
+export type Setting = OneSetting<Desk>
 
-const NUMBER = /^([+-]?\d*\.?\d+) ?(k?)(:1|hz|db|ms|s|%)?$/
-/** `-24.6 dB`, `3.0:1` or `3.2k` as a number. With another unit than its own, it isn't one. */
-function numberIn(text: string, unit: string): number | null {
-  const [, digits, thousands, written = unit] = NUMBER.exec(text) ?? []
-  if (digits === undefined || written !== unit || (thousands === 'k' && unit !== 'hz')) return null
-  return Number(digits) * (thousands === 'k' ? 1000 : 1)
-}
-
-/** What is shown can be typed again, so a minus is the one on the keyboard. */
-export const db = (v: number) => `${signed(v).replace('−', '-')} dB`
-export const hz = (f: number) => (Math.round(f) < 1000 ? `${f.toFixed(0)} Hz` : `${(f / 1000).toFixed(f < 10000 ? 2 : 1)} kHz`)
-const sent = (v: number) => (v <= SILENT + 0.2 ? 'off' : db(v))
-
-/** `from` is for a number that isn't typed the way meek counts it. */
-type Typed = { name: string; unit: string; show: (v: number) => string; from?: (n: number) => number }
-export const TYPED: Record<Exclude<KnobId, 'freq' | 'gain'>, Typed> = {
-  threshold: { name: 'threshold', unit: 'dB', show: db },
-  ratio: { name: 'ratio', unit: ':1', show: (v) => `${v.toFixed(1)}:1` },
-  decay: { name: 'decay', unit: 's', show: (v) => `${v.toFixed(2)} s` },
-  send: { name: 'send', unit: 'dB', show: sent },
-  high_cut: { name: 'high-cut', unit: 'Hz', show: hz },
-  low_cut: { name: 'low-cut', unit: 'Hz', show: hz },
-  width: { name: 'width', unit: '%', show: (v) => `${(100 * v).toFixed(0)} %`, from: (n) => n / 100 },
-  ms: { name: 'time', unit: 'ms', show: (v) => `${v.toFixed(0)} ms` },
-  echo: { name: 'send', unit: 'dB', show: sent },
-  feedback: { name: 'feedback', unit: '%', show: (v) => `${percent(v)} %`, from: (n) => 20 * Math.log10(n / 100) },
-  level: { name: 'level', unit: 'dB', show: db },
-}
-
-/** A knob as something to type. `goal` is where meek would put it, which can be further than a fader usually goes. */
-function knob(id: keyof typeof TYPED, goal: Desk): Setting {
-  const { name, unit, show, from = (n: number) => n } = TYPED[id]
-  const { get, set } = KNOBS[id]
-  const { lo, hi } = scaleOf(id, get(goal, 0))
-  function read(text: string, d: Desk): Desk | null {
-    if (text === show(lo)) return set(d, lo, 0)
-    const value = from(numberIn(text, unit.toLowerCase()) ?? NaN)
-    const near = clamp(value, lo, hi)
-    return Number.isFinite(value) && show(near) === show(value) ? set(d, near, 0) : null
-  }
-  return { name, takes: unit === ':1' ? '<ratio>' : `<${unit}>`, range: `${show(lo)} to ${show(hi)}`, show: (d) => show(get(d, 0)), read }
-}
+/** A knob that is typed by its name. Those of an EQ are typed as a band. */
+type Named = Exclude<KnobId, 'freq' | 'gain'>
+const isNamed = (id: KnobId): id is Named => KNOBS[id].typed !== undefined
+export const TYPED: Record<Named, Typed> = tableOf(
+  namesIn(KNOBS).flatMap((id) => {
+    const { typed } = KNOBS[id]
+    return typed && isNamed(id) ? [[id, typed] as const] : []
+  }),
+)
+export const KNOBS_IN: Record<Unit, Named[]> = tableOf(UNITS.map((unit) => [unit, KNOBS_OF[unit].filter(isNamed)]))
 
 const isGain = (word: string) => /^[+-]|db$/.test(word)
 /** The one number among these words, or how it `was` where there is none. */
@@ -184,17 +146,10 @@ const MOVES: Setting = {
   read: (text, d) => (text === 'on' || text === 'off' ? { ...d, riding: text === 'on' } : null),
 }
 
-export const KNOBS_IN: Record<Exclude<Unit, 'eq'>, (keyof typeof TYPED)[]> = {
-  comp: ['threshold', 'ratio'],
-  room: ['decay', 'send', 'high_cut', 'low_cut', 'width'],
-  delay: ['ms', 'echo', 'feedback'],
-  level: ['level'],
-}
-
 /** Everything there is to set in a block. `goal` is where meek would put it all. */
 export function settingsOf(unit: Unit, desk: Desk, goal: Desk): Setting[] {
   if (unit === 'eq') return [...desk.eq.map((_, i) => band(i)), ADD, drop(desk.eq.length)]
-  const knobs = KNOBS_IN[unit].map((id) => knob(id, goal))
+  const knobs = KNOBS_IN[unit].map((id) => typedKnob(KNOBS[id], TYPED[id], goal))
   return unit === 'level' && (desk.riding || goal.riding) ? [...knobs, MOVES] : knobs
 }
 
@@ -205,10 +160,11 @@ function countsFrom(a: Desk, b: Desk): string {
   const [was, is] = [MAIN.eq(a), MAIN.eq(b)]
   return was === is ? `${counted(a.eq.length)} → ${counted(b.eq.length)}` : `${was} → ${is}`
 }
+const mainOf = <U extends Found>(unit: U) => (d: Desk) => ALL[unit].main(setOf(d, unit))
 /** The one setting people ask about first. */
 export const MAIN: Record<Unit, (d: Desk) => string> = {
+  ...perKind((unit) => mainOf(unit)),
   eq: (d) => counted(bandsIn(d)),
-  comp: (d) => TYPED.ratio.show(d.comp.ratio),
   room: (d) => TYPED.decay.show(d.room.decay),
   delay: (d) => TYPED.ms.show(d.delay.ms),
   level: (d) => db(d.level),

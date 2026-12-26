@@ -1,10 +1,13 @@
-import type { Desk } from './desk'
-import { SILENT, cuts } from './desk'
-import { hz, num, signed } from './format'
-import { KNOBS, type KnobId, percent, place, scaleOf } from './knobs'
+import { type Desk, cuts, setOf } from './desk'
+import { hz, num } from './format'
+import { ALL, type Unit as Found, perKind } from './kinds/all'
+import type { Daw, Panel } from './kinds/kind'
+import { full, like as likeOne, only, send as sendOne, set } from './kinds/panel'
+import { db } from './kinds/scale'
+import { KNOBS, type KnobId, percent } from './knobs'
 import type { Band, Unit } from './types'
 
-export type Daw = 'reaper' | 'plugins' | 'live'
+export type { Control, Daw, Panel } from './kinds/kind'
 
 export const DAWS: { id: Daw; label: string }[] = [
   { id: 'reaper', label: 'REAPER' },
@@ -12,24 +15,11 @@ export const DAWS: { id: Daw; label: string }[] = [
   { id: 'live', label: 'Ableton Live' },
 ]
 
-/** One control as the other program names it. `at` places its knob or slider; without it, it's a choice. */
-export type Control = { name: string; value: string; at?: number; rough?: boolean }
-export type Panel = { plugin: string; maker: string; controls: Control[] }
-
-const db = (v: number) => `${signed(v)} dB`
-const quiet = (v: number) => (v <= SILENT + 0.2 ? '−inf dB' : db(v))
-const full = (f: number) => `${Math.round(f)} Hz`
+type Show = (d: Desk, band: number) => Panel
 
 /** A control that sits where one of the rack's own knobs does. */
-function like(id: KnobId, d: Desk, name: string, more: { value?: string; band?: number; rough?: boolean } = {}): Control {
-  const v = KNOBS[id].get(d, more.band ?? 0)
-  const { value = KNOBS[id].show(v), rough = false } = more
-  return { name, value, at: place(scaleOf(id, v), v), rough }
-}
-
-const only = (name: string, value: string): Control => ({ name, value })
-const set = (name: string, value: string, at: number): Control => ({ name, value, at })
-const send = (d: Desk, id: 'send' | 'echo') => like(id, d, 'Send', { value: quiet(KNOBS[id].get(d, 0)) })
+const like = (id: KnobId, d: Desk, name: string, more?: { value?: string; band?: number; rough?: boolean }) => likeOne(KNOBS[id], d, name, more)
+const send = (d: Desk, id: 'send' | 'echo') => sendOne(KNOBS[id], d)
 
 /** How wide REAPER would call a shelf as gentle as meek's, or a cut, by its own way of counting bells. */
 const SHELF = 1.9
@@ -53,8 +43,6 @@ const SHAPE: Record<Daw, Record<Band['kind'], string>> = {
   live: { bell: 'Bell', 'low shelf': 'Low Shelf', 'high shelf': 'High Shelf', 'low cut': '12 dB Low Cut', 'high cut': '12 dB High Cut' },
 }
 
-type Show = (d: Desk, band: number) => Panel
-
 function eqPanel(daw: Daw, plugin: string, maker: string): Show {
   return (d, band) => {
     const b = d.eq[band] ?? { kind: 'bell', freq: 1000, gain: 0, bw: 1 }
@@ -73,22 +61,17 @@ function eqPanel(daw: Daw, plugin: string, maker: string): Show {
   }
 }
 
-function compPanel(plugin: string, maker: string, makeup: string): Show {
-  return (d) => ({
-    plugin,
-    maker,
-    controls: [like('threshold', d, 'Threshold'), like('ratio', d, 'Ratio'), set('Attack', '5 ms', 0.1), set('Release', '80 ms', 0.2), only(makeup, 'Off')],
-  })
-}
-
 const LEVEL: Show = (d) => ({ plugin: 'Vocal track', maker: 'Mixer', controls: [like('level', d, 'Volume')] })
 
 const wide = (d: Desk) => `${num(100 * d.room.width, 0)}%`
 
+const panelOf = <U extends Found>(unit: U, daw: Daw): Show => (d, band) => ALL[unit].panels[daw](setOf(d, unit), band)
+const panelsIn = (daw: Daw) => perKind((unit) => panelOf(unit, daw))
+
 export const PANELS: Record<Daw, Record<Unit, Show>> = {
   reaper: {
+    ...panelsIn('reaper'),
     eq: eqPanel('reaper', 'ReaEQ', 'REAPER'),
-    comp: compPanel('ReaComp', 'REAPER', 'Auto make up'),
     room: (d) => ({
       plugin: 'ReaVerbate',
       maker: 'REAPER',
@@ -119,8 +102,8 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
     level: LEVEL,
   },
   plugins: {
+    ...panelsIn('plugins'),
     eq: eqPanel('plugins', 'Pro-Q 4', 'FabFilter'),
-    comp: compPanel('Pro-C 3', 'FabFilter', 'Auto Gain'),
     room: (d) => ({
       plugin: 'VintageVerb',
       maker: 'Valhalla',
@@ -146,8 +129,8 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
     level: LEVEL,
   },
   live: {
+    ...panelsIn('live'),
     eq: eqPanel('live', 'EQ Eight', 'Ableton Live'),
-    comp: compPanel('Compressor', 'Ableton Live', 'Makeup'),
     room: (d) => ({
       plugin: 'Reverb',
       maker: 'Ableton Live',

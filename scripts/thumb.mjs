@@ -341,6 +341,15 @@ async function finishAndSave({ page, expect, see }) {
   expect((await button.innerText()) === 'save', `with a finished song the button says "${await button.innerText()}"`)
   await tap(page.locator('.in-hand').getByRole('button', { name: /more$/ }))
   expect((await button.innerText()) === 'finish', `after a knob the button says "${await button.innerText()}"`)
+  await tap(page.locator('.top button.name'))
+  const list = await page.locator('.top .list button').allInnerTexts()
+  expect(list[0] === 'match comp' && list[1] === 'match', `in a block, the list has "${list.join(', ')}"`)
+  await page.keyboard.press('Escape')
+  // It is the same button all along, or whoever goes by keyboard would be nowhere after it.
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelector('.top .main')?.textContent === 'save', null, { timeout: 60000 })
+  expect(await page.evaluate(() => document.activeElement === document.querySelector('.top .main')), 'finish loses the keyboard when it turns into save')
 }
 
 /** A meek with no songs that hears the demo song in whatever it gets. Finished, a song has the blocks it came with. */

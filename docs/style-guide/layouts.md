@@ -103,7 +103,7 @@ From top to bottom:
 
 | Line | What is in it |
 |---|---|
-| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `finish`. `match` is first in that list. |
+| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `finish`. `match` is first in that list, or second in a block, after `match <block>`. While there is a finished song, or a reason why there is none, `finished` comes next on the chain. |
 | Pane | One pane, with all the room that is left. |
 | Chain | `vocal \| eq \| comp > verb > echo \| fader = mix`, as you would type it. Every word is a place to go. |
 | Song | `play`, the whole song, and whose voice you hear. Press the song to open it. |

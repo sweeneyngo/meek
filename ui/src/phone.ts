@@ -36,7 +36,7 @@ type Given = {
   layouts: Layouts
   adding: Pick<AddingState, 'shown' | 'open' | 'close'>
   opened: Readonly<Ref<Opened>>
-  finishing: Pick<Finishing, 'made' | 'refused' | 'title' | 'isThere' | 'first' | 'word'>
+  finishing: Pick<Finishing, 'hasPane' | 'title' | 'isThere' | 'first' | 'word'>
   line: Pick<Line, 'typed' | 'said' | 'open' | 'close' | 'act'>
   /** Where to read what meek is, for someone who only has the demo. */
   about: (() => void) | null
@@ -55,10 +55,8 @@ function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Gi
     return at.value === 'block' && open ? BLOCKS[open].name : at.value
   })
 
-  /** After a reload there is no finished song to go back to. */
-  const hasSong = () => finishing.made.value !== null || finishing.refused.value !== null
-  /** While a song opens, nobody knows yet which blocks it has, so they count. */
-  const isThere = (one: string) => (one === 'finished' ? hasSong() : !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening()))
+  /** While a song opens, nobody knows yet which blocks it has, so they count. After a reload there is no finished song to go back to. */
+  const isThere = (one: string) => (one === 'finished' ? finishing.hasPane.value : !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening()))
   /** Opens a block, or a pane by its name. */
   function show(to: string) {
     const unit = unitOf(to)
@@ -146,12 +144,22 @@ function listOf({ opened, line: { act, open }, about, finishing }: Given, at: At
     const { value: word } = finishing.word
     return [{ ...(finishing.first.value === 'match' ? does(word, word) : does(matching.value ? 'stop' : 'match', 'match')), isMain: true }]
   }
-  const own = () => {
-    if (rack === null || at !== 'block') return [...(rack ? other(rack) : []), does('songs', 'songs'), does('look', 'show', 'look'), ...(about ? [{ name: 'get meek', onPick: about }] : [])]
-    const { name } = BLOCKS[rack.open.value]
-    return [{ ...does(rack.matching.value?.only === rack.open.value ? 'stop' : `match ${name}`, 'match', name), isMain: true }]
+  function ofBlock(now: Rack): BlockAction[] {
+    const { name } = BLOCKS[now.open.value]
+    const isOwn = now.matching.value?.only === now.open.value
+    // Two that say stop would do the same.
+    const all = other(now).filter((one) => !isOwn || one.name !== 'stop').map((one) => ({ ...one, isMain: false }))
+    return [{ ...does(isOwn ? 'stop' : `match ${name}`, 'match', name), isMain: true }, ...all]
   }
-  return [...own(), ...(rack ? [does('undo', 'undo'), does('redo', 'redo'), does('reset', 'reset')] : []), { name: 'type a command', onPick: () => open() }]
+  const ofSong = () => [
+    ...(rack ? other(rack) : []),
+    ...(finishing.hasPane.value ? [does('finished', 'finished')] : []),
+    does('songs', 'songs'),
+    does('look', 'show', 'look'),
+    ...(about ? [{ name: 'get meek', onPick: about }] : []),
+  ]
+  const own = rack && at === 'block' ? ofBlock(rack) : ofSong()
+  return [...own, ...(rack ? [does('undo', 'undo'), does('redo', 'redo'), does('reset', 'reset')] : []), { name: 'type a command', onPick: () => open() }]
 }
 
 export function createPhone(given: Given) {

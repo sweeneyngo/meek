@@ -31,7 +31,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
 | `finish` | make the song: your voice on the off-vocal, with every block set that you haven’t turned yourself. A match that runs ends there. Then the same button says `save`, until you turn something |
 | `finish anyway` | the same from files that look wrong. For that take, `finish` does so from then on |
-| `finished` | the finished song and what meek can’t change about it, or why there is none |
+| `finished` | the finished song and what meek can’t change about it, or why there is none. It has a button beside `vocal` while there is something to read |
 | `save` | save the finished song. It goes where your browser puts downloads |
 | `match` | fit every unlocked block to the original |
 | `match <block>` | fit just that block |
@@ -56,7 +56,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `song <name>` | open another song |
 | `songs` | the songs there are, which one is damaged, and a new one |
 | `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
-| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. One more take of only your vocal doesn’t wait, unless a block is set by your hand |
+| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |
 | `show <pane>` | a pane, such as `in your DAW`: your settings as a mixer. If it isn't on the screen, it takes the place of the close up, or else of what you read. `show console for close up` says whose place it takes, and two that are both there change places |

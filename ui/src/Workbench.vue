@@ -131,12 +131,12 @@ const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
 const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
 const against = computed(() => (ready.value ? readings(ready.value.rack.counted.value) : []))
 const matching = computed(() => ready.value?.rack.matching.value ?? null)
-/** The two things to press for a song with a vocal, and which of them has your color: the one you go on with. While something lies over the blocks that has its own. */
+/** The two things to press for a song with a vocal, and which of them has your color: the one you go on with. While something lies over the blocks that has its own. Whatever it says, it stays the same button, and so keeps the keyboard. */
 const buttons = computed(() => {
   const { isThere: canFinish, first, word, isWorking } = finishing
-  const kindOf = (one: 'finish' | 'match'): 'main' | 'plain' => (first.value === one && !adding.shown.value ? 'main' : 'plain')
-  const match = { verb: 'match', first: first.value === 'match', bind: { text: matching.value ? 'stop' : 'match', kind: kindOf('match') } }
-  const finish = { verb: word.value, first: first.value === 'finish', bind: { text: word.value, kind: kindOf('finish'), isWaiting: isWorking.value } }
+  const kindOf = (one: 'finish' | 'match'): 'main' | 'plain' => (first.value === one && !(canFinish.value && adding.shown.value) ? 'main' : 'plain')
+  const match = { id: 'match', verb: 'match', first: first.value === 'match', bind: { text: matching.value ? 'stop' : 'match', kind: kindOf('match') } }
+  const finish = { id: 'finish', verb: word.value, first: first.value === 'finish', bind: { text: word.value, kind: kindOf('finish'), isWaiting: isWorking.value } }
   return canFinish.value ? [match, finish] : [match]
 })
 /** Why a vocal that is there can't be mixed. */
@@ -250,7 +250,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
-        <Button v-for="one in buttons.filter(({ first }) => first)" :key="one.verb" v-bind="one.bind" @click="act(one.verb)" />
+        <Button v-for="one in buttons.filter(({ first }) => first)" :key="one.id" v-bind="one.bind" @click="act(one.verb)" />
       </template>
     </Top>
     <header v-if="!isNarrow">
@@ -281,9 +281,10 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <template v-else>
         <Button class="aside" text="songs" @click="act('songs')" />
         <Button text="vocal" @click="act('vocal')" />
+        <Button v-if="finishing.hasPane.value" text="finished" @click="act('finished')" />
       </template>
       <template v-if="hasBlocks && (matching || !adding.shown.value || adding.shown.value === 'finished')">
-        <Button v-for="{ verb, bind } in buttons" :key="verb" class="match" v-bind="bind" @click="act(verb)" />
+        <Button v-for="{ id, verb, bind } in buttons" :key="id" class="match" v-bind="bind" @click="act(verb)" />
       </template>
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>

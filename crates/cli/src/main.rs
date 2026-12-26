@@ -18,6 +18,7 @@ use meek_core::files::wrong;
 use meek_core::fmt::{num, signed};
 use meek_core::last::{loudness, sits};
 use meek_core::mixer::{Checked, Rig};
+use meek_core::notes::Notes;
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
 use meek_core::take::{Found, Pauses};
@@ -269,6 +270,7 @@ impl Original {
         let p = &self.profile;
         store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
         keep(song, "voice.wav", &self.voice)?;
+        store::write(&store::song_file(song, "notes.bin")?, Notes::of(&self.voice).to_bytes())?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
             "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
@@ -355,7 +357,13 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             let inst = s.spawn(|| inst.is_file().then(|| load(&stored.meta.inst).ok()).flatten());
             (finish::recording(vocal), inst.join().unwrap_or(None))
         });
-        let placed = finish::taken_in(raw?, &stored.profile, ref_k, inst.as_ref().map(|inst| (inst, it)))?;
+        let placed = finish::taken_in(
+            raw?,
+            &stored.profile,
+            ref_k,
+            inst.as_ref().map(|inst| (inst, it)),
+            finish::notes_of(song).as_ref(),
+        )?;
         (placed, vocal, store::Source::Vocal)
     };
     if let Some(path) = save_vocal {

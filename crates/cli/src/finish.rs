@@ -11,6 +11,7 @@ use meek_core::files::{Wrong, alike};
 use meek_core::finish::{Done, Wanted, Yours, is_quieter};
 use meek_core::fmt::{clock, num};
 use meek_core::last::{loudness, sits};
+use meek_core::notes::Notes;
 use meek_core::stats::mean32;
 use meek_core::take::{Found, Pauses, centred, clipped, faded, flat_topped};
 
@@ -56,7 +57,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
     let (take, known) = (take?, known?);
     let ((stored, it, ref_k), inst) = known.kept(song, asked.anyway)?;
     let (sits, goal) = stands(song, &stored, &inst)?;
-    let placed = taken_in(take, &stored.profile, &ref_k, Some((&inst, &it)))?;
+    let placed = taken_in(take, &stored.profile, &ref_k, Some((&inst, &it)), notes_of(song).as_ref())?;
     if !asked.anyway {
         is_the_take(vocal, &placed.found)?;
     }
@@ -139,8 +140,14 @@ pub(crate) fn recording(path: &str) -> Result<Recording, String> {
 }
 
 /// Brings a take to its place in the song, into the middle and to a soft end, and writes down what was wrong with it. `music` is the
-/// off-vocal, to look for it in the take.
-pub(crate) fn taken_in(raw: Recording, original: &Profile, ref_k: &[f32], music: Option<(&Audio, &Track)>) -> Result<Placed, String> {
+/// off-vocal, to look for it in the take, and `notes` are the original's.
+pub(crate) fn taken_in(
+    raw: Recording,
+    original: &Profile,
+    ref_k: &[f32],
+    music: Option<(&Audio, &Track)>,
+    notes: Option<&Notes>,
+) -> Result<Placed, String> {
     let Recording { mut take, found } = raw;
     let aside = centred(&mut take);
     let inst = music.map(|(inst, _)| inst);
@@ -174,6 +181,7 @@ pub(crate) fn taken_in(raw: Recording, original: &Profile, ref_k: &[f32], music:
         music,
         leaks,
         noise: placed.pauses.noise(leaks),
+        key: notes.and_then(|notes| notes.moved(&Notes::of(&placed.vocal))),
         nowhere: lost,
         from_start: placed.from_start,
         ..found
@@ -243,6 +251,19 @@ fn kept(song: &str, files: Option<(&str, &str)>) -> Result<Song, String> {
         ));
     }
     Ok(Song::Known(Box::new(known), inst))
+}
+
+/// The notes that the original sings. For a song from an older meek they are worked out from its voice, and kept from then on.
+pub(crate) fn notes_of(song: &str) -> Option<Notes> {
+    let kept = store::song_file(song, "notes.bin").ok()?;
+    if let Ok(bytes) = std::fs::read(&kept) {
+        return Some(Notes::from_bytes(&bytes));
+    }
+    let voice = store::song_file(song, "voice.wav").ok().filter(|voice| voice.is_file())?;
+    let notes = Notes::of(&load(&voice.display().to_string()).ok()?);
+    // The next take only waits a little longer without the file.
+    let _ = store::write(&kept, notes.to_bytes());
+    Some(notes)
 }
 
 /// Whether two off-vocals are one, by their loudness from frame to frame. Another version of meek or of ffmpeg may read the same

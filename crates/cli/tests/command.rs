@@ -5,7 +5,7 @@ use std::process::{Command, Output};
 
 use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
-use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song};
+use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use mixing::{load, save, strip};
 use serde_json::Value;
 
@@ -87,20 +87,22 @@ fn a_vocal_becomes_a_finished_song() {
     let full = mix(&off, &reverb(&strip(&dry), 1.4, -12.0, 1, -4.0));
     // One line isn't sung, and all of them are late.
     let gap = [phrases[3].0 - 0.3, phrases[3].1 + 0.3].map(|s| (s * SR as f64) as usize);
-    let late = |ms: usize| {
+    let (_, higher, _) = synth_song_moved(40.0, 7, 3.0);
+    let higher = mix(&higher, &breath(&higher));
+    let late = |voice: &Audio, ms: usize| {
         let side = |side: &Vec<f32>| {
             let mut sung = side.clone();
             sung[gap[0]..gap[1]].fill(0.0);
             [vec![0.0; ms * SR / 1000], sung].concat()
         };
-        scale(&Audio(dry.0.each_ref().map(side)), -9.0)
+        scale(&Audio(voice.0.each_ref().map(side)), -9.0)
     };
     let wav = ["-c:a", "pcm_f32le"];
     save(&dir.join("full.wav"), &full, &wav);
     save(&dir.join("off.wav"), &off, &wav);
     save(&dir.join("quiet off.wav"), &scale(&off, -6.0), &wav);
-    save(&dir.join("take:1.wav"), &late(20), &wav);
-    save(&dir.join("take 2.wav"), &late(200), &wav);
+    save(&dir.join("take:1.wav"), &late(&dry, 20), &wav);
+    save(&dir.join("take 2.wav"), &late(&higher, 200), &wav);
     let finish = |args: &[&str]| meek(&dir, &[&["finish"], args].concat());
     let read = |name: &str| std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
 
@@ -115,6 +117,7 @@ fn a_vocal_becomes_a_finished_song() {
     ]));
     let missing = format!("you don't: 0:{:02} to", phrases[3].0 as usize);
     assert!(words.contains(&missing), "no '{missing}' in: {words}");
+    assert!(!words.contains("half tones"), "this one is in the right key: {words}");
     assert!(!words.contains("moved"), "20 ms late is how it was sung: {words}");
     let song = load(Path::new(&dir.join("song finished.wav")));
     assert!(song.len() >= off.len(), "all of the off-vocal is there");
@@ -126,7 +129,10 @@ fn a_vocal_becomes_a_finished_song() {
     // The song is known now. Its first finished song is not touched.
     let first = read("song finished.wav");
     let words = said(&finish(&["song", "--vocal", "take 2.wav", "--no-eq"]));
-    assert!(words.contains("moved by -200 ms"), "{words}");
+    assert!(
+        words.contains("moved by -200 ms") && words.contains("you sing 3 half tones higher"),
+        "{words}"
+    );
     assert!(words.contains("\n  tone\n"), "without an eq the tone stays off: {words}");
     assert!(!read("song finished 2.wav").is_empty());
     let refused = finish(&["song", "--vocal", "take 2.wav", "--out", "song finished.wav"]);

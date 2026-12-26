@@ -12,6 +12,7 @@ use meek_core::files::{Wrong, alike, wrong};
 use meek_core::finish::{Done, Wanted, Yours};
 use meek_core::last::{finish, loudness, sits};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
+use meek_core::notes::Notes;
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
 use meek_core::take::{Aside, Found, Pauses, centred, clipped, faded, flat_topped, hush};
@@ -287,6 +288,7 @@ fn what_you_set_stays_and_the_rest_is_found() {
         looked: true,
         clipped: vec![1.0],
         moved: 2 * SR as isize,
+        key: Some(-2.97),
         ..Found::default()
     };
     let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
@@ -349,13 +351,47 @@ fn what_you_set_stays_and_the_rest_is_found() {
     assert_eq!(older.chain.fader, locked.fader);
 
     // A second into a file that starts two seconds into the song.
-    let clipped = &found.says[0];
+    assert!(found.says[0].text.contains("you sing 3 half tones lower"), "{:?}", found.says[0]);
+    let clipped = &found.says[1];
     assert!(
         clipped.text.contains("clipped once at 0:01") && clipped.line.as_deref() == Some("go 0:03"),
         "{clipped:?}"
     );
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
+}
+
+/// The off-vocal is in the original's key, whatever voice sings over it.
+#[test]
+fn somebody_who_sings_in_another_key_is_told() {
+    // Another singer has other strong overtones, and breath.
+    let sung = |half_tones: f64| {
+        let (_, tone, _) = synth_song_moved(40.0, 7, half_tones);
+        let bell = |freq, gain| Band {
+            kind: Kind::Bell,
+            freq,
+            gain,
+            bw: 1.0,
+        };
+        Notes::of(&mix(&eq(&tone, &[bell(400.0, -9.0), bell(1500.0, 9.0)]), &breath(&tone)))
+    };
+    let (_, original, _) = synth_song(40.0, 7);
+    let original = Notes::from_bytes(&Notes::of(&original).to_bytes());
+    let moved = |half_tones: f64| original.moved(&sung(half_tones));
+    for (is, near) in [(3.0, 3.0), (-1.0, -1.0), (15.0, 3.0)] {
+        let told = moved(is).unwrap_or_else(|| panic!("nothing about {is}"));
+        assert!((told - near).abs() < 0.15, "{told} for {is}");
+    }
+    assert_eq!([0.0, 0.35, -0.35, 12.0].map(moved), [None; 4], "that is out of tune, or an octave");
+    let other = Notes::of(&synth_song(40.0, 8).1);
+    assert_eq!(original.moved(&other), None, "other notes are no other key");
+    // Rap fits as well in one key as in the next.
+    let hum = |hz: f64| {
+        let tone = |s: usize| (0.1 * (std::f64::consts::TAU * hz * s as f64 / SR as f64).sin()) as f32;
+        let side: Vec<f32> = (0..20 * SR).map(tone).collect();
+        Notes::of(&Audio([side.clone(), side]))
+    };
+    assert_eq!(hum(200.0).moved(&hum(252.0)), None);
 }
 
 #[test]

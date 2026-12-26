@@ -46,6 +46,8 @@ pub struct Found {
     /// None if nothing does. See `Pauses`.
     pub leaks: bool,
     pub noise: Option<f64>,
+    /// By how many half tones it is higher than the original, if it is sung in another key. See `Notes::moved`.
+    pub key: Option<f64>,
     /// Whether no place in the song fits it well.
     pub nowhere: bool,
     /// Whether it looks rendered from the start of the song.

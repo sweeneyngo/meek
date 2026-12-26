@@ -88,6 +88,8 @@ pub struct Say {
 /// What a line is about, the worst first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum About {
+    /// Nothing in it can sound right.
+    Key,
     /// Something of the song isn't there, or is broken in the file.
     Lost,
     /// Something is in the recording that doesn't belong in it.
@@ -217,6 +219,14 @@ fn about(file: &Found, length: usize) -> Vec<Line> {
         return vec![say(About::Dirt, text, Some("vocal"))];
     }
     let mut lines = Vec::new();
+    lines.extend(file.key.map(|key| {
+        // Nobody sings to a tenth, but a half of one matters.
+        let by = num(key.abs(), 1);
+        let by = by.strip_suffix(".0").unwrap_or(&by);
+        let (tones, way) = (if by == "1" { "tone" } else { "tones" }, if key > 0.0 { "higher" } else { "lower" });
+        let text = format!("you sing {by} half {tones} {way} than this off-vocal, so voice and music don't fit");
+        say(About::Key, text, None)
+    }));
     lines.extend(file.aside.map(|aside| {
         let text = match aside {
             Aside::OneSide => "your voice was only on one side of the file. it is in the middle now",

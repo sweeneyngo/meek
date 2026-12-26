@@ -182,7 +182,7 @@ fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
 }
 
 /// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
-/// the song) and `rig.bin` (what trying settings on yours needs).
+/// the song), `rig.bin` (what trying settings on yours needs) and `notes.bin` (the notes the original sings).
 pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
     Ok(song_dir(name)?.join(file))
 }
@@ -344,7 +344,7 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
         sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
-            for stale in ["check.json", "rig.bin", "vocal.wav"] {
+            for stale in ["check.json", "rig.bin", "vocal.wav", "notes.bin"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
             Ok(())

@@ -145,7 +145,10 @@ export async function visit({ address, chrome, failed }, { path = '', width, hei
   return {
     page,
     expect,
-    look: async (when) => (await page.evaluate(looksWrong)).forEach((what) => wrong.add(`${when}: ${what}`)),
+    look: async (when) => {
+      await nextFrame(page)
+      for (const what of await page.evaluate(looksWrong)) wrong.add(`${when}: ${what}`)
+    },
     /** Typefaces that a look asks for have to come with the page. */
     wears: async (name) => {
       await page.evaluate(() => document.fonts.ready)

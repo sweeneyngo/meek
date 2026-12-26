@@ -75,7 +75,7 @@ crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE
 crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::min);	what the compressor hears
 crates/core/src/mixer.rs	stage.cut.get(j).copied()).fold(0.0, f32::min);	stage.cut.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
-crates/cli/src/main.rs	store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_f32le"))	store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_s24le"))	a hot render isn't clipped
+crates/cli/src/main.rs	encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;	encoded(sound, sound_tmp, &vocal, "pcm_s24le")?;	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
 crates/core/src/compare.rs	(&*r.over(&counts), &*u.over(&counts))	(r, &*u.over(&counts))	the original is read over only the lines you sing
 crates/core/src/parts.rs	if song && rest.off(key).is_some()	if false && song && rest.off(key).is_some()	what is off all through the song is not blamed on a part
@@ -167,6 +167,19 @@ crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(hea
 crates/core/src/music.rs	2.0 * db(gain)	0.0 * gain	finished: the off-vocal is as loud as it is in the song
 crates/core/src/music.rs	both += f * m;	both += (f - v) * m;	finished: music that is left in the original's voice is music too
 crates/core/src/music.rs	const BEFORE: usize = 10;	const BEFORE: usize = 2;	finished: music that still comes back after a line is no rest
+crates/core/src/music.rs	const LEAST: f64 = 1.5;	const LEAST: f64 = 0.0;	finished: a song that hardly turns its music down starts to move
+crates/core/src/music.rs	*least = least.min(own)	*least = least.max(own - 100.0)	finished: the music comes up under a line that you sing softly
+crates/core/src/music.rs	} else if stay[j * MS / STRETCH] && down > STILL_DOWN {	} else if false {	finished: music that is left down for a verse comes up between its lines
+crates/core/src/music.rs	falls(t) + between(&back, t)	0.0 * between(&back, t)	finished: a song fades out and your voice doesn't
+crates/core/src/music.rs	&& !sings_on)	|| sings_on)	finished: the voice goes away with music that goes away under it
+crates/core/src/music.rs	const GONE: f64 = 10.0;	const GONE: f64 = 5.0;	finished: a song that ends a little quieter fades out
+crates/core/src/music.rs	.filter(away).chain	.filter(|_| false).chain	finished: music that goes away under a long line does so from its start
+crates/core/src/music.rs	const DROWNED: f64 = 10.0;	const DROWNED: f64 = 99.0;	finished: music that is drowned by a voice seems to move
+crates/core/src/music.rs	 && there < f64::midpoint(low, high)		finished: music that comes back after a soft end of a line stays down
+crates/core/src/finish.rs	(Some(voice), Some(less)) = (spare,	(Some(voice), Some(less)) = (spare.filter(|_| false),	finished: the limiter turns the music down once more
+crates/cli/src/store.rs	music.get("moves").is_some()	true	finished: a song that was measured before the music moved never moves
+crates/core/src/music.rs	const FITS: f64 = 0.9;	const FITS: f64 = 1.1;	finished: music that goes down a long way for the voice is no wrong off-vocal
+crates/cli/src/finish.rs	meta.sits.map(Music::at)	meta.sits.map(|_| Music::at(0.0))	finished: an older song whose original is gone keeps its level
 crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished: a take is not cut where the original sings
 crates/cli/src/store.rs	match fs::hard_link(tmp, path) {	match fs::rename(tmp, path) {	finished: a second song is written over the first
 crates/cli/src/finish.rs	let (music, goal) = stands(&stored.meta)?;	let (music, goal) = (Music::at(0.0), stands(&stored.meta)?.1);	finished: a quieter off-vocal is as loud as the one in the song
@@ -178,19 +191,27 @@ crates/core/src/take.rs	self.all.iter().cloned().flatten()	self.all.iter().clone
 crates/core/src/finish.rs	rig.only_sung(&mut sings);	let _ = &mut sings;	finished: music from headphones holds the song's music down
 crates/core/src/mixer.rs	if *k == 0.0 && level < least {	if *k == 0.0 {	finished: the music comes up under a line that only you sing
 crates/core/src/words.rs	const NEAR: usize = 15;	const NEAR: usize = 0;	finished: a word that the original shouts too is turned down
+crates/core/src/words.rs	const FREE: f64 = 3.0;	const FREE: f64 = 0.0;	finished: a word that is a little louder than its line is turned down
+crates/core/src/words.rs	const OFTEN: f64 = 0.1;	const OFTEN: f64 = 0.0;	finished: one shout in a whole song gets a line of its own
 crates/core/src/finish.rs	rig.evened(&chain, &words.gain);	rig.evened(&chain, &[]);	finished: a word that you shouted stays too loud
 crates/core/src/take.rs	const FALLS: f64 = 4.0;	const FALLS: f64 = 400.0;	finished: the last repeats of a voice that has an echo are lost to a check
 crates/core/src/take.rs	const STANDS: f64 = 10.0;	const STANDS: f64 = 0.0;	finished: hiss is taken for music from headphones
+crates/core/src/take.rs	const SINGS: f64 = 20.0;	const SINGS: f64 = 0.0;	finished: a soft second voice in the rests is told as noise
+crates/core/src/finish.rs	let rests = if hushed {	let rests = if false {	finished: nobody hears that the noise is off in the rests
 crates/core/src/mixer.rs	.map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)	.enumerate().map(|(j, (l, r))| if voice.k[j / PER_FRAME] == 0.0 { 0.0 } else { l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32 })	finished: lines that only you sing are not squeezed
 crates/cli/src/main.rs	pauses.silence(&mut vt);	let _ = (&pauses, &mut vt);	finished: a check takes noise in the rests for a reverb
 crates/core/src/notes.rs	const ANOTHER: f64 = 0.7;	const ANOTHER: f64 = 0.3;	finished: a take that is a little flat is said to be in another key
 crates/core/src/notes.rs	if both.len() < FEW || self.is_one_note() || yours.is_one_note() {	if both.len() < FEW {	finished: rap is said to be in another key
+crates/core/src/notes.rs	const CLEARER: f64 = 0.2;	const CLEARER: f64 = -9.0;	finished: a take that fits as well in two keys is said to be in one
+crates/core/src/notes.rs	const UNSUNG: f64 = 25.0;	const UNSUNG: f64 = 80.0;	finished: a hum in the rests keeps another key from being told
 crates/cli/src/finish.rs	notes.moved(&Notes::of(&placed.vocal))	notes.moved(&Notes::of(&placed.vocal)).filter(|_| false)	finished: nobody is told that they sing in another key
+crates/cli/src/finish.rs	(made(&kept) >= made(&voice), std	(true, std	finished: the notes of another original are held against a take
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
 crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved
 crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew
 crates/cli/src/finish.rs	        aside,	        aside: None,	finished: a check forgets what the file of a take told
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
+crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	finished: a second reverb is set beside one that is a guess
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come
@@ -201,4 +222,10 @@ crates/cli/src/finish.rs	if lost && placed.from_start {	if false {	finished: a t
 crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).is_err());	let new = files;	finished: the same files again undo how a song was set up
 crates/cli/src/store.rs	for file in FINISHED.iter().rev() {	for file in FINISHED.iter().take(0) {	finished: the song on the page stays when its take goes
 crates/cli/src/door.rs	if check.time != take {	if false {	finished: the page gets a song of another take than it shows
+crates/cli/src/store.rs	fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;	fs::rename(sound_tmp, &sound).and_then(|()| fs::copy(&sound, sound_tmp)).map_err(io)?; fs::write(last_tmp, &text).map_err(io)?;	finished: a check that fails leaves its sound beside the last one
+crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))	.filter(|vocal| vocal.len() > 0)	finished: the sound of one take is mixed by the numbers of another
+crates/cli/src/store.rs	|frames| !frames.contains(&0.0)	|_| true	finished: a take with something in its rests is called damaged
+crates/cli/src/door.rs	crate::listen_again(name, &check, &own).is_ok()	false	finished: a take that an older meek heard is taken as it left it
+crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {	finished: another file that has the name of the original tells how loud the song is
+crates/cli/src/door.rs	if let Some(wrong) = stored.meta.wrong.flatten() {	if let Some(wrong) = None::<Wrong> {	finished: the page makes a song of files that looked wrong
 crates/cli/src/door.rs	is_some_and(|kept| kept.id == id)	is_some()	finished: the page saves a song that took the place of its own

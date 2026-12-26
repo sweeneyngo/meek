@@ -128,9 +128,12 @@ fn a_vocal_becomes_a_finished_song() {
 
     // The song is known now. Its first finished song is not touched.
     let first = read("song finished.wav");
+    // Notes that are older than the original's voice are of another one, which an older meek has measured this in place of.
+    let notes = std::fs::File::create(dir.join("home/songs/song/notes.bin")).expect("other notes");
+    notes.set_modified(std::time::UNIX_EPOCH).expect("from before");
     let words = said(&finish(&["song", "--vocal", "take 2.wav", "--no-eq"]));
     assert!(
-        words.contains("moved by -200 ms") && words.contains("you sing 3 half tones higher"),
+        words.contains("moved by -200 ms") && words.contains("have to be 3 half tones higher, or 9 lower"),
         "{words}"
     );
     assert!(words.contains("\n  tone\n"), "without an eq the tone stays off: {words}");
@@ -152,8 +155,23 @@ fn a_vocal_becomes_a_finished_song() {
         "take:1.wav",
     ]));
     let again = load(Path::new(&dir.join("again finished.wav")));
-    let apart = level(&mix(&song, &Audio(again.0.map(|side| side.iter().map(|x| -x).collect()))));
+    let between = |a: &Audio, b: &Audio| level(&mix(a, &Audio(b.0.each_ref().map(|side| side.iter().map(|x| -x).collect()))));
+    let apart = between(&song, &again);
     assert!(apart < level(&song) - 20.0, "{apart} dB between the two");
+
+    // An older meek knows only one number for that. This one writes it down too, and it still counts once the original is gone.
+    let kept = dir.join("home/songs/again/reference.json");
+    let mut older: Value = serde_json::from_slice(&std::fs::read(&kept).expect("a song")).expect("a song");
+    let meta = older["meta"].as_object_mut().expect("what is known of the song");
+    // What was read before meek looked where the music moves doesn't count, or such a song would never move.
+    let music = meta["music"].as_object_mut().expect("the level of its music");
+    assert!(music.remove("moves").is_some() && music.insert("sung".into(), 0.0.into()).is_some());
+    std::fs::write(&kept, older.to_string()).expect("an older song");
+    std::fs::remove_file(dir.join("full.wav")).expect("no original");
+    said(&finish(&["again", "--vocal", "take:1.wav"]));
+    let older = load(Path::new(&dir.join("again finished 2.wav")));
+    let apart = between(&again, &older);
+    assert!(apart < level(&song) - 20.0, "{apart} dB from what it was");
     std::fs::remove_dir_all(&dir).expect("cleaned up");
 }
 
@@ -205,7 +223,12 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     refused(&["song", "--vocal", "take.wav"], "doesn't know 'song'");
 
     let told = said(&finish(&new("full.wav", "off.wav", "rough.wav")));
-    for what in ["only on one side", "clipped in", "there is noise", "in the middle of a note at 0:"] {
+    for what in [
+        "only on one side",
+        "clipped in",
+        "it is off in the longer rests",
+        "in the middle of a note at 0:",
+    ] {
         assert!(told.contains(what), "no '{what}' in: {told}");
     }
     // A check takes it in the same way, and both keep what only its file tells.
@@ -215,7 +238,10 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
         (check["found"].clone(), file("vocal.wav"), check["profile"]["tail_early"].clone())
     };
     let finished = kept();
-    said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
+    let told = said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
+    for what in ["only on one side", "clipped in", "in the middle of a note at 0:"] {
+        assert!(told.contains(what), "no '{what}' in the check: {told}");
+    }
     let (found, vocal, reverb) = kept();
     assert!(
         found == finished.0 && vocal == finished.1,

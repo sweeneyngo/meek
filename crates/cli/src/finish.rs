@@ -75,7 +75,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         ..Yours::default()
     };
     let known = (stored, it, ref_k);
-    let (heard, matched) = held(song, known, placed, vocal, store::Source::Vocal, |rig| {
+    let (heard, matched) = held(song, known, placed, vocal, store::Source::Vocal, store::utc_now(), |rig| {
         Match::find(rig, &chain, yours.clone())
     })?;
     let wanted = Wanted {
@@ -132,7 +132,7 @@ fn quoted(name: &str) -> String {
 
 /// A take as it is in its file, and what only the file tells.
 pub(crate) struct Recording {
-    take: Audio,
+    pub take: Audio,
     found: Found,
 }
 
@@ -269,17 +269,23 @@ fn kept(song: &str, files: Option<(&str, &str)>) -> Result<Song, String> {
             quoted(song)
         ));
     }
-    complete(song, &mut known.0, &inst)?;
+    if !complete(song, &mut known.0, &inst)? {
+        let full = &known.0.meta.full;
+        return Err(format!(
+            "the original at {full} is not the one that '{song}' was measured with. {again}"
+        ));
+    }
     Ok(Song::Known(Box::new(known), inst))
 }
 
 /// The notes that the original sings. For a song from an older meek they are worked out from its voice, and kept from then on.
 pub(crate) fn notes_of(song: &str) -> Option<Notes> {
-    let kept = store::song_file(song, "notes.bin").ok()?;
-    if let Ok(bytes) = std::fs::read(&kept) {
+    let [kept, voice] = [store::song_file(song, "notes.bin").ok()?, store::song_file(song, "voice.wav").ok()?];
+    let made = |path: &Path| path.metadata().and_then(|file| file.modified()).ok();
+    // An older meek that measures the song again leaves the notes of the original before that behind.
+    if let (true, Ok(bytes)) = (made(&kept) >= made(&voice), std::fs::read(&kept)) {
         return Some(Notes::from_bytes(&bytes));
     }
-    let voice = store::song_file(song, "voice.wav").ok().filter(|voice| voice.is_file())?;
     let notes = Notes::of(&load(&voice.display().to_string()).ok()?);
     // The next take only waits a little longer without the file.
     let _ = store::write(&kept, notes.to_bytes());
@@ -298,8 +304,7 @@ fn same_music(a: &[f32], b: &[f32]) -> bool {
     a.len() == b.len() && mean32(&apart) <= 0.01 * mean32(b)
 }
 
-/// How loud the off-vocal is in the original, and how loud the original is, in LUFS. The one number of an older meek is still better
-/// than none.
+/// How loud the off-vocal is in the original, and how loud the original is, in LUFS. An older meek's number is still better than none.
 pub(crate) fn stands(meta: &Meta) -> Result<(Music, f64), String> {
     let music = meta.music.clone().or(meta.sits.map(Music::at));
     music
@@ -312,20 +317,41 @@ pub(crate) fn is_complete(meta: &Meta) -> bool {
     meta.loudness.is_some() && meta.music.is_some() || stands(meta).is_ok() && !Path::new(&meta.full).is_file()
 }
 
-/// Finds what an older meek didn't write down of a song, from the files it was measured with, and keeps it.
-pub(crate) fn complete(song: &str, stored: &mut Stored, inst: &Audio) -> Result<(), String> {
+/// Finds what an older meek didn't write down of a song, from the files it was measured with, and keeps it. Not if another original
+/// has the name of the song's own by now: what that one tells would be kept for good. Whether it is the one.
+pub(crate) fn complete(song: &str, stored: &mut Stored, inst: &Audio) -> Result<bool, String> {
     let meta = &mut stored.meta;
     if is_complete(meta) {
-        return Ok(());
+        return Ok(true);
     }
     let full = load(&meta.full)?;
     let voice = load(&store::song_file(song, "voice.wav")?.display().to_string())?;
     let lag = (meta.lag_ms * SR as f64 / 1000.0).round() as isize;
     let aligned = shift(&full, lag, inst.len())?;
+    // The singer's own track may have come at any level.
+    let own = if meta.stem.is_some() { 0.1..f64::INFINITY } else { OWN_VOICE };
+    if !own.contains(&holds(&aligned, &voice)) {
+        return Ok(false);
+    }
     meta.loudness = Some(loudness(&full));
-    meta.music = Some(Music::read(&aligned, &voice, inst, stored.profile.bleed));
+    let music = Music::read(&aligned, &voice, inst, stored.profile.bleed);
+    meta.sits = Some(music.sung);
+    meta.music = Some(music);
     meta.wrong = Some(wrong(&aligned, inst));
-    store::completed(song, meta)
+    store::completed(song, meta).map(|()| true)
+}
+
+/// How loud a voice is in the song that it was taken out of, over how loud it was kept. Music that is left over in it makes it more.
+const OWN_VOICE: std::ops::Range<f64> = 0.7..1.6;
+
+/// How loud `voice` is in `song`, sample by sample: 1 as it is, and 0 if it isn't there.
+fn holds(song: &Audio, voice: &Audio) -> f64 {
+    let sum = |of: fn(f64, f64) -> f64| -> f64 {
+        let sides = song.0.iter().zip(&voice.0);
+        let both = sides.flat_map(|(song, voice)| song.iter().zip(voice));
+        both.map(|(&s, &v)| of(f64::from(s), f64::from(v))).sum()
+    };
+    sum(|s, v| s * v) / sum(|_, v| v * v)
 }
 
 /// How much of the off-vocal is in a take, from 0 to 1, wherever in it the song begins.

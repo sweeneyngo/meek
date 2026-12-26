@@ -162,7 +162,6 @@ impl Rig {
             };
             let asked = chain.block(verb.id).unwrap_or(verb);
             let mut set = Block {
-                lock: true,
                 does: song.clone(),
                 ..asked.clone()
             };
@@ -176,8 +175,15 @@ impl Rig {
                 let held = asked.own_in(part).map(|own| own.set.clone()).unwrap_or_default();
                 set = owned(&set, part, &Does::Verb(room), Some(&held));
             }
-            let again = self.settled_once(&found.clone().with(set.clone()), Parts::Heard)?;
-            Ok((self.held(again.with(Block { lock: false, ..set })), guess))
+            // Another reverb that is open stays as it is, too, see `in_one`.
+            let rooms = found
+                .blocks()
+                .filter(|b| b.does.unit() == Unit::Room && b.is_open() && b.id != verb.id);
+            let mut rooms: Vec<Block> = rooms.cloned().collect();
+            rooms.push(set);
+            let locked = rooms.iter().map(|b| Block { lock: true, ..b.clone() });
+            let again = self.settled_once(&locked.fold(found.clone(), Chain::with), Parts::Heard)?;
+            Ok((self.held(rooms.into_iter().fold(again, Chain::with)), guess))
         };
         let has_moved = better.is_some() || of_parts.iter().any(Option::is_some);
         let as_found = || {

@@ -5,7 +5,8 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use meek_core::chain::Chain;
-use meek_core::dsp::{Audio, HOP, SR};
+use meek_core::dsp::{Audio, SR};
+use meek_core::features::track;
 use meek_core::files::Wrong;
 use meek_core::finish::{Done, Match, Say, Wanted, Yours, finish_as};
 use meek_core::mixer::Rig;
@@ -120,41 +121,62 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     if !store::song_file(name, "reference.json").map_err(cant(400))?.is_file() {
         return Err(Refused::Cant(404, format!("there is no song called '{name}' any more")));
     }
-    let check = asked_for(name, &ask.take)?;
+    let mut check = asked_for(name, &ask.take)?;
     let (mut stored, it, _) = crate::serve::reference_of(name)?;
     let backing = stored.meta.inst.clone();
-    let [pack, sound] = ["rig.bin", "vocal.wav"].map(|file| store::song_file(name, file).map_err(cant(400)));
-    let (pack, sound) = (pack?, sound?);
-    let made_from = || [pack.as_path(), &sound, Path::new(&backing)].map(stamp);
-    let from = made_from();
-    if from[2].is_none() {
+    if !Path::new(&backing).is_file() {
         return Err(gone(name, "the off-vocal of", &backing));
     }
-    if !files::is_complete(&stored.meta) {
-        complete(name, &mut stored)?;
+    let off_vocal = || {
+        let inst = load(&backing).map_err(cant(422))?;
+        files::is_same(&inst, &it).then_some(inst).ok_or_else(|| {
+            let why =
+                format!("the off-vocal at {backing} is not the one that '{name}' was measured with. add the song again, then your vocal");
+            Refused::Cant(422, why)
+        })
+    };
+    // What an older meek left out is made up for first, and only with the song's own off-vocal.
+    let unheard = !check.found.looked && Path::new(&check.input).is_file();
+    let mut inst = None;
+    if unheard || !files::is_complete(&stored.meta) {
+        let own = off_vocal()?;
+        complete(name, &mut stored, &own)?;
+        if unheard && crate::listen_again(name, &check, &own).is_ok() {
+            check = asked_for(name, &ask.take)?;
+        }
+        inst = Some(own);
     }
     if !ask.anyway {
         look_right(&stored, &check.found)?;
     }
     let (music, goal) = files::stands(&stored.meta).map_err(cant(422))?;
 
-    let again = || Refused::Cant(422, format!("the last check of '{name}' is damaged. drop your vocal again"));
+    let [pack, sound] = ["rig.bin", "vocal.wav"].map(|file| store::song_file(name, file).map_err(cant(400)));
+    let (pack, sound) = (pack?, sound?);
+    let made_from = || [pack.as_path(), &sound, Path::new(&backing)].map(stamp);
+    let from = made_from();
+    // The sound and the numbers have to be the check's own. One that was ended while it saved them leaves them apart.
+    let again = || {
+        let damaged = format!("the last check of '{name}' is damaged. drop your vocal again");
+        asked_for(name, &ask.take).err().unwrap_or(Refused::Cant(422, damaged))
+    };
     let rig = std::fs::read(&pack)
         .ok()
         .and_then(|bytes| Rig::from_bytes(&bytes).ok())
+        .filter(|rig| check.is_in(rig))
         .ok_or_else(again)?;
     let (found, vocal, inst) = thread::scope(|s| {
-        let vocal = s.spawn(|| load(&sound.display().to_string()));
-        let inst = s.spawn(|| load(&backing).map(|inst| files::is_same(&inst, &it).then_some(inst)));
+        let vocal = s.spawn(|| {
+            load(&sound.display().to_string())
+                .ok()
+                .filter(|vocal| check.is_of(&track(vocal, false).k))
+        });
+        let inst = s.spawn(|| inst.map_or_else(off_vocal, Ok));
         let found = Match::find(&rig, &ask.chain, ask.yours.clone());
         (found, vocal.join(), inst.join())
     });
-    let is_whole = |vocal: &Audio| vocal.len() >= HOP * (rig.frames().max(1) - 1);
-    let vocal = vocal.ok().and_then(Result::ok).filter(is_whole).ok_or_else(again)?;
-    let inst = inst.map_err(|_| again())?.map_err(cant(422))?.ok_or_else(|| {
-        let why = format!("the off-vocal at {backing} is not the one that '{name}' was measured with. add the song again, then your vocal");
-        Refused::Cant(422, why)
-    })?;
+    let vocal = vocal.ok().flatten().ok_or_else(again)?;
+    let inst = inst.map_err(|_| again())??;
     let wanted = Wanted {
         rig: &rig,
         vocal: &vocal,
@@ -223,13 +245,17 @@ fn gone(name: &str, what: &str, path: &str) -> Refused {
 }
 
 /// An older meek kept less of a song. What is missing is found once, from the files it was measured with.
-fn complete(name: &str, stored: &mut Stored) -> Result<(), Refused> {
-    let full = stored.meta.full.clone();
-    if !Path::new(&full).is_file() {
-        return Err(gone(name, "an older meek measured this song, and the original of", &full));
+fn complete(name: &str, stored: &mut Stored, inst: &Audio) -> Result<(), Refused> {
+    let full = &stored.meta.full;
+    if !files::is_complete(&stored.meta) && !Path::new(full).is_file() {
+        return Err(gone(name, "an older meek measured this song, and the original of", full));
     }
-    let inst = load(&stored.meta.inst).map_err(cant(422))?;
-    files::complete(name, stored, &inst).map_err(cant(422))
+    if files::complete(name, stored, inst).map_err(cant(422))? {
+        return Ok(());
+    }
+    let full = &stored.meta.full;
+    let why = format!("the original at {full} is not the one that '{name}' was measured with. add the song again, then your vocal");
+    Err(Refused::Cant(422, why))
 }
 
 /// Whether the files are what they were given as, in the words of the command. `line` is where another one is dropped.

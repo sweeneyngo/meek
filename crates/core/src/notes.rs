@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use realfft::RealFftPlanner;
 
 use crate::dsp::{Audio, SR, par_chunks};
-use crate::stats::{argmax, db, peak};
+use crate::stats::{argmax, db, peak, percentile};
 
 /// Steps in an octave, two for each half tone. Which octave a note is in counts for nothing.
 const STEPS: usize = 24;
@@ -15,8 +15,8 @@ const SIZE: usize = 8192;
 /// From where to where notes and their first overtones are, in Hz.
 const FROM: f64 = 110.0;
 const TO: f64 = 1760.0;
-/// Quieter moments have no note, in dB.
-const SILENT: f64 = -60.0;
+/// A moment this far under the loud ones has no note, in dB. What hums in the rests has one, and it is nobody's key.
+const UNSUNG: f64 = 25.0;
 /// The notes of a moment are 1 long together, and this in a byte.
 const ONE: f64 = 127.0;
 /// Somebody sings in another key from this many half tones on. Less is out of tune.
@@ -47,13 +47,21 @@ impl Notes {
             .collect();
         let window: Vec<f64> = (0..SIZE).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / SIZE as f64).cos()).collect();
         let forward = RealFftPlanner::<f64>::new().plan_fft_forward(SIZE);
-        let moments = par_chunks(voice.len() / MOMENT, |range| {
+        let power = |m: usize| {
+            voice
+                .0
+                .iter()
+                .flat_map(|side| &side[m * MOMENT..(m + 1) * MOMENT])
+                .map(|&v| f64::from(v).powi(2))
+                .sum::<f64>()
+        };
+        let level: Vec<f64> = (0..voice.len() / MOMENT).map(|m| db(power(m) / MOMENT as f64)).collect();
+        let least = percentile(&level, 95.0) - UNSUNG;
+        let moments = par_chunks(level.len(), |range| {
             let (mut wave, mut spectrum) = (forward.make_input_vec(), forward.make_output_vec());
             range
                 .map(|m| {
-                    let own = m * MOMENT..(m + 1) * MOMENT;
-                    let power = voice.0.iter().flat_map(|side| &side[own.clone()]).map(|&v| f64::from(v).powi(2));
-                    if db(power.sum::<f64>() / MOMENT as f64) <= SILENT {
+                    if level[m] <= least {
                         return [0; STEPS];
                     }
                     for (i, (x, w)) in wave.iter_mut().zip(&window).enumerate() {

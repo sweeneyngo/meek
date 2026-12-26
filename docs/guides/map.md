@@ -117,7 +117,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
-| [rack](../../ui/src/rack.ts) | the chain as it is set, what a match does next, and what it can't do |
+| [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
@@ -340,8 +340,9 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [rack](../../ui/src/rack.ts) `match` `fits` one unit after another, and which one is next
 2. [rack](../../ui/src/rack.ts) `helps` `TRIES` when a unit can still get closer, and when to give up
-3. [rack](../../ui/src/rack.ts) `stuck` what only you can put right, in your project
-4. [blocks](../../ui/src/blocks.ts) `forYou` `whyNot` `cameOf` how the line says all of that
+3. [rack](../../ui/src/rack.ts) `taken` `given` what is yours once you turn it, and meek's again once a match does
+4. [rack](../../ui/src/rack.ts) `stuck` what only you can put right, in your project
+5. [blocks](../../ui/src/blocks.ts) `forYou` `whyNot` `cameOf` how the line says all of that
 
 ### the words for a DAW
 
@@ -378,16 +379,17 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 2. [finish](../../crates/cli/src/finish.rs) `taken_in` and [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first, `Pauses` which of it no reading hears, `Found` what only its file tells, and [notes](../../crates/core/src/notes.rs) `moved` `ANOTHER` when you sing in another key
 3. [by_part](../../crates/core/src/by_part.rs) `careful` `NEARER` `FURTHER` whether a part gets its own reverb and echo, and [parts](../../crates/core/src/parts.rs) `wetter` which could. [careful](../../crates/core/src/careful.rs) `in_one` `LENGTHS` `SOONER` when the original's reverb is a guess, and what your voice gets then
 4. [words](../../crates/core/src/words.rs) `USUAL` `FREE` `NEAR` which words are turned, and `MOST` how far
-5. [music](../../crates/core/src/music.rs) `read` how loud the off-vocal is under the voice, and `HIDDEN` when that is a guess. `moves` `under` how it goes down while you sing
+5. [music](../../crates/core/src/music.rs) `read` how loud the off-vocal is under the voice, and `HIDDEN` `FITS` when that is a guess. `moves` `under` how it goes down while you sing
 6. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 7. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
 8. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on
 9. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/core/src/finish.rs) `refused` which files it refuses
 10. [door](../../crates/cli/src/door.rs) `finish` `Refused` the same for the page, and what it answers when it can't
+11. [main](../../crates/cli/src/main.rs) `listen_again` a take that an older meek heard, listened to once more
 
 ### what a song keeps
 
-1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` what meek measured, and the sound it made
+1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` `is_of` what meek measured, and the sound it made, which has to be of the same take
 2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
 3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
 4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.

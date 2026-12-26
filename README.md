@@ -41,7 +41,7 @@ Before it makes the song, it says what it can't save: a take in another key, lin
 
 **What to expect.** A clean take that is in tune and in time gets a mix that sits like the original's. meek doesn't tune, shift words that come early or late, take a room out of a recording, or add the doubles and harmonies of a stacked chorus. The level follows the original line by line, and a word that is much louder or quieter than its line goes back towards it, unless the original does the same there. meek can't tell a slip from a word that you mean to be quiet: `--no-words` leaves them all as you sang them. A chorus that has more reverb or an echo in the original gets them too. Everything else is set once for the whole song. The EQ also copies some of the other singer's own voice, not only their mix. If the song makes you sound like somebody else, make it again with `--no-eq`. meek measures and can't listen, so do that before you publish.
 
-The song and your take are on the page too. There you can match them yourself, turn any knob, and take the settings to your DAW. What you change there doesn't go into the finished song yet, and the page doesn't play all of what `finish` does: the limiter, words evened out, the off-vocal as loud as it is in the original at each moment, silence in the long rests, a part's own reverb and echo, volume moves that hold as long as you hold a word, and a careful reverb where the original's is hard to hear.
+The song and your take are on the page too. There you can match them yourself, turn any knob, and take the settings to your DAW. What you change there doesn't go into the finished song yet, and the page doesn't play all of what `finish` does: the limiter, words evened out, the off-vocal as loud as it is in the original at each moment, silence in the long rests, a part's own reverb and echo, the fade at the end, volume moves that hold as long as you hold a word, and a careful reverb where the original's is hard to hear.
 
 ## Match a song
 
@@ -81,6 +81,8 @@ You can't read plugin settings out of a finished record: many EQ, compression an
    Or render the whole pre-master mix and pass `--mix my-mix.wav`; the off-vocal is subtracted for you.
 
    You can run it on the dry UTAU render too: the report is then a full recipe from scratch.
+
+   The report is about your vocal in the middle and at its place in the song. If your file had it on one side, late, clipped or with music in it, the first lines say so.
 
 4. **Apply the report top to bottom and re-check** until the rows say `ok`:
    - **Tone:** EQ bands to type into ReaEQ.

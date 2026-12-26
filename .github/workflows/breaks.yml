@@ -25,16 +25,19 @@ jobs:
         with:
           fetch-depth: 2
       # GitHub checks out the pull request merged into master, so the first parent is master. It says which parts there are
-      # to run, with about 3 Rust breaks or 60 page breaks in each. `sound` checks that the Rust tests pass unbroken.
+      # to run, with about 8 Rust breaks or 60 page breaks in each. A Rust break that names no test yet counts as 8, because
+      # all tests run for it. `sound` checks that the Rust tests pass unbroken.
       - id: look
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SINCE=HEAD^1; fi
           rust=$(./scripts/mutants.sh --list)
           page=$(node scripts/ui-mutants.mjs --list)
-          parts() { jq -nc "[((\$n + \$each - 1) / \$each | floor), \$most] | min as \$k | [range(\$k) | \"\\(.)/\\(\$k)\"]" --argjson n "$(grep -c . <<<"$1")" --argjson each "$2" --argjson most "$3"; }
+          parts() { jq -nc "[((\$n + \$each - 1) / \$each | floor), \$most] | min as \$k | [range(\$k) | \"\\(.)/\\(\$k)\"]" --argjson n "$1" --argjson each "$2" --argjson most "$3"; }
+          rusts=$(awk -F'\t' 'NF { n += $5 == "" ? 8 : 1 } END { print n + 0 }' <<<"$rust")
+          pages=$(grep -c . <<<"$page" || true)
           {
-            echo "rust=$(parts "$rust" 3 16 | jq -c 'if . == [] then . else ["sound"] + . end')"
-            echo "page=$(parts "$page" 60 3)"
+            echo "rust=$(parts "$rusts" 8 16 | jq -c 'if . == [] then . else ["sound"] + . end')"
+            echo "page=$(parts "$pages" 60 3)"
             grep -q '^crates/cli/' <<<"$rust" && echo ffmpeg=true || echo ffmpeg=false
           } | tee -a "$GITHUB_OUTPUT"
   rust:

@@ -72,10 +72,16 @@
     "new": "state.value = 'ready'"
   },
   {
+    "name": "the sound waits for the numbers behind the words",
+    "file": "ui/src/sound.ts",
+    "old": "Promise.race([first, pressed])",
+    "new": "Promise.race([null, first, pressed])"
+  },
+  {
     "name": "picking a song stops the sound",
     "file": "ui/src/sound.ts",
-    "old": "  function load(next: Song | null) {\n    pause()\n",
-    "new": "  function load(next: Song | null) {\n"
+    "old": "  function load(next: Song | null, first?: Promise<unknown>) {\n    pause()\n",
+    "new": "  function load(next: Song | null, first?: Promise<unknown>) {\n"
   },
   {
     "name": "leaving a loop ends it",

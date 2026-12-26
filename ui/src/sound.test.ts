@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeContext, heard, installAudio, starts } from './fake-audio'
+import { fakeBrain } from './fake-brain'
 import { type Deferred, deferred, song, tick } from './fixtures'
+import { createRacks } from './racks'
 import { createSound, moved } from './sound'
 
 let card: ReturnType<typeof installAudio>
@@ -67,6 +69,38 @@ describe('sound', () => {
     files.forEach((f, i) => f.resolve(['original', 'inst', 'vocal'][i] ?? ''))
     await started
     expect(heard(card.context())).toEqual(['inst', 'vocal'])
+  })
+
+  it('asks for the sound after the numbers that the words are made from, unless you press play first', async () => {
+    let asked = 0
+    card = installAudio(60, async () => `${++asked}`)
+    const sound = createSound()
+    const numbers: Deferred<ArrayBuffer>[] = []
+    const rigOf = () => {
+      numbers.push(deferred<ArrayBuffer>())
+      return numbers.at(-1)?.promise ?? Promise.reject(new Error('none'))
+    }
+    const { load } = createRacks(rigOf, sound, () => fakeBrain().brain)
+    /** As the page does it, and how many files of sound have been asked for after that. */
+    const open = async (one = song('A')) => {
+      sound.load(one, load(one))
+      await tick()
+      return asked
+    }
+    const after = async (then: () => unknown) => {
+      then()
+      await tick()
+      return asked
+    }
+    expect(await open(), 'the numbers have the line to themselves').toBe(0)
+    expect(await after(() => numbers[0]?.resolve(new ArrayBuffer(0)))).toBe(3)
+    await open()
+    expect(await after(() => void sound.play()), 'you are waiting for it').toBe(6)
+    await open()
+    expect(await after(() => numbers[2]?.reject(new Error('broken'))), 'numbers that never come hold nothing back').toBe(9)
+    await open()
+    expect(await open(song('B', { rig: false })), 'without a vocal there are no numbers').toBe(12)
+    expect(await after(() => numbers[3]?.resolve(new ArrayBuffer(0))), 'the sound of a song you have left is never asked for').toBe(12)
   })
 
   it('stays quiet if you pause before the sound starts', async () => {

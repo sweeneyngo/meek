@@ -140,3 +140,4 @@ crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished:
 crates/cli/src/finish.rs	write(true).create_new(true)	write(true).create(true)	finished: a second song is written over the first
 crates/cli/src/finish.rs	&inst, sits, goal)	&inst, 0.0, goal)	finished: a quieter off-vocal is as loud as the one in the song
 crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	finished: a take that was sung a little late is not moved
+crates/cli/src/finish.rs	eqs.for_each(|b| b.on = eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq

@@ -118,8 +118,9 @@ fn a_vocal_becomes_a_finished_song() {
 
     // The song is known now. Its first finished song is not touched.
     let first = read("song finished.wav");
-    let words = said(&finish(&["song", "--vocal", "take 2.wav"]));
+    let words = said(&finish(&["song", "--vocal", "take 2.wav", "--no-eq"]));
     assert!(words.contains("moved by -200 ms"), "{words}");
+    assert!(words.contains("\n  tone\n"), "without an eq the tone stays off: {words}");
     assert!(!read("song finished 2.wav").is_empty());
     let refused = finish(&["song", "--vocal", "take 2.wav", "--out", "song finished.wav"]);
     assert!(

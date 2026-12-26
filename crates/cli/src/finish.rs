@@ -30,7 +30,8 @@ const QUIETER: f64 = 0.3;
 const LINES: usize = 8;
 
 /// `files` are the original and its off-vocal, for a song that isn't kept yet.
-pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: Option<&str>) -> Result<String, String> {
+/// Without an `eq`, a voice keeps its own tone.
+pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: Option<&str>, eq: bool) -> Result<String, String> {
     ready(song, files, vocal, out)?;
     eprintln!("listening to {}", if files.is_some() { "the original and to you" } else { "you" });
     let (known, take) = thread::scope(|s| {
@@ -48,7 +49,10 @@ pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: 
     let heard = held(song, (stored, it, ref_k), take, vocal, store::Source::Vocal)?;
 
     eprintln!("matching you to the original");
-    let chain = heard.rig.matched(&Chain::usual(), None)?;
+    let mut chain = Chain::usual();
+    let eqs = chain.steps.iter_mut().filter(|b| matches!(b.does, Does::Eq { .. }));
+    eqs.for_each(|b| b.on = eq);
+    let chain = heard.rig.matched(&chain, None)?;
     let mut gain = heard.rig.play(&chain).gain;
     let noise = hush(&heard.vocal, &original.spans, &mut gain);
     let mut stays = Vec::new();
@@ -189,7 +193,7 @@ fn cant_save(report: &Report, original: &Profile, cuts: &[f64], noise: f64, chai
     let most = bands.flatten().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs()));
     if let Some(band) = most.filter(|b| b.gain.abs() > FAR) {
         lines.push(format!(
-            "the eq goes {} dB at {} kHz to sound like the original. some of that is the other singer's own voice, and may not suit yours",
+            "the eq goes {} dB at {} kHz to sound like the original. some of that is the other singer's own voice, and may not suit yours. --no-eq leaves your tone as it is",
             signed(band.gain, 1),
             num(band.freq / 1000.0, 2)
         ));

@@ -76,6 +76,9 @@ enum Cmd {
         /// write the song here (default: '<song> finished.wav' beside your vocal)
         #[arg(long)]
         out: Option<String>,
+        /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
+        #[arg(long)]
+        no_eq: bool,
     },
     /// table of every song's original and your latest check
     Baseline,
@@ -433,7 +436,8 @@ fn main() -> ExitCode {
             full,
             inst,
             out,
-        } => finish::finish(&song, full.as_deref().zip(inst.as_deref()), &vocal, out.as_deref()),
+            no_eq,
+        } => finish::finish(&song, full.as_deref().zip(inst.as_deref()), &vocal, out.as_deref(), !no_eq),
         Cmd::Baseline => baseline(),
         Cmd::Serve { port } => serve::run(port),
     };

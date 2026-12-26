@@ -95,9 +95,10 @@ pub fn runs(mask: &[bool]) -> Vec<(usize, usize)> {
 
 /// Pearson's r of two equally long series; 0 if either is flat.
 pub fn correlation(x: &[f64], y: &[f64]) -> f64 {
-    let (mx, my) = (mean(x), mean(y));
+    // Both at once: every turn of a knob asks for hundreds of these.
+    let (sx, sy) = x.iter().zip(y).fold((0.0, 0.0), |(sx, sy), (a, b)| (sx + a, sy + b));
+    let (mx, my) = (sx / x.len() as f64, sy / y.len() as f64);
     let (mut dot, mut xx, mut yy) = (0.0, 0.0, 0.0);
-    // In one go: every turn of a knob asks for hundreds of these.
     for (a, b) in x.iter().zip(y) {
         let (a, b) = (a - mx, b - my);
         dot += a * b;

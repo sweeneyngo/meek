@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { brainWith } from './brain'
 import { type Block, type Chain, FIVE, ID, blockIn, fromSettings, soundOf, toCore, toSettings, withSets, works } from './chain'
+import { deskOf, turned } from './desk'
 import { fakeSong } from './fake-song'
 import { ALL, namesIn } from './kinds/all'
 import { loadRig } from './rig'
@@ -77,5 +78,15 @@ describe('a chain', () => {
     expect(toSettings(two).comp).toEqual(COMP.set)
     const other = withSets(two, [{ ...COMP, id: 2, set: { threshold: 0, ratio: 9 } }])
     expect(soundOf(other), 'nor is that a difference').toEqual(soundOf(two))
+  })
+
+  it('keeps what core gave a block in one part of the song, and sends it back once you have turned the block', async () => {
+    const own = [{ part: 'Chorus', set: { send: -8 }, auto: ['send'] }]
+    const five = toCore(FIVE)
+    const value = { ...five, sends: five.sends.map((b) => (b.id === ID.room ? { ...b, own } : b)) }
+    const found = await brainWith({ send: async () => ({ value, floats: new Float32Array() }), close: () => undefined }).recipe(FIVE)
+    const desk = deskOf(found)
+    const back = toCore(withSets(found, [turned(blockIn(found, ID.room), { ...desk, room: { ...desk.room, send: -20 } })]))
+    expect(back.sends.map((b) => [b.set, b.own])).toEqual([[{ ...ALL.room.rest, send: -20 }, own], [ALL.delay.rest, undefined]])
   })
 })

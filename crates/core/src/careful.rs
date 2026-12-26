@@ -136,7 +136,7 @@ impl Rig {
         if guess != Some(Guess::Files) && orig.tail_width <= self.reference.width && !misread {
             return (guess, None);
         }
-        let bare = found.off(|b| b.id == id);
+        let bare = found.rested(&[id]);
         if guess == Some(Guess::Files) {
             // What is heard in the rests may be music, so no more than usual.
             return (guess, Some(self.like_the_original(&bare, id, USUAL, By::Rests, USUAL.send)));
@@ -195,7 +195,7 @@ impl Rig {
         let orig = &self.reference.space;
         let alone = self.play(bare).track;
         for _ in 0..8 {
-            let with = bare.set(id, Does::Verb(room.clone()));
+            let with = bare.set(id, &Does::Verb(room.clone()));
             let narrower = -self.wider(&with);
             let more = if by == By::Width {
                 narrower

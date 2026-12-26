@@ -9,8 +9,6 @@ use crate::compare::{Band, Kind};
 use crate::mixer::{Comp, Repeats, Room, SILENT, Settings};
 use crate::recipe::{UNITS, Unit};
 
-pub(crate) const NO_PARTS: &str = "meek can't set one part of a song by itself yet";
-
 /// `moves` are volume automation: start and end in seconds, and dB. Where two overlap, the later one counts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -34,7 +32,7 @@ pub enum Does {
 }
 
 /// What a block has of its own in one part of the song, by the part's name. `set` has only the knobs that differ: all the
-/// others follow the song. Nothing plays it yet, so `check` doesn't let it in.
+/// others follow the song. An EQ has only one knob, its `bands`, so in a part it is a whole EQ of its own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Own {
@@ -43,6 +41,9 @@ pub struct Own {
     pub on: Option<bool>,
     #[serde(default)]
     pub set: Map<String, Value>,
+    /// The knobs in `set` that a match gave without being asked, and may take back. All the others are the person's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auto: Vec<String>,
 }
 
 /// One block. `on` and `lock` are up to whoever builds the chain, and meek never changes them. A match sets no block that is
@@ -96,6 +97,41 @@ impl Does {
         }
     }
 
+    pub(crate) fn comp(&self) -> Option<&Comp> {
+        if let Does::Comp(comp) = self { Some(comp) } else { None }
+    }
+
+    /// The knob that says how much of it there is. A part that has this one itself has no say in how the song's is set.
+    pub(crate) fn main(&self) -> &'static str {
+        match self {
+            Does::Eq { .. } => "bands",
+            Does::Comp(_) => "threshold",
+            Does::Verb(_) => "send",
+            Does::Echo(_) | Does::Fader(_) => "level",
+        }
+    }
+
+    /// Every knob with its value.
+    pub(crate) fn knobs(&self) -> Map<String, Value> {
+        match serde_json::to_value(self).map(|mut all| all["set"].take()) {
+            Ok(Value::Object(knobs)) => knobs,
+            _ => Map::new(),
+        }
+    }
+
+    pub(crate) fn room(&self) -> Option<&Room> {
+        if let Does::Verb(room) = self { Some(room) } else { None }
+    }
+
+    /// The same with some of its knobs set like this. A knob that it doesn't have is refused.
+    fn but(&self, set: &Map<String, Value>) -> Result<Does, String> {
+        let mut all = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        if let Some(Value::Object(knobs)) = all.get_mut("set") {
+            knobs.extend(set.clone());
+        }
+        serde_json::from_value(all).map_err(|e| e.to_string())
+    }
+
     /// The same block turned down until it changes nothing.
     pub(crate) fn at_rest(&self) -> Does {
         match self.clone() {
@@ -117,6 +153,35 @@ impl Block {
     /// Whether a match may set it.
     pub fn is_open(&self) -> bool {
         self.on && !self.lock
+    }
+
+    pub(crate) fn own_in(&self, part: &str) -> Option<&Own> {
+        self.own.iter().find(|own| own.part == part)
+    }
+
+    /// Whether it has a value of its own for how much of it there is in a part.
+    pub(crate) fn is_own_in(&self, part: &str) -> bool {
+        self.own_in(part).is_some_and(|own| own.set.contains_key(self.does.main()))
+    }
+
+    /// Whether what it has of its own fits it.
+    fn check(&self) -> Result<(), String> {
+        for (i, own) in self.own.iter().enumerate() {
+            let wrong = |why: &str| Err(format!("block {} in {}: {why}", self.id, own.part));
+            if self.own[..i].iter().any(|other| other.part == own.part) {
+                return wrong("it has values of its own there twice");
+            }
+            if own.set.contains_key("moves") {
+                return wrong("volume `moves` are the whole song's");
+            }
+            if let Some(name) = own.auto.iter().find(|name| !own.set.contains_key(*name)) {
+                return wrong(&format!("`auto` names {name}, which has no value there"));
+            }
+            if let Err(why) = self.does.but(&own.set) {
+                return wrong(&why);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -150,6 +215,35 @@ impl Chain {
         self.blocks().find(|b| b.id == id)
     }
 
+    /// The chain as it is in one part, or in the song for none. Nothing in it has values of its own any more.
+    #[must_use]
+    pub fn within(&self, part: Option<&str>) -> Chain {
+        let mut out = self.clone();
+        for b in out.blocks_mut() {
+            let own = std::mem::take(&mut b.own);
+            if let Some(own) = own.iter().find(|own| Some(own.part.as_str()) == part) {
+                b.on = own.on.unwrap_or(b.on);
+                // `check` has let in only what fits.
+                b.does = b.does.but(&own.set).unwrap_or_else(|_| b.does.clone());
+            }
+        }
+        out
+    }
+
+    /// Whether any block has something of its own in a part.
+    pub fn has_own(&self) -> bool {
+        self.blocks().any(|b| !b.own.is_empty())
+    }
+
+    /// Whether a match gave one of these blocks something in a part unasked. Those values go with the song's: with the song set anew
+    /// and them left as they are, it would be a mix that nobody has measured.
+    pub(crate) fn has_auto(&self, which: impl Fn(&Block) -> bool) -> bool {
+        self.blocks()
+            .filter(|b| which(b))
+            .flat_map(|b| &b.own)
+            .any(|own| !own.auto.is_empty())
+    }
+
     /// The echoes that can be heard.
     pub(crate) fn echoes(&self) -> Vec<&Repeats> {
         let working = self.sends.iter().filter(|b| b.works());
@@ -176,30 +270,46 @@ impl Chain {
         self
     }
 
-    /// The same chain with every block that a match sets at rest.
+    /// The same chain with some of its blocks at rest. What they have of their own in a part stays.
     #[must_use]
-    pub(crate) fn rested(&self) -> Chain {
-        let set: Vec<u32> = UNITS.iter().flat_map(|&unit| self.open(unit)).collect();
+    pub(crate) fn rested(&self, ids: &[u32]) -> Chain {
         let mut out = self.clone();
-        for b in out.blocks_mut().filter(|b| set.contains(&b.id)) {
+        for b in out.blocks_mut().filter(|b| ids.contains(&b.id)) {
             b.does = b.does.at_rest();
         }
         out
     }
 
-    /// The same chain with one block on, and set like this.
-    pub(crate) fn set(&self, id: u32, does: Does) -> Chain {
+    /// The same chain without what a match gave some of its blocks in a part unasked.
+    #[must_use]
+    pub(crate) fn asked(&self, ids: &[u32]) -> Chain {
         let mut out = self.clone();
-        for b in out.blocks_mut().filter(|b| b.id == id) {
-            (b.on, b.does) = (true, does.clone());
+        for b in out.blocks_mut().filter(|b| ids.contains(&b.id)) {
+            for own in &mut b.own {
+                let auto = std::mem::take(&mut own.auto);
+                own.set.retain(|name, _| !auto.contains(name));
+            }
+            b.own.retain(|own| own.on.is_some() || !own.set.is_empty());
         }
         out
     }
 
-    /// The same chain with some of its blocks off.
-    pub(crate) fn off(&self, which: impl Fn(&Block) -> bool) -> Chain {
+    /// The same chain with one block set like this in the song. In a part that has values of its own, those still count.
+    pub(crate) fn set(&self, id: u32, does: &Does) -> Chain {
         let mut out = self.clone();
-        out.blocks_mut().filter(|b| which(b)).for_each(|b| b.on = false);
+        for b in out.blocks_mut().filter(|b| b.id == id) {
+            b.does = does.clone();
+        }
+        out
+    }
+
+    /// The same chain with some of its blocks on, or off, all through the song.
+    pub(crate) fn switched(&self, on: bool, which: impl Fn(&Block) -> bool) -> Chain {
+        let mut out = self.clone();
+        for b in out.blocks_mut().filter(|b| which(b)) {
+            b.on = on;
+            b.own.iter_mut().for_each(|own| own.on = None);
+        }
         out
     }
 
@@ -226,10 +336,7 @@ impl Chain {
         if ids.windows(2).any(|w| w[0] == w[1]) {
             return Err("two blocks have the same id".into());
         }
-        if self.blocks().any(|b| !b.own.is_empty()) {
-            return Err(NO_PARTS.into());
-        }
-        Ok(())
+        self.blocks().try_for_each(Block::check)
     }
 }
 
@@ -247,7 +354,7 @@ impl From<&Settings> for Chain {
             })),
         ];
         let used = UNITS.iter().zip(set).filter_map(|(unit, does)| Some((unit.id(), does?)));
-        used.fold(Chain::usual(), |chain, (id, does)| chain.set(id, does))
+        used.fold(Chain::usual(), |chain, (id, does)| chain.set(id, &does))
     }
 }
 

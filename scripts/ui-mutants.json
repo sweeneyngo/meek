@@ -342,6 +342,12 @@
     "new": "=> withSet(to, unit, setOf(to, unit))"
   },
   {
+    "name": "what a block has of its own in a part goes back to core",
+    "file": "ui/src/chain.ts",
+    "old": "...(own ? { own } : {})",
+    "new": ""
+  },
+  {
     "name": "a hand on the fader leaves the volume moves",
     "file": "ui/src/desk.ts",
     "old": "set: { ...b.set, level: d.level, riding: d.riding }",

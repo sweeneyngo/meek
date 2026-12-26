@@ -1,13 +1,15 @@
 /** The blocks of a chain: how each is set, what of that can be heard, and the same in `Settings` and for core. */
 import { ALL, type Sets, type Unit } from './kinds/all'
-import type { CoreBlock, CoreChain, Move, Settings } from './types'
+import type { CoreBlock, CoreChain, Move, Own, Settings } from './types'
 
 /** The five blocks of a song, in the order the sound takes. */
 export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
 export const BYPASS: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
 
+/** What every block has, whatever its kind. */
+type Its = { id: number; on: boolean; lock: boolean; own?: Own[] }
 /** One block. Whether it is on or locked is up to you, and meek only ever sets its knobs. */
-export type Block<U extends Unit = Unit> = { [K in U]: { id: number; on: boolean; lock: boolean; unit: K; set: Sets[K] } }[U]
+export type Block<U extends Unit = Unit> = { [K in U]: Its & { unit: K; set: Sets[K] } }[U]
 /** EQs and compressors in the order the sound takes, then the reverbs and echoes, and the one fader at the end. */
 export type Chain = readonly Block[]
 
@@ -81,9 +83,10 @@ export const toSettings = (chain: Chain): Settings => chain.filter(works).reduce
 /** What two chains are compared by: only what can be heard. A knob that does nothing yet makes no difference. */
 export const soundOf = (chain: Chain) => chain.filter(works).map((b) => [b.id, b.unit === 'level' ? [b.set.level, ridden(b.set)] : b.set])
 
+const itsOf = ({ id, on, lock, own }: Its): Its => ({ id, on, lock, ...(own ? { own } : {}) })
 /** The same block as core writes it. It only hears of the volume moves in use. */
-function toCoreBlock({ id, on, lock, ...b }: Block): CoreBlock {
-  const its = { id, on, lock }
+function toCoreBlock(b: Block): CoreBlock {
+  const its = itsOf(b)
   switch (b.unit) {
     case 'eq':
       return { ...its, kind: 'eq', set: { bands: b.set } }
@@ -98,8 +101,8 @@ function toCoreBlock({ id, on, lock, ...b }: Block): CoreBlock {
   }
 }
 
-export function fromCore({ id, on, lock, ...b }: CoreBlock): Block {
-  const its = { id, on, lock }
+export function fromCore(b: CoreBlock): Block {
+  const its = itsOf(b)
   switch (b.kind) {
     case 'eq':
       return { ...its, unit: 'eq', set: b.set.bands }

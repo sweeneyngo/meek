@@ -9,13 +9,14 @@ use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, place, separate};
-use meek_core::compare::{analyse, render};
+use meek_core::compare::{analyse_with, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{SCALARS, profile, track};
 use meek_core::fmt::{num, signed};
 use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
+use meek_core::tone::known;
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -224,7 +225,9 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
-    let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    let before = store::before(song, &stored.profile, &it);
+    let has = known(&stored.profile, &prof, before.iter().map(|(then, mixed)| (then, mixed)));
+    let data = analyse_with(&stored.profile, &prof, &has, house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }
@@ -250,17 +253,19 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         lag_ms,
         corr,
     };
+    let (envelope, inst) = (store::envelope(&vt.k), store::stamp(&it.k));
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked).with_eq(has);
     let made = store::Check {
         time: store::utc_now(),
         input,
         source,
         lag_ms,
         corr,
-        envelope: store::envelope(&vt.k),
+        envelope,
         profile: prof,
-        inst: Some(store::stamp(&it.k)),
+        inst: Some(inst),
+        mixed: rig.mixed().ok(),
     };
-    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     keep(song, "vocal.wav", &vocal)?;
     store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
     store::save_check(song, &made)?;

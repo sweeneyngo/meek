@@ -248,6 +248,31 @@ fn the_page_measures_an_original_and_checks_a_render() {
         [(1.into(), "fix".into()), (2.into(), "ok".into())]
     );
     assert_eq!(takes[1]["report"], again["report"]);
+
+    // Another singer gets one EQ to set. Rendered with it, the vocal is known by the check before, and nothing is asked again.
+    let check = |sound: &Audio| {
+        wav(&yours, sound);
+        assert_eq!(server.put_file("/api/songs/Test%20song/files/yours?ext=wav", &yours).status, 200);
+        let song = server.post("/api/songs/Test%20song/check", r#"{"source":"vocal"}"#).json();
+        let fixes = server.get("/api/songs").json()["songs"][0]["fixes"].clone();
+        (song["report"]["tone"]["fit"].clone(), fixes)
+    };
+    let shelf = |gain: f64| Band {
+        kind: Kind::HighShelf,
+        freq: 3000.0,
+        gain,
+        bw: 1.0,
+    };
+    let singer = eq(&SONG.vocal, &[shelf(-9.0)]);
+    let (fit, fixes) = check(&singer);
+    let asked: Vec<Band> = serde_json::from_value(fit["bands"].clone()).expect("bands");
+    assert!(!asked.is_empty() && fit["has_eq"] == false && fixes == 1, "{fixes} to fix: {fit}");
+    let (fit, fixes) = check(&eq(&singer, &asked));
+    assert!(
+        fit["bands"] == serde_json::json!([]) && fit["has_eq"] == true && fixes == 0,
+        "{fixes} to fix: {fit}"
+    );
+    assert!(fit["left"]["db"].as_f64().is_some_and(|db| db < -2.0), "{fit}");
 }
 
 #[test]

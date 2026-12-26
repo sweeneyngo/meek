@@ -4,10 +4,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use meek_core::compare::House;
+use meek_core::compare::{Band, House};
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
 use meek_core::stats::{db, mean32, nanmedian};
+use meek_core::tone::Mixed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -40,6 +41,25 @@ pub struct Check {
     pub profile: Profile,
     /// The `stamp` of the off-vocal it was held against. An older meek's check has none until it is kept as a take.
     pub inst: Option<u64>,
+    /// What it says about EQs to the checks after it. An older meek's has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mixed: Option<Mixed>,
+}
+
+impl Check {
+    /// meek's own EQ, if this vocal was rendered with it.
+    pub fn has(&self) -> &[Band] {
+        self.mixed.as_ref().map_or(&[], |mixed| &mixed.has)
+    }
+
+    /// Whether it can be set beside others: not if it was made over other lines of the original, or against another off-vocal.
+    /// That happens when other files are measured under the same name.
+    pub fn is_beside(&self, original: &Profile, inst: &Track) -> bool {
+        let mut both = self.profile.phrases.iter().zip(&original.phrases);
+        self.inst.is_none_or(|made_with| made_with == stamp(&inst.k))
+            && self.profile.phrases.len() == original.phrases.len()
+            && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -161,6 +181,9 @@ pub fn stamp(k: &[f32]) -> u64 {
 /// No more files than this are read to find the takes that can be shown.
 const READ: usize = 48;
 
+/// A render is held against this many checks before it to find meek's own EQ in it.
+const BEFORE: usize = 12;
+
 /// The last check is looked for in this many takes. Two checks at the same moment can leave it in one before the newest.
 const NEWEST: usize = 4;
 
@@ -208,6 +231,15 @@ pub fn takes(name: &str) -> impl Iterator<Item = (u32, Check)> {
         let loose = loose(&dir, &newest).map(|check| (next, check));
         loose.into_iter().chain(newest).chain(kept)
     })
+}
+
+/// The voices of a song's last checks and what each says about EQs, for a new check to be held against.
+pub fn before(name: &str, original: &Profile, inst: &Track) -> Vec<(Profile, Mixed)> {
+    let beside = takes(name).filter(|(_, check)| check.is_beside(original, inst));
+    beside
+        .filter_map(|(_, check)| Some((check.profile, check.mixed?)))
+        .take(BEFORE)
+        .collect()
 }
 
 /// Adds a take and says where. Another meek may be adding one at the same moment, so the number is claimed with an

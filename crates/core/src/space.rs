@@ -3,7 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::compare::DELAY_TIME_TOL;
 use crate::dsp::{FPS, NB, T};
 use crate::features::{NO_BLEED, Track, smooth_db};
-use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, nanmedian, pymax, smooth};
+use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, nanmedian, peak, pymax, smooth};
 
 pub const FLOOR: f64 = -60.0;
 const GAP: f64 = 0.8;
@@ -13,6 +13,8 @@ const ECHO_FOLLOW: f64 = 0.35;
 const ECHO_SHARED: f64 = 0.6;
 /// An echo of half that time comes back at that time too, so the rests follow both alike. No shorter time may come this near.
 const ECHO_SHORTER: f64 = 0.8;
+/// An echo sinks into what is left of the voice, so it falls sooner than the voice did, and sounds this much too early, in seconds.
+const ECHO_EARLY: f64 = 0.003;
 const NOTES: [(f64, &str); 9] = [
     (0.25, "1/16"),
     (1.0 / 3.0, "1/8 triplet"),
@@ -343,17 +345,16 @@ impl<'a> Echoes<'a> {
         mean(&gaps.iter().map(one).collect::<Vec<_>>())
     }
 
-    /// Whether these rests have an echo at just this time, `lag` frames after the voice. A reverb, or an echo of another time, is
-    /// followed more closely somewhere else.
+    /// Whether these rests have an echo `lag` frames after the voice, as near as a report wants it. A reverb, or an echo of another
+    /// time, is followed more closely somewhere else.
     fn shows(&self, gaps: &[Rest], lag: usize) -> bool {
-        let there = self.follow(gaps, lag);
-        there >= ECHO_SHARED
-            && lags()
-                .filter(|&other| other.abs_diff(lag) as f64 > DELAY_TIME_TOL * lag as f64)
-                .all(|other| {
-                    let shorter = 10 * other <= 7 * lag;
-                    self.follow(gaps, other) <= if shorter { ECHO_SHORTER * there } else { there }
-                })
+        let all: Vec<f64> = lags().map(|at| self.follow(gaps, at)).collect();
+        let (shorter, others) = all.split_at(lags().filter(|at| 10 * at <= 7 * lag).count());
+        let best = shorter.len() + argmax(others);
+        let Some(&there) = all.get(best) else { return false };
+        // A frame is 10 ms, which is more than 5 % of a short echo. So where it lies between two of them counts.
+        let time = lags().start as f64 + peak(&all, best) + ECHO_EARLY * FPS;
+        there >= ECHO_SHARED && (time / lag as f64 - 1.0).abs() <= DELAY_TIME_TOL && shorter.iter().all(|&x| x <= ECHO_SHORTER * there)
     }
 
     /// The onsets in a line's last second and in the rest after it, if an echo could be heard there.

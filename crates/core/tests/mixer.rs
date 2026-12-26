@@ -773,10 +773,11 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let report = c.rig.report(&recipe).expect("report");
         let fade = report.space.iter().find(|r| r.key == "tail_rt60").expect("decay row");
         assert_eq!(fade.status, Status::Unknown, "{fade:?}");
-        // The page and a check of the real mix both listen at the original's time first, so the echo that a match sets is right. One of
-        // half or twice that time still isn't, and neither is a reverb by itself.
+        // The page and a check of the real mix both listen at the original's time first, so the echo that a match sets is right, and so
+        // is one 4 % longer. One of half or twice that time still isn't, and neither is a reverb by itself.
         for (time, status) in [
             (Some(ms), Status::Ok),
+            (Some(1.04 * ms), Status::Ok),
             (Some(ms / 2.0), Status::Fix),
             (Some(2.0 * ms), Status::Fix),
             (None, Status::Fix),
@@ -795,13 +796,18 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
     };
     // A quick voice leaves short rests, where the echo reads the same however far down it is turned. It ended 5 dB too soft, with a
-    // compressor of 6:1 to make up for it.
+    // compressor of 6:1 to make up for it. Its echo is so short that one step of 10 ms is more than the time may be off by.
     let quick = || {
         let (inst, _, _) = synth_song(40.0, 33);
         let dry = rhythm(6, 0.25, 0.8);
         let dry = mix(&dry, &breath(&dry));
         let c = stem_case(&inst, &echo_and_reverb(&dry, [167.0, -11.0, -5.0], 1.2), dry);
-        let report = c.rig.report(&c.rig.targets().expect("targets")).expect("report");
+        let recipe = c.rig.targets().expect("targets");
+        let report = c.rig.report(&recipe).expect("report");
+        assert_eq!(report.delay.status, Status::Ok, "{:?}", report.delay);
+        let delay = recipe.delay.clone().map(|d| Repeats { ms: 1.1 * d.ms, ..d });
+        let longer = c.rig.report(&Settings { delay, ..recipe }).expect("report").delay;
+        assert_eq!(longer.status, Status::Fix, "{longer:?}");
         let off: Vec<_> = report
             .dynamics
             .iter()

@@ -59,6 +59,15 @@ pub fn argmax(v: &[f64]) -> usize {
     v.iter().enumerate().fold(0, |best, (i, &x)| if x > v[best] { i } else { best })
 }
 
+/// Where the top of the curve through `v[i]` and its two neighbours lies, which can be between them.
+pub fn peak(v: &[f64], i: usize) -> f64 {
+    let (Some(before), Some(after)) = (i.checked_sub(1).map(|b| v[b]), v.get(i + 1)) else {
+        return i as f64;
+    };
+    let bend = before - 2.0 * v[i] + after;
+    i as f64 + if bend < 0.0 { 0.5 * (before - after) / bend } else { 0.0 }
+}
+
 pub fn pymax(a: f64, b: f64) -> f64 {
     if b > a { b } else { a }
 }

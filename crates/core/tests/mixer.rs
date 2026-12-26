@@ -112,9 +112,13 @@ fn case(seed: u64, original: impl Fn(&Audio) -> Audio, yours: impl Fn(&Audio) ->
 /// The same, with the original's voice alone to measure, so no backing hides what comes after its words.
 fn case_with_stem(seed: u64, original: impl Fn(&Audio) -> Audio) -> Case {
     let (inst, tone, _) = synth_song(60.0, seed);
-    let it = track(&inst, false);
     let dry = mix(&tone, &breath(&tone));
-    let stem = track(&original(&dry), true);
+    stem_case(&inst, &original(&dry), dry)
+}
+
+fn stem_case(inst: &Audio, original: &Audio, dry: Audio) -> Case {
+    let it = track(inst, false);
+    let stem = track(original, true);
     let reference = profile(&stem, &it, -120.0, None, None).expect("reference");
     against(it, reference, stem.k, dry)
 }
@@ -776,11 +780,29 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let room = c.rig.targets().expect("targets").room.expect("a reverb");
         assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
     };
+    // A quick voice leaves short rests, where the echo reads the same however far down it is turned. It ended 5 dB too soft, with a
+    // compressor of 6:1 to make up for it.
+    let quick = || {
+        let (inst, _, _) = synth_song(40.0, 33);
+        let dry = rhythm(6, 0.25, 0.8);
+        let dry = mix(&dry, &breath(&dry));
+        let c = stem_case(&inst, &echo_and_reverb(&dry, [167.0, -11.0, -5.0], 1.2), dry);
+        let report = c.rig.report(&c.rig.targets().expect("targets")).expect("report");
+        let off: Vec<_> = report
+            .dynamics
+            .iter()
+            .chain(&report.space)
+            .filter(|r| r.status == Status::Fix)
+            .collect();
+        assert!(off.is_empty(), "{off:?}");
+    };
     std::thread::scope(|scope| {
         // With the reverb in place, this echo sounds about as strong at twice its time as at its own. Fitted at whichever is the
-        // stronger, it ended at -3 dB and hardly fell, beside a reverb of 3.7 s.
-        scope.spawn(|| look([250.0, -11.0, -6.0], 1.2));
+        // stronger, it ended at -5 dB and hardly fell, beside a reverb of 8 s. The reverb is nearly as loud as the echo but falls
+        // faster, so the echo is still fitted: as it was read, it holds the reverb's share and is 3.5 dB too loud.
+        scope.spawn(|| look([300.0, -12.0, -5.0], 2.4));
         scope.spawn(drowned);
+        scope.spawn(quick);
         // So long a reverb is as loud as the echo in it, and says nothing of how loud that has to be.
         look([250.0, -8.0, -9.0], 2.4);
     });

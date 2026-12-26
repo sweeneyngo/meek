@@ -151,6 +151,7 @@ const REPEATED = [
   ['# dB in amount', COMPARE, 'const DELAY_LEVEL_TOL: f64 = #'],
   ['# dB in feedback', COMPARE, 'const DELAY_FEEDBACK_TOL: f64 = #'],
   ["is within # dB of the original's first copy", RECIPE, 'const ECHO_ROOM: f64 = #'],
+  ['at most # dB under what was read', RECIPE, 'const ECHO_ROOM: f64 = #'],
   ['over at least # rests', SPACE, 'const ECHO_RESTS: usize = #'],
   ['fewer than # lines have a clean rest', SPACE, 'const ECHO_RESTS: usize = #'],
   ['# rests are enough', SPACE, 'const FEW_RESTS: usize = #'],

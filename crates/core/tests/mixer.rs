@@ -138,7 +138,7 @@ impl Case {
     /// What meek says about the vocal once it has really been through the settings.
     fn check<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Report {
         let heard = track(&render(&self.vocal, chain), true);
-        let yours = profile(&heard, &self.it, -120.0, None, Some(self.reference.spans.clone())).expect("yours");
+        let yours = profile(&heard, &self.it, -120.0, None, Some(&self.reference)).expect("yours");
         analyse(&self.reference, &yours, None, 0, 0.0, 1.0)
     }
 }
@@ -773,6 +773,20 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let report = c.rig.report(&recipe).expect("report");
         let fade = report.space.iter().find(|r| r.key == "tail_rt60").expect("decay row");
         assert_eq!(fade.status, Status::Unknown, "{fade:?}");
+        // The page and a check of the real mix both listen at the original's time first, so the echo that a match sets is right. One of
+        // half or twice that time still isn't, and neither is a reverb by itself.
+        for (time, status) in [
+            (Some(ms), Status::Ok),
+            (Some(ms / 2.0), Status::Fix),
+            (Some(2.0 * ms), Status::Fix),
+            (None, Status::Fix),
+        ] {
+            let delay = time.map(|ms| Repeats { ms, ..echo.clone() });
+            let set = Settings { delay, ..recipe.clone() };
+            for said in [c.rig.report(&set).expect("report").delay, c.check(&set).delay] {
+                assert_eq!(said.status, status, "{time:?} ms beside {decay} s: {said:?}");
+            }
+        }
     };
     // Backing left in the original's voice drowns the tails, so their width says nothing.
     let drowned = || {
@@ -911,8 +925,8 @@ fn the_page_hears_the_reverb_in_a_whole_mix_as_the_check_does() {
     }));
     let yours = separate(&whole, &inst, &c.it).expect("separate");
     let (bleed, bands) = (yours.bleed_db, yours.bleed_bands);
-    let spans = Some(c.reference.spans.clone());
-    let read = profile(&yours.track, &c.it, bleed, Some(bands.clone()), spans).expect("yours");
+    let original = Some(&c.reference);
+    let read = profile(&yours.track, &c.it, bleed, Some(bands.clone()), original).expect("yours");
     let check = analyse(&c.reference, &read, None, 0, 0.0, 1.0);
     let checked = Checked {
         bleed,

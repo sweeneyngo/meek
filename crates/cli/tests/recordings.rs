@@ -288,7 +288,10 @@ fn read(song: &'static str, &(kind, _, full, off): &Kind, answer: &Answer, work:
     let got = load(&kept.join("voice.wav"));
     std::fs::remove_dir_all(&place).expect("the files are gone again");
 
-    let truth = profile(&answer.voice, &answer.music, -120.0, None, Some(orig.spans.clone())).expect("the voice alone");
+    // An answer doesn't listen where meek does: its echo is the one that it finds by itself.
+    let mut lines = orig.clone();
+    lines.space.delay = f64::NAN;
+    let truth = profile(&answer.voice, &answer.music, -120.0, None, Some(&lines)).expect("the voice alone");
     let rep = analyse(&orig, &truth, None, 0, 0.0, 1.0);
     let judged = judge(&rep);
     let is = |by: f64, wrong: bool| Off { by, wrong, song };

@@ -594,8 +594,8 @@ impl Rig {
     /// The same without its lines, for whoever only goes by all of them together. It takes about half as long.
     pub fn read(&self, take: &Take) -> Result<Profile, String> {
         let c = &self.checked;
-        let lines = (self.reference.spans.clone(), self.counts.clone());
-        let read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(lines))?;
+        let original = (&self.reference, self.counts.clone());
+        let read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(original))?;
         // Which lines count is up to the report, as it is in a check.
         Ok(Profile {
             sung: self.sung.clone(),

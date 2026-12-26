@@ -84,14 +84,7 @@ fn real_audio_oracle() {
             serde_json::from_str(&std::fs::read_to_string(home.join("songs").join(song).join("reference.json")).expect("ref"))
                 .expect("json");
         let prof: Profile = serde_json::from_value(stored["profile"].clone()).expect("profile");
-        let same = profile(
-            &track(&wet, true),
-            &track(pre_limiter, false),
-            -120.0,
-            None,
-            Some(prof.spans.clone()),
-        )
-        .expect("same");
+        let same = profile(&track(&wet, true), &track(pre_limiter, false), -120.0, None, Some(&prof)).expect("same");
         println!("  error vs truth on the same phrases: {}", errors(&prof, &same));
         let tone: Vec<f64> = (0..24)
             .filter(|&b| T.centers[b] >= 300.0)

@@ -362,10 +362,23 @@ pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), Strin
     if gone.peek().is_none() {
         return Ok(());
     }
+    note(name, |meta| gone.for_each(|(file, _, now)| meta[file] = now.into()))
+}
+
+/// Writes down what an older meek didn't know of a song's files.
+pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
+    let now = serde_json::to_value(now).map_err(io)?;
+    note(name, |meta| {
+        ["loudness", "sits", "wrong"].iter().for_each(|key| meta[*key] = now[*key].clone())
+    })
+}
+
+/// Changes what is written down about a song's files, and leaves all the rest as it is.
+fn note(name: &str, change: impl FnOnce(&mut Value)) -> Result<(), String> {
     let path = song_file(name, "reference.json")?;
     let broken = |e: serde_json::Error| damaged(name, "reference.json", e);
     let mut stored: Value = serde_json::from_slice(&fs::read(&path).map_err(io)?).map_err(broken)?;
-    gone.for_each(|(file, _, now)| stored["meta"][file] = now.into());
+    change(&mut stored["meta"]);
     write(&path, serde_json::to_string_pretty(&stored).map_err(io)?)
 }
 

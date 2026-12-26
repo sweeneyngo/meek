@@ -1,5 +1,7 @@
 //! Whether some files are what they are given as.
 
+use serde::{Deserialize, Serialize};
+
 use crate::dsp::{Audio, SR};
 use crate::stats::median;
 
@@ -18,12 +20,23 @@ pub fn alike(a: &Audio, b: &Audio) -> f64 {
     if both > 0.0 { (ab / both).abs() } else { 0.0 }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Wrong {
     /// The off-vocal isn't the music of this song.
     Strangers,
     /// The voice is in the off-vocal, and not in the original.
     Swapped,
+}
+
+impl Wrong {
+    /// Why no song is made with these files.
+    pub fn text(self) -> &'static str {
+        match self {
+            Wrong::Strangers => "the off-vocal is not the music of this original",
+            Wrong::Swapped => "the voice is in the off-vocal and not in the original",
+        }
+    }
 }
 
 /// An original and its own off-vocal were 0.72 and more alike in 27 songs, some of them pressed very loud.

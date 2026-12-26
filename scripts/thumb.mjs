@@ -23,10 +23,19 @@ const middle = async (one) => {
   return [x + width / 2, y + height / 2]
 }
 
-/** A thumb on something. Chrome says that it is up before it says that something was pressed, and on a slow machine whatever comes next is there in between. */
+/**
+ * A thumb on something, until the page has had the press. Chrome can say that the thumb is up before it says that
+ * something was pressed, and whatever comes next would be there in between. It is pressed once: a press that never
+ * comes to anything is a fault, here and not at the step after it.
+ */
 async function tap(one) {
+  const page = one.page()
+  const before = await page.evaluate(() => notes.clicks)
   await one.tap()
-  await nextFrame(one.page())
+  await page.waitForFunction((was) => notes.clicks > was, before).catch(() => {
+    throw new Error(`a press on ${one} never reached the page`)
+  })
+  await nextFrame(page)
 }
 
 /** What has to be so in every pane. Whatever can be pressed is as large as a thumb, and nothing moves the page. */

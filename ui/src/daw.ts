@@ -19,7 +19,7 @@ type Show = (d: Desk, band: number) => Panel
 
 /** A control that sits where one of the rack's own knobs does. */
 const like = (id: KnobId, d: Desk, name: string, more?: { value?: string; band?: number; rough?: boolean }) => likeOne(KNOBS[id], d, name, more)
-const send = (d: Desk, id: 'send' | 'echo') => sendOne(KNOBS[id], d)
+const send = (d: Desk, id: 'echo') => sendOne(KNOBS[id], d)
 
 /** How wide REAPER would call a shelf as gentle as meek's, or a cut, by its own way of counting bells. */
 const SHELF = 1.9
@@ -63,8 +63,6 @@ function eqPanel(daw: Daw, plugin: string, maker: string): Show {
 
 const LEVEL: Show = (d) => ({ plugin: 'Vocal track', maker: 'Mixer', controls: [like('level', d, 'Volume')] })
 
-const wide = (d: Desk) => `${num(100 * d.room.width, 0)}%`
-
 const panelOf = <U extends Found>(unit: U, daw: Daw): Show => (d, band) => ALL[unit].panels[daw](setOf(d, unit), band)
 const panelsIn = (daw: Daw) => perKind((unit) => panelOf(unit, daw))
 
@@ -72,20 +70,6 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
   reaper: {
     ...panelsIn('reaper'),
     eq: eqPanel('reaper', 'ReaEQ', 'REAPER'),
-    room: (d) => ({
-      plugin: 'ReaVerbate',
-      maker: 'REAPER',
-      controls: [
-        send(d, 'send'),
-        set('Wet', '0 dB', 0.8),
-        set('Dry', '−inf dB', 0),
-        like('decay', d, 'Room size', { rough: true }),
-        like('width', d, 'Stereo width', { value: wide(d) }),
-        set('Initial delay', '20 ms', 0.1),
-        like('high_cut', d, 'Lowpass', { value: full(d.room.high_cut) }),
-        like('low_cut', d, 'Highpass', { value: full(d.room.low_cut) }),
-      ],
-    }),
     delay: (d) => ({
       plugin: 'ReaDelay',
       maker: 'REAPER',
@@ -104,18 +88,6 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
   plugins: {
     ...panelsIn('plugins'),
     eq: eqPanel('plugins', 'Pro-Q 4', 'FabFilter'),
-    room: (d) => ({
-      plugin: 'VintageVerb',
-      maker: 'Valhalla',
-      controls: [
-        send(d, 'send'),
-        set('Mix', '100%', 1),
-        set('PreDelay', '20 ms', 0.15),
-        like('decay', d, 'Decay'),
-        like('high_cut', d, 'HighCut', { rough: true }),
-        like('low_cut', d, 'LowCut', { rough: true }),
-      ],
-    }),
     delay: (d) => ({
       plugin: 'ValhallaDelay',
       maker: 'Valhalla',
@@ -131,19 +103,6 @@ export const PANELS: Record<Daw, Record<Unit, Show>> = {
   live: {
     ...panelsIn('live'),
     eq: eqPanel('live', 'EQ Eight', 'Ableton Live'),
-    room: (d) => ({
-      plugin: 'Reverb',
-      maker: 'Ableton Live',
-      controls: [
-        send(d, 'send'),
-        set('Dry/Wet', '100%', 1),
-        set('Predelay', '20 ms', 0.15),
-        like('decay', d, 'Decay'),
-        like('width', d, 'Stereo', { value: `${num(120 * d.room.width, 0)}°`, rough: true }),
-        like('high_cut', d, 'Hi Cut', { rough: true }),
-        like('low_cut', d, 'Lo Cut', { rough: true }),
-      ],
-    }),
     delay: (d) => ({
       plugin: 'Delay',
       maker: 'Ableton Live',

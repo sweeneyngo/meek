@@ -1,15 +1,13 @@
 import { cuts } from './desk'
 import { num } from './format'
 import { ALL, perKind } from './kinds/all'
-import { EAR, FLOOR, MATCH, gap, inSong, near, off, row, said, voiceIn } from './kinds/judging'
+import { EAR, MATCH, gap, inSong, near, off, row, said, voiceIn } from './kinds/judging'
 import type { Verdict } from './kinds/kind'
 import { CENTERS, response } from './pictures'
 import type { Band, Delay, Echo, Fit, Odd, Report, Unit } from './types'
 
 export { FLOOR, inSong } from './kinds/judging'
 export type { Verdict } from './kinds/kind'
-
-const yours = (r: Report, key: string) => row(r, key)?.yours ?? 0
 
 const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 4000, words: ['Dull', 'Harsh'] },
@@ -38,37 +36,6 @@ function eq(r: Report): Verdict {
   return { status: 'fix', word: region(fit), near: fit.bands.every((b) => !cuts(b.kind) && Math.abs(b.gain) < 3) }
 }
 
-const TAILS: [string, [string, string]][] = [
-  ['tail_early', ['Too dry', 'Too wet']],
-  ['tail_rt60', ['Too short', 'Too long']],
-  ['tail_highs', ['Too dark', 'Too bright']],
-  ['tail_lows', ['Too thin', 'Too muddy']],
-  ['tail_width', ['Too narrow', 'Too wide']],
-  ['width', ['Too narrow', 'Too wide']],
-]
-
-/** Whether you have no reverb at all where the original has some, or may have some. */
-const dry = (r: Report) => row(r, 'tail_early')?.status !== 'ok' && yours(r, 'tail_early') < FLOOR
-
-function less(key: string, word: string, db: number): string {
-  if (word === 'Too wet') return `Turn the reverb in your project down about ${num(db, 0)} dB`
-  return `Your ${key === 'width' ? 'voice' : 'reverb'} is ${word.toLowerCase()}. Change it in your project`
-}
-
-/** Every reading of the reverb that is off, the one that counts first. */
-const wrongTails = (r: Report) =>
-  TAILS.flatMap(([key, words]) => {
-    const word = off(r, key, words)
-    return word === null ? [] : [{ word, by: gap(r, key), key }]
-  })
-
-function room(r: Report): Verdict {
-  const [wrong] = wrongTails(r)
-  if (!wrong) return row(r, 'tail_early')?.status === 'unknown' ? EAR : MATCH
-  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }
-  return { status: 'fix', word: wrong.word, near: r.space.every(near), ask: less(wrong.key, wrong.word, wrong.by) }
-}
-
 const apart = (a: number | null, b: number | null) => Math.abs((a ?? 0) - (b ?? 0))
 
 /** Whether two echoes would pass for each other: the same time, and about as loud and as many. */
@@ -88,9 +55,9 @@ function level(r: Report): Verdict {
   return { status: 'fix', word, near: r.dynamics.filter((x) => x.key === 'level').every(near) && jumps.every((db) => Math.abs(db) < 3) }
 }
 
-const JUDGES: Record<Unit, (r: Report) => Verdict> = { ...perKind((unit) => ALL[unit].judge), eq, room, delay, level }
+const JUDGES: Record<Unit, (r: Report) => Verdict> = { ...perKind((unit) => ALL[unit].judge), eq, delay, level }
 
-const HEARS: Record<Unit, readonly string[]> = { ...perKind((unit) => ALL[unit].hears), eq: ['tone'], room: TAILS.map(([key]) => key), delay: ['delay'], level: [] }
+const HEARS: Record<Unit, readonly string[]> = { ...perKind((unit) => ALL[unit].hears), eq: ['tone'], delay: ['delay'], level: [] }
 
 /** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */
 const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
@@ -103,21 +70,6 @@ const THAN: Record<string, string> = {
   Honky: 'more honky',
   Thin: 'thinner',
   Muddy: 'muddier',
-  'Too short': 'shorter',
-  'Too long': 'longer',
-  'Too dark': 'darker',
-  'Too bright': 'brighter',
-  'Too thin': 'thinner',
-  'Too muddy': 'muddier',
-  'Too narrow': 'narrower',
-  'Too wide': 'wider',
-}
-
-/** What is off in a part, in the word its block would have if the whole song was. */
-function wordOf({ key, diff, fit }: Odd): string {
-  if (fit) return region(fit)
-  const [under, over] = TAILS.find(([tail]) => tail === key)?.[1] ?? ['', '']
-  return (diff ?? 0) < 0 ? under : over
 }
 
 /** How a delay differs in a part, and what would change that. Either may be the only one that has one. */
@@ -127,21 +79,12 @@ function delayIn(part: string, { orig, yours: mine }: Delay): [string, string] {
   return [`In ${part} your delay is not the original's`, 'give that part its own delay']
 }
 
-/** How a part's reverb or voice differs, and what would change that. */
-function roomIn(part: string, key: string, by: number, than: string): [string, string] {
-  if (key === 'tail_early') return [`In ${part} your reverb is about ${num(Math.abs(by), 0)} dB ${by < 0 ? 'quieter' : 'louder'} than the original's`, `turn it ${by < 0 ? 'up' : 'down'} there`]
-  if (key === 'width') return [`In ${part} your voice is ${than} than the original's`, by < 0 ? 'add doubles or a wider reverb there' : 'use fewer doubles or less reverb there']
-  return [`In ${part} your reverb is ${than} than the original's`, 'give that part its own reverb']
-}
-
 /** How one part differs, and what would change that. */
 function differs(unit: Unit, odd: Odd): [string, string] {
   const part = called(odd.part)
-  if (unit === 'comp') return ALL[unit].differs?.(part, odd) ?? ['', '']
+  if (unit === 'comp' || unit === 'room') return ALL[unit].differs?.(part, odd) ?? ['', '']
   if (odd.delay) return delayIn(part, odd.delay)
-  const than = THAN[wordOf(odd)] ?? 'different'
-  if (unit === 'room') return roomIn(part, odd.key, odd.diff ?? 0, than)
-  return voiceIn(part, than, 'EQ')
+  return voiceIn(part, (odd.fit && THAN[region(odd.fit)]) ?? 'different', 'EQ')
 }
 
 /** What to do about one part in the project: a unit here is set once for the whole song. */
@@ -150,18 +93,12 @@ function askPart(unit: Unit, odd: Odd): string {
   return `${how}. If that isn't on purpose, ${change} in your project`
 }
 
-/** Whether the whole song's reverb is clearly off in something else than these parts. */
-function besides(r: Report, odd: Odd[]): boolean {
-  const [wrong] = wrongTails(r)
-  return wrong !== undefined && room(r).near !== true && !odd.some(({ key }) => key === wrong.key)
-}
-
 /** What a unit says. If only one part is off, it names that part. */
 export function judge(r: Report, unit: Unit): Verdict {
   const song = JUDGES[unit](r)
   const odd = (r.odd ?? []).filter(({ key }) => HEARS[unit].includes(key))
   const [worst] = odd
-  if (!worst || (unit === 'room' && besides(r, odd))) return song
+  if (!worst || (unit === 'room' && ALL.room.besides?.(r, odd) === true)) return song
   // In that part, the first reading from the top counts, as it does for a song.
   const first = HEARS[unit].flatMap((key) => odd.filter((one) => one.key === key && one.part === worst.part))[0] ?? worst
   return { status: 'fix', word: `Not in ${called(worst.part)}`, ask: askPart(unit, first), song }
@@ -210,7 +147,6 @@ export function redo(unit: Unit, v: Verdict, drop: boolean): string {
   const what: Record<Unit, string> = {
     eq: 'Ease the EQ in your project',
     ...perKind((one) => ALL[one].redo),
-    room: 'Change the reverb in your project',
     delay: 'Turn the delay in your project off',
     level: 'Even out the volume in your project',
   }
@@ -230,7 +166,6 @@ export function tips(r: Report, asked: Band[] = []): Record<Unit, string[]> {
   return {
     eq: said(highpass !== null && !asked.some(({ kind }) => kind === 'low cut'), `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
     ...perKind((unit) => ALL[unit].tips?.(r, asked) ?? []),
-    room: [],
     delay: said(!beat.startsWith('free time'), `Synced to the song: ${beat}.`),
     level: [
       ...said(esses > 0, `De-ess: your esses are ${num(esses, 0)} dB hotter.`),

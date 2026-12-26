@@ -229,7 +229,7 @@
   },
   {
     "name": "no reverb is dry, not dark",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/room.ts",
     "old": "  if (dry(r) && wrong.by < 0) return { status: 'fix', word: 'Dry' }\n",
     "new": ""
   },
@@ -331,7 +331,7 @@
   },
   {
     "name": "reverb in mono is still reverb",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/room.ts",
     "old": "yours(r, 'tail_early') < FLOOR\n",
     "new": "(yours(r, 'tail_early') < FLOOR || yours(r, 'width') < FLOOR)\n"
   },
@@ -451,7 +451,7 @@
   },
   {
     "name": "a dry original has no reverb to miss",
-    "file": "ui/src/verdict.ts",
+    "file": "ui/src/kinds/room.ts",
     "old": "row(r, 'tail_early')?.status !== 'ok' && ",
     "new": ""
   },

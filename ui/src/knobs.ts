@@ -55,46 +55,6 @@ export const KNOBS: Record<KnobId, Knob> = {
     get: (d, i) => d.eq[i]?.gain ?? 0,
     set: (d, gain, i) => band(d, i, { gain }),
   },
-  decay: {
-    name: 'Decay',
-    scale: { lo: 0.2, hi: 8, log: true },
-    show: (v) => `${num(v, 2)} s`,
-    typed: { name: 'decay', unit: 's', show: (v) => `${v.toFixed(2)} s` },
-    get: (d) => d.room.decay,
-    set: (d, decay) => ({ ...d, room: { ...d.room, decay } }),
-  },
-  send: {
-    name: 'Amount',
-    scale: { lo: SILENT, hi: 0 },
-    show: sent,
-    typed: { name: 'send', unit: 'dB', show: typing.sent },
-    get: (d) => d.room.send,
-    set: (d, send) => ({ ...d, room: { ...d.room, send } }),
-  },
-  high_cut: {
-    name: 'High cut',
-    scale: { lo: 1000, hi: 20000, log: true },
-    show: hz,
-    typed: { name: 'high-cut', unit: 'Hz', show: typing.hz },
-    get: (d) => d.room.high_cut,
-    set: (d, high_cut) => ({ ...d, room: { ...d.room, high_cut } }),
-  },
-  low_cut: {
-    name: 'Low cut',
-    scale: { lo: 20, hi: 1000, log: true },
-    show: hz,
-    typed: { name: 'low-cut', unit: 'Hz', show: typing.hz },
-    get: (d) => d.room.low_cut,
-    set: (d, low_cut) => ({ ...d, room: { ...d.room, low_cut } }),
-  },
-  width: {
-    name: 'Width',
-    scale: { lo: 0, hi: 1 },
-    show: (v) => `${num(100 * v, 0)}%`,
-    typed: { name: 'width', unit: '%', show: (v) => `${(100 * v).toFixed(0)} %`, from: (n) => n / 100 },
-    get: (d) => d.room.width,
-    set: (d, width) => ({ ...d, room: { ...d.room, width } }),
-  },
   ms: {
     name: 'Time',
     scale: { lo: 60, hi: 1000, log: true },
@@ -131,9 +91,8 @@ export const KNOBS: Record<KnobId, Knob> = {
 }
 
 export const KNOBS_OF: Record<Unit, KnobId[]> = {
-  ...perKind<KnobId[]>((unit) => namesIn(ALL[unit].knobs)),
+  ...perKind<KnobId[]>((unit) => knobsOf(unit).map(([id]) => id)),
   eq: ['freq', 'gain'],
-  room: ['decay', 'send', 'high_cut', 'low_cut', 'width'],
   delay: ['ms', 'echo', 'feedback'],
   level: ['level'],
 }

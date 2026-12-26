@@ -2,6 +2,7 @@ import { BLOCKS, MAIN } from '../blocks'
 import { type Desk, SILENT, setOf } from '../desk'
 import { ALL, type Unit as Found, perKind } from '../kinds/all'
 import { clamp } from '../knobs'
+import { DEEP, WIDE } from '../kinds/scale'
 import { freqAt, response } from '../pictures'
 import type { Rack } from '../rack'
 import type { Unit } from '../types'
@@ -12,10 +13,6 @@ import type { Color } from './themes'
 type Doing = { desk: Desk; cut: ArrayLike<number>; isOn: boolean }
 type Stamp = (screen: Screen, doing: Doing, color: Color) => void
 
-/** The pictures of a reverb and an echo are this many seconds wide, and reach this far down in dB. */
-const WIDE = 2
-const DEEP = 46
-
 const columns = ({ w }: Screen, at: (u: number) => number) => Array.from({ length: w }, (_, x) => at((x + 0.5) / w))
 
 const eq: Stamp = (screen, { desk }, color) => {
@@ -25,17 +22,6 @@ const eq: Stamp = (screen, { desk }, color) => {
   screen.row(middle, 'line', 2)
   curve.forEach((y, x) => screen.box({ x, y: Math.min(y, middle), w: 1, h: Math.abs(y - middle) }, color, 0.35))
   screen.line(curve, color)
-}
-
-const room: Stamp = (screen, { desk: { room: { send, decay } } }, color) => {
-  const { w, h } = screen
-  screen.row(h - 1, 'line', 2)
-  if (send <= SILENT) return
-  for (let x = 0; x < w; x++) {
-    const u = x / w
-    const y = clamp((6 - send + (60 * u * WIDE) / decay) / DEEP, 0, 1) * h
-    screen.box({ x, y, w: 1, h: h - y }, color, 0.8 - 0.75 * u)
-  }
 }
 
 /** The word itself, then every time it comes back. */
@@ -59,7 +45,7 @@ const level: Stamp = (screen, { desk }, color) => {
 }
 
 const stampFrom = <U extends Found>(unit: U): Stamp => (screen, { desk, cut }, color) => ALL[unit].stamp(screen, { set: setOf(desk, unit), cut }, color)
-const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq, room, delay, level }
+const STAMPS: Record<Unit, Stamp> = { ...perKind((unit) => stampFrom(unit)), eq, delay, level }
 
 /** What a block does with its settings as they are, at the size of a stamp. One that is off steps back. */
 const stampOf = (unit: Unit, doing: Doing): Paint => (screen) => STAMPS[unit](screen, doing, doing.isOn ? 'ink' : 'line')

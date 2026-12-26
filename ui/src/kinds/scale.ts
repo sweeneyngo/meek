@@ -5,6 +5,10 @@ import type { Knob, Scale } from './kind'
 /** At or under this, a send is off. */
 export const SILENT = -40
 
+/** The small pictures of a reverb and an echo are this many seconds wide, and reach this far down in dB. */
+export const WIDE = 2
+export const DEEP = 46
+
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 /** A gain in dB as the percentage most delays show. */
 export const percent = (v: number) => Math.round(100 * 10 ** (v / 20))

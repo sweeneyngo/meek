@@ -137,6 +137,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [all](../../ui/src/kinds/all.ts) | the list of every kind of block, and how a table is made from it |
 | [kind](../../ui/src/kinds/kind.ts) | what each kind says about itself |
 | [comp](../../ui/src/kinds/comp.ts) | the compressor: its names, its knobs, its picture, its words and its plug-ins |
+| [room](../../ui/src/kinds/room.ts) | the same for the reverb |
 | [scale](../../ui/src/kinds/scale.ts) | where a value sits on its knob |
 | [typing](../../ui/src/kinds/typing.ts) | a knob as something to type |
 | [judging](../../ui/src/kinds/judging.ts) | what every kind reads a report with |
@@ -298,16 +299,17 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 ### the word on a block
 
-1. [verdict](../../ui/src/verdict.ts) `REGIONS` `TAILS` `comp` `delay` `level` Dull, Too dry, Uneven and the rest
-2. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
-3. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
-4. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
-5. [verdict](../../ui/src/verdict.ts) `called` `THAN` `differs` how a block names that part, how it differs, and what would change that
+1. [verdict](../../ui/src/verdict.ts) `REGIONS` `delay` `level` Dull, Missing, Too loud and the rest
+2. [room](../../ui/src/kinds/room.ts) `TAILS` `judge` Too dry and the rest of a reverb. A compressor's are in [comp](../../ui/src/kinds/comp.ts)
+3. [verdict](../../ui/src/verdict.ts) `redo` `tips` what it tells you to do in your project
+4. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
+5. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
+6. [verdict](../../ui/src/verdict.ts) `called` `THAN` `differs` how a block names that part, how it differs, and what would change that
 
 ### a knob
 
 1. [knobs](../../ui/src/knobs.ts) `KNOBS` its name, its range and how it reads
-2. [desk](../../ui/src/desk.ts) `FLAT` `ROOM` `DELAY` where it rests when meek has no use for its unit
+2. [desk](../../ui/src/desk.ts) `FLAT` `DELAY` where it rests when meek has no use for its unit
 3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
 4. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` the same for the EQ's knobs, and where it cuts
 
@@ -343,7 +345,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 2. [mixer](../../crates/core/src/mixer.rs) `wash` `high_cut` `low_cut` the same room for the readings. Change both together.
 3. [mixer](../../crates/core/src/mixer.rs) `PREDELAY` the gap before it, for both
 4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
-5. [daw](../../ui/src/daw.ts) `PANELS` the pre-delay, written out for your DAW
+5. [room](../../ui/src/kinds/room.ts) `panels` the pre-delay, written out for your DAW
 
 ### what a song keeps
 
@@ -390,7 +392,7 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 2. [compare](../../crates/core/src/compare.rs) `tol` `advise` `analyse` give it room for error, words and a row
 3. [mixer](../../crates/core/src/mixer.rs) `play` what each setting does to it
 4. [recipe](../../crates/core/src/recipe.rs) `solve` which unit should bring it closer
-5. [verdict](../../ui/src/verdict.ts) `comp` `TAILS` `level` the unit whose word should say so
+5. [verdict](../../ui/src/verdict.ts) `judge` the unit whose word should say so
 
 ### add a unit
 

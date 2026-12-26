@@ -29,7 +29,7 @@ const middle = async (one) => {
 /**
  * A thumb on something, until the page has had the press. Chrome can say that the thumb is up before it says that
  * something was pressed, and whatever comes next would be there in between. It is pressed once: a press that never
- * comes to anything is a fault, here and not at the step after it.
+ * reaches the page is a fault, here and not at the step after it.
  */
 async function tap(one) {
   const page = one.page()

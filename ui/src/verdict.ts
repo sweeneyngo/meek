@@ -1,5 +1,7 @@
+import { cuts } from './desk'
 import { num } from './format'
-import type { Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
+import { CENTERS, response } from './pictures'
+import type { Band, Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
 
 /**
  * How one unit compares with the original: one word for it. `near` is off by little. `ask` is what to do in the
@@ -31,22 +33,25 @@ const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 0, words: ['Thin', 'Muddy'] },
 ]
 
-/** Names the part of the spectrum that is furthest from the original's. */
-function region(fit: Fit): string {
+/** The part of the spectrum that is furthest off, and which way. A gap is a frequency, and how far yours is over there. */
+function furthest(gaps: readonly (readonly [number, number])[]): string {
   const parts = REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
-    const gaps = fit.by_band.filter(([f]) => f >= from && f < to).map(([, db]) => db)
-    const mean = gaps.length > 0 ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0
+    const here = gaps.filter(([f]) => f >= from && f < to).map(([, db]) => db)
+    const mean = here.length > 0 ? here.reduce((a, b) => a + b, 0) / here.length : 0
     return { mean, word: mean < 0 ? words[0] : words[1] }
   })
   return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a)).word
 }
 
+/** What a high cut takes away may have no number. */
+const region = (fit: Fit) => (fit.bands.some(({ kind }) => kind === 'high cut') ? 'Harsh' : furthest(fit.by_band))
+
 function eq(r: Report): Verdict {
   const fit = r.tone.fit
   if (fit === null) return EAR
   if (fit.bands.length === 0) return MATCH
-  return { status: 'fix', word: region(fit), near: fit.bands.every((b) => Math.abs(b.gain) < 3) }
+  return { status: 'fix', word: region(fit), near: fit.bands.every((b) => !cuts(b.kind) && Math.abs(b.gain) < 3) }
 }
 
 function comp(r: Report): Verdict {
@@ -189,6 +194,34 @@ export function judge(r: Report, unit: Unit): Verdict {
 /** What a unit says about the song as a whole, which is all that its knobs can change. */
 export const inSong = (v: Verdict): Verdict => v.song ?? v
 
+/** Whether your low cuts and low shelves take less than half of what meek's low cut takes an octave under it. A bell only digs a hole there. */
+function lacksLowCut(bands: Band[], asked: Band[]): boolean {
+  const cut = asked.find(({ kind }) => kind === 'low cut')
+  const low = bands.filter(({ kind }) => kind === 'low cut' || kind === 'low shelf')
+  return cut !== undefined && response(low, cut.freq / 2) > response([cut], cut.freq / 2) / 2
+}
+
+/** Where your EQ differs most from meek's, in a word. Where they are the same, core's `word` stands. */
+function fromMeeks(bands: Band[], asked: Band[], word: string): string {
+  const gaps = CENTERS.map((f) => [f, response(bands, f) - response(asked, f)] as const)
+  return gaps.some(([, db]) => Math.abs(db) >= 0.05) ? furthest(gaps) : word
+}
+
+/**
+ * What core can't say of an EQ that needs a cut. It has no number where a cut took everything away, so the word goes by how
+ * your bands differ from meek's, which is what their cards show. And it only finds a low cut beside a missing high one, so
+ * with that one set it would call the EQ a match whatever the lows do.
+ */
+export function withCuts(v: Verdict, bands: Band[], asked: Band[]): Verdict {
+  if (!asked.some(({ kind }) => cuts(kind))) return v
+  const song = inSong(v)
+  const lacks = lacksLowCut(bands, asked)
+  if (song.status === 'unknown' || (song.status === 'ok' && !lacks)) return v
+  const word = song.status === 'ok' ? 'Muddy' : fromMeeks(bands, asked, song.word)
+  const now: Verdict = { ...song, status: 'fix', word, near: song.near === true && !lacks }
+  return v.song ? { ...v, song: now } : now
+}
+
 /** What stands on the block. A part has to wait while the unit still `helps` the whole song. */
 export const shown = (v: Verdict, helps: boolean): Verdict => (helps ? inSong(v) : v)
 
@@ -217,14 +250,14 @@ export const outdated = (r: Report): string | null =>
 
 const said = (when: boolean, text: string) => (when ? [text] : [])
 
-/** What to know in your DAW beside a unit's settings, once they match. */
-export function tips(r: Report): Record<Unit, string[]> {
+/** What to know in your DAW beside a unit's settings, once they match. `asked` is the EQ meek asks for: how far a low cut is safe would contradict one. */
+export function tips(r: Report, asked: Band[] = []): Record<Unit, string[]> {
   const { highpass } = r.voice
   const beat = (r.delay.status !== 'unknown' && r.delay.orig?.note) || 'free time'
   const wrong = (key: string) => (row(r, key)?.status === 'fix' ? gap(r, key) : 0)
   const [esses, buried] = [wrong('sib_peak'), wrong('presence_p10')]
   return {
-    eq: said(highpass !== null, `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
+    eq: said(highpass !== null && !asked.some(({ kind }) => kind === 'low cut'), `Low cut: safe up to ${num(highpass, 0)} Hz for your lowest note.`),
     comp: [],
     room: [],
     delay: said(!beat.startsWith('free time'), `Synced to the song: ${beat}.`),

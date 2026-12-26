@@ -1,5 +1,5 @@
 import type { Desk } from './desk'
-import { SILENT } from './desk'
+import { SILENT, cuts } from './desk'
 import { hz, num, signed } from './format'
 import { KNOBS, type KnobId, percent, place, scaleOf } from './knobs'
 import type { Band, Unit } from './types'
@@ -31,7 +31,7 @@ const only = (name: string, value: string): Control => ({ name, value })
 const set = (name: string, value: string, at: number): Control => ({ name, value, at })
 const send = (d: Desk, id: 'send' | 'echo') => like(id, d, 'Send', { value: quiet(KNOBS[id].get(d, 0)) })
 
-/** How wide REAPER would call a shelf as gentle as meek's, by its own way of counting bells. */
+/** How wide REAPER would call a shelf as gentle as meek's, or a cut, by its own way of counting bells. */
 const SHELF = 1.9
 
 /** A bell's width in octaves from its Q, the other way round from `q`. */
@@ -48,9 +48,9 @@ export function q({ freq, bw, kind }: Band, times: number): number {
 }
 
 const SHAPE: Record<Daw, Record<Band['kind'], string>> = {
-  reaper: { bell: 'Band', 'low shelf': 'Low shelf', 'high shelf': 'High shelf' },
-  plugins: { bell: 'Bell', 'low shelf': 'Low Shelf', 'high shelf': 'High Shelf' },
-  live: { bell: 'Bell', 'low shelf': 'Low Shelf', 'high shelf': 'High Shelf' },
+  reaper: { bell: 'Band', 'low shelf': 'Low shelf', 'high shelf': 'High shelf', 'low cut': 'High pass', 'high cut': 'Low pass' },
+  plugins: { bell: 'Bell', 'low shelf': 'Low Shelf', 'high shelf': 'High Shelf', 'low cut': 'Low Cut', 'high cut': 'High Cut' },
+  live: { bell: 'Bell', 'low shelf': 'Low Shelf', 'high shelf': 'High Shelf', 'low cut': '12 dB Low Cut', 'high cut': '12 dB High Cut' },
 }
 
 type Show = (d: Desk, band: number) => Panel
@@ -60,13 +60,16 @@ function eqPanel(daw: Daw, plugin: string, maker: string): Show {
     const b = d.eq[band] ?? { kind: 'bell', freq: 1000, gain: 0, bw: 1 }
     const octaves = b.kind === 'bell' ? b.bw : SHELF
     const width = {
-      reaper: { ...set('Bandwidth', `${num(octaves)} oct`, octaves / 4), rough: b.kind !== 'bell' },
+      reaper: { ...set('Bandwidth', `${num(octaves)} oct`, octaves / 4), rough: b.kind !== 'bell' && !cuts(b.kind) },
       plugins: { ...set('Q', num(q(b, Math.SQRT2)), 0.5), rough: b.kind === 'bell' },
       live: { ...set('Q', num(q(b, 1), 2), 0.5), rough: b.kind === 'bell' },
     }
     const names = { reaper: 'Type', plugins: 'Shape', live: 'Filter' }
     const freq = like('freq', d, daw === 'live' ? 'Freq' : 'Frequency', { band, value: daw === 'reaper' ? full(b.freq) : hz(b.freq) })
-    return { plugin, maker, controls: [only(names[daw], SHAPE[daw][b.kind]), freq, like('gain', d, 'Gain', { band }), width[daw]] }
+    const gain = like('gain', d, 'Gain', { band })
+    // A cut has no gain. ReaEQ shows one on every band, FabFilter asks how steep a cut is, and Live says it with the kind.
+    const amount = cuts(b.kind) ? { reaper: [gain], plugins: [only('Slope', '12 dB/oct')], live: [] }[daw] : [gain]
+    return { plugin, maker, controls: [only(names[daw], SHAPE[daw][b.kind]), freq, ...amount, width[daw]] }
   }
 }
 

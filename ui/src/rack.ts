@@ -3,8 +3,8 @@ import type { Brain, Impulse, Played } from './brain'
 import { type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
 import { type Words, each, firstHeard, isRight, same } from './goal'
 import { type Glide, animate, between, still } from './glide'
-import type { Move, Report, Room, Settings, Unit } from './types'
-import { type Verdict, inRender, inSong, judge, shown, tips } from './verdict'
+import type { Band, Move, Report, Room, Settings, Unit } from './types'
+import { type Verdict, inRender, inSong, judge, shown, tips, withCuts } from './verdict'
 
 /** Where the rack's settings go to be heard. */
 export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
@@ -15,6 +15,14 @@ const TRIES = 2
 
 const hasDelay = (r: Report) => r.delay.status === 'unknown' || r.delay.orig !== null || r.delay.yours !== null
 const shape = (r: Room | null) => JSON.stringify(r && [r.decay, r.high_cut, r.low_cut, r.width])
+
+/** Which band is chosen once `was` is `now`: the same as before, also where one ahead of it went. By hand it is the only one that is new or changed, so that a typed one is in hand too. */
+function chosenIn(now: readonly Band[], was: readonly Band[], at: number, isByHand: boolean): number {
+  const [came, ...more] = now.filter((one) => !was.includes(one))
+  const chosen = isByHand && came && more.length === 0 ? came : was[at]
+  const place = now.findIndex((one) => one === chosen)
+  return place < 0 ? Math.min(at, now.length - 1) : place
+}
 
 /** Everything that can be changed in a rack: the knobs, which units are out and which were touched, and the volume moves in use. */
 export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit>; moves: Move[] }
@@ -39,7 +47,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const marks = shallowRef(target)
   const live = shallowRef<ReadonlySet<Unit>>(new Set(fine))
   const out = shallowRef<ReadonlySet<Unit>>(new Set())
-  const verdicts = shallowRef(opened())
+  /** What core's last answers say of each unit. */
+  const told = shallowRef(opened())
   const open = ref<Unit>(units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq')
   const band = ref(0)
   const error = ref<string | null>(null)
@@ -86,6 +95,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
       if (!live.value.has(u)) return target
       return out.value.has(u) ? null : desk.value
     }, moves.value)
+  /** The same, with what core can't say of an EQ that needs a cut. That goes by where meek's bands are now, as their cards do. */
+  const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, judged().eq, marks.value.eq) } : told.value))
 
   const played = shallowRef<Played>(bare)
   sink.set(heard())
@@ -104,7 +115,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     sink.curve(mine.gain)
     const { report } = same(now, all) ? mine : await brain.play(all)
     const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
-    verdicts.value = { ...each(word), level: judge(mine.report, 'level') }
+    told.value = { ...each(word), level: judge(mine.report, 'level') }
     if (now.room && shape(now.room) !== sounding) {
       sounding = shape(now.room)
       sink.room(await brain.impulse(now.room))
@@ -135,13 +146,13 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     busy = false
   }
 
-  function put(next: Desk) {
+  function put(next: Desk, isByHand = false) {
+    band.value = chosenIn(next.eq, desk.value.eq, band.value, isByHand)
     desk.value = next
-    band.value = Math.min(band.value, next.eq.length - 1)
   }
 
-  function change(next: Desk, unit: Unit) {
-    put(next)
+  function change(next: Desk, unit: Unit, isByHand = false) {
+    put(next, isByHand)
     live.value = new Set([...live.value, unit])
     void refresh()
   }
@@ -300,7 +311,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   return {
     units,
     original,
-    tips: tips(after),
+    tips: tips(after, goal.eq),
     desk,
     marks,
     out,
@@ -315,7 +326,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     turn: (next: Desk, unit: Unit) => {
       take()
       times.value = {}
-      change(next, unit)
+      change(next, unit, true)
       if (unit !== open.value) void aim(open.value)
     },
     show,

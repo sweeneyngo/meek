@@ -975,3 +975,82 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         }
     });
 }
+
+/// A phone voice has its lows and highs cut off, and no shelf makes one. But a cut that nobody made is worse than none, and
+/// much else has no highs: a dull mix, a file or a microphone that ends at 9 kHz, music that hides them, and a sung line
+/// beside a whispered one.
+#[test]
+fn a_cut_is_only_asked_for_where_the_original_has_one() {
+    let (inst, sung_tone, lines) = synth_song(40.0, 7);
+    let it = track(&inst, false);
+    let voice = mix(&sung_tone, &breath(&sung_tone));
+    let band = |kind: Kind, freq: f64, gain: f64| Band { kind, freq, gain, bw: 1.0 };
+    let cuts = [(Kind::LowCut, 450.0), (Kind::HighCut, 2800.0)].map(|(kind, freq)| band(kind, freq, 0.0));
+    let phone = |x: &Audio| eq(&eq(x, &cuts), &cuts);
+    let half = lines[lines.len() / 2].0 - 0.5;
+    let during = |x: &Audio, first: bool| ridden(x, |s| if (s as f64 / SR as f64 <= half) == first { 1.0 } else { 0.0 });
+    let said = |original: &Audio, yours: &Audio, left: f64| {
+        let mut r = profile(&track(original, true), &it, left, Some(vec![left; 24]), None).expect("the original");
+        r.sections = parse(&format!("0:00 Verse, 0:{half:.1} Chorus"), &it).expect("parts");
+        let u = profile(&track(yours, true), &it, -120.0, None, Some(r.spans.clone())).expect("yours");
+        analyse(&r, &u, None, 0, 0.0, 1.0)
+    };
+    let tone = |r: &Report| r.tone.fit.clone().expect("a tone");
+    let cut = |fit: &Fit| fit.bands.iter().filter(|b| b.kind.cuts()).map(|b| b.kind).collect::<Vec<_>>();
+
+    let phoned = phone(&voice);
+    let report = said(&phoned, &voice, -120.0);
+    let before = tone(&report);
+    assert_eq!(cut(&before), [Kind::HighCut, Kind::LowCut], "{:?}", before.bands);
+    let text = render("phone", &report);
+    assert!(!text.contains("high-pass around"), "a second low cut, far under the first:\n{text}");
+    let after = tone(&said(&phoned, &eq(&voice, &before.bands), -120.0));
+    assert!(cut(&after).is_empty(), "asked for twice: {:?}", after.bands);
+    assert!(
+        after.before < before.before / 4.0,
+        "{} dB before, {} after",
+        before.before,
+        after.before
+    );
+    let verse = said(&mix(&phone(&during(&voice, true)), &during(&voice, false)), &voice, -120.0);
+    let named = verse.odd.first().expect("the verse is off");
+    assert_eq!(named.part, "Verse");
+    assert!(
+        cut(named.fit.as_ref().expect("its tone")).contains(&Kind::HighCut),
+        "{}",
+        named.advice
+    );
+    // A telephone ends in a wall, which takes a second cut. The one in the chorus is thin and the one in the verse isn't, but
+    // both are telephones, so neither part is odd.
+    let thin = [band(Kind::LowCut, 900.0, 0.0), band(Kind::LowCut, 900.0, 0.0)];
+    let telephones = mix(
+        &lowpass(&during(&voice, true), 3400.0),
+        &lowpass(&eq(&during(&voice, false), &thin), 4000.0),
+    );
+    let both = said(&telephones, &voice, -120.0);
+    assert_eq!(cut(&tone(&both)), [Kind::HighCut, Kind::HighCut], "{:?}", tone(&both).bands);
+    let odd: Vec<_> = both.odd.iter().map(|x| (&x.part, x.key)).collect();
+    assert!(odd.is_empty(), "a telephone in each part: {odd:?}");
+
+    let dull = eq(
+        &voice,
+        &[band(Kind::HighShelf, 3000.0, -12.0), band(Kind::HighShelf, 5000.0, -10.0)],
+    );
+    let whisper = scale(&breath(&sung_tone), 6.0);
+    for (what, original, yours, left) in [
+        ("a dull mix", &dull, &voice, -120.0),
+        ("a file that ends at 9 kHz", &lowpass(&voice, 9000.0), &voice, -120.0),
+        ("music over the highs", &mix(&phoned, &scale(&inst, -30.0)), &voice, -30.0),
+        ("a whisper of yours", &voice, &whisper, -120.0),
+        (
+            "a whispered verse",
+            &mix(&during(&whisper, true), &during(&voice, false)),
+            &voice,
+            -120.0,
+        ),
+    ] {
+        let r = said(original, yours, left);
+        let parts = r.odd.iter().filter_map(|x| x.fit.as_ref()).flat_map(cut).count();
+        assert!(cut(&tone(&r)).is_empty() && parts == 0, "{what}: {:?}", tone(&r).bands);
+    }
+}

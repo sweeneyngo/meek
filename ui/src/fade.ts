@@ -6,6 +6,11 @@ const SOON = 0.01
 type End = (at: number) => void
 type Part = { out: GainNode; end: End }
 
+/** Does something once the sound has come past `at`. A timer alone goes on while the sound stands still. */
+export function after(c: BaseAudioContext, at: number, act: () => void) {
+  setTimeout(() => (c.currentTime < at ? after(c, at, act) : act()), 200)
+}
+
 /**
  * Plays one part at a time and fades from each to the next, so that together they are always as loud as one.
  * A part that comes during a fade waits for it to end, and gives its place to any that comes meanwhile.

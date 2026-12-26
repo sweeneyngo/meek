@@ -1,5 +1,6 @@
 import type { Impulse } from './brain'
-import { relay } from './fade'
+import { FLAT, cuts, flat } from './desk'
+import { after, relay } from './fade'
 import type { AudioName, Band, Settings } from './types'
 
 /** Start and end in seconds. */
@@ -29,7 +30,9 @@ const SEAM = 0.006
 const ROUNDS = 400
 export const BANDS = 4
 const LONGEST_ECHO = 1.5
-const SHAPES = { bell: 'peaking', 'low shelf': 'lowshelf', 'high shelf': 'highshelf' } as const
+const SHAPES = { bell: 'peaking', 'low shelf': 'lowshelf', 'high shelf': 'highshelf', 'low cut': 'highpass', 'high cut': 'lowpass' } as const
+/** The browser counts a cut's Q in dB: this is 3 dB down at its frequency, with no bump before it. */
+const CUT_Q = 20 * Math.log10(Math.SQRT1_2)
 
 const amp = (db: number) => 10 ** (db / 20)
 
@@ -83,6 +86,49 @@ function chained<T extends AudioNode>(node: T, to: AudioNode): T {
   return node
 }
 
+/** A band as the browser's filter takes it. */
+const tuned = (band: Band) => ({ type: SHAPES[band.kind], frequency: band.freq, gain: band.gain, Q: cuts(band.kind) ? CUT_Q : bellQ(band) })
+
+/**
+ * The EQ: a row of filters, one for each band it can have. They glide to new values, but a filter that changes its kind
+ * clicks. So another kind comes in a new row, and the sound fades over to that.
+ */
+function filters(c: BaseAudioContext, to: AudioNode): { input: AudioNode; bend: (eq: Band[]) => void } {
+  const input = new GainNode(c)
+  const [glide, rows] = [glider(c), relay(c)]
+  let bands = Array.from({ length: BANDS }, () => FLAT)
+  let row: BiquadFilterNode[] = []
+
+  const plug = () =>
+    rows((out) => {
+      let head: AudioNode = chained(out, to)
+      row = bands.map((band) => {
+        const node = chained(new BiquadFilterNode(c, tuned(band)), head)
+        head = node
+        return node
+      })
+      input.connect(head)
+      return (at) => after(c, at, () => input.disconnect(head))
+    })
+  plug()
+
+  return {
+    input,
+    bend: (eq) => {
+      const before = bands
+      bands = before.map((had, i) => eq[i] ?? flat(had))
+      if (bands.some(({ kind }, i) => kind !== before[i]?.kind)) return plug()
+      bands.map(tuned).forEach(({ frequency, gain, Q }, i) => {
+        const node = row[i]
+        if (!node) return
+        glide(node.frequency, frequency)
+        glide(node.gain, gain)
+        glide(node.Q, Q)
+      })
+    },
+  }
+}
+
 type Run = (buffer: AudioBuffer, to: AudioNode) => AudioBufferSourceNode
 type Chain = { input: AudioNode } & Pick<Graph, 'set' | 'curve' | 'room'>
 
@@ -97,24 +143,15 @@ function chain(c: BaseAudioContext, to: AudioNode, run: Run): Chain {
   const again = chained(new GainNode(c, { gain: 0 }), echo)
   echo.connect(again)
   const squeeze = chained(new GainNode(c), fader)
-  const eq: BiquadFilterNode[] = []
-  for (let i = 0; i < BANDS; i++) eq.push(chained(new BiquadFilterNode(c, { type: 'peaking', gain: 0 }), eq.at(-1) ?? squeeze))
+  const { input, bend } = filters(c, squeeze)
 
   const glide = glider(c)
   const [curves, rooms] = [relay(c), relay(c)]
 
-  function bend(node: BiquadFilterNode, band: Band | undefined) {
-    glide(node.gain, band?.gain ?? 0)
-    if (!band) return
-    node.type = SHAPES[band.kind]
-    glide(node.frequency, band.freq)
-    if (band.kind === 'bell') glide(node.Q, bellQ(band))
-  }
-
   return {
-    input: eq.at(-1) ?? squeeze,
+    input,
     set: (s) => {
-      eq.forEach((node, i) => bend(node, s.eq[i]))
+      bend(s.eq)
       glide(fader.gain, amp(s.level))
       glide(send.gain, s.room ? amp(s.room.send) : 0)
       glide(echoes.gain, s.delay ? amp(s.delay.level) : 0)
@@ -133,7 +170,7 @@ function chain(c: BaseAudioContext, to: AudioNode, run: Run): Chain {
       rooms((out) => {
         const node = chained(new ConvolverNode(c, { buffer, disableNormalization: true }), chained(out, to))
         send.connect(node)
-        return () => setTimeout(() => send.disconnect(node), 200)
+        return (at) => after(c, at, () => send.disconnect(node))
       }),
   }
 }

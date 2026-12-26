@@ -87,6 +87,7 @@ impl Does {
             // Every kind of band by its name, so that a new one doesn't build before somebody says when it is flat.
             Does::Eq { bands } => bands.iter().all(|b| match b.kind {
                 Kind::Bell | Kind::LowShelf | Kind::HighShelf => b.gain.abs() < 0.05,
+                Kind::LowCut | Kind::HighCut => false,
             }),
             Does::Comp(c) => c.threshold >= -0.1 || c.ratio <= 1.02,
             Does::Verb(room) => room.send <= SILENT + 0.2,

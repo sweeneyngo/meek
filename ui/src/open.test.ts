@@ -6,8 +6,11 @@ import { harness } from './fake-brain'
 import { page } from './fake-page'
 import { openBlock } from './open'
 import { openOnPage } from './open-page'
+import type { BandWhat } from './parts/Band.vue'
 import { drawnBlock, drawnRack, onRack } from './parts/drawnRack'
+import type { EditorBand } from './parts/Editor.vue'
 import type { PlotMark } from './parts/Plot.vue'
+import { across } from './pictures'
 import { isSame } from './rack'
 import type { Band, Unit } from './types'
 import { createUndo } from './undo'
@@ -15,7 +18,7 @@ import { createUndo } from './undo'
 beforeEach(() => void installAudio(60))
 afterEach(() => void vi.unstubAllGlobals())
 
-const bands = (block: ReturnType<typeof drawnBlock>) => block.value.bands?.map(({ freq, q, gain }) => [freq.text, q?.text ?? '-', gain.text].join(', '))
+const bands = (block: ReturnType<typeof drawnBlock>) => block.value.bands?.map(({ freq, q, gain }) => [freq.text, q?.text ?? '-', gain?.text ?? '-'].join(', '))
 const rounded = (eq: readonly Band[]) => eq.map(({ kind, freq, bw, gain }) => [kind, freq.toFixed(6), bw.toFixed(6), gain])
 
 function opened(unit: Unit) {
@@ -52,7 +55,9 @@ function turnsOf({ block }: OnPage): (() => void)[] {
     number('q', 0.2),
     number('gain', 0.2),
     () => block().bands?.[0]?.['onUpdate:modelValue']('low shelf'),
-    () => block().adds?.find(({ name }) => name === '+ bell')?.onPick(),
+    () => block().bands?.[0]?.['onUpdate:modelValue']('low cut'),
+    number('freq', -0.1),
+    () => block().adds?.find(({ name }) => name === '+ high cut')?.onPick(),
     () => block().bands?.[1]?.onDrop?.(),
   ]
 }
@@ -73,7 +78,7 @@ function undoAndType({ line, type, rack }: OnPage, turn: () => void) {
 function pressNumbers({ line, rack, block }: OnPage) {
   const presses = [
     ...(block().knobs ?? []).map((knob) => () => knob.onType?.()),
-    ...(block().bands ?? []).flatMap(({ onType, q }) => (['freq', ...(q ? (['q'] as const) : []), 'gain'] as const).map((what) => () => onType?.(what))),
+    ...(block().bands ?? []).flatMap(({ onType, ...band }) => (['freq', 'q', 'gain'] as const).filter((what) => band[what]).map((what) => () => onType?.(what))),
   ]
   for (const press of presses) {
     const before = rack.now().desk
@@ -85,12 +90,14 @@ function pressNumbers({ line, rack, block }: OnPage) {
   }
 }
 
-/** Presses every target of an EQ's cards, each band's q before its frequency and its gain. */
+const targetOf = (card: EditorBand | undefined, what: BandWhat | 'kind') => (what === 'kind' ? card?.kindTarget : card?.[what]?.target)
+
+/** Presses every target of an EQ's cards, each band's kind first, and its q before its frequency and its gain. */
 function takeBands(block: ReturnType<typeof drawnBlock>) {
-  for (const i of [0, 1, 2]) {
-    for (const what of ['q', 'freq', 'gain'] as const) {
+  for (const i of [0, 1, 2, 3]) {
+    for (const what of ['kind', 'q', 'freq', 'gain'] as const) {
       const card = block.value.bands?.[i]
-      if (card?.[what]?.target) card.onTake(what)
+      if (targetOf(card, what)) card?.onTake(what)
     }
   }
 }
@@ -191,11 +198,23 @@ describe('an open block', () => {
       expect(rack.desk.value[unit]).toEqual(rack.marks.value[unit])
     }
     const { rack, block } = opened('eq')
-    // A third band, which meek would leave flat.
-    block.value.plot.onAdd?.(0.5, 0.9)
+    rack.marks.value = { ...rack.marks.value, eq: [...rack.marks.value.eq, { kind: 'high cut', freq: 3170, gain: 0, bw: 1 }] }
+    // A third band where that cut would take most of the voice away, and a fourth, which meek would leave flat.
+    for (const freq of [250, 100]) block.value.plot.onAdd?.(across(freq, 1), 0.9)
     takeBands(block)
-    expect(rounded(rack.desk.value.eq.slice(0, 2))).toEqual(rounded(rack.marks.value.eq))
-    expect(rack.desk.value.eq[2]?.gain).toBe(0)
+    expect(rounded(rack.desk.value.eq.slice(0, 3))).toEqual(rounded(rack.marks.value.eq))
+    expect(bands(block)?.[3]).toBe('100 Hz, 1.41, 0.0 dB')
+  })
+
+  it('sends a cut to where meek has the same cut, and nowhere else', () => {
+    const { rack, block } = opened('eq')
+    const targets = () => [block.value.bands?.[0]?.kindTarget, block.value.bands?.[0]?.freq.target, block.value.dials?.[0]?.targetText]
+    block.value.bands?.[0]?.['onUpdate:modelValue']('low cut')
+    expect(targets(), 'up where meek has a bell, it would leave no voice').toEqual(['bell', undefined, undefined])
+    rack.marks.value = { ...rack.marks.value, eq: [{ kind: 'low cut', freq: 450, gain: 0, bw: 1 }] }
+    expect(targets()).toEqual([undefined, '450 Hz', '450 Hz'])
+    block.value.adds?.find(({ name }) => name === '+ high cut')?.onPick()
+    expect(bands(block)?.at(-1), 'a new high cut starts where it takes least').toBe('18.0 kHz, -, -')
   })
 
   it('reads on its knob what a flag or a square is dropped on, by the picture’s own numbers', () => {

@@ -537,6 +537,10 @@ fn a_block_rests_where_the_page_counts_it_as_off() {
     ];
     let work = [
         eq(-0.06),
+        // It has no gain, and takes away all the same.
+        Does::Eq {
+            bands: vec![band(Kind::HighCut, 5000.0, 0.0)],
+        },
         comp(-0.11, 1.03),
         verb(-39.79),
         echo_of(350.0, -39.79, -8.0),
@@ -545,7 +549,7 @@ fn a_block_rests_where_the_page_counts_it_as_off() {
     ];
     assert_eq!(
         rest.iter().chain(&work).map(Does::rests).collect::<Vec<_>>(),
-        [[true; 6], [false; 6]].concat()
+        [vec![true; 6], vec![false; 7]].concat()
     );
 }
 

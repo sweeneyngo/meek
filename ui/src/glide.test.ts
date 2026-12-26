@@ -14,6 +14,8 @@ describe('turning by itself', () => {
     expect(half.eq[0]?.kind).toBe('high shelf')
     expect(half.eq[0]?.freq).toBeCloseTo(5000)
     expect(half.eq[0]?.gain).toBeCloseTo(2.5)
+    const cut = { ...to, eq: [{ kind: 'high cut' as const, freq: 3000, gain: 0, bw: 1 }] }
+    expect(between(untouched(cut), cut, 'eq', 0.5).eq[0]?.freq, 'a cut comes in from the end').toBeCloseTo(7348, 0)
     const from = { ...to, delay: { ...to.delay, ms: 100 } }
     expect(between(from, to, 'delay', 0.5).delay.ms, 'halfway round a dial that doubles').toBeCloseTo(200)
     expect(between(from, to, 'delay', 1)).toEqual(to)

@@ -189,6 +189,13 @@ describe('the chain', () => {
       expect.stringMatching(/^! eq: 1 such as 3\.2k \+2/),
       '! bypass: eq, comp, verb, echo, fader',
     ])
+    const cut = ['eq 1 400 +5 q1', 'eq 1 low-cut 90', 'eq 1 low cut 90 +3', 'eq 1 bell'].map(type)
+    expect(cut, 'a cut has no gain, and leaves none behind').toEqual([
+      'eq  1 high shelf 5.00 kHz 0.0 dB → 400 Hz +5.0 dB q1.00',
+      'eq  1 400 Hz +5.0 dB q1.00 → low cut 90 Hz',
+      '! eq: 1 such as 3.2k +2 q1.1 or low cut 80, from 79 Hz to 18.0 kHz and -15.0 dB to +15.0 dB. Only a bell has a q, and a cut has no gain',
+      'eq  1 low cut 90 Hz → 90 Hz 0.0 dB q1.41',
+    ])
     const rows = (text: string) => {
       line.open(text)
       return line.hints.value.map((hint) => hint.text)

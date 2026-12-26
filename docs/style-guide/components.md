@@ -346,7 +346,7 @@ For a thumb, pass `onHold`:
 One band of an EQ: its number, its kind, then frequency, width and gain.
 
 - Drag `freq`, `q` or `gain` sideways to change it. The number matches the square on the `Plot`.
-- Its kinds are bell, low shelf, high shelf, low cut, high cut and notch. A cut or a notch shows `-` for its gain.
+- Its kinds are bell, low shelf, high shelf, low cut, high cut and notch. A shelf shows `-` for its width, a notch for its gain, and a cut for both. The square of a cut stays at 0 dB, so it only moves sideways.
 - `dynamic` makes it work only when that range gets loud.
 - There is no limit to how many there can be. They wrap onto the next line.
 

@@ -120,6 +120,12 @@
     "new": "  return Math.SQRT2 / (2 * Math.sinh("
   },
   {
+    "name": "a cut that is out takes nothing away",
+    "file": "ui/src/graph.ts",
+    "old": "eq[i] ?? flat(had)",
+    "new": "eq[i] ?? had"
+  },
+  {
     "name": "only the latest turn is measured",
     "file": "ui/src/rack.ts",
     "old": "    if (!busy) measuring = catchUp()",
@@ -140,8 +146,8 @@
   {
     "name": "the level goes by what you hear",
     "file": "ui/src/rack.ts",
-    "old": "verdicts.value = { ...each(word), level: judge(mine.report, 'level') }",
-    "new": "verdicts.value = each(word)"
+    "old": "told.value = { ...each(word), level: judge(mine.report, 'level') }",
+    "new": "told.value = each(word)"
   },
   {
     "name": "set as well as it can be is close",
@@ -240,6 +246,42 @@
     "new": "    level: d.level,\n    riding: false,\n"
   },
   {
+    "name": "a cut does something without a gain",
+    "file": "ui/src/desk.ts",
+    "old": "=> cuts(b.kind) || Math.abs(b.gain) >= 0.05",
+    "new": "=> Math.abs(b.gain) >= 0.05"
+  },
+  {
+    "name": "lows that are still there are a match",
+    "file": "ui/src/rack.ts",
+    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, judged().eq, marks.value.eq) } : told.value",
+    "new": "told.value"
+  },
+  {
+    "name": "a match takes the band you pressed out of hand",
+    "file": "ui/src/rack.ts",
+    "old": "change(withUnit(desk.value, unit, to), unit)",
+    "new": "change(withUnit(desk.value, unit, to), unit, true)"
+  },
+  {
+    "name": "an EQ without cuts goes by its bands too",
+    "file": "ui/src/verdict.ts",
+    "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
+    "new": ""
+  },
+  {
+    "name": "beside a cut the word goes by the numbers that are left",
+    "file": "ui/src/verdict.ts",
+    "old": ": fromMeeks(bands, asked, song.word)",
+    "new": ": song.word"
+  },
+  {
+    "name": "a cut goes nowhere but to meek's own cut",
+    "file": "ui/src/open-eq.ts",
+    "old": "has(goal, what) && (goal.kind === one.kind || !cuts(one.kind))",
+    "new": "has(goal, what)"
+  },
+  {
     "name": "one unit at a time",
     "file": "ui/src/desk.ts",
     "old": "return { ...d, [unit]: to[unit] }",
@@ -326,8 +368,8 @@
   {
     "name": "no band past the last",
     "file": "ui/src/rack.ts",
-    "old": "    band.value = Math.min(band.value, next.eq.length - 1)\n",
-    "new": ""
+    "old": "place < 0 ? Math.min(at, now.length - 1) : place",
+    "new": "place < 0 ? at : place"
   },
   {
     "name": "the level makes up for a unit left out",

@@ -44,7 +44,7 @@ export type EditorProps = {
   bands?: EditorBand[] | undefined
   /** The numbers of the chosen band as knobs, for a phone. */
   dials?: EditorKnob[] | undefined
-  adds?: { name: string; onPick: () => void }[] | undefined
+  adds?: { key: string; name: string; onPick: () => void }[] | undefined
 }
 
 const UNITS: Partial<Record<string, Unit>> = { eq: 'eq', comp: 'comp', verb: 'room', echo: 'delay', fader: 'level' }
@@ -103,7 +103,7 @@ watch(
         <Band v-for="{ key, ...band } in bands" :key="key" v-bind="band" />
       </div>
       <div v-if="adds?.length" class="row">
-        <button v-for="add in adds" :key="add.name" type="button" :class="{ meek: add.name.startsWith('→') }" @click="add.onPick()">{{ add.name }}</button>
+        <button v-for="add in adds" :key="add.key" type="button" :class="{ meek: add.name.startsWith('→') }" @click="add.onPick()">{{ add.name }}</button>
       </div>
     </div>
   </div>

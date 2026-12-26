@@ -42,7 +42,9 @@ export function tonePaint({ orig, yours, floor, bands, meek }: ToneSeen): Paint 
     const seen = (tone: readonly number[]) => columns(screen, (u) => upOf(range)(toneAt(tone, freqAt(u, 1))))
     if (yours.length > 0) fill(screen, seen(yours), (x) => (freqAt(x, w) < floor ? 0.2 : 0.55))
     if (orig.length > 0) line(screen, seen(orig), 'original')
-    line(screen, columns(screen, (u) => gainUp(response(bands, freqAt(u, 1)))), 'ink')
+    // A cut goes on falling, so under the bottom its line runs out of the picture instead of along its edge.
+    const does = columns(screen, (u) => gainUp(response(bands, freqAt(u, 1))))
+    screen.line(does.map((up) => (up < 0 ? h : rowOf(screen, up))), 'ink')
     for (const { freq, gain } of meek) {
       const [x, y] = [Math.round(across(freq, w)), Math.round(h * (1 - gainUp(gain)))]
       for (const [dx, dy] of [[-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]] as const) screen.dot(x + dx, y + dy, 'original')

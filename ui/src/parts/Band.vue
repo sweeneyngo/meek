@@ -12,9 +12,10 @@ export type BandProps = {
   /** Every kind it can be. */
   items: readonly string[]
   freq: BandNumber
-  /** Its width. A shelf has none to set. */
+  /** Its width. Only a bell has one to set. */
   q: BandNumber | null
-  gain: BandNumber
+  /** A cut has none. */
+  gain: BandNumber | null
   isChosen?: boolean | undefined
   /** The kind meek would make it, if that is another one. */
   kindTarget?: string | undefined
@@ -22,13 +23,14 @@ export type BandProps = {
   onDrop?: (() => void) | undefined
 }
 
-/** `2 3.20 kHz 1.10 +2.0 dB: [bell], low shelf, high shelf` */
-const NUMBERS = /^(?<n>\d+) (?<freq>\S+ k?Hz) (?<q>\S+) (?<gain>\S+ dB)$/
+/** `2 3.20 kHz 1.10 +2.0 dB: [bell], low shelf, high shelf`, with a `-` for what its kind doesn't have. */
+const NUMBERS = /^(?<n>\d+) (?<freq>\S+ k?Hz) (?<q>\S+) (?<gain>\S+ dB|-)$/
 
 const number = (text: string) => ({ at: 0.5, text })
+const maybe = (text: string) => (text === '-' ? null : number(text))
 
 function bandOf({ n = '', freq = '', q = '', gain = '' }: Record<string, string>, items: string[], modelValue: string) {
-  return { n: Number(n), freq: number(freq), q: q === '-' ? null : number(q), gain: number(gain), items, modelValue }
+  return { n: Number(n), freq: number(freq), q: maybe(q), gain: maybe(gain), items, modelValue }
 }
 
 /** What a line says of a band, or nothing if it says too little. */
@@ -43,7 +45,7 @@ function drawn(rest: string) {
 
 export const part: Part = {
   about: 'One band of an EQ: its number, its kind, then frequency, width and gain. Drag a number sideways.',
-  start: 'row\n  band 1 420 Hz 1.00 -5.0 dB: [bell], low shelf, high shelf\n  band 2 9.00 kHz - +5.0 dB: bell, low shelf, [high shelf]',
+  start: 'row\n  band 1 420 Hz 1.00 -5.0 dB: [bell], low shelf, high shelf\n  band 2 9.00 kHz - +5.0 dB: bell, low shelf, [high shelf]\n  band 3 80 Hz - -: bell, [low cut], high cut',
   read: (rest) => drawn(rest) ?? 'band 1 420 Hz 1.00 -5.0 dB: [bell], low shelf',
   write: (rest, picked) => writeChoices(rest, picked),
 }
@@ -154,7 +156,7 @@ const kind = (e: Event) => {
             @click="press(what)"
             >{{ value.text }}</span
           >
-          <span v-else class="value">-</span>
+          <span v-else class="value none">-</span>
           <button v-if="value?.target" type="button" class="target" :aria-label="`→ ${value.target}, take what meek would pick for ${called} ${name}`" @click="take(what, $event)">→ {{ value.target }}</button>
         </div>
       </div>
@@ -255,6 +257,9 @@ span.value[role='slider'] {
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
+}
+.none {
+  color: var(--dim);
 }
 .target {
   color: var(--original);

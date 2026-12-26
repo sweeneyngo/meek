@@ -1,4 +1,4 @@
-use std::f64::consts::{LN_2, PI};
+use std::f64::consts::{FRAC_1_SQRT_2, LN_2, PI};
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,12 @@ pub enum Kind {
     LowShelf,
     #[serde(rename = "high shelf")]
     HighShelf,
+    /// Takes away everything under its corner, 12 dB an octave. It has no gain and no width.
+    #[serde(rename = "low cut")]
+    LowCut,
+    /// The same for everything over it.
+    #[serde(rename = "high cut")]
+    HighCut,
 }
 
 impl Kind {
@@ -61,7 +67,13 @@ impl Kind {
             Kind::Bell => "bell",
             Kind::LowShelf => "low shelf",
             Kind::HighShelf => "high shelf",
+            Kind::LowCut => "low cut",
+            Kind::HighCut => "high cut",
         }
+    }
+
+    pub fn cuts(self) -> bool {
+        matches!(self, Kind::LowCut | Kind::HighCut)
     }
 }
 
@@ -78,6 +90,13 @@ pub fn biquad(band: &Band) -> ([f64; 3], [f64; 3]) {
     let a_ = 10f64.powf(band.gain / 40.0);
     let w = 2.0 * PI * band.freq / SR as f64;
     let cw = w.cos();
+    if band.kind.cuts() {
+        // 3 dB down at the corner, and flat before it.
+        let alpha = w.sin() * FRAC_1_SQRT_2;
+        let side = if band.kind == Kind::LowCut { 1.0 } else { -1.0 };
+        let b = (1.0 + side * cw) / 2.0;
+        return ([b, -2.0 * side * b, b], [1.0 + alpha, -2.0 * cw, 1.0 - alpha]);
+    }
     if band.kind == Kind::Bell {
         let alpha = w.sin() * (LN_2 / 2.0 * band.bw * w / w.sin()).sinh();
         return (
@@ -117,8 +136,11 @@ fn rms(r: &[f64]) -> f64 {
     }
 }
 
+/// A band, and what it does to each third of an octave.
+type Shape = (Band, [f64; NB]);
+
 /// Every band that an EQ may be fitted with, and what a dB of it does. The page asks for this at every turn of a knob.
-static CANDIDATES: LazyLock<Vec<(Band, [f64; NB])>> = LazyLock::new(|| {
+static CANDIDATES: LazyLock<Vec<Shape>> = LazyLock::new(|| {
     let bells = T.centers.iter().flat_map(|&freq| BELL_WIDTHS.map(|bw| (Kind::Bell, freq, bw)));
     let shelves = SHELVES
         .iter()
@@ -135,12 +157,17 @@ static CANDIDATES: LazyLock<Vec<(Band, [f64; NB])>> = LazyLock::new(|| {
 pub const WORTH: [f64; 2] = [1.0, 0.25];
 
 pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> (Vec<Band>, f64, f64) {
+    fit_most(target, mask, floor_hz, worth, 4)
+}
+
+fn fit_most(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2], most: usize) -> (Vec<Band>, f64, f64) {
     let kept_hz = || (0..NB).filter(|&b| mask[b]).map(|b| T.centers[b]);
     // A shelf with no kept band on its far side would only move a slope nobody is compared on.
     let usable = |c: &Band| match c.kind {
         Kind::Bell => kept_hz().any(|hz| hz == c.freq),
         Kind::HighShelf => c.freq >= floor_hz && kept_hz().any(|hz| hz >= c.freq),
         Kind::LowShelf => c.freq >= floor_hz && kept_hz().any(|hz| hz <= c.freq),
+        Kind::LowCut | Kind::HighCut => false,
     };
     let centered = |r: &[f64]| -> Vec<f64> {
         let kept: Vec<f64> = (0..NB).filter(|&b| mask[b]).map(|b| r[b]).collect();
@@ -154,7 +181,7 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> 
         .unzip();
     let mut residual = centered(target);
     let (start, mut bands) = (rms(&residual), Vec::<Band>::new());
-    for _ in 0..4 {
+    for _ in 0..most {
         // One band of a kind per frequency: a second would only get round the 12 dB limit.
         let free = |c: &Band| !bands.iter().any(|b| b.kind == c.kind && b.freq == c.freq);
         let scored = candidates.iter().copied().zip(&units).filter(|(c, _)| free(c)).map(|(c, u)| {
@@ -186,19 +213,135 @@ pub fn fit_eq(target: &[f64], mask: &[bool], floor_hz: f64, worth: [f64; 2]) -> 
 /// `Profile::left` says about it.
 const TREBLE: f64 = 9000.0;
 
-/// Per band, whether the voice has something there an EQ could work on: clear of the music left over, and not so far
-/// under its own loudest band that there is nothing to boost. The quietest seconds don't show all of what is left while
-/// someone sings: an encoder leaves up to 5 dB more then.
-fn has_signal(p: &Profile) -> [bool; NB] {
-    let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let left = |b: usize| {
+/// How much of the music may be left in each band, in dB under the music.
+fn left_over(p: &Profile) -> [f64; NB] {
+    std::array::from_fn(|b| {
         if T.centers[b] > TREBLE {
             pymax(p.bleed_bands[b], p.left)
         } else {
             p.bleed_bands[b]
         }
+    })
+}
+
+/// Per band, whether the voice has something there an EQ could work on: clear of the music left over, and not so far
+/// under its own loudest band that there is nothing to boost. The quietest seconds don't show all of what is left while
+/// someone sings: an encoder leaves up to 5 dB more then.
+fn has_signal(p: &Profile) -> [bool; NB] {
+    let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let left = left_over(p);
+    std::array::from_fn(|b| p.band_snr[b] - left[b] >= 8.0 && p.band_power[b] >= loudest - SIGNAL_RANGE)
+}
+
+/// The gaps between two voices that say that the highs of the first were cut off. Held against 40 real singers, each beside
+/// every other, these find a cut that isn't there in 3 of 1560 pairs. No test notices if `SEMITONES`, `EDGE`, `OWN_FALL` or
+/// the music left over in `high_cut` goes: the made-up voice of the tests can't show them, only those singers do.
+mod gone {
+    /// So far under yours a band is missing, in dB, once both voices are as loud in the bands below.
+    pub const UNDER: f64 = 15.0;
+    /// So many in a row have to be, up to the highest that can be compared.
+    pub const BANDS: usize = 3;
+    /// A gap falls on like a cut, and not like a shelf: so far over the lowest three of them. And the original itself has to,
+    /// from the band before them, or yours is only airier. A whisper beside a sung line is.
+    pub const FALLS: f64 = 8.0;
+    pub const OWN_FALL: f64 = 21.0;
+    /// How far the gap may be from what a cut makes, in dB rms.
+    pub const FITS: f64 = 5.0;
+    /// Yours has nothing worth a cut so far under its loudest band.
+    pub const QUIET: f64 = 45.0;
+    /// A step this large from one band to the next, over 9 kHz, is the end of a file or of a microphone.
+    pub const EDGE: f64 = 20.0;
+    /// Lows are only held against each other where both sing about the same notes, up to this frequency.
+    pub const SEMITONES: f64 = 3.0;
+    pub const MIDDLE: f64 = 2300.0;
+    pub const FITS_LOWS: f64 = 3.0;
+}
+
+/// Every corner that a cut is tried at, twelve an octave, and what it does: up to 8.5 kHz for the highs, and to 800 Hz for
+/// the lows.
+static CUTS: LazyLock<[Vec<Shape>; 2]> = LazyLock::new(|| {
+    let every = |kind: Kind, from: f64, count: i32| {
+        let band = |n: i32| Band {
+            kind,
+            freq: from * 2f64.powf(f64::from(n) / 12.0),
+            gain: 0.0,
+            bw: 1.0,
+        };
+        (0..count).map(band).map(|band| (band.clone(), response(&band))).collect()
     };
-    std::array::from_fn(|b| p.band_snr[b] - left(b) >= 8.0 && p.band_power[b] >= loudest - SIGNAL_RANGE)
+    [every(Kind::HighCut, 1414.0, 32), every(Kind::LowCut, 200.0, 25)]
+});
+
+/// Each band of a voice in dB under its loudest one.
+fn under_loudest(p: &Profile) -> [f64; NB] {
+    let loudest = p.band_power.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    std::array::from_fn(|b| p.band_power[b] - loudest)
+}
+
+/// The high cut that the original has and yours hasn't, if that is clear. `yours` is as `under_loudest` has it.
+fn high_cut(r: &Profile, yours: &[f64; NB], floor_hz: f64) -> Option<Band> {
+    let mut orig = under_loudest(r);
+    let ends = |x: &[f64]| (1..NB).find(|&b| T.centers[b] > TREBLE && x[b] < x[b - 1] - gone::EDGE);
+    let end = ends(&orig).into_iter().chain(ends(yours)).min().unwrap_or(NB);
+    // What the music left over may hide is there, for all anyone knows.
+    let left = left_over(r);
+    for b in 0..NB {
+        orig[b] = orig[b].max(orig[b] - r.band_snr[b] + left[b]);
+    }
+    let bands: Vec<usize> = (0..end).filter(|&b| T.centers[b] >= floor_hz && yours[b] >= -gone::QUIET).collect();
+    let nothing = |b: usize| orig[b] < -SIGNAL_RANGE;
+    let gap = |b: usize| orig[b] - yours[b];
+    let tried = CUTS[0].iter().filter_map(|(cut, does)| {
+        let level = level_of(&bands, |b| T.centers[b] <= cut.freq / 1.25, |b| gap(b) - does[b])?;
+        // Where the original has nothing, it only has to be quiet enough.
+        let miss = |&b: &usize| {
+            if nothing(b) {
+                (yours[b] + level + does[b] + gone::QUIET).max(0.0)
+            } else {
+                gap(b) - level - does[b]
+            }
+        };
+        Some((rms(&bands.iter().map(miss).collect::<Vec<_>>()), level, cut))
+    });
+    let (miss, level, cut) = tried.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let is_gone = |b: usize| nothing(b) || gap(b) - level <= -gone::UNDER;
+    let missing = bands.iter().rev().take_while(|&&b| is_gone(b)).count();
+    let lowest = &bands[bands.len() - missing..];
+    if missing < gone::BANDS || T.centers[lowest[0]] > TREBLE {
+        return None;
+    }
+    let (first, third) = (lowest[0], lowest[gone::BANDS - 1]);
+    let falls = gap(first) - gap(third) >= gone::FALLS && orig[first - 1] - orig[third] >= gone::OWN_FALL;
+    let clear = lowest[..gone::BANDS].iter().all(|&b| nothing(b)) || (miss <= gone::FITS && (nothing(third) || falls));
+    clear.then(|| cut.clone())
+}
+
+/// The low cut beside a high one, as in a phone voice. By itself nobody could tell it: a singer who whispers has no lows
+/// either, and neither has one who sings an octave higher, or a microphone far away.
+fn low_cut(r: &Profile, u: &Profile) -> Option<Band> {
+    if (12.0 * (u.f0[1] / r.f0[1]).log2()).abs() > gone::SEMITONES {
+        return None;
+    }
+    let (orig, yours) = (under_loudest(r), under_loudest(u));
+    // From the lowest note that both sing. Under it is only what the microphone picked up.
+    let lowest = pymax(r.f0[0], u.f0[0]) * 2f64.powf(-1.0 / 6.0);
+    let bands: Vec<usize> = (0..NB).filter(|&b| (lowest..gone::MIDDLE).contains(&T.centers[b])).collect();
+    let gap = |b: usize| orig[b] - yours[b];
+    let tried = CUTS[1].iter().filter_map(|(cut, does)| {
+        let level = level_of(&bands, |b| T.centers[b] >= cut.freq * 1.25, |b| gap(b) - does[b])?;
+        let miss: Vec<f64> = bands.iter().map(|&b| gap(b) - level - does[b]).collect();
+        Some((rms(&miss), level, cut))
+    });
+    let (miss, level, cut) = tried.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let first: Vec<f64> = bands.iter().take(gone::BANDS).map(|&b| gap(b) - level).collect();
+    let falls = first[0] <= -gone::UNDER && first.windows(2).all(|x| x[0] < x[1]) && first[gone::BANDS - 1] < 0.0;
+    (miss <= gone::FITS_LOWS && falls).then(|| cut.clone())
+}
+
+/// The mean of `of` over the bands that a cut leaves alone, if there are enough of them.
+fn level_of(bands: &[usize], alone: impl Fn(usize) -> bool, of: impl Fn(usize) -> f64) -> Option<f64> {
+    let kept: Vec<f64> = bands.iter().filter(|&&b| alone(b)).map(|&b| of(b)).collect();
+    (kept.len() >= gone::BANDS).then(|| mean(&kept))
 }
 
 pub fn eq_level_change(bands: &[Band], band_power: &[f64]) -> f64 {
@@ -610,7 +753,14 @@ pub struct Fit {
 impl Fit {
     /// The bands it asks for, in one line.
     pub(crate) fn asks(&self) -> String {
-        let band = |b: &Band| format!("{} {} Hz {} dB", b.kind.name(), num(b.freq, 0), signed(b.gain, 1));
+        let band = |b: &Band| {
+            let gain = if b.kind.cuts() {
+                String::new()
+            } else {
+                format!(" {} dB", signed(b.gain, 1))
+            };
+            format!("{} {} Hz{gain}", b.kind.name(), num(b.freq, 0))
+        };
         self.bands.iter().map(band).collect::<Vec<_>>().join(", ")
     }
 }
@@ -680,7 +830,21 @@ pub(crate) fn tone(r: &Profile, u: &Profile, worth: [f64; 2]) -> Tone {
     let target: Vec<f64> = r.tone.iter().zip(&u.tone).map(|(a, b)| a - b).collect();
     let (orig_has, yours_has) = (has_signal(r), has_signal(u));
     let mask: Vec<bool> = (0..NB).map(|b| T.centers[b] >= floor_hz && orig_has[b] && yours_has[b]).collect();
-    let (bands, before, after) = fit_eq(&target, &mask, floor_hz, worth);
+    let (mut bands, before, mut after) = fit_eq(&target, &mask, floor_hz, worth);
+    // Cuts come first, and the others only make up for what they leave.
+    let mut now = under_loudest(u);
+    if let Some(high) = high_cut(r, &now, floor_hz).filter(|_| pitched) {
+        now.iter_mut().zip(response(&high)).for_each(|(x, does)| *x += does);
+        // A telephone ends in a wall, and one cut leaves some of yours behind it.
+        let steeper = high_cut(r, &now, floor_hz);
+        let cuts: Vec<Band> = [high].into_iter().chain(steeper).chain(low_cut(r, u)).collect();
+        let mut rest = target.clone();
+        for cut in &cuts {
+            rest.iter_mut().zip(response(cut)).for_each(|(gap, does)| *gap -= does);
+        }
+        (bands, _, after) = fit_most(&rest, &mask, floor_hz, worth, 4 - cuts.len());
+        bands.splice(0..0, cuts);
+    }
     let fit = mask.contains(&true).then(|| {
         let kept: Vec<usize> = (0..NB).filter(|&b| mask[b]).collect();
         let m = mean(&kept.iter().map(|&b| target[b]).collect::<Vec<_>>());
@@ -983,12 +1147,12 @@ pub fn render(name: &str, rep: &Report) -> String {
                 } else {
                     String::new()
                 };
-                lines.push(format!(
-                    "    {:10} {:>7} Hz  {:>5} dB{width}",
-                    b.kind.name(),
-                    num(b.freq, 0),
-                    signed(b.gain, 1)
-                ));
+                let does = if b.kind.cuts() {
+                    "12 dB per octave".into()
+                } else {
+                    format!("{:>5} dB{width}", signed(b.gain, 1))
+                };
+                lines.push(format!("    {:10} {:>7} Hz  {does}", b.kind.name(), num(b.freq, 0)));
             }
             if fit.bands.is_empty() {
                 lines.push("    none needed".into());
@@ -1004,10 +1168,17 @@ pub fn render(name: &str, rep: &Report) -> String {
     }
 
     let v = &rep.voice;
+    // It takes the lows away by itself, and starts far over your lowest note.
+    let has_low_cut = tone.fit.iter().flat_map(|f| &f.bands).any(|b| b.kind == Kind::LowCut);
+    let below = if has_low_cut {
+        "only the low cut is matched there"
+    } else {
+        "it isn't matched"
+    };
     lines.extend([
         String::new(),
         format!(
-            "Voice: original {}-{} Hz, yours {}-{} Hz ({} semitones); below {} Hz tone depends on the voice, so it isn't matched",
+            "Voice: original {}-{} Hz, yours {}-{} Hz ({} semitones); below {} Hz tone depends on the voice, so {below}",
             num(v.orig[0], 0),
             num(v.orig[2], 0),
             num(v.yours[0], 0),
@@ -1016,7 +1187,7 @@ pub fn render(name: &str, rep: &Report) -> String {
             num(tone.floor_hz, 0)
         ),
     ]);
-    if let Some(hp) = v.highpass {
+    if let Some(hp) = v.highpass.filter(|_| !has_low_cut) {
         lines.push(format!(
             "  high-pass around {} Hz (your lowest note is {} Hz; energy below it is {} dB of the vocal)",
             num(hp, 0),

@@ -1,6 +1,6 @@
-import { type Desk, withUnit } from './desk'
+import { type Desk, cuts, withUnit } from './desk'
 import { KNOBS, KNOBS_OF, type KnobId, place, scaleOf, valueAt } from './knobs'
-import type { Unit } from './types'
+import type { Band, Unit } from './types'
 
 /** Calls `step` from 0 to 1 and returns a way to stop it. */
 export type Glide = (step: (at: number) => void) => () => void
@@ -25,12 +25,18 @@ export const animate: Glide = (step) => {
   return () => cancelAnimationFrame(frame)
 }
 
+/** Where a band starts that wasn't there: a bell or a shelf flat, a cut at the end of the scale, where it takes least. */
+function fresh(band: Band): Band {
+  const { lo, hi } = KNOBS.freq.scale
+  return cuts(band.kind) ? { ...band, freq: band.kind === 'low cut' ? lo : hi } : { ...band, gain: 0 }
+}
+
 /** One unit's knobs part of the way from `a` to `b`. */
 export function between(a: Desk, b: Desk, unit: Unit, at: number): Desk {
   if (at >= 1) return withUnit(a, unit, b)
   const eq = b.eq.map((band, i) => {
     const was = a.eq[i]
-    return was?.kind === band.kind ? { ...band, freq: was.freq, gain: was.gain } : { ...band, gain: 0 }
+    return was?.kind === band.kind ? { ...band, freq: was.freq, gain: was.gain } : fresh(band)
   })
   const start = unit === 'eq' ? { ...a, eq } : a
   const move = (d: Desk, id: KnobId, i: number) => {

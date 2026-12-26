@@ -30,7 +30,8 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
 
 /// A question is about meek's five blocks as `settings`, or about any `chain`, and the answer comes in the same shape. What
 /// doesn't fit together is refused in words that say what does, and so is a field that meek doesn't know. With `parts`, a part
-/// whose reverb or echo is another one in the original gets its own values. With a `part`, only that part is set.
+/// whose reverb or echo is another one in the original gets its own values, and from then on every match of that chain sets them
+/// anew. With a `part`, only that part is set.
 #[derive(Deserialize)]
 #[serde(tag = "ask", rename_all = "lowercase", deny_unknown_fields)]
 enum Ask {

@@ -131,6 +131,7 @@ crates/core/src/mixer.rs	.wrapping_mul(seed.wrapping_mul(2).wrapping_add(1));	.w
 crates/core/src/places.rs	at.max(end + clear).min(start - clear)	at.max((end + clear).min(at)).min((start - clear).max(at))	a line over a border keeps one sound
 crates/core/src/recipe.rs	room.send < FAINTEST && self.part.is_none()	room.send < FAINTEST	a part keeps a reverb that is too faint for a song
 crates/core/src/recipe.rs	const LINES: usize = 2;	const LINES: usize = 1;	one line gets no reverb of its own
+crates/core/src/recipe.rs	self.settled(chain, chain.has_auto(|b| !b.lock));	self.settled(chain, false);	what a match gave a part goes with the song's
 crates/core/src/parts.rs	under("tail_early", TOO_DRY) && under("width", 0.0)	false	a reverb that fills the rests of its part is heard there
 crates/core/src/parts.rs	let hidden = !differs	let hidden = false && !differs	a part whose dry rests the music hides isn't left too wet
 crates/core/src/mixer.rs	if lines.contains(&true) && lines != self.counts {	if false {	an echo of one part is not missing from the song

@@ -235,6 +235,15 @@ impl Chain {
         self.blocks().any(|b| !b.own.is_empty())
     }
 
+    /// Whether a match gave one of these blocks something in a part unasked. Those values go with the song's: with the song set anew
+    /// and them left as they are, it would be a mix that nobody has measured.
+    pub(crate) fn has_auto(&self, which: impl Fn(&Block) -> bool) -> bool {
+        self.blocks()
+            .filter(|b| which(b))
+            .flat_map(|b| &b.own)
+            .any(|own| !own.auto.is_empty())
+    }
+
     /// The echoes that can be heard.
     pub(crate) fn echoes(&self) -> Vec<&Repeats> {
         let working = self.sends.iter().filter(|b| b.works());

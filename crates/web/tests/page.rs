@@ -5,9 +5,10 @@
 #[path = "../../core/tests/common/mod.rs"]
 mod common;
 
-use common::{SONG, scale};
+use common::{SONG, mix, reverb, scale};
 use meek_core::chain::{Block, Chain, Does};
-use meek_core::features::track;
+use meek_core::dsp::{Audio, SR};
+use meek_core::features::{profile, track};
 use meek_core::mixer::{Checked, Comp, Rig, Settings, impulse};
 use meek_core::recipe::Unit;
 use meek_core::sections::Section;
@@ -52,13 +53,14 @@ fn the_page_gets_meeks_own_answers() {
     let theirs = track(&SONG.vocal, true).k;
     let mut original = SONG.reference.clone();
     let part = |start: f64, end: f64, name: &str| Section(start, end, name.into(), 0.0);
-    original.sections = vec![
+    let sections = vec![
         part(0.0, 15.0, "Verse"),
         part(15.0, 30.0, "Chorus"),
         part(30.0, 39.0, "Verse"),
         part(39.0, 40.0, "End"),
     ];
-    let rig = Rig::new(&quiet, track(&quiet, true), SONG.it.clone(), theirs, original, checked);
+    original.sections = sections.clone();
+    let rig = Rig::new(&quiet, track(&quiet, true), SONG.it.clone(), theirs, original, checked.clone());
     let bytes = rig.to_bytes().expect("rig");
     let (about, original) = call(open, &bytes).expect("open");
     let rig = Rig::from_bytes(&bytes).expect("rig");
@@ -195,7 +197,8 @@ fn the_page_gets_meeks_own_answers() {
     assert_ne!(said["report"]["delay"], whole.0["report"]["delay"]);
     let by_part = rig.matched_by_part(&parted).expect("matched");
     let in_verse = rig.matched(&parted, Some("Verse")).expect("matched");
-    assert!(by_part != rig.matched(&parted, None).expect("matched") && in_verse != by_part);
+    // The verse's send came from such a match, so every match sets it anew.
+    assert!(by_part == rig.matched(&parted, None).expect("matched") && in_verse != by_part);
     let blocks = |all: Vec<Block>| as_text(&all);
     for (asked, answer) in [
         (json!({ "ask": "recipe", "parts": true }), as_text(&by_part)),
@@ -326,4 +329,24 @@ fn the_page_gets_meeks_own_answers() {
     }
 
     assert_eq!(question(&json!({ "ask": "recipe" })).expect("still open").0, recipe);
+
+    // The same song with a reverb that only the chorus has. Whoever asks for `parts` gets it there alone, and no one else does.
+    let only = |chorus: bool| {
+        let here = |(s, x): (usize, &f32)| if (15 * SR..30 * SR).contains(&s) == chorus { *x } else { 0.0 };
+        Audio(SONG.vocal.0.each_ref().map(|side| side.iter().enumerate().map(here).collect()))
+    };
+    let stem = track(&mix(&only(false), &reverb(&only(true), 2.0, -7.0, 1, 0.0)), true);
+    let mut original = profile(&stem, &SONG.it, -120.0, None, None).expect("the original");
+    original.sections = sections;
+    let rig = Rig::new(&quiet, track(&quiet, true), SONG.it.clone(), stem.k, original, checked);
+    call(open, &rig.to_bytes().expect("rig")).expect("open");
+    let matched = |chain: &Value, parts: bool| {
+        let asked = json!({ "ask": "recipe", "chain": chain, "parts": parts });
+        question(&asked).expect("a match").0
+    };
+    let usual = as_text(&Chain::usual());
+    let (given, plain) = (matched(&usual, true), matched(&usual, false));
+    let own = |chain: &Value| chain["sends"][0].get("own").cloned();
+    assert!(own(&given).is_some() && own(&plain).is_none(), "{given}\n{plain}");
+    assert_eq!(matched(&given, false), given);
 }

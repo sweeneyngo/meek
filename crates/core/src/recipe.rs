@@ -153,10 +153,14 @@ impl Rig {
     }
 
     /// A chain with every reading as near the original as its open blocks bring it. Space comes first: its tails fill the gaps
-    /// between words, which a compressor would otherwise be asked to do. All that it sets begins at rest, so it doesn't matter
-    /// where those knobs stood. With a `part`, only that part is set, and everything that is open there.
+    /// between words, which a compressor would otherwise be asked to do. All that it sets begins at rest, so where those knobs
+    /// stood doesn't matter, with one exception: a compressor keeps its ratio until it is set, and one with a threshold of your own
+    /// in a part works there from the start. With a `part`, only that part is set, and everything that is open there. A chain that
+    /// has values from `matched_by_part` gets those anew.
     pub fn matched(&self, chain: &Chain, part: Option<&str>) -> Result<Chain, String> {
-        let Some(part) = part else { return self.settled(chain, false) };
+        let Some(part) = part else {
+            return self.settled(chain, chain.has_auto(|b| !b.lock));
+        };
         let there = chain.within(Some(part));
         let ids: Vec<u32> = UNITS.iter().flat_map(|&unit| there.open(unit)).collect();
         let found = self.within(part)?.settled(&there, false)?;
@@ -176,7 +180,7 @@ impl Rig {
         if let Some(part) = part {
             return self.solve_in(chain, &chain.within(Some(part)).open(unit), part);
         }
-        self.solve_steps(chain, unit, false)
+        self.solve_steps(chain, unit, chain.has_auto(|b| b.does.unit() == unit))
     }
 
     /// The same, with values of its own for a part that needs them.
@@ -189,7 +193,7 @@ impl Rig {
     pub fn solve(&self, chain: &Chain, id: u32, part: Option<&str>) -> Result<Block, String> {
         let found = match part {
             Some(part) => self.solve_in(chain, &[id], part)?.pop(),
-            None => self.solve_one(chain, id, false)?,
+            None => self.solve_one(chain, id, chain.has_auto(|b| b.id == id))?,
         };
         found.ok_or_else(|| format!("no block has the id {id}"))
     }

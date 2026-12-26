@@ -56,7 +56,7 @@ The phone voice needs an EQ that can cut, and meek had none when this was tried.
 - **A part needs two lines that you sing,** and so does the rest of the song. meek may name the verse and not the wetter chorus. Both sound the same.
 - **An EQ in a part is a whole EQ.** The song's no longer counts there.
 - **Two parts with the same name are one.** If only the third chorus is wetter, nothing gets its own values, and nothing says so. Give it a name of its own first.
-- **It misses some.** Under an echo that goes all through the song, meek only names a part with a wetter reverb. A part that is just 6 dB wetter mostly keeps the song's reverb, and so does every part with an echo of its own. In a bridge of three lines meek doesn't hear every echo, and one of half a second can go unheard.
+- **It misses some.** Under an echo that goes all through the song, meek only names a part with a wetter reverb. A part that is just 6 dB wetter mostly keeps the song's reverb, and so does every part with an echo of its own. Length and tone hardly show in a few lines, so a part mostly gets those only if its amount is another too. A louder echo in one part can be missed where all of the song echoes. In a bridge of three lines meek doesn't hear every echo, and one of half a second can go unheard.
 
 ## What it costs
 
@@ -68,7 +68,7 @@ The phone voice needs an EQ that can cut, and meek had none when this was tried.
 
 ## A pick that can still change
 
-**Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. The EQ can cut now, so a phone voice all through the song can be copied. In one part alone it still waits for values of its own there, and the doubler isn't built. Until then meek only names the part with the phone voice or the doubles.
+**Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. The EQ can cut now, so a phone voice all through the song can be copied. In one part alone core can do that too, with an EQ of the part's own, but the page can't ask for one yet, and the doubler isn't built. Until then meek only names the part with the phone voice or the doubles.
 
 ## Picking another one
 

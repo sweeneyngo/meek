@@ -1081,10 +1081,9 @@ main {
   .map {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* Three files side by side take less room than one above the other. */
+  /* Files side by side take less room than one above the other. More than fit go into a second row. */
   .stack:only-child {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
     align-items: start;
   }
 }

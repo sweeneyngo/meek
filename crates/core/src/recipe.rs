@@ -17,7 +17,7 @@ const DEEPEST_DIP: f64 = 9.0;
 const UNEVEN: f64 = 1.0;
 const RIDE_MIN: f64 = 1.5;
 /// Where to start when the original's reverb can't be measured.
-const USUAL: Room = Room {
+pub(crate) const USUAL: Room = Room {
     decay: 1.5,
     send: -14.0,
     high_cut: 7000.0,
@@ -27,9 +27,9 @@ const USUAL: Room = Room {
 /// As loud and as long as a reverb gets when only the voice's width asks for it.
 const LOUDEST_GUESS: f64 = -8.0;
 const LONGEST_GUESS: f64 = 3.0;
-const LOUDEST: f64 = 0.0;
+pub(crate) const LOUDEST: f64 = 0.0;
 /// A reverb quieter than this is not worth adding.
-const FAINTEST: f64 = -26.0;
+pub(crate) const FAINTEST: f64 = -26.0;
 /// As quiet as an echo gets.
 const FAINTEST_ECHO: f64 = -36.0;
 /// The reverb and the end of a word sound at an echo's time too, so it reads louder than it is. It is taken to be at most this much
@@ -104,7 +104,7 @@ fn corner(now: f64, change: f64, highs: bool) -> f64 {
 }
 
 /// `room` with its decay, tone and width moved towards the original's, given the tails it makes now.
-fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
+pub(crate) fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
     let [_, _, decay, highs, lows, width] = now;
     let off = |orig: f64, yours: f64| if (orig - yours).is_finite() { orig - yours } else { 0.0 };
     if off(orig.tail_rt60, decay) != 0.0 {
@@ -114,6 +114,17 @@ fn nearer(mut room: Room, orig: &Space, now: [f64; 6]) -> Room {
     room.low_cut = corner(room.low_cut, off(orig.tail_lows, lows), false);
     room.width = (room.width * 10f64.powf(off(orig.tail_width, width) / 20.0)).clamp(0.05, 1.0);
     room
+}
+
+/// Like the numbers a person would set.
+pub(crate) fn rounded(room: &Room) -> Room {
+    Room {
+        decay: step(room.decay, 0.05),
+        send: step(room.send, 0.5),
+        high_cut: step(room.high_cut, 100.0),
+        low_cut: step(room.low_cut, 10.0),
+        width: step(room.width, 0.05),
+    }
 }
 
 /// A step from `decay` towards the reverb whose sides, or whose width, are as they should be, `by` dB from here.
@@ -283,13 +294,7 @@ impl Rig {
         if room.send < FAINTEST {
             return Ok(None);
         }
-        Ok(Some(Room {
-            decay: step(room.decay, 0.05),
-            send: step(room.send, 0.5),
-            high_cut: step(room.high_cut, 100.0),
-            low_cut: step(room.low_cut, 10.0),
-            width: step(room.width, 0.05),
-        }))
+        Ok(Some(rounded(&room)))
     }
 
     /// The original's echo. None if yours has one of its own, or if one that the chain has already leaves next to nothing of it to

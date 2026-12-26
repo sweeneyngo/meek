@@ -30,9 +30,10 @@ export MEEK_HOME=$(mktemp -d)         # never the person's own songs
 target/release/meek reference demo --full target/demo/original.wav --inst target/demo/inst.wav
 target/release/meek check demo --vocal target/demo/voice.wav
 target/release/meek check demo --vocal target/demo/vocal.wav
+target/release/meek finish demo --vocal target/demo/vocal.wav --out $MEEK_HOME/song.wav
 ```
 
-`voice.wav` is the original's own voice, so no line of its report may ask for a change. `vocal.wav` is too quiet, dry, mono and without the original's delay, and its report has to say all four. Compare both reports with the ones from `master`. Every difference has to be one you meant.
+`voice.wav` is the original's own voice, so no line of its report may ask for a change. `vocal.wav` is too quiet, dry, mono and without the original's delay, and its report has to say all four. The finished song has to be as loud as the original, or say that it isn't, with no peak over -1 dB, says ffmpeg's `ebur128=peak=true`. Compare both reports with the ones from `master`. Every difference has to be one you meant.
 
 `./scripts/recordings.sh` has 27 singers over a real song, and holds meek to the table in `trust.md`. GitHub runs it by itself for a change in core, so you only need it here when that run is red. It takes about two minutes and 7 GB of memory, needs `unzip` and an ffmpeg that can write mp3s, and fetches 67 MB the first time. `./scripts/recordings.sh set` makes the new numbers the limits, so it is only for a change that is meant to move them.
 

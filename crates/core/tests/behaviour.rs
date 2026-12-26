@@ -352,6 +352,10 @@ fn a_take_is_placed_where_it_belongs_or_called_unsure() {
     let mut breath = drifted(&cut(&with_intro, 0.0, 22.0));
     breathe(&mut breath, 4.0, 0.02);
     is_at(&sung, &breath, 0.0, 0.1);
+    // The same with a drum left over in the original, far louder than its singer.
+    let mut drum = with_intro.clone();
+    drum.0.iter_mut().for_each(|side| side[2 * SR..2 * SR + 100].fill(30.0));
+    is_at(&envelope_of(&drum), &breath, 0.0, 0.1);
     // The whole take after a count-in. One verse later it fits almost as well.
     is_at(&sung, &wait(&drifted(&with_intro), 2.0), -2.0, 0.1);
     // The same song without its intro sings at once. A line cut out of it is not at its start for that.

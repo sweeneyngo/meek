@@ -27,6 +27,22 @@ meek serve                               # then open http://127.0.0.1:7878
 
 The Rust toolchain is pinned in `rust-toolchain.toml` (Rust 1.88), and pnpm in `ui/package.json`.
 
+## Finish a song
+
+One command, from your vocal to a song you can listen to. Give it the original, its off-vocal, and what you sang over that off-vocal:
+
+```sh
+meek finish snow-halation --full "Snow halation.flac" --inst "Snow halation (Off Vocal).wav" --vocal my-take.wav
+```
+
+It hears how the original's voice sits, sets the EQ, compressor, reverb, delay and level for yours, puts it on the off-vocal, and brings the song to the original's loudness, with peaks at -1 dB at most by the usual meters. An original that was pressed very loud is hard to reach without hearing the limiter, so there the song ends quieter, and meek says by how much. `snow-halation finished.wav` is then beside your vocal, and nothing is ever written over. For the next take, `meek finish snow-halation --vocal take-2.wav` is enough. With `--full` and `--inst` again, a song you know stays as you set it up.
+
+Before it makes the song, it says what it can't save: lines you don't sing, clipping, noise, what sounds after your lines, such as the room or a note you hold longer, and a reverb that it had to guess. At the end it says what is still not like the original. It stops when the original and the off-vocal are swapped or don't belong together, when your vocal has the music in it, or when it fits the song nowhere. `--anyway` goes on all the same.
+
+**What to expect.** A clean take that is in tune and in time gets a mix that sits like the original's. meek doesn't tune, shift words that come early or late, take a room out of a recording, or add the doubles and harmonies of a stacked chorus. The level follows the original line by line, and everything else is set once for the whole song. The EQ also copies some of the other singer's own voice, not only their mix. If the song makes you sound like somebody else, make it again with `--no-eq`. meek measures and can't listen, so do that before you publish.
+
+The song and your take are on the page too. There you can match them yourself, turn any knob, and take the settings to your DAW. What you change there doesn't go into the finished song yet, and the page doesn't play all of what `finish` does: the limiter, the off-vocal as loud as it is in the original, silence in the long rests, volume moves that hold as long as you hold a word, and a careful reverb where the original's is hard to hear.
+
 ## Match a song
 
 1. **Add a song.** Drop the original song and its off-vocal, both from the same release and lossless if you can. If you have the original's voice alone, drop that too: reverb and delay are much easier to hear in it.
@@ -83,7 +99,7 @@ You can't read plugin settings out of a finished record: many EQ, compression an
 
 Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `voice.wav` (the original's voice on its own), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `takes/` (every check in full, for the page to look back at), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
 
-On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.5 s, or 1.5 to 2 s for a whole mix, on four cores of a laptop (M3 Pro).
+On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.5 s, or 1.5 to 2 s for a whole mix. `finish` takes about 4 s, or 2 s for a song it knows, and up to 1.3 GB of memory. All of it on four cores of a laptop (M3 Pro).
 
 ## Code layout
 
@@ -114,6 +130,7 @@ meek is as good as the files it gets. On the demo song with strings added, a per
 - **Analysis tests** (about 2 s). A synthetic song with a known vocal. Known changes are applied to the vocal: gain, a single-phrase ride, a section ride, EQ, compression, reverb of known decay and tone, a delay of known time, a missing phrase, injected bleed. Each must produce exactly the matching advice, and the unchanged vocal must come back all `ok`. They also cover subtraction and alignment, pitch from C2 (65 Hz) up, the 0.1–0.3 s reverb window, section detection and the chart.
 - **Recipe tests** (about 15 s). Vocals that are dull, uneven, quiet, or up against an original with a reverb or a delay get a recipe. The recipe is then really applied to the audio, the render is measured again, and nothing may be left to fix. What the page predicts for a chain must also be within 0.8 dB of what a real render of it measures. A noisy recording and an unfinished take must get the advice their clean and finished versions get.
 - **Server tests** (about 3 s). They start `meek serve` on the synthetic song and go through the page's calls: upload the original and the off-vocal, measure them with named sections, upload a vocal 3 dB too loud and check it ("lower the vocal 3.0 dB"), then fetch what the page plays and changes. They also confirm the server refuses other hosts, cross-site writes, path tricks in song names and file extensions, unknown upload slots and a render with no voice in it, and that a file it can't read is named the way the page names it.
+- **Finished songs.** Core's own test plays a chain and holds the sound to what `match` said it would read, and the last step to its loudness and its peaks. Another runs `meek finish` on a made-up song with a late take that misses a line: the song has to be as loud as the original, the same from a quieter off-vocal, and never written over another. A rough take has to be told what is wrong with it, and wrong files are refused.
 - **Page tests** (about 1 s). The knobs, the words, each DAW's settings, and the page's timing rules, replayed with a fake API, fake audio and the real rules from `crates/web`:
   - Picking another song stops the old one at once, before the new one loads.
   - A check that finishes after you've moved to another song doesn't replace what you're looking at. Its result is there when you come back, even if an older load of that song lands later.

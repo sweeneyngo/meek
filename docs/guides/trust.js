@@ -304,7 +304,7 @@ const yourEars = () =>
     ],
     [
       'the singer',
-      'has a tone that no mix gave them, and nobody can hear in one song which part of it that is. So the EQ goes 0.4 of the way and says what it leaves. With another singer on an ordinary vocal, that came out no better than no EQ at all.',
+      'has a tone that no mix gave them, and nobody can hear in one song which part of it that is. So the EQ goes 0.4 of the way and says what it leaves. With another singer on a good, plain vocal, that came out further off than no EQ at all.',
     ],
   )
 

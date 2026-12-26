@@ -115,7 +115,7 @@ const REPEATED = [
   ['at # times the higher of the two middle pitches', TONE, re`if pitched \{ # \* pymax`],
   ['only goes # of the way', TONE, 'pub const SHARE: f64 = #'],
   ['count for more than # dB, fits up to', TONE, 'const MOST: f64 = #'],
-  ['the highs are # dB or more off, which two voices', TONE, 'pub const VOICES: f64 = #'],
+  ['the highs are # dB or more off, which is a lot', TONE, 'pub const VOICES: f64 = #'],
   ['If your vocal was # dB or more off', TONE, 'pub const VOICES: f64 = #'],
   ['no band under # dB', COMPARE, re`const WORTH: \[f64; 2\] = \[#, `],
   ['less than # dB closer', COMPARE, re`const WORTH: \[f64; 2\] = \[[\d.]+, #\]`],

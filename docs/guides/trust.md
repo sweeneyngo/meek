@@ -72,12 +72,16 @@ That was tried with real singers. Each pair is mixed the same known way, so it i
 | nine ordinary ones | 1.9 dB | 2.1 dB | 5.1 dB |
 | four dull ones | 4.8 dB | 3.7 dB | 5.7 dB |
 | five covers, with everything else that meek sets | 1.7 dB | 1.6 dB | 2.9 dB |
+| thirty more, by 15 pairs of singers | 2.3 dB | 2.0 dB | 4.2 dB |
+| ten of those: a plain microphone, and hardly any EQ in the mix | 0.8 dB | 1.6 dB | 4.5 dB |
+| five of those: a dull microphone | 4.5 dB | 2.3 dB | 2.9 dB |
 
-- **On an ordinary vocal the EQ is no better than none.** In five of the nine it was a little worse. It pays when yours is duller than the original's, from a microphone or a room.
-- **One of the five covers came out clearly further off with it,** 2.3 dB and not 1.5. Its original is a very bright recording.
+- **On a good, plain vocal the EQ does harm.** Where neither the microphone nor the mix has turned the tone much, there is nothing to mend, and 0.4 of the way to another singer is 0.4 too far. Of the ten in that row it made eight worse and none better. A dry copy that fits the original already gets an EQ too.
+- **It pays when yours is duller than the original's,** from a microphone or a room, or when the original's mix turns a lot. meek can't hear which of the two you have. If you know that your microphone is good, try the song without its EQ first.
+- **`That is a lot` is no proof.** Of the 15 pairs, 5 were 6 dB or more apart in the lows, the middle or the highs with the very same mix on both.
 - **Nobody has listened to these yet.** The numbers were read off by hand on 26 December 2026, from few voices, and nothing runs them again. If you like the song better with the EQ switched off, trust that.
 
-The first two rows are rms over thirds of an octave from 400 Hz to 6.3 kHz, and the last one is the mean over all 24.
+The first two rows are rms over thirds of an octave from 400 Hz to 6.3 kHz, and the five covers are the mean over all 24. The last three rows are rms over all that the voice has up to 12.7 kHz, and were read by a program that shares nothing with meek.
 
 ## Where to use your ears
 

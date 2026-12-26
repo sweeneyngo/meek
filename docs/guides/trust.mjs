@@ -242,7 +242,10 @@ const REPEATED = [
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , built] = process.argv
-  const wrong = staleNumbers(PAGE, REPEATED)
+  const wrong = [
+    ...staleNumbers(PAGE, REPEATED),
+    ...staleNumbers('docs/guides/trust.js', [['So the EQ goes # of the way', 'crates/core/src/tone.rs', 'pub const SHARE: f64 = #']]),
+  ]
   if (built) {
     const [, trust] = /^const TRUST = (.*)$/m.exec(readFileSync(join(built, 'guides/data.js'), 'utf8'))
     const rows = staleRows(JSON.parse(trust))

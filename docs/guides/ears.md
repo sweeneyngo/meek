@@ -150,14 +150,14 @@ The end of a line coming back.
 
 | Word | What it means |
 |---|---|
-| `Dull` and the others | the lows, the middle or the highs are 6 dB or more off, which two voices seldom are. Or a cut is missing |
+| `Dull` and the others | the lows, the middle or the highs are 6 dB or more off, which is a lot for two voices. Or a cut is missing |
 | `Close` | there is an EQ to set, and the difference is one that two voices can have |
 | `Set` | your EQ is as far as meek goes. The tone still differs, and that may be your voice |
 | `Match` | nothing is missing, and nothing worth a word is left |
 
-The first two count as one thing to do, and the last two as none. Above the open EQ, and in `meek check`, a sentence says how far off the tone still is, and where. If your vocal was 6 dB or more off as you dropped it, that sentence names the microphone, and does so after a match too. meek can't tell a dull microphone from a dark voice, so the rest is for your ears.
+The first two count as one thing to do, and the last two as none. Above the open EQ, and in `meek check`, a sentence says how far off the tone still is, and where. If more than one place is off, it names the one that makes up most of the difference. If your vocal was 6 dB or more off as you dropped it, that sentence names the microphone first, and does so after a match too, as long as something is left. It is no proof: of 15 pairs of real singers in the same mix, 5 were that far apart. meek can't tell a dull microphone from a dark voice, so the rest is for your ears. If most of what is left comes from your compressor or your reverb, it says that instead.
 
-**Its own EQ.** Drop a render with meek's EQ in it, and that EQ isn't asked for once more. meek holds each new vocal against your last twelve checks and what they asked for. If you sing anew through that EQ, it can't know: drop the dry vocal.
+**Its own EQ.** Drop a render with meek's EQ in it, and that EQ isn't asked for once more. meek holds each new vocal against your last twelve checks and what they asked for. That goes by the tone, so there are two things it can't know. If you sing anew through that EQ, drop the dry vocal. And a take that differs from the last one by just what that EQ does, such as the same one 2 dB brighter, is taken for a render. The sentence above the EQ says so then.
 
 **Pitch.** Your voicebank may sing an octave or more away from the original singer. The pitch of both voices decides where tone starts to count. Your lowest note decides how high a low cut may go, unless the original's lows are cut off.
 

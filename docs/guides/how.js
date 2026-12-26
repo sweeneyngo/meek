@@ -251,7 +251,7 @@ const setUnits = () =>
     facts(
       [
         'one notch',
-        'on a bar is close enough. While the tone differs, meek asks for nothing about presence and esses, because that may be your voice. Press a line to see and hear your vocal at that point.',
+        'on a bar is close enough. While the tone differs, meek asks for nothing about presence and esses, because that is the tone too. Press a line to see and hear your vocal at that point.',
       ],
       ['space first', 'Echoes and reverb fill the gaps between words. Otherwise the compressor would be asked to.'],
       [

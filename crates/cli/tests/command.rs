@@ -159,12 +159,13 @@ fn a_vocal_becomes_a_finished_song() {
     let apart = between(&song, &again);
     assert!(apart < level(&song) - 20.0, "{apart} dB between the two");
 
-    // An older meek wrote down one number for that, and it still counts once the original is gone.
+    // An older meek knows only one number for that. This one writes it down too, and it still counts once the original is gone.
     let kept = dir.join("home/songs/again/reference.json");
     let mut older: Value = serde_json::from_slice(&std::fs::read(&kept).expect("a song")).expect("a song");
     let meta = older["meta"].as_object_mut().expect("what is known of the song");
-    assert!(meta.remove("music").is_some());
-    meta.insert("sits".into(), 6.0.into());
+    // What was read before meek looked where the music moves doesn't count, or such a song would never move.
+    let music = meta["music"].as_object_mut().expect("the level of its music");
+    assert!(music.remove("moves").is_some() && music.insert("sung".into(), 0.0.into()).is_some());
     std::fs::write(&kept, older.to_string()).expect("an older song");
     std::fs::remove_file(dir.join("full.wav")).expect("no original");
     said(&finish(&["again", "--vocal", "take:1.wav"]));

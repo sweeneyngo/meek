@@ -598,6 +598,21 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
     });
 }
 
+/// A telephone takes a high cut and a low one. With one of them on, the other is still missing, however close the rest of the tone is.
+#[test]
+fn a_cut_that_is_missing_beside_another_is_asked_for() {
+    let cuts = [band(Kind::LowCut, 450.0, 0.0), band(Kind::HighCut, 2800.0, 0.0)];
+    let c = case_with_stem(7, |x| eq(&eq(x, &cuts), &cuts));
+    let all = c.rig.targets().expect("targets").eq;
+    let kinds = |bands: &[Band]| bands.iter().map(|b| b.kind).filter(|kind| kind.cuts()).collect::<Vec<_>>();
+    assert_eq!(kinds(&all), [Kind::HighCut, Kind::LowCut], "{all:?}");
+    for gone in kinds(&all) {
+        let eq = all.iter().filter(|b| b.kind != gone).cloned().collect();
+        let report = c.rig.report(&Settings { eq, ..Settings::default() }).expect("report");
+        assert_eq!(kinds(&report.tone.fit.expect("a tone").bands), [gone]);
+    }
+}
+
 /// Another singer than the original's. meek takes the tone a part of the way there and says what it leaves. Nothing asks for the
 /// rest: not a second match, not presence or esses, and not a check of the render, which has that EQ in it.
 #[test]

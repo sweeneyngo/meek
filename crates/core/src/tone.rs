@@ -125,7 +125,7 @@ impl Fit {
             (Some(off), Some(left)) if settled => Some(format!("{} in your take, and still {}.", off.said(), left.said())),
             (Some(off), _) => Some(format!("{} in your take.", off.said())),
             (None, Some(left)) if settled => Some(format!("Still {}.", left.said())),
-            (None, Some(left)) => Some(format!("These bands leave {}.", left.said())),
+            (None, Some(left)) => Some(format!("meek's EQ would leave {}.", left.said())),
             (None, None) => None,
         };
         let is_far = self.off.is_some() || self.left.as_ref().is_some_and(|x| x.db.abs() >= VOICES);

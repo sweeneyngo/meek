@@ -127,6 +127,7 @@ crates/core/src/tone.rs	let steeper = high_cut(r, &now, floor_hz);	let steeper =
 crates/core/src/tone.rs	pub const SHARE: f64 = 0.4;	pub const SHARE: f64 = 1.0;	another singer's tone is not copied all the way
 crates/core/src/compare.rs	Heard::Rig { once, done } => (once, done),	Heard::Rig { once, .. } => (once, [0.0; NB]),	an EQ is worked out once, so a match ends
 crates/core/src/compare.rs	if row.status != Status::Fix || !differs {	if row.status != Status::Fix || !differs || true {	presence and esses do not ask for what the EQ leaves on purpose
+crates/core/src/tone.rs	if missing.is_empty() && is_near {	if is_near {	a low cut that is missing beside a high one is asked for
 crates/core/src/tone.rs	let is_far = self.off.is_some() || 	let is_far = 	a match does not turn a dull microphone into a voice
 crates/core/src/tone.rs	filter(|(far, _)| *far < SAME)	filter(|(far, _)| *far < 0.0)	a render with meek's own EQ in it is not asked for it twice
 crates/core/src/parts.rs	if rest.contains(&true) { rest } else { counts.to_vec() }	counts.to_vec()	the song's EQ does not go by a part with an effect of its own

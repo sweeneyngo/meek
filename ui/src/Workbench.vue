@@ -55,11 +55,10 @@ const sound = createSound()
 const { ear, time, loop, playing, loading } = sound
 const { opened: rackOf, load: openRack, again: listenAgain } = createRacks((song) => api.rig(song), sound)
 
-/** A song starts just before its first line. */
+/** A song starts just before its first line. Its sound comes after the numbers that the words on the blocks are made from. */
 function load(song: Song | null) {
-  sound.load(song)
+  sound.load(song, openRack(song))
   if (song) sound.seek((song.phrases[0]?.[0] ?? 0) - 0.5)
-  openRack(song)
 }
 const session = createSession(api, { load })
 const songMoved = followAddress(session)

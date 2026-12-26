@@ -12,7 +12,8 @@ use crate::compare::{Band, Report, analyse, counted, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
-use crate::stats::{db, nanmedian};
+use crate::stats::{db, mean32, nanmedian, percentile};
+use crate::take::OVER_MUSIC;
 use crate::words::Words;
 
 const MS: usize = SR / 1000;
@@ -403,10 +404,13 @@ impl Rig {
         self.voice.k.len()
     }
 
-    /// Leaves nothing of `gain`, which has a value for every millisecond, in the pauses of the voice, see `take::Pauses`.
+    /// Leaves nothing of `gain`, which has a value for every millisecond, where music from headphones is all there is in the pauses
+    /// of the voice, see `take::Pauses`. A line of your own in there is a voice like any other.
     pub(crate) fn only_sung(&self, gain: &mut [f32]) {
-        for (gain, k) in gain.chunks_mut(PER_FRAME).zip(&self.voice.k) {
-            if *k == 0.0 {
+        let level: Vec<f64> = self.power.chunks(PER_FRAME).map(|p| db(mean32(p))).collect();
+        let least = percentile(&level, 95.0) - OVER_MUSIC;
+        for ((gain, k), level) in gain.chunks_mut(PER_FRAME).zip(&self.voice.k).zip(level) {
+            if *k == 0.0 && level < least {
                 gain.fill(0.0);
             }
         }

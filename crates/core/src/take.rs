@@ -212,7 +212,7 @@ const ENOUGH: usize = 30;
 /// What is less than this far under the loud moments of the voice in a rest, in dB, is somebody singing there. Where music leaks in,
 /// that is louder than noise, and the second one counts.
 const SINGS: f64 = 20.0;
-const OVER_MUSIC: f64 = 10.0;
+pub(crate) const OVER_MUSIC: f64 = 10.0;
 /// `DIGITAL` in the numbers of a `Track`, which are 62 dB higher.
 const NOTHING: f64 = DIGITAL + 62.0;
 

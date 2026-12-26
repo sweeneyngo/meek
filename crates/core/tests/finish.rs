@@ -227,8 +227,8 @@ fn what_lies_in_the_rests_moves_no_setting() {
     assert!(!noise.0 && between(noise.1, 25.0, 45.0), "{noise:?}");
     assert_eq!(sung, (false, None), "a second voice is no noise");
 
-    // However loud the headphones were, the song's own music comes back between the lines.
-    let loud = mix(&dry, &scale(&leak, 12.0));
+    // However loud the headphones were, the song's own music comes back between the lines, and stays down for one of your own.
+    let loud = mix(&more, &scale(&leak, 12.0));
     let (rig_with_leak, _, (leaks, noise)) = taken(&loud);
     let moves = Some(Moves {
         rests: vec![0.0],
@@ -250,13 +250,12 @@ fn what_lies_in_the_rests_moves_no_setting() {
         },
     })
     .expect("a song");
-    for two in phrases.windows(2) {
-        let near = &done.music[(10.0 * two[0].1) as usize..(10.0 * two[1].0) as usize];
+    for (n, two) in phrases.windows(2).enumerate() {
+        let near = &done.music[(10.0 * two[0].1) as usize + 3..(10.0 * two[1].0) as usize - 3];
         let most = near.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         assert!(
-            leaks && most > -0.7,
-            "{most} dB after {} s, under music {noise:?} dB down",
-            two[0].1
+            between(noise, 10.0, 25.0) && if n % 2 == 0 { most < -3.0 } else { most > -0.7 },
+            "{most} dB after line {n}, with a leak {noise:?} dB down"
         );
     }
 

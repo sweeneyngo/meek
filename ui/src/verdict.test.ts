@@ -20,6 +20,9 @@ describe('verdict', () => {
     expect(word('eq', heard([[500, 1], [2000, 7], [8000, -2]]))).toBe('Honky')
     expect(word('eq', heard([[500, 8], [2000, 7], [8000, -2]]))).toBe('Muddy')
     expect(word('eq', heard([[500, -6]]))).toBe('Thin')
+    // A voice sung high has two bands down there. They stand out the most where the treble is missing, and nothing is wrong with them.
+    const high: [number, number][] = [630, 794].map((hz) => [hz, 9])
+    expect(word('eq', heard([...high, ...[5040, 6350, 8000, 10080].map((hz): [number, number] => [hz, -8])]))).toBe('Dull')
   })
 
   it('calls a tone off only where voices don’t differ that much, and never asks for what meek leaves', () => {
@@ -36,7 +39,8 @@ describe('verdict', () => {
     expect(says(-1, { bands: [band('low cut')] })).toEqual(['Muddy', 'fix', false])
     expect([says(-3, { bands: [], left: gap(-3) }), says(-1, { bands: [], off: gap(-8) }), says(-1, { bands: [], off: null, left: null })]).toEqual([
       ['Set', 'ok', undefined],
-      ['Set', 'ok', undefined],
+      // By hand or with a cut, nothing is left of it.
+      ['Match', 'ok', undefined],
       ['Match', 'ok', undefined],
     ])
   })

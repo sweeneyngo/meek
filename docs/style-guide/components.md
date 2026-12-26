@@ -485,13 +485,13 @@ The chain from top to bottom, in the order the sound takes.
 - Pressing a row opens its block, and pressing the square switches it off.
 - Rows are 56 to 96px high. They share the room there is, then they scroll.
 
-Each kind of block has its own words for what is off. [What meek hears](../guides/ears.md) says how each reading is taken. When several are off, the first one from the top counts. For an EQ it is the range that is furthest off, and only if that is 6 dB or more. Two voices often differ by less.
+Each kind of block has its own words for what is off. [What meek hears](../guides/ears.md) says how each reading is taken. When several are off, the first one from the top counts. For an EQ it is a range that is 6 dB or more off, and of several the one that makes up most of the difference. Two voices often differ by less.
 
 | Block | Under the original | Over it | From the reading |
 |---|---|---|---|
 | `eq` | `dull` | `harsh` | tone, from 4 kHz |
 | | `hollow` | `honky` | tone, from 900 Hz to 4 kHz |
-| | `thin` | `muddy` | tone, under 900 Hz |
+| | `thin` | `muddy` | tone, below 900 Hz |
 | `comp` | `squashed` | `uneven` | evenness |
 | `verb` | `too dry` | `too wet` | reverb |
 | | `too short` | `too long` | decay |

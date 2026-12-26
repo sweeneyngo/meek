@@ -67,7 +67,7 @@ function tone(r: Report): Reading {
   const fit = r.tone.fit
   if (fit === null) return ear('tone', 'dB')
   const isSet = fit.bands.length === 0
-  const left = isSet && (fit.off || fit.left) ? { isLeft: true as const } : {}
+  const left = isSet && fit.left ? { isLeft: true as const } : {}
   return { label: 'tone', yours: fixed(fit.before, 'dB'), theirs: '', unit: 'dB', lean: clamp(fit.before / TONE_FULL, 0, 1), status: isSet ? 'ok' : 'fix', ...left }
 }
 
@@ -143,8 +143,8 @@ export const readings = (r: Report): Reading[] => [
   swing(r),
 ]
 
-/** What to say of what meek leaves. */
-export const LEFT = 'which may be your voice'
+/** What to say of what meek leaves. Why it does is said once, over the open EQ, or two places could give two reasons. */
+export const LEFT = 'left as it is'
 
 /** A row as one sentence, for a screen reader. */
 export function said({ label, yours, theirs, unit, status, apart, sticks, isLeft }: Reading): string {

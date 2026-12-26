@@ -73,34 +73,39 @@ const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 0, words: ['Thin', 'Muddy'] },
 ]
 
-/** Two voices are seldom further apart than this over one of these, in dB: `VOICES` in core. Up to here no word says that your tone is off. */
+/** This far apart over one of these, in dB, is a lot for two voices: `VOICES` in core. Up to here no word says that your tone is off. */
 const VOICES = 6
 
-/** The part of the spectrum that is furthest off, and which way. `by_band` says how far yours is over the original at a frequency. */
-function furthest({ by_band }: Fit): { mean: number; word: string } {
-  const parts = REGIONS.map(({ from, words }, i) => {
+type Region = { mean: number; bands: number; word: string }
+/** How much of the whole difference a region makes up. Two bands that stand out are less than seven that are missing. */
+const most = ({ mean, bands }: Region) => mean * mean * bands
+
+/** `by_band` says how far yours is over the original at a frequency. */
+function regions({ by_band }: Fit): Region[] {
+  return REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
     const here = by_band.filter(([f]) => f >= from && f < to).map(([, by]) => by)
     const mean = here.length > 0 ? here.reduce((a, b) => a + b, 0) / here.length : 0
-    return { mean, word: mean < 0 ? words[0] : words[1] }
+    return { mean, bands: here.length, word: mean < 0 ? words[0] : words[1] }
   })
-  return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a))
 }
+/** The region to name, as `to_name` in core picks it: the one with most of the difference. */
+const toName = (fit: Fit): Region => regions(fit).reduce((a, b) => (most(b) > most(a) ? b : a))
 
 /** What a cut takes away may have no number, so one that is missing has the word. */
 function lacking({ bands }: Fit): string | undefined {
   if (bands.some(({ kind }) => kind === 'high cut')) return 'Harsh'
   return bands.some(({ kind }) => kind === 'low cut') ? 'Muddy' : undefined
 }
-const region = (fit: Fit) => lacking(fit) ?? furthest(fit).word
-const isFar = (fit: Fit) => lacking(fit) !== undefined || Boolean(fit.off) || Math.abs(furthest(fit).mean) >= VOICES
+const region = (fit: Fit) => lacking(fit) ?? toName(fit).word
+const isFar = (fit: Fit) => lacking(fit) !== undefined || Boolean(fit.off) || regions(fit).some(({ mean }) => Math.abs(mean) >= VOICES)
 
-/** With nothing missing, what still differs is left on purpose. A take that was further off than voices are has that said, also once the bands are on. */
+/** With nothing missing, what still differs is left on purpose. Where nothing does, by hand or with a cut, it is a match, however far off the take was. */
 function judge(r: Report): Verdict {
   const { fit } = r.tone
   if (fit === null) return EAR
   const about = fit.says ? { says: fit.says } : {}
-  if (fit.bands.length === 0) return { ...(fit.off || fit.left ? SET : MATCH), ...about }
+  if (fit.bands.length === 0) return { ...(fit.left ? SET : MATCH), ...about }
   return { status: 'fix', word: isFar(fit) ? region(fit) : 'Close', near: !isFar(fit), ...about }
 }
 

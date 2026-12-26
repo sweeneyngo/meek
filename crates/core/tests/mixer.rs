@@ -337,8 +337,8 @@ fn readings_of(rig: &Rig, s: &Settings) -> Vec<f64> {
 
 /// The page, the program and every saved song count on these five as they are. The numbers are from before a chain could have
 /// more than them, on 25 December 2026. Computers only differ in digits that nobody sees. Only the second song's recipe is newer. Its
-/// original went through a compressor and has an echo every 250 ms. meek read 500 and set no compressor, and then the voice was too
-/// soft. Its reverb is now 1.4 s long, as it was made, and was 1.3.
+/// original went through a compressor and has an echo every 250 ms. meek read 500 and set no compressor, and then your quiet words
+/// sank into the music. Its reverb is now 1.4 s long, as it was made, and was 1.3.
 #[test]
 fn the_five_blocks_read_as_they_did() {
     let uneven = |x: &Audio| ride(&scale(x, -4.0), &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);

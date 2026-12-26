@@ -114,7 +114,7 @@ crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] 
 crates/core/src/space.rs	heard.shows(&unsung, lag)	false && heard.shows(&unsung, lag)	a right echo is not called wrong for sounding stronger at twice its time
 crates/core/src/space.rs	(time / lag as f64 - 1.0).abs() <= DELAY_TIME_TOL	lags().start + best == lag	a right echo a little beside the original's time is heard there too
 crates/core/src/space.rs	 + ECHO_EARLY * FPS	 + 0.0	an echo a step too long is not taken for the original's
-crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 1000.0 * crate::space::echo(&track, &self.rests(), ECHO_RESTS, f64::NAN)[0]);	an echo is fitted at the original's time and not where it sounds strongest
+crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 2.0 * ms);	an echo is fitted at the original's time and not at twice that
 crates/core/src/recipe.rs	sides(orig.tail_early, orig.tail_width) - sides(now[0], now[5])	orig.tail_width - now[5]	a reverb gets no longer to make up for an echo that is too loud
 crates/core/src/recipe.rs	[(level - ECHO_ROOM).clamp(FAINTEST_ECHO, 0.0), 0.0]	[FAINTEST_ECHO, 0.0]	an echo that hardly follows its knob is not turned down without end
 crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood

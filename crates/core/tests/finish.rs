@@ -126,8 +126,9 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
             .each_ref()
             .map(|side| [&side[..side.len() / 2], &vec![0.0; side.len() - side.len() / 2]].concat()),
     );
-    let moments = rig(&wet, &half, &inst).moments(&Chain::from(&clean));
-    assert!(moments.off.abs() < 2.0, "{} dB in what you do sing", moments.off);
+    let rig_of_half = rig(&wet, &half, &inst);
+    let louder = rig_of_half.louder(&rig_of_half.play(&Chain::from(&clean)).track);
+    assert!(louder.abs() < 2.0, "{louder} dB in what you do sing");
     let clean = clean.room.expect("a reverb");
     assert!(guess.is_none() && (clean.decay - 1.4).abs() < 0.2, "{guess:?} {clean:?}");
 
@@ -360,7 +361,7 @@ fn what_you_set_stays_and_the_rest_is_found() {
     };
     let level = Some(6.0);
     let found = made(&chain, Yours::default(), &looked);
-    let louder = made(&chain, Yours { level, moves: None }, &looked);
+    let louder = made(&chain, Yours { level, ..Yours::default() }, &looked);
     assert_eq!(louder.chain.steps, chain.steps, "off stays off, and locked stays as it is");
     let (is, yours) = (fader(&found), fader(&louder));
     assert!(
@@ -383,8 +384,8 @@ fn what_you_set_stays_and_the_rest_is_found() {
     let still = made(
         &chain,
         Yours {
-            level: None,
             moves: Some(Vec::new()),
+            ..Yours::default()
         },
         &looked,
     );
@@ -412,6 +413,71 @@ fn what_you_set_stays_and_the_rest_is_found() {
     );
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
+}
+
+/// A word that only you shout goes back to its line. One that the original shouts too stays, and so does one that you turned up.
+#[test]
+fn a_word_that_jumps_out_goes_back_to_its_line() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    // Hardly any music, so that the song is the voice.
+    let inst = scale(&inst, -50.0);
+    let word = |line: usize| [1.0, 1.6].map(|s| phrases[line].0 + s);
+    let shout = |voice: &mut Audio, [a, b]: [f64; 2]| {
+        let sides = voice.0.iter_mut();
+        sides.for_each(|side| side[at(a)..at(b)].iter_mut().for_each(|x| *x *= 3.0));
+    };
+    let (mut theirs, mut yours) = (tone.clone(), tone.clone());
+    // You are a little late with the word that both of you shout.
+    let both = word(2).map(|s| s + 0.12);
+    shout(&mut theirs, word(2));
+    (0..phrases.len()).for_each(|line| shout(&mut yours, if line == 2 { both } else { word(line) }));
+    let rig = rig(&theirs, &yours, &inst);
+    // A compressor would do some of the work.
+    let mut chain = Chain::usual();
+    chain.steps[1].on = false;
+    let made = |as_sung: bool, moves: Option<Vec<[f64; 3]>>| {
+        meek_core::finish::finish(Wanted {
+            rig: &rig,
+            vocal: &yours,
+            inst: &inst,
+            music: &Music::at(0.0),
+            goal: loudness(&theirs) - 6.0,
+            chain: chain.clone(),
+            yours: Yours {
+                as_sung,
+                moves,
+                ..Yours::default()
+            },
+            file: &Found::default(),
+        })
+        .expect("a song")
+    };
+    let (sung, even) = (made(true, None), made(false, None));
+    let turned = |a: f64, b: f64| rms(&even.song, a, b) - rms(&sung.song, a, b);
+    for (line, &(a, b)) in phrases.iter().enumerate() {
+        let before = turned(a + 0.1, a + 0.7);
+        let whole = turned(a, b);
+        assert!(whole.abs() < 0.5, "line {line} is {whole} dB louder than it was");
+        if line == 2 {
+            let end = turned(both[1] - 0.1, both[1]) - before;
+            assert!(end.abs() < 1.0, "{end} dB at the end of a word that the original shouts too");
+        } else {
+            let [from, to] = word(line);
+            let by = turned(from + 0.1, to - 0.1) - before;
+            assert!(by < -3.0, "{by} dB in a word that only you shout, in line {line}");
+        }
+    }
+    let told = |done: &Done| done.all.iter().any(|say| say.text.contains("they are evened out, most at 0:"));
+    assert!(told(&even) && !told(&sung), "{:?}", even.all);
+
+    // A word that you turn up on purpose goes up, whether the others are evened out or not.
+    let (a, _) = phrases[3];
+    let up = |as_sung: bool| {
+        let song = made(as_sung, Some(vec![[a + 0.2, a + 0.7, 8.0]])).song;
+        rms(&song, a + 0.3, a + 0.6) - rms(&song, a + 1.1, a + 1.5)
+    };
+    let apart = up(false) - up(true);
+    assert!(apart > 3.0, "it is {apart} dB louder beside a shouted word that went down");
 }
 
 /// The off-vocal is in the original's key, whatever voice sings over it.

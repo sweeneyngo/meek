@@ -84,6 +84,9 @@ enum Cmd {
         /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
         #[arg(long)]
         no_eq: bool,
+        /// leave every word as loud as you sang it. Without this, words that jump out of their line go back towards it
+        #[arg(long)]
+        no_words: bool,
         /// make the song even if a file looks like the wrong one
         #[arg(long)]
         anyway: bool,
@@ -501,6 +504,7 @@ fn main() -> ExitCode {
             inst,
             out,
             no_eq,
+            no_words,
             anyway,
         } => finish::finish(&finish::Asked {
             song: &store::there(&song).unwrap_or(song),
@@ -508,6 +512,7 @@ fn main() -> ExitCode {
             vocal: &vocal,
             out: out.as_deref(),
             eq: !no_eq,
+            words: !no_words,
             anyway,
         }),
         Cmd::Baseline => baseline(),

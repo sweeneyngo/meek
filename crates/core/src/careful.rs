@@ -3,6 +3,7 @@
 
 use crate::chain::{Block, Chain, Does};
 use crate::dsp::FPS;
+use crate::features::Track;
 use crate::mixer::{Rig, Room};
 use crate::recipe::{FAINTEST, LOUDEST, USUAL, Unit, nearer, rounded};
 use crate::space::{ECHO_RESTS, FLOOR, Rest};
@@ -45,16 +46,6 @@ enum By {
     Width,
 }
 
-/// How a voice goes with the original's from moment to moment.
-#[derive(Clone, Copy, Debug)]
-pub struct Moments {
-    /// How much louder yours is at a usual moment, in dB.
-    pub off: f64,
-    /// The share of the time that it is more than `FAR` louder or quieter.
-    pub far: f64,
-}
-
-pub const FAR: f64 = 3.0;
 /// A moment, and from one to the next, in frames.
 const MOMENT: usize = 20;
 const NEXT: usize = 5;
@@ -212,22 +203,17 @@ impl Rig {
         rounded(&room)
     }
 
-    /// Your voice after a chain against the original's, moment by moment where the original sings out and you sing too.
-    pub fn moments(&self, chain: &Chain) -> Moments {
-        let yours = self.play(chain).track.k;
+    /// How much louder `yours` is than the original's at a usual moment where the original sings out and you sing too, in dB.
+    pub fn louder(&self, yours: &Track) -> f64 {
+        let yours = &yours.k;
         let level = |k: &[f32], t: usize| db(k[t..t + MOMENT].iter().map(|&x| f64::from(x)).sum());
         let last = yours.len().min(self.original.len()).saturating_sub(MOMENT);
         let all: Vec<[f64; 2]> = (0..last)
             .step_by(NEXT)
-            .map(|t| [level(&self.original, t), level(&yours, t)])
+            .map(|t| [level(&self.original, t), level(yours, t)])
             .collect();
         let least = percentile(&all.iter().map(|x| x[0]).collect::<Vec<_>>(), 95.0) - SOFT;
         let sung = all.iter().filter(|x| x[0] > least && x[1] > x[0] - MISSING);
-        let off: Vec<f64> = sung.map(|x| x[1] - x[0]).collect();
-        let far = off.iter().filter(|x| x.abs() > FAR).count();
-        Moments {
-            off: median(&off),
-            far: far as f64 / off.len().max(1) as f64,
-        }
+        median(&sung.map(|x| x[1] - x[0]).collect::<Vec<_>>())
     }
 }

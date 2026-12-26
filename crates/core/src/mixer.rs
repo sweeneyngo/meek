@@ -13,6 +13,7 @@ use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
 use crate::stats::{db, nanmedian};
+use crate::words::Words;
 
 const MS: usize = SR / 1000;
 const PER_FRAME: usize = HOP / MS;
@@ -476,10 +477,11 @@ impl Rig {
             .collect()
     }
 
-    fn ride(&self, chain: &Chain, line: &Line) -> Ride {
+    fn ride(&self, chain: &Chain, line: &Line, words: &[f64]) -> Ride {
         let (level, moves) = chain.level();
         let kept: Vec<f64> = line.cut.iter().map(|&g| if g < 0.0 { power(f64::from(g)) } else { 1.0 }).collect();
-        let moves = self.moves(moves);
+        let mut moves = self.moves(moves);
+        moves.iter_mut().zip(words).for_each(|(all, word)| *all += word);
         let squeezed = |t: usize| {
             let (mut with, mut without) = (0.0, 0.0);
             for (i, w) in self.window.iter().enumerate() {
@@ -550,9 +552,15 @@ impl Rig {
     }
 
     pub fn play<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Take {
-        let (chain, n) = (&*chain.into(), self.frames());
+        let chain = chain.into();
+        self.evened(&chain, &[])
+    }
+
+    /// The same with `words` as more volume moves, in dB by the frame, see `words::Words`.
+    pub fn evened(&self, chain: &Chain, words: &[f64]) -> Take {
+        let n = self.frames();
         let line = self.line(chain, None);
-        let (eq, ride, beside) = (line.eq, self.ride(chain, &line), self.beside(chain, &line.eq));
+        let (eq, ride, beside) = (line.eq, self.ride(chain, &line, words), self.beside(chain, &line.eq));
         let mut bands = vec![[0f32; NB]; n];
         for b in 0..NB {
             let raw = |t: usize| f64::from(self.voice.bands[t][b]) * ride.frames[t];
@@ -642,7 +650,13 @@ impl Rig {
     /// The loudness alone, for those who ask nothing else.
     fn loud(&self, chain: &Chain) -> Vec<f32> {
         let line = self.line(chain, None);
-        self.loudness(&line.eq, &self.beside(chain, &line.eq), &self.ride(chain, &line))
+        self.loudness(&line.eq, &self.beside(chain, &line.eq), &self.ride(chain, &line, &[]))
+    }
+
+    /// What evens out the words that you sing, once they went through `chain`.
+    pub(crate) fn words(&self, chain: &Chain) -> Words {
+        let lines = self.reference.spans.iter().copied().zip(self.sung.iter().copied());
+        Words::of(&self.original, &self.loud(chain), &lines.collect::<Vec<_>>())
     }
 
     pub(crate) fn evenness(&self, chain: &Chain) -> f64 {

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::careful::{Guess, Moments};
+use crate::careful::Guess;
 use crate::chain::{Chain, Does, Fader};
 use crate::compare::{Report, Row, Status};
 use crate::dsp::{Audio, HOP, SR};
@@ -14,6 +14,7 @@ use crate::music::Music;
 use crate::sound::{MS, Voice, sound};
 use crate::take::{Aside, Found, hush};
 use crate::unheard::unheard;
+use crate::words::Words;
 
 /// From here on it is said that a take is late or early all through, in milliseconds.
 const LATE_MS: isize = 20;
@@ -27,12 +28,11 @@ const LEAKING: f64 = 30.0;
 const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
 const QUIETER: f64 = 0.3;
-/// Words that are off for this share of the time are named, and so is a voice that is off by this much at a usual moment, in dB.
-const OFTEN: f64 = 0.12;
+/// A voice that is off by this much at a usual moment is named, in dB.
 const OFF: f64 = 1.0;
 /// Nobody reads more lines than this beside a song.
 const LINES: usize = 8;
-/// An off-vocal that is turned by less than this, in dB, sounds the same on the page.
+/// An off-vocal or a word that is turned by less than this, in dB, sounds the same on the page.
 const SAME: f32 = 0.5;
 
 /// What a song is made of. `rig` and `vocal` are the same take, at its place in the song.
@@ -49,12 +49,15 @@ pub struct Wanted<'a> {
     pub file: &'a Found,
 }
 
-/// What a person has set of the fader, which has two things in one block. What is `None` is found. No moves at all are moves too.
+/// What a person has set of how loud their voice is. The fader has two things in one block, and what is `None` is found. No moves at
+/// all are moves too.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Yours {
     pub level: Option<f64>,
     pub moves: Option<Vec<[f64; 3]>>,
+    /// Whether words that are much louder or quieter than their line stay so.
+    pub as_sung: bool,
 }
 
 pub struct Done {
@@ -125,12 +128,24 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
     } = wanted;
     chain.check()?;
     let (chain, guess) = rig.careful(&chain)?;
+    let (as_sung, by_hand) = (yours.as_sung, yours.moves.is_some() || !chain.fader.is_open());
     let chain = yours.kept(rig, chain)?;
-    let mut gain = rig.play(&chain).gain;
+    let words = if as_sung {
+        Words::default()
+    } else {
+        evened(rig, chain.clone(), by_hand)
+    };
+    let take = rig.evened(&chain, &words.gain);
+    let mut gain = take.gain.clone();
     let hushed = hush(vocal, &rig.reference.spans, &mut gain);
     let mut all = about(file, inst.len());
     all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len()));
     all.extend(too_far(&chain));
+    all.extend(words.told.map(|at| {
+        let at = clock(at);
+        let text = format!("some words were much louder or quieter than their line. they are evened out, most at {at}");
+        say(About::Place, text, Some(&format!("go {at}")))
+    }));
     if file.flat {
         let text = "your voice is flat at the top of its file. it was clipped before the file was made, or pressed by a limiter, and that can still be heard";
         all.push(say(About::Lost, text, Some("vocal")));
@@ -175,8 +190,8 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         },
         says: bare(says),
         all: bare(all),
-        live: only_in_the_file(&music, hushed),
-        off: still_off(&rig.report(&chain)?, &rig.moments(&chain), guess.is_some()),
+        live: only_in_the_file(&music, &words, hushed),
+        off: still_off(&rig.compare(&rig.measure(&take)?), rig.louder(&take.track), guess.is_some()),
         is_guess: guess.is_some(),
         limited: (20.0 * f64::from(most).log10()).abs(),
         loudness: done.loudness,
@@ -232,6 +247,14 @@ impl Found {
     pub fn is_mixed(&self) -> bool {
         self.music.is_some_and(|music| music > MIXED)
     }
+}
+
+/// What evens out the words of a voice behind `chain`. A word that you have turned yourself, `by_hand`, is meant so.
+fn evened(rig: &Rig, mut chain: Chain, by_hand: bool) -> Words {
+    if let (true, Does::Fader(fader)) = (by_hand, &mut chain.fader.does) {
+        fader.moves.clear();
+    }
+    rig.words(&chain)
 }
 
 /// What was done to the take, and where it is in a song of `length` samples.
@@ -376,8 +399,11 @@ fn too_far(chain: &Chain) -> Option<Line> {
 }
 
 /// A page plays the blocks by themselves, so it lacks what is done to the whole song.
-fn only_in_the_file(music: &[f32], hushed: bool) -> String {
+fn only_in_the_file(music: &[f32], words: &Words, hushed: bool) -> String {
     let mut lacks = vec!["the limiter"];
+    if words.gain.iter().any(|by| by.abs() >= f64::from(SAME)) {
+        lacks.push("your words evened out");
+    }
     if hushed {
         lacks.push("the silence between your lines");
     }
@@ -410,7 +436,7 @@ fn word(key: &str) -> &str {
 }
 
 /// What is still not as in the original once the chain is set. A reverb that is a guess has nothing to be held against.
-fn still_off(report: &Report, moments: &Moments, is_guess: bool) -> Vec<String> {
+fn still_off(report: &Report, louder: f64, is_guess: bool) -> Vec<String> {
     let known = |key: &str| !is_guess || !(key.starts_with("tail") || key == "delay");
     let by = |key: &str, diff: f64| {
         let unit = if key == "tail_rt60" { "s" } else { "dB" };
@@ -418,13 +444,8 @@ fn still_off(report: &Report, moments: &Moments, is_guess: bool) -> Vec<String> 
         format!("{} {} {unit}", word(key), signed(diff, digits))
     };
     let mut lines = Vec::new();
-    if moments.off.abs() >= OFF || moments.far >= OFTEN {
-        lines.push(format!(
-            "single words: {} dB at a usual moment, and over {} dB off for {}% of the time",
-            signed(moments.off, 1),
-            num(crate::careful::FAR, 0),
-            num(100.0 * moments.far, 0)
-        ));
+    if louder.abs() >= OFF {
+        lines.push(format!("level {} dB at a usual moment", signed(louder, 1)));
     }
     let rows = report.dynamics.iter().chain(&report.space).filter(|r| r.status == Status::Fix);
     lines.extend(rows.filter(|r| known(r.key)).map(|r| by(r.key, r.diff)));

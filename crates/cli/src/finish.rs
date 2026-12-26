@@ -37,6 +37,8 @@ pub(crate) struct Asked<'a> {
     pub out: Option<&'a str>,
     /// Without it, a voice keeps its own tone.
     pub eq: bool,
+    /// Without it, every word stays as loud as it was sung.
+    pub words: bool,
     /// Even with files that look wrong.
     pub anyway: bool,
 }
@@ -76,7 +78,10 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         music: &music,
         goal,
         chain,
-        yours: Yours::default(),
+        yours: Yours {
+            as_sung: !asked.words,
+            ..Yours::default()
+        },
         file: &found,
     })?;
     for say in &done.all {

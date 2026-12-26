@@ -130,7 +130,7 @@ fn a_vocal_becomes_a_finished_song() {
     let first = read("song finished.wav");
     let words = said(&finish(&["song", "--vocal", "take 2.wav", "--no-eq"]));
     assert!(
-        words.contains("moved by -200 ms") && words.contains("you sing 3 half tones higher"),
+        words.contains("moved by -200 ms") && words.contains("have to be 3 half tones higher, or 9 lower"),
         "{words}"
     );
     assert!(words.contains("\n  tone\n"), "without an eq the tone stays off: {words}");

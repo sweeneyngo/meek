@@ -234,6 +234,15 @@ fn what_lies_in_the_rests_moves_no_setting() {
     assert!(music.0 && between(music.1, 15.0, 35.0), "{music:?}");
     assert!(!noise.0 && between(noise.1, 25.0, 45.0), "{noise:?}");
     assert_eq!(sung, (false, None), "a second voice is no noise");
+    let mut hum = dry.clone();
+    let loud = 10f64.powf((rms(&dry, phrases[0].0, phrases[0].1) - 12.0) / 20.0) * 2f64.sqrt();
+    for two in phrases.windows(2) {
+        for s in at(two[0].1)..at(two[1].0) {
+            hum.0.iter_mut().for_each(|side| side[s] += (loud * (s as f64 * 0.03).sin()) as f32);
+        }
+    }
+    let soft = Pauses::of(&track(&hum, true), &own.reference.spans).noise(false);
+    assert_eq!(soft, None, "nor is one that holds a soft note");
 
     // The song's own music comes back between the lines, and stays down for one of your own.
     let loud = mix(&more, &scale(&leak, 8.0));
@@ -356,6 +365,8 @@ fn what_you_set_stays_and_the_rest_is_found() {
         clipped: vec![1.0],
         moved: 2 * SR as isize,
         key: Some(-2.97),
+        leaks: true,
+        noise: Some(33.0),
         ..Found::default()
     };
     let moves = Some(Moves {
@@ -434,12 +445,19 @@ fn what_you_set_stays_and_the_rest_is_found() {
     assert_eq!(older.chain.fader, locked.fader);
 
     // A second into a file that starts two seconds into the song.
-    assert!(found.says[0].text.contains("you sing 3 half tones lower"), "{:?}", found.says[0]);
+    assert!(
+        found.says[0].text.contains("have to be 3 half tones lower, or 9 higher"),
+        "{:?}",
+        found.says[0]
+    );
     let clipped = &found.says[1];
     assert!(
         clipped.text.contains("clipped once at 0:01") && clipped.line.as_deref() == Some("go 0:03"),
         "{clipped:?}"
     );
+    // Nothing was turned off in the rests of this take, and the music may be only a little of the noise.
+    let noise = "there is noise 33 dB under your voice, with music from your headphones in it. it stays under your words";
+    assert!(found.says.iter().any(|say| say.text == noise), "{:?}", found.says);
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }
@@ -533,13 +551,36 @@ fn somebody_who_sings_in_another_key_is_told() {
     assert_eq!([0.0, 0.35, -0.35, 12.0].map(moved), [None; 4], "that is out of tune, or an octave");
     let other = Notes::of(&synth_song(40.0, 8).1);
     assert_eq!(original.moved(&other), None, "other notes are no other key");
-    // Rap fits as well in one key as in the next.
-    let hum = |hz: f64| {
-        let tone = |s: usize| (0.1 * (std::f64::consts::TAU * hz * s as f64 / SR as f64).sin()) as f32;
-        let side: Vec<f32> = (0..20 * SR).map(tone).collect();
+    // What is left of the music in the original, and what hums in your room, sounds in the rests too, and that may be most of the song.
+    let start = |x: &Audio| Audio(x.0.each_ref().map(|side| [&side[..24 * SR], &vec![0.0; 36 * SR]].concat()));
+    let (inst, theirs, _) = synth_song(60.0, 7);
+    let (_, yours, _) = synth_song_moved(60.0, 7, 3.0);
+    let fan: Vec<f32> = (0..60 * SR).map(|s| 0.003 * (s as f32 * 0.02).sin()).collect();
+    let [theirs, yours] = [
+        mix(&start(&theirs), &scale(&inst, -30.0)),
+        mix(&start(&yours), &Audio([fan.clone(), fan])),
+    ]
+    .map(|x| Notes::of(&x));
+    let told = theirs.moved(&yours);
+    assert!(told.is_some_and(|told| (told - 3.0).abs() < 0.15), "{told:?} beside a hum");
+    // Rap fits as well in one key as in the next. With every note half an octave higher too, `beside` it, a song fits in two.
+    let sings = |notes: [f64; 2], beside: f64| {
+        let tone = |hz: f64, s: usize| (std::f64::consts::TAU * hz * s as f64 / SR as f64).sin();
+        let both = |s: usize| {
+            let hz = notes[s / SR % 2];
+            (0.1 * (tone(hz, s) + beside * tone(hz * 2f64.sqrt(), s))) as f32
+        };
+        let side: Vec<f32> = (0..20 * SR).map(both).collect();
         Notes::of(&Audio([side.clone(), side]))
     };
-    assert_eq!(hum(200.0).moved(&hum(252.0)), None);
+    assert_eq!(sings([200.0; 2], 0.0).moved(&sings([252.0; 2], 0.0)), None, "rap");
+    let two = [200.0, 238.0];
+    let higher = two.map(|hz| hz * 1.189_207);
+    assert_eq!(
+        sings(two, 1.0).moved(&sings(higher, 1.0)),
+        None,
+        "it is 3 half tones higher, or 3 lower"
+    );
 }
 
 #[test]

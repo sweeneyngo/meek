@@ -20,10 +20,8 @@ use crate::words::Words;
 const LATE_MS: isize = 20;
 /// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
 const MIXED: f64 = 0.3;
-/// Noise less than this far under the voice can be heard under the words, in dB, and music from headphones, which is mostly under the
-/// song's own. Guesses, until somebody has listened.
+/// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
-const LEAKING: f64 = 30.0;
 /// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
 const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
@@ -139,7 +137,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
     let mut gain = take.gain.clone();
     let hushed = hush(vocal, &rig.reference.spans, &mut gain);
     let mut all = about(file, inst.len());
-    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len()));
+    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), hushed));
     all.extend(too_far(&chain));
     all.extend(words.told.map(|at| {
         let at = clock(at);
@@ -265,11 +263,14 @@ fn about(file: &Found, length: usize) -> Vec<Line> {
     }
     let mut lines = Vec::new();
     lines.extend(file.key.map(|key| {
-        // Nobody sings to a tenth, but a half of one matters.
-        let by = num(key.abs(), 1);
-        let by = by.strip_suffix(".0").unwrap_or(&by);
-        let (tones, way) = (if by == "1" { "tone" } else { "tones" }, if key > 0.0 { "higher" } else { "lower" });
-        let text = format!("you sing {by} half {tones} {way} than this off-vocal, so voice and music don't fit");
+        // Nobody sings to a tenth, but a half of one matters. An octave more or less is the same key, so nobody knows which way it was.
+        let by = |tones: f64| num(tones, 1).trim_end_matches(".0").to_string();
+        let (one, other) = (by(key.abs()), by(12.0 - key.abs()));
+        let tones = if one == "1" { "tone" } else { "tones" };
+        let (way, back) = if key > 0.0 { ("higher", "lower") } else { ("lower", "higher") };
+        let text = format!(
+            "you sing in another key, so voice and music don't fit. the off-vocal would have to be {one} half {tones} {way}, or {other} {back}"
+        );
         say(About::Key, text, None)
     }));
     lines.extend(file.aside.map(|aside| {
@@ -329,8 +330,9 @@ fn guessed(guess: Guess, original: &Profile) -> Line {
     say(About::Guess, text, Some("verb"))
 }
 
-/// What no setting puts right. `report` is of the take without any, and the song is `length` samples long.
-fn cant_save(report: &Report, file: &Found, length: usize) -> Vec<Line> {
+/// What no setting puts right. `report` is of the take without any, and the song is `length` samples long. `hushed` is whether something
+/// was turned off in its rests.
+fn cant_save(report: &Report, file: &Found, length: usize, hushed: bool) -> Vec<Line> {
     let mut lines = Vec::new();
     // Lines with hardly a breath between them are one gap for whoever reads this.
     let mut gaps: Vec<[f64; 2]> = Vec::new();
@@ -364,12 +366,15 @@ fn cant_save(report: &Report, file: &Found, length: usize) -> Vec<Line> {
     }
     lines.extend(file.noise.and_then(|noise| {
         let under = num(noise, 0);
-        let text = if file.leaks {
-            format!("music from your headphones is in your take, {under} dB under your voice. it stays under your words")
+        // How loud the music is by itself, nobody has measured: a fan may be most of it.
+        let music = if file.leaks {
+            ", with music from your headphones in it"
         } else {
-            format!("there is noise {under} dB under your voice. it is off in the longer rests, and stays under your words")
+            ""
         };
-        (noise < if file.leaks { LEAKING } else { NOISY }).then(|| say(About::Dirt, text, Some("vocal")))
+        let rests = if hushed { "is off in the longer rests, and " } else { "" };
+        let text = format!("there is noise {under} dB under your voice{music}. it {rests}stays under your words");
+        (noise < NOISY).then(|| say(About::Dirt, text, Some("vocal")))
     }));
     let echoey = |r: &&Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {

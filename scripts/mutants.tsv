@@ -159,10 +159,13 @@ crates/core/src/words.rs	const NEAR: usize = 15;	const NEAR: usize = 0;	finished
 crates/core/src/finish.rs	rig.evened(&chain, &words.gain);	rig.evened(&chain, &[]);	finished: a word that you shouted stays too loud
 crates/core/src/take.rs	const FALLS: f64 = 4.0;	const FALLS: f64 = 400.0;	finished: the last repeats of a voice that has an echo are lost to a check
 crates/core/src/take.rs	const STANDS: f64 = 10.0;	const STANDS: f64 = 0.0;	finished: hiss is taken for music from headphones
+crates/core/src/take.rs	const SINGS: f64 = 20.0;	const SINGS: f64 = 0.0;	finished: a soft second voice in the rests is told as noise
 crates/core/src/mixer.rs	.map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)	.enumerate().map(|(j, (l, r))| if voice.k[j / PER_FRAME] == 0.0 { 0.0 } else { l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32 })	finished: lines that only you sing are not squeezed
 crates/cli/src/main.rs	pauses.silence(&mut vt);	let _ = (&pauses, &mut vt);	finished: a check takes noise in the rests for a reverb
 crates/core/src/notes.rs	const ANOTHER: f64 = 0.7;	const ANOTHER: f64 = 0.3;	finished: a take that is a little flat is said to be in another key
 crates/core/src/notes.rs	if both.len() < FEW || self.is_one_note() || yours.is_one_note() {	if both.len() < FEW {	finished: rap is said to be in another key
+crates/core/src/notes.rs	const CLEARER: f64 = 0.2;	const CLEARER: f64 = -9.0;	finished: a take that fits as well in two keys is said to be in one
+crates/core/src/notes.rs	const UNSUNG: f64 = 25.0;	const UNSUNG: f64 = 80.0;	finished: a hum in the rests keeps another key from being told
 crates/cli/src/finish.rs	notes.moved(&Notes::of(&placed.vocal))	notes.moved(&Notes::of(&placed.vocal)).filter(|_| false)	finished: nobody is told that they sing in another key
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
 crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved

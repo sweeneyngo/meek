@@ -130,21 +130,28 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
     assert!(guess == Some(Guess::Rests(2)) && room.decay <= 2.0, "{guess:?} {room:?}");
 }
 
-/// The original's last word is soft, and you sing it louder and hold it longer.
+/// One of the original's lines is soft, and you sing it louder and may hold its last word until the next line.
 #[test]
 fn a_word_held_longer_stays_as_quiet_as_its_line() {
     let (inst, tone, phrases) = synth_song(40.0, 7);
-    let &(a, b) = phrases.last().expect("a line");
+    let [(a, b), (next, _)] = [phrases[4], phrases[5]];
     let mut soft = tone.clone();
     for side in &mut soft.0 {
-        side[(a * SR as f64) as usize..].iter_mut().for_each(|x| *x *= 0.4);
+        let line = (a * SR as f64) as usize..(b * SR as f64) as usize;
+        side[line].iter_mut().for_each(|x| *x *= 0.4);
     }
     let (chain, _) = rig(&soft, &tone, &inst).careful(&Chain::usual()).expect("a match");
     let moves = Settings::from(chain).moves;
-    let last = moves.last().expect("a move");
+    // Where two moves overlap, the later one counts.
+    let line = moves
+        .iter()
+        .rev()
+        .find(|m| m[0] < a + 0.1 && m[1] > b - 0.1)
+        .expect("a move for the line");
+    let until = next - line[1];
     assert!(
-        last[0] < a && last[1] > 39.9 && last[2] < -5.0,
-        "{moves:?}, and the line ends at {b}"
+        line[2] < -5.0 && (0.0..0.3).contains(&until),
+        "{moves:?}, and the next line starts at {next}"
     );
 }
 

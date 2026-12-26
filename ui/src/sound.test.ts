@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeContext, heard, installAudio, starts } from './fake-audio'
+import { FakeBuffer, FakeContext, heard, installAudio, starts } from './fake-audio'
 import { fakeBrain } from './fake-brain'
 import { type Deferred, deferred, song, tick } from './fixtures'
 import { createRacks } from './racks'
@@ -51,6 +51,31 @@ describe('sound', () => {
     sound.hear('original')
     expect(heard(card.context())).toEqual(['voice'])
     expect(starts(card.context(), 'voice')[0], 'where the song has got to').toBeCloseTo(5)
+  })
+
+  it('plays the finished song in the place of your vocal and the music, from the same moment, for as long as it fits', async () => {
+    const sound = await playing()
+    const file = new FakeBuffer({ length: 60 * 48000, numberOfChannels: 2, sampleRate: 48000 }, 'finished')
+    // @ts-expect-error A fake file.
+    const finish = (isFitting: boolean) => sound.finished(isFitting ? file : null)
+    card.run(3.06)
+    finish(true)
+    expect([heard(card.context()), starts(card.context(), 'inst')], 'nothing starts anew').toEqual([['finished'], [0]])
+    expect(starts(card.context(), 'finished')[0]).toBeCloseTo(3, 1)
+    sound.solo(true)
+    expect(heard(card.context()), 'your voice alone is not in the file').toEqual(['vocal'])
+    sound.solo(false)
+    sound.hear('original')
+    expect(heard(card.context())).toEqual(['original'])
+    sound.hear('you')
+    finish(false)
+    expect(heard(card.context())).toEqual(['inst', 'vocal'])
+    finish(true)
+    sound.seek(20)
+    expect([heard(card.context()), starts(card.context(), 'finished').at(-1)]).toEqual([['finished'], 20])
+    sound.load(song('B'))
+    await sound.play()
+    expect(heard(card.context()), 'another song has none').toEqual(['inst', 'vocal'])
   })
 
   it('starts once the song has been read, if you press play too early', async () => {

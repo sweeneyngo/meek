@@ -1,6 +1,6 @@
 /** The blocks of a chain: how each is set, what of that can be heard, and the same in `Settings` and for core. */
 import { ALL, type Sets, type Unit } from './kinds/all'
-import type { CoreBlock, CoreChain, Settings } from './types'
+import type { CoreBlock, CoreChain, Move, Settings } from './types'
 
 /** The five blocks of a song, in the order the sound takes. */
 export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
@@ -36,6 +36,10 @@ export function blockIn(chain: Chain, id: number): Block {
   return block
 }
 
+const isA = <U extends Unit>(unit: U) => (b: Block): b is Block & Block<U> => b.unit === unit
+/** How the one of the five that is of this kind is set. A song without an echo has none, and then it rests. */
+export const setIn = <U extends Unit>(chain: Chain, unit: U): Sets[U] => chain.find(isA(unit))?.set ?? ALL[unit].rest
+
 /** Whether its knobs are anywhere that can be heard, also while it is off. */
 const isDoing = <U extends Unit>({ unit, set }: Block<U>) => ALL[unit].isDoing(set)
 /** Whether it changes the sound. */
@@ -49,12 +53,20 @@ export function withSets(chain: Chain, to: readonly Block[]): Chain {
   })
 }
 
+const turnedDown = <U extends Unit>(b: Block<U>): Block<U> => ({ ...b, set: ALL[b.unit].untouched(b.set) })
+/** The same knobs turned down until they change nothing: only the amounts are left to find. */
+export const untouched = (chain: Chain): Chain => chain.map((b) => turnedDown(b))
+
 const usual = <U extends Unit>(b: Block<U>): Block<U> => ({ ...b, set: ALL[b.unit].rest })
 /** A block as core answers, with the usual knobs where it does nothing. Core leaves them where they stood, and then a mark would say your own ratio. */
 export const asUsual = (b: Block): Block => (isDoing(b) ? b : usual(b))
 
-/** The volume moves in use. */
-const ridden = ({ riding, moves }: Sets['level']) => (riding ? moves : [])
+/** The volume moves a chain has, also while they are off, and the same chain with other ones. */
+export const movesIn = (chain: Chain): Move[] => setIn(chain, 'level').moves
+export const withMoves = (chain: Chain, moves: Move[]): Chain => chain.map((b) => (b.unit === 'level' ? { ...b, set: { ...b.set, moves } } : b))
+
+/** Those of them in use. */
+export const ridden = ({ riding, moves }: Sets['level']) => (riding ? moves : [])
 
 /** What a block adds to the settings. */
 function partOf(b: Block): Partial<Settings> {

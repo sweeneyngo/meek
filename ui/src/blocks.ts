@@ -1,5 +1,5 @@
 import { readOnly } from './api'
-import { type Desk, UNITS, setOf, withSet } from './desk'
+import { type Desk, UNITS, deskOf, setOf, withSet } from './desk'
 import { ALL, type Sets, namesIn, perKind, tableOf } from './kinds/all'
 import { counted } from './kinds/eq'
 import type { Kind, Setting as SettingOf, Typed } from './kinds/kind'
@@ -86,15 +86,18 @@ export function changesIn(unit: Unit, a: Desk, b: Desk): Change[] {
   return all.map(({ name, show }) => ({ name, was: show(a), is: show(b) })).filter(({ was, is }) => was !== is)
 }
 
+const isOn = ({ chain }: Setup, unit: Unit) => chain.find((one) => one.unit === unit)?.on
+
 /** What is different from one setup to another, the way it is typed: `comp ratio 4.0:1 → 3.0:1`. */
 export function changesFrom(a: Setup, b: Setup, units: readonly Unit[] = UNITS): string[] {
   const isTouched = (unit: Unit) => a.live.has(unit) || b.live.has(unit)
+  const [was, is] = [deskOf(a.chain), deskOf(b.chain)]
   return units.flatMap((unit) => {
     const { name } = BLOCKS[unit]
-    const power = a.out.has(unit) === b.out.has(unit) ? [] : [`${name} ${b.out.has(unit) ? 'off' : 'on'}`]
+    const power = isOn(a, unit) === isOn(b, unit) ? [] : [`${name} ${isOn(b, unit) === true ? 'on' : 'off'}`]
     if (!isTouched(unit)) return power
-    if (unit === 'eq' && a.desk.eq.length !== b.desk.eq.length) return [...power, `${name} ${countsFrom(a.desk, b.desk)}`]
-    return [...power, ...changesIn(unit, a.desk, b.desk).map((one) => `${name} ${one.name} ${one.was} → ${one.is}`)]
+    if (unit === 'eq' && was.eq.length !== is.eq.length) return [...power, `${name} ${countsFrom(was, is)}`]
+    return [...power, ...changesIn(unit, was, is).map((one) => `${name} ${one.name} ${one.was} → ${one.is}`)]
   })
 }
 

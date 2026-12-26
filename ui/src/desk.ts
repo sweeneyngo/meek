@@ -1,5 +1,5 @@
-import { BYPASS, UNITS } from './chain'
-import { ALL, type Sets, namesIn } from './kinds/all'
+import { BYPASS, type Block, type Chain, fromSettings, setIn, toSettings } from './chain'
+import type { Sets } from './kinds/all'
 import type { Band, Comp, Move, Repeats, Room, Settings, Unit } from './types'
 
 export { BYPASS, UNITS } from './chain'
@@ -9,17 +9,13 @@ export { SILENT } from './kinds/scale'
 /** Every knob's position, whether it does anything or not. `Settings` only has what is switched on. */
 export type Desk = { eq: Band[]; comp: Comp; room: Room; delay: Repeats; level: number; riding: boolean }
 
-/** The knobs at `s`. What `s` leaves out sits at a usual value and does nothing. */
-export function deskFor(s: Settings): Desk {
-  return {
-    eq: s.eq.length > 0 ? s.eq : ALL.eq.rest,
-    comp: s.comp ?? ALL.comp.rest,
-    room: s.room ?? ALL.room.rest,
-    delay: s.delay ?? ALL.delay.rest,
-    level: s.level,
-    riding: s.moves.length > 0,
-  }
+/** Where the knobs of a chain are. */
+export function deskOf(chain: Chain): Desk {
+  const { level, riding } = setIn(chain, 'level')
+  return { eq: setIn(chain, 'eq'), comp: setIn(chain, 'comp'), room: setIn(chain, 'room'), delay: setIn(chain, 'delay'), level, riding }
 }
+/** The knobs at `s`. What `s` leaves out sits at a usual value and does nothing. */
+export const deskFor = (s: Settings): Desk => deskOf(fromSettings(s))
 
 /** The desk block by block. A desk only knows whether the volume moves are on, and the rack has them. */
 const setsOf = (d: Desk): Sets => ({ ...d, level: { level: d.level, riding: d.riding, moves: [] } })
@@ -30,21 +26,12 @@ export function withSet<U extends Unit>(d: Desk, unit: U, set: Sets[U]): Desk {
   return { ...sets, level: level.level, riding: level.riding }
 }
 
-const turnedDown = <U extends Unit>(d: Desk, unit: U) => withSet(d, unit, ALL[unit].untouched(setOf(d, unit)))
-/** The same knobs turned down until they change nothing: only the amounts are left to find. */
-export const untouched = (d: Desk): Desk => namesIn(ALL).reduce((now, unit) => turnedDown(now, unit), d)
+const setLike = <U extends Unit>(b: Block<U>, d: Desk): Block<U> => ({ ...b, set: setOf(d, b.unit) })
+/** One block with its knobs where they are on a desk. That has no volume moves, so a fader keeps its own. */
+export const turned = (b: Block, d: Desk): Block => (b.unit === 'level' ? { ...b, set: { ...b.set, level: d.level, riding: d.riding } } : setLike(b, d))
 
-const isUsed = <U extends Unit>(d: Desk, unit: U) => ALL[unit].isDoing(setOf(d, unit))
-/** What a unit adds when it is in. `moves` are the song's volume moves, on or off as a whole. */
-const partOf = (d: Desk, unit: Unit, moves: Move[]): Partial<Settings> => (unit === 'level' ? { level: d.level, moves: d.riding ? moves : [] } : { [unit]: d[unit] })
-
-/** Settings made of one desk per unit, or none where the unit is out. */
-export function settingsFrom(deskOf: (unit: Unit) => Desk | null, moves: Move[]): Settings {
-  return UNITS.reduce<Settings>((s, unit) => {
-    const desk = deskOf(unit)
-    return desk && isUsed(desk, unit) ? { ...s, ...partOf(desk, unit, moves) } : s
-  }, BYPASS)
-}
+/** What can be heard of a desk. `moves` are the song's volume moves, on or off as a whole. */
+export const settingsFrom = (d: Desk, moves: Move[]): Settings => toSettings(fromSettings({ ...BYPASS, moves }).map((b) => turned(b, d)))
 
 /** `d` with one unit's knobs where `to` has them. */
 export const withUnit = (d: Desk, unit: Unit, to: Desk): Desk => withSet(d, unit, setOf(to, unit))

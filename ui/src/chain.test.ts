@@ -56,7 +56,7 @@ describe('a chain', () => {
       at('delay', { ...delay, level: -39.81 }), at('delay', { ...delay, level: -39.79 }),
     ]
     const moves: [number, number, number][] = [[1, 2, 3]]
-    const faders = [{ level: 0, riding: false, moves }, { level: 0.1, riding: false, moves }, { level: 0, riding: true, moves }]
+    const faders = [{ level: 0, riding: false, moves }, { level: 0.1, riding: false, moves }, { level: 0, riding: true, moves }, { level: 0, riding: true, moves: [] }]
     for (const set of faders) {
       const chain = [...edges, at('level', set)].map((b, i): Block => ({ ...b, id: i + 1 }))
       expect(chain.filter((b) => !works(b)).map(({ id }) => id)).toEqual(play({ chain: toCore(chain) }).rests)

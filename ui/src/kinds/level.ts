@@ -48,7 +48,7 @@ export const level: Kind<Fader, 'level'> = {
   isSend: false,
   rest: { level: 0, riding: false, moves: [] },
   untouched: (f) => ({ ...f, level: 0, riding: false }),
-  isDoing: (f) => f.level !== 0 || f.riding,
+  isDoing: (f) => f.level !== 0 || (f.riding && f.moves.length > 0),
   knobs,
   more: (f, goal) => (f.riding || goal.riding ? [MOVES] : []),
   main: (f) => typing.db(f.level),

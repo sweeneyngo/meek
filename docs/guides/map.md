@@ -117,7 +117,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
-| [rack](../../ui/src/rack.ts) | where every knob is, what a match does next, and what it can't do |
+| [rack](../../ui/src/rack.ts) | the chain as it is set, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
@@ -133,7 +133,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |
 | [open-time](../../ui/src/open-time.ts) | the other open blocks: compressor, reverb, delay and level |
 | [chain](../../ui/src/chain.ts) | the blocks of a chain: how each is set, what of that can be heard, and the same in settings and for core |
-| [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
+| [desk](../../ui/src/desk.ts) | the knobs of a song's five blocks side by side, as the views show and turn them |
 | [knobs](../../ui/src/knobs.ts) | every knob, and how it turns on the desk |
 | [all](../../ui/src/kinds/all.ts) | the list of every kind of block, and how a table is made from it |
 | [kind](../../ui/src/kinds/kind.ts) | what a kind of block says about itself |

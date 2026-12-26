@@ -1,9 +1,10 @@
-import { computed, ref, shallowRef } from 'vue'
+import { type Ref, computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
-import { type Desk, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
+import { type Block, type Chain, ID, UNITS, blockIn, fromSettings, movesIn, ridden, setIn, soundOf, toSettings, untouched, withMoves, withSets, works } from './chain'
+import { type Desk, deskOf, turned, uses, without } from './desk'
 import { type Words, each, firstHeard, isRight, same } from './goal'
 import { type Glide, animate, between, still } from './glide'
-import type { Band, Move, Report, Room, Settings, Unit } from './types'
+import type { Band, Report, Room, Settings, Unit } from './types'
 import { type Verdict, inRender, inSong, judge, shown, tips, withCuts } from './verdict'
 
 /** Where the rack's settings go to be heard. */
@@ -24,12 +25,13 @@ function chosenIn(now: readonly Band[], was: readonly Band[], at: number, isByHa
   return place < 0 ? Math.min(at, now.length - 1) : place
 }
 
-/** Everything that can be changed in a rack: the knobs, which units are out and which were touched, and the volume moves in use. */
-export type Setup = { desk: Desk; out: ReadonlySet<Unit>; live: ReadonlySet<Unit>; moves: Move[] }
+/** Everything that can be changed in a rack: the chain, and which of its units were touched. */
+export type Setup = { chain: Chain; live: ReadonlySet<Unit> }
 
 /** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
-const setIn = ({ desk, out, live, moves }: Setup, u: Unit) => [out.has(u), live.has(u) && (u === 'level' ? [desk.level, desk.riding && moves] : desk[u])]
-export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setIn(a, u), setIn(b, u)))
+const setBy = ({ chain, live }: Setup, u: Unit) =>
+  chain.filter(({ unit }) => unit === u).map((b) => [b.on, live.has(u) && (b.unit === 'level' ? [b.set.level, b.set.riding && b.set.moves] : b.set)])
+export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setBy(a, u), setBy(b, u)))
 
 /**
  * The rack: your vocal, where every knob is, and how close each unit brings it. To the others, a unit nobody
@@ -38,24 +40,23 @@ export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => un
  */
 export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide: Glide = animate) {
   const { original, after, bare, own, render, say, first, fine, goal } = await firstHeard(brain, rig)
-  const target = deskFor(goal)
+  /** Where neither voice has an echo, the chain has none. */
+  const target: Chain = fromSettings(goal).filter(({ unit }) => unit !== 'delay' || hasDelay(after))
   /** How everything was before anyone turned anything. */
-  const start: Setup = { desk: untouched(target), out: new Set(), live: new Set(fine), moves: goal.moves }
-  const units = UNITS.filter((u) => u !== 'delay' || hasDelay(after))
+  const start: Setup = { chain: untouched(target), live: new Set(fine) }
+  const units = target.map(({ unit }) => unit)
   const opened = (): Words => ({ ...first, level: own.level })
 
-  const desk = shallowRef(start.desk)
+  const chain = shallowRef(start.chain)
+  /** The same blocks where meek would set them. A fader's moves in here are the ones that would fit now. */
   const marks = shallowRef(target)
   const live = shallowRef(start.live)
-  const out = shallowRef(start.out)
+  const at = (u: Unit) => blockIn(chain.value, ID[u])
   /** What core's last answers say of each unit. */
   const told = shallowRef(opened())
   const open = ref<Unit>(units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq')
   const band = ref(0)
   const error = ref<string | null>(null)
-  /** The volume moves in use, and the ones that would fit now. */
-  const moves = shallowRef(start.moves)
-  let fitting = start.moves
   /** The unit that is turning by itself, and where to. */
   let turning: { unit: Unit; to: Desk } | null = null
   /** The unit that was asked for, until it is known where its knobs go. */
@@ -90,17 +91,13 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return null
   }
 
-  const heard = (knobs = desk.value, rides = moves.value) => settingsFrom((u) => (out.value.has(u) ? null : knobs), rides)
-  const judged = () =>
-    settingsFrom((u) => {
-      if (!live.value.has(u)) return target
-      return out.value.has(u) ? null : desk.value
-    }, moves.value)
+  /** What the units are judged by: the chain, with all that nobody has touched on and set right. The volume moves are the ones you have. */
+  const judged = () => withMoves(chain.value.map((b) => (live.value.has(b.unit) ? b : blockIn(target, b.id))), movesIn(chain.value))
   /** The same, with what core can't say of an EQ that needs a cut. That goes by where meek's bands are now, as their cards do. */
-  const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, judged().eq, marks.value.eq) } : told.value))
+  const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value))
 
   const played = shallowRef<Played>(bare)
-  sink.set(heard())
+  sink.set(toSettings(chain.value))
   sink.curve(bare.gain)
 
   let asked = 0
@@ -110,16 +107,18 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   async function measure() {
     answered = asked
-    const [now, all] = [heard(), judged()]
-    const mine = await brain.play(now, !same(now, all))
+    const [now, all] = [chain.value, judged()]
+    const isHeard = same(soundOf(now), soundOf(all))
+    const mine = await brain.play(toSettings(now), !isHeard)
     played.value = mine
     sink.curve(mine.gain)
-    const { report } = same(now, all) ? mine : await brain.play(all)
-    const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
+    const { report } = isHeard ? mine : await brain.play(toSettings(all))
+    const word = (u: Unit) => (live.value.has(u) ? say(report, u, toSettings(all)) : first[u])
     told.value = { ...each(word), level: judge(mine.report, 'level') }
-    if (now.room && shape(now.room) !== sounding) {
-      sounding = shape(now.room)
-      sink.room(await brain.impulse(now.room))
+    const { room } = toSettings(now)
+    if (room && shape(room) !== sounding) {
+      sounding = shape(room)
+      sink.room(await brain.impulse(room))
     }
   }
 
@@ -128,7 +127,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** Measures again. While one answer is on its way, only the latest of the changes behind it counts. */
   function refresh(): Promise<void> {
-    sink.set(heard())
+    sink.set(toSettings(chain.value))
     asked += 1
     if (!busy) measuring = catchUp()
     return measuring
@@ -147,28 +146,37 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     busy = false
   }
 
-  function put(next: Desk, isByHand = false) {
-    band.value = chosenIn(next.eq, desk.value.eq, band.value, isByHand)
-    desk.value = next
+  function put(next: Chain, isByHand = false) {
+    band.value = chosenIn(setIn(next, 'eq'), setIn(chain.value, 'eq'), band.value, isByHand)
+    chain.value = next
   }
 
+  /** Turns one unit's knobs to where they are on `next`. */
   function change(next: Desk, unit: Unit, isByHand = false) {
-    put(next, isByHand)
+    put(withSets(chain.value, [turned(at(unit), next)]), isByHand)
     live.value = new Set([...live.value, unit])
     void refresh()
   }
 
   /** Where a unit's knobs belong, given how the others are set. */
-  async function belongs(unit: Unit, others = unit === 'level' ? heard() : judged()): Promise<Settings> {
-    return isRight(others, goal, unit) ? goal : brain.solve(without(others, unit), unit)
+  async function belongs(unit: Unit, others = toSettings(unit === 'level' ? chain.value : judged())): Promise<Block> {
+    if (isRight(others, goal, unit)) return blockIn(target, ID[unit])
+    return blockIn(fromSettings(await brain.solve(without(others, unit), unit)), ID[unit])
   }
 
   /** What `fix` would make of a unit now, and what meek would hear then. Nothing turns. */
   async function preview(unit: Unit): Promise<{ to: Desk; report: Report }> {
-    const from = { desk: desk.value, moves: moves.value }
+    const from = chain.value
     const goes = await belongs(unit)
-    const to = withUnit(from.desk, unit, deskFor(goes))
-    return { to, report: (await brain.play(heard(to, unit === 'level' ? goes.moves : from.moves))).report }
+    const to = withSets(from, [goes])
+    return { to: deskOf(to), report: (await brain.play(toSettings(to))).report }
+  }
+
+  /** Has the volume moves that would fit now in use. */
+  function ride() {
+    const moves = movesIn(marks.value)
+    // A new chain has the review work everything out again.
+    if (moves !== movesIn(chain.value)) chain.value = withMoves(chain.value, moves)
   }
 
   let aims = 0
@@ -177,24 +185,22 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     const mine = ++aims
     const to = await belongs(unit).catch(fail)
     if (!to || mine !== aims) return false
-    marks.value = withUnit(marks.value, unit, deskFor(to))
-    if (unit === 'level') fitting = to.moves
-    if (!desk.value.riding) moves.value = fitting
-    if (!live.value.has(unit)) put(withUnit(desk.value, unit, untouched(deskFor(to))))
+    marks.value = withSets(marks.value, [to])
+    if (!setIn(chain.value, 'level').riding) ride()
+    if (!live.value.has(unit)) put(withSets(chain.value, untouched([to])))
     return true
   }
 
   /** Every state a unit has been set in: there it can't do any better. */
   const settled = shallowRef(new Set<string>())
-  const state = (u: Unit) => `${u} ${live.value.has(u)} ${JSON.stringify(u === 'level' ? heard() : without(judged(), 'level'))}`
+  const state = (u: Unit) => `${u} ${live.value.has(u)} ${JSON.stringify(soundOf(u === 'level' ? chain.value : judged().filter(({ unit }) => unit !== 'level')))}`
   /** How often each unit was set since you last turned something. Two that upset each other would go on for ever. */
   const times = shallowRef<Partial<Record<Unit, number>>>({})
   const tired = (u: Unit) => u !== 'level' && (times.value[u] ?? 0) >= TRIES
   const better = (u: Unit) => !tired(u) && !settled.value.has(state(u)) && (u === 'level' || live.value.has(u) || uses(goal, u))
   const helps = (u: Unit) => inSong(verdicts.value[u]).status === 'fix' && better(u)
-  const adds = (u: Unit) => uses(settingsFrom((x) => (x === u ? desk.value : null), moves.value), u)
   /** What nothing here can put right: one part by itself, or too much of something your render already has. */
-  const stuck = (u: Unit) => !helps(u) && !out.value.has(u) && (verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !adds(u)))
+  const stuck = (u: Unit) => !helps(u) && at(u).on && (verdicts.value[u].song !== undefined || (inRender(render[u], verdicts.value[u]) && !works(at(u))))
   const close = (u: Unit) => verdicts.value[u].near === true && !helps(u) && !stuck(u)
   /** Whether there is anything to set this unit by. Without it, its marks would be made up. */
   const known = (u: Unit) => inSong(verdicts.value[u]).status !== 'unknown'
@@ -203,7 +209,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   function arrive({ unit, to }: { unit: Unit; to: Desk }) {
     turning = null
-    change(withUnit(desk.value, unit, to), unit)
+    change(to, unit)
     settled.value = new Set([...settled.value, state(unit)])
     times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
     landed(true)
@@ -227,9 +233,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   function flip(unit: Unit) {
     if (matching.value) take()
-    const next = new Set(out.value)
-    if (!next.delete(unit)) next.add(unit)
-    out.value = next
+    chain.value = chain.value.map((b) => (b.unit === unit ? { ...b, on: !b.on } : b))
     times.value = {}
     void refresh().then(() => (unit === open.value ? undefined : aim(open.value)))
   }
@@ -248,15 +252,15 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     aiming = null
     if (!aimed) return null
     const end = new Promise<boolean>((resolve) => (landed = resolve))
-    if (unit === 'level') moves.value = fitting
-    const [from, to] = [desk.value, marks.value]
+    if (unit === 'level') ride()
+    const [from, to] = [deskOf(chain.value), deskOf(marks.value)]
     turning = { unit, to }
-    stopGlide = glide((at) => (at < 1 ? change(between(from, to, unit, at), unit) : arrive({ unit, to })))
+    stopGlide = glide((x) => (x < 1 ? change(between(from, to, unit, x), unit) : arrive({ unit, to })))
     return { end }
   }
 
   /** Whether a match would set this unit. One that is out stays out. */
-  const fits = (unit: Unit) => !out.value.has(unit) && helps(unit)
+  const fits = (unit: Unit) => at(unit).on && helps(unit)
 
   /** A match takes the place of another one. A block that one was setting still gets there, also when it isn't known yet where that is. */
   async function begin(only: Unit | undefined) {
@@ -294,34 +298,37 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return true
   }
 
-  const now = (): Setup => ({ desk: desk.value, out: out.value, live: live.value, moves: moves.value })
+  const now = (): Setup => ({ chain: chain.value, live: live.value })
 
   /** Puts everything where it was. */
   function go(to: Setup) {
     take()
     times.value = {}
-    out.value = to.out
     live.value = to.live
-    moves.value = to.moves
-    fitting = to.moves
-    put(to.desk)
+    marks.value = withMoves(marks.value, movesIn(to.chain))
+    put(to.chain)
     void refresh()
     void aim(open.value)
   }
 
+  /** The views still go by desks and units. */
+  const outside: { desk: Readonly<Ref<Desk>>; marks: Readonly<Ref<Desk>>; out: Readonly<Ref<ReadonlySet<Unit>>> } = {
+    desk: computed(() => deskOf(chain.value)),
+    marks: computed(() => deskOf(marks.value)),
+    out: computed(() => new Set(chain.value.filter(({ on }) => !on).map(({ unit }) => unit))),
+  }
+
   return {
+    ...outside,
     units,
     original,
     tips: tips(after, goal.eq),
-    desk,
-    marks,
-    out,
     words,
     played,
     open,
     band,
     error,
-    moves: computed(() => (desk.value.riding ? moves.value : [])),
+    moves: computed(() => ridden(setIn(chain.value, 'level'))),
     stuck,
     known,
     turn: (next: Desk, unit: Unit) => {

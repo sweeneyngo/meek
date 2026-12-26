@@ -110,6 +110,15 @@ describe('rack', () => {
     expect(rack.words.value.room.word, 'turned away by hand, it can be set again').not.toBe('Close')
   })
 
+  it('leaves a block that you switch off meanwhile out of what a suggestion would do', async () => {
+    const rack = await harness().rack()
+    rack.turn(KNOBS.gain.set(rack.desk.value, 5, 0), 'eq')
+    await settle()
+    const next = rack.preview('comp')
+    rack.flip('eq')
+    expect((await next).report.tone.fit?.by_band).toEqual([[8000, -5]])
+  })
+
   it('asks core once about a turn when nothing is left that counts as set right', async () => {
     const h = harness()
     const rack = await h.rack()

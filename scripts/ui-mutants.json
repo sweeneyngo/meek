@@ -1164,6 +1164,12 @@
     "new": "const goes = await belongs(unit, judged())"
   },
   {
+    "name": "a suggestion leaves out what you switched off meanwhile",
+    "file": "ui/src/rack.ts",
+    "old": "withSets(chain.value, withSets(from, [goes]))",
+    "new": "withSets(from, [goes])"
+  },
+  {
     "name": "the way back on a phone skips a block that is gone",
     "file": "ui/src/trail.ts",
     "old": "(step.spot === spot.value || !isThere(step.spot))",

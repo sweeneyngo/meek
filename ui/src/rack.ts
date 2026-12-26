@@ -167,7 +167,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   async function preview(unit: Unit): Promise<{ to: Desk; report: Report }> {
     const from = chain.value
     const goes = await belongs(unit)
-    const to = withSets(from, [goes])
+    // The knobs are those it was worked out for, but a block switched off meanwhile is off.
+    const to = withSets(chain.value, withSets(from, [goes]))
     return { to: deskOf(to), report: (await brain.play(to)).report }
   }
 

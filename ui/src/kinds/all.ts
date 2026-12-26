@@ -13,7 +13,11 @@ export type Unit = keyof typeof LIST
 /** How the knobs of each kind are set. */
 export type Sets = { [U in Unit]: (typeof LIST)[U]['rest'] }
 type Ids = { [U in Unit]: keyof (typeof LIST)[U]['knobs'] }
-export type KnobId = Ids[Unit]
+/** Knobs are looked up by their name alone, so two kinds can't both have an `ms`: the later one would take the earlier one's place. */
+type Shared = { [U in Unit]: Ids[U] & Ids[Exclude<Unit, U>] }[Unit]
+/** TypeScript stops here, and says which knob needs another name, one at a time. */
+type None<T extends never> = T
+export type KnobId = Ids[Unit] | None<Shared>
 
 export const ALL: { [U in Unit]: Kind<Sets[U], Ids[U]> } = LIST
 

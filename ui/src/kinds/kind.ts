@@ -46,7 +46,10 @@ export type Control = { name: string; value: string; at?: number; rough?: boolea
 export type Panel = { plugin: string; maker: string; controls: Control[] }
 
 export type Kind<S, Id extends string = string> = {
-  /** The word you type for it, the Japanese one for the same thing, and its name in full. */
+  /**
+   * The word you type for it, the Japanese one for the same thing, and its name in full. A chain in core calls a kind by
+   * that first word too. The list in `all.ts` goes by core's units instead, where a `verb` is a `room`.
+   */
   name: string
   jp: string
   title: string
@@ -62,6 +65,7 @@ export type Kind<S, Id extends string = string> = {
   untouched: (set: S) => S
   /** Whether it changes anything that can be heard. */
   isDoing: (set: S) => boolean
+  /** No two kinds can have a knob of the same name, so a delay's `level` is called `echo` here. */
   knobs: Record<Id, Knob<S>>
   /** What can be typed for it besides its knobs. `goal` is where meek would put it. */
   more?: (set: S, goal: S) => Setting<S>[]

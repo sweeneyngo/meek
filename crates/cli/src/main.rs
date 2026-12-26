@@ -1,4 +1,6 @@
+mod apart;
 mod care;
+mod door;
 mod finish;
 mod logo;
 mod serve;
@@ -94,6 +96,9 @@ enum Cmd {
         #[arg(long, default_value_t = 7878)]
         port: u16,
     },
+    /// One piece of work for `serve`, which hands it over by itself
+    #[command(hide = true)]
+    Work,
 }
 
 #[derive(Args)]
@@ -190,12 +195,6 @@ fn encoded(path: &Path, tmp: &Path, x: &Audio, codec: &str) -> Result<(), String
     encode(&tmp.display().to_string(), x, codec).map_err(|_| store::cant_save(path, "is the disk full?"))
 }
 
-/// Saves sound that the page plays beside the song's numbers.
-fn keep(song: &str, file: &str, x: &Audio) -> Result<(), String> {
-    let path = store::song_file(song, file)?;
-    store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_f32le"))
-}
-
 fn absolute(path: &str) -> String {
     std::fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.display().to_string())
 }
@@ -271,7 +270,8 @@ impl Original {
     fn keep(&self, song: &str) -> Result<String, String> {
         let p = &self.profile;
         store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
-        keep(song, "voice.wav", &self.voice)?;
+        let voice = store::song_file(song, "voice.wav")?;
+        store::replace(&voice, |tmp| encoded(&voice, tmp, &self.voice, "pcm_f32le"))?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
             "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
@@ -362,19 +362,36 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     }
     // Right under the heading: the numbers after it are of a voice that is in the middle and at its place.
     let told = placed.found.told(&file_name(path), placed.vocal.len());
-    let text = held(song, known, placed, path, source)?.text;
+    let text = held(song, known, placed, path, source, store::utc_now())?.text;
     let (heading, rest) = text.split_once('\n').unwrap_or((&text, ""));
     let told: String = told.iter().map(|line| format!("\n  {line}")).collect();
     Ok(format!("{heading}{told}\n{rest}"))
 }
 
-/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from.
+/// Listens once more to a take that an older meek heard, and that nobody looked at, if its file is still the one it heard. It stays
+/// the same take.
+pub(crate) fn listen_again(song: &str, was: &store::Check, inst: &Audio) -> Result<(), String> {
+    let known = store::load_reference(song)?;
+    let (_, it, ref_k) = &known;
+    let raw = finish::recording(&was.input)?;
+    let lag = (was.lag_ms * SR as f64 / 1000.0).round() as isize;
+    let there = shift(&raw.take, lag, HOP * (ref_k.len() - 1))?;
+    if !was.is_of(&track(&there, false).k) {
+        return Err(format!("{} is another file now", was.input));
+    }
+    let placed = finish::taken_in(raw, ref_k, Some((inst, it)))?;
+    held(song, known, placed, &was.input, was.source, was.time.clone()).map(drop)
+}
+
+/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from, and `time` tells
+/// this take from the others.
 fn held(
     song: &str,
     (stored, it, ref_k): (store::Stored, Track, Vec<f32>),
     placed: Placed,
     path: &str,
     source: store::Source,
+    time: String,
 ) -> Result<Heard, String> {
     let Placed {
         vocal,
@@ -412,7 +429,7 @@ fn held(
         corr,
     };
     let made = store::Check {
-        time: store::utc_now(),
+        time,
         input: absolute(path),
         source,
         lag_ms,
@@ -423,9 +440,10 @@ fn held(
         found,
     };
     let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
-    keep(song, "vocal.wav", &vocal)?;
-    store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
-    store::save_check(song, &made)?;
+    store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
+        encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
+        std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))
+    })?;
     Ok(Heard {
         text: format!("{text}\n\nTimeline chart: {}", plot.display()),
         vocal,
@@ -502,6 +520,7 @@ fn main() -> ExitCode {
         }),
         Cmd::Baseline => baseline(),
         Cmd::Serve { port } => serve::run(port),
+        Cmd::Work => apart::work(),
     };
     match result {
         Ok(text) => {

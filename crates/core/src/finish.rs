@@ -51,7 +51,7 @@ pub struct Wanted<'a> {
 }
 
 /// What a person has set of the fader, which has two things in one block. What is `None` is found. No moves at all are moves too.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Yours {
     pub level: Option<f64>,
@@ -111,20 +111,39 @@ fn say(about: About, text: impl Into<String>, line: Option<&str>) -> Line {
     (about, Say { text, line })
 }
 
+/// How a song is to be set. The rig is enough to find that, which takes about half of all the time, so whoever has yet to read the
+/// sound can do so meanwhile.
+pub struct Match {
+    chain: Chain,
+    guess: Option<Guess>,
+}
+
+impl Match {
+    pub fn find(rig: &Rig, chain: &Chain, yours: Yours) -> Result<Match, String> {
+        chain.check()?;
+        let (chain, guess) = rig.careful(chain)?;
+        let chain = yours.kept(rig, chain)?;
+        Ok(Match { chain, guess })
+    }
+}
+
 pub fn finish(wanted: Wanted) -> Result<Done, String> {
+    let found = Match::find(wanted.rig, &wanted.chain, wanted.yours.clone())?;
+    finish_as(found, wanted)
+}
+
+/// The rest of `finish`, once it is found how the song is to be set.
+pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
+    let Match { chain, guess } = found;
     let Wanted {
         rig,
         vocal,
         inst,
         music,
         goal,
-        chain,
-        yours,
         file,
+        ..
     } = wanted;
-    chain.check()?;
-    let (chain, guess) = rig.careful(&chain)?;
-    let chain = yours.kept(rig, chain)?;
     let take = rig.play(&chain);
     let mut gain = take.gain;
     let noise = hush(vocal, &rig.reference.spans, &mut gain);

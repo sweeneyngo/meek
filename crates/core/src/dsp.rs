@@ -480,7 +480,7 @@ pub fn xcorr_lag(a: &[f64], b: &[f64], max_lag: usize) -> (isize, f64) {
 
 /// The lag `xcorr_lag` finds, for a `most` that is short beside the sound. `b` is taken a block at a time, each beside the
 /// stretch of `a` it can reach, and the blocks are added up. That is many short transforms in place of one over all of the
-/// sound and as much silence again, which takes far longer.
+/// sound and as much silence again, which takes longer and far more memory.
 fn near_lag(a: &[f64], b: &[f64], most: usize) -> isize {
     // Much longer than the two sides a block reaches over, so that most of each transform is new sound.
     let size = (8 * most).next_power_of_two();

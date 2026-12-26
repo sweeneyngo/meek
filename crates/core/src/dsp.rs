@@ -130,15 +130,22 @@ impl<'a> Framer<'a> {
         }
     }
 
+    /// The spectrum of both channels in the window around sample `frame * HOP`. Beyond its two ends the song is silent.
     pub fn at(&mut self, frame: usize) -> &[Vec<C32>; 2] {
         let t = &*T;
-        let len = self.x.len() as isize;
+        // How much of the window lies before the song, and the first sample of the song that is in it.
+        let before = (N / 2).saturating_sub(frame * HOP);
+        let first = (frame * HOP).saturating_sub(N / 2);
         for c in 0..2 {
-            let ch = &self.x.0[c];
-            for (j, b) in self.buf.iter_mut().enumerate() {
-                let s = (frame * HOP + j) as isize - (N / 2) as isize;
-                *b = if (0..len).contains(&s) { ch[s as usize] * t.win[j] } else { 0.0 };
+            // The window takes the song in one run: asked sample by sample, this took far longer.
+            let song = self.x.0[c].get(first..).unwrap_or_default();
+            let (silence, rest) = self.buf.split_at_mut(before);
+            let (heard, after) = rest.split_at_mut(song.len().min(N - before));
+            silence.fill(0.0);
+            for ((b, x), w) in heard.iter_mut().zip(song).zip(&t.win[before..]) {
+                *b = x * w;
             }
+            after.fill(0.0);
             t.r2c
                 .process_with_scratch(&mut self.buf, &mut self.spec[c], &mut self.scratch)
                 .expect("frame fft");

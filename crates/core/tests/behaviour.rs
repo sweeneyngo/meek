@@ -5,7 +5,7 @@ use std::ops::Range;
 use common::*;
 use meek_core::align::separate;
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq, render};
-use meek_core::dsp::{Audio, BINS, Framer, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
+use meek_core::dsp::{Audio, BINS, Framer, HOP, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
 use meek_core::mixer::{Checked, Rig, Settings};
 use meek_core::plot::timeline;
@@ -27,6 +27,17 @@ fn error_db(got: &Audio, want: &Audio, reference: &Audio) -> f64 {
             / n as f64
     };
     db(power(got, Some(want))) - db(power(reference, None))
+}
+
+#[test]
+fn beyond_its_two_ends_a_song_is_silent() {
+    let short = shaped_noise(&mut Rng::new(1), 0.05, 0.0, 0.1);
+    // The same with three hops of silence on both sides, so that none of these frames reaches an end of it.
+    let padded = shift(&short, 3 * HOP as isize, short.len() + 6 * HOP).unwrap();
+    let (mut at_the_ends, mut inside) = (Framer::new(&short), Framer::new(&padded));
+    for frame in 0..n_frames(short.len()) {
+        assert!(at_the_ends.at(frame) == inside.at(frame + 3), "frame {frame}");
+    }
 }
 
 #[test]

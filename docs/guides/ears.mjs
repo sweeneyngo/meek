@@ -146,6 +146,7 @@ const REPEATED = [
   ['that stays at #p %', RECIPE, re`const USUAL[^}]+width: #`],
   ['they stay at #k kHz and # Hz', RECIPE, re`const USUAL[^}]+high_cut: #,\s+low_cut: #`],
   ['from #m ms to # s', SPACE, re`frames\(#\)\.\.frames\(#\)`],
+  ['from # times that distance before the end of the line to # times after it', SPACE, re`const ROW: \[f64; 2\] = \[-#, #\]`],
   ['the match is # or more', SPACE, 'const ECHO_CORR: f64 = #'],
   ['a match of # or more', SPACE, 'const ECHO_SHARED: f64 = #'],
   ["within #p % of the original's", COMPARE, 'const DELAY_TIME_TOL: f64 = #'],

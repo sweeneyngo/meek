@@ -46,6 +46,8 @@ export function createSound() {
   let song: Song | null = null
   let tracks: Tracks = {}
   let loading: Promise<void> = Promise.resolve()
+  /** Ends the wait of a song's sound for what was to come before it. */
+  let hurry: (() => void) | undefined
   let graph: Graph | null = null
   let started = 0
   let from = 0
@@ -94,6 +96,7 @@ export function createSound() {
     playing.value = true
     context ??= new AudioContext({ sampleRate: RATE })
     const awake = context.resume()
+    hurry?.()
     await loading
     await awake
     if (mine !== turn) return
@@ -128,7 +131,11 @@ export function createSound() {
     await Promise.all(wanted.map(async (name) => (into[name] = await fetchTrack(of, name))))
   }
 
-  function load(next: Song | null) {
+  /**
+   * The sound of a song is three files. `first` is what you see of it before you hear it, and they share the line, so the
+   * sound is only asked for once that has come. Whoever presses play is waiting for the sound, so then it waits no more.
+   */
+  function load(next: Song | null, first?: Promise<unknown>) {
     pause()
     song = next
     tracks = {}
@@ -140,7 +147,10 @@ export function createSound() {
     time.value = 0
     state.value = next ? 'loading' : 'empty'
     if (!next) return
-    loading = fetchAll(next, FIRST)
+    const pressed = new Promise<void>((go) => (hurry = go))
+    loading = Promise.race([first, pressed])
+      .catch(() => undefined)
+      .then(() => (song === next ? fetchAll(next, FIRST) : undefined))
       .then(() => {
         if (song === next) state.value = 'ready'
       })

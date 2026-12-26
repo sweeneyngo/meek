@@ -165,7 +165,9 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     save(&dir.join("off.wav"), &off, &wav);
     save(&dir.join("take.wav"), &dry, &wav);
     save(&dir.join("mix.wav"), &mix(&off, &dry), &wav);
-    save(&dir.join("another song.wav"), &synth_song(40.0, 8).0, &wav);
+    let (other_off, other_voice, _) = synth_song(40.0, 8);
+    save(&dir.join("another song.wav"), &other_off, &wav);
+    save(&dir.join("another voice.wav"), &other_voice, &wav);
     // Too loud for its file, only on the left, in a room with a fan, and stopped a second into the last line.
     let noisy = mix(&dry, &shaped_noise(&mut Rng::new(5), 40.0, 0.0, 0.004));
     let peak = noisy.0[0].iter().fold(0f32, |top, x| top.max(x.abs()));
@@ -196,6 +198,10 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
         .fold(0f32, |top, x| top.max(x.abs()));
     assert!(rest < 1e-4, "the fan is still there before the first line: {rest}");
     refused(&["song", "--vocal", "mix.wav"], "in the finished song twice");
+    // Nobody can tell a wrong take from one that is sung very freely. Whoever insists has it where it was rendered.
+    refused(&["song", "--vocal", "another voice.wav"], "--anyway leaves it where it is");
+    let insisted = said(&finish(&["song", "--vocal", "another voice.wav", "--anyway"]));
+    assert!(!insisted.contains("moved") && !insisted.contains("you sing about"), "{insisted}");
 
     // The same files again leave the song as it was set up, and other ones never take its place.
     let parts = "0:00 Start, 0:20 Rest";

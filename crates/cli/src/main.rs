@@ -292,6 +292,8 @@ struct Placed {
     off: isize,
     corr: f64,
     sure: bool,
+    /// Whether it looks rendered from the start of the song.
+    from_start: bool,
 }
 
 /// Finds where in the song a vocal belongs, by the original's loudness. One that is no more than `leave` samples from there
@@ -309,6 +311,7 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
         off: found.lag,
         corr: found.corr,
         sure: found.sure,
+        from_start: found.from_start,
     })
 }
 
@@ -334,6 +337,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             off: s.lag,
             corr: s.corr,
             sure: true,
+            from_start: true,
         };
         (placed, mix, store::Source::Mix)
     } else {

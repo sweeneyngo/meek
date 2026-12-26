@@ -28,6 +28,7 @@ crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change
 crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
 crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
+crates/core/src/align.rs	levels.get(FPS as usize / 3)	levels.first()	one loud drum hides where the original sings
 crates/core/src/align.rs	const AS_GOOD: f64 = 0.8;	const AS_GOOD: f64 = 1.1;	a take that fits two places is not placed by guess
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
 crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
@@ -150,4 +151,6 @@ crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long r
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come
 crates/cli/src/finish.rs	match new.wrong.filter(|_| !anyway) {	match new.wrong.filter(|_| false) {	finished: wrong files are kept as a song
 crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a take is mixed over another off-vocal with the old name
+crates/cli/src/store.rs	.filter(|(_, was, _)| !Path::new(was).is_file())	.filter(|_| true)	finished: a song forgets its own files for copies of them
+crates/cli/src/finish.rs	if lost && placed.from_start {	if false {	finished: a take sung freely is put into another verse
 crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).is_err());	let new = files;	finished: the same files again undo how a song was set up

@@ -78,10 +78,22 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         let placed = placed(&take, &ref_k, LEAVE_MS * SR as isize / 1000);
         (music.join().unwrap_or(0.0), placed)
     });
+    let lost = placed.as_ref().is_ok_and(|p| is_lost(p, take.len() as f64 / inst.len() as f64));
     if !asked.anyway {
-        is_the_take(vocal, music, placed.as_ref().ok(), take.len() as f64 / inst.len() as f64)?;
+        is_the_take(vocal, music, placed.as_ref().ok().filter(|_| lost))?;
     }
     let mut placed = placed?;
+    if lost && placed.from_start {
+        let vocal = shift(&take, 0, placed.vocal.len())?;
+        placed = Placed {
+            track: track(&vocal, true),
+            vocal,
+            lag: 0,
+            off: 0,
+            sure: true,
+            ..placed
+        };
+    }
     let ends = (take.len() as isize + placed.lag).max(0) as usize;
     let cut_off = faded(&mut placed.vocal, ends).then_some(ends);
     let mut stays = about(&placed, aside, cut_off, &inst);
@@ -260,21 +272,25 @@ fn music_in(take: &Audio, inst: &Audio, it: &Track) -> f64 {
     align_to(inst, &it.k, take, true).map_or(0.0, |found| alike(&found.audio, inst))
 }
 
-/// Whether a take is a voice alone, and one that sings this song. A file that is only a `share` as long as the song can't fit all
-/// of it.
-fn is_the_take(vocal: &str, music: f64, placed: Option<&Placed>, share: f64) -> Result<(), String> {
+/// Whether the best place for a take is far off and fits badly. A file that is only a `share` as long as the song can't fit all of it.
+fn is_lost(placed: &Placed, share: f64) -> bool {
+    placed.lag.abs() > FAR_OFF * SR as isize && placed.corr < FITS * share.min(1.0).sqrt()
+}
+
+/// Whether a take is a voice alone, and one that sings this song. One that is `lost` fits it nowhere.
+fn is_the_take(vocal: &str, music: f64, lost: Option<&Placed>) -> Result<(), String> {
     let file = file_name(vocal);
     if music > MIXED {
         return Err(format!(
             "the song's music is in {file}, and it would be in the finished song twice. render your voice alone. --anyway makes the song all the same"
         ));
     }
-    match placed {
-        Some(p) if p.lag.abs() > FAR_OFF * SR as isize && p.corr < FITS * share.min(1.0).sqrt() => Err(format!(
-            "{file} fits this song nowhere well. is it the right take? if it is, render it from the start of the song. --anyway puts it where it fits best"
-        )),
-        _ => Ok(()),
-    }
+    let way_on = match lost {
+        None => return Ok(()),
+        Some(p) if p.from_start => "--anyway leaves it where it is, as rendered from the start of the song",
+        Some(_) => "if it is, render it from the start of the song. --anyway puts it where it fits best",
+    };
+    Err(format!("{file} fits this song nowhere well. is it the right take? {way_on}"))
 }
 
 /// What was done to the take, and where it is in the song. `cut_off` is where it stops in the middle of a note, in samples.

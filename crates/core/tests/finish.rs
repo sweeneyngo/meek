@@ -399,11 +399,14 @@ fn what_you_set_stays_and_the_rest_is_found() {
         fades: None,
     });
     let music = Music { moves, ..Music::at(-3.0) };
+    // Whoever sets the level here sang in a room with a fan.
+    let noisy = mix(&tone, &shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003));
     let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
+        let vocal = if yours.level.is_some() { &noisy } else { &tone };
         let (chain, goal) = (chain.clone(), loudness(&mix(&soft, &inst)));
         meek_core::finish::finish(Wanted {
             rig: &rig,
-            vocal: &tone,
+            vocal,
             inst: &inst,
             music: &music,
             goal,
@@ -483,6 +486,8 @@ fn what_you_set_stays_and_the_rest_is_found() {
     // Nothing was turned off in the rests of this take, and the music may be only a little of the noise.
     let noise = "there is noise 33 dB under your voice, with music from your headphones in it. it stays under your words";
     assert!(found.says.iter().any(|say| say.text == noise), "{:?}", found.says);
+    let off = noise.replace("it stays", "it is off in the longer rests, and stays");
+    assert!(louder.says.iter().any(|say| say.text == off), "{:?}", louder.says);
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }

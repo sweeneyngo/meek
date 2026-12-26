@@ -128,6 +128,9 @@ fn a_vocal_becomes_a_finished_song() {
 
     // The song is known now. Its first finished song is not touched.
     let first = read("song finished.wav");
+    // Notes that are older than the original's voice are of another one, which an older meek has measured this in place of.
+    let notes = std::fs::File::create(dir.join("home/songs/song/notes.bin")).expect("other notes");
+    notes.set_modified(std::time::UNIX_EPOCH).expect("from before");
     let words = said(&finish(&["song", "--vocal", "take 2.wav", "--no-eq"]));
     assert!(
         words.contains("moved by -200 ms") && words.contains("have to be 3 half tones higher, or 9 lower"),

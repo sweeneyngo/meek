@@ -177,6 +177,7 @@ crates/core/src/notes.rs	if both.len() < FEW || self.is_one_note() || yours.is_o
 crates/core/src/notes.rs	const CLEARER: f64 = 0.2;	const CLEARER: f64 = -9.0;	finished: a take that fits as well in two keys is said to be in one
 crates/core/src/notes.rs	const UNSUNG: f64 = 25.0;	const UNSUNG: f64 = 80.0;	finished: a hum in the rests keeps another key from being told
 crates/cli/src/finish.rs	notes.moved(&Notes::of(&placed.vocal))	notes.moved(&Notes::of(&placed.vocal)).filter(|_| false)	finished: nobody is told that they sing in another key
+crates/cli/src/finish.rs	(made(&kept) >= made(&voice), std	(true, std	finished: the notes of another original are held against a take
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
 crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved
 crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew

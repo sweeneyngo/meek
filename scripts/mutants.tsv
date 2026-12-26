@@ -187,3 +187,4 @@ crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a
 crates/cli/src/store.rs	.filter(|(_, was, _)| !Path::new(was).is_file())	.filter(|_| true)	finished: a song forgets its own files for copies of them
 crates/cli/src/finish.rs	if lost && placed.from_start {	if false {	finished: a take sung freely is put into another verse
 crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).is_err());	let new = files;	finished: the same files again undo how a song was set up
+crates/cli/src/store.rs	music.get("moves").is_some()	true	finished: a song that was measured before the music moved never moves

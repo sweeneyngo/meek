@@ -29,6 +29,8 @@ pub struct Meta {
     pub loudness: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sits: Option<f64>,
+    /// None too if that was read before meek looked where the music moves.
+    #[serde(default, deserialize_with = "moving")]
     pub music: Option<Music>,
     /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
@@ -38,6 +40,11 @@ pub struct Meta {
 /// What is written down as nothing was looked for, and what isn't there wasn't.
 fn looked<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Option<Wrong>>, D::Error> {
     Option::deserialize(from).map(Some)
+}
+
+fn moving<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Music>, D::Error> {
+    let music = Option::<Value>::deserialize(from)?.filter(|music| music.get("moves").is_some());
+    Ok(music.and_then(|music| serde_json::from_value(music).ok()))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

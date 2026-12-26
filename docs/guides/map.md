@@ -117,7 +117,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
-| [rack](../../ui/src/rack.ts) | the chain as it is set, what a match does next, and what it can't do |
+| [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
@@ -326,8 +326,9 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [rack](../../ui/src/rack.ts) `match` `fits` one unit after another, and which one is next
 2. [rack](../../ui/src/rack.ts) `helps` `TRIES` when a unit can still get closer, and when to give up
-3. [rack](../../ui/src/rack.ts) `stuck` what only you can put right, in your project
-4. [blocks](../../ui/src/blocks.ts) `forYou` `whyNot` `cameOf` how the line says all of that
+3. [rack](../../ui/src/rack.ts) `taken` `given` what is yours once you turn it, and meek's again once a match does
+4. [rack](../../ui/src/rack.ts) `stuck` what only you can put right, in your project
+5. [blocks](../../ui/src/blocks.ts) `forYou` `whyNot` `cameOf` how the line says all of that
 
 ### the words for a DAW
 

@@ -342,6 +342,12 @@
     "new": "=> withSet(to, unit, setOf(to, unit))"
   },
   {
+    "name": "a match gives a block back to meek",
+    "file": "ui/src/rack.ts",
+    "old": "isByHand ? taken(yours.value, was, to) : given(yours.value, unit)",
+    "new": "taken(yours.value, was, to)"
+  },
+  {
     "name": "what a block has of its own in a part goes back to core",
     "file": "ui/src/chain.ts",
     "old": "...(own ? { own } : {})",

@@ -18,6 +18,9 @@ use crate::unheard::unheard;
 const LATE_MS: isize = 20;
 /// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
 const MIXED: f64 = 0.3;
+/// From here on it is said that music is in a take that is finished all the same. Fourteen voices alone had 0.006 at most, and one
+/// with the music 30 dB down in it 0.13.
+const LEAKS: f64 = 0.05;
 /// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
 /// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
@@ -330,8 +333,13 @@ fn cant_save(report: &Report, file: &Found, length: usize, noise: f64) -> Vec<Li
     }
     let echoey = |r: &&Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {
+        let why = if file.music.is_some_and(|music| music > LEAKS) {
+            "that is the song's music in your file, maybe from your headphones"
+        } else {
+            "that is the room you sang in, or notes you hold longer"
+        };
         let text = format!(
-            "just after the lines you are {} dB louder than the original's reverb. that is the room you sang in, or notes you hold longer, and it stays",
+            "just after the lines you are {} dB louder than the original's reverb. {why}, and it stays",
             num(room.diff, 0)
         );
         lines.push(say(About::Dirt, text, Some("vocal")));

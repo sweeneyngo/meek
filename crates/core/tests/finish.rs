@@ -481,11 +481,17 @@ fn the_music_is_as_loud_under_the_voice_as_in_the_original() {
     let untouched = over(&found.vocal, &off);
     assert!((untouched - should).abs() > 2.0, "this song has nothing to find: {untouched}");
 
-    // Where the music goes down for the voice, some of it is left in the voice that meek takes out.
-    let ducked = scale(&inst, -4.0);
+    // Where the music goes down for the voice, some of it is left in the voice that meek takes out. However far it goes down, in the
+    // rests it is the off-vocal and nothing else, so nobody has to guess.
+    let mut ducked = inst.clone();
+    for &(a, b) in &phrases {
+        let line = (a * SR as f64) as usize..(b * SR as f64) as usize;
+        let sides = ducked.0.iter_mut();
+        sides.for_each(|side| side[line.clone()].iter_mut().for_each(|x| *x *= 10f32.powf(-8.0 / 20.0)));
+    }
     let left = mix(&vocal, &scale(&ducked, -10.0));
     let read = Music::read(&mix(&ducked, &vocal), &left, &inst, -40.0);
-    assert!((read.sung + 4.0).abs() < 0.5 && !read.is_guess, "{read:?} instead of -4 dB");
+    assert!((read.sung + 8.0).abs() < 0.5 && !read.is_guess, "{read:?} instead of -8 dB");
     // Another song's off-vocal is in none of it, and still the finished song needs music that can be heard.
     let (other, _, _) = synth_song(40.0, 6);
     let read = Music::read(&song, &vocal, &other, -40.0);

@@ -108,6 +108,9 @@ crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1
 crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
 crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10()	10.0 * (10f64.powf(*sum / 10.0) + 10f64.powf(level / 10.0)).log10()	two echoes of one time are one sound
 crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
+crates/core/src/space.rs	.then(|| self.own(unsung, lag))	.then_some(lag)	an echo is read at its own time and not at twice that
+crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [0.0, 2.0];	the first repeat of an echo may be in its line
+crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [-0.5, 0.5];	notes at half an echo's time do not halve it
 crates/core/src/space.rs	heard.shows(&unsung, lag)	false && heard.shows(&unsung, lag)	a right echo is not called wrong for sounding stronger at twice its time
 crates/core/src/space.rs	(time / lag as f64 - 1.0).abs() <= DELAY_TIME_TOL	lags().start + best == lag	a right echo a little beside the original's time is heard there too
 crates/core/src/space.rs	 + ECHO_EARLY * FPS	 + 0.0	an echo a step too long is not taken for the original's

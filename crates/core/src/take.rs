@@ -282,12 +282,18 @@ impl Pauses {
     /// How far what sounds in the pauses is under the loud moments of the voice, in dB. Somebody who sings there is no noise.
     pub fn noise(&self, is_music: bool) -> Option<f64> {
         let loud = percentile(&self.level, 95.0);
-        let most = loud - if is_music { OVER_MUSIC } else { SINGS };
-        let inside = self
-            .all
-            .iter()
-            .flat_map(|pause| &self.level[pause.start + ENDS[0]..pause.end - ENDS[1]]);
-        let heard: Vec<f64> = inside.copied().filter(|&l| l > NOTHING && l < most).collect();
+        let inside = self.all.iter().flat_map(|pause| {
+            let level = &self.level[pause.start + ENDS[0]..pause.end - ENDS[1]];
+            // Noise is even, and what is well over the quietest moment is a breath, or a note that dies away.
+            let quietest = level.windows(EDGE).map(median).fold(f64::INFINITY, f64::min);
+            let most = if is_music {
+                loud - OVER_MUSIC
+            } else {
+                (loud - SINGS).min(quietest + SUNK)
+            };
+            level.iter().copied().filter(move |&l| l > NOTHING && l < most)
+        });
+        let heard: Vec<f64> = inside.collect();
         (heard.len() > ENOUGH).then(|| loud - median(&heard))
     }
 

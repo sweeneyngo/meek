@@ -18,6 +18,8 @@ const props = defineProps<{
   care: Care
   takes: Takes
   line: Pick<Line, 'act' | 'give' | 'typed'>
+  /** Nothing that you have set would be lost with a new take. */
+  isFree?: boolean
 }>()
 
 const shown = computed(() => props.adding.shown.value)
@@ -100,7 +102,9 @@ function forNewSong(count: number) {
   const what = atWork()
   props.adding.note.value = what === null ? `Drop ${count > 1 ? 'each' : 'it'} on its own row.` : still(what)
 }
-/** Held, not checked: you may have to say first that it is your whole mix, and it may replace a check. */
+/** On the blocks or the finished song, one more take of your vocal is what comes next, and there is nothing to ask. */
+const isNext = () => props.isFree && (shown.value === null || shown.value === 'finished') && song.value?.check?.source === 'vocal' && props.adding.source.value === 'vocal'
+/** Held, not checked: you may have to say first that it is your whole mix, and it may replace what you have set. */
 function forVocal(file: File, count: number) {
   // Without a song, the command says why not.
   if (!song.value) {
@@ -109,6 +113,7 @@ function forVocal(file: File, count: number) {
   }
   const what = count > 1 ? null : atWork()
   if (count === 1 && what === null) {
+    if (isNext()) return vocal(file)
     props.line.act('vocal', file.name)
     props.adding.hold(file)
     return

@@ -1276,5 +1276,11 @@
     "file": "ui/src/graph.ts",
     "old": "const isHeard = isIn && !alone",
     "new": "const isHeard = isIn"
+  },
+  {
+    "name": "one more take asks first when a block is yours",
+    "file": "ui/src/AddPane.vue",
+    "old": "const isNext = () => props.isFree && ",
+    "new": "const isNext = () => "
   }
 ]

@@ -287,7 +287,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </template>
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :care="care" :takes="takes" :line="line">
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value">
       <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song.name" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.n" :parts="parts" :voices="voices" :head="head" :is-narrow="isNarrow" :is-playing="playing" @seek="goTo" @close="isNarrow ? phone.close() : adding.close()" />
     </AddPane>
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">

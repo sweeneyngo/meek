@@ -8,7 +8,7 @@ use meek_core::chain::{Chain, Does};
 use meek_core::dsp::{Audio, SR, shift};
 use meek_core::features::{Profile, Track, track};
 use meek_core::files::{Wrong, alike, wrong};
-use meek_core::finish::{Done, Wanted, Yours, is_quieter};
+use meek_core::finish::{Done, Match, Wanted, Yours, finish_as, is_quieter};
 use meek_core::fmt::{clock, num};
 use meek_core::last::loudness;
 use meek_core::music::Music;
@@ -65,25 +65,30 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         is_the_take(vocal, &placed.found)?;
     }
     let found = placed.found.clone();
-    let heard = held(song, (stored, it, ref_k), placed, vocal, store::Source::Vocal)?;
 
     eprintln!("matching you to the original");
     let mut chain = Chain::usual();
     let eqs = chain.steps.iter_mut().filter(|b| matches!(b.does, Does::Eq { .. }));
     eqs.for_each(|b| b.on = asked.eq);
-    let done = meek_core::finish::finish(Wanted {
+    let yours = Yours {
+        as_sung: !asked.words,
+        ..Yours::default()
+    };
+    let known = (stored, it, ref_k);
+    let (heard, matched) = held(song, known, placed, vocal, store::Source::Vocal, |rig| {
+        Match::find(rig, &chain, yours.clone())
+    })?;
+    let wanted = Wanted {
         rig: &heard.rig,
         vocal: &heard.vocal,
         inst: &inst,
         music: &music,
         goal,
-        chain,
-        yours: Yours {
-            as_sung: !asked.words,
-            ..Yours::default()
-        },
+        chain: chain.clone(),
+        yours: yours.clone(),
         file: &found,
-    })?;
+    };
+    let done = finish_as(matched?, wanted)?;
     for say in &done.all {
         // The page has a button there, and the command a flag.
         let or = if say.line.as_deref() == Some("eq") {

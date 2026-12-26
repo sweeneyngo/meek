@@ -379,17 +379,19 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     if let Some(path) = save_vocal {
         save(path, &placed.vocal)?;
     }
-    held(song, known, placed, path, source).map(|heard| heard.text)
+    held(song, known, placed, path, source, |_| ()).map(|(heard, ())| heard.text)
 }
 
-/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from.
-fn held(
+/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from. `meanwhile` can work with
+/// what was heard while it is being saved.
+fn held<X>(
     song: &str,
     (stored, it, ref_k): (store::Stored, Track, Vec<f32>),
     placed: Placed,
     path: &str,
     source: store::Source,
-) -> Result<Heard, String> {
+    meanwhile: impl FnOnce(&Rig) -> X,
+) -> Result<(Heard, X), String> {
     let Placed {
         vocal,
         track: mut vt,
@@ -441,14 +443,24 @@ fn held(
         found,
     };
     let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
-    keep(song, "vocal.wav", &vocal)?;
-    store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
-    store::save_check(song, &made)?;
-    Ok(Heard {
-        text: format!("{text}\n\nTimeline chart: {}", plot.display()),
-        vocal,
-        rig,
-    })
+    let save = || {
+        keep(song, "vocal.wav", &vocal)?;
+        store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
+        store::save_check(song, &made)
+    };
+    let (saved, found) = thread::scope(|s| {
+        let saved = s.spawn(save);
+        let found = meanwhile(&rig);
+        (
+            saved
+                .join()
+                .unwrap_or_else(|_| Err("meek broke off while it saved your vocal".into())),
+            found,
+        )
+    });
+    saved?;
+    let text = format!("{text}\n\nTimeline chart: {}", plot.display());
+    Ok((Heard { text, vocal, rig }, found))
 }
 
 fn baseline() -> Result<String, String> {

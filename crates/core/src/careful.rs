@@ -5,8 +5,8 @@ use crate::chain::{Block, Chain, Does};
 use crate::dsp::FPS;
 use crate::mixer::{Rig, Room};
 use crate::recipe::{FAINTEST, LOUDEST, USUAL, Unit, nearer, rounded};
-use crate::space::{ECHO_RESTS, FLOOR};
-use crate::stats::{db, median, percentile};
+use crate::space::{ECHO_RESTS, FLOOR, Rest};
+use crate::stats::{clip, db, mean32, median, percentile};
 use crate::unheard::{Unheard, unheard};
 
 /// Why the original's reverb, and its echo, are a guess.
@@ -18,13 +18,18 @@ pub enum Guess {
     Rests(usize),
     /// Its reverb is soon under what is left of the music, so nobody can say how long it is.
     Drowned,
+    /// Something else in the rests, such as a breath, was read as a long reverb.
+    Misread,
 }
 
 /// How far a reverb has to be over what is left of the music, in dB, before its length is believed whatever it is.
 const CLEAR: f64 = 20.0;
-/// Most reverbs on a voice are this long, in seconds. One that is hard to read and that reads longer or shorter was misread more
+/// Most reverbs on a voice are this long, in seconds. One that drowns in the music and that reads longer or shorter was misread more
 /// often than not.
 const LENGTHS: [f64; 2] = [1.0, 2.0];
+/// A reverb falls in a straight line, in dB. A rest that gets this far under the line had a breath or a word in it, and that was read
+/// as a long reverb. Right readings came to 13 at most, wrong ones to 17 and more.
+const SOONER: f64 = 15.0;
 
 /// A voice this much wider than the original's has too loud a reverb, in dB.
 const TOO_WIDE: f64 = 3.0;
@@ -57,6 +62,8 @@ const NEXT: usize = 5;
 const LEAD: f64 = 0.2;
 /// This far under its loud moments the original's voice is breath and ends of words, in dB.
 const SOFT: f64 = 12.0;
+/// This far under the original you don't sing at all. The lines that are missing are named by themselves.
+const MISSING: f64 = 30.0;
 
 impl Rig {
     /// A match as `matched` finds it, but for a reverb that it can't be sure of. The reason, if it is a guess.
@@ -68,16 +75,18 @@ impl Rig {
             return Ok((self.held(found), guess));
         };
         // All the others are found anew beside it: a long reverb hides how uneven a voice is, and how loud.
+        let does = if room.send > FAINTEST {
+            Does::Verb(room)
+        } else {
+            verb.does.at_rest()
+        };
         let set = Block {
             lock: true,
-            does: Does::Verb(room.clone()),
+            does: does.clone(),
             ..verb.clone()
         };
         let again = self.matched(&chain.clone().with(set), None)?;
-        let set = Block {
-            does: Does::Verb(room),
-            ..verb
-        };
+        let set = Block { does, ..verb };
         Ok((self.held(again.with(set)), guess))
     }
 
@@ -116,9 +125,10 @@ impl Rig {
         if orig.delay.is_finite() || nothing || orig.tail_early.is_nan() || orig.tail_early <= FLOOR {
             return (guess, None);
         }
-        // A reverb is wider than the voice it comes from. Rests that are narrower are full of an echo that nobody could make out, and
-        // the long narrow reverb that `matched` finds is the nearest thing to it.
-        if guess != Some(Guess::Files) && orig.tail_width < self.reference.width {
+        // A reverb is wider than the voice it comes from. Rests that aren't are full of an echo that nobody could make out, and the
+        // long narrow reverb that `matched` finds is the nearest thing to it.
+        let misread = self.falls_sooner(orig.tail_rt60);
+        if guess != Some(Guess::Files) && orig.tail_width <= self.reference.width && !misread {
             return (guess, None);
         }
         let bare = found.off(|b| b.id == id);
@@ -129,7 +139,10 @@ impl Rig {
         let works = found.block(id).is_some_and(Block::works);
         let [least, most] = LENGTHS;
         let length = if works { set.decay } else { orig.tail_rt60 };
-        let odd = guess.is_some() && (!(least..=most).contains(&length) || self.wider(found) > TOO_WIDE);
+        let guess = guess.or(misread.then_some(Guess::Misread));
+        let drowned = guess == Some(Guess::Drowned);
+        let unusual = (drowned || orig.tail_rt60.is_nan()) && !(least..=most).contains(&length);
+        let odd = misread || guess.is_some() && (unusual || self.wider(found) > TOO_WIDE);
         // Noise, a room or notes held longer hide what a reverb adds to yours. It is there all the same.
         let yours = self.tails(&self.play(&bare).track)[0];
         let louder = !works && yours > orig.tail_early;
@@ -137,7 +150,7 @@ impl Rig {
         if !odd && !hidden {
             return (guess, None);
         }
-        let sure = guess.is_none() && orig.tail_rt60.is_finite();
+        let sure = !misread && !drowned && orig.tail_rt60.is_finite();
         let by = match (louder, sure) {
             (true, _) => By::Width,
             (false, true) => By::Everything,
@@ -148,6 +161,21 @@ impl Rig {
             ..USUAL
         };
         (guess, Some(self.like_the_original(&bare, id, start, by, LOUDEST)))
+    }
+
+    /// Whether the original gets quiet much sooner than a reverb of this length would, in most of its rests. A single one may be cut
+    /// off by the end of the song.
+    fn falls_sooner(&self, length: f64) -> bool {
+        let frames = |seconds: f64| (seconds * FPS) as usize;
+        let level = |from: usize, to: usize| db(mean32(clip(&self.original, from as isize, to as isize)));
+        let sooner = |&(_, end, next): &Rest| {
+            let start = level(end + frames(0.1), end + frames(0.3));
+            let line = |from: usize| start - 60.0 * ((from - end) as f64 / FPS - 0.15) / length;
+            let last = next.min(end + frames(3.0)).min(self.original.len()).saturating_sub(MOMENT);
+            (end + frames(0.3)..last).any(|t| level(t, t + MOMENT) < line(t) - SOONER)
+        };
+        let rests = self.rests();
+        2 * rests.iter().filter(|rest| sooner(rest)).count() > rests.len()
     }
 
     /// How much wider your voice is than the original's, in dB.
@@ -180,7 +208,7 @@ impl Rig {
         rounded(&room)
     }
 
-    /// Your voice after a chain against the original's, moment by moment where the original sings out.
+    /// Your voice after a chain against the original's, moment by moment where the original sings out and you sing too.
     pub fn moments(&self, chain: &Chain) -> Moments {
         let yours = self.play(chain).track.k;
         let level = |k: &[f32], t: usize| db(k[t..t + MOMENT].iter().map(|&x| f64::from(x)).sum());
@@ -190,7 +218,8 @@ impl Rig {
             .map(|t| [level(&self.original, t), level(&yours, t)])
             .collect();
         let least = percentile(&all.iter().map(|x| x[0]).collect::<Vec<_>>(), 95.0) - SOFT;
-        let off: Vec<f64> = all.iter().filter(|x| x[0] > least).map(|x| x[1] - x[0]).collect();
+        let sung = all.iter().filter(|x| x[0] > least && x[1] > x[0] - MISSING);
+        let off: Vec<f64> = sung.map(|x| x[1] - x[0]).collect();
         let far = off.iter().filter(|x| x.abs() > FAR).count();
         Moments {
             off: median(&off),

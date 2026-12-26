@@ -145,7 +145,8 @@ crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
-crates/core/src/careful.rs	let odd = guess.is_some() &&	let odd = false &&	finished: a reverb read in two rests may be any length
+crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb
+crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come
 crates/cli/src/finish.rs	match new.wrong.filter(|_| !anyway) {	match new.wrong.filter(|_| false) {	finished: wrong files are kept as a song
 crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a take is mixed over another off-vocal with the old name

@@ -368,7 +368,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [finish](../../crates/cli/src/finish.rs) `finish` the steps, and their order
 2. [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first
-3. [careful](../../crates/core/src/careful.rs) `careful` `LENGTHS` when the original's reverb is a guess, and what your voice gets then
+3. [careful](../../crates/core/src/careful.rs) `careful` `LENGTHS` `SOONER` when the original's reverb is a guess, and what your voice gets then
 4. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
 5. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is

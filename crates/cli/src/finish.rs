@@ -323,7 +323,9 @@ fn guessed(guess: Guess, original: &Profile) -> String {
                 1 => "rests only once".into(),
                 n => format!("rests only {n} times"),
             };
-            format!("the original {times} for long enough to hear its reverb well, so that is a guess, and an echo may be missing")
+            format!(
+                "the original {times} for long enough to hear its reverb well, so yours may be a little off, and an echo may be missing"
+            )
         }
         Guess::Drowned => "the original's reverb is hardly louder than what is left of its music, so how long it is is a guess".into(),
     }
@@ -342,6 +344,7 @@ fn cant_save(report: &Report, cuts: &[f64], noise: f64, chain: &Chain) -> Vec<St
         for &[a, b] in &report.missing {
             match gaps.last_mut() {
                 Some(gap) if a - gap[1] < 3.0 => gap[1] = b,
+        Guess::Misread => "something else sounds in the original's rests, such as a breath, so how long its reverb is is a guess".into(),
                 _ => gaps.push([a, b]),
             }
         }

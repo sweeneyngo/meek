@@ -106,6 +106,14 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
     };
     let wet = reverb(&dry, 1.4, -12.0, 1, -4.0);
     let (clean, guess) = found(&wet, &dry, &inst);
+    // Where you don't sing, no word of yours is off.
+    let half = Audio(
+        dry.0
+            .each_ref()
+            .map(|side| [&side[..side.len() / 2], &vec![0.0; side.len() - side.len() / 2]].concat()),
+    );
+    let moments = rig(&wet, &half, &inst).moments(&Chain::from(&clean));
+    assert!(moments.off.abs() < 2.0, "{} dB in what you do sing", moments.off);
     let clean = clean.room.expect("a reverb");
     assert!(guess.is_none() && (clean.decay - 1.4).abs() < 0.2, "{guess:?} {clean:?}");
 
@@ -123,11 +131,30 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
         assert!(apart.iter().all(|x| x.abs() < 0.4), "with {what} {room:?} instead of {clean:?}");
     }
 
-    // Two rests say little, whatever they seem to say.
+    // Two rests are enough for a long reverb that falls in a straight line, and it is still a guess whether an echo is missing.
     let few = |x: &Audio| Audio(x.0.each_ref().map(|side| side[..(phrases[2].0 * SR as f64) as usize].to_vec()));
-    let (short, guess) = found(&few(&reverb(&dry, 5.0, -12.0, 1, -4.0)), &few(&dry), &few(&inst));
+    let long = reverb(&dry, 2.8, -9.0, 1, -4.0);
+    let whole = found(&long, &dry, &inst).0.room.expect("a reverb");
+    let (short, guess) = found(&few(&long), &few(&dry), &few(&inst));
     let room = short.room.expect("a reverb");
-    assert!(guess == Some(Guess::Rests(2)) && room.decay <= 2.0, "{guess:?} {room:?}");
+    let near = (room.decay - whole.decay).abs() < 0.4 && (room.send - whole.send).abs() < 3.0;
+    assert!(guess == Some(Guess::Rests(2)) && near, "{guess:?} {room:?} instead of {whole:?}");
+
+    // A breath in the rests makes a short one seem far too long, and in a dry song there seems to be one.
+    let mut breaths = Audio::zeros(dry.len());
+    for &(_, end) in &phrases {
+        for s in ((end + 0.1) * SR as f64) as usize..((end + 0.7) * SR as f64) as usize {
+            breaths.0.iter_mut().for_each(|side| side[s] = 0.002 * (s as f32 * 0.03).sin());
+        }
+    }
+    let rooms = [reverb(&dry, 0.6, -12.0, 1, -4.0), dry.clone()].map(|x| {
+        let heard = mix(&x, &breaths);
+        found(&few(&heard), &few(&dry), &few(&inst)).0.room
+    });
+    assert!(
+        rooms[0].as_ref().is_some_and(|room| room.decay <= 2.0) && rooms[1].is_none(),
+        "{rooms:?}"
+    );
 }
 
 /// One of the original's lines is soft, and you sing it louder and may hold its last word until the next line.

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { type Impulse, createBrain } from './brain'
+import { type Brain, type Impulse, createBrain } from './brain'
 import { installAudio } from './fake-audio'
 import { page } from './fake-page'
 import { fakeSong } from './fake-song'
@@ -97,13 +97,19 @@ const NOTHING: Settings = { eq: [], comp: null, room: null, delay: null, level: 
 /** `s` with one block as `from` has it. The volume moves are the fader's. */
 const withBlock = (s: Settings, block: Block, from: Settings): Settings => ({ ...s, ...(block === 'level' ? { level: from.level, moves: from.moves } : { [block]: from[block] }) })
 
+/** What core makes of the song. It has to ask something of every block, or a step below holds nothing. */
+async function needed(core: Brain) {
+  const recipe = await core.recipe()
+  const { comp, room, delay, moves } = recipe
+  const { report } = await core.play(recipe)
+  expect([recipe.eq.length > 0, recipe.level > 0, moves.length, report.odd?.map(({ part, key }) => `${part} ${key}`)], 'the song needs every block and one volume move, and is off in one part').toEqual([true, true, 1, ['Verse tone']])
+  if (!comp || !room || !delay) throw new Error('the song needs every block')
+  return { recipe, comp, room, delay, moves }
+}
+
 it('what is heard after each step is what core says, with the others around it', async () => {
   const { core, open, now } = await openDoor()
-  const recipe = await core.recipe()
-  const { comp, delay, moves } = recipe
-  const { report } = await core.play(recipe)
-  expect([BLOCKS.filter((block) => same(withBlock(recipe, block, NOTHING), recipe)), moves.length, report.odd?.map(({ part, key }) => `${part} ${key}`)], 'the song needs every block and one volume move, and is off in one part').toEqual([[], 1, ['Verse tone']])
-  if (!comp) throw new Error('no compressor')
+  const { recipe, comp, room, delay, moves } = await needed(core)
   const answer = async (block: Block, around: Settings) => core.solve(withBlock(around, block, NOTHING), block)
 
   let does = await open('load')
@@ -115,17 +121,31 @@ it('what is heard after each step is what core says, with the others around it',
     expect(await does(line), line).toEqual(hears)
     after.push(...hears.slice(-1))
   }
+  /** The same for one that changes nothing you hear, but can be undone. */
+  async function quiet(line: string) {
+    await step(line)
+    after.push(now())
+  }
 
   // By hand before any match. The knobs you leave alone are where meek would have them.
   const mine = { ...NOTHING, comp: { ...comp, threshold: comp.threshold - 14 } }
   await step(`comp threshold ${mine.comp.threshold}`, mine)
-  // To the others, a block that nobody has touched counts as set right: the echo that is still to come fills the rests too.
+  // To the others, a block that nobody has touched counts as set right, also while it is off: the echo that is still to come fills the rests too.
+  await quiet('bypass echo')
   const wet = await answer('room', { ...recipe, comp: mine.comp })
   expect(wet.room, 'which makes a difference here').not.toEqual((await answer('room', mine)).room)
   const verb = withBlock(mine, 'room', wet)
   await step('match verb', verb)
   // Only the fader goes by what you hear now.
   await step('match fader', withBlock(verb, 'level', await answer('level', verb)))
+  await step('reset', NOTHING)
+  // Those knobs follow what you have turned: a reverb beside a softer echo is a shorter one.
+  const soft = { ...NOTHING, delay: { ...delay, level: -20 } }
+  await step('echo send -20', soft)
+  await step('verb')
+  const short = { ...room, ...(await answer('room', { ...recipe, delay: soft.delay })).room }
+  expect(short.decay, 'which makes a difference here').toBeLessThan(room.decay)
+  await step('verb send -20', { ...soft, room: { ...short, send: -20 } })
   await step('reset', NOTHING)
 
   // From the start, a match sets one block after another, and ends at core's recipe.
@@ -136,11 +156,11 @@ it('what is heard after each step is what core says, with the others around it',
   // A hand on one knob moves nothing else, also with the fader open: its moves would be others now.
   await step('comp ratio 10', { ...recipe, comp: { ...comp, ratio: 10 } })
   await step('fader')
-  const deep = { ...recipe, comp: { ...comp, threshold: comp.threshold - 10, ratio: 10 } }
+  const deep = { ...recipe, comp: { threshold: comp.threshold - 3, ratio: 10 } }
   await step(`comp threshold ${deep.comp.threshold}`, deep)
   // One block again goes by where the others are now, and leaves them there.
   const loud = withBlock(deep, 'level', await answer('level', deep))
-  expect(loud.level - deep.level, 'which makes a difference here').toBeGreaterThan(1)
+  expect([loud.level === deep.level, loud.moves.length, same(loud.moves, moves)], 'which makes a difference here').toEqual([false, 1, false])
   await step('match fader', loud)
 
   // Without its echo, each block of a match is set as if there were none.
@@ -154,21 +174,38 @@ it('what is heard after each step is what core says, with the others around it',
     for (const block of changed) expect(next, `match sets ${block}`).toEqual(withBlock(last, block, await answer(block, last)))
     last = next
   }
-  expect([set.includes('comp'), set.includes('delay'), set.at(-1), set.length], 'one block at a time, and the fader comes last').toEqual([true, false, 'level', steps.length])
+  expect([set, steps.length], 'one block at a time, and the fader comes last').toEqual([['comp', 'room', 'level'], 3])
   after.push(last)
   await step('match')
-  await step('bypass echo', { ...last, delay })
-  await step('fader moves off', { ...last, delay, moves: [] })
-  await step('fader moves on', { ...last, delay })
+  // Its knobs can be turned while it is off, and it comes back like that.
+  await quiet('echo send -20')
+  const back = { ...last, delay: soft.delay }
+  await step('bypass echo', back)
+  // Volume moves that are off still follow the rest.
+  await step('fader moves off', { ...back, moves: [] })
+  const even = { ...back, comp: { ...comp, ...back.comp, ratio: 10 }, moves: [] }
+  await step('comp ratio 10', even)
+  const rides = { ...even, moves: (await answer('level', even)).moves }
+  expect(rides.moves, 'which makes a difference here').not.toEqual(back.moves)
+  await step('fader moves on', rides)
+  // The volume moves are the fader's, so they go with it.
+  const flat = { ...rides, level: 0, moves: [] }
+  await step('bypass fader', flat)
 
   // All the way back, and on again.
-  for (const before of after.slice(0, -1).toReversed()) expect((await does('undo')).at(-1), 'undo').toEqual(before)
-  for (const next of after.slice(1)) expect((await does('redo')).at(-1), 'redo').toEqual(next)
+  for (const [line, way] of [['undo', after.slice(0, -1).toReversed()], ['redo', after.slice(1)]] as const) {
+    for (const [i, there] of way.entries()) {
+      await does(line)
+      expect(now(), `${line} number ${i + 1}`).toEqual(there)
+    }
+  }
 
   // Opened anew for other parts, the song sounds as it did, and has its way back. Another time it starts over.
   does = await open('again')
-  expect(now()).toEqual(after.at(-1))
-  await step('undo', { ...last, delay, moves: [] })
+  expect(now()).toEqual(flat)
+  await step('bypass fader', rides)
+  await step('undo', flat)
+  await step('undo', rides)
   does = await open('load')
   expect(now()).toEqual(NOTHING)
   await expect(does('undo'), 'with nothing to undo').rejects.toThrow('nothing was changed yet')

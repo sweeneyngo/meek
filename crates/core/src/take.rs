@@ -209,8 +209,10 @@ const SHORT: usize = 10;
 const ENDS: [usize; 2] = [5, 3];
 /// Fewer frames than this say nothing about how loud a noise is.
 const ENOUGH: usize = 30;
-/// What is less than this far under the voice in a rest, in dB, is somebody singing there.
+/// What is less than this far under the loud moments of the voice in a rest, in dB, is somebody singing there. Where music leaks in,
+/// that is louder than noise, and the second one counts.
 const SINGS: f64 = 20.0;
+const OVER_MUSIC: f64 = 10.0;
 /// `DIGITAL` in the numbers of a `Track`, which are 62 dB higher.
 const NOTHING: f64 = DIGITAL + 62.0;
 
@@ -277,11 +279,10 @@ impl Pauses {
         }
     }
 
-    /// How far what sounds in the pauses is under the loud moments of the voice, in dB. Somebody who sings there is no noise, but music
-    /// may be as loud as it likes.
+    /// How far what sounds in the pauses is under the loud moments of the voice, in dB. Somebody who sings there is no noise.
     pub fn noise(&self, is_music: bool) -> Option<f64> {
         let loud = percentile(&self.level, 95.0);
-        let most = if is_music { f64::INFINITY } else { loud - SINGS };
+        let most = loud - if is_music { OVER_MUSIC } else { SINGS };
         let inside = self
             .all
             .iter()

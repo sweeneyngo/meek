@@ -38,10 +38,12 @@ enum Ask {
         part: Option<String>,
     },
     Solve(What),
-    /// `whole` leaves out what only one part has, which takes the longest.
+    /// `whole` leaves out what only one part has, which takes the longest. With a `part`, the readings are of its lines alone, and
+    /// the curves are still the song's.
     Play {
         settings: Option<Settings>,
         chain: Option<Chain>,
+        part: Option<String>,
         #[serde(default)]
         whole: bool,
     },
@@ -93,19 +95,32 @@ fn in_db(power: &[f32]) -> impl Iterator<Item = f32> {
 
 /// The curves one after the other: the gain by the millisecond, then by the frame your loudness, and for each compressor what
 /// it hears and what it takes off. A chain can have any number of those, so `comps` says whose they are, by id. `rests` are the
-/// blocks that change nothing the way they are set, whether they are on or off.
-fn play(rig: &Rig, about: About, whole: bool) -> Answer {
+/// blocks that change nothing the way they are set, whether they are on or off. Where a block has values of its own in a part,
+/// `plays` says which ways each one is set and when, and `lost` has the parts that this song doesn't have.
+fn play(rig: &Rig, about: About, part: Option<&str>, whole: bool) -> Answer {
     let (chain, is_any) = match about {
+        About::Five(_) if part.is_some() => return Err("only a `chain` can be read in one `part`".into()),
         About::Five(settings) => (Chain::from(&settings), false),
         About::Any(chain) => (chain, true),
     };
+    let there = part.map(|part| rig.within(part)).transpose()?;
     let take = rig.play(&chain);
-    let yours = if whole { rig.read(&take)? } else { rig.measure(&take)? };
-    let tone = json!({ "orig": rig.reference.tone, "yours": yours.tone });
-    let mut answer = json!({ "report": rig.compare(&yours), "tone": tone, "frames": take.track.k.len() });
+    let heard = there.as_ref().unwrap_or(rig);
+    let yours = if whole || part.is_some() {
+        heard.read(&take)?
+    } else {
+        heard.measure(&take)?
+    };
+    let tone = json!({ "orig": heard.reference.tone, "yours": yours.tone });
+    let mut answer = json!({ "report": heard.compare(&yours), "tone": tone, "frames": take.track.k.len() });
     if is_any {
+        let places = rig.places(&chain);
         answer["comps"] = take.meters.iter().map(|m| m.id).collect();
-        answer["rests"] = chain.blocks().filter(|b| b.does.rests()).map(|b| b.id).collect();
+        answer["rests"] = json!(places.rests());
+        if chain.has_own() {
+            answer["plays"] = json!(places.ways(&chain));
+            answer["lost"] = json!(places.lost);
+        }
     }
     let mut curves = take.gain;
     curves.extend(in_db(&take.track.k));
@@ -161,7 +176,12 @@ impl Desk {
         match ask {
             Ask::Recipe { chain, part } => recipe(rig?, chain, part.as_deref()),
             Ask::Solve(what) => solve(rig?, what),
-            Ask::Play { settings, chain, whole } => play(rig?, about(settings, chain)?, whole),
+            Ask::Play {
+                settings,
+                chain,
+                part,
+                whole,
+            } => play(rig?, about(settings, chain)?, part.as_deref(), whole),
             Ask::Impulse { room, seed } => Ok((Value::Null, impulse(&room, seed).concat())),
         }
     }

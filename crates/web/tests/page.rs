@@ -10,6 +10,7 @@ use meek_core::chain::{Block, Chain, Does};
 use meek_core::features::track;
 use meek_core::mixer::{Checked, Comp, Rig, Settings, impulse};
 use meek_core::recipe::Unit;
+use meek_core::sections::Section;
 use meek_web::{ask, floats, floats_len, input, open, text, text_len};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -49,14 +50,15 @@ fn the_page_gets_meeks_own_answers() {
         corr: 1.0,
     };
     let theirs = track(&SONG.vocal, true).k;
-    let rig = Rig::new(
-        &quiet,
-        track(&quiet, true),
-        SONG.it.clone(),
-        theirs,
-        SONG.reference.clone(),
-        checked,
-    );
+    let mut original = SONG.reference.clone();
+    let part = |start: f64, end: f64, name: &str| Section(start, end, name.into(), 0.0);
+    original.sections = vec![
+        part(0.0, 15.0, "Verse"),
+        part(15.0, 30.0, "Chorus"),
+        part(30.0, 39.0, "Verse"),
+        part(39.0, 40.0, "End"),
+    ];
+    let rig = Rig::new(&quiet, track(&quiet, true), SONG.it.clone(), theirs, original, checked);
     let bytes = rig.to_bytes().expect("rig");
     let (about, original) = call(open, &bytes).expect("open");
     let rig = Rig::from_bytes(&bytes).expect("rig");
@@ -131,6 +133,59 @@ fn the_page_gets_meeks_own_answers() {
     assert_eq!(solved, as_text(&rig.solve_open(&chain, Unit::Comp, None).expect("solve")));
     let matched = question(&json!({ "ask": "recipe", "chain": chain })).expect("recipe").0;
     assert_eq!(matched, as_text(&rig.matched(&chain, None).expect("matched")));
+
+    // With values for a part come the ways that each block is set, and when. The curves stay the song's, whichever part is read.
+    assert!(about.get("plays").is_none() && about.get("lost").is_none());
+    let mut parted = as_text(&chain);
+    let own = |part: &str, set: Value| json!({ "part": part, "set": set });
+    let usual = as_text(&chain.sends[0].does)["set"].clone();
+    parted["sends"][0]["own"] = json!([
+        own("Verse", json!({ "send": -9.0, "decay": 0.9 })),
+        own("Bridge", json!({ "send": -3.0 }))
+    ]);
+    parted["sends"][0]["own"][0]["auto"] = json!(["send"]);
+    parted["steps"][1]["own"] = json!([own("Chorus", json!({ "ratio": 1.0 }))]);
+    let whole = question(&json!({ "ask": "play", "chain": parted })).expect("play");
+    let any: Chain = serde_json::from_value(parted.clone()).expect("a chain");
+    assert_eq!(as_text(&any), parted, "a chain comes back as it was sent");
+    let rows = whole.0["plays"].as_array().expect("plays");
+    let row = |n: usize, key: &str| rows[n][key].clone();
+    let short = |n: usize| json!([row(n, "id"), row(n, "kind"), row(n, "part"), row(n, "works")]);
+    let all: Vec<Value> = (0..rows.len()).map(short).collect();
+    let expected = json!([
+        [1, "eq", null, false],
+        [6, "eq", null, false],
+        [3, "verb", null, false],
+        [3, "verb", "Verse", true],
+        [4, "echo", null, false],
+    ]);
+    assert_eq!(json!(all), expected);
+    assert_eq!(row(2, "set"), usual);
+    assert_eq!(
+        (&row(3, "set")["decay"], &row(3, "set")["high_cut"]),
+        (&json!(0.9), &usual["high_cut"])
+    );
+    let times = |n: usize| -> Vec<[f64; 2]> { serde_json::from_value(row(n, "at")).expect("times") };
+    let near = |a: &[[f64; 2]], b: &[[f64; 2]]| {
+        a.len() == b.len() && a.as_flattened().iter().zip(b.as_flattened()).all(|(a, b)| (a - b).abs() < 2.0)
+    };
+    assert!(near(&times(3), &[[0.0, 15.0], [30.0, 39.0]]), "{:?}", times(3));
+    assert!(
+        times(2)[0][0] == times(3)[0][1] && near(&times(0), &[[0.0, 40.0]]),
+        "{:?} {:?}",
+        times(2),
+        times(0)
+    );
+    assert_eq!((&whole.0["rests"], &whole.0["lost"]), (&json!([1, 6, 4, 5]), &json!(["Bridge"])));
+    let verse = question(&json!({ "ask": "play", "chain": parted, "part": "Verse" })).expect("play");
+    let there = rig.within("Verse").expect("a verse");
+    assert_eq!(
+        verse.0["report"],
+        as_text(&there.compare(&there.read(&rig.play(&any)).expect("read")))
+    );
+    assert_ne!(verse.0["report"], whole.0["report"]);
+    assert_eq!(verse.1, whole.1);
+
     let mut twice = chain.clone();
     twice.steps.push(block(7, None));
 
@@ -148,10 +203,33 @@ fn the_page_gets_meeks_own_answers() {
         (json!({ "ask": "solve", "chain": chain }), "by its `id`, or a `kind`"),
         (json!({ "ask": "solve", "chain": chain, "id": 7, "kind": "comp" }), "not both"),
         (json!({ "ask": "sing" }), "sing"),
+        (json!({ "ask": "play", "settings": bare, "part": "Verse" }), "only a `chain`"),
+        (
+            json!({ "ask": "play", "chain": chain, "part": "Verse 3" }),
+            "no part called Verse 3. It has Verse, Chorus, End",
+        ),
+        (json!({ "ask": "play", "chain": chain, "part": "End" }), "you sing no line in End"),
     ];
     for (asked, said) in refused {
         let why = question(&asked).expect_err(said);
         assert!(why.contains(said), "{asked}: {why}");
+    }
+    // So is what doesn't fit in a part, with the block and the part.
+    let wrong = [
+        (
+            "/sends/0",
+            json!([own("Verse", json!({ "sned": -9.0 }))]),
+            "block 3 in Verse: unknown field `sned`",
+        ),
+        ("/sends/0", json!([own("Verse", json!({})), own("Verse", json!({}))]), "there twice"),
+        ("/fader", json!([own("Verse", json!({ "moves": [] }))]), "the whole song's"),
+        ("/sends/1", json!([{ "part": "Verse", "auto": ["level"] }]), "`auto` names level"),
+    ];
+    for (at, own, said) in wrong {
+        let mut chain = as_text(&chain);
+        chain.pointer_mut(at).expect("a place for it")["own"] = own;
+        let why = question(&json!({ "ask": "play", "chain": chain })).expect_err(said);
+        assert!(why.contains(said), "{said}: {why}");
     }
     // One wrong letter, and a knob would count as one at rest.
     let wrong = [

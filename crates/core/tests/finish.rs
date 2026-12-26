@@ -194,7 +194,7 @@ fn what_lies_in_the_rests_moves_no_setting() {
     let (_, clean, nothing) = taken(&dry);
     assert_eq!(nothing, (false, None));
 
-    // In every other rest you sing on, with a piece of the line before.
+    // In every other rest you sing on, with a piece of the line before that dies away.
     let rests: Vec<_> = phrases.windows(2).map(|two| (two[0], two[1].0)).step_by(2).collect();
     let mut more = dry.clone();
     for &((from, end), next) in &rests {
@@ -202,6 +202,10 @@ fn what_lies_in_the_rests_moves_no_setting() {
         for (side, dry) in more.0.iter_mut().zip(&dry.0) {
             let long = own.len();
             side[own.clone()].copy_from_slice(&dry[at(from + 0.3)..at(from + 0.3) + long]);
+            let end = &mut side[own.end - at(0.25)..own.end];
+            end.iter_mut()
+                .enumerate()
+                .for_each(|(i, x)| *x *= 10f32.powf(-3.0 * i as f32 / at(0.25) as f32));
         }
     }
     let leak = Audio(inst.0.each_ref().map(|_| {

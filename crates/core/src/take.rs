@@ -201,6 +201,10 @@ const REST: usize = 80;
 const EDGE: usize = 20;
 /// The voice has sunk into what sounds in a rest anyway once it is this near to the quietest moment there, in dB.
 const SUNK: f64 = 6.0;
+/// The end of a reverb or an echo is no pause. It is this much quieter in its second half, in dB, while noise is even, and nothing in it
+/// is further than this over the quietest moment.
+const FALLS: f64 = 4.0;
+const RIPPLES: f64 = 9.0;
 /// A shorter pause than this says nothing, in frames.
 const SHORT: usize = 10;
 /// What this much of a pause has at its two ends, in frames, may still be the voice.
@@ -258,7 +262,12 @@ impl Pauses {
             let sunk = |t: &usize| level[*t] <= floor + SUNK;
             let from = if end == 0 { 0 } else { (end..next).find(sunk)? };
             let to = if next == n { n } else { (from..next).rfind(sunk)? + 1 };
-            (to - from > SHORT).then_some(from..to)
+            let half = from.midpoint(to);
+            let falls = next < n
+                && to - from > SHORT
+                && mean(from, half) - mean(half, to) > FALLS
+                && level[from..to].iter().all(|&l| l <= floor + RIPPLES);
+            (to - from > SHORT && !falls).then_some(from..to)
         };
         Pauses {
             all: ends.zip(nexts).filter_map(pause).collect(),

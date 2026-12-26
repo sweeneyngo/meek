@@ -449,12 +449,6 @@ pub fn shift(x: &Audio, lag: isize, length: usize) -> Result<Audio, String> {
     Ok(out)
 }
 
-/// The lag of at most `most` either way where `at` is highest. Of equals, the first of 0 to `most`, then `-most` to -1.
-fn best_lag(most: usize, at: impl Fn(isize) -> f64) -> isize {
-    let lags: Vec<isize> = (0..=most as isize).chain(-(most as isize)..0).collect();
-    lags[argmax(&lags.iter().map(|&l| at(l)).collect::<Vec<_>>())]
-}
-
 pub fn xcorr_lag(a: &[f64], b: &[f64], max_lag: usize) -> (isize, f64) {
     let size = (a.len() + b.len()).next_power_of_two();
     let mut planner = RealFftPlanner::<f64>::new();
@@ -472,43 +466,11 @@ pub fn xcorr_lag(a: &[f64], b: &[f64], max_lag: usize) -> (isize, f64) {
     prod[size / 2].im = 0.0;
     let mut c = vec![0.0; size];
     inv.process(&mut prod, &mut c).expect("xcorr ifft");
+    let lags: Vec<isize> = (0..=max_lag as isize).chain(-(max_lag as isize)..0).collect();
     let at = |lag: isize| c[lag.rem_euclid(size as isize) as usize] / size as f64;
-    let best = best_lag(max_lag, at);
+    let best = lags[argmax(&lags.iter().map(|&l| at(l)).collect::<Vec<_>>())];
     let energy = a.iter().map(|x| x * x).sum::<f64>() * b.iter().map(|x| x * x).sum::<f64>();
     (best, at(best) / (energy + 1e-12).sqrt())
-}
-
-/// The lag `xcorr_lag` finds, for a `most` that is short beside the sound. `b` is taken a block at a time, each beside the
-/// stretch of `a` it can reach, and the blocks are added up. That is many short transforms in place of one over all of the
-/// sound and as much silence again, which takes longer and far more memory.
-fn near_lag(a: &[f64], b: &[f64], most: usize) -> isize {
-    // Much longer than the two sides a block reaches over, so that most of each transform is new sound.
-    let size = (8 * most).next_power_of_two();
-    let block = size - 2 * most;
-    let mut planner = RealFftPlanner::<f64>::new();
-    let (fwd, inv) = (planner.plan_fft_forward(size), planner.plan_fft_inverse(size));
-    let (mut near, mut part) = (fwd.make_input_vec(), fwd.make_input_vec());
-    let (mut fnear, mut fpart) = (fwd.make_output_vec(), fwd.make_output_vec());
-    let mut sum = fwd.make_output_vec();
-    for (n, samples) in b.chunks(block).enumerate() {
-        // From `most` before the block to `most` after it, and silence where `a` has nothing.
-        for (k, v) in near.iter_mut().enumerate() {
-            *v = (n * block + k).checked_sub(most).and_then(|s| a.get(s)).copied().unwrap_or(0.0);
-        }
-        part[..samples.len()].copy_from_slice(samples);
-        part[samples.len()..].fill(0.0);
-        fwd.process(&mut near, &mut fnear).expect("fine fft");
-        fwd.process(&mut part, &mut fpart).expect("fine fft");
-        for ((s, x), y) in sum.iter_mut().zip(&fnear).zip(&fpart) {
-            *s += x * y.conj();
-        }
-    }
-    sum[0].im = 0.0;
-    sum[size / 2].im = 0.0;
-    let mut c = inv.make_output_vec();
-    inv.process(&mut sum, &mut c).expect("fine ifft");
-    // `near` begins `most` before its block, so a lag of 0 is at `most`.
-    best_lag(most, |lag| c[(lag + most as isize) as usize])
 }
 
 pub fn envelope(k: &[f32]) -> Vec<f64> {
@@ -540,6 +502,6 @@ pub fn fine_lag(target: &Audio, x: &Audio, coarse: isize, x_env: &[f64]) -> Resu
         let (lo, hi) = (at.min(a.len()), (at + seg * HOP).min(a.len()));
         (lo..hi).map(|s| (f64::from(a.0[0][s]) + f64::from(a.0[1][s])) / 2.0).collect()
     };
-    let fine = near_lag(&window(target), &window(&shift(x, coarse, target.len())?), 2 * HOP);
+    let (fine, _) = xcorr_lag(&window(target), &window(&shift(x, coarse, target.len())?), 2 * HOP);
     Ok(coarse + fine)
 }

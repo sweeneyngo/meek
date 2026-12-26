@@ -28,7 +28,6 @@ crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change
 crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
 crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
-crates/core/src/dsp.rs	.checked_sub(most)	.checked_sub(0)	a block of the fine alignment reaches as far back as forward
 crates/core/src/dsp.rs	after.fill(0.0);	after[..0].fill(0.0);	past the end of a song a frame reads silence
 crates/core/src/align.rs	const AS_GOOD: f64 = 0.8;	const AS_GOOD: f64 = 1.1;	a take that fits two places is not placed by guess
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout

@@ -332,13 +332,14 @@ async function finishAndSave({ page, expect, see }) {
   const button = page.locator('.top .main')
   await tap(button)
   await page.locator('.finished .wide').waitFor({ timeout: 60000 })
-  await tap(page.locator('.deck').getByRole('button', { name: 'you', exact: true }))
+  // What came of it is longer than the last line of a phone, and a press beside the pane leaves a short one.
+  await tap(page.locator('.deck .hear'))
   await see('finished')
   const [file] = await Promise.all([page.waitForEvent('download'), tap(page.locator('.finished .wide'))])
   expect(/^night-train take \d+ finished\.wav$/.test(file.suggestedFilename()) && (await file.failure()) === null, `save hands out "${file.suggestedFilename()}"`)
   await tap(word(page, 'comp'))
   expect((await button.innerText()) === 'save', `with a finished song the button says "${await button.innerText()}"`)
-  await tap(page.getByRole('button', { name: 'ratio, a little more' }))
+  await tap(page.locator('.in-hand').getByRole('button', { name: /more$/ }))
   expect((await button.innerText()) === 'finish', `after a knob the button says "${await button.innerText()}"`)
 }
 

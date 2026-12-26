@@ -137,13 +137,15 @@ function createMaking({ api }: Given, { song, take, visit, rack, asked, made, re
     return `finish  ${summed(about)}${others}${show(true) ? '' : '. type finished'}`
   }
 
-  async function make(from: From, now: Rack): Promise<string | null> {
+  async function make(from: From): Promise<string | null> {
     const answer = await api.finish(from.song, { take: from.take, ...wantedOf(from.setup), anyway: isAnyway.value })
     if (!isStill(from)) return dropped(from)
     // It may have another name by now.
     const blob = await api.finished(song.value?.name ?? from.song, answer.id)
     const sound = await blob.arrayBuffer().then(decoded).catch(() => null)
-    return isStill(from) && asked.value === from ? arrive(now, from, { answer, blob, sound }) : dropped(from)
+    // With other parts, the same take has another rack by now.
+    const now = rack.value
+    return now && isStill(from) && asked.value === from ? arrive(now, from, { answer, blob, sound }) : dropped(from)
   }
 
   function failed(from: From, e: unknown): string | null {
@@ -163,7 +165,7 @@ function createMaking({ api }: Given, { song, take, visit, rack, asked, made, re
     if (!now || !open?.check) return undefined
     const from = { song: open.name, take: open.check.time, visit: visit.value, setup: now.now() }
     asked.value = from
-    const done = make(from, now)
+    const done = make(from)
       .catch((e: unknown) => failed(from, e))
       .finally(() => {
         if (asked.value === from) asked.value = null

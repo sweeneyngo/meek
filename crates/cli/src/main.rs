@@ -359,7 +359,12 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     if let Some(path) = save_vocal {
         save(path, &placed.vocal)?;
     }
-    held(song, known, placed, path, source).map(|heard| heard.text)
+    // Right under the heading: the numbers after it are of a voice that is in the middle and at its place.
+    let told = placed.found.told(&file_name(path), placed.vocal.len());
+    let text = held(song, known, placed, path, source)?.text;
+    let (heading, rest) = text.split_once('\n').unwrap_or((&text, ""));
+    let told: String = told.iter().map(|line| format!("\n  {line}")).collect();
+    Ok(format!("{heading}{told}\n{rest}"))
 }
 
 /// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from.

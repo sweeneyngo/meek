@@ -55,7 +55,7 @@ fn beside(chain: &Chain) -> Vec<Beside<'_>> {
     let ready = working.filter_map(|b| match &b.does {
         Does::Echo(d) => Some(Beside::Echo(d)),
         Does::Verb(room) => {
-            let mut sides = impulse(room);
+            let mut sides = impulse(room, 0);
             // Every reverb is made of the same noise. A second one gets its sides swapped, so that the two have nothing in
             // common, as the readings take it.
             if is_second {

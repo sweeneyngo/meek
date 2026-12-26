@@ -66,7 +66,7 @@ const session = createSession(api, { load })
 const songMoved = followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
-const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), isMaking: () => finishing.isWorking.value, demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const takes = createTakes(song)
@@ -103,7 +103,12 @@ function heardAgain(now: Song) {
   void sound.renew(now)
   listenAgain(now)
 }
-const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, refreshList: session.refreshList, isTyping: () => line.typed.value !== null, demo: readOnly ? DEMO_ONLY : undefined })
+/** Nobody has asked for it, so a phone shows all of it, like an answer. */
+function tell(text: string) {
+  phone.ask()
+  line.said.value = { text, isWrong: false }
+}
+const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
 
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */

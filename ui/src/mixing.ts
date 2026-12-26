@@ -205,7 +205,7 @@ export function mixing(page: Page): Command[] {
     {
       verb: 'keep',
       takes: '<block>',
-      about: 'leave it as it is, and stop suggesting anything for it until you turn it',
+      about: 'stop suggesting anything for it until you turn it, and have finish leave it',
       needs: () => firstForBlocks(page),
       choices: () => units().map((unit) => ({ name: BLOCKS[unit].name, about: '' })),
       run(name) {

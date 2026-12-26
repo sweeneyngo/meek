@@ -31,7 +31,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
 | `finish` | make the song: your voice on the off-vocal, with every block set that you haven’t turned yourself. A match that runs ends there. Then the same button says `save`, until you turn something |
 | `finish anyway` | the same from files that look wrong. For that take, `finish` does so from then on |
-| `finished` | the finished song and what meek can’t change about it, or why there is none. It has a button beside `vocal` while there is something to read |
+| `finished` | the finished song, which of the blocks you set are still off, and what meek can’t change, or why there is none. It has a button beside `vocal` while there is something to read |
 | `save` | save the finished song. It goes where your browser puts downloads |
 | `match` | fit every unlocked block to the original |
 | `match <block>` | fit just that block |
@@ -53,7 +53,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `stop` | stop it |
 | `go <time>` | to a time such as 0:25. Or from where it is: go +5, go -5 |
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
-| `song <name>` | open another song |
+| `song <name>` | open another song. What you set in this one isn’t kept, and the line says so when you are back |
 | `songs` | the songs there are, which one is damaged, and a new one |
 | `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off |

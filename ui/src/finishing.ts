@@ -32,6 +32,8 @@ type Given = {
   refreshList: () => Promise<void>
   /** Whether you are typing, which a pane that opens by itself would end. */
   isTyping: () => boolean
+  /** Has the last line say something that nobody has just asked for. */
+  tell: (text: string) => void
   /** Hands a file to the browser. */
   hand?: (file: Blob, name: string) => void
   /** The hosted demo has no server that could make one. */
@@ -79,10 +81,13 @@ function download(file: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 600000)
 }
 
+/** How long a song is. A second that has only begun doesn't count, as in the command. */
+export const lengthOf = ({ seconds }: Pick<Made, 'seconds'>) => clock(Math.floor(seconds))
+
 /** `1:12, as loud as the original, 3 things stay`. */
 function summed({ seconds, loud, says }: Pick<Made, 'seconds' | 'loud' | 'says'>): string {
   const stays = says.length === 1 ? '1 thing stays' : `${says.length} things stay`
-  return [clock(seconds), loud.split(':', 1)[0], ...(says.length > 0 ? [stays] : [])].join(', ')
+  return [lengthOf({ seconds }), loud.split(':', 1)[0], ...(says.length > 0 ? [stays] : [])].join(', ')
 }
 
 /** What to save it as: a song that was renamed since has its new name. */
@@ -133,6 +138,27 @@ function createKept({ view, opened, review, sound }: Given) {
   return { song, take, visit, rack, asked, made, refused, isStill, isWorking, fits }
 }
 type Kept = ReturnType<typeof createKept>
+
+/** What was set in a song is gone once you open another one, or load the page anew. Back on it, the last line says so, because `finish` and `save` can hand out another song than before. */
+function tellOnReturn({ view, tell }: Given, { song, take, rack }: Kept, isThere: Readonly<Ref<boolean>>) {
+  /** The takes you left with something set. */
+  const left = new Set<string>()
+  watch(
+    () => (rack.value ? !isSame(rack.value.now(), rack.value.start) : null),
+    (isTurned) => {
+      if (take.value === undefined || isTurned === null) return
+      if (isTurned) left.add(take.value)
+      else left.delete(take.value)
+    },
+    { flush: 'sync' },
+  )
+  watch(view, (now, was) => {
+    if (was.kind === 'song' || song.value === null || !isThere.value) return
+    const [{ name, finished }, wasSet] = [song.value, left.has(take.value ?? '')]
+    if (finished) tell(`song ${name}  its blocks start again. finish makes a new song`)
+    else if (wasSet) tell(`song ${name}  its blocks start again`)
+  })
+}
 
 /**
  * Whatever came of it, a take that an older meek heard may have been listened to once more. It is still the same take, and
@@ -234,6 +260,7 @@ export function createFinishing(given: Given) {
     adding.open('finished')
   }
   const { wrong, isAnyway, start } = createMaking(given, kept, show)
+  tellOnReturn(given, kept, isThere)
 
   // The song of another take is of no use here.
   watch(
@@ -247,6 +274,12 @@ export function createFinishing(given: Given) {
     },
     { flush: 'sync' },
   )
+
+  /** What you have set that is still off by itself: `finish` leaves it, so only you can change that. Not what you keep, or you would be told again. */
+  const apart = computed(() => {
+    const now = rack.value
+    return (now?.units ?? []).filter((unit) => now?.now().yours.has(unit) === true && now.fits(unit) && !review.held.value.has(unit)).map((unit) => ({ name: BLOCKS[unit].name, word: now?.words.value[unit].word.toLowerCase() ?? '' }))
+  })
 
   const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
 
@@ -280,6 +313,7 @@ export function createFinishing(given: Given) {
     fits,
     made,
     refused,
+    apart,
     file,
     wrong,
     finish,
@@ -312,9 +346,9 @@ export function finishCommands(page: Page): Command[] {
       isStep: () => true,
       ahead(value) {
         const now = rack()
-        // What is refused leaves everything as it is.
+        // What the page refuses by itself leaves everything as it is.
         if (!now?.matching.value || !isKnown(value) || needsFirst() !== undefined) return
-        // A match ends here. A block that turns gets there first, so that no knob is left halfway.
+        // A match ends here, whatever meek answers. A block that turns gets there first, so that no knob is left halfway.
         now.finish()
         now.stop()
       },

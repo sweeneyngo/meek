@@ -22,7 +22,7 @@ function answerTo({ chain, yours }: Wanted, id: string): Finished {
   const found = (b: CoreBlock) => (id === 'own' && b.kind === 'verb' ? { ...b, own: OWN } : b)
   const set = (b: CoreBlock) => (b.lock ? b : found( ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
   const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
-  return { id, seconds: 72, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader } }
+  return { id, seconds: 72.9, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader } }
 }
 
 /** A take, by the time it was checked. */
@@ -67,11 +67,12 @@ const file = (name: string) => JSON.stringify({ name })
 const LIVE = 'null'
 
 it('`you` is the file until a knob turns, `save` hands out that one, and what you set stays', async () => {
-  const { type, line, asked, answer, turn, you, rack, finishing, saved, went, fader } = await bench()
+  const { type, line, asked, answer, turn, you, rack, finishing, saved, went, fader, view } = await bench()
   turn('level', (d) => KNOBS.level.set(d, 6, 0))
   turn('room', (d) => KNOBS.send.set(d, -16, 0))
   expect([type('save'), type('finish'), type('finish')]).toEqual(['! save: type finish first', 'finish  making the song', 'finish  making the song'])
   expect(asked.map(({ take, yours, anyway }) => ({ take, yours, anyway })), 'a second press asks nothing').toEqual([{ take: 'v2', yours: { level: 6 }, anyway: false }])
+  expect(type('rename day-train'), 'the page asks for the file by the name it has').toBe('! rename: wait until the song is made')
   const sent = asked[0]?.chain
   expect([...(sent?.steps ?? []), ...(sent?.sends ?? []), sent?.fader].map((b) => b?.lock), 'the fader goes by `yours`').toEqual([false, false, true, false, false])
 
@@ -79,6 +80,7 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect([you(), went.value, finishing.word.value]).toEqual([file('finished'), ['finished'], 'save'])
   expect([fader(), rack.desk.value.room.send, rack.desk.value.riding, rack.desk.value.comp.threshold]).toEqual([6, -16, true, -24])
   expect([type('save'), saved.value]).toEqual(['save  night-train take 2 finished.wav', ['night-train take 2 finished.wav']])
+  expect(finishing.apart.value.map(({ name, word }) => `${name} ${word}`), 'what you set is still off, and said').toEqual(['verb too dry', 'fader too loud'])
 
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
   expect([you(), finishing.word.value, type('save')]).toEqual([LIVE, 'finish', '! save: type finish first'])
@@ -88,10 +90,12 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect(await answer('finished 2')).toBe('finish  1:12, as loud as the original, 1 thing stays')
   expect([you(), went.value.length, rack.desk.value.comp.ratio], 'the pane opens by itself once').toEqual([file('finished 2'), 1, 2])
   expect(line.record.value.filter(({ text }) => text === 'finish').length).toBe(3)
+  view.value = taken('v2', 'day-train')
+  expect(type('save'), 'renamed since').toBe('save  day-train take 2 finished 2.wav')
 })
 
 it('an answer that is late changes nothing, and says why', async () => {
-  const { type, answer, answers, turn, you, view, finishing, went, line, fader } = await bench()
+  const { type, answer, answers, turn, you, view, finishing, went, line, fader, meek } = await bench()
   type('finish')
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
   expect([finishing.isWorking.value, finishing.word.value], 'it can be pressed again at once').toEqual([false, 'finish'])
@@ -104,6 +108,18 @@ it('an answer that is late changes nothing, and says why', async () => {
   type('finish')
   expect(await answer('old', 1)).toBe('finish  making the song')
   expect([await answer('new', 2), you()]).toEqual(['finish  1:12, as loud as the original, 1 thing stays', file('new')])
+
+  // The file takes its time too, and a knob can turn meanwhile.
+  const [{ finished }, blob] = [meek.api, deferred<Blob>()]
+  meek.api.finished = () => blob.promise
+  turn('comp', (d) => KNOBS.ratio.set(d, 5, 0))
+  type('finish')
+  await answer('fetched')
+  turn('comp', (d) => KNOBS.ratio.set(d, 6, 0))
+  blob.resolve(new Blob(['fetched']))
+  await settle()
+  expect([line.said.value.text, you(), finishing.fits.value]).toEqual(['finish  dropped, you changed something. finish again', LIVE, false])
+  meek.api.finished = finished
 
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
   type('finish')
@@ -144,6 +160,27 @@ it('says why there is no song, and what is left where it can’t be played', asy
   expect(type('finish')).toBe('! finish: drop your vocal alone')
   view.value = { kind: 'song', song: song('night-train') }
   expect([finishing.first.value, finishing.isThere.value, type('finish')], 'an older meek').toEqual(['match', false, '! finish: this meek is too old for it. get the newest one'])
+})
+
+it('says so when you come back to a song whose blocks start again, and the demo makes none', async () => {
+  const { type, view, line } = await bench()
+  const goTo = async (to: ReturnType<typeof taken>) => {
+    view.value = { kind: 'loading' }
+    await settle()
+    line.said.value = { text: 'song', isWrong: false }
+    view.value = to
+    await settle()
+    return line.said.value.text
+  }
+  expect(await goTo(taken('v2')), 'nothing was set').toBe('song')
+  type('comp ratio 2')
+  expect([await goTo(taken('v1', 'kite')), await goTo(taken('v2'))]).toEqual(['song', 'song night-train  its blocks start again'])
+  const made = taken('v2')
+  expect(await goTo({ ...made, song: { ...made.song, finished: { id: '1' } } })).toBe('song night-train  its blocks start again. finish makes a new song')
+
+  const rack = await harness().rack()
+  const demo = page(made, ['demo'], 'demo', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }, 'only in your own meek')
+  expect([demo.finishing.first.value, demo.type('finish')]).toEqual(['match', '! finish: only in your own meek'])
 })
 
 it('knows what you have set: it stays, and with any of it a new take has to wait', async () => {

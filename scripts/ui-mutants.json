@@ -1308,6 +1308,24 @@
     "new": "        if (open.check === undefined) void"
   },
   {
+    "name": "an answer is looked at again once its file is here",
+    "file": "ui/src/finishing.ts",
+    "old": "    return now && isStill(from) && asked.value === from ? arrive(",
+    "new": "    return now ? arrive("
+  },
+  {
+    "name": "the demo makes no song",
+    "file": "ui/src/finishing.ts",
+    "old": "demo === undefined && (song.value",
+    "new": "(song.value"
+  },
+  {
+    "name": "a finished song that is gone from the page is said",
+    "file": "ui/src/finishing.ts",
+    "old": "    if (finished) tell(",
+    "new": "    if (!finished && wasSet) tell("
+  },
+  {
     "name": "a list that is older than the open song doesn't load it anew",
     "file": "ui/src/session.ts",
     "old": "{ ...one, checked: song.check?.time ?? null } : one",

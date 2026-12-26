@@ -34,7 +34,7 @@ const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finish
 })
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
-export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened = { kind: 'none' }) {
+export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened = { kind: 'none' }, demo?: string) {
   const [view, selected, went] = [ref(shown), ref(first), ref<string[]>([])]
   const songs = ref<SongSummary[]>(names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
   const look = { theme: ref('signal'), faces: ref('pixel'), dither: ref('bayer'), dots: ref('3'), tried: ref({}) }
@@ -58,15 +58,16 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     api: meek.api,
     session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: (one) => meek.retell(one) },
     adding,
-    sound, listen: nothing, moved: nothing, goTo: goToLater,
+    sound, listen: nothing, moved: nothing, goTo: goToLater, isMaking: () => finishing.isWorking.value,
   })
   const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
   const saved = ref<string[]>([])
   const finishing = createFinishing({
     api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), song: (name) => meek.api.song(name) },
     heardAgain: (one) => meek.heardAgain(one), refreshList: () => meek.refreshList(),
-    view, opened, adding, review, sound, isTyping: () => line.typed.value !== null,
+    view, opened, adding, review, sound, isTyping: () => line.typed.value !== null, tell: (text) => void (line.said.value = { text, isWrong: false }),
     hand: (_, name) => void saved.value.push(name),
+    demo,
   })
   const commands = commandsOf({ adding, care, takes, finishing, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))

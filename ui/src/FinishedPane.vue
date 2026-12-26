@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /** The finished song in the blocks' place, or why there is none. */
 import { computed } from 'vue'
-import type { Finishing } from './finishing'
-import { clock } from './format'
+import { type Finishing, lengthOf } from './finishing'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
 import Pane from './parts/Pane.vue'
@@ -56,7 +55,7 @@ function see(line: string) {
       <Button class="wide" text="finish anyway" :is-waiting="finishing.isWorking.value" @click="line.act('finish', 'anyway')" />
     </div>
     <div v-else-if="made" class="finished">
-      <p>{{ name }}. {{ clock(made.seconds) }}, {{ made.loud }}.</p>
+      <p>{{ name }}. {{ lengthOf(made) }}, {{ made.loud }}.</p>
       <p v-if="!fits">You have changed something since. Finish it once more: what you set stays.</p>
       <div class="row">
         <Button v-if="!isNarrow" class="play" :text="isPlaying ? 'stop' : 'play'" @click="play" />
@@ -67,6 +66,15 @@ function see(line: string) {
         <p v-if="made.live && made.sound" class="about">{{ made.live }}</p>
       </template>
       <SongStrip v-if="!isNarrow" class="strip" :label="song" :items="parts" :voices="voices" ear="you" :head="head" @seek="(to) => emit('seek', to)" />
+      <template v-if="fits && finishing.apart.value.length > 0">
+        <h2>What you set stays</h2>
+        <ul>
+          <li v-for="{ name: block, word } in finishing.apart.value" :key="block">
+            <span>{{ block }} is still {{ word }}. finish leaves it as you set it, “match {{ block }}” doesn’t</span>
+            <Button :text="block" @click="see(block)" />
+          </li>
+        </ul>
+      </template>
       <template v-if="made.says.length > 0">
         <h2>What meek can’t change</h2>
         <ul>

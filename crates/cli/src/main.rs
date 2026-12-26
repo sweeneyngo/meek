@@ -1,4 +1,6 @@
+mod apart;
 mod care;
+mod door;
 mod finish;
 mod logo;
 mod serve;
@@ -98,6 +100,9 @@ enum Cmd {
         #[arg(long, default_value_t = 7878)]
         port: u16,
     },
+    /// One piece of work for `serve`, which hands it over by itself
+    #[command(hide = true)]
+    Work,
 }
 
 #[derive(Args)]
@@ -517,6 +522,7 @@ fn main() -> ExitCode {
         }),
         Cmd::Baseline => baseline(),
         Cmd::Serve { port } => serve::run(port),
+        Cmd::Work => apart::work(),
     };
     match result {
         Ok(text) => {

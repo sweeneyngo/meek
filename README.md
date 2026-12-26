@@ -97,9 +97,9 @@ You can't read plugin settings out of a finished record: many EQ, compression an
 
    This prints every song's original and your latest check side by side, plus a "house" median of the originals. `check` also shows the house column, so you can see when a song's original is unusual for your catalogue.
 
-Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis), `voice.wav` (the original's voice on its own), `notes.bin` (the notes it sings), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `takes/` (every check in full, for the page to look back at), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
+Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis), `voice.wav` (the original's voice on its own), `notes.bin` (the notes it sings), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `finished.wav` and `finished.json` (the song that the page finished from it, 17 MB a minute), `takes/` (every check in full, for the page to look back at), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved. The finished song goes with the check it was made from.
 
-On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.8 s, or 1.5 to 2 s for a whole mix. `finish` takes about 4 s, or 2 s for a song it knows, and up to 1.3 GB of memory. All of it on four cores of a laptop (M3 Pro).
+On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.8 s, or 1.5 to 2 s for a whole mix. `finish` takes about 4 s, or 2 s for a song it knows, and up to 1.3 GB of memory, which `serve` gives back after each. All of it on four cores of a laptop (M3 Pro).
 
 ## Code layout
 

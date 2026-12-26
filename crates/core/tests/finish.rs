@@ -278,7 +278,7 @@ fn what_lies_in_the_rests_moves_no_setting() {
     });
     let voice = Voice {
         vocal: &dry,
-        chain: &chain,
+        places: &Places::from(&chain),
         gain: &[1.0],
     };
     let mut echoing = sound(&[voice], dry.len());

@@ -9,10 +9,11 @@ use std::sync::Barrier;
 use std::time::Duration;
 
 use common::{SONG, compress, delay, eq, mix, reverb, scale, synth_song};
+use meek_core::chain::Chain;
 use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
 use meek_core::mixer::{Rig, Settings};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn wav(path: &Path, x: &Audio) {
     let n = x.len() as u32;
@@ -1134,4 +1135,149 @@ fn a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a
     assert_eq!(named(&back["sections"], 2), ["intro", "hook"]);
     assert_eq!(sound("Night%20train"), whole);
     assert_eq!(server.post("/api/songs/Night%20train/check", r#"{"source":"vocal"}"#).status, 200);
+}
+
+/// A made-up song in a reverb, and a take of it that is 30 ms late and leans to one side.
+fn sung(dir: &Path) -> (Takes, Audio) {
+    let (inst, tone, _) = synth_song(40.0, 7);
+    let t = Takes {
+        full: dir.join("full.wav"),
+        inst: dir.join("inst.wav"),
+        vocal: dir.join("vocal.wav"),
+    };
+    wav(&t.full, &mix(&inst, &reverb(&tone, 1.4, -12.0, 1, -4.0)));
+    wav(&t.inst, &inst);
+    let late = |side: &Vec<f32>, by: f32| [vec![0.0; 30 * SR / 1000], side.iter().map(|x| by * x).collect()].concat();
+    wav(&t.vocal, &Audio([late(&tone.0[0], 0.6), late(&tone.0[1], 0.4)]));
+    (t, tone)
+}
+
+fn finished(server: &Server, name: &str, take: &Value, how: Value) -> Reply {
+    let mut ask = json!({ "take": take, "chain": Chain::usual(), "yours": {}, "anyway": false });
+    let all = ask.as_object_mut().expect("an object");
+    all.extend(how.as_object().cloned().expect("an object"));
+    server.post(&format!("/api/songs/{name}/finish"), &ask.to_string())
+}
+
+#[test]
+fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
+    let dir = scratch("finish");
+    let (t, _) = sung(&dir);
+    let home = dir.join("home");
+    let server = Server::start(&home);
+    assert_eq!(measured(&server, "one", &[("full", &t.full), ("inst", &t.inst)]).status, 200);
+    let song = checked(&server, "one", &t.vocal, "vocal").json();
+    assert!(song["finished"].is_null() && song["music"][0].is_number(), "{}", song["music"]);
+    let take = &song["check"]["time"];
+
+    // The page's blocks, with the EQ off. The command measures everything itself, in a home of its own.
+    let mut chain = Chain::usual();
+    chain.steps[0].on = false;
+    let made = finished(&server, "one", take, json!({ "chain": chain }));
+    assert_eq!(made.status, 200, "{}", error(&made));
+    let made = made.json();
+    let out = dir.join("out.wav");
+    let paths = [&t.full, &t.inst, &t.vocal, &out].map(|path| path.to_string_lossy());
+    let [full, inst, vocal, to] = paths.each_ref().map(|path| &**path);
+    let args = [
+        "finish", "one", "--full", full, "--inst", inst, "--vocal", vocal, "--out", to, "--no-eq",
+    ];
+    let (ok, text) = meek(&dir.join("other"), &args);
+    assert!(ok, "{text}");
+    let sound = |song: &Value| {
+        let id = song["id"].as_str().expect("an id");
+        server.get(&format!("/api/songs/one/finished?id={id}"))
+    };
+    assert!(
+        sound(&made).body == std::fs::read(&out).expect("the command's song"),
+        "another song than the command's"
+    );
+    assert_eq!(made["file"], "one take 1 finished.wav");
+    assert_eq!(server.get("/api/songs/one").json()["finished"], made);
+
+    // What you have set stays, and there is one song at a time.
+    let louder = finished(&server, "one", take, json!({ "chain": chain, "yours": { "level": 6.0 } })).json();
+    assert_eq!(louder["chain"]["fader"]["set"]["level"], 6.0);
+    assert_eq!(louder["file"], "one take 1 finished 2.wav");
+    assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));
+    // Without room for another one, the one before is still whole.
+    let folder = home.join("songs/one");
+    let left = folder.join(".tmp-1-0-finished.wav");
+    std::fs::write(&left, b"half a song").expect("left behind");
+    let may = |write: bool| {
+        let mut rights = std::fs::metadata(&folder).expect("the song").permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
+        std::fs::set_permissions(&folder, rights).expect("rights");
+    };
+    may(false);
+    let failed = finished(&server, "one", take, json!({}));
+    may(true);
+    assert_eq!((failed.status, sound(&louder).status), (500, 200), "{}", error(&failed));
+
+    assert!(finished(&server, "one", take, json!({})).status == 200 && !left.exists());
+    assert_eq!(finished(&server, "one", &json!("2026-01-01T00:00:00Z"), json!({})).status, 409);
+    assert_eq!(server.post("/api/songs/one/name", r#"{"to":"two"}"#).status, 200);
+    assert_eq!(server.get("/api/songs/two").json()["finished"]["file"], "two take 1 finished 3.wav");
+    let next = checked(&server, "two", &t.vocal, "vocal").json();
+    assert!(next["finished"].is_null() && !home.join("songs/two/finished.wav").exists());
+}
+
+#[test]
+fn a_song_that_the_page_cannot_finish_says_why() {
+    let dir = scratch("unfinished");
+    let (t, tone) = sung(&dir);
+    let home = dir.join("home");
+    let server = Server::start(&home);
+    assert_eq!(measured(&server, "one", &[("full", &t.full), ("inst", &t.inst)]).status, 200);
+    let whole = dir.join("mix.wav");
+    let (off, _, _) = synth_song(40.0, 7);
+    wav(&whole, &mix(&off, &tone));
+    let ask = |song: &Value, how: Value| finished(&server, "one", &song["check"]["time"], how);
+
+    // With `says`, the page offers to go on anyway. That is only for files that look wrong.
+    let song = checked(&server, "one", &whole, "vocal").json();
+    let refused = ask(&song, json!({}));
+    assert!(refused.status == 422 && error(&refused).contains("in your vocal") && refused.json()["says"].is_array());
+    assert_eq!(ask(&song, json!({ "anyway": true })).status, 200);
+    let song = checked(&server, "one", &whole, "mix").json();
+    let refused = ask(&song, json!({ "anyway": true }));
+    assert!(refused.status == 422 && error(&refused).contains("drop your vocal alone") && refused.json()["says"].is_null());
+
+    // An older meek kept neither how loud the original is nor what the file of a take told.
+    let song = checked(&server, "one", &t.vocal, "vocal").json();
+    let folder = home.join("songs/one");
+    let forget = |file: &str, at: &str, keys: &[&str]| {
+        let path = folder.join(file);
+        let mut saved: Value = serde_json::from_slice(&std::fs::read(&path).expect("saved")).expect("json");
+        let from = saved.pointer_mut(at).and_then(Value::as_object_mut).expect("an object");
+        keys.iter().for_each(|key| assert!(from.remove(*key).is_some(), "{key}"));
+        std::fs::write(&path, saved.to_string()).expect("written");
+    };
+    forget("reference.json", "/meta", &["loudness", "music", "wrong"]);
+    forget("check.json", "", &["found"]);
+    let music = || server.get("/api/songs/one").json()["music"].clone();
+    assert!(music().is_null());
+    let made = ask(&song, json!({})).json();
+    assert!(made["says"].to_string().contains("older meek"), "{made}");
+    assert_eq!(music(), song["music"], "worked out once more, and kept");
+
+    let inst = std::fs::read_dir(folder.join("files")).expect("files").flatten().map(|e| e.path());
+    let inst = inst
+        .into_iter()
+        .find(|p| p.display().to_string().contains("inst"))
+        .expect("the off-vocal");
+    std::fs::copy(&whole, &inst).expect("another file with its name");
+    let refused = ask(&song, json!({}));
+    assert!(
+        refused.status == 422 && error(&refused).contains("is not the one"),
+        "{}",
+        error(&refused)
+    );
+    std::fs::remove_file(&inst).expect("gone");
+    let refused = ask(&song, json!({}));
+    assert!(
+        refused.status == 422 && error(&refused).contains("no longer at"),
+        "{}",
+        error(&refused)
+    );
 }

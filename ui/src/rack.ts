@@ -25,12 +25,25 @@ function chosenIn(now: readonly Band[], was: readonly Band[], at: number, isByHa
   return place < 0 ? Math.min(at, now.length - 1) : place
 }
 
-/** Everything that can be changed in a rack: the chain, and which of its units were touched. */
-export type Setup = { chain: Chain; live: ReadonlySet<Unit> }
+/** What a hand can have set: a block, or a fader's volume moves. Of a fader, the block itself is only its level. */
+type Mine = Unit | 'moves'
+/** Everything that can be changed in a rack: the chain, which of its units were touched, and what is yours because your hand was the last to turn it. */
+export type Setup = { chain: Chain; live: ReadonlySet<Unit>; yours: ReadonlySet<Mine> }
+
+/** What is yours after your hand has turned `was` to `b`. Volume moves are yours while they are off: once they are on again, it is meek that finds them. */
+function taken(yours: ReadonlySet<Mine>, was: Block, b: Block): ReadonlySet<Mine> {
+  if (was.unit !== 'level' || b.unit !== 'level') return new Set([...yours, b.unit])
+  const mine = was.set.level === b.set.level ? yours : new Set([...yours, b.unit])
+  if (was.set.riding === b.set.riding) return mine
+  return b.set.riding ? new Set([...mine].filter((one) => one !== 'moves')) : new Set([...mine, 'moves' as const])
+}
+/** What is yours after meek has turned a block. */
+const given = (yours: ReadonlySet<Mine>, u: Unit) => new Set([...yours].filter((one) => one !== u && !(u === 'level' && one === 'moves')))
 
 /** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
 const setBy = ({ chain, live }: Setup, u: Unit) =>
   chain.filter(({ unit }) => unit === u).map((b) => [b.on, live.has(u) && (b.unit === 'level' ? [b.set.level, b.set.riding && b.set.moves] : b.set)])
+/** Whether two setups are the same to look at and to hear. Whose a block is makes no difference, so it is no step to undo by itself. */
 export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setBy(a, u), setBy(b, u)))
 
 /**
@@ -43,7 +56,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** Where neither voice has an echo, the chain has none. */
   const goal: Chain = five.filter(({ unit }) => unit !== 'delay' || hasDelay(after))
   /** How everything was before anyone turned anything. */
-  const start: Setup = { chain: untouched(goal), live: new Set(fine) }
+  const start: Setup = { chain: untouched(goal), live: new Set(fine), yours: new Set() }
   const units = goal.map(({ unit }) => unit)
   const opened = (): Words => ({ ...first, level: own.level })
 
@@ -51,6 +64,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** The same blocks where meek would set them. A fader's moves in here are the ones that would fit now. */
   const marks = shallowRef(goal)
   const live = shallowRef(start.live)
+  const yours = shallowRef(start.yours)
   const at = (u: Unit) => blockIn(chain.value, ID[u])
   /** What core's last answers say of each unit. */
   const told = shallowRef(opened())
@@ -159,7 +173,9 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** Turns one unit's knobs to where they are on `next`. */
   function change(next: Desk, unit: Unit, isByHand = false) {
-    put(withSets(chain.value, [turned(at(unit), next)]), isByHand)
+    const [was, to] = [at(unit), turned(at(unit), next)]
+    if (!same(was.set, to.set)) yours.value = isByHand ? taken(yours.value, was, to) : given(yours.value, unit)
+    put(withSets(chain.value, [to]), isByHand)
     live.value = new Set([...live.value, unit])
     void refresh()
   }
@@ -315,13 +331,14 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     return true
   }
 
-  const now = (): Setup => ({ chain: chain.value, live: live.value })
+  const now = (): Setup => ({ chain: chain.value, live: live.value, yours: yours.value })
 
   /** Puts everything where it was. */
   function go(to: Setup) {
     take()
     times.value = {}
     live.value = to.live
+    yours.value = to.yours
     marks.value = withMoves(marks.value, movesIn(to.chain))
     put(to.chain)
     void refresh()
@@ -331,7 +348,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** The views still go by desks and units. */
   const outside: { desk: Readonly<Ref<Desk>>; marks: Readonly<Ref<Desk>>; out: Readonly<Ref<ReadonlySet<Unit>>> } = {
     desk: computed(() => deskOf(chain.value)),
-    marks: computed(() => deskOf(marks.value)),
+    // Moves that you switched off can always be given back, also while meek would make none.
+    marks: computed(() => ({ ...deskOf(marks.value), ...(yours.value.has('moves') ? { riding: true } : {}) })),
     out: computed(() => new Set(chain.value.filter(({ on }) => !on).map(({ unit }) => unit))),
   }
 

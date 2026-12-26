@@ -826,8 +826,8 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let room = c.rig.targets().expect("targets").room.expect("a reverb");
         assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
     };
-    // A quick voice leaves short rests, where the echo reads the same however far down it is turned. It ended 5 dB too soft, with a
-    // compressor of 6:1 to make up for it. Its echo is so short that one step of 10 ms is more than the time may be off by.
+    // A quick voice leaves short rests, where the echo reads the same however far down it is turned. It ended 5 dB too soft. Its echo
+    // is so short that one step of 10 ms is more than the time may be off by.
     let quick = || {
         let (inst, _, _) = synth_song(40.0, 33);
         let dry = rhythm(6, 0.25, 0.8);
@@ -839,10 +839,21 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let longer = c.rig.report(&Settings { delay, ..recipe }).expect("report").delay;
         assert_eq!(longer.status, Status::Fix, "{longer:?}");
     };
+    // The echo and the reverb fill the gaps between these words, and leave nothing for a compressor to do. Solved before them, it was
+    // set to 2:1 all the same, and the level went up by 8 dB behind it.
+    let filled = || {
+        let c = case_with_stem(129, |x| echo_and_reverb(x, [400.0, -12.0, -5.0], 1.8));
+        let recipe = c.rig.targets().expect("targets");
+        assert!(
+            recipe.room.is_some() && recipe.delay.is_some() && recipe.comp.is_none(),
+            "{recipe:?}"
+        );
+    };
     std::thread::scope(|scope| {
         scope.spawn(twice);
         scope.spawn(short);
         scope.spawn(drowned);
+        scope.spawn(filled);
         quick();
     });
 }

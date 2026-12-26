@@ -1,3 +1,5 @@
+import { keepFromThrowing } from './drag'
+
 /** For a picture of time: pressing it, or dragging across it, goes to where the pointer is, from 0 to 1. `isNew` is true for the press. */
 export function seeking(go: (at: number, isNew: boolean) => void) {
   function follow(e: PointerEvent, isNew: boolean) {
@@ -14,5 +16,6 @@ export function seeking(go: (at: number, isNew: boolean) => void) {
     pointermove(e: PointerEvent) {
       if (e.currentTarget instanceof HTMLElement && e.currentTarget.hasPointerCapture(e.pointerId)) follow(e, false)
     },
+    touchmove: keepFromThrowing,
   }
 }

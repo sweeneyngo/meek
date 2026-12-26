@@ -378,10 +378,11 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on
 8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/core/src/finish.rs) `refused` which files it refuses
 9. [door](../../crates/cli/src/door.rs) `finish` `Refused` the same for the page, and what it answers when it can't
+10. [main](../../crates/cli/src/main.rs) `listen_again` a take that an older meek heard, listened to once more
 
 ### what a song keeps
 
-1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` what meek measured, and the sound it made
+1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` `is_of` what meek measured, and the sound it made, which has to be of the same take
 2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
 3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
 4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.

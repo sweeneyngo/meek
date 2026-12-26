@@ -802,20 +802,32 @@ fn a_failed_check_keeps_the_last_good_mix() {
     std::fs::write(&junk, b"not audio at all").expect("junk");
     let server = Server::start(&home);
     assert_eq!(measured(&server, "x", &[("full", &t.full), ("inst", &t.inst)]).status, 200);
+    let kept = || {
+        ["audio/vocal", "rig"].map(|what| {
+            let reply = server.get(&format!("/api/songs/x/{what}"));
+            assert_eq!(reply.status, 200, "{what}");
+            reply.body
+        })
+    };
     for (good, source) in [(&t.full, "mix"), (&t.vocal, "vocal")] {
         assert_eq!(checked(&server, "x", good, source).status, 200);
-        let kept = || {
-            ["audio/vocal", "rig"].map(|what| {
-                let reply = server.get(&format!("/api/songs/x/{what}"));
-                assert_eq!(reply.status, 200, "{source}: {what}");
-                reply.body
-            })
-        };
         let good = kept();
         assert_eq!(checked(&server, "x", &junk, source).status, 422);
         assert!(kept() == good, "{source}: the broken file replaced the good one");
         assert_eq!(server.get("/api/songs/x").json()["audio"]["vocal"]["available"], true);
     }
+    // Nor does one that can't be written down.
+    let (good, takes) = (kept(), home.join("songs/x/takes"));
+    let may = |write: bool| {
+        let mut rights = std::fs::metadata(&takes).expect("the takes").permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
+        std::fs::set_permissions(&takes, rights).expect("rights");
+    };
+    may(false);
+    let failed = checked(&server, "x", &t.full, "mix");
+    may(true);
+    assert_eq!(failed.status, 422, "{}", error(&failed));
+    assert!(kept() == good, "a check that failed left its sound beside the one before");
     assert_eq!(checked(&server, "x", &t.full, "mix").status, 200);
     let kept = std::fs::read_dir(home.join("songs/x/files")).expect("files").count();
     assert_eq!(kept, 3, "old uploads pile up");
@@ -1249,8 +1261,10 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     let refused = ask(&song, json!({ "anyway": true }));
     assert!(refused.status == 422 && error(&refused).contains("drop your vocal alone") && refused.json()["says"].is_null());
 
-    // An older meek kept neither how loud the original is nor what the file of a take told.
-    let song = checked(&server, "one", &t.vocal, "vocal").json();
+    // An older meek kept neither how loud the original is nor what the file of a take told, and left a take as it came.
+    let straight = dir.join("straight.wav");
+    wav(&straight, &tone);
+    let song = checked(&server, "one", &straight, "vocal").json();
     let folder = home.join("songs/one");
     let forget = |file: &str, at: &str, keys: &[&str]| {
         let path = folder.join(file);
@@ -1261,17 +1275,60 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     };
     forget("reference.json", "/meta", &["loudness", "sits", "wrong"]);
     forget("check.json", "", &["found"]);
-    let music = || server.get("/api/songs/one").json()["music"].clone();
-    assert!(music().is_null());
+    let now = || server.get("/api/songs/one").json();
+    assert!(now()["music"].is_null());
+    let upload = |role: &str| {
+        let mut all = std::fs::read_dir(folder.join("files")).expect("files").flatten().map(|e| e.path());
+        all.find(|p| p.display().to_string().contains(role)).expect("an upload")
+    };
+    let read = |path: &Path| std::fs::read(path).expect("a file of the song");
+    // Nothing is kept that was worked out from a file that isn't the song's, or it would be refused with the right one too.
+    let (reference, full) = (folder.join("reference.json"), upload("full"));
+    let (before, original) = (read(&reference), read(&full));
+    std::fs::copy(upload("inst"), &full).expect("another file with its name");
+    let refused = ask(&song, json!({}));
+    assert!(
+        refused.status == 422 && error(&refused).contains("the original at") && error(&refused).contains("is not the one"),
+        "{}",
+        error(&refused)
+    );
+    assert!(read(&reference) == before, "another file's numbers are written down");
+    std::fs::write(&full, original).expect("the original is back");
+
+    // The file of the take is still here, so it is listened to once more, and stays the same take.
+    let made = ask(&song, json!({})).json();
+    assert!(made["id"].is_string() && !made["says"].to_string().contains("older meek"), "{made}");
+    let after = now();
+    assert_eq!(after["music"], song["music"], "worked out once more, and kept");
+    assert_eq!([&after["takes"], &after["check"]], [&song["takes"], &song["check"]]);
+    forget("check.json", "", &["found"]);
+    std::fs::remove_file(upload("yours")).expect("gone");
     let made = ask(&song, json!({})).json();
     assert!(made["says"].to_string().contains("older meek"), "{made}");
-    assert_eq!(music(), song["music"], "worked out once more, and kept");
 
-    let inst = std::fs::read_dir(folder.join("files")).expect("files").flatten().map(|e| e.path());
-    let inst = inst
-        .into_iter()
-        .find(|p| p.display().to_string().contains("inst"))
-        .expect("the off-vocal");
+    // Files that looked wrong when they were measured are the song's own all the same.
+    let kept = read(&reference);
+    let mut swapped: Value = serde_json::from_slice(&kept).expect("json");
+    swapped["meta"]["wrong"] = "swapped".into();
+    std::fs::write(&reference, swapped.to_string()).expect("written");
+    let refused = ask(&song, json!({}));
+    assert!(
+        refused.status == 422 && refused.json()["says"][0]["line"] == "new",
+        "{}",
+        error(&refused)
+    );
+    assert_eq!(ask(&song, json!({ "anyway": true })).status, 200);
+    std::fs::write(&reference, kept).expect("written");
+
+    // A check that was ended while it saved leaves the sound of one take beside the numbers of another.
+    let vocal = folder.join("vocal.wav");
+    let sound = read(&vocal);
+    std::fs::copy(folder.join("voice.wav"), &vocal).expect("another sound");
+    let refused = ask(&song, json!({}));
+    assert!(refused.status == 422 && error(&refused).contains("damaged"), "{}", error(&refused));
+    std::fs::write(&vocal, sound).expect("its own again");
+
+    let inst = upload("inst");
     std::fs::copy(&whole, &inst).expect("another file with its name");
     let refused = ask(&song, json!({}));
     assert!(

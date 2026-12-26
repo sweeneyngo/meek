@@ -59,6 +59,20 @@ pub struct Check {
     pub found: Found,
 }
 
+/// A moment of an envelope is another one if it is further off than this, in dB. An envelope is kept to a tenth.
+const ANOTHER: f32 = 0.15;
+/// So many moments may be others in the same take, half a second in all: a voice that is cut off is faded after it is measured.
+const FADED: usize = ENVELOPE_FPS / 2;
+
+impl Check {
+    /// Whether `k` is the loudness of the voice that was checked, frame by frame.
+    pub fn is_of(&self, k: &[f32]) -> bool {
+        let heard = envelope(k);
+        let others = heard.iter().zip(&self.envelope).filter(|(a, b)| (*a - *b).abs() > ANOTHER);
+        heard.len() == self.envelope.len() && others.count() <= FADED
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Stored {
     pub meta: Meta,
@@ -557,17 +571,43 @@ pub fn utc_now() -> String {
     )
 }
 
-pub fn save_check(name: &str, check: &Check) -> Result<(), String> {
+/// The sound of a check, and the pack that settings are tried on. Both are of the same take as `check.json`.
+const CHECKED: [&str; 2] = ["vocal.wav", "rig.bin"];
+
+/// Keeps a check with its sound and its pack, which `fill` writes: it is told where they are to be, and where to write them. All of it
+/// is written before any of it takes the place of the last check, so one that fails leaves that one whole.
+pub fn save_check(name: &str, check: &Check, fill: impl FnOnce([&Path; 2], [&Path; 2]) -> Result<(), String>) -> Result<(), String> {
     let dir = song_dir(name)?;
+    let [sound, pack] = CHECKED.map(|file| dir.join(file));
+    let last = dir.join("check.json");
     keep_last(&dir)?;
     let text = serde_json::to_string(check).map_err(io)?;
-    let take = add_take(&dir, &text)?;
-    if let Err(e) = write(&dir.join("check.json"), text) {
-        // The person is told that this check failed, so it can't stand among the takes.
-        let _ = fs::remove_file(take);
-        return Err(e);
-    }
+    // A take that was listened to once more stays the take it is.
+    let again = takes(name).take(NEWEST).find(|(_, take)| take.time == check.time);
+    let again = again.map(|(n, _)| dir.join("takes").join(format!("{n}.json")));
+    aside(&sound, |sound_tmp| {
+        aside(&pack, |pack_tmp| {
+            aside(&last, |last_tmp| {
+                fill([&sound, &pack], [sound_tmp, pack_tmp])?;
+                fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;
+                let all = [(sound_tmp, &sound), (pack_tmp, &pack), (last_tmp, &last)];
+                all.iter().try_for_each(|(tmp, path)| sync(tmp).map_err(|e| cant_save(path, e)))?;
+                let take = match &again {
+                    Some(take) => write(take, &text).map(|()| None)?,
+                    None => Some(add_take(&dir, &text)?),
+                };
+                let moved = all
+                    .iter()
+                    .try_for_each(|(tmp, path)| fs::rename(tmp, path).map_err(|e| cant_save(path, e)));
+                // The person is told that this check failed, so it can't stand among the takes.
+                moved.inspect_err(|_| drop(take.map(fs::remove_file)))
+            })
+        })
+    })?;
     unfinished(&dir);
+    if again.is_some() {
+        return Ok(());
+    }
     let mut entry = Map::new();
     entry.insert("time".into(), Value::from(check.time.clone()));
     entry.insert("input".into(), Value::from(check.input.clone()));

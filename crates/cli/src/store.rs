@@ -24,7 +24,8 @@ pub struct Meta {
     pub lag_ms: f64,
     pub onset_corr: f64,
     /// How loud the original is, in LUFS, and how loud the off-vocal is in it. A song that an older meek measured has neither, or
-    /// only `sits`: the level in dB, read through the original's voice, and up to 3 dB off.
+    /// only `sits`: the level in dB, read through the original's voice, and up to 3 dB off. It is still written down, so that an older
+    /// meek can finish a song of this one too.
     pub loudness: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sits: Option<f64>,

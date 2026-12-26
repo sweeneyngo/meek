@@ -244,6 +244,7 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         profile.sections = parse(marks, &it)?;
     }
     let aligned = shift(&song_file, lag, inst.len())?;
+    let music = Music::read(&aligned, &vocal, &inst);
     let meta = store::Meta {
         full: absolute(full),
         inst: absolute(inst_path),
@@ -251,8 +252,8 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
-        sits: None,
-        music: Some(Music::read(&aligned, &vocal, &inst)),
+        sits: Some(music.sung),
+        music: Some(music),
         wrong: Some(wrong(&aligned, &inst)),
     };
     Ok(Original {

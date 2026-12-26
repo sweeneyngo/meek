@@ -218,11 +218,14 @@ fn about(file: &Found, length: usize) -> Vec<Line> {
     }
     let mut lines = Vec::new();
     lines.extend(file.key.map(|key| {
-        // Nobody sings to a tenth, but a half of one matters.
-        let by = num(key.abs(), 1);
-        let by = by.strip_suffix(".0").unwrap_or(&by);
-        let (tones, way) = (if by == "1" { "tone" } else { "tones" }, if key > 0.0 { "higher" } else { "lower" });
-        let text = format!("you sing {by} half {tones} {way} than this off-vocal, so voice and music don't fit");
+        // Nobody sings to a tenth, but a half of one matters. An octave more or less is the same key, so nobody knows which way it was.
+        let by = |tones: f64| num(tones, 1).trim_end_matches(".0").to_string();
+        let (one, other) = (by(key.abs()), by(12.0 - key.abs()));
+        let tones = if one == "1" { "tone" } else { "tones" };
+        let (way, back) = if key > 0.0 { ("higher", "lower") } else { ("lower", "higher") };
+        let text = format!(
+            "you sing in another key, so voice and music don't fit. the off-vocal would have to be {one} half {tones} {way}, or {other} {back}"
+        );
         say(About::Key, text, None)
     }));
     lines.extend(file.aside.map(|aside| {

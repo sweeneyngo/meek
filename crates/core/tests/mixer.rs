@@ -935,6 +935,11 @@ fn what_you_set_in_a_part_stays() {
     assert_eq!(given.auto, given.set.keys().cloned().collect::<Vec<_>>());
     // What it got by itself goes with the song's, so a match sets it anew even if nobody asks for values in parts.
     assert_eq!(rig.matched(&first, None).expect("a match"), first);
+    // Also where it no longer fits, as after a match of another take.
+    let old = with(&first, 3, &|b| {
+        b.own[0].set.insert("send".into(), json!(-30.0));
+    });
+    assert_eq!(rig.matched(&old, None).expect("a match"), first);
 
     // How much of it there is: then meek gives that block nothing there, and the song goes by the rest.
     let yours = |knobs: Value| own(part, None, knobs);

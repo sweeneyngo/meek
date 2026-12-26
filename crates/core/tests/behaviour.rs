@@ -1029,6 +1029,8 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
     let third = |t: f64| (lines[4].0 - 0.5..lines[6].0 - 0.5).contains(&t);
     let duller = |x: f64, which: &dyn Fn(f64) -> bool| plain(&shelf(&sing(which), x));
     let mostly = mix(&duller(-4.0, &|t| !third(t)), &duller(-1.5, &third));
+    // The same with the reverb: too soft by 11 dB, and by 4 in the third.
+    let drier = mix(&room(&sing(&|t| !third(t)), -22.0), &room(&sing(&third), -15.0));
     // Quieter than this it wouldn't count as sung where it should be.
     let [soft, faint] = [-12.0, -25.0].map(|by| song(&|x| plain(&scale(x, by)), &plain));
     let two = format!("0:00 Verse, 0:{half:.1} Chorus");
@@ -1059,7 +1061,7 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         names(&check)
     };
     let wet = song(&|x| room(x, -24.0), &|x| room(x, -7.0));
-    let cases: [(&str, &str, &Audio, &Audio, &[&str]); 10] = [
+    let cases: [(&str, &str, &Audio, &Audio, &[&str]); 11] = [
         ("a phone voice in the verse", &two, &phoned, &all, &["Verse tone"]),
         (
             "a doubled chorus",
@@ -1073,6 +1075,7 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         ("one doubled line", &two, &odd_line, &all, &[]),
         ("less treble all through", &two, &all, &dull, &[]),
         ("less treble, but hardly in one part", &five, &all, &mostly, &[]),
+        ("less reverb, but hardly in one part", &five, &all, &drier, &[]),
         ("two doubled choruses", &four, &doubles, &all, &["Chorus 2 width", "Chorus 1 width"]),
         ("a verse 12 dB too quiet", &two, &all, &soft, &[]),
         ("a verse 25 dB too quiet", &two, &all, &faint, &[]),

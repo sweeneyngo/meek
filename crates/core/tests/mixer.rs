@@ -4,14 +4,15 @@ use std::borrow::Cow;
 
 use common::*;
 use meek_core::align::separate;
-use meek_core::chain::{Block, Chain, Does, Fader};
+use meek_core::chain::{Block, Chain, Does, Fader, Own};
 use meek_core::compare::{Band, Kind, Report, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Profile, Track, profile, track};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
-use meek_core::sections::parse;
+use meek_core::sections::{Section, parse};
 use meek_core::stats::{db, percentile};
 use realfft::RealFftPlanner;
+use serde_json::{Value, json};
 
 fn convolve(x: &[f64], ir: &[f32]) -> Vec<f64> {
     let size = (x.len() + ir.len()).next_power_of_two();
@@ -57,36 +58,48 @@ fn feed(x: &Audio, d: &Repeats) -> Audio {
 
 /// Puts the vocal through real effects, the way the page plays them.
 fn render<'a>(x: &Audio, chain: impl Into<Cow<'a, Chain>>) -> Audio {
-    let chain = &*chain.into();
-    let on = |blocks: &[Block]| -> Vec<Does> { blocks.iter().filter(|b| b.works()).map(|b| b.does.clone()).collect() };
-    let mut dry = on(&chain.steps).iter().fold(x.clone(), |x, does| match does {
-        Does::Eq { bands } => eq(&x, bands),
-        Does::Comp(c) => compress(&x, c.threshold, c.ratio),
-        _ => panic!("{does:?} in the line"),
-    });
-    if let (true, Does::Fader(Fader { level, moves })) = (chain.fader.on, &chain.fader.does) {
-        dry = scale(&ride(&dry, moves), *level);
-    }
-    let (mut out, mut is_second) = (dry.clone(), false);
-    for does in on(&chain.sends) {
-        match does {
-            Does::Echo(d) => out = mix(&out, &feed(&dry, &d)),
-            Does::Verb(room) => {
-                let mono: Vec<f64> = dry.0[0].iter().zip(&dry.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
-                let g = 10f64.powf(room.send / 20.0);
-                let mut noise = impulse(&room);
-                // Two reverbs have nothing in common, and nor have the middle and the sides of a wide one. So a second one gets
-                // those swapped.
-                if is_second {
-                    noise.reverse();
-                    noise[0].iter_mut().for_each(|x| *x = -*x);
+    let chain: Cow<Chain> = chain.into();
+    render_in(x, &chain, &[])
+}
+
+/// The same with values for parts of the song, which begin at these seconds.
+fn render_in(x: &Audio, chain: &Chain, parts: &[(f64, &str)]) -> Audio {
+    let there: Vec<Chain> = std::iter::once(None)
+        .chain(parts.iter().map(|part| Some(part.1)))
+        .map(|part| chain.within(part))
+        .collect();
+    let place = |s: usize| parts.iter().rposition(|part| part.0 <= s as f64 / SR as f64).map_or(0, |p| p + 1);
+    // Goes through each place's own version of a block, and takes from every version what is in its place.
+    let through = |x: &Audio, at: &dyn Fn(&Chain) -> Block| -> Audio {
+        let versions = there.iter().map(at).map(|b| match b.does.clone() {
+            _ if !b.works() => x.clone(),
+            Does::Eq { bands } => eq(x, &bands),
+            Does::Comp(c) => compress(x, c.threshold, c.ratio),
+            Does::Fader(Fader { level, moves }) => scale(&ride(x, &moves), level),
+            does => panic!("{does:?} in the line"),
+        });
+        let versions: Vec<Audio> = versions.collect();
+        Audio(std::array::from_fn(|c| (0..x.len()).map(|s| versions[place(s)].0[c][s]).collect()))
+    };
+    let line = (0..chain.steps.len()).fold(x.clone(), |x, i| through(&x, &|chain: &Chain| chain.steps[i].clone()));
+    let dry = through(&line, &|chain: &Chain| chain.fader.clone());
+    let mut out = dry.clone();
+    for (at, chain) in there.iter().enumerate() {
+        let sent = |ch: &Vec<f32>| ch.iter().enumerate().map(|(s, v)| if place(s) == at { *v } else { 0.0 }).collect();
+        let sent = Audio(std::array::from_fn(|c| sent(&dry.0[c])));
+        for block in chain.sends.iter().filter(|b| b.works()) {
+            match &block.does {
+                Does::Echo(d) => out = mix(&out, &feed(&sent, d)),
+                Does::Verb(room) => {
+                    let mono: Vec<f64> = sent.0[0].iter().zip(&sent.0[1]).map(|(l, r)| f64::from(l + r) / 2.0).collect();
+                    let g = 10f64.powf(room.send / 20.0);
+                    let seed = if block.id == 3 { 0 } else { block.id };
+                    for (ch, ir) in out.0.iter_mut().zip(impulse(room, seed)) {
+                        ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
+                    }
                 }
-                is_second = true;
-                for (ch, ir) in out.0.iter_mut().zip(noise) {
-                    ch.iter_mut().zip(convolve(&mono, &ir)).for_each(|(o, w)| *o += (g * w) as f32);
-                }
+                does => panic!("{does:?} beside the voice"),
             }
-            _ => panic!("{does:?} beside the voice"),
         }
     }
     out
@@ -163,6 +176,11 @@ fn release(x: &Audio) -> Audio {
     reverb(&squash(&toned, 12.0, 4.0), 1.4, -12.0, 1, -4.0)
 }
 
+/// An EQ and a compressor.
+fn toned(x: &Audio) -> Audio {
+    squash(&eq(x, &[band(Kind::HighShelf, 5000.0, 5.0)]), 12.0, 4.0)
+}
+
 fn bright(x: &Audio) -> Audio {
     let toned = eq(x, &[band(Kind::HighShelf, 5000.0, 5.0), band(Kind::Bell, 2500.0, -4.0)]);
     reverb(&squash(&toned, 15.0, 6.0), 2.4, -9.0, 4, -2.0)
@@ -173,13 +191,17 @@ fn both_sends(x: &Audio, decay: f64) -> Audio {
     echo_and_reverb(x, [250.0, -8.0, -9.0], decay)
 }
 
-fn echo_and_reverb(x: &Audio, [ms, level, feedback]: [f64; 3], decay: f64) -> Audio {
+fn echo_and_reverb(x: &Audio, echo: [f64; 3], decay: f64) -> Audio {
     let sung = squash(x, 10.0, 3.0);
-    let echoed = delay(&sung, ms / 1000.0, level, feedback);
-    let echoes = Audio(std::array::from_fn(|c| {
-        echoed.0[c].iter().zip(&sung.0[c]).map(|(a, b)| a - b).collect()
-    }));
-    mix(&reverb(&sung, decay, -11.0, 1, -4.0), &echoes)
+    mix(&reverb(&sung, decay, -11.0, 1, -4.0), &echoes(&sung, echo))
+}
+
+/// A delay without the voice that goes into it.
+fn echoes(x: &Audio, [ms, level, feedback]: [f64; 3]) -> Audio {
+    let echoed = delay(x, ms / 1000.0, level, feedback);
+    Audio(std::array::from_fn(|c| {
+        echoed.0[c].iter().zip(&x.0[c]).map(|(a, b)| a - b).collect()
+    }))
 }
 
 fn echoing(x: &Audio) -> Audio {
@@ -520,6 +542,439 @@ fn a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open() {
         };
         assert!(right, "beside {ms} ms at {level} dB: {open:?}");
     }
+}
+
+fn own(part: &str, on: Option<bool>, set: Value) -> Own {
+    Own {
+        part: part.into(),
+        on,
+        set: set.as_object().expect("knobs").clone(),
+        auto: Vec::new(),
+    }
+}
+
+/// An EQ, a compressor, a reverb and a fader with values of their own in one part, and an echo that is on in the other alone. Both
+/// borders are inside a line, which stays whole with the part that has most of it.
+#[test]
+fn a_part_sounds_as_it_reads() {
+    let mut c = case(7, release, Audio::clone);
+    let (.., lines) = synth_song(60.0, 7);
+    let (early, late) = (lines[4], lines[9]);
+    let borders = [early.0 + 0.75 * (early.1 - early.0), late.0 + 0.25 * (late.1 - late.0)];
+    let part = |start: f64, end: f64, name: &str| Section(start, end, name.into(), 0.0);
+    let sections = vec![
+        part(0.0, borders[0], "Verse"),
+        part(borders[0], borders[1], "Chorus"),
+        part(borders[1], 60.0, "Verse"),
+    ];
+    (c.reference.sections, c.rig.reference.sections) = (sections.clone(), sections);
+    let parts = [(0.0, "Verse"), (early.1 + 0.2, "Chorus"), (late.0 - 0.2, "Verse")];
+
+    let peak = loud(&c.vocal);
+    let shelf = json!({ "bands": [band(Kind::HighShelf, 5000.0, 6.0)] });
+    let bell = Does::Eq {
+        bands: vec![band(Kind::Bell, 500.0, -6.0)],
+    };
+    let comp = Does::Comp(Comp {
+        threshold: peak - 8.0,
+        ratio: 4.0,
+    });
+    let small = Room {
+        decay: 0.8,
+        send: -20.0,
+        ..Room::default()
+    };
+    let fader = Does::Fader(Fader {
+        level: 1.0,
+        moves: vec![[4.0, 9.0, 3.0]],
+    });
+    let with = |block: Block, own: Own| Block { own: vec![own], ..block };
+    let chain = Chain {
+        steps: vec![
+            with(block(1, bell), own("Chorus", None, shelf)),
+            with(block(2, comp), own("Verse", None, json!({ "threshold": peak - 18.0 }))),
+        ],
+        sends: vec![
+            with(
+                block(3, Does::Verb(small)),
+                own("Chorus", None, json!({ "decay": 2.4, "send": -8.0 })),
+            ),
+            Block {
+                on: false,
+                ..with(block(4, echo_of(380.0, -10.0, -6.0)), own("Verse", Some(true), json!({})))
+            },
+        ],
+        fader: with(block(5, fader), own("Chorus", None, json!({ "level": 5.0 }))),
+    };
+    chain.check().expect("a chain that fits");
+    let heard = render_in(&c.vocal, &chain, &parts);
+    let real = against(c.it.clone(), c.reference.clone(), c.rig.original.clone(), heard).rig;
+    let agree = |name: &str, said: &Report, real: &Report| {
+        let gap = widest_gap(said, real);
+        assert!(gap.1 < 0.8, "{name}: {gap:?}");
+        assert_eq!((said.phrases.len(), said.missing.len()), (real.total, 0), "{name}");
+        // An echo that sounds into a line adds to it or takes away, and meek reckons with neither. That is up to 0.6 dB here, with
+        // the same values all through the song too. A line that changes its sound halfway is much further off.
+        for (a, b) in said.phrases.iter().zip(&real.phrases) {
+            let off = (a.yours + said.level) - (b.yours + real.level);
+            assert!(off.abs() < 0.7, "{name}: {off} at {} s", a.start);
+        }
+    };
+    let bare = Settings::default();
+    agree("the song", &c.rig.report(&chain).expect("said"), &real.report(&bare).expect("real"));
+    let tails = ["Verse", "Chorus"].map(|part| {
+        let of = |rig: &Rig, chain: &Chain| rig.within(part).expect("a part").report(chain).expect("report");
+        let (said, real) = (of(&c.rig, &chain), of(&real, &Chain::from(&bare)));
+        agree(part, &said, &real);
+        said.space.iter().find(|row| row.key == "tail_rt60").expect("a row").yours
+    });
+    assert!(tails[1] > 1.8, "{tails:?}");
+
+    // With the song's own values in a part, nothing changes at all.
+    let mut alike = chain.clone();
+    for block in alike.steps.iter_mut().chain(&mut alike.sends).chain([&mut alike.fader]) {
+        block.own = vec![own("Verse", None, json!({}))];
+    }
+    let [with, without] = [alike.clone(), alike.within(None)].map(|chain| c.rig.play(&chain));
+    assert!(with.track.k == without.track.k && with.track.side == without.track.side && with.gain == without.gain);
+}
+
+/// A song that goes from a verse to another part and back, each time in the rest before one of the lines `from`.
+struct Turns {
+    case: Case,
+    parts: Vec<(f64, &'static str)>,
+}
+
+/// What a sound is in the verse, with `false`, or in the other part.
+type Within<'a> = &'a dyn Fn(&Audio, bool) -> Audio;
+type Mixing<'a> = dyn Fn(&Audio, Within) -> Audio + Sync + 'a;
+
+/// `original` and `yours` are two mixes of one take. The original comes as a whole mix, or as its voice alone.
+fn turns(other: &'static str, from: &[usize], is_mixed: bool, original: &Mixing<'_>, yours: &Mixing<'_>) -> Turns {
+    let (inst, tone, lines) = synth_song(60.0, 7);
+    let it = track(&inst, false);
+    let dry = mix(&tone, &breath(&tone));
+    let starts = std::iter::once(0.0).chain(from.iter().map(|&line| lines[line].0 - 0.4));
+    let parts: Vec<(f64, &str)> = starts.zip(["Verse", other].into_iter().cycle()).collect();
+    let within = |x: &Audio, is_other: bool| {
+        let name = if is_other { other } else { "Verse" };
+        let here = |s: &usize| {
+            parts
+                .iter()
+                .rfind(|part| part.0 <= *s as f64 / SR as f64)
+                .is_some_and(|part| part.1 == name)
+        };
+        let gate = |ch: &Vec<f32>| (0..ch.len()).map(|s| if here(&s) { ch[s] } else { 0.0 }).collect();
+        Audio(std::array::from_fn(|c| gate(&x.0[c])))
+    };
+    let released = original(&dry, &within);
+    let (stem, mut reference) = if is_mixed {
+        let s = separate(&mix(&inst, &released), &inst, &it).expect("separate");
+        let reference = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None);
+        (s.track, reference.expect("reference"))
+    } else {
+        let stem = track(&released, true);
+        let reference = profile(&stem, &it, -120.0, None, None).expect("reference");
+        (stem, reference)
+    };
+    let ends = parts.iter().skip(1).map(|part| part.0).chain([60.0]);
+    reference.sections = parts
+        .iter()
+        .zip(ends)
+        .map(|(part, end)| Section(part.0, end, part.1.into(), 0.0))
+        .collect();
+    let case = against(it, reference, stem.k, scale(&yours(&dry, &within), -2.0));
+    Turns { case, parts }
+}
+
+impl Turns {
+    fn matched(&self, chain: &Chain) -> Chain {
+        self.case.rig.matched_by_part(chain).expect("a match")
+    }
+
+    /// What is left to do in a part once your vocal has really been through the chain.
+    fn left_in(&self, chain: &Chain, part: &str) -> Vec<String> {
+        let c = &self.case;
+        let heard = render_in(&c.vocal, chain, &self.parts);
+        let real = against(c.it.clone(), c.reference.clone(), c.rig.original.clone(), heard).rig;
+        let report = real.within(part).expect("a part").report(&Settings::default()).expect("a report");
+        let rows = report.space.iter().filter(|x| x.status == Status::Fix && x.key.starts_with("tail"));
+        rows.map(|x| format!("{} {:+.1}", x.key, x.diff)).collect()
+    }
+}
+
+/// A reverb, or an echo, that is another one in part of the original comes out in that part alone, with the song's own beside it.
+#[test]
+fn a_wet_chorus_gets_a_reverb_of_its_own() {
+    // Decay and amount of the reverb, in the verse and in the other part.
+    fn rooms(verse: Option<[f64; 2]>, other: [f64; 2]) -> impl Fn(&Audio, Within) -> Audio + Sync {
+        move |x, within| {
+            let y = toned(x);
+            let wet = |x: Audio, [decay, send]: [f64; 2]| reverb(&x, decay, send, 1, -4.0);
+            let verse = verse.map_or(within(&y, false), |room| wet(within(&y, false), room));
+            mix(&verse, &wet(within(&y, true), other))
+        }
+    }
+    let wet = rooms(Some([1.4, -24.0]), [2.2, -7.0]);
+    // Some of the music stays in the voice, because it isn't quite the off-vocal's. It is as loud as the verse's reverb.
+    let hidden: &Mixing<'_> = &|x, within| {
+        let (music, ..) = synth_song(60.0, 7);
+        let late = |ch: &Vec<f32>| [vec![0.0; 7 * SR / 1000], ch[..ch.len() - 7 * SR / 1000].to_vec()].concat();
+        mix(&wet(x, within), &scale(&Audio(music.0.each_ref().map(late)), -32.0))
+    };
+    let echo: &Mixing<'_> = &|x, within| {
+        let y = toned(x);
+        mix(&reverb(&y, 1.2, -14.0, 1, -4.0), &echoes(&within(&y, true), [250.0, -9.0, -6.0]))
+    };
+    let same: &Mixing<'_> = &|x, _| x.clone();
+    let quarters = [3, 7, 10];
+    let faint = rooms(Some([1.4, -28.0]), [1.6, -12.0]);
+    let long = rooms(None, [4.0, -5.0]);
+    let short = rooms(None, [2.0, -5.0]);
+    // What each part should get from which block: how loud and how long, or how loud and after which time. And by how much either
+    // may be off, in dB and as a share.
+    type Want = (&'static str, u32, [f64; 2], [f64; 2]);
+    type Song<'a> = (&'static str, &'a [usize], bool, &'a Mixing<'a>, Vec<Want>);
+    let off = |part: &'static str, id: u32| (part, id, [-40.0, 1.0], [1.0, f64::INFINITY]);
+    let wet_chorus: Vec<Want> = vec![("Chorus", 3, [-7.0, 2.2], [2.6, 0.25]), ("Verse", 3, [-24.0, 1.4], [3.1, 9.0])];
+    let echo_in = |part: &'static str| vec![(part, 4, [-9.0, 250.0], [3.1, 0.05]), off("Verse", 4)];
+    let songs: [Song; 7] = [
+        ("Chorus", &quarters, false, &wet, wet_chorus.clone()),
+        ("Chorus", &quarters, true, hidden, wet_chorus),
+        // So little that a song would do without it. Beside such a chorus it is far from none.
+        (
+            "Chorus",
+            &quarters,
+            false,
+            &faint,
+            vec![("Chorus", 3, [-12.0, 1.6], [2.6, 0.25]), ("Verse", 3, [-28.0, 1.4], [3.1, 9.0])],
+        ),
+        ("Chorus", &quarters, false, echo, echo_in("Chorus")),
+        // The song as a whole doesn't show this one.
+        ("Bridge", &[5, 9], false, echo, echo_in("Bridge")),
+        // This one goes on into the next line, so there is hardly a rest to hear it in.
+        (
+            "Bridge",
+            &[5, 9],
+            false,
+            &long,
+            vec![("Bridge", 3, [-5.0, 4.0], [3.0, 0.4]), off("Verse", 3)],
+        ),
+        // One line says too little.
+        ("Bridge", &[5, 6], false, &short, vec![off("Verse", 3), off("Bridge", 3)]),
+    ];
+    std::thread::scope(|scope| {
+        for (n, (other, from, is_mixed, original, wanted)) in songs.into_iter().enumerate() {
+            scope.spawn(move || {
+                let song = turns(other, from, is_mixed, original, same);
+                let chain = song.matched(&Chain::usual());
+                let has_echo = wanted.iter().any(|want| want.1 == 4);
+                for (part, id, want, by) in wanted {
+                    let got = match chain.within(Some(part)).block(id).map(|b| b.does.clone()) {
+                        Some(Does::Verb(room)) => [room.send, room.decay],
+                        Some(Does::Echo(echo)) => [echo.level, echo.ms],
+                        other => panic!("{other:?}"),
+                    };
+                    assert!(
+                        (got[0] - want[0]).abs() < by[0] && (got[1] / want[1] - 1.0).abs() < by[1],
+                        "{n}, {part}: {got:?}"
+                    );
+                }
+                for part in ["Verse", other].into_iter().filter(|_| chain.has_own()) {
+                    assert_eq!(song.left_in(&chain, part), Vec::<String>::new(), "{n}, {part}: {chain:?}");
+                }
+                // The song's word on the echo is about the part that has one. Over all the lines there would hardly be any.
+                let delay = song.case.rig.report(&chain).expect("a report").delay;
+                let heard = [delay.orig, delay.yours].map(|echo| echo.is_some());
+                assert_eq!((delay.status, heard), (Status::Ok, [has_echo; 2]), "{n}: {}", delay.advice);
+                assert_eq!(song.matched(&chain), chain, "a second match changes nothing");
+                assert!(!song.case.rig.matched(&Chain::usual(), None).expect("a match").has_own());
+            });
+        }
+    });
+}
+
+/// By the numbers, a singer who changes and a mix that does are much the same. So nothing but a reverb or an echo that is another
+/// one gives a part values of its own.
+#[test]
+fn a_singer_who_changes_gets_no_other_reverb() {
+    let mixed = |x: &Audio| reverb(&toned(x), 1.4, -11.0, 1, -4.0);
+    let doubled = |x: &Audio| {
+        let late = |ms: usize| [vec![0.0; ms * SR / 1000], x.0[0][..x.len() - ms * SR / 1000].to_vec()].concat();
+        mix(x, &scale(&Audio([late(18), late(29)]), -5.0))
+    };
+    let breathing = |x: &Audio| {
+        let seconds = x.len() as f64 / SR as f64;
+        mix(x, &scale(&shaped_noise(&mut Rng::new(31), seconds, 0.5, 0.1), -22.0))
+    };
+    let brighter = |x: &Audio| eq(x, &[band(Kind::HighShelf, 3000.0, 7.0)]);
+    type Sung<'a> = &'a (dyn Fn(&Audio) -> Audio + Sync);
+    let sings: [(&str, Sung); 4] = [
+        ("louder", &|x| scale(x, 7.0)),
+        ("brighter", &brighter),
+        ("doubled", &doubled),
+        ("breathing", &breathing),
+    ];
+    std::thread::scope(|scope| {
+        // Where your breath fills the rests, a drier verse seems to want no reverb at all. That would leave it far too narrow, so it
+        // gets nothing.
+        scope.spawn(|| {
+            let wet_chorus: &Mixing<'_> = &|x, within| {
+                let y = toned(x);
+                mix(
+                    &reverb(&within(&y, false), 1.2, -24.0, 1, -4.0),
+                    &reverb(&within(&y, true), 2.2, -7.0, 1, -4.0),
+                )
+            };
+            let yours: &Mixing<'_> = &|x, within| mix(&within(&breathing(x), false), &within(x, true));
+            let chain = turns("Chorus", &[3, 7, 10], false, wet_chorus, yours).matched(&Chain::usual());
+            assert!(!chain.has_own(), "{chain:?}");
+        });
+        for (name, change) in sings {
+            scope.spawn(move || {
+                let changing: &Mixing<'_> = &|x, within| mix(&within(x, false), &within(&change(x), true));
+                let released: &Mixing<'_> = &|x, _| mixed(x);
+                let steady: &Mixing<'_> = &|x, _| x.clone();
+                let theirs: &Mixing<'_> = &|x, within| mixed(&changing(x, within));
+                for (whose, original, yours) in [("yours", released, changing), ("the original", theirs, steady)] {
+                    let song = turns("Chorus", &[3, 7, 10], false, original, yours);
+                    let as_ever = song.case.rig.matched(&Chain::usual(), None).expect("a match");
+                    assert_eq!(song.matched(&Chain::usual()), as_ever, "{whose} is {name} in the chorus");
+                }
+                // The compressor of one part doesn't hear the others.
+                if name == "louder" {
+                    let verse = |yours| {
+                        let rig = turns("Chorus", &[3, 7, 10], false, released, yours).case.rig;
+                        let set = rig.matched(&Chain::usual(), Some("Verse")).expect("a match").within(Some("Verse"));
+                        set.block(2).expect("a compressor").clone()
+                    };
+                    let as_ever = verse(steady);
+                    assert!(as_ever.works());
+                    assert_eq!(verse(changing), as_ever);
+                }
+            });
+        }
+    });
+}
+
+/// Whatever someone set in a part is theirs, and a match works around it. Asking for a part sets everything that is open there, and
+/// nothing else.
+#[test]
+fn what_you_set_in_a_part_stays() {
+    let song = turns(
+        "Chorus",
+        &[3, 7, 10],
+        false,
+        &|x, within| {
+            let y = toned(x);
+            mix(
+                &scale(&reverb(&within(&y, false), 1.4, -24.0, 1, -4.0), -4.0),
+                &reverb(&within(&y, true), 2.2, -7.0, 1, -4.0),
+            )
+        },
+        &|x, _| x.clone(),
+    );
+    let rig = &song.case.rig;
+    let set = |chain: &Chain, id: u32| chain.block(id).expect("a block").clone();
+    let with = |chain: &Chain, id: u32, change: &dyn Fn(&mut Block)| {
+        let mut block = set(chain, id);
+        change(&mut block);
+        chain.clone().with(block)
+    };
+    let usual = Chain::usual();
+    let first = song.matched(&usual);
+    let given = set(&first, 3).own.pop().expect("values of its own");
+    let part = given.part.as_str();
+    let other = if part == "Verse" { "Chorus" } else { "Verse" };
+    assert_eq!(set(&first, 3).own.len(), 1);
+    assert_eq!(given.auto, given.set.keys().cloned().collect::<Vec<_>>());
+    // What it got by itself goes with the song's, so a match sets it anew even if nobody asks for values in parts.
+    assert_eq!(rig.matched(&first, None).expect("a match"), first);
+
+    // How much of it there is: then meek gives that block nothing there, and the song goes by the rest.
+    let yours = |knobs: Value| own(part, None, knobs);
+    let by_hand = with(&usual, 3, &|b| b.own = vec![yours(json!({ "send": -15.0 }))]);
+    let matched = song.matched(&by_hand);
+    assert_eq!(set(&matched, 3).own, set(&by_hand, 3).own);
+    assert_eq!(set(&matched, 3).does, set(&first, 3).does);
+    // Another knob of it: the part gets the rest around that.
+    let wide = with(&usual, 3, &|b| b.own = vec![yours(json!({ "width": 0.4, "decay": 1.0 }))]);
+    let matched = song.matched(&wide);
+    let there = set(&matched, 3).own.pop().expect("values of its own");
+    assert_eq!((&there.set["width"], &there.set["decay"]), (&json!(0.4), &json!(1.0)));
+    assert!(
+        there.auto.contains(&"send".into()) && !there.auto.contains(&"width".into()),
+        "{there:?}"
+    );
+    assert_eq!(song.matched(&matched), matched);
+    // A knob that you turn after a match is yours from then on, and the others still go with the next one.
+    let turned = with(&first, 3, &|b| {
+        b.own[0].set.insert("send".into(), json!(-15.0));
+        b.own[0].auto.retain(|knob| knob != "send");
+    });
+    assert_eq!(song.matched(&turned), song.matched(&by_hand));
+    // Nothing is set where a block is locked, or off.
+    let locked = with(&first, 3, &|b| b.lock = true);
+    assert_eq!(set(&song.matched(&locked), 3), set(&locked, 3));
+    let off = with(&usual, 3, &|b| b.own = vec![own(part, Some(false), json!({}))]);
+    assert_eq!(set(&song.matched(&off), 3).own, set(&off, 3).own);
+    // One that is on in a part alone is set for that part, as the block's own values.
+    let alone = with(&usual, 3, &|b| {
+        b.on = false;
+        b.own = vec![own(part, Some(true), json!({}))];
+    });
+    let matched = song.matched(&alone);
+    assert_eq!((set(&matched, 3).on, set(&matched, 3).own), (false, set(&alone, 3).own));
+    let send = |chain: &Chain, part: &str| match &set(&chain.within(Some(part)), 3).does {
+        Does::Verb(room) => room.send,
+        other => panic!("{other:?}"),
+    };
+    assert!((send(&matched, part) - send(&first, part)).abs() < 2.0, "{matched:?}");
+    // So is a second EQ or compressor, on top of the first, which goes by the other lines.
+    let mut two = usual.clone();
+    for (id, does) in [(6, Does::Eq { bands: Vec::new() }), (7, Does::Comp(Comp::default()))] {
+        let on = vec![own(part, Some(true), json!({}))];
+        two.steps.push(Block {
+            on: false,
+            own: on,
+            ..block(id, does)
+        });
+    }
+    let matched = song.matched(&two);
+    for unit in [1, 2] {
+        let bare = |b: &Block| matches!(&b.does, Does::Eq { bands } if bands.is_empty()) || b.does.rests();
+        assert!(!bare(&set(&matched, unit)), "{matched:?}");
+    }
+    for part in [part, other] {
+        let report = rig.within(part).expect("a part").report(&matched).expect("report");
+        assert!(
+            !left(&report).iter().any(|x| x.starts_with("micro") || x.contains("Hz")),
+            "{part}: {:?}",
+            left(&report)
+        );
+    }
+
+    // Asked for one part, meek sets all that is open there and nothing else, and it is not meek's to take back.
+    let asked = rig.matched(&usual, Some(part)).expect("a match");
+    assert_eq!(rig.matched(&asked, Some(part)).expect("a match"), asked);
+    assert_eq!((asked.within(Some(other)), asked.within(None)), (usual.clone(), usual.clone()));
+    assert!(
+        asked
+            .blocks()
+            .flat_map(|b| &b.own)
+            .all(|own| own.part == part && own.auto.is_empty())
+    );
+    let report = rig.within(part).expect("a part").report(&asked).expect("report");
+    assert_eq!(left(&report), Vec::<String>::new(), "{asked:?}");
+    // The song is then set by the others, and no volume move does again what the part's own level does.
+    let after = song.matched(&asked);
+    let owns = |chain: &Chain| chain.blocks().map(|b| b.own.clone()).collect::<Vec<_>>();
+    assert_eq!(owns(&after), owns(&asked));
+    assert!(!set(&after, 5).own.is_empty() && !set(&after, 2).does.rests(), "{after:?}");
+    let Does::Fader(Fader { moves, .. }) = set(&after, 5).does else {
+        panic!("no fader")
+    };
+    assert!(moves.is_empty(), "{moves:?}");
 }
 
 /// The page counts the same blocks as off, in `ui/src/kinds`.

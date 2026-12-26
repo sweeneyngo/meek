@@ -221,11 +221,15 @@ fn what_lies_in_the_rests_moves_no_setting() {
             .collect()
     }));
     let hiss = shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003);
-    let [(own, room, sung), (_, with_music, music), (_, with_hiss, noise)] = [&more, &mix(&dry, &leak), &mix(&dry, &hiss)].map(taken);
-    for (what, room) in [("lines", room), ("music", with_music), ("hiss", with_hiss)] {
+    let all = [&more, &mix(&dry, &leak), &mix(&dry, &hiss)].map(taken);
+    for (what, (rig, room, _)) in ["lines", "music", "hiss"].iter().zip(&all) {
+        let heard = rig.report(&Chain::usual()).expect("a report");
+        let reverb = heard.space.iter().find(|row| row.key == "tail_early").expect("a reverb").yours;
+        assert!(reverb < -40.0, "{what} are taken for a reverb of {reverb} dB");
         let apart = [room.decay - clean.decay, (room.send - clean.send) / 10.0];
         assert!(apart.iter().all(|x| x.abs() < 0.3), "with {what} {room:?} instead of {clean:?}");
     }
+    let [(own, _, sung), (_, _, music), (_, _, noise)] = all;
     let between = |x: Option<f64>, a: f64, b: f64| x.is_some_and(|x| (a..b).contains(&x));
     assert!(music.0 && between(music.1, 15.0, 35.0), "{music:?}");
     assert!(!noise.0 && between(noise.1, 25.0, 45.0), "{noise:?}");

@@ -41,7 +41,7 @@ Before it makes the song, it says what it can't save: lines you don't sing, clip
 
 **What to expect.** A clean take that is in tune and in time gets a mix that sits like the original's. meek doesn't tune, shift words that come early or late, take a room out of a recording, or add the doubles and harmonies of a stacked chorus. The level follows the original line by line, and everything else is set once for the whole song. The EQ also copies some of the other singer's own voice, not only their mix. If the song makes you sound like somebody else, make it again with `--no-eq`. meek measures and can't listen, so do that before you publish.
 
-The song and your take are on the page too. There you can match them yourself, turn any knob, and take the settings to your DAW. What you change there doesn't go into the finished song yet, and the page doesn't play all of what `finish` does: the limiter, the off-vocal as loud as it is in the original at each moment, silence in the long rests, volume moves that hold as long as you hold a word, and a careful reverb where the original's is hard to hear.
+The song and your take are on the page too. There you can match them yourself, turn any knob, and take the settings to your DAW. What you change there doesn't go into the finished song yet, and the page doesn't play all of what `finish` does: the limiter, the off-vocal as loud as it is in the original at each moment, silence in the long rests, the fade at the end, volume moves that hold as long as you hold a word, and a careful reverb where the original's is hard to hear.
 
 ## Match a song
 

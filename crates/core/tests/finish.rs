@@ -224,6 +224,7 @@ fn what_you_set_stays_and_the_rest_is_found() {
         rests: vec![0.0],
         dip: -3.0,
         stays: Vec::new(),
+        fades: None,
     });
     let music = Music { moves, ..Music::at(-3.0) };
     let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
@@ -577,6 +578,30 @@ fn the_music_goes_down_while_you_sing_as_in_the_original() {
     let (is, rests) = less.as_ref().map_or((0.0, 0.0), |less| (less.dip, less.rests[0]));
     assert!((is + 3.0).abs() < 0.2 && (rests + 1.0).abs() < 0.2, "{less:?} beside a limiter");
 
+    // meek takes the music down by 6 dB at most, and in a loud song the limiter does a part of that.
+    let (deep, loud) = (turned(-8.0), scale(&theirs, 9.0));
+    let done = meek_core::finish::finish(Wanted {
+        rig: &rig(&loud, &yours, &inst),
+        vocal: &yours,
+        inst: &inst,
+        music: &Music::read(&deep, &theirs, &inst, -40.0),
+        goal: loudness(&mix(&deep, &loud)) + 6.0,
+        chain: Chain::usual(),
+        yours: Yours::default(),
+        file: &Found::default(),
+    })
+    .expect("a song");
+    let told = "by more than 6 dB while they sing. yours goes down by 6";
+    let (rests, under) = done
+        .music
+        .iter()
+        .fold((-99f32, 99f32), |(most, least), &by| (most.max(by), least.min(by)));
+    assert!(
+        done.all.iter().any(|say| say.text.contains(told)) && rests < -2.5 && (under + 8.0).abs() < 0.5,
+        "{rests} dB in the rests and {under} under the voice, {:?}",
+        done.all
+    );
+
     // Music that goes down no further than a limiter takes it, or that belongs to another mix, is turned by one number.
     let plain = Music::read(&turned(-1.0), &theirs, &inst, -40.0);
     let strange = Music::read(&full, &theirs, &inst, -10.0);
@@ -585,6 +610,69 @@ fn the_music_goes_down_while_you_sing_as_in_the_original() {
         [1; 2],
         "{plain:?} and {strange:?}"
     );
+}
+
+/// A long last line has no rest that says where the music goes. If it goes away under it, that isn't before its time, and the voice only
+/// goes too where the original's does.
+#[test]
+fn music_that_goes_away_under_a_long_line_does_so_there() {
+    let (inst, _, _) = synth_song(38.0, 5);
+    // The short lines begin and end softly, and the music only goes down where they are loud.
+    let lines = [(3.0, 6.0), (8.5, 11.5), (14.0, 17.0), (19.5, 37.9)];
+    let loud = |s: usize| {
+        let t = s as f64 / SR as f64;
+        let line = lines.iter().find(|(a, b)| (*a..*b).contains(&t));
+        line.map_or(0.0, |(a, b)| {
+            if b - a > 5.0 || (a + 1.0..b - 1.0).contains(&t) {
+                0.2
+            } else {
+                0.03
+            }
+        })
+    };
+    let falls = |by: f64, s: usize| 10f64.powf(by * ((s as f64 / SR as f64 - 28.0) / 4.0).clamp(0.0, 1.0) / 20.0);
+    let both = |by: f64, voice: f64| {
+        let sung: Vec<f32> = (0..inst.len())
+            .map(|s| (loud(s) * falls(voice, s) * (s as f64 * 0.03).sin()) as f32)
+            .collect();
+        let side = |x: &Vec<f32>| {
+            let down = |s: usize| if loud(s) > 0.1 { 10f64.powf(-4.0 / 20.0) } else { 1.0 };
+            x.iter()
+                .enumerate()
+                .map(|(s, x)| (f64::from(*x) * down(s) * falls(by, s)) as f32)
+                .collect()
+        };
+        let voice = Audio([sung.clone(), sung]);
+        let read = Music::read(&mix(&Audio(inst.0.each_ref().map(side)), &voice), &voice, &inst, -40.0);
+        (read, voice)
+    };
+    let frames = lines.map(|(a, b)| [a, b, b].map(|s| (100.0 * s) as usize));
+    let (_, yours) = both(0.0, 0.0);
+    let gain = vec![1f32; inst.len() / MS + 1];
+    let k = |voice: &Audio| track(voice, true).k;
+    for (music, voice, ends) in [(-20.0, 0.0, 0.0), (-40.0, -40.0, -40.0), (-8.0, -8.0, 0.0)] {
+        let (read, theirs) = both(music, voice);
+        let level = read.under(&yours, &gain, &frames);
+        let there = |a: f64, b: f64| {
+            let some = &level[(1000.0 * a) as usize..(1000.0 * b) as usize];
+            20.0 * f64::from(some.iter().sum::<f32>() / some.len() as f32).log10()
+        };
+        let is = [there(10.0, 10.4), there(12.5, 13.5), there(22.0, 26.0), there(36.0, 37.8)];
+        let should = [-4.0, 0.0, -4.0, music - 4.0];
+        let off = is.iter().zip(should).map(|(is, should)| (is - should).abs()).fold(0.0, f64::max);
+        assert!(
+            off < 2.0,
+            "{is:?} dB instead of {should:?}, {:?}",
+            read.moves.map(|m| (m.dip, m.stays))
+        );
+        let fade = read.fade(&k(&theirs), &k(&yours), &frames.map(|line| (line, true)));
+        let end = fade.last().copied().unwrap_or(0.0);
+        // A match would have turned a line that fades down by now, and that comes back.
+        assert!(
+            (end - ends).abs() < 8.0 && fade.is_empty() == (ends == 0.0),
+            "the voice ends {end} dB down instead of {ends}"
+        );
+    }
 }
 
 /// The voice goes with the music when a song fades out, also where the original's own lines are too faint to be found.

@@ -37,13 +37,18 @@ const ENOUGH: usize = 50;
 const NEAR: usize = 30;
 /// A level in the rests that moves by less than this over the song, in dB, stays the same.
 const FADES: f64 = 2.0;
+/// Under a voice it also seems to move, by 3 dB in very loud songs. From here on, in dB under the usual, it does.
+const SINKS: f64 = 6.0;
+/// Under a voice that is this much louder than the music, in dB, nobody can tell how loud the music is.
+const DROWNED: f64 = 10.0;
 /// The music goes down for the voice if it does so by this much in the original, in dB, and never by more than that. A limiter alone
 /// makes about 1 dB of it, and ours does so too.
 const LEAST: f64 = 1.5;
 pub(crate) const MOST: f64 = 6.0;
 /// Somebody may leave the music down for a whole verse by hand. Then it doesn't come up between two lines, if they are this many
 /// stretches apart or more: in the second half of that it is still as far down as in so many stretches of singing on each side, but for
-/// this share of the way.
+/// this share of the way, and nearer to how loud it is in all lines than in all rests. A line begins and ends softly, and there the
+/// music of a loud song is hardly down.
 const GAP: usize = 6;
 const BESIDE: usize = 10;
 const UP: f64 = 0.3;
@@ -57,7 +62,8 @@ const STILL_DOWN: f64 = 0.5;
 const APART: usize = 10;
 /// You may begin a line so many frames before the original, or end it so many after.
 const AROUND: usize = 20;
-/// A song fades out if its music ends this far under where it usually is, in dB. The fade begins where it leaves that by this much.
+/// A song fades out if its music ends this far under where it usually is, in dB. The fade begins where it leaves that by this much. If
+/// somebody sings on there and goes down by less than half of it, only the music goes.
 const GONE: f64 = 10.0;
 const LEAVES: f64 = 1.0;
 /// A limiter that turns the lines down by less than this against the rests, in dB, changes nothing that can be heard.
@@ -85,6 +91,9 @@ pub struct Moves {
     /// Where it stays down between two lines, from one tenth of a second to another.
     #[serde(default)]
     pub stays: Vec<[usize; 2]>,
+    /// The tenth of a second from which on the whole song fades out, its voice too, if it does.
+    #[serde(default)]
+    pub fades: Option<usize>,
 }
 
 impl Moves {
@@ -95,18 +104,11 @@ impl Moves {
         let [from, to] = [at as usize, at as usize + 1].map(|n| self.rests.get(n).or(self.rests.last()).map_or(0.0, |&l| f64::from(l)));
         from + (to - from) * at.fract()
     }
-
-    /// The tenth of a second from which on the song fades out, and the level there, if it does.
-    fn fades_out(&self) -> Option<(usize, f64)> {
-        let rests: Vec<f64> = self.rests.iter().map(|&l| f64::from(l)).collect();
-        let usual = median(&rests);
-        let from = rests.iter().rposition(|&l| l >= usual - LEAVES)?;
-        (rests.last()? <= &(usual - GONE)).then(|| (from, rests[from]))
-    }
 }
 
 /// A tenth of a second: how loud the voice is in dB, the power of the song and of the off-vocal, and what of the off-vocal is in the
 /// song.
+#[derive(Clone)]
 struct Stretch {
     voice: f64,
     song: f64,
@@ -173,9 +175,13 @@ impl Music {
         let by = (usual(|down| down > 0.9) - usual(|down| down < 0.1)).clamp(moves.dip, 0.0);
         // Under your voice the music stays as loud as it is, so the rests give way.
         let rests = moves.rests.iter().map(|level| level + by as f32).collect();
-        let (dip, stays) = (moves.dip - by, moves.stays.clone());
+        let dip = moves.dip - by;
         (by <= -PRESSED).then(|| Music {
-            moves: Some(Moves { rests, dip, stays }),
+            moves: Some(Moves {
+                rests,
+                dip,
+                ..moves.clone()
+            }),
             ..self.clone()
         })
     }
@@ -183,9 +189,10 @@ impl Music {
     /// What turns a voice down with a song that fades out, in dB by the frame. Empty if it doesn't. `yours` is how loud your voice is by
     /// the frame, and `lines` are the `original`'s, with whether you sing them.
     pub fn fade(&self, original: &[f32], yours: &[f32], lines: &[([usize; 3], bool)]) -> Vec<f64> {
-        let Some((moves, (from, before))) = self.moves.as_ref().and_then(|moves| Some((moves, moves.fades_out()?))) else {
+        let Some((moves, from)) = self.moves.as_ref().and_then(|moves| Some((moves, moves.fades?))) else {
             return Vec::new();
         };
+        let before = moves.rest(from as f64 + 0.5);
         let per_frame = SECOND as f64 / FPS;
         let falls = |t: usize| {
             if (t as f64 * per_frame) < from as f64 {
@@ -237,28 +244,58 @@ fn moves(all: &[Stretch], top: f64) -> Option<Moves> {
     }
     let mut level = slowly(all, &rests);
     let there: Vec<f64> = rests.iter().map(|&n| level[n]).collect();
-    let fades = percentile(&there, 95.0) - percentile(&there, 5.0) >= FADES;
-    if !fades {
+    let mut moves = percentile(&there, 95.0) - percentile(&there, 5.0) >= FADES;
+    // Far from a rest nobody knows how loud the music would be in one, if that isn't the same all through.
+    let by_rest = |n: usize, far: usize| rests.get(rests.partition_point(|m| m + far < n)).is_some_and(|&m| m <= n + far);
+    let mut known: Vec<usize> = sung.iter().copied().filter(|&n| by_rest(n, NEAR)).collect();
+    if !moves {
         level = vec![median(&there); all.len()];
+        known.clone_from(&sung);
     }
-    let read = median(&sung.iter().map(|&n| all[n].level() - level[n]).collect::<Vec<_>>());
-    let mut dip = 0.0;
-    if read <= -LEAST {
-        // Under the voice the music is as loud as it was read there, so what is too much of a dip is missing in the rests.
-        dip = read.max(-MOST);
-        level.iter_mut().for_each(|level| *level += read - dip);
-    } else if fades {
-        let mut both = [sung, rests].concat();
-        both.sort_unstable();
-        level = slowly(all, &both);
+    let read = median(&known.iter().map(|&n| all[n].level() - level[n]).collect::<Vec<_>>());
+    // Under the voice the music is as loud as it was read there, so what is too much of a dip is missing in the rests.
+    let dip = if read <= -LEAST { read.max(-MOST) } else { 0.0 };
+    let missing = if dip < 0.0 { read - dip } else { 0.0 };
+    // A long line has no rest in it, and the music may go away under half of it. So away from the rests the lines tell where it goes,
+    // without the dip.
+    let usual = median(&sung.iter().map(|&n| all[n].level()).collect::<Vec<_>>());
+    let clear = |n: usize| db(all[n].own / STRETCH as f64) + usual >= all[n].voice - DROWNED;
+    let away = |n: &usize| !by_rest(*n, NEAR / 2) && clear(*n);
+    let mut both: Vec<usize> = sung.iter().copied().filter(away).chain(rests.iter().copied()).collect();
+    let mut as_rests = all.to_vec();
+    if dip < 0.0 {
+        sung.iter().for_each(|&n| as_rests[n].both *= amp(-read));
+    }
+    both.sort_unstable();
+    let through = slowly(&as_rests, &both);
+    let there: Vec<f64> = both.iter().map(|&n| through[n]).collect();
+    moves |= percentile(&there, 0.0) <= median(&there) - SINKS;
+    if moves {
+        level = through;
+    } else if dip < 0.0 {
+        level.truncate(1);
     } else {
         return None;
     }
-    level.truncate(if fades { all.len() } else { 1 });
+    let fades = fades_out(all, top, &level);
     // A song is kept as text, and nobody hears a hundredth.
-    let rests = level.iter().map(|level| ((100.0 * level).round() / 100.0) as f32).collect();
+    let rests = level
+        .iter()
+        .map(|level| ((100.0 * (level + missing)).round() / 100.0) as f32)
+        .collect();
     let stays = if dip < 0.0 { stays } else { Vec::new() };
-    Some(Moves { rests, dip, stays })
+    Some(Moves { rests, dip, stays, fades })
+}
+
+/// The stretch from which on the whole song fades out, if it does. `level` is the music's while nobody sings, and the voice's loud
+/// moments are at `top`.
+fn fades_out(all: &[Stretch], top: f64, level: &[f64]) -> Option<usize> {
+    let usual = median(level);
+    let from = level.iter().rposition(|&l| l >= usual - LEAVES)?;
+    let there = (from..level.len()).map(|n| (level[n] - usual, all[n].voice - top));
+    let over = there.filter(|(fall, _)| *fall <= -GONE).map(|(fall, voice)| voice - fall / 2.0);
+    let sings_on = percentile(&over.collect::<Vec<_>>(), 95.0) > 0.0;
+    (level.last()? <= &(usual - GONE) && !sings_on).then_some(from)
 }
 
 /// The level over all of these, in dB.
@@ -270,7 +307,8 @@ fn together<'a>(some: impl Iterator<Item = &'a Stretch>) -> f64 {
 /// Where the music stays down between two lines, from one stretch to another.
 fn left_down(all: &[Stretch], top: f64, sung: &[usize], rests: &[usize]) -> Vec<[usize; 2]> {
     let usual = |some: &[usize]| median(&some.iter().map(|&n| all[n].level()).collect::<Vec<_>>());
-    let dip = usual(sung) - usual(rests);
+    let (low, high) = (usual(sung), usual(rests));
+    let dip = low - high;
     if dip.is_nan() || dip > -LEAST {
         return Vec::new();
     }
@@ -279,8 +317,8 @@ fn left_down(all: &[Stretch], top: f64, sung: &[usize], rests: &[usize]) -> Vec<
     let gaps = runs(&quiet).into_iter().filter(|&(a, b)| a > 0 && b < all.len() && b - a >= GAP);
     let stay = gaps.filter(|&(a, b)| {
         let beside = all[a.saturating_sub(BESIDE)..a].iter().chain(&all[b..(b + BESIDE).min(all.len())]);
-        let up = together(all[usize::midpoint(a, b)..b].iter()) - together(beside.filter(|s| sings(s)));
-        up < -dip * UP
+        let there = together(all[usize::midpoint(a, b)..b].iter());
+        there - together(beside.filter(|s| sings(s))) < -dip * UP && there < f64::midpoint(low, high)
     });
     stay.map(|(a, b)| [a, b]).collect()
 }

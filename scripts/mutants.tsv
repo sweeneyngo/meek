@@ -164,6 +164,12 @@ crates/core/src/music.rs	const LEAST: f64 = 1.5;	const LEAST: f64 = 0.0;	finishe
 crates/core/src/music.rs	*least = least.min(own)	*least = least.max(own - 100.0)	finished: the music comes up under a line that you sing softly
 crates/core/src/music.rs	} else if stay[j * MS / STRETCH] && down > STILL_DOWN {	} else if false {	finished: music that is left down for a verse comes up between its lines
 crates/core/src/music.rs	falls(t) + between(&back, t)	0.0 * between(&back, t)	finished: a song fades out and your voice doesn't
+crates/core/src/music.rs	&& !sings_on)	|| sings_on)	finished: the voice goes away with music that goes away under it
+crates/core/src/music.rs	const GONE: f64 = 10.0;	const GONE: f64 = 5.0;	finished: a song that ends a little quieter fades out
+crates/core/src/music.rs	.filter(away).chain	.filter(|_| false).chain	finished: music that goes away under a long line does so from its start
+crates/core/src/music.rs	 && there < f64::midpoint(low, high)		finished: music that comes back after a soft end of a line stays down
+crates/core/src/finish.rs	(Some(voice), Some(less)) = (spare,	(Some(voice), Some(less)) = (spare.filter(|_| false),	finished: the limiter turns the music down once more
+crates/cli/src/store.rs	music.get("moves").is_some()	true	finished: a song that was measured before the music moved never moves
 crates/core/src/music.rs	const FITS: f64 = 0.9;	const FITS: f64 = 1.1;	finished: music that goes down a long way for the voice is no wrong off-vocal
 crates/cli/src/finish.rs	return Ok((Music::at(sits), loudness));	return Ok((Music::at(0.0), loudness));	finished: an older song whose original is gone keeps its level
 crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished: a take is not cut where the original sings
@@ -187,4 +193,3 @@ crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a
 crates/cli/src/store.rs	.filter(|(_, was, _)| !Path::new(was).is_file())	.filter(|_| true)	finished: a song forgets its own files for copies of them
 crates/cli/src/finish.rs	if lost && placed.from_start {	if false {	finished: a take sung freely is put into another verse
 crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).is_err());	let new = files;	finished: the same files again undo how a song was set up
-crates/cli/src/store.rs	music.get("moves").is_some()	true	finished: a song that was measured before the music moved never moves

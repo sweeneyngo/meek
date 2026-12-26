@@ -204,6 +204,12 @@
     "new": ""
   },
   {
+    "name": "a block that has just arrived is not close before core has heard it",
+    "file": "ui/src/rack.ts",
+    "old": "void measuring.then(() => {",
+    "new": "void [0].forEach(() => {"
+  },
+  {
     "name": "your hand stops a knob that turns itself",
     "file": "ui/src/rack.ts",
     "old": "    turn: (next: Desk, unit: Unit) => {\n      take()\n",

@@ -97,6 +97,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value))
 
   const played = shallowRef<Played>(bare)
+  /** The report to count and list. While knobs turn by themselves it waits for the words, or it would say that nothing is off before they do. */
+  const counted = shallowRef(bare.report)
   sink.set(chain.value)
   sink.curve(bare.gain)
 
@@ -114,16 +116,16 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     const mine = await brain.play(now, isOnTheWay || !isHeard)
     played.value = mine
     sink.curve(mine.gain)
-    if (!isOnTheWay) {
-      const { report } = isHeard ? mine : await brain.play(all)
-      const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
-      told.value = { ...each(word), level: judge(mine.report, 'level') }
-    }
     const { room } = toSettings(now)
     if (room && shape(room) !== sounding) {
       sounding = shape(room)
       sink.room(await brain.impulse(room))
     }
+    if (isOnTheWay) return
+    counted.value = mine.report
+    const { report } = isHeard ? mine : await brain.play(all)
+    const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
+    told.value = { ...each(word), level: judge(mine.report, 'level') }
   }
 
   /** Ends once nothing is left to measure. */
@@ -214,8 +216,12 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   function arrive({ unit, to }: { unit: Unit; to: Desk }) {
     turning = null
     change(to, unit)
-    settled.value = new Set([...settled.value, state(unit)])
-    times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
+    const [mine, before] = [state(unit), times.value]
+    // Counted with the words that core has for it now. By those from before the turn, it would be 'Close' until then.
+    void measuring.then(() => {
+      settled.value = new Set([...settled.value, mine])
+      if (times.value === before) times.value = { ...before, [unit]: (before[unit] ?? 0) + 1 }
+    })
     landed(true)
   }
 
@@ -336,6 +342,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     tips: tips(after, toSettings(goal).eq),
     words,
     played,
+    counted,
     open,
     band,
     error,

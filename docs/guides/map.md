@@ -117,7 +117,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
-| [rack](../../ui/src/rack.ts) | where every knob is, what a match does next, and what it can't do |
+| [rack](../../ui/src/rack.ts) | the chain as it is set, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
@@ -132,7 +132,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [open-hands](../../ui/src/open-hands.ts) | the knobs and flags every open block turns the same way |
 | [open-eq](../../ui/src/open-eq.ts) | an open EQ: its bands, on the picture and in their cards |
 | [open-time](../../ui/src/open-time.ts) | the other open blocks: compressor, reverb, delay and level |
-| [desk](../../ui/src/desk.ts) | knob positions to settings, and back |
+| [chain](../../ui/src/chain.ts) | the blocks of a chain: how each is set, what of that can be heard, and the same in settings and for core |
+| [desk](../../ui/src/desk.ts) | the knobs of a song's five blocks side by side, as the views show and turn them |
 | [knobs](../../ui/src/knobs.ts) | every knob, and how it turns on the desk |
 | [all](../../ui/src/kinds/all.ts) | the list of every kind of block, and how a table is made from it |
 | [kind](../../ui/src/kinds/kind.ts) | what a kind of block says about itself |
@@ -153,7 +154,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
 | [fade](../../ui/src/fade.ts) | swaps a sound without a click |
-| [brain](../../ui/src/brain.ts) | questions for core, asked without holding up the page |
+| [brain](../../ui/src/brain.ts) | questions for core about a chain, asked without holding up the page |
 | [rig.worker](../../ui/src/rig.worker.ts) | the thread those questions run on |
 | [rig](../../ui/src/rig.ts) | the door to core in the browser |
 | [api](../../ui/src/api.ts) | questions for the server, or for the hosted demo's files |
@@ -411,10 +412,11 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 3. [kind](../../ui/src/kinds/kind.ts) `Kind` what the page has to know about it, in a file of its own beside this one
 4. [all](../../ui/src/kinds/all.ts) `LIST` a line for that file. Its names, its knobs, what can be typed, its small picture, its words and its plug-ins come from there
 5. [types](../../ui/src/types.ts) `Settings` how core gets it
-6. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `BYPASS` `uses` `without` its place in the chain, and in those settings
-7. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
-8. [graph](../../ui/src/graph.ts) `chain` how it sounds
-9. [open](../../ui/src/open.ts) `openBlock` the block when it is open
+6. [chain](../../ui/src/chain.ts) `UNITS` `BYPASS` `ID` `fromSettings` `toCoreBlock` `fromCore` its place in the chain, and in those settings
+7. [desk](../../ui/src/desk.ts) `Desk` `deskFor` `uses` `without` its knobs on the desk
+8. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
+9. [graph](../../ui/src/graph.ts) `chain` how it sounds
+10. [open](../../ui/src/open.ts) `openBlock` the block when it is open
 
 ## After a change
 

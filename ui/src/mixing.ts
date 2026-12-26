@@ -1,6 +1,6 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
-import { UNITS } from './desk'
+import { UNITS, deskOf } from './desk'
 import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
 import { type Page, firstForBlocks, picks } from './page'
@@ -38,7 +38,7 @@ function block(unit: Unit, page: Page): Command {
     if (!next) return `${setting.name} ${setting.range}`
     // A hand on a knob ends a match, also where it changes nothing.
     if (matching.value || isNew(setting, desk.value, next)) turn(next, unit)
-    return { done: `${name}  ${setting.name} ${wentTo(setting, now.undo.start().desk, next, typed.text)}` }
+    return { done: `${name}  ${setting.name} ${wentTo(setting, deskOf(now.undo.start().chain), next, typed.text)}` }
   }
 
   return {

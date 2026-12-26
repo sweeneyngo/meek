@@ -1,10 +1,12 @@
-import type { Room, Settings, Unit } from './types'
+import type { CoreChain, Room, Settings, Unit } from './types'
 
-/** The questions `crates/web` answers. */
+/** The questions `crates/web` answers. One about a `chain` is answered with blocks, and one about `settings` with settings. */
 export type Question =
-  | { ask: 'recipe' }
+  | { ask: 'recipe'; chain?: CoreChain }
   | { ask: 'solve'; settings: Settings; unit: Unit }
+  | { ask: 'solve'; chain: CoreChain; id: number }
   | { ask: 'play'; settings: Settings; whole?: boolean }
+  | { ask: 'play'; chain: CoreChain; whole?: boolean }
   | { ask: 'impulse'; room: Room }
 
 export type Answer = { value: unknown; floats: Float32Array<ArrayBuffer> }

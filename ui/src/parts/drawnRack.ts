@@ -1,5 +1,5 @@
 /** A made-up rack for the parts page, so that a block's editor can be tried there with no song. */
-import { ref, shallowRef } from 'vue'
+import { type ShallowRef, ref, shallowRef } from 'vue'
 import type { Played } from '../brain'
 import { type Desk, withUnit } from '../desk'
 import { report } from '../fixtures'
@@ -42,7 +42,7 @@ function played(desk: Desk): Played {
 }
 
 /** An open block's rack, which takes what is turned by itself. */
-export type DrawnRack = OpenRack & Pick<Rack, 'turn' | 'fix' | 'flip' | 'out'>
+export type DrawnRack = OpenRack & Pick<Rack, 'turn' | 'fix' | 'flip' | 'out'> & { marks: ShallowRef<Desk> }
 
 /** Without a page there is no line, so what is turned goes straight into the rack. */
 export function onRack(rack: DrawnRack, unit: () => Unit): Doing {

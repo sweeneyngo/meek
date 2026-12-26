@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DAWS, PANELS, type Daw } from './daw'
-import { BYPASS, UNITS, deskFor, settingsFrom, untouched, uses, withUnit, without } from './desk'
+import { fromSettings, untouched } from './chain'
+import { BYPASS, UNITS, deskFor, deskOf, settingsFrom, uses, withUnit, without } from './desk'
 import { KNOBS, KNOBS_OF, place, scaleOf, valueAt } from './knobs'
 import { across, freqAt, response } from './pictures'
 import type { Band, Settings, Unit } from './types'
@@ -17,18 +18,18 @@ const S: Settings = {
 
 describe('settings', () => {
   it('survive being turned into knobs and back', () => {
-    expect(settingsFrom(() => deskFor(S), S.moves)).toEqual(S)
-    expect(settingsFrom(() => deskFor(BYPASS), S.moves)).toEqual(BYPASS)
+    expect(settingsFrom(deskFor(S), S.moves)).toEqual(S)
+    expect(settingsFrom(deskFor(BYPASS), S.moves)).toEqual(BYPASS)
   })
 
   it('do nothing until a knob is touched', () => {
-    expect(settingsFrom(() => untouched(deskFor(S)), S.moves)).toEqual(BYPASS)
+    expect(settingsFrom(deskOf(untouched(fromSettings(S))), S.moves)).toEqual(BYPASS)
   })
 
   it('change one unit at a time', () => {
-    const from = untouched(deskFor(S))
+    const from = deskOf(untouched(fromSettings(S)))
     for (const unit of UNITS) {
-      const s = settingsFrom(() => withUnit(from, unit, deskFor(S)), S.moves)
+      const s = settingsFrom(withUnit(from, unit, deskFor(S)), S.moves)
       expect(UNITS.filter((u) => uses(s, u))).toEqual([unit])
       expect(without(s, unit)).toEqual(BYPASS)
     }

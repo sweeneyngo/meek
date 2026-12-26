@@ -64,14 +64,14 @@ function turnsOf({ block }: OnPage): (() => void)[] {
 
 /** Turns it, takes that back, and types what the line said. Then it has to stand where it stood. */
 function undoAndType({ line, type, rack }: OnPage, turn: () => void) {
-  const before = rack.now().desk
+  const before = rack.now().chain
   turn()
-  const [said, after] = [line.said.value.text, rack.now().desk]
+  const [said, after] = [line.said.value.text, rack.now().chain]
   expect(after, said).not.toEqual(before)
   type('undo')
-  expect(rack.now().desk, said).toEqual(before)
+  expect(rack.now().chain, said).toEqual(before)
   expect(type(said), said).not.toMatch(/^!/)
-  expect(rack.now().desk, said).toEqual(after)
+  expect(rack.now().chain, said).toEqual(after)
 }
 
 /** Presses the number of a knob or of a band, and enters the line as it stands. */
@@ -81,12 +81,12 @@ function pressNumbers({ line, rack, block }: OnPage) {
     ...(block().bands ?? []).flatMap(({ onType, ...band }) => (['freq', 'q', 'gain'] as const).filter((what) => band[what]).map((what) => () => onType?.(what))),
   ]
   for (const press of presses) {
-    const before = rack.now().desk
+    const before = rack.now().chain
     press()
     const [typed, [from, to] = [0, 0]] = [line.typed.value ?? '', line.picked.value ?? undefined]
     expect(typed.slice(from, to), typed).toMatch(/^([+-]?[\d.]+( k?Hz)?|off)$/)
     line.press({ key: 'Enter', shiftKey: false, repeat: false, isComposing: false, keyCode: 13 })
-    expect([line.said.value.isWrong, rack.now().desk], typed).toEqual([false, before])
+    expect([line.said.value.isWrong, rack.now().chain], typed).toEqual([false, before])
   }
 }
 
@@ -152,7 +152,7 @@ describe('an open block', () => {
     drag(0.2, 0.4, 0.6)
     held.up(finger)
     type('undo')
-    expect([rack.now().desk, type('undo')]).toEqual([first.desk, '! undo: nothing was changed yet'])
+    expect([rack.now().chain, type('undo')]).toEqual([first.chain, '! undo: nothing was changed yet'])
     block().info.actions?.[0]?.onPick()
     expect(line.said.value.text).toBe('match comp')
   })
@@ -165,7 +165,7 @@ describe('an open block', () => {
       held.heard.onKeydownCapture({ repeat })
       turn(at)
     }
-    const first = rack.now().desk
+    const first = rack.now().chain
     // Held down, then pressed twice, then a wheel twice in a row and once much later.
     for (const [i, at] of [0.8, 0.85, 0.9].entries()) key(at, i > 0)
     held.heard.onKeyupCapture()
@@ -179,16 +179,16 @@ describe('an open block', () => {
     }
     let steps = 0
     while (!type('undo').startsWith('!')) steps += 1
-    expect([steps, rack.now().desk]).toEqual([5, first])
+    expect([steps, rack.now().chain]).toEqual([5, first])
   })
 
   it('turns nothing behind an open pane, where [ and ] show no other block either', async () => {
     const { type, rack, block, adding, line } = await onPage()
     type('comp')
-    const first = rack.now().desk
+    const first = rack.now().chain
     adding.shown.value = 'vocal'
     block().knobs?.[1]?.['onUpdate:modelValue'](0.9)
-    expect([rack.now().desk, line.keys.value.filter(({ key }) => key === '[' || key === ']')]).toEqual([first, []])
+    expect([rack.now().chain, line.keys.value.filter(({ key }) => key === '[' || key === ']')]).toEqual([first, []])
   })
 
   it('ends up exactly where meek would, when every target is taken in turn', () => {

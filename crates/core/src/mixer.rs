@@ -3,14 +3,18 @@
 //! follow a knob while it turns.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::f64::consts::PI;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::chain::{Chain, Does};
-use crate::compare::{Band, Report, analyse, counted, response};
+use crate::chain::{Block, Chain, Does};
+use crate::compare::{Band, Report, analyse, counted, delay, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
+use crate::parts::Echoing;
+use crate::places::{Places, stretches};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
 use crate::stats::{db, nanmedian};
 
@@ -119,11 +123,13 @@ pub fn low_cut(corner: f64) -> [f64; NB] {
     T.centers.map(|f| one_pole(corner, f)[1])
 }
 
-/// The reverb as sound: decaying stereo noise whose energy is 1 before its cuts, 20 ms after the voice.
-pub fn impulse(room: &Room) -> [Vec<f32>; 2] {
+/// The reverb as sound: decaying stereo noise whose energy is 1 before its cuts, 20 ms after the voice. Two reverbs of the same
+/// noise would add up as one sound, 3 dB louder than two, so each `seed` has a noise of its own.
+pub fn impulse(room: &Room, seed: u32) -> [Vec<f32>; 2] {
     let len = (SR as f64 * (3.0 * room.decay).clamp(0.3, 6.0)) as usize;
     let start = PREDELAY * HOP;
-    let mut seed = 0x9E37_79B9u32;
+    // An odd number times an odd one is never 0, which would be silence.
+    let mut seed = 0x9E37_79B9u32.wrapping_mul(seed.wrapping_mul(2).wrapping_add(1));
     let mut noise = || {
         seed ^= seed << 13;
         seed ^= seed >> 17;
@@ -231,14 +237,18 @@ struct Stage<'a> {
     cut: Vec<f32>,
 }
 
-/// All that the EQs and compressors do: the power that each band keeps, and what is taken off by the millisecond, in dB.
+/// The power that each band keeps, in each place of a chain.
+type Colour = Vec<[f64; NB]>;
+
+/// All that the EQs and compressors do: what the bands keep, and what is taken off by the millisecond, in dB.
 struct Line<'a> {
-    eq: [f64; NB],
+    eq: Colour,
     cut: Vec<f32>,
     stages: Vec<Stage<'a>>,
 }
 
-/// What the vocal's gain is doing by frame, and what of that are volume moves, in dB.
+/// What the vocal's gain is doing by frame, and what of that are volume moves, in dB. How much further up the fader is in a part
+/// than in the song counts as one.
 struct Ride {
     frames: Vec<f64>,
     moves: Vec<f64>,
@@ -247,14 +257,15 @@ struct Ride {
 /// What runs beside the voice.
 enum Beside<'a> {
     Verb(Box<Verb<'a>>),
-    /// All the echoes there are, as `repeats` has them.
-    Echoes(Vec<(f64, f64)>),
+    /// All the echoes that there are at one time, as `repeats` has them, and in which places that is.
+    Echoes(Vec<(f64, f64)>, Vec<bool>),
 }
 
-/// A reverb, with the power that each band keeps on its way into it, and how much of each frame is sent there.
+/// A reverb, with what the bands keep on their way into it, and how much of each frame is sent there: nothing in a part that has
+/// other values for it.
 struct Verb<'a> {
     room: &'a Room,
-    colour: [f64; NB],
+    colour: Colour,
     sent: Vec<f64>,
 }
 
@@ -267,12 +278,14 @@ pub struct Checked {
     pub corr: f64,
 }
 
-/// A vocal, the backing it sings over, and the original it should match, ready to try settings on.
+/// A vocal, the backing it sings over, and the original it should match, ready to try settings on. What is the same for every
+/// part of the song is shared, so a rig that listens to one part is a small thing.
+#[derive(Clone)]
 pub struct Rig {
-    voice: Track,
-    power: Vec<f32>,
-    window: Vec<f64>,
-    inst: Track,
+    voice: Arc<Track>,
+    power: Arc<Vec<f32>>,
+    window: Arc<Vec<f64>>,
+    inst: Arc<Track>,
     /// The original voice's loudness, frame by frame.
     pub original: Vec<f32>,
     /// The original, read over the lines that count.
@@ -281,6 +294,12 @@ pub struct Rig {
     /// Which of the original's phrases your voice sings too, and which of those count.
     sung: Vec<bool>,
     counts: Vec<bool>,
+    /// The part of the song that it listens to, if not to all of it.
+    pub(crate) part: Option<String>,
+    /// The frames that a compressor is set by: not those of a part that has no line here. None for all of them.
+    ears: Option<Vec<bool>>,
+    /// Which parts of the original echo, once someone has asked.
+    echoing: OnceLock<Echoing>,
 }
 
 const MAGIC: &[u8; 8] = b"MEEKRIG2";
@@ -318,13 +337,20 @@ impl Rig {
             .zip(vocal.0[1].chunks_exact(MS))
             .map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)
             .collect();
+        Rig::of([voice, inst], power, original, reference, checked)
+    }
+
+    fn of([voice, inst]: [Track; 2], power: Vec<f32>, original: Vec<f32>, reference: Profile, checked: Checked) -> Rig {
         Rig {
             sung: Vec::new(),
             counts: Vec::new(),
-            voice,
-            power,
-            window: hann(),
-            inst,
+            part: None,
+            ears: None,
+            echoing: OnceLock::new(),
+            voice: Arc::new(voice),
+            power: Arc::new(power),
+            window: Arc::new(hann()),
+            inst: Arc::new(inst),
             original,
             reference,
             checked,
@@ -343,6 +369,94 @@ impl Rig {
         self
     }
 
+    /// The same, listening only to the lines of one part. The whole vocal still goes through every chain.
+    pub fn within(&self, part: &str) -> Result<Rig, String> {
+        let song = &self.reference;
+        if !song.sections.iter().any(|s| s.2 == part) {
+            let mut has: Vec<&str> = Vec::new();
+            for s in &song.sections {
+                if !has.contains(&s.2.as_str()) {
+                    has.push(&s.2);
+                }
+            }
+            return Err(format!("this song has no part called {part}. It has {}", has.join(", ")));
+        }
+        let lines = self.lines_in(Some(part));
+        if !lines.contains(&true) {
+            return Err(format!("you sing no line in {part}"));
+        }
+        Ok(Rig {
+            part: Some(part.into()),
+            ..self.over(&lines)
+        })
+    }
+
+    /// The lines of one part that count, or those that are in no part.
+    pub(crate) fn lines_in(&self, part: Option<&str>) -> Vec<bool> {
+        let lines = self.counts.iter().enumerate();
+        lines.map(|(p, counts)| *counts && self.reference.part_of(p) == part).collect()
+    }
+
+    /// The parts that have a line that counts, in the song's order. None stands for the lines that are in no part.
+    pub(crate) fn parts(&self) -> Vec<Option<&str>> {
+        let mut out = Vec::new();
+        for part in (0..self.counts.len())
+            .filter(|&p| self.counts[p])
+            .map(|p| self.reference.part_of(p))
+        {
+            if !out.contains(&part) {
+                out.push(part);
+            }
+        }
+        out
+    }
+
+    /// How many lines the original has, whether they count or not.
+    pub(crate) fn count_of_lines(&self) -> usize {
+        self.counts.len()
+    }
+
+    /// Which parts of the original echo.
+    pub(crate) fn echoing(&self) -> &Echoing {
+        self.echoing.get_or_init(|| Echoing::of(self))
+    }
+
+    /// The same, listening only to some of the lines that count. Where the original echoes in only some of its parts, what it has in
+    /// these lines goes by their own rests: the song as a whole may not show it.
+    pub(crate) fn over(&self, lines: &[bool]) -> Rig {
+        if self.counts == lines {
+            return self.clone();
+        }
+        let song = &self.reference;
+        let mut reference = song.over(lines).into_owned();
+        if let Some([time, level, feedback]) = self.echoing().over(self, lines) {
+            let space = &mut reference.space;
+            (space.delay, space.delay_level, space.delay_feedback) = (time, level, feedback);
+        }
+        let here = |name: &str| (0..lines.len()).any(|p| lines[p] && song.part_of(p) == Some(name));
+        let away: Vec<String> = song.sections.iter().map(|s| s.2.clone()).filter(|name| !here(name)).collect();
+        let mut ears = vec![true; self.frames()];
+        for ([start, end], _) in stretches(song, &away) {
+            let [a, b] = [start, end].map(|s| ((s * FPS).round() as usize).min(ears.len()));
+            ears[a..b.max(a)].fill(false);
+        }
+        Rig {
+            reference,
+            sung: lines.to_vec(),
+            counts: lines.to_vec(),
+            ears: Some(ears),
+            ..self.clone()
+        }
+    }
+
+    /// The original's voice, as far as an echo is found by it.
+    pub(crate) fn theirs(&self) -> Track {
+        Track {
+            k: self.original.clone(),
+            ..Track::default()
+        }
+    }
+
     /// Everything but the audio, so a page can go on where the measuring stopped.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
         let about = serde_json::to_vec(&(&self.reference, &self.checked)).map_err(|e| e.to_string())?;
@@ -350,7 +464,7 @@ impl Rig {
         out.extend((about.len() as u32).to_le_bytes());
         out.extend(about);
         let v = &self.voice;
-        for part in [&v.k, &v.bands.concat(), &v.mid, &v.side, &v.f0, &self.power] {
+        for part in [&v.k, &v.bands.concat(), &v.mid, &v.side, &v.f0, &*self.power] {
             put(&mut out, part);
         }
         for part in [&self.inst.k, &self.inst.bands.concat(), &self.original, &v.left[0], &v.left[1]] {
@@ -384,64 +498,71 @@ impl Rig {
         if !older {
             voice.left = [next()?, next()?];
         }
-        Ok(Rig {
-            sung: Vec::new(),
-            counts: Vec::new(),
-            voice,
-            power,
-            window: hann(),
-            inst,
-            original,
-            reference,
-            checked,
-        }
-        .paired())
+        Ok(Rig::of([voice, inst], power, original, reference, checked))
     }
 
     pub fn frames(&self) -> usize {
         self.voice.k.len()
     }
 
+    /// What holds where when this voice goes through a chain.
+    pub fn places(&self, chain: &Chain) -> Places {
+        Places::of(chain, &self.reference, self.frames())
+    }
+
     /// Each frame's power through `gain`, over its power without it, both seen through `weight`. What sounds in a pause has no bands,
-    /// see `take::Pauses`, and there it is as in the whole voice.
-    fn tilt(&self, gain: &[f64; NB], weight: &[f64; NB]) -> Vec<f64> {
-        let mut all = [0.0; 2];
-        let mut tilt: Vec<f64> = self
-            .voice
-            .bands
-            .iter()
-            .map(|row| {
-                let (mut with, mut without) = (0.0, 0.0);
-                for b in 0..NB {
-                    let p = f64::from(row[b]) * weight[b];
-                    with += p * gain[b];
-                    without += p;
-                }
-                all[0] += with;
-                all[1] += without;
-                if without > 0.0 { with / without } else { f64::NAN }
-            })
-            .collect();
-        let usual = if all[1] > 0.0 { all[0] / all[1] } else { 1.0 };
-        tilt.iter_mut().filter(|x| x.is_nan()).for_each(|x| *x = usual);
-        tilt
+    /// see `take::Pauses`, and there it is as the whole voice would be in that place.
+    fn tilt(&self, places: &Places, gain: &[[f64; NB]], weight: &[f64; NB]) -> Vec<f64> {
+        let both = |place: usize, t: usize| {
+            let (row, gain) = (&self.voice.bands[t], &gain[place]);
+            let (mut with, mut without) = (0.0, 0.0);
+            for b in 0..NB {
+                let p = f64::from(row[b]) * weight[b];
+                with += p * gain[b];
+                without += p;
+            }
+            [with, without]
+        };
+        let usual: Vec<OnceCell<f64>> = vec![OnceCell::new(); gain.len()];
+        let in_all = |place: usize| {
+            let all = (0..self.frames()).map(|t| both(place, t));
+            let [with, without] = all.fold([0.0; 2], |sum, one| [sum[0] + one[0], sum[1] + one[1]]);
+            if without > 0.0 { with / without } else { 1.0 }
+        };
+        places.each(|place, t| {
+            let [with, without] = both(place, t);
+            if without > 0.0 {
+                with / without
+            } else {
+                *usual[place].get_or_init(|| in_all(place))
+            }
+        })
     }
 
     /// Goes along the line, as far as the block `until` or to its end.
-    fn line(&self, chain: &Chain, until: Option<u32>) -> Line<'_> {
-        let (mut bands, mut cut, mut stages) = (Vec::new(), Vec::new(), Vec::new());
-        for block in &chain.steps {
-            match &block.does {
-                Does::Eq { bands: more } if block.works() => bands.extend_from_slice(more),
-                Does::Comp(c) => {
-                    let tilt = self.tilt(&equalise(&bands), &[1.0; NB]);
-                    let power = through(&self.power, &cut);
-                    let own = if block.works() { reduce(&power, &tilt, c) } else { Vec::new() };
-                    let id = block.id;
-                    cut = added(cut, own.clone());
-                    stages.push(Stage { id, tilt, power, cut: own });
+    fn line(&self, places: &Places, until: Option<u32>) -> Line<'_> {
+        let mut bands: Vec<Vec<Band>> = vec![Vec::new(); places.chains.len()];
+        let (mut cut, mut stages) = (Vec::new(), Vec::new());
+        for (i, block) in places.chains[0].steps.iter().enumerate() {
+            let there = places.chains.iter().map(|chain| &chain.steps[i]);
+            if let Does::Comp(_) = block.does {
+                let tilt = self.tilt(places, &equalise(&bands), &[1.0; NB]);
+                let power = through(&self.power, &cut);
+                let set: Vec<Option<&Comp>> = there.map(|b| working(b).and_then(Does::comp)).collect();
+                let own = if set.iter().any(Option::is_some) {
+                    reduce(&power, &tilt, places, &set)
+                } else {
+                    Vec::new()
+                };
+                let id = block.id;
+                cut = added(cut, own.clone());
+                stages.push(Stage { id, tilt, power, cut: own });
+            } else {
+                for (bands, b) in bands.iter_mut().zip(there) {
+                    if let Some(Does::Eq { bands: more }) = working(b) {
+                        bands.extend_from_slice(more);
+                    }
                 }
-                _ => {}
             }
             if until == Some(block.id) {
                 break;
@@ -451,14 +572,22 @@ impl Rig {
         Line { eq, cut, stages }
     }
 
-    /// Volume automation in dB per frame, with its corners rounded over 50 ms.
-    fn moves(&self, moves: &[[f64; 3]]) -> Vec<f64> {
+    /// Volume automation in dB per frame, with its corners rounded over 50 ms: the fader's moves, and how much further up it is in
+    /// a part than in the song.
+    fn moves(&self, places: &Places) -> Vec<f64> {
         let n = self.frames();
-        let mut steps = vec![0.0; n];
-        for &[a, b, gain] in moves {
-            let [a, b] = [a, b].map(|s| ((s * FPS) as usize).min(n));
-            steps[a..b.max(a)].fill(gain);
-        }
+        let (song, _) = places.chains[0].level();
+        let steps = places.chains.iter().map(|chain| {
+            let (level, moves) = chain.level();
+            let mut steps = vec![level - song; n];
+            for &[a, b, gain] in moves {
+                let [a, b] = [a, b].map(|s| ((s * FPS) as usize).min(n));
+                steps[a..b.max(a)].fill(level - song + gain);
+            }
+            steps
+        });
+        let steps: Vec<Vec<f64>> = steps.collect();
+        let steps = places.each(|place, t| steps[place][t]);
         (0..n)
             .map(|t| {
                 let near = &steps[t.saturating_sub(2)..(t + 3).min(n)];
@@ -467,10 +596,10 @@ impl Rig {
             .collect()
     }
 
-    fn ride(&self, chain: &Chain, line: &Line) -> Ride {
-        let (level, moves) = chain.level();
+    fn ride(&self, places: &Places, line: &Line) -> Ride {
+        let (level, _) = places.chains[0].level();
         let kept: Vec<f64> = line.cut.iter().map(|&g| if g < 0.0 { power(f64::from(g)) } else { 1.0 }).collect();
-        let moves = self.moves(moves);
+        let moves = self.moves(places);
         let squeezed = |t: usize| {
             let (mut with, mut without) = (0.0, 0.0);
             for (i, w) in self.window.iter().enumerate() {
@@ -494,32 +623,35 @@ impl Rig {
         if mid + side > 0.0 { mid / (mid + side) } else { 1.0 }
     }
 
-    /// The sends that do something, after a line whose EQs keep this much of each band.
-    fn beside<'a>(&self, chain: &'a Chain, eq: &[f64; NB]) -> Vec<Beside<'a>> {
-        let verb = |room: &'a Room| {
-            let (colour, send) = (room.after(eq), power(room.send));
-            let sent = (0..self.frames()).map(|t| send * self.heard(t)).collect();
-            Verb { room, colour, sent }
-        };
-        let working = chain.sends.iter().filter(|b| b.works());
-        let verbs = working.filter_map(|b| match &b.does {
-            Does::Verb(room) => Some(Beside::Verb(Box::new(verb(room)))),
-            _ => None,
-        });
-        let echoes = chain.echoes();
-        let echoes = (!echoes.is_empty()).then(|| Beside::Echoes(repeats(&echoes)));
-        verbs.chain(echoes).collect()
+    /// The sends that do something, after a line whose EQs keep this much of each band. A reverb or an echo with values of its own
+    /// in a part is one more: it hears the voice in that part, and fades on after it.
+    fn beside<'a>(&self, places: &'a Places, eq: &[[f64; NB]]) -> Vec<Beside<'a>> {
+        let mut out = Vec::new();
+        for i in 0..places.chains[0].sends.len() {
+            let there = places.chains.iter().map(|chain| working(&chain.sends[i]).and_then(Does::room));
+            let there: Vec<Option<&Room>> = there.collect();
+            for room in different(there.iter().flatten().copied()) {
+                let send = power(room.send);
+                let colour = eq.iter().map(|eq| room.after(eq)).collect();
+                let here: Vec<bool> = there.iter().map(|x| *x == Some(room)).collect();
+                let sent = places.each(|place, t| if here[place] { send * self.heard(t) } else { 0.0 });
+                out.push(Beside::Verb(Box::new(Verb { room, colour, sent })));
+            }
+        }
+        let echoes: Vec<Vec<&Repeats>> = places.chains.iter().map(Chain::echoes).collect();
+        for some in different(echoes.iter().filter(|some| !some.is_empty())) {
+            out.push(Beside::Echoes(repeats(some), echoes.iter().map(|x| x == some).collect()));
+        }
+        out
     }
 
     /// Everything the `dry` signal turns into: itself, and what each send makes of it. A reverb hears it through `wet`, which
-    /// goes by the place of the send and by the frame.
-    fn sum(&self, beside: &[Beside], dry: Vec<f64>, wet: impl Fn(usize, usize) -> f64) -> Vec<f64> {
+    /// goes by the number of the send, by the place and by the frame.
+    fn sum(&self, places: &Places, beside: &[Beside], dry: Vec<f64>, wet: impl Fn(usize, usize, usize) -> f64) -> Vec<f64> {
         let returns = beside.iter().enumerate().map(|(i, one)| match one {
-            Beside::Echoes(repeats) => repeat(&dry, repeats),
-            Beside::Verb(verb) => {
-                let send: Vec<f64> = verb.sent.iter().enumerate().map(|(t, sent)| sent * wet(i, t)).collect();
-                wash(&send, verb.room.decay)
-            }
+            Beside::Echoes(repeats, here) if here.iter().all(|x| *x) => repeat(&dry, repeats),
+            Beside::Echoes(repeats, here) => repeat(&places.each(|place, t| if here[place] { dry[t] } else { 0.0 }), repeats),
+            Beside::Verb(verb) => wash(&places.each(|place, t| verb.sent[t] * wet(i, place, t)), verb.room.decay),
         });
         let returns: Vec<Vec<f64>> = returns.collect();
         let mut out = dry;
@@ -529,36 +661,40 @@ impl Rig {
         out
     }
 
-    fn loudness(&self, eq: &[f64; NB], beside: &[Beside], ride: &Ride) -> Vec<f32> {
-        let through = |gain: &[f64; NB]| -> Vec<f64> {
-            let tilt = self.tilt(gain, &T.k_band);
+    fn loudness(&self, places: &Places, eq: &[[f64; NB]], beside: &[Beside], ride: &Ride) -> Vec<f32> {
+        let through = |gain: &[[f64; NB]]| -> Vec<f64> {
+            let tilt = self.tilt(places, gain, &T.k_band);
             (0..self.frames())
                 .map(|t| f64::from(self.voice.k[t]) * ride.frames[t] * tilt[t])
                 .collect()
         };
         let wet = into_each(beside, through);
-        self.sum(beside, through(eq), |i, t| wet[i][t]).iter().map(|&x| x as f32).collect()
+        let all = self.sum(places, beside, through(eq), |i, _, t| wet[i][t]);
+        all.iter().map(|&x| x as f32).collect()
     }
 
     pub fn play<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Take {
-        let (chain, n) = (&*chain.into(), self.frames());
-        let line = self.line(chain, None);
-        let (eq, ride, beside) = (line.eq, self.ride(chain, &line), self.beside(chain, &line.eq));
+        let chain: Cow<Chain> = chain.into();
+        let (places, n) = (&self.places(&chain), self.frames());
+        let line = self.line(places, None);
+        let (ride, beside) = (self.ride(places, &line), self.beside(places, &line.eq));
+        let eq = line.eq;
         let mut bands = vec![[0f32; NB]; n];
         for b in 0..NB {
             let raw = |t: usize| f64::from(self.voice.bands[t][b]) * ride.frames[t];
-            let kept: Vec<f64> = beside.iter().map(|one| one.kept(b)).collect();
-            let all = self.sum(&beside, (0..n).map(|t| raw(t) * eq[b]).collect(), |i, t| raw(t) * kept[i]);
+            let kept: Vec<Vec<f64>> = beside.iter().map(|one| one.kept(b)).collect();
+            let dry = places.each(|place, t| raw(t) * eq[place][b]);
+            let all = self.sum(places, &beside, dry, |i, place, t| raw(t) * kept[i][place]);
             bands.iter_mut().zip(all).for_each(|(row, x)| row[b] = x as f32);
         }
-        let tilt = self.tilt(&eq, &[1.0; NB]);
-        let wet = into_each(&beside, |colour| self.tilt(colour, &[1.0; NB]));
+        let tilt = self.tilt(places, &eq, &[1.0; NB]);
+        let wet = into_each(&beside, |colour| self.tilt(places, colour, &[1.0; NB]));
         let side_of = |width: f64| width * width / (1.0 + width * width);
         let sides: Vec<f64> = beside.iter().map(|one| side_of(one.width())).collect();
         let across = |part: &[f32], share: &dyn Fn(f64) -> f64| -> Vec<f32> {
             let dry = (0..n).map(|t| f64::from(part[t]) * ride.frames[t] * tilt[t]).collect();
             let both = |i: usize, t: usize| f64::from(self.voice.mid[t] + self.voice.side[t]) * ride.frames[t] * wet[i][t];
-            let all = self.sum(&beside, dry, |i, t| both(i, t) * share(sides[i]));
+            let all = self.sum(places, &beside, dry, |i, _, t| both(i, t) * share(sides[i]));
             all.iter().map(|&x| x as f32).collect()
         };
         let gain = (0..self.power.len())
@@ -583,7 +719,7 @@ impl Rig {
         Take {
             meters: line.stages.iter().map(meter).collect(),
             track: Track {
-                k: self.loudness(&eq, &beside, &ride),
+                k: self.loudness(places, &eq, &beside, &ride),
                 bands,
                 mid: across(&self.voice.mid, &|side| 1.0 - side),
                 side: across(&self.voice.side, &|side| side),
@@ -618,11 +754,39 @@ impl Rig {
     }
 
     pub fn compare(&self, yours: &Profile) -> Report {
-        analyse(&self.reference, yours, None, 0, self.checked.lag_ms, self.checked.corr)
+        let mut report = analyse(&self.reference, yours, None, 0, self.checked.lag_ms, self.checked.corr);
+        if let Some(part) = &self.part {
+            // The lines of the other parts aren't missing here.
+            let song = &self.reference;
+            let mine = |line: &[f64; 2]| song.part_at(f64::midpoint(line[0], line[1])) == Some(part.as_str());
+            report.missing.retain(mine);
+            report.total = report.phrases.len() + report.missing.len();
+        }
+        report
+    }
+
+    /// What there is to say about `yours`, which is a `take` of this voice through `chain`. While the chain echoes in only some of
+    /// the lines, those say what is off about its echo: over all of them it would seem to have none.
+    pub fn judge(&self, chain: &Chain, take: &Take, yours: &Profile) -> Result<Report, String> {
+        let mut report = self.compare(yours);
+        if chain.has_own() {
+            let echoes = |part: Option<&str>| !chain.within(part).echoes().is_empty();
+            let mut lines = vec![false; self.counts.len()];
+            for part in self.parts().into_iter().filter(|part| echoes(*part)) {
+                lines.iter_mut().zip(self.lines_in(part)).for_each(|(all, line)| *all |= line);
+            }
+            if lines.contains(&true) && lines != self.counts {
+                let there = self.over(&lines);
+                report.delay = delay(&there.reference, &there.read(take)?);
+            }
+        }
+        Ok(report)
     }
 
     pub fn report<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Result<Report, String> {
-        Ok(self.compare(&self.measure(&self.play(chain))?))
+        let chain: Cow<Chain> = chain.into();
+        let take = self.play(&*chain);
+        self.judge(&chain, &take, &self.measure(&take)?)
     }
 
     /// A report without what only one part has: no setting changes that, and it takes the longest.
@@ -632,8 +796,9 @@ impl Rig {
 
     /// The loudness alone, for those who ask nothing else.
     fn loud(&self, chain: &Chain) -> Vec<f32> {
-        let line = self.line(chain, None);
-        self.loudness(&line.eq, &self.beside(chain, &line.eq), &self.ride(chain, &line))
+        let places = &self.places(chain);
+        let line = self.line(places, None);
+        self.loudness(places, &line.eq, &self.beside(places, &line.eq), &self.ride(places, &line))
     }
 
     pub(crate) fn evenness(&self, chain: &Chain) -> f64 {
@@ -642,21 +807,29 @@ impl Rig {
 
     /// The deepest some compressors go together on loud words: the 98th percentile, in dB.
     pub(crate) fn dip(&self, chain: &Chain, ids: &[u32]) -> f64 {
-        let stages = self.line(chain, ids.last().copied()).stages;
+        let stages = self.line(&self.places(chain), ids.last().copied()).stages;
         let ours = stages.into_iter().filter(|stage| ids.contains(&stage.id)).map(|stage| stage.cut);
-        let mut dips = ours.reduce(added).unwrap_or_default();
+        let dips = ours.reduce(added).unwrap_or_default();
+        let mut dips: Vec<f32> = self.at_these_lines(dips).collect();
         dips.sort_unstable_by(f32::total_cmp);
         dips.get(dips.len() / 50).map_or(0.0, |&d| -f64::from(d))
     }
 
     /// The voice's loud peaks as a compressor hears them, in dB: where its threshold starts to do something.
     pub(crate) fn peak(&self, chain: &Chain, id: u32) -> f64 {
-        let Some(Stage { tilt, power, .. }) = self.line(chain, Some(id)).stages.pop() else {
+        let Some(Stage { tilt, power, .. }) = self.line(&self.places(chain), Some(id)).stages.pop() else {
             return -60.0;
         };
-        let mut p: Vec<f64> = power.iter().enumerate().map(|(j, &p)| f64::from(p) * tilt[j / PER_FRAME]).collect();
+        let all = power.iter().enumerate().map(|(j, &p)| f64::from(p) * tilt[j / PER_FRAME]);
+        let mut p: Vec<f64> = self.at_these_lines(all).collect();
         p.sort_unstable_by(f64::total_cmp);
         p.get(p.len() * 995 / 1000).map_or(-60.0, |&p| db(p))
+    }
+
+    /// Something for every millisecond, without those of the parts that have no line here.
+    fn at_these_lines<X>(&self, all: impl IntoIterator<Item = X>) -> impl Iterator<Item = X> {
+        let here = |j: usize| self.ears.as_ref().is_none_or(|ears| ears.get(j / PER_FRAME) == Some(&true));
+        all.into_iter().enumerate().filter(move |(j, _)| here(*j)).map(|(_, x)| x)
     }
 
     /// Whether some of the original's lines don't count, and hardly any rests are left to hear yours in.
@@ -717,48 +890,72 @@ fn through<'a>(power_in: &'a [f32], cut: &[f32]) -> Cow<'a, [f32]> {
     Cow::Owned(kept.collect())
 }
 
-/// What a compressor takes off by the millisecond, in dB.
-fn reduce(heard: &[f32], tilt: &[f64], c: &Comp) -> Vec<f32> {
+/// What a compressor takes off by the millisecond, in dB, `set` like this in each place. Its gain goes on over a border, and
+/// where it is off or rests, it only lets go.
+fn reduce(heard: &[f32], tilt: &[f64], places: &Places, set: &[Option<&Comp>]) -> Vec<f32> {
     let [attack, release] = [ATTACK_MS, RELEASE_MS].map(|ms| (-1.0 / ms).exp());
-    let (slope, open) = (1.0 - 1.0 / c.ratio, power(c.threshold));
-    let mut now = 0.0;
-    heard
-        .iter()
-        .enumerate()
-        .map(|(j, &p)| {
-            let p = f64::from(p) * tilt[((j + PER_FRAME / 2) / PER_FRAME).min(tilt.len() - 1)];
-            let want = if p > open { (c.threshold - db(p)) * slope } else { 0.0 };
+    let (mut now, mut out) = (0.0, Vec::with_capacity(heard.len()));
+    for &[_, to, place] in &places.runs {
+        let threshold = set[place].map_or(f64::INFINITY, |c| c.threshold);
+        let (slope, open) = (set[place].map_or(0.0, |c| 1.0 - 1.0 / c.ratio), power(threshold));
+        let from = out.len();
+        let end = if to == tilt.len() {
+            heard.len()
+        } else {
+            to * PER_FRAME - PER_FRAME / 2
+        };
+        out.extend((from..end.min(heard.len())).map(|j| {
+            let p = f64::from(heard[j]) * tilt[((j + PER_FRAME / 2) / PER_FRAME).min(tilt.len() - 1)];
+            let want = if p > open { (threshold - db(p)) * slope } else { 0.0 };
             let hold = if want < now { attack } else { release };
             now = hold * now + (1.0 - hold) * want;
             if now > -0.01 {
                 now = 0.0;
             }
             now as f32
-        })
-        .collect()
+        }));
+    }
+    out
+}
+
+/// How a block is set, if it changes the sound.
+fn working(b: &Block) -> Option<&Does> {
+    b.works().then_some(&b.does)
+}
+
+/// These without those that come again.
+fn different<X: PartialEq>(all: impl Iterator<Item = X>) -> Vec<X> {
+    let mut out = Vec::new();
+    for x in all {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out
 }
 
 /// What `of` says about the way into each reverb, at the place of its send. An echo has none of its own.
-fn into_each(beside: &[Beside], of: impl Fn(&[f64; NB]) -> Vec<f64>) -> Vec<Vec<f64>> {
+fn into_each(beside: &[Beside], of: impl Fn(&[[f64; NB]]) -> Vec<f64>) -> Vec<Vec<f64>> {
     let each = beside.iter().map(|one| match one {
         Beside::Verb(verb) => of(&verb.colour),
-        Beside::Echoes(_) => Vec::new(),
+        Beside::Echoes(..) => Vec::new(),
     });
     each.collect()
 }
 
 impl Beside<'_> {
-    fn kept(&self, band: usize) -> f64 {
+    /// What a band keeps on its way in, in each place.
+    fn kept(&self, band: usize) -> Vec<f64> {
         match self {
-            Beside::Verb(verb) => verb.colour[band],
-            Beside::Echoes(_) => 0.0,
+            Beside::Verb(verb) => verb.colour.iter().map(|colour| colour[band]).collect(),
+            Beside::Echoes(..) => Vec::new(),
         }
     }
 
     fn width(&self) -> f64 {
         match self {
             Beside::Verb(verb) => verb.room.width,
-            Beside::Echoes(_) => 0.0,
+            Beside::Echoes(..) => 0.0,
         }
     }
 }
@@ -770,10 +967,14 @@ impl Room {
     }
 }
 
-fn equalise(bands: &[Band]) -> [f64; NB] {
-    let mut total = [0.0; NB];
-    for band in bands {
-        total.iter_mut().zip(response(band)).for_each(|(t, r)| *t += r);
-    }
-    total.map(power)
+/// What some EQs leave of each band, in each place.
+fn equalise(places: &[Vec<Band>]) -> Colour {
+    let through = |bands: &Vec<Band>| {
+        let mut total = [0.0; NB];
+        for band in bands {
+            total.iter_mut().zip(response(band)).for_each(|(t, r)| *t += r);
+        }
+        total.map(power)
+    };
+    places.iter().map(through).collect()
 }

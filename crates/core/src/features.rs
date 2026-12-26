@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
 use crate::sections::{Section, detect};
-use crate::space::{ECHO_RESTS, Echoes, FEW_RESTS, FLOOR, Space, Tails, echo, echo_over, echoing, gaps, tails, tempo};
+use crate::space::{ECHO_RESTS, Echoes, FLOOR, Space, Tails, echo, echo_over, gaps, tails, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
 
 #[derive(Clone, Debug, Default)]
@@ -364,6 +364,17 @@ fn by_cut(v: &Track, i: &Track, loud: &[usize], over: impl Fn(usize) -> f64) -> 
 }
 
 impl Profile {
+    /// The part of the song that a line is in: the one that its middle is in.
+    pub(crate) fn part_of(&self, line: usize) -> Option<&str> {
+        let [start, end, _] = self.phrases[line];
+        self.part_at(f64::midpoint(start, end))
+    }
+
+    pub(crate) fn part_at(&self, seconds: f64) -> Option<&str> {
+        let part = self.sections.iter().find(|s| s.0 <= seconds && seconds < s.1);
+        part.map(|s| s.2.as_str())
+    }
+
     /// Every line of the voice this was measured from by itself.
     pub fn with_lines(mut self, v: &Track, i: &Track) -> Profile {
         let lv = smooth_db(&v.k);
@@ -485,11 +496,7 @@ impl Heard {
         let total: f64 = vb.iter().sum();
         let width = pymax(db(side) - db(mid), FLOOR);
         let tails = self.tails.read(&bleed_bands);
-        let least = if echoing(tails[0], tails[5], width) {
-            FEW_RESTS
-        } else {
-            ECHO_RESTS
-        };
+        let enough = crate::space::enough_rests(tails[0], tails[5], width);
         Profile {
             level: median(&offsets),
             spread: percentile(&offsets, 90.0) - percentile(&offsets, 10.0),
@@ -509,7 +516,7 @@ impl Heard {
             bleed,
             tempo: f64::NAN,
             sections: Vec::new(),
-            space: Space::measure(tails, echo(least)),
+            space: Space::measure(tails, echo(enough)),
             bleed_bands,
             left: db((left / music).max(0.0)),
             rests: self.rests,

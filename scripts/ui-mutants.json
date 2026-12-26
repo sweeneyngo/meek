@@ -146,8 +146,8 @@
   {
     "name": "the level goes by what you hear",
     "file": "ui/src/rack.ts",
-    "old": "verdicts.value = { ...each(word), eq, level: judge(mine.report, 'level') }",
-    "new": "verdicts.value = { ...each(word), eq }"
+    "old": "told.value = { ...each(word), level: judge(mine.report, 'level') }",
+    "new": "told.value = each(word)"
   },
   {
     "name": "set as well as it can be is close",
@@ -254,8 +254,20 @@
   {
     "name": "lows that are still there are a match",
     "file": "ui/src/rack.ts",
-    "old": "live.value.has('eq') ? withCuts(word('eq'), all.eq, marks.value.eq) : first.eq",
-    "new": "word('eq')"
+    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, judged().eq, marks.value.eq) } : told.value",
+    "new": "told.value"
+  },
+  {
+    "name": "a match takes the band you pressed out of hand",
+    "file": "ui/src/rack.ts",
+    "old": "change(withUnit(desk.value, unit, to), unit)",
+    "new": "change(withUnit(desk.value, unit, to), unit, true)"
+  },
+  {
+    "name": "beside a cut the word goes by the numbers that are left",
+    "file": "ui/src/verdict.ts",
+    "old": ": fromMeeks(bands, asked, song.word)",
+    "new": ": song.word"
   },
   {
     "name": "a cut goes nowhere but to meek's own cut",

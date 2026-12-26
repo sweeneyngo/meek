@@ -47,7 +47,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const marks = shallowRef(target)
   const live = shallowRef<ReadonlySet<Unit>>(new Set(fine))
   const out = shallowRef<ReadonlySet<Unit>>(new Set())
-  const verdicts = shallowRef(opened())
+  /** What core's last answers say of each unit. */
+  const told = shallowRef(opened())
   const open = ref<Unit>(units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq')
   const band = ref(0)
   const error = ref<string | null>(null)
@@ -94,6 +95,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
       if (!live.value.has(u)) return target
       return out.value.has(u) ? null : desk.value
     }, moves.value)
+  /** The same, with what core can't say of an EQ that needs a cut. That goes by where meek's bands are now, as their cards do. */
+  const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, judged().eq, marks.value.eq) } : told.value))
 
   const played = shallowRef<Played>(bare)
   sink.set(heard())
@@ -112,8 +115,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     sink.curve(mine.gain)
     const { report } = same(now, all) ? mine : await brain.play(all)
     const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
-    const eq = live.value.has('eq') ? withCuts(word('eq'), all.eq, marks.value.eq) : first.eq
-    verdicts.value = { ...each(word), eq, level: judge(mine.report, 'level') }
+    told.value = { ...each(word), level: judge(mine.report, 'level') }
     if (now.room && shape(now.room) !== sounding) {
       sounding = shape(now.room)
       sink.room(await brain.impulse(now.room))

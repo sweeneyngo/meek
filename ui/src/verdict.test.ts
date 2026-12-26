@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { report } from './fixtures'
 import type { Odd, Report, Unit } from './types'
-import { inRender, inSong, judge, redo, tips } from './verdict'
+import { inRender, inSong, judge, redo, tips, withCuts } from './verdict'
 
 const word = (unit: Unit, r: Report) => judge(r, unit).word
 const heard = (by_band: [number, number][]) =>
@@ -103,6 +103,9 @@ describe('verdict', () => {
     const echo = { ms: 400, note: '1/4', level: -16, feedback: -6 }
     const only = { ...odd('Verse', 'delay', 0), delay: { orig: null, yours: echo, status: 'fix' as const, advice: '' } }
     expect(asks('delay', only), 'the original only has one in its chorus').toContain('the original has no delay, and yours has. If that isn\'t on purpose, switch yours off there')
+    const [high, low] = (['high cut', 'low cut'] as const).map((kind) => ({ kind, freq: 1000, gain: 0, bw: 1 }))
+    const lows = high && low && withCuts(judge(report({}, { odd: [{ ...odd('Verse', 'tone', -12), fit }] }), 'eq'), [high], [high, low])
+    expect([lows?.word, lows?.song?.word], 'and still names it where the song lacks a low cut').toEqual(['Not in the Verse', 'Muddy'])
     expect(['Pre-Chorus', 'The Drop', 'サビ', 'A', 'Verse 1'].map((name) => said(report({}, { odd: [odd(name, 'width', 9)] }))[0])).toEqual([
       'Not in the Pre-Chorus',
       'Not in The Drop',

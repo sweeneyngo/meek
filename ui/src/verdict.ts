@@ -1,6 +1,6 @@
 import { cuts } from './desk'
 import { num } from './format'
-import { response } from './pictures'
+import { CENTERS, response } from './pictures'
 import type { Band, Delay, Echo, Fit, Odd, Report, Row, Status, Unit } from './types'
 
 /**
@@ -33,17 +33,19 @@ const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 0, words: ['Thin', 'Muddy'] },
 ]
 
-/** Names the part of the spectrum that is furthest from the original's. What a high cut takes away may have no number. */
-function region(fit: Fit): string {
-  if (fit.bands.some(({ kind }) => kind === 'high cut')) return 'Harsh'
+/** The part of the spectrum that is furthest off, and which way. A gap is a frequency, and how far yours is over there. */
+function furthest(gaps: readonly (readonly [number, number])[]): string {
   const parts = REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
-    const gaps = fit.by_band.filter(([f]) => f >= from && f < to).map(([, db]) => db)
-    const mean = gaps.length > 0 ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0
+    const here = gaps.filter(([f]) => f >= from && f < to).map(([, db]) => db)
+    const mean = here.length > 0 ? here.reduce((x, y) => x + y, 0) / here.length : 0
     return { mean, word: mean < 0 ? words[0] : words[1] }
   })
-  return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a)).word
+  return parts.reduce((x, y) => (Math.abs(y.mean) > Math.abs(x.mean) ? y : x)).word
 }
+
+/** What a high cut takes away may have no number. */
+const region = (fit: Fit) => (fit.bands.some(({ kind }) => kind === 'high cut') ? 'Harsh' : furthest(fit.by_band))
 
 function eq(r: Report): Verdict {
   const fit = r.tone.fit
@@ -192,32 +194,32 @@ export function judge(r: Report, unit: Unit): Verdict {
 /** What a unit says about the song as a whole, which is all that its knobs can change. */
 export const inSong = (v: Verdict): Verdict => v.song ?? v
 
-/** The corner of the lowest high cut. */
-const highCut = (bands: Band[]) => Math.min(...bands.filter(({ kind }) => kind === 'high cut').map(({ freq }) => freq))
-
-/** Whether your cuts and shelves on one side take less than half of what meek's cut there takes an octave past it. A bell only digs a hole there. */
-function lacksCut(side: 'low' | 'high', bands: Band[], asked: Band[]): boolean {
-  const cut = asked.find(({ kind }) => kind === `${side} cut`)
-  if (!cut) return false
-  const past = side === 'low' ? cut.freq / 2 : cut.freq * 2
-  return response(bands.filter(({ kind }) => kind.startsWith(side)), past) > response([cut], past) / 2
+/** Whether your low cuts and low shelves take less than half of what meek's low cut takes an octave under it. A bell only digs a hole there. */
+function lacksLowCut(bands: Band[], asked: Band[]): boolean {
+  const cut = asked.find(({ kind }) => kind === 'low cut')
+  const low = bands.filter(({ kind }) => kind === 'low cut' || kind === 'low shelf')
+  return cut !== undefined && response(low, cut.freq / 2) > response([cut], cut.freq / 2) / 2
 }
 
-/** Whether your high cut is higher than meek's, or missing with no high shelf in its place. */
-function hasHighs(bands: Band[], asked: Band[]): boolean {
-  const corner = highCut(bands)
-  return (corner < Infinity && corner > highCut(asked)) || lacksCut('high', bands, asked)
+/** Where your EQ differs most from meek's, in a word. Where they are the same, core's `word` stands. */
+function fromMeeks(bands: Band[], asked: Band[], word: string): string {
+  const gaps = CENTERS.map((f) => [f, response(bands, f) - response(asked, f)] as const)
+  return gaps.some(([, db]) => Math.abs(db) >= 0.05) ? furthest(gaps) : word
 }
 
 /**
- * What core can't say of the cuts. With a high cut that is missing or higher than meek's, it may name the lows, and that
- * would read `thin`. And it only finds a low cut beside a missing high one, so with that one set it would call the EQ a
- * match whatever the lows do.
+ * What core can't say of an EQ that needs a cut. It has no number where a cut took everything away, so the word goes by how
+ * your bands differ from meek's, which is what their cards show. And it only finds a low cut beside a missing high one, so
+ * with that one set it would call the EQ a match whatever the lows do.
  */
 export function withCuts(v: Verdict, bands: Band[], asked: Band[]): Verdict {
+  if (!asked.some(({ kind }) => cuts(kind))) return v
   const song = inSong(v)
-  if (song.status === 'fix' && hasHighs(bands, asked)) return { ...song, word: 'Harsh' }
-  return lacksCut('low', bands, asked) && v.status !== 'unknown' && song.word !== 'Harsh' ? { status: 'fix', word: 'Muddy' } : v
+  const lacks = lacksLowCut(bands, asked)
+  if (song.status === 'unknown' || (song.status === 'ok' && !lacks)) return v
+  const word = song.status === 'ok' ? 'Muddy' : fromMeeks(bands, asked, song.word)
+  const now: Verdict = { ...song, status: 'fix', word, near: song.near === true && !lacks }
+  return v.song ? { ...v, song: now } : now
 }
 
 /** What stands on the block. A part has to wait while the unit still `helps` the whole song. */

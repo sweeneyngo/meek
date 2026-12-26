@@ -33,38 +33,6 @@ describe('rack', () => {
     expect(h.sent.at(-1)).toEqual(GOAL)
   })
 
-  it('cuts off what the original has none of, and never calls it a match or close without that', async () => {
-    const band = (kind: Settings['eq'][0]['kind'], freq: number, gain = 0) => ({ kind, freq, gain, bw: 1 })
-    const eq = [band('high cut', 3170), band('low cut', 600)]
-    const missing = (bands: Settings['eq']) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 9, after: 2, bands, by_band: [[200, -5]] } } })
-    const shelf = band('high shelf', 5000, -9)
-    const left = ([first]: Settings['eq']) => (first && [1300, 3200, 8000].includes(first.freq) ? [shelf] : null)
-    const h = harness({ goal: { ...BYPASS, eq }, measure: (s) => missing(left(s.eq) ?? (s.eq.some(({ kind }) => kind === 'high cut') ? [] : eq)) })
-    const rack = await h.rack()
-    expect([h.sent, words(rack)[0]]).toEqual([[BYPASS], 'Harsh'])
-    await rack.fix('eq')
-    await settle()
-    expect([h.sent.at(-1)?.eq, words(rack)[0]]).toEqual([eq, 'Match'])
-    const said = []
-    for (const low of [[], [band('low cut', 80)], [band('bell', 300, -8)], [band('low shelf', 700, -12)]]) {
-      rack.turn({ ...rack.desk.value, eq: [band('high cut', 3170), ...low] }, 'eq')
-      await settle()
-      said.push([words(rack)[0], rack.fits('eq')])
-    }
-    expect(said, 'core has nothing to say about the lows once the high cut is there').toEqual([['Muddy', true], ['Muddy', true], ['Muddy', true], ['Match', false]])
-    const highs = []
-    for (const bands of [[band('low cut', 1300)], ...[3180, 3200, 8000].map((freq) => [band('high cut', freq), band('low cut', 600)])]) {
-      rack.turn({ ...rack.desk.value, eq: bands }, 'eq')
-      await settle()
-      highs.push(words(rack)[0])
-    }
-    expect(highs, 'without a high cut, or with one over meek’s, too much is left, though the lows are furthest off. If core has nothing to ask for, it is close enough').toEqual(['Harsh', 'Match', 'Harsh', 'Harsh'])
-    const never = await harness({ goal: { ...BYPASS, eq }, measure: () => missing(eq) }).rack()
-    await never.fix('eq')
-    await settle()
-    expect([words(never)[0], never.fits('eq')]).toEqual(['Harsh', false])
-  })
-
   it('judges the level by what you hear, not by what the others will do to it', async () => {
     const quieter = (s: Settings) => report({ micro: s.comp ? 0 : 3, level: s.comp ? s.level - 4 : s.level })
     const rack = await harness({ measure: quieter }).rack()
@@ -143,6 +111,11 @@ describe('rack', () => {
     rack.band.value = 0
     rack.go(before)
     expect(rack.band.value, 'an undo leaves the one you pressed in hand').toBe(0)
+    const other = await harness({ goal: two }).rack()
+    other.turn({ ...other.desk.value, eq: two.eq.map((one, i) => (i === 0 ? { ...one, gain: 9 } : one)) }, 'eq')
+    other.band.value = 1
+    await other.fix('eq')
+    expect([other.desk.value.eq, other.band.value], 'and so does a match').toEqual([two.eq, 1])
   })
 
   it('takes a unit out and puts it back where it was', async () => {

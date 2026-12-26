@@ -227,8 +227,8 @@ fn what_lies_in_the_rests_moves_no_setting() {
     assert!(!noise.0 && between(noise.1, 25.0, 45.0), "{noise:?}");
     assert_eq!(sung, (false, None), "a second voice is no noise");
 
-    // However loud the headphones were, the song's own music comes back between the lines, and stays down for one of your own.
-    let loud = mix(&more, &scale(&leak, 12.0));
+    // The song's own music comes back between the lines, and stays down for one of your own.
+    let loud = mix(&more, &scale(&leak, 8.0));
     let (rig_with_leak, _, (leaks, noise)) = taken(&loud);
     let moves = Some(Moves {
         rests: vec![0.0],

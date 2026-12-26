@@ -330,7 +330,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 ### the words for a DAW
 
-1. [daw](../../ui/src/daw.ts) `DAWS` its name
+1. [daw](../../ui/src/daw.ts) `DAWS` `PANELS` its name, and a line for a new one
 2. [kind](../../ui/src/kinds/kind.ts) `Daw` a new one goes here too, and then every kind of block asks for its plug-in there
 3. [room](../../ui/src/kinds/room.ts) `panels` the reverb's plug-in in each DAW, and what each control is called. Every kind of block has the same in its own file
 4. [eq](../../ui/src/kinds/eq.ts) `eqPanel` `SHAPE` the names for EQ shapes, and how steep a cut is

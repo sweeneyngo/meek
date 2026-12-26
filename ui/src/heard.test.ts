@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBrain } from './brain'
+import { type Impulse, createBrain } from './brain'
 import { installAudio } from './fake-audio'
 import { page } from './fake-page'
 import { fakeSong } from './fake-song'
@@ -21,9 +21,14 @@ class Here extends EventTarget {
     waiting += 1
     const rig = await this.rig
     await tick()
-    const { value, floats } = 'open' in call ? rig.open(call.open) : rig.ask(call.question)
+    let data: Reply
+    try {
+      data = { id: call.id, ...('open' in call ? rig.open(call.open) : rig.ask(call.question)) }
+    } catch (e) {
+      data = { id: call.id, error: String(e) }
+    }
     waiting -= 1
-    this.dispatchEvent(new MessageEvent('message', { data: { id: call.id, value, floats } satisfies Reply }))
+    this.dispatchEvent(new MessageEvent('message', { data }))
   }
   terminate() {}
 }
@@ -37,6 +42,8 @@ async function settle(): Promise<void> {
 afterEach(() => void vi.unstubAllGlobals())
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** `toEqual` takes far longer for a whole curve. */
+const isCurve = (a: Float32Array | undefined, b: Float32Array) => a?.length === b.length && b.every((x, i) => x === a[i])
 
 /**
  * The door. Everything under it goes by what is typed, what is heard and what core answers, all in `Settings`. A rack that keeps
@@ -51,22 +58,33 @@ async function openDoor() {
   const rig = await fakeSong(core)
   await core.open(rig)
   const heard: Settings[] = []
-  const nothing = () => undefined
-  const racks = createRacks(async () => rig, { set: (s) => heard.push(s), curve: nothing, room: nothing })
-  const now = () => heard.at(-1)
+  let gain: Float32Array | undefined
+  let sides: Impulse | undefined
+  const racks = createRacks(async () => rig, { set: (s) => heard.push(s), curve: (g) => void (gain = g), room: (x) => void (sides = x) })
+  const now = () => heard.at(-1) ?? NOTHING
+
+  /** Once core has answered everything: the compressor, the volume moves and the reverb are heard through what it made of them. */
+  async function settled(line: string) {
+    await settle()
+    const { value } = racks.opened
+    expect([value.kind, value.kind === 'ready' && value.rack.error.value], line).toEqual(['ready', null])
+    expect(isCurve(gain, (await core.play(now(), true)).gain), `the gain curve after ${line}`).toBe(true)
+    const { room } = now()
+    if (room) expect((await core.impulse(room)).every((side, i) => isCurve(sides?.[i], side)), `the sound of the reverb after ${line}`).toBe(true)
+  }
 
   /** Opens the song, or only opens it anew when its parts have changed. Then lines can be typed. */
   async function open(how: 'load' | 'again') {
     const before = racks.opened.value
     racks[how](song('A'))
-    await vi.waitUntil(() => racks.opened.value !== before && racks.opened.value.kind === 'ready', { interval: 5, timeout: 5000 })
-    await settle()
+    await vi.waitUntil(() => racks.opened.value !== before && racks.opened.value.kind !== 'opening', { interval: 5, timeout: 5000 })
+    await settled(how)
     const { type } = page(undefined, undefined, undefined, racks.opened.value)
     /** Everything new that is heard on the way, once a line is typed. */
     return async (text: string) => {
       const from = heard.length
       expect(type(text), text).not.toMatch(/^!/)
-      await settle()
+      await settled(text)
       return heard.slice(from).filter((s, i) => !same(s, heard[from + i - 1]))
     }
   }

@@ -14,8 +14,10 @@ const UNSUNG: f64 = 20.0;
 /// A second of the off-vocal this far under its loudest one says nothing about its level, in dB.
 const FAINT: f64 = 30.0;
 /// In its quiet seconds a song is hardly louder than its music. If the level says that the music is this far under them, in dB, it
-/// is wrong.
+/// is wrong, or the music goes down a long way for the voice. Then the song has to be as much like its off-vocal there, from 0 to 1,
+/// as only the same music is: 0.96 and more in 54 songs, and 0.84 at most with the music of another.
 const HIDDEN: f64 = 6.0;
+const FITS: f64 = 0.9;
 
 /// What a song's two files tell about its music. It is read once, and kept with the song.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,8 +52,8 @@ impl Music {
         // By the usual moment, because a voice has a little in common with any music, and as often too much as too little.
         let gain = median(&sung.map(|s| s.both / s.own).collect::<Vec<_>>());
         let found = (gain > 0.0).then(|| 2.0 * db(gain));
-        let least = quiet(&all);
-        let sure = found.filter(|sung| *sung >= least - HIDDEN);
+        let (least, alike) = quiet(&all);
+        let sure = found.filter(|sung| *sung >= least - HIDDEN || alike >= FITS);
         Music {
             sung: sure.unwrap_or(if least.is_nan() { 0.0 } else { least }),
             is_guess: sure.is_none(),
@@ -82,11 +84,15 @@ fn stretches(full: &Audio, voice: &Audio, music: &Audio) -> Vec<Stretch> {
     (0..length / STRETCH).into_par_iter().map(stretch).collect()
 }
 
-/// How much louder the song is than its off-vocal in the seconds where it is the least, in dB. NaN without a sound of the off-vocal.
-fn quiet(all: &[Stretch]) -> f64 {
+/// The seconds where a song is the least but its off-vocal: how much louder it is there, in dB, and how much alike the two are, from 0
+/// to 1. NaN without a sound of the off-vocal.
+fn quiet(all: &[Stretch]) -> (f64, f64) {
     let sum = |second: &[Stretch], of: fn(&Stretch) -> f64| second.iter().map(of).sum::<f64>();
-    let seconds: Vec<[f64; 2]> = all.chunks(SECOND).map(|s| [sum(s, |s| s.song), sum(s, |s| s.own)]).collect();
+    let second = |s: &[Stretch]| [sum(s, |s| s.song), sum(s, |s| s.own), sum(s, |s| s.both)];
+    let mut seconds: Vec<[f64; 3]> = all.chunks(SECOND).map(second).collect();
     let least = seconds.iter().map(|s| s[1]).fold(0.0, f64::max) * 10f64.powf(-FAINT / 10.0);
-    let over = seconds.iter().filter(|s| s[1] > least).map(|s| db(s[0] / s[1]));
-    percentile(&over.collect::<Vec<_>>(), 10.0)
+    seconds.retain(|s| s[1] > least);
+    let of = |of: fn(&[f64; 3]) -> f64| seconds.iter().map(of).collect::<Vec<_>>();
+    let over = percentile(&of(|s| db(s[0] / s[1])), 10.0);
+    (over, percentile(&of(|s| s[2] / (s[0] * s[1]).sqrt().max(1e-12)), 90.0))
 }

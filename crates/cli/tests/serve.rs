@@ -274,6 +274,10 @@ fn the_page_measures_an_original_and_checks_a_render() {
         "{fixes} to fix: {fit}"
     );
     assert!(fit["left"]["db"].as_f64().is_some_and(|db| db < -2.0), "{fit}");
+    // The song is made from the rig, so that has to know it too.
+    let take = server.get("/api/songs/Test%20song").json()["check"]["time"].clone();
+    let made = finished(&server, "Test%20song", &take, json!({ "anyway": true })).json();
+    assert_eq!(made["chain"]["steps"][0]["set"]["bands"], json!([]), "{made}");
 }
 
 #[test]
@@ -1299,10 +1303,13 @@ fn a_song_that_the_page_cannot_finish_says_why() {
         std::fs::write(&path, saved.to_string()).expect("written");
     };
     forget("reference.json", "/meta", &["loudness", "sits", "wrong"]);
-    let mixed =
-        || serde_json::from_slice::<Value>(&std::fs::read(folder.join("check.json")).expect("saved")).expect("json")["mixed"].clone();
+    // The last check, and the take that it is kept as.
+    let both = ["check.json", "takes/3.json"];
+    let mixed = || {
+        both.map(|file| serde_json::from_slice::<Value>(&std::fs::read(folder.join(file)).expect("saved")).expect("json")["mixed"].clone())
+    };
     let known = mixed();
-    for file in ["check.json", "takes/3.json"] {
+    for file in both {
         forget(file, "", &["found", "mixed"]);
     }
     let now = || server.get("/api/songs/one").json();
@@ -1332,8 +1339,8 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     assert_eq!(after["music"], song["music"], "worked out once more, and kept");
     assert_eq!([&after["takes"], &after["check"]], [&song["takes"], &song["check"]]);
     assert!(
-        known["asks"].is_array() && mixed() == known,
-        "the next check is told of its EQ again"
+        known.iter().all(|one| one["asks"].is_array()) && mixed() == known,
+        "the checks after it are told of its EQ again"
     );
     forget("check.json", "", &["found"]);
     std::fs::remove_file(upload("yours")).expect("gone");

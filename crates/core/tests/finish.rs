@@ -292,19 +292,20 @@ fn what_you_set_stays_and_the_rest_is_found() {
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 
-    let of_dull = |chain: &Chain| {
-        let done = made_of(&dark, &dull, chain, Yours::default(), &looked);
+    let of_tone = |rig: &Rig, vocal: &Audio, chain: &Chain| {
+        let done = made_of(rig, vocal, chain, Yours::default(), &looked);
         let lines = [&done.says, &done.all].map(|all| all.iter().filter(|say| say.line.as_deref() == Some("eq")).count());
         assert!(done.all.iter().all(|say| done.says.contains(say)), "{:?}", done.says);
         (lines, done.leaves_tone)
     };
     let mut by_hand = Chain::usual();
-    assert_eq!(of_dull(&by_hand), ([1, 1], true), "what meek's own EQ leaves");
+    assert_eq!(of_tone(&dark, &dull, &by_hand), ([1, 1], true), "what meek's own EQ leaves");
+    assert_eq!(of_tone(&rig, &tone, &by_hand), ([0, 0], false), "a tone that is the original's");
     by_hand.steps[0].lock = true;
     by_hand.steps[0].does = Does::Eq {
         bands: vec![Band { gain: 3.0, ..shelf }],
     };
-    assert_eq!(of_dull(&by_hand), ([0, 0], false), "an EQ that is yours");
+    assert_eq!(of_tone(&dark, &dull, &by_hand), ([0, 0], false), "an EQ that is yours");
 }
 
 #[test]

@@ -16,8 +16,9 @@ use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
 use meek_core::files::wrong;
 use meek_core::fmt::{num, signed};
-use meek_core::last::{loudness, sits};
+use meek_core::last::loudness;
 use meek_core::mixer::{Checked, Rig};
+use meek_core::music::Music;
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
 use meek_core::take::Found;
@@ -250,7 +251,8 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
-        sits: Some(sits(&aligned, &vocal, &inst)),
+        sits: None,
+        music: Some(Music::read(&aligned, &vocal, &inst)),
         wrong: Some(wrong(&aligned, &inst)),
     };
     Ok(Original {

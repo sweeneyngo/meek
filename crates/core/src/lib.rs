@@ -9,6 +9,7 @@ pub mod finish;
 pub mod fmt;
 pub mod last;
 pub mod mixer;
+pub mod music;
 pub mod parts;
 pub mod plot;
 pub mod recipe;

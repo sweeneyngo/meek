@@ -10,6 +10,7 @@ use crate::dsp::{Audio, HOP, SR};
 use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
 use crate::mixer::Rig;
+use crate::music::Music;
 use crate::sound::{Voice, sound};
 use crate::take::{Aside, Found, hush};
 use crate::unheard::unheard;
@@ -37,8 +38,8 @@ pub struct Wanted<'a> {
     pub rig: &'a Rig,
     pub vocal: &'a Audio,
     pub inst: &'a Audio,
-    /// How much louder the off-vocal is in the original than in its own file, in dB, and how loud the song is to be, in LUFS.
-    pub sits: f64,
+    /// How loud the off-vocal is in the original, and how loud the song is to be, in LUFS.
+    pub music: &'a Music,
     pub goal: f64,
     /// Blocks that are locked or off stay as they are here, and all others are found.
     pub chain: Chain,
@@ -108,7 +109,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         rig,
         vocal,
         inst,
-        sits,
+        music,
         goal,
         chain,
         yours,
@@ -127,13 +128,17 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         all.push(say(About::Lost, text, Some("vocal")));
     }
     all.extend(guess.map(|guess| guessed(guess, &rig.reference)));
+    if music.is_guess {
+        let text = "the off-vocal hardly fits the original, so its level is a guess";
+        all.push(say(About::Guess, text, None));
+    }
 
     let voice = Voice {
         vocal,
         chain: &chain,
         gain: &gain,
     };
-    let done = crate::last::finish(sound(&[voice], inst.len()), inst, sits, goal);
+    let done = crate::last::finish(sound(&[voice], inst.len()), inst, music.sung, goal);
     let most = done.gain.iter().copied().fold(1.0, f32::min);
     let mut says = all.clone();
     says.sort_by_key(|(about, _)| *about);
@@ -150,7 +155,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         },
         says: bare(says),
         all: bare(all),
-        live: only_in_the_file(sits, noise),
+        live: only_in_the_file(music.sung, noise),
         off: still_off(&rig.report(&chain)?, &rig.moments(&chain), guess.is_some()),
         is_guess: guess.is_some(),
         limited: (20.0 * f64::from(most).log10()).abs(),

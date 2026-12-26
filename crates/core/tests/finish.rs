@@ -10,8 +10,9 @@ use meek_core::dsp::{Audio, SR};
 use meek_core::features::{profile, track};
 use meek_core::files::{Wrong, alike, wrong};
 use meek_core::finish::{Done, Wanted, Yours};
-use meek_core::last::{finish, loudness, sits};
+use meek_core::last::{finish, loudness};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
+use meek_core::music::Music;
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
 use meek_core::take::{Aside, Found, centred, clipped, faded, flat_topped, hush};
@@ -206,7 +207,7 @@ fn what_you_set_stays_and_the_rest_is_found() {
             rig: &rig,
             vocal: &tone,
             inst: &inst,
-            sits: 0.0,
+            music: &Music::at(0.0),
             goal,
             chain,
             yours,
@@ -450,7 +451,7 @@ fn the_music_is_as_loud_under_the_voice_as_in_the_original() {
     let pressed = compress(&song, rms(&song, 0.0, 40.0) - 6.0, 8.0);
     let off = scale(&compress(&inst, rms(&inst, 0.0, 40.0) - 6.0, 8.0), -6.0);
     let found = separate(&pressed, &off, &track(&off, false)).expect("separate");
-    let turned = scale(&off, sits(&pressed, &found.vocal, &off));
+    let turned = scale(&off, Music::read(&pressed, &found.vocal, &off).sung);
     let over = |voice: &Audio, music: &Audio| {
         let lines = phrases.iter().map(|&(a, b)| rms(voice, a, b) - rms(music, a, b));
         lines.sum::<f64>() / phrases.len() as f64
@@ -459,6 +460,16 @@ fn the_music_is_as_loud_under_the_voice_as_in_the_original() {
     assert!((is - should).abs() < 0.5, "{is} dB over the music, in the original {should}");
     let untouched = over(&found.vocal, &off);
     assert!((untouched - should).abs() > 2.0, "this song has nothing to find: {untouched}");
+
+    // Where the music goes down for the voice, some of it is left in the voice that meek takes out.
+    let ducked = scale(&inst, -4.0);
+    let left = mix(&vocal, &scale(&ducked, -10.0));
+    let read = Music::read(&mix(&ducked, &vocal), &left, &inst);
+    assert!((read.sung + 4.0).abs() < 0.5 && !read.is_guess, "{read:?} instead of -4 dB");
+    // Another song's off-vocal is in none of it, and still the finished song needs music that can be heard.
+    let (other, _, _) = synth_song(40.0, 6);
+    let read = Music::read(&song, &vocal, &other);
+    assert!(read.is_guess && read.sung.abs() < 6.0, "{read:?}");
 }
 
 #[test]

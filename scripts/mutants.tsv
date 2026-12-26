@@ -142,10 +142,11 @@ crates/cli/src/care.rs	e.file_name().to_string_lossy().starts_with('.')	e.path()
 crates/core/src/sound.rs	(toned * (from + (to - from) * i as f64 / MS as f64)) as f32	(toned * from) as f32	finished: a gain goes in a straight line
 crates/core/src/last.rs	(0..held.len()).map(|j| mean(&held[j.saturating_sub(AHEAD)..=j])).collect()	held.iter().map(|&g| mean(&[g])).collect()	finished: the limiter goes down before a peak
 crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(heard, middle) <= goal	finished: a song with too little room ends quieter
-crates/core/src/last.rs	if gain > 0.0 { 2.0 * db(gain) } else { 0.0 }	0.0 * gain	finished: the off-vocal is as loud as it is in the song
+crates/core/src/music.rs	2.0 * db(gain)	0.0 * gain	finished: the off-vocal is as loud as it is in the song
+crates/core/src/music.rs	both += f * m;	both += (f - v) * m;	finished: music that is left in the original's voice is music too
 crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished: a take is not cut where the original sings
 crates/cli/src/store.rs	match fs::hard_link(tmp, path) {	match fs::rename(tmp, path) {	finished: a second song is written over the first
-crates/cli/src/finish.rs	let (sits, goal) = stands(song, &stored, &inst)?;	let (sits, goal) = (0.0, stands(song, &stored, &inst)?.1);	finished: a quieter off-vocal is as loud as the one in the song
+crates/cli/src/finish.rs	let (music, goal) = stands(song, &stored, &inst)?;	let (music, goal) = (Music::at(0.0), stands(song, &stored, &inst)?.1);	finished: a quieter off-vocal is as loud as the one in the song
 crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	finished: a take that was sung a little late is not moved
 crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note

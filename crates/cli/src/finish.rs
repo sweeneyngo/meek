@@ -10,7 +10,8 @@ use meek_core::features::{Track, track};
 use meek_core::files::{Wrong, alike};
 use meek_core::finish::{Done, Wanted, Yours, is_quieter};
 use meek_core::fmt::{clock, num};
-use meek_core::last::{loudness, sits};
+use meek_core::last::loudness;
+use meek_core::music::Music;
 use meek_core::stats::mean32;
 use meek_core::take::{Found, centred, clipped, faded, flat_topped};
 
@@ -55,7 +56,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
     // A new song is only kept once both are known to be sound files, and the right ones.
     let (take, known) = (take?, known?);
     let ((stored, it, ref_k), inst) = known.kept(song, asked.anyway)?;
-    let (sits, goal) = stands(song, &stored, &inst)?;
+    let (music, goal) = stands(song, &stored, &inst)?;
     let placed = taken_in(take, &ref_k, Some((&inst, &it)))?;
     if !asked.anyway {
         is_the_take(vocal, &placed.found)?;
@@ -71,7 +72,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         rig: &heard.rig,
         vocal: &heard.vocal,
         inst: &inst,
-        sits,
+        music: &music,
         goal,
         chain,
         yours: Yours::default(),
@@ -247,13 +248,17 @@ fn same_music(a: &[f32], b: &[f32]) -> bool {
     a.len() == b.len() && mean32(&apart) <= 0.01 * mean32(b)
 }
 
-/// How much louder the off-vocal is in the original than in its own file, in dB, and how loud the original is, in LUFS.
-fn stands(song: &str, stored: &Stored, inst: &Audio) -> Result<(f64, f64), String> {
+/// How loud the off-vocal is in the original, and how loud the original is, in LUFS.
+fn stands(song: &str, stored: &Stored, inst: &Audio) -> Result<(Music, f64), String> {
     let meta = &stored.meta;
-    if let (Some(sits), Some(loudness)) = (meta.sits, meta.loudness) {
-        return Ok((sits, loudness));
+    if let (Some(music), Some(loudness)) = (&meta.music, meta.loudness) {
+        return Ok((music.clone(), loudness));
     }
     if !Path::new(&meta.full).is_file() {
+        // An older meek's number is still better than none.
+        if let (Some(sits), Some(loudness)) = (meta.sits, meta.loudness) {
+            return Ok((Music::at(sits), loudness));
+        }
         return Err(format!(
             "an older meek measured '{song}', and its original is no longer at {}. measure it again: meek reference {} --full ... --inst ...",
             meta.full,
@@ -263,7 +268,8 @@ fn stands(song: &str, stored: &Stored, inst: &Audio) -> Result<(f64, f64), Strin
     let full = load(&meta.full)?;
     let voice = load(&store::song_file(song, "voice.wav")?.display().to_string())?;
     let lag = (meta.lag_ms * SR as f64 / 1000.0).round() as isize;
-    Ok((sits(&shift(&full, lag, inst.len())?, &voice, inst), loudness(&full)))
+    let aligned = shift(&full, lag, inst.len())?;
+    Ok((Music::read(&aligned, &voice, inst), loudness(&full)))
 }
 
 /// How much of the off-vocal is in a take, from 0 to 1, wherever in it the song begins.

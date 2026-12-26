@@ -89,8 +89,10 @@ export type Repeats = { ms: number; level: number; feedback: number }
 export type Move = [number, number, number]
 export type Settings = { eq: Band[]; comp: Comp | null; room: Room | null; delay: Repeats | null; level: number; moves: Move[] }
 
-/** One block as core writes it, a `Block` in `chain.rs`. Core fills in what is missing without a word, so nothing here may be. */
-export type CoreBlock = { id: number; on: boolean; lock: boolean } & (
+/** What a block has of its own in one part of the song. The page can't show it yet, so it only keeps all of it. */
+export type Own = { part: string; on?: boolean; set: Record<string, unknown>; auto?: string[] }
+/** One block as core writes it, a `Block` in `chain.rs`. Core fills in what is missing without a word, so only `own` may be, which most blocks don't have. */
+export type CoreBlock = { id: number; on: boolean; lock: boolean; own?: Own[] } & (
   | { kind: 'eq'; set: { bands: Band[] } }
   | { kind: 'comp'; set: Comp }
   | { kind: 'verb'; set: Room }

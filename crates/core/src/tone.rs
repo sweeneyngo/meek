@@ -16,10 +16,12 @@ use crate::stats::{mean, pymax};
 /// How much of the gap meek mends. All of it copies the other singer. This number is all there is to change when better
 /// recordings say so: everything else here follows it.
 pub const SHARE: f64 = 0.4;
-/// No band counts for more than this, in dB. It is as far as one bell goes, and shelves on top of each other would get round it.
-/// Where a gap is that large it is mostly treble that one of the two hardly has, and turned up that is hiss.
+/// No band of a gap counts for more than this, in dB, up or down from its middle. It is as far as one bell goes. Without it,
+/// shelves on top of each other went after treble that one of the two hardly has, and turned up that is hiss. Bands can still
+/// add up to more than one of them does alone, which is meant: see the negative results in the README.
 const MOST: f64 = 12.0;
-/// Two voices are seldom further apart than this over one of `REGIONS`, in dB. Then it is worth a look at the microphone.
+/// This far apart over one of `REGIONS`, in dB, is a lot for two voices, and worth a look at the microphone. It is no proof: of
+/// 15 pairs of real singers in the same mix, 5 were.
 pub const VOICES: f64 = 6.0;
 /// What is left is worth a word from here on, in dB.
 const HEARD: f64 = 2.0;
@@ -28,8 +30,11 @@ const REGIONS: [[f64; 2]; 3] = [[0.0, 900.0], [900.0, 4000.0], [4000.0, f64::INF
 /// Where cuts take more than this from a band, in dB, no EQ is fitted to what is left of it.
 const EMPTY: f64 = -20.0;
 /// How near a voice has to be to a render of meek's own settings to be one, in dB rms. A real singer through a compressor that
-/// works hard comes out up to 1.2 from what meek expects, and most other renders within 0.4.
+/// works hard comes out up to 1.2 from what meek expects, and most other renders within 0.5.
 const SAME: f64 = 1.25;
+/// And no further from it than this share of what the EQ in it does, in dB rms too. Renders of real singers, some through other
+/// tools, were at most 0.44 of it away. The demo vocal after a take of it 9 dB duller was 0.63, and is no render.
+const NEARER: f64 = 0.5;
 
 type Bands = [f64; NB];
 
@@ -77,21 +82,33 @@ pub struct Gap {
 }
 
 impl Gap {
-    /// The region furthest off in `x`, which says for some bands how far yours is over the original.
-    pub(crate) fn furthest(x: impl Fn(usize) -> Option<f64>) -> Option<Gap> {
-        let each = REGIONS.iter().filter_map(|&[from, to]| {
+    /// Every region in `x`, which says for some bands how far yours is over the original, and how many of them each has.
+    fn regions(x: impl Fn(usize) -> Option<f64>) -> impl Iterator<Item = (Gap, usize)> {
+        REGIONS.iter().filter_map(move |&[from, to]| {
             let here: Vec<f64> = (0..NB).filter(|&b| (from..to).contains(&T.centers[b])).filter_map(&x).collect();
-            (!here.is_empty()).then(|| Gap {
+            let gap = Gap {
                 from: (from > 0.0).then_some(from),
                 to: to.is_finite().then_some(to),
                 db: mean(&here),
-            })
-        });
+            };
+            (!here.is_empty()).then_some((gap, here.len()))
+        })
+    }
+
+    /// The region furthest off in `x`.
+    pub(crate) fn furthest(x: impl Fn(usize) -> Option<f64>) -> Option<Gap> {
+        let each = Gap::regions(x).map(|(gap, _)| gap);
         each.max_by(|a, b| a.db.abs().total_cmp(&b.db.abs()))
     }
 
-    fn at_least(self, db: f64) -> Option<Gap> {
-        (self.db.abs() >= db).then_some(self)
+    /// The region to name if any is `db` off: the one that makes up most of the difference. A voice sung high has only two bands
+    /// under 900 Hz, and where its treble is missing they stand out the most, although nothing is wrong with them.
+    fn to_name(x: impl Fn(usize) -> Option<f64>, db: f64) -> Option<Gap> {
+        let all: Vec<(Gap, usize)> = Gap::regions(x).collect();
+        let is_off = all.iter().any(|(gap, _)| gap.db.abs() >= db);
+        let most = |(gap, bands): &(Gap, usize)| gap.db * gap.db * *bands as f64;
+        let named = all.into_iter().max_by(|a, b| most(a).total_cmp(&most(b)));
+        named.filter(|_| is_off).map(|(gap, _)| gap)
     }
 
     /// Such as `8 dB under the original from 4 kHz`.
@@ -106,7 +123,7 @@ impl Gap {
         let place = match (self.from, self.to) {
             (Some(from), Some(to)) => format!("from {} to {}", hz(from), hz(to)),
             (Some(from), None) => format!("from {}", hz(from)),
-            (None, to) => format!("under {}", to.map_or_else(String::new, hz)),
+            (None, to) => format!("below {}", to.map_or_else(String::new, hz)),
         };
         let way = if self.db > 0.0 { "over" } else { "under" };
         format!("{} dB {way} the original {place}", num(self.db.abs(), 0))
@@ -115,14 +132,17 @@ impl Gap {
 
 impl Fit {
     /// What there is to say about the tone beside the bands, if anything: how far off it is, and why meek leaves that. A take
-    /// that was further off than voices are stays that after a match, so its microphone is still named then.
-    fn why(&self) -> Option<String> {
+    /// that was a lot off stays that after a match, so its microphone is still named then. `is_theirs` says that most of what is
+    /// left comes from the other blocks.
+    fn why(&self, is_theirs: bool) -> Option<String> {
         let settled = self.bands.is_empty();
         let what = match (&self.off, &self.left) {
             (Some(off), Some(left)) if settled && (off.from, off.to) == (left.from, left.to) => {
                 Some(format!("Still {}, and {} dB in your take.", left.said(), num(off.db.abs(), 0)))
             }
             (Some(off), Some(left)) if settled => Some(format!("{} in your take, and still {}.", off.said(), left.said())),
+            // By hand or with a cut, all of it is mended.
+            (Some(_), None) if settled => None,
             (Some(off), _) => Some(format!("{} in your take.", off.said())),
             (None, Some(left)) if settled => Some(format!("Still {}.", left.said())),
             (None, Some(left)) => Some(format!("meek's EQ would leave {}.", left.said())),
@@ -130,11 +150,15 @@ impl Fit {
         };
         let is_far = self.off.is_some() || self.left.as_ref().is_some_and(|x| x.db.abs() >= VOICES);
         let why = if is_far {
-            "Voices seldom differ that much: it may be the microphone, or an effect on the original."
+            "That is a lot: it may be the microphone, the original's mix, or a voice that is very different. Go by ear."
+        } else if is_theirs {
+            "Most of that comes from your other blocks, and not from your voice, so go by ear."
         } else {
             "That may be your voice, the microphone or the mix. meek can't tell which, so go by ear."
         };
-        let has = self.has_eq.then(|| "This take has meek's EQ in it already.".to_string());
+        let has = self
+            .has_eq
+            .then(|| "This take sounds as if it had meek's EQ in it already, so none is asked for.".to_string());
         let all: Vec<String> = has.into_iter().chain(what.map(|what| format!("{what} {why}"))).collect();
         (!all.is_empty()).then(|| all.join(" "))
     }
@@ -145,7 +169,8 @@ struct Aim {
     /// The bands that are compared, and are still there after the cuts.
     on: [bool; NB],
     floor_hz: f64,
-    /// What yours lacks beside the cuts, and the same without what only a few bands say.
+    /// What yours lacks, the same beside the cuts, and that without what only a few bands say.
+    whole: Bands,
     gap: Bands,
     wide: Bands,
     cuts: Vec<Band>,
@@ -193,18 +218,20 @@ impl Aim {
         let middle = level(&soft, &on);
         let wide = soft.map(|x| (x - middle).clamp(-MOST, MOST));
         // Where a cut left nothing of the original, there is no number but what the cut takes away.
-        let off = Gap::furthest(|b| {
+        let over = |b: usize| {
             let gone = !cuts.is_empty() && !on[b] && yours[b] && T.centers[b] >= floor_hz;
             let over = if both[b] { m - whole[b] } else { -cut[b] };
             (on[b] || gone).then_some(over)
-        });
+        };
+        let off = Gap::to_name(over, VOICES);
         let mut aim = Aim {
             on,
             floor_hz,
+            whole,
             gap,
             wide,
             own: Vec::new(),
-            off: off.and_then(|x| x.at_least(VOICES)),
+            off,
             cuts,
         };
         aim.own = aim.fit(&[0.0; NB], aim.cuts.len());
@@ -265,25 +292,26 @@ pub(crate) struct Once {
     aim: Aim,
     /// The lines it goes by: those that count, without the parts whose tone is another one than the rest's.
     pub(crate) lines: Vec<bool>,
-    /// meek's own EQ, if the take was rendered with it.
-    has: Vec<Band>,
+    /// meek's own EQ, if the take was rendered with meek's settings. Empty if those had none, as for a take that needed none.
+    has: Option<Vec<Band>>,
 }
 
 impl Once {
-    pub(crate) fn of(r: &Profile, u: &Profile, counts: &[bool], has: &[Band]) -> Once {
-        let bare = without(u, has);
+    pub(crate) fn of(r: &Profile, u: &Profile, counts: &[bool], has: Option<&[Band]>) -> Once {
+        let bare = without(u, has.unwrap_or_default());
         let lines = all_but_odd(r, &odd_tones(r, &bare, counts), counts);
         let aim = Aim::of(&r.over(&lines), &bare.over(&lines));
         Once {
             aim,
             lines,
-            has: has.to_vec(),
+            has: has.map(<[Band]>::to_vec),
         }
     }
 
-    /// The bands to add once the EQs of a chain have `done` this much. A take that has meek's EQ in it needs none.
+    /// The bands to add once the EQs of a chain have `done` this much. A take that went through meek's settings needs none, also
+    /// where those had no EQ: a compressor and a reverb move the tone, and that is no reason to begin with one.
     pub(crate) fn asks(&self, done: &Bands) -> Vec<Band> {
-        if self.has.is_empty() { self.aim.asks(done) } else { Vec::new() }
+        if self.has.is_none() { self.aim.asks(done) } else { Vec::new() }
     }
 
     /// Whether meek leaves some of the tone on purpose. Of every bell and shelf it leaves more than half, and what only narrow
@@ -302,19 +330,32 @@ impl Once {
             let now = minus(&r.tone, &u.tone);
             let then = minus(&now, &does(&bands));
             let (m, still) = (level(&now, &on), level(&then, &on));
-            Fit {
+            let left = Gap::to_name(|b| on[b].then(|| still - then[b]), HEARD).filter(|x| x.db.abs().round() >= HEARD);
+            // The same place if nothing but EQs had been put on the take.
+            let eqs = [self.has.as_deref().unwrap_or_default(), &bands].concat();
+            let alone = minus(&minus(&self.aim.whole, done), &does(&eqs));
+            let at = level(&alone, &on);
+            let mut own = Gap::regions(|b| on[b].then(|| at - alone[b])).map(|(gap, _)| gap);
+            let is_theirs = left.as_ref().is_some_and(|x| {
+                let own = own.find(|own| own.from == x.from).map_or(0.0, |own| own.db);
+                (x.db - own).abs() > own.abs()
+            });
+            let fit = Fit {
                 top_hz: kept.iter().map(|&b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max),
                 before: uneven(&now, &on),
                 after: uneven(&then, &on),
                 by_band: kept.iter().map(|&b| [T.centers[b], m - now[b]]).collect(),
                 bands,
-                has_eq: !self.has.is_empty(),
+                has_eq: self.has.as_ref().is_some_and(|has| !has.is_empty()),
                 off: self.aim.off.clone(),
-                left: Gap::furthest(|b| on[b].then(|| still - then[b])).and_then(|x| x.at_least(HEARD)),
+                left,
                 says: None,
+            };
+            Fit {
+                says: fit.why(is_theirs),
+                ..fit
             }
         });
-        let fit = fit.map(|fit| Fit { says: fit.why(), ..fit });
         Tone { pitched, floor_hz, fit }
     }
 }
@@ -328,22 +369,23 @@ fn without<'a>(u: &'a Profile, has: &[Band]) -> Cow<'a, Profile> {
 }
 
 /// What a check says about EQs to the checks after it: which ones the take has in it, which ones meek asked for, and the tone
-/// that the take has with all of meek's settings on. `plain` is that without the EQ.
+/// that the take has with all of meek's settings on. `plain` is that without the EQ. `has` is there for every render of an
+/// earlier take, and empty if that one needed no EQ.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mixed {
-    pub has: Vec<Band>,
+    pub has: Option<Vec<Band>>,
     pub asks: Vec<Band>,
     pub tone: Vec<f64>,
     pub plain: Vec<f64>,
 }
 
-/// meek's EQ in a take, if it is an earlier one rendered with what meek asked for then. Without this the EQ would be asked for
-/// twice. The take can be as it was, have only the EQ on it, all of meek's settings, or all but the EQ: whichever is nearest
-/// counts. One that is nearer to the original than to any of them got there some other way.
-pub fn known<'a>(r: &Profile, u: &Profile, earlier: impl IntoIterator<Item = (&'a Profile, &'a Mixed)>) -> Vec<Band> {
+/// meek's EQ in a take, if it is an earlier one rendered with what meek asked for then, and nothing if it isn't. Without this
+/// the EQ would be asked for twice. The take can be as it was, have only the EQ on it, all of meek's settings, or all but the
+/// EQ: whichever is nearest counts. One that is nearer to the original than to any of them got there some other way.
+pub fn known<'a>(r: &Profile, u: &Profile, earlier: impl IntoIterator<Item = (&'a Profile, &'a Mixed)>) -> Option<Vec<Band>> {
     let on = compared(r, u);
     if !on.contains(&true) {
-        return Vec::new();
+        return None;
     }
     let far = |tone: &[f64]| {
         if tone.len() == NB {
@@ -353,15 +395,18 @@ pub fn known<'a>(r: &Profile, u: &Profile, earlier: impl IntoIterator<Item = (&'
         }
     };
     let ways = earlier.into_iter().flat_map(|(then, mixed)| {
-        let both = || [&mixed.has[..], &mixed.asks].concat();
+        let both = || Some([mixed.has.as_deref().unwrap_or_default(), &mixed.asks].concat());
         let with_eq: Vec<f64> = then.tone.iter().zip(does(&mixed.asks)).map(|(a, b)| a + b).collect();
+        // Without an EQ to leave out, all but the EQ is all of it.
+        let plain = if mixed.asks.is_empty() { both() } else { mixed.has.clone() };
         [
             (far(&then.tone), mixed.has.clone()),
-            (far(&mixed.plain), mixed.has.clone()),
+            (far(&mixed.plain), plain),
             (far(&with_eq), both()),
             (far(&mixed.tone), both()),
         ]
     });
-    let nearest = ways.chain([(far(&r.tone), Vec::new())]).min_by(|a, b| a.0.total_cmp(&b.0));
-    nearest.filter(|(far, _)| *far < SAME).map_or_else(Vec::new, |(_, has)| has)
+    let (far, has) = ways.chain([(far(&r.tone), None)]).min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let near = |has: &Vec<Band>| far < SAME && (has.is_empty() || far < NEARER * uneven(&does(has), &on));
+    has.filter(near)
 }

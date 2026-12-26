@@ -375,7 +375,7 @@ fn held(
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
     let before = store::before(song, &stored.profile, &it);
     let has = known(&stored.profile, &prof, before.iter().map(|(then, mixed)| (then, mixed)));
-    let data = analyse_with(&stored.profile, &prof, &has, house.as_ref(), n, lag_ms, corr);
+    let data = analyse_with(&stored.profile, &prof, has.as_deref(), house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }

@@ -144,7 +144,7 @@ impl Case {
     fn check<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Report {
         let (dry, yours) = (self.read(&self.vocal), self.read(&render(&self.vocal, chain)));
         let has = known(&self.reference, &yours, [(&dry, &self.rig.mixed().expect("mixed"))]);
-        analyse_with(&self.reference, &yours, &has, None, 0, 0.0, 1.0)
+        analyse_with(&self.reference, &yours, has.as_deref(), None, 0, 0.0, 1.0)
     }
 }
 
@@ -671,14 +671,12 @@ fn another_singer_keeps_a_voice_of_their_own() {
                         ..b.clone()
                     })
                     .collect();
-                tone(&c.rig.report(&Settings { eq, ..recipe.clone() }).expect("report")).bands
+                tone(&c.rig.report(&Settings { eq, ..recipe.clone() }).expect("report"))
             };
-            assert!(
-                with(1.0).is_empty() && !with(2.5).is_empty(),
-                "{name}: {:?}, {:?}",
-                with(1.0),
-                with(2.5)
-            );
+            // And with nothing left, nothing is said of how the take was.
+            let (all, too_much) = (with(1.0), with(2.5));
+            assert!(all.bands.is_empty() && !too_much.bands.is_empty(), "{name}: {all:?}, {too_much:?}");
+            assert!(all.left.is_some() || all.says.is_none(), "{name}: {all:?}");
 
             // Rendered with the EQ alone, with everything, or that rendered once more: all have the EQ. The take itself hasn't, and
             // nor has another one through the compressor.
@@ -695,19 +693,19 @@ fn another_singer_keeps_a_voice_of_their_own() {
             let done = render(&c.vocal, &recipe);
             assert_eq!(
                 [has(&render(&c.vocal, &only)), has(&done)],
-                [recipe.eq.clone(), recipe.eq.clone()],
+                [Some(recipe.eq.clone()), Some(recipe.eq.clone())],
                 "{name}"
             );
-            assert_eq!([has(&c.vocal), has(&render(&c.vocal, &bare))], [vec![], vec![]], "{name}");
+            assert_eq!([has(&c.vocal), has(&render(&c.vocal, &bare))], [None, None], "{name}");
             let second = Mixed {
-                has: recipe.eq.clone(),
+                has: Some(recipe.eq.clone()),
                 asks: Vec::new(),
                 tone: c.read(&done).tone,
                 plain: c.read(&done).tone,
             };
             assert_eq!(
                 known(&c.reference, &c.read(&scale(&done, 2.0)), [(&c.read(&done), &second)]),
-                recipe.eq,
+                Some(recipe.eq.clone()),
                 "{name}"
             );
             assert!(tone(&c.check(&recipe)).bands.is_empty(), "{name}: asked for twice");
@@ -720,9 +718,30 @@ fn another_singer_keeps_a_voice_of_their_own() {
                 .map(|(b, x)| x + f64::from(b as u32 % 2))
                 .collect();
             let near = Mixed { tone: near, ..second };
-            assert!(known(&c.reference, &c.reference, [(&dry, &near)]).is_empty(), "{name}");
+            assert_eq!(known(&c.reference, &c.reference, [(&dry, &near)]), None, "{name}");
         },
     );
+}
+
+/// A dark reverb as loud as the voice moves the tone. That is not the singer's doing, and nobody is told that it may be.
+#[test]
+fn what_other_blocks_do_to_the_tone_is_not_called_the_voice() {
+    let c = case(13, release, Audio::clone);
+    let says = |s: &Settings| c.rig.report(s).expect("report").tone.fit.expect("a tone").says.unwrap_or_default();
+    let eq = c.rig.targets().expect("targets").eq;
+    let room = Some(Room {
+        decay: 1.4,
+        send: 3.0,
+        high_cut: 1500.0,
+        low_cut: 20.0,
+        width: 1.0,
+    });
+    let dark = says(&Settings {
+        eq,
+        room,
+        ..Settings::default()
+    });
+    assert!(dark.contains("comes from your other blocks"), "{dark}");
 }
 
 #[test]

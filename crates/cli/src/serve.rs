@@ -177,7 +177,7 @@ fn fixes(rep: &Report) -> usize {
 fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
     let held = |yours: &Profile, has, lag_ms, corr| std::panic::catch_unwind(|| analyse_with(original, yours, has, house, n, lag_ms, corr));
     held(&check.profile, check.has(), check.lag_ms, check.corr).map_err(|_| {
-        if held(original, &[], 0.0, 1.0).is_ok() {
+        if held(original, None, 0.0, 1.0).is_ok() {
             let why = format!("'{name}' has a damaged last check: its saved numbers don't fit together. Check your mix again.");
             damaged("check", why)
         } else {

@@ -870,7 +870,7 @@ pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
 /// How the tones of the two voices are read: afresh for a file, which may have meek's EQ in it already, or as worked out
 /// before for a rig, whose chain has `done` something since.
 pub(crate) enum Heard<'a> {
-    File { has: &'a [Band] },
+    File { has: Option<&'a [Band]> },
     Rig { once: &'a Once, done: [f64; NB] },
 }
 
@@ -880,7 +880,7 @@ fn excused(row: Row, differs: bool) -> Row {
     if row.status != Status::Fix || !differs {
         return row;
     }
-    let advice = "ok, the rest may be your voice".into();
+    let advice = "ok, left as it is while the tone differs".into();
     Row {
         status: Status::Ok,
         advice,
@@ -889,11 +889,19 @@ fn excused(row: Row, differs: bool) -> Row {
 }
 
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
-    analyse_with(r, u, &[], house, house_n, lag_ms, corr)
+    analyse_with(r, u, None, house, house_n, lag_ms, corr)
 }
 
 /// The same for a take that `has` meek's own EQ in it, as `known` finds it.
-pub fn analyse_with(r: &Profile, u: &Profile, has: &[Band], house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
+pub fn analyse_with(
+    r: &Profile,
+    u: &Profile,
+    has: Option<&[Band]>,
+    house: Option<&House>,
+    house_n: usize,
+    lag_ms: f64,
+    corr: f64,
+) -> Report {
     report(r, u, Heard::File { has }, (house, house_n), (lag_ms, corr))
 }
 

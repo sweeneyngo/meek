@@ -193,7 +193,7 @@ impl Rig {
         let recipe = self.matched(&Chain::usual(), None)?;
         let tone = |chain: &Chain| Ok::<_, String>(self.read(&self.play(chain))?.tone);
         Ok(Mixed {
-            has: self.has().to_vec(),
+            has: self.has().map(<[_]>::to_vec),
             asks: self.once()?.asks(&[0.0; NB]),
             tone: tone(&recipe)?,
             plain: tone(&recipe.off(|b| b.does.unit() == Unit::Eq))?,

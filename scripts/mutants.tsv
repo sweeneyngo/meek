@@ -61,7 +61,7 @@ crates/cli/src/serve.rs	known.fold(e, |e, (file, word)| e.replace(file, word))	k
 crates/cli/src/serve.rs	Err(why) => (None, Some(damaged("check", why))),	Err(_) => (None, None),	a damaged check is said, not passed over
 crates/cli/src/store.rs	exact.or_else(|| names.iter().find(|one| one.to_lowercase() == lower)).cloned()	exact.cloned()	a name that differs only in capitals is the song that is there
 crates/core/src/unheard.rs	|| p.space.tail_early <= FLOOR	|| false	a song without a reverb is not blamed on its files
-crates/cli/src/serve.rs	if held(original, &[], 0.0, 1.0).is_ok() {	if false {	a misshapen check is not a damaged song
+crates/cli/src/serve.rs	if held(original, None, 0.0, 1.0).is_ok() {	if false {	a misshapen check is not a damaged song
 crates/cli/src/serve.rs	Connection: close".to_string()	X-Connection: close".to_string()	every answer closes its connection
 crates/cli/src/store.rs	for stale in ["check.json", "rig.bin", "vocal.wav"] {	for stale in ["check.json", "vocal.wav"] {	a new original forgets the old check
 crates/web/src/lib.rs	curves.extend(meter.reduction);	curves.extend(vec![0f32; meter.reduction.len()]);	what the compressor takes off
@@ -130,7 +130,13 @@ crates/core/src/compare.rs	Heard::Rig { once, done } => (once, done),	Heard::Rig
 crates/core/src/compare.rs	if row.status != Status::Fix || !differs {	if row.status != Status::Fix || !differs || true {	presence and esses do not ask for what the EQ leaves on purpose
 crates/core/src/tone.rs	if missing.is_empty() && is_near {	if is_near {	a low cut that is missing beside a high one is asked for
 crates/core/src/tone.rs	let is_far = self.off.is_some() || 	let is_far = 	a match does not turn a dull microphone into a voice
-crates/core/src/tone.rs	filter(|(far, _)| *far < SAME)	filter(|(far, _)| *far < 0.0)	a render with meek's own EQ in it is not asked for it twice
+crates/core/src/tone.rs	const NEARER: f64 = 0.5;	const NEARER: f64 = 0.0;	a render with meek's own EQ in it is not asked for it twice
+crates/core/src/tone.rs	const NEARER: f64 = 0.5;	const NEARER: f64 = 9.0;	a brighter take than the last one is not a render of that
+crates/core/src/tone.rs	if mixed.asks.is_empty() { both() } else { mixed.has.clone() }	mixed.has.clone()	a render of a take that needed no EQ is not asked for one
+crates/core/src/tone.rs	gap.db * gap.db * *bands as f64	gap.db * gap.db	two bands that stand out are not named before a treble that is missing
+crates/core/src/tone.rs	.clamp(-MOST, MOST)	.clamp(-99.0, 99.0)	an EQ does not go after treble that is not there
+crates/core/src/tone.rs	!self.aim.own.is_empty() || tone	true || tone	buried words are asked for where the tone is right
+crates/core/src/tone.rs	says: fit.why(is_theirs),	says: fit.why(false),	what a reverb does to the tone is not called the singer's voice
 crates/core/src/parts.rs	if rest.contains(&true) { rest } else { counts.to_vec() }	counts.to_vec()	the song's EQ does not go by a part with an effect of its own
 crates/core/src/parts.rs	return cut || self.from(other, key).abs() < CLEARLY;	return self.from(other, key).abs() < CLEARLY;	two parts that are both cut off do not name each other
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice

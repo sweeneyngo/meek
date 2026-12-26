@@ -283,8 +283,8 @@ pub struct Rig {
     /// Which of the original's phrases your voice sings too, and which of those count.
     sung: Vec<bool>,
     counts: Vec<bool>,
-    /// meek's own EQ, if the vocal was rendered with it.
-    has: Vec<Band>,
+    /// meek's own EQ, if the vocal was rendered with meek's settings.
+    has: Option<Vec<Band>>,
     /// What there is to say about the tone, once somebody has asked.
     once: OnceLock<Once>,
 }
@@ -327,7 +327,7 @@ impl Rig {
         Rig {
             sung: Vec::new(),
             counts: Vec::new(),
-            has: Vec::new(),
+            has: None,
             once: OnceLock::new(),
             voice,
             power,
@@ -372,9 +372,9 @@ impl Rig {
         let mut rest = bytes.strip_prefix(if older { OLDER } else { MAGIC }).ok_or("not a meek rig")?;
         let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
         // A rig from before meek knew its own EQ has only the first two.
-        let parsed = serde_json::from_slice::<(Profile, Checked, Vec<Band>)>(about);
+        let parsed = serde_json::from_slice::<(Profile, Checked, Option<Vec<Band>>)>(about);
         let (reference, checked, has) = parsed
-            .or_else(|_| serde_json::from_slice(about).map(|(reference, checked)| (reference, checked, Vec::new())))
+            .or_else(|_| serde_json::from_slice(about).map(|(reference, checked)| (reference, checked, None)))
             .map_err(|e| e.to_string())?;
         let mut next = || take(&mut rest).ok_or("the rig is cut short");
         let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
@@ -625,13 +625,13 @@ impl Rig {
 
     /// The same vocal, which `has` meek's own EQ in it already. See `tone::known`.
     #[must_use]
-    pub fn with_eq(mut self, has: Vec<Band>) -> Rig {
+    pub fn with_eq(mut self, has: Option<Vec<Band>>) -> Rig {
         self.has = has;
         self
     }
 
-    pub(crate) fn has(&self) -> &[Band] {
-        &self.has
+    pub(crate) fn has(&self) -> Option<&[Band]> {
+        self.has.as_deref()
     }
 
     /// What there is to say about the tone. It takes the untouched vocal line by line, so it is only worked out once.
@@ -641,7 +641,7 @@ impl Rig {
         }
         let untouched = self.measure(&self.play(&Settings::default()))?;
         let yours = untouched.over(&self.counts);
-        let once = Once::of(&self.reference, &yours, &self.counts, &self.has);
+        let once = Once::of(&self.reference, &yours, &self.counts, self.has());
         Ok(self.once.get_or_init(|| once))
     }
 

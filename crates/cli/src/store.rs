@@ -51,9 +51,9 @@ pub struct Check {
 }
 
 impl Check {
-    /// meek's own EQ, if this vocal was rendered with it.
-    pub fn has(&self) -> &[Band] {
-        self.mixed.as_ref().map_or(&[], |mixed| &mixed.has)
+    /// meek's own EQ, if this vocal was rendered with meek's settings.
+    pub fn has(&self) -> Option<&[Band]> {
+        self.mixed.as_ref()?.has.as_deref()
     }
 
     /// Whether it can be set beside others: not if it was made over other lines of the original, or against another off-vocal.

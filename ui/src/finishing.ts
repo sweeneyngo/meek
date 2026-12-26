@@ -1,9 +1,9 @@
 /** The finished song: meek makes it, the page plays it, and you save it. */
-import { type Ref, type ShallowRef, computed, ref, shallowRef, watch } from 'vue'
+import { type Ref, type ShallowRef, computed, ref, shallowRef, toRaw, watch } from 'vue'
 import type { Adding, AddingState } from './adding'
 import { Refused, type api as realApi } from './api'
 import { BLOCKS } from './blocks'
-import { type Block, type Chain, blockIn, fromCore, ridden, toCore, withSets } from './chain'
+import { blockIn } from './chain'
 import { same } from './goal'
 import { clock } from './format'
 import type { Command } from './line'
@@ -11,24 +11,30 @@ import { changed } from './mixing'
 import { type Page, firstForBlocks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
+import { fetched, openAgain } from './reopening'
 import type { View } from './session'
-import { type Sound, decoded } from './sound'
+import type { Sound } from './sound'
 import type { Review } from './review'
-import type { CoreChain, Finished, Say, Song, Unit, Wanted, YourFader } from './types'
+import type { Finished, Say, Song, Unit } from './types'
+import { type Left, setBy, wantedOf } from './wanted'
 
 /** The one thing to press for a song with a vocal, which has your color. With `match` here it has that again, everywhere, and `finish` stands plain beside it. */
 const FIRST: 'finish' | 'match' = 'finish'
 
-type Given = {
-  api: Pick<typeof realApi, 'finish' | 'finished' | 'song'>
+export type Given = {
+  api: Pick<typeof realApi, 'finish' | 'finished' | 'saved' | 'song'>
   view: Readonly<Ref<View>>
   opened: Readonly<Ref<Opened>>
   adding: Pick<AddingState, 'open' | 'close'> & { shown: Readonly<Ref<Adding | null>> }
   /** What you keep as it is. */
-  review: Pick<Review, 'held'>
+  review: Pick<Review, 'held' | 'keep'>
   sound: Pick<Sound, 'finished'>
   /** The open take is another recording and has other numbers now, because meek has listened to it once more. */
   heardAgain: (song: Song) => void
+  /** There is more to say about the open song. Nothing starts anew. */
+  retell: (song: Song) => void
+  /** The takes you left with something turned, also before the page was loaded. */
+  left: Set<string>
   refreshList: () => Promise<void>
   /** Whether you are typing, which a pane that opens by itself would end. */
   isTyping: () => boolean
@@ -40,36 +46,9 @@ type Given = {
   demo?: string | undefined
 }
 /** What a song is made from: the take, how everything was set, and which blocks you keep as they are. `visit` is the time you were on that take. */
-type From = { song: string; take: string; visit: number; setup: Setup; held: ReadonlySet<Unit> }
+type From = Left & { song: string; take: string; visit: number }
 /** A song that was made. `setup` is what the blocks were set to by it. Without `sound`, there was no room to play it. */
-export type Made = Omit<Finished, 'chain'> & From & { blob: Blob; sound: AudioBuffer | null }
-
-/** What goes out: your blocks and those you keep are locked, and the fader goes by `yours`, because its moves can be found beside a level of yours. A fader that you keep has both. */
-export function wantedOf({ setup: { chain, yours }, held }: Pick<From, 'setup' | 'held'>): Pick<Wanted, 'chain' | 'yours'> {
-  const isLocked = (b: Block) => b.lock || (b.unit !== 'level' && (yours.has(b.unit) || held.has(b.unit)))
-  return { chain: toCore(chain.map((b): Block => ({ ...b, lock: isLocked(b) }))), yours: faderOf({ chain, yours }, held.has('level')) }
-}
-function faderOf({ chain, yours }: Pick<Setup, 'chain' | 'yours'>, isHeld: boolean): YourFader {
-  const fader = chain.find((b) => b.unit === 'level')
-  if (fader?.unit !== 'level') return {}
-  if (isHeld) return { level: fader.set.level, moves: ridden(fader.set) }
-  return { ...(yours.has('level') ? { level: fader.set.level } : {}), ...(yours.has('moves') ? { moves: [] } : {}) }
-}
-
-/** Every block as the finished song has it. What is off, yours or kept is still that. */
-export function setBy({ setup: was, held }: Pick<From, 'setup' | 'held'>, answer: CoreChain): Setup {
-  const answered = [...answer.steps, ...answer.sends, answer.fader].map(fromCore)
-  const set = withSets(was.chain, answered)
-  // Moves that you switched off are still there to be switched on.
-  const kept = was.yours.has('moves') || held.has('level') ? withYourMoves(set, was.chain) : set
-  // A block that you keep and never touched does nothing, and is not set by this.
-  return { chain: kept, live: new Set([...was.live, ...kept.filter(({ on, unit }) => on && !held.has(unit)).map(({ unit }) => unit)]), yours: was.yours }
-}
-const withYourMoves = (chain: Chain, was: Chain): Chain =>
-  chain.map((b) => {
-    const old = was.find(({ id }) => id === b.id)
-    return b.unit === 'level' && old?.unit === 'level' ? { ...b, set: { ...old.set, level: b.set.level } } : b
-  })
+export type Made = Omit<Finished, 'chain' | 'mine'> & From & { blob: Blob; sound: AudioBuffer | null }
 
 /** The file goes where the browser puts downloads. It may ask first, or be told no, and never says so. */
 function download(file: Blob, name: string) {
@@ -120,7 +99,19 @@ function createKept({ view, opened, review, sound }: Given) {
   const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
   /** Counts how often another take was opened, or the same one anew. Under another name it is still the one. */
   const visit = ref(0)
-  watch(take, () => (visit.value += 1), { flush: 'sync' })
+  /** What this take is opened with next time, as the finished song has it. Nothing for one without a song, which starts again. */
+  const back = shallowRef<Setup | null>(null)
+  /** The finished song that was there when this take was opened, while its file is on its way. */
+  const coming = shallowRef<From | null>(null)
+  watch(
+    take,
+    () => {
+      visit.value += 1
+      back.value = null
+      coming.value = null
+    },
+    { flush: 'sync' },
+  )
   /** What meek is making now. */
   const asked: ShallowRef<From | null> = shallowRef(null)
   const made = shallowRef<Made | null>(null)
@@ -134,6 +125,7 @@ function createKept({ view, opened, review, sound }: Given) {
     return isSame(now, setup) && same([sorted(now.yours), sorted(review.held.value)], [sorted(setup.yours), sorted(held)])
   }
   const isWorking = computed(() => asked.value !== null && isStill(asked.value))
+  const isComing = computed(() => coming.value !== null && rack.value !== null && isSame(heardOf(rack.value.now()), heardOf(coming.value.setup)))
   const fits = computed(() => made.value !== null && rack.value !== null && made.value.visit === visit.value && isSame(heardOf(rack.value.now()), heardOf(made.value.setup)))
   // `you` is the file for as long as it fits. A knob is heard the moment it turns, so this can't wait.
   watch(
@@ -141,16 +133,14 @@ function createKept({ view, opened, review, sound }: Given) {
     (file) => sound.finished(file),
     { flush: 'sync' },
   )
-  return { song, take, visit, rack, asked, made, refused, isStill, isWorking, fits }
+  return { song, take, visit, rack, back, coming, asked, made, refused, isStill, isWorking, isComing, fits }
 }
-type Kept = ReturnType<typeof createKept>
+export type Kept = ReturnType<typeof createKept>
 
-/** What was set in a song is gone once you open another one, or load the page anew. Back on it, the last line says so, because `finish` and `save` can hand out another song than before. */
-function tellOnReturn({ view, tell }: Given, { song, take, rack }: Kept, isThere: Readonly<Ref<boolean>>) {
-  /** The takes you left with something set. */
-  const left = new Set<string>()
+/** What you turn is gone once you open another song, or load the page anew. A finished song comes back as it was made, and any other take starts again. Back on it, the last line says what is lost, and only if something is. */
+function tellOnReturn({ view, tell, left }: Given, { song, take, rack, back }: Kept, isThere: Readonly<Ref<boolean>>) {
   watch(
-    () => (rack.value ? !isSame(rack.value.now(), rack.value.start) : null),
+    () => (rack.value ? !isSame(heardOf(rack.value.now()), heardOf(back.value ?? rack.value.start)) : null),
     (isTurned) => {
       if (take.value === undefined || isTurned === null) return
       if (isTurned) left.add(take.value)
@@ -160,9 +150,9 @@ function tellOnReturn({ view, tell }: Given, { song, take, rack }: Kept, isThere
   )
   watch(view, (now, was) => {
     if (was.kind === 'song' || song.value === null || !isThere.value) return
-    const [{ name, finished }, wasSet] = [song.value, left.has(take.value ?? '')]
-    if (finished) tell(`song ${name}  its blocks start again. finish makes a new song`)
-    else if (wasSet) tell(`song ${name}  its blocks start again`)
+    if (!left.has(take.value ?? '')) return
+    const { name, finished } = song.value
+    tell(`song ${name}  ${finished ? 'as you finished it. what you turned after that is gone' : 'its blocks start again'}`)
   })
 }
 
@@ -176,7 +166,7 @@ async function hearAgain({ api, heardAgain }: Pick<Given, 'api' | 'heardAgain'>,
 }
 
 /** Has meek make the song. Nothing on the page changes before all of it is here. */
-function createMaking({ api, opened, review, heardAgain, refreshList }: Given, { song, take, visit, rack, asked, made, refused, isStill }: Kept, show: (isSong: boolean) => void) {
+function createMaking({ api, opened, review, heardAgain, retell, refreshList }: Given, { song, take, visit, rack, back, asked, made, refused, isStill }: Kept, show: (isSong: boolean) => void) {
   /** Why it didn't work, until you do something else. */
   const wrong = ref('')
   /** You have said of this take that meek is wrong about its files. */
@@ -193,13 +183,18 @@ function createMaking({ api, opened, review, heardAgain, refreshList }: Given, {
 
   /** The blocks and the sound change together, once both are here. */
   function arrive(now: Rack, from: From, came: { answer: Finished; blob: Blob; sound: AudioBuffer | null }): string {
-    const { chain, ...about } = came.answer
+    const { chain, mine: _, ...about } = came.answer
     const isAgain = made.value !== null
     // You may have turned something and back again meanwhile. The way back leads to before the song, and not to there.
     if (opened.value.kind === 'ready') opened.value.undo.begin()
     now.go(setBy({ setup: now.now(), held: from.held }, chain))
     made.value = { ...about, ...from, setup: now.now(), blob: came.blob, sound: came.sound }
+    back.value = now.now()
     refused.value = null
+    // The list of songs has it now, and its take a number.
+    const open = toRaw(song.value)
+    if (open) retell({ ...open, finished: came.answer, ...(open.numbered && { numbered: [...new Set([...open.numbered, from.take])] }) })
+    void refreshList().catch(() => undefined)
     const moved = now.units.filter((unit) => changed(from.setup, now.now(), [unit]).length > 0).map((unit) => BLOCKS[unit].name)
     show(true)
     // A phone has room for the start of it, and the rest is in the pane.
@@ -211,11 +206,10 @@ function createMaking({ api, opened, review, heardAgain, refreshList }: Given, {
     const answer = await api.finish(from.song, { take: from.take, ...wantedOf(from), anyway: isAnyway.value })
     if (!isStill(from)) return dropped(from)
     // It may have another name by now.
-    const blob = await api.finished(song.value?.name ?? from.song, answer.id)
-    const sound = await blob.arrayBuffer().then(decoded).catch(() => null)
+    const file = await fetched(api, song.value?.name ?? from.song, answer.id)
     // With other parts, the same take has another rack by now.
     const now = rack.value
-    return now && isStill(from) && asked.value === from ? arrive(now, from, { answer, blob, sound }) : dropped(from)
+    return now && isStill(from) && asked.value === from ? arrive(now, from, { answer, ...file }) : dropped(from)
   }
 
   function failed(from: From, e: unknown): string | null {
@@ -249,10 +243,30 @@ function createMaking({ api, opened, review, heardAgain, refreshList }: Given, {
   return { wrong, isAnyway, start }
 }
 
+/** Hands the file out, and what the one button says before and after that. */
+function createSaving({ api, refreshList, hand = download }: Given, { song, made, fits, isComing }: Kept) {
+  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
+  /** Whether it has been handed out, so that nothing is left to do. */
+  const isSaved = computed(() => fits.value && made.value?.saved === true)
+  /** What the one button does. */
+  const word = computed(() => (fits.value || isComing.value ? 'save' : 'finish'))
+  function save() {
+    const now = made.value
+    if (now) hand(now.blob, file.value)
+    if (now && now.saved !== true) {
+      made.value = { ...now, saved: true }
+      // Only the page knows, and the list of songs says it, also tomorrow. An older meek has no use for it.
+      void api.saved(song.value?.name ?? now.song, now).then(refreshList).catch(() => undefined)
+    }
+    return { done: `save  to your downloads: ${file.value}` }
+  }
+  return { file, isSaved, word, /** And what it says. */ text: computed(() => (isSaved.value ? 'save again' : word.value)), save }
+}
+
 export function createFinishing(given: Given) {
-  const { adding, review, isTyping, demo, hand = download } = given
+  const { adding, review, isTyping, demo } = given
   const kept = createKept(given)
-  const { song, take, rack, made, refused, isWorking, fits } = kept
+  const { song, take, rack, made, refused, isWorking, isComing, fits } = kept
   /** Whether this meek can finish songs. An older one, and the demo, go on with `match`. */
   const isThere = computed(() => demo === undefined && (song.value?.finished !== undefined || song.value?.music !== undefined))
 
@@ -267,12 +281,13 @@ export function createFinishing(given: Given) {
   }
   const { wrong, isAnyway, start } = createMaking(given, kept, show)
   tellOnReturn(given, kept, isThere)
+  openAgain(given, kept)
 
   // The song of another take is of no use here.
   watch(
     take,
     () => {
-      hasOpened = false
+      hasOpened = Boolean(song.value?.finished)
       made.value = null
       refused.value = null
       wrong.value = ''
@@ -281,43 +296,37 @@ export function createFinishing(given: Given) {
     { flush: 'sync' },
   )
 
-  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
-
   function finish(anyway: boolean) {
     if (anyway) isAnyway.value = true
     if (isWorking.value) return { done: 'finish  making the song' }
+    if (isComing.value) return { done: 'finish  your song is on its way' }
     if (fits.value && made.value) {
       adding.open('finished')
       return { done: `finish  ${summed(made.value)}` }
     }
     return start()
   }
-  function save() {
-    if (made.value) hand(made.value.blob, file.value)
-    return { done: `save  ${file.value}` }
-  }
-
   return {
     demo,
     isThere,
     /** What has your color. */
     first: computed(() => (isThere.value ? FIRST : 'match')),
-    /** What the one button says. */
-    word: computed(() => (fits.value ? 'save' : 'finish')),
+    ...createSaving(given, kept),
     /** Whether a new take can be listened to at once: nothing that you have set would be lost. */
     isFree: computed(() => isThere.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))),
     /** Whether the pane has something to say: about a song, or why there is none. */
     hasPane: computed(() => made.value !== null || refused.value !== null),
     title: computed(() => (refused.value ? 'not finished' : 'finished')),
     isWorking,
+    isComing,
+    /** Whether the button has to wait for meek. */
+    isWaiting: computed(() => isWorking.value || isComing.value),
     fits,
     made,
     refused,
     apart: computed(() => (rack.value ? apartIn(rack.value, review.held.value) : [])),
-    file,
     wrong,
     finish,
-    save,
   }
 }
 export type Finishing = ReturnType<typeof createFinishing>
@@ -335,7 +344,10 @@ export function finishCommands(page: Page): Command[] {
   /** What stands in the way of a new song. */
   const needsFirst = () => needs() ?? (view.value.kind === 'song' && view.value.song.check?.source === 'mix' ? 'drop your vocal alone' : undefined)
   /** Why there is no song to save or to read about. */
-  const needsSong = () => needs() ?? (finishing.isWorking.value ? 'wait until the song is made' : 'type finish first')
+  const needsSong = () => {
+    if (finishing.isComing.value) return 'wait until your song is here'
+    return needs() ?? (finishing.isWorking.value ? 'wait until the song is made' : 'type finish first')
+  }
   const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
   return [
     {

@@ -1297,7 +1297,7 @@
   },
   {
     "name": "what you keep goes out locked",
-    "file": "ui/src/finishing.ts",
+    "file": "ui/src/wanted.ts",
     "old": "(yours.has(b.unit) || held.has(b.unit))",
     "new": "yours.has(b.unit)"
   },
@@ -1320,10 +1320,28 @@
     "new": "(song.value"
   },
   {
-    "name": "a finished song that is gone from the page is said",
+    "name": "what you turned after a finished song is only said to be gone if there was any",
     "file": "ui/src/finishing.ts",
-    "old": "    if (finished) tell(",
-    "new": "    if (!finished && wasSet) tell("
+    "old": "back.value ?? rack.value.start",
+    "new": "rack.value.start"
+  },
+  {
+    "name": "a finished song is still there when it is opened again",
+    "file": "ui/src/finishing.ts",
+    "old": "  openAgain(given, kept)\n",
+    "new": ""
+  },
+  {
+    "name": "what was yours in a finished song is yours again",
+    "file": "ui/src/wanted.ts",
+    "old": "mine ?? locksIn(answered)",
+    "new": "locksIn(answered)"
+  },
+  {
+    "name": "a take that became no song has no number",
+    "file": "ui/src/takes.ts",
+    "old": "numbered?.indexOf(time) ?? n - 1",
+    "new": "n - 1"
   },
   {
     "name": "a list that is older than the open song doesn't load it anew",

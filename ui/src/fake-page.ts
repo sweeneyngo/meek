@@ -25,8 +25,8 @@ const nothing = () => undefined
 
 type Given = Parameters<typeof createCare>[0]
 /** What meek does about the songs. A test that asks for it puts its own in. */
-const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finished'>; heardAgain: Parameters<typeof createFinishing>[0]['heardAgain'] } & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
-  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked, finish: unasked, finished: unasked },
+const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finished' | 'saved'>; heardAgain: Parameters<typeof createFinishing>[0]['heardAgain'] } & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
+  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked, finish: unasked, finished: unasked, saved: unasked },
   refreshList: unasked,
   open: unasked,
   retell: nothing,
@@ -58,13 +58,15 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     api: meek.api,
     session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: (one) => meek.retell(one) },
     adding,
-    sound, listen: nothing, moved: nothing, goTo: goToLater, isMaking: () => finishing.isWorking.value,
+    sound, listen: nothing, moved: nothing, goTo: goToLater, isMaking: () => finishing.isWaiting.value,
   })
   const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
   const saved = ref<string[]>([])
+  /** The takes that were left with something turned. */
+  const left = new Set<string>()
   const finishing = createFinishing({
-    api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), song: (name) => meek.api.song(name) },
-    heardAgain: (one) => meek.heardAgain(one), refreshList: () => meek.refreshList(),
+    api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), saved: (name, which) => meek.api.saved(name, which), song: (name) => meek.api.song(name) },
+    heardAgain: (one) => meek.heardAgain(one), retell: (one) => void (view.value = { kind: 'song', song: one }), left, refreshList: () => meek.refreshList(),
     view, opened, adding, review, sound, isTyping: () => line.typed.value !== null, tell: (text) => void (line.said.value = { text, isWrong: false }),
     hand: (_, name) => void saved.value.push(name),
     demo: mix.demo,
@@ -81,5 +83,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, opened }
 }

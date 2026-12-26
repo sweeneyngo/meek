@@ -79,6 +79,7 @@ const local = {
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
   finish: (name: string, wanted: Wanted) => call<Finished>(`/api/songs/${enc(name)}/finish`, { ...post(wanted), signal: AbortSignal.timeout(LONGEST) }),
   finished,
+  saved: (name: string, { take, id }: { take: string; id: string }) => call<{ name: string }>(`/api/songs/${enc(name)}/saved`, post({ take, id })),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
@@ -87,7 +88,11 @@ const demoFile = (name: string) => `${import.meta.env.BASE_URL}demo/${name}`
 const refuse = () => Promise.reject<never>(new Error(DEMO_ONLY))
 
 const demo: typeof local = {
-  songs: () => call(demoFile('songs.json')),
+  // It can finish none, so it doesn't say that one isn't.
+  songs: async () => {
+    const all = await call<Awaited<ReturnType<typeof local.songs>>>(demoFile('songs.json'))
+    return { ...all, songs: all.songs.map((one) => ({ ...one, source: null })) }
+  },
   song: () => call(demoFile('song.json')),
   upload: refuse,
   reference: refuse,
@@ -98,6 +103,7 @@ const demo: typeof local = {
   restore: refuse,
   finish: refuse,
   finished: refuse,
+  saved: refuse,
   rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }

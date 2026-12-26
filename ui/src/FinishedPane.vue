@@ -59,10 +59,11 @@ function see(line: string) {
       <p v-if="!fits">You have changed something since. Finish it once more: what you set stays.</p>
       <div class="row">
         <Button v-if="!isNarrow" class="play" :text="isPlaying ? 'stop' : 'play'" @click="play" />
-        <Button class="wide" :text="finishing.word.value" kind="main" :is-waiting="finishing.isWorking.value" @click="line.act(finishing.word.value)" />
+        <Button class="wide" :text="finishing.text.value" :kind="finishing.isSaved.value ? 'plain' : 'main'" :is-waiting="finishing.isWorking.value" @click="line.act(finishing.word.value)" />
       </div>
       <template v-if="fits">
-        <p class="about">Your voice on the off-vocal, {{ made.sound ? 'the way “you” plays it' : 'but there is no room here to play it, so “you” plays your blocks' }}. It goes into your downloads as {{ finishing.file.value }}.</p>
+        <p v-if="finishing.isSaved.value" role="status">Saved to your downloads as {{ finishing.file.value }}.</p>
+        <p class="about">Your voice on the off-vocal, {{ made.sound ? 'the way “you” plays it' : 'but there is no room here to play it, so “you” plays your blocks' }}.{{ finishing.isSaved.value ? '' : ` It goes into your downloads as ${finishing.file.value}.` }}</p>
         <p v-if="made.live && made.sound" class="about">{{ made.live }}</p>
       </template>
       <SongStrip v-if="!isNarrow" class="strip" :label="song" :items="parts" :voices="voices" ear="you" :head="head" @seek="(to) => emit('seek', to)" />

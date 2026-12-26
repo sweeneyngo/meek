@@ -7,7 +7,8 @@ import type { Song, Take } from './types'
 
 /** One reading that was off in this check or in the one before. */
 export type Off = { label: string; now: string; was: string }
-export type Looked = { n: number; time: string; off: number; since: string; rows: Off[]; before: number | null }
+/** `no` is the number of the song it became. `name` is that number, or for any other when it was checked, and `before` is the same of the check before. */
+export type Looked = { n: number; no: number | undefined; name: string; time: string; off: number; since: string; rows: Off[]; before: string | null }
 
 /** How far off one reading is, in few words. */
 function far({ status, apart, sticks, yours, theirs, unit }: Reading): string {
@@ -22,9 +23,10 @@ function far({ status, apart, sticks, yours, theirs, unit }: Reading): string {
 const offIn = (all: readonly Reading[]) => all.filter(({ status }) => status === 'fix').length
 
 /** The plain difference of the two numbers at the end of the rows, so that it always adds up. A reading that was off and that meek can't tell now may only look closer, so that is said. */
-function since(now: readonly Reading[], before: readonly Reading[], n: number): string {
+function since(now: readonly Reading[], before: readonly Reading[], no: number | undefined): string {
   const more = offIn(now) - offIn(before)
-  const said = more === 0 ? `as many as take ${n}` : `${Math.abs(more)} ${more < 0 ? 'fewer' : 'more'} than take ${n}`
+  const last = no === undefined ? 'before' : `take ${no}`
+  const said = more === 0 ? `as many as ${last}` : `${Math.abs(more)} ${more < 0 ? 'fewer' : 'more'} than ${last}`
   const unsure = now.filter((one, i) => one.status === 'unknown' && before[i]?.status === 'fix').length
   return unsure > 0 ? `${said}, ${unsure} by ear` : said
 }
@@ -39,14 +41,36 @@ const rowsOf = (now: readonly Reading[], before: readonly Reading[] | null): Off
     return [{ label: one.label, now: far(one), was: old ? `${named}${far(old)}` : '' }]
   })
 
-function looked(takes: readonly Take[]): Looked[] {
-  const read = takes.map(({ report }) => readings(report))
-  return takes.map(({ n, time }, i) => {
-    const [now = [], before = null, last] = [read[i], read[i - 1], takes[i - 1]]
+/** `14:02` for one from today and `25 dec 14:02` for an older one, by your own clock. */
+export function when(time: string): string {
+  const at = new Date(time)
+  const [day, clock] = [at.toLocaleString('en-GB', { day: 'numeric', month: 'short' }).toLowerCase(), at.toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit' })]
+  return at.toDateString() === new Date().toDateString() ? clock : `${day} ${clock}`
+}
+
+/** What each check is called. Only one that became a song has a number, the one in the name of its file: whoever was refused twice has sung no third take. An older meek numbers all of them. */
+function called(takes: readonly Take[], numbered: readonly string[] | undefined) {
+  const names = new Set<string>()
+  return takes.map(({ n, time }) => {
+    const at = numbered?.indexOf(time) ?? n - 1
+    const no = at < 0 ? undefined : at + 1
+    const short = no === undefined ? when(time) : String(no)
+    let name = short
+    for (let more = 2; names.has(name); more++) name = `${short} (${more})`
+    names.add(name)
+    return { no, name }
+  })
+}
+
+function looked(takes: readonly Take[], numbered: readonly string[] | undefined): Looked[] {
+  const names = called(takes, numbered)
+  const all = takes.map(({ n, time, report }, i) => ({ n, time, no: names[i]?.no, name: names[i]?.name ?? '', read: readings(report) }))
+  return all.map(({ read, ...one }, i) => {
+    const last = all[i - 1]
+    const about = { ...one, off: offIn(read), rows: rowsOf(read, last?.read ?? null), before: last?.name ?? null }
+    if (last) return { ...about, since: since(read, last.read, last.no) }
     // The oldest one there is need not be the first: only the last twelve come, and one may not be readable.
-    const alone = n === 1 ? 'the first' : ''
-    const change = before && last ? since(now, before, last.n) : alone
-    return { n, time, off: offIn(now), since: change, rows: rowsOf(now, before), before: last?.n ?? null }
+    return { ...about, since: one.n === 1 ? 'the first' : '' }
   })
 }
 
@@ -62,7 +86,7 @@ export function createTakes(song: Readonly<Ref<Song | null>>) {
   /** Counts the times one was opened, for the page to bring it into view. */
   const looks = ref(0)
   /** Oldest first. */
-  const list = computed(() => (song.value ? looked(takesOf(song.value)) : []))
+  const list = computed(() => (song.value ? looked(takesOf(song.value), song.value.numbered) : []))
   const shown = computed(() => list.value.find(({ n }) => picked.value?.of === song.value && picked.value.n === n))
   function look(n: number) {
     if (!song.value) return
@@ -77,7 +101,7 @@ export type Takes = ReturnType<typeof createTakes>
 export function takeCommands(page: Page): Command[] {
   const { takes, layouts, adding, opened, view } = page
   function choices() {
-    const all = takes.list.value.map((one) => ({ name: String(one.n), about: summed(one) }))
+    const all = takes.list.value.map((one) => ({ name: one.name, about: summed(one) }))
     return all.length > 0 ? [{ name: OFF, about: 'close the one that is open' }, ...all] : []
   }
   function needs() {
@@ -88,18 +112,18 @@ export function takeCommands(page: Page): Command[] {
     {
       verb: 'take',
       takes: '<n>',
-      about: 'what was off in an earlier check, or: take off',
+      about: 'what was off in an earlier check, by its number or its time, or: take off',
       needs,
       // Only the last ones are there, and `take 1` is none of them once they start at 4. It is not take 10 either.
       whole: true,
       choices,
-      now: () => (takes.shown.value ? String(takes.shown.value.n) : OFF),
+      now: () => takes.shown.value?.name ?? OFF,
       run(value) {
         // A line that a press left has what came of it after two spaces.
         const name = plain(value.split(/\s{2,}/, 1)[0] ?? '')
         if (name === OFF) return takes.close()
-        const found = takes.list.value.find(({ n }) => String(n) === name)
-        if (!found) return `there is take ${listed(takes.list.value.map(({ n }) => String(n)))}`
+        const found = takes.list.value.find((one) => one.name === name)
+        if (!found) return `there is take ${listed(takes.list.value.map((one) => one.name))}`
         takes.look(found.n)
         // Your vocal has them under it, so that stays as it is. Opened again, it would take the focus off the row you pressed.
         if (adding.shown.value !== 'vocal') {
@@ -108,7 +132,7 @@ export function takeCommands(page: Page): Command[] {
           else adding.open('vocal')
         }
         // Any longer and the line would take a second row, and the page move under the pointer.
-        return { done: `take ${found.n}  ${found.off} off` }
+        return { done: `take ${found.name}  ${found.off} off` }
       },
     },
   ]

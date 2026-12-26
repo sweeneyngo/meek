@@ -29,10 +29,10 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | Command | Does |
 |---|---|
 | `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
-| `finish` | make the song: your voice on the off-vocal, with every block set that you haven’t turned yourself. A match that runs ends there. Then the same button says `save`, until you turn something |
+| `finish` | make the song: your voice on the off-vocal, with every block set that you haven’t turned yourself. A match that runs ends there. Then the same button says `save`, and `save again` once you have, until you turn something |
 | `finish anyway` | the same from files that look wrong. For that take, `finish` does so from then on |
 | `finished` | the finished song, which of the blocks you set are still off, and what meek can’t change, or why there is none. It has a button beside `vocal` while there is something to read |
-| `save` | save the finished song. It goes where your browser puts downloads |
+| `save` | save the finished song. It goes where your browser puts downloads. After that the button has no color, because nothing is left to do |
 | `match` | fit every unlocked block to the original |
 | `match <block>` | fit just that block |
 | `<block>` | open it |
@@ -53,8 +53,8 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `stop` | stop it |
 | `go <time>` | to a time such as 0:25. Or from where it is: go +5, go -5 |
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
-| `song <name>` | open another song. What you set in this one isn’t kept, and the line says so when you are back |
-| `songs` | the songs there are, which one is damaged, and a new one |
+| `song <name>` | open another song. A finished one is there again as you finished it, and `undo` leads back to your take. What you turned after that, or without a finished song, isn’t kept, and the line says so when you are back |
+| `songs` | the songs there are, which of them are finished and saved, which one is damaged, and a new one |
 | `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
@@ -70,7 +70,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `dots <2-5>` | how big the dots are |
 | `scan <on>` | screen lines on or off |
 | `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it. Typed for the one that is open, it goes back to how it comes. Its key and its name in the header never do that. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
-| `take <n>` | what was off in an earlier check, beside the one before it. It only looks, so your blocks stay as they are. `take off`, or a press on its row, closes it |
+| `take <n>` | what was off in an earlier check, beside the one before it. Only a check that became a finished song has a number, the one in the name of its file. Any other goes by its time: `take 14:02`. It only looks, so your blocks stay as they are. `take off`, or a press on its row, closes it |
 | `undo` | one step back |
 | `redo` | one step on again |
 | `reset` | every knob back to the start. `undo` takes that back |

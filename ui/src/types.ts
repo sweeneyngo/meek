@@ -113,10 +113,12 @@ export type Song = {
   report: Report | null
   /** The last checks, oldest first. */
   takes?: Take[]
+  /** The takes that became a song, by the time of their check. Their place in here is their number. An older meek has none, and numbers every check. */
+  numbered?: string[]
   damaged?: Damaged | null
   unheard?: Unheard | null
   /** The song that was finished from this take, or null. Only a meek that can finish songs says either of these two. */
-  finished?: unknown
+  finished?: Finished | null
   /** How much louder the off-vocal is in the original than in its own file, in dB. Null until a song that an older meek measured is finished. */
   music?: number[] | null
 }
@@ -125,10 +127,12 @@ export type Song = {
 export type Say = { text: string; line?: string | null }
 /** What of the fader is yours. The server leaves that alone, and finds the rest. */
 export type YourFader = { level?: number; moves?: Move[] }
+/** Whose the blocks are, by their ids: those you set, whether you switched the volume moves off, and those you keep. The server only gives it back. */
+export type Mine = { blocks: number[]; moves: boolean; keeps: number[] }
 /** What the server finishes a song from. `take` is the time of the check that the page shows. */
-export type Wanted = { take: string; chain: CoreChain; yours: YourFader; anyway: boolean }
-/** A finished song, but for its sound. `file` is what to call it, `loud` how it holds up to the original, and `live` what only the file has. */
-export type Finished = { id: string; seconds: number; file: string; loud: string; live: string; chain: CoreChain; says: Say[] }
+export type Wanted = { take: string; chain: CoreChain; yours: YourFader; mine: Mine; anyway: boolean }
+/** A finished song, but for its sound. `file` is what to call it, `loud` how it holds up to the original, and `live` what only the file has. An older meek says neither whose its blocks are nor whether it was `saved`. */
+export type Finished = { id: string; seconds: number; file: string; loud: string; live: string; chain: CoreChain; says: Say[]; mine?: Mine | null; saved?: boolean }
 
 /** The deleted songs, each with the days it has left, and where they are. */
 export type Bin = { deleted: { name: string; days: number; at?: number }[]; folder: string }
@@ -136,4 +140,16 @@ export type Bin = { deleted: { name: string; days: number; at?: number }[]; fold
 /** What the original's files keep from meek, in a few words and in full, as the server says it. */
 export type Unheard = { short: string; full: string }
 
-export type SongSummary = { name: string; phrases: number; checked: string | null; level: Num; fixes: number | null; damaged?: Damaged | null; unheard?: Unheard | null }
+/** `fixes` is how many readings are off. `finished` is the song made of the last check, and `saved` the number of the take that was saved last. An older meek says neither. */
+export type SongSummary = {
+  name: string
+  phrases: number
+  checked: string | null
+  level: Num
+  fixes: number | null
+  damaged?: Damaged | null
+  unheard?: Unheard | null
+  source?: Source | null
+  finished?: { no: number; saved: boolean } | null
+  saved?: number | null
+}

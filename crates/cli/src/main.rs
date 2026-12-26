@@ -252,7 +252,7 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
         sits: None,
-        music: Some(Music::read(&aligned, &vocal, &inst)),
+        music: Some(Music::read(&aligned, &vocal, &inst, bleed_db)),
         wrong: Some(wrong(&aligned, &inst)),
     };
     Ok(Original {

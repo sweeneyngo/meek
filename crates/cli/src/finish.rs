@@ -269,7 +269,7 @@ fn stands(song: &str, stored: &Stored, inst: &Audio) -> Result<(Music, f64), Str
     let voice = load(&store::song_file(song, "voice.wav")?.display().to_string())?;
     let lag = (meta.lag_ms * SR as f64 / 1000.0).round() as isize;
     let aligned = shift(&full, lag, inst.len())?;
-    Ok((Music::read(&aligned, &voice, inst), loudness(&full)))
+    Ok((Music::read(&aligned, &voice, inst, stored.profile.bleed), loudness(&full)))
 }
 
 /// How much of the off-vocal is in a take, from 0 to 1, wherever in it the song begins.

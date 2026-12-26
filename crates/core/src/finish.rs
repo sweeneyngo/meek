@@ -11,7 +11,7 @@ use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
 use crate::mixer::Rig;
 use crate::music::Music;
-use crate::sound::{Voice, sound};
+use crate::sound::{MS, Voice, sound};
 use crate::take::{Aside, Found, hush};
 use crate::unheard::unheard;
 
@@ -31,7 +31,7 @@ const OFF: f64 = 1.0;
 /// Nobody reads more lines than this beside a song.
 const LINES: usize = 8;
 /// An off-vocal that is turned by less than this, in dB, sounds the same on the page.
-const SAME: f64 = 0.5;
+const SAME: f32 = 0.5;
 
 /// What a song is made of. `rig` and `vocal` are the same take, at its place in the song.
 pub struct Wanted<'a> {
@@ -75,6 +75,8 @@ pub struct Done {
     pub off: Vec<String>,
     /// Whether the reverb is a guess, and so in none of them.
     pub is_guess: bool,
+    /// What the off-vocal is turned by in dB, for every tenth of a second. The last value holds until the end.
+    pub music: Vec<f32>,
 }
 
 /// One line. `line` is the command that shows it on the page. It only opens or goes somewhere, and changes nothing.
@@ -95,6 +97,8 @@ enum About {
     Place,
     Tone,
     Guess,
+    /// Nothing is wrong, and it is still good to know.
+    Fine,
 }
 
 type Line = (About, Say);
@@ -132,13 +136,20 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         let text = "the off-vocal hardly fits the original, so its level is a guess";
         all.push(say(About::Guess, text, None));
     }
+    if let Some(moves) = music.moves.as_ref().filter(|moves| moves.dip < 0.0) {
+        let by = num(-moves.dip, 0);
+        let text = format!("the original turns its music down by {by} dB while they sing. yours does too");
+        all.push(say(About::Fine, text, None));
+    }
 
     let voice = Voice {
         vocal,
         chain: &chain,
         gain: &gain,
     };
-    let done = crate::last::finish(sound(&[voice], inst.len()), inst, music.sung, goal);
+    let level = music.under(vocal, &gain);
+    let done = crate::last::finish(sound(&[voice], inst.len()), inst, &level, goal);
+    let music: Vec<f32> = level.iter().step_by(SR / 10 / MS).map(|g| 20.0 * g.log10()).collect();
     let most = done.gain.iter().copied().fold(1.0, f32::min);
     let mut says = all.clone();
     says.sort_by_key(|(about, _)| *about);
@@ -155,7 +166,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         },
         says: bare(says),
         all: bare(all),
-        live: only_in_the_file(music.sung, noise),
+        live: only_in_the_file(&music, noise),
         off: still_off(&rig.report(&chain)?, &rig.moments(&chain), guess.is_some()),
         is_guess: guess.is_some(),
         limited: (20.0 * f64::from(most).log10()).abs(),
@@ -163,6 +174,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         peak: done.peak,
         song: done.song,
         chain,
+        music,
     })
 }
 
@@ -345,12 +357,12 @@ fn too_far(chain: &Chain) -> Option<Line> {
 }
 
 /// A page plays the blocks by themselves, so it lacks what is done to the whole song.
-fn only_in_the_file(sits: f64, noise: f64) -> String {
+fn only_in_the_file(music: &[f32], noise: f64) -> String {
     let mut lacks = vec!["the limiter"];
     if noise.is_finite() {
         lacks.push("the silence between your lines");
     }
-    if sits.abs() >= SAME {
+    if music.iter().any(|by| by.abs() >= SAME) {
         lacks.push("the off-vocal as loud as in the original");
     }
     let last = lacks.pop().unwrap_or_default();

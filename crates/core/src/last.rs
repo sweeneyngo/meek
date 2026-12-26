@@ -160,15 +160,20 @@ fn driven(heard: &[f64], peaks: &[f32], goal: f64) -> (f64, Vec<f32>) {
     with(low)
 }
 
-/// Adds the music, turned by `sits` dB, to a voice that is at its place in the song, and brings both to `goal`,
-/// in LUFS.
-pub fn finish(voice: Audio, music: &Audio, sits: f64, goal: f64) -> Finished {
+/// Adds the music to a voice that is at its place in the song, and brings both to `goal`, in LUFS. `level` is what the music is
+/// turned by at the start of every millisecond, and its last value holds until the end.
+pub fn finish(voice: Audio, music: &Audio, level: &[f32], goal: f64) -> Finished {
     let mut song = voice;
-    let turned = amp(sits) as f32;
+    let at = |j: usize| level.get(j).or(level.last()).copied().unwrap_or(1.0);
     let length = song.len().max(music.len());
     song.0.par_iter_mut().zip(&music.0).for_each(|(side, music)| {
         side.resize(length, 0.0);
-        side.iter_mut().zip(music).for_each(|(s, m)| *s += m * turned);
+        for (j, (side, music)) in side.chunks_mut(MS).zip(music.chunks(MS)).enumerate() {
+            let (from, to) = (at(j), at(j + 1));
+            for (i, (s, m)) in side.iter_mut().zip(music).enumerate() {
+                *s += m * (from + (to - from) * i as f32 / MS as f32);
+            }
+        }
     });
     let (drive, gain) = driven(&heard(&song), &peaks(&song), goal);
     song.0.par_iter_mut().for_each(|side| {

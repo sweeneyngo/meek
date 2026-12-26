@@ -1,5 +1,5 @@
 import type { Brain, Played } from './brain'
-import { blockIn, fromSettings, toSettings } from './chain'
+import { ID, blockIn, fromSettings, toSettings } from './chain'
 import { without } from './desk'
 import { report, tick } from './fixtures'
 import type { Glide } from './glide'
@@ -40,7 +40,7 @@ export const played = (r: Report): Played => ({
   cut: new Float32Array(1),
 })
 
-/** The pretend rules go by `Settings`, whatever the rack asks with. */
+/** The pretend rules go by `Settings`, whatever the rack asks with. So they hear one of a kind: the last that works. */
 export type Change = {
   measure?: (s: Settings) => Report
   goal?: Settings
@@ -64,8 +64,8 @@ export function fakeBrain({ measure = measured, goal = GOAL, ...change }: Change
     open: async () => new Float32Array(1),
     recipe: async () => fromSettings(goal),
     solve: async (chain, id) => {
-      const { unit } = blockIn(chain, id)
-      return blockIn(fromSettings(await solve(without(toSettings(chain), unit), unit)), id)
+      const { unit, on, lock } = blockIn(chain, id)
+      return { ...blockIn(fromSettings(await solve(without(toSettings(chain), unit), unit)), ID[unit]), id, on, lock }
     },
     play: (chain) => play(toSettings(chain)),
     impulse: async () => [new Float32Array(1), new Float32Array(1)],

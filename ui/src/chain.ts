@@ -45,7 +45,7 @@ const isDoing = <U extends Unit>({ unit, set }: Block<U>) => ALL[unit].isDoing(s
 /** Whether it changes the sound. */
 export const works = (b: Block) => b.on && isDoing(b)
 
-/** The same chain with some blocks set as they are in `to`, each found by its id. None of them goes on or off by that. */
+/** The same chain with some blocks set as they are in `to`, each found by its id. None of them goes on or off by that, and one the chain doesn't have is left out. */
 export function withSets(chain: Chain, to: readonly Block[]): Chain {
   return chain.map((b) => {
     const next = to.find((one) => one.id === b.id)

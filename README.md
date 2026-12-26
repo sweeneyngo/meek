@@ -83,7 +83,7 @@ You can't read plugin settings out of a finished record: many EQ, compression an
 
 Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis, so `check` doesn't re-read it), `voice.wav` (the original's voice on its own), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `takes/` (every check in full, for the page to look back at), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
 
-On a 4-minute song, `reference` takes about 3 s and `check` about 1 s.
+On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.5 s, or 1.5 to 2 s for a whole mix, on four cores of a laptop (M3 Pro).
 
 ## Code layout
 
@@ -132,10 +132,10 @@ meek is as good as the files it gets. On the demo song with strings added, a per
 
 meek was first prototyped in Python/numpy, then ported to Rust. The port was checked against the prototype on 17 reports, covering synthetic and real audio, with and without a stem, `--mix`, user section markers and an mp3 reference. 548 of 550 report lines were byte-identical, and the other 2 differ by one in the last printed digit. Phrase spans and sections were identical, except two phrase ends 10–20 ms apart on the bleedy mp3 reference. The remaining gaps come from single-precision rounding, and the largest are in bands about 120 dB below the loudest band.
 
-| 4-minute song | Python | Rust |
+| 4-minute song | Python, when meek was ported | Rust now, on four cores |
 |---|---|---|
-| `reference` | 20.2 s, 1.09 GB peak | 2.8 s, 0.73 GB peak |
-| `check` | 7.5 s, 0.51 GB peak | 1.1 s, 0.30 GB peak |
+| `reference` | 20.2 s, 1.09 GB peak | 1.5 to 2 s, 0.90 GB peak |
+| `check` | 7.5 s, 0.51 GB peak | 0.5 s, 0.31 GB peak |
 
 The speed comes from running the spectrum analysis on all cores; the arithmetic is the same. The report's "95% interval" for the level difference became an exact order-statistic interval of the median (deterministic) instead of a random bootstrap, so both versions could be compared line for line.
 

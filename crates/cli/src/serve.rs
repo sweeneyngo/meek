@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-use crate::apart::Job;
+use crate::apart::{Broke, Job};
 use crate::care;
 use crate::door::{self, Refused};
 use crate::logo::{ORIGINAL, YOU};
@@ -533,9 +533,9 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         marks,
     };
     match job.run().map_err(bad(500))? {
-        Some(Ok(_)) => {}
-        Some(Err(refused)) => return Ok(in_words(name)(refused.why())),
-        None => return Err((500, "meek broke off while it listened to these files. try it again".into())),
+        Ok(Ok(_)) => {}
+        Ok(Err(refused)) => return Ok(in_words(name)(refused.why())),
+        Err(_) => return Err((500, "meek broke off while it listened to these files. try it again".into())),
     }
     for role in ["full", "inst", "stem"] {
         tidy(name, role, None)?;
@@ -553,10 +553,11 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
         source: req.source,
     };
     match job.run().map_err(bad(500))? {
-        Some(Ok(_)) => {}
-        Some(Err(refused)) => return Ok(in_words(name)(refused.why())),
+        Ok(Ok(_)) => {}
+        Ok(Err(refused)) => return Ok(in_words(name)(refused.why())),
         // Measuring your vocal reads the original's saved numbers, so ones that don't fit together panic here too.
-        None => return Ok(broken_song(misshapen(name))),
+        Err(Broke::Itself) => return Ok(broken_song(misshapen(name))),
+        Err(Broke::Stopped) => return Err((500, "meek broke off while it listened to your vocal. try it again".into())),
     }
     tidy(name, "yours", None)?;
     detail(name)
@@ -566,10 +567,10 @@ fn finish(name: &str, body: &mut dyn Read) -> Answer {
     let ask: door::Ask = read_json(body)?;
     let _guard = work();
     match (Job::Finish { song: name.into(), ask }).run().map_err(bad(500))? {
-        Some(Ok(song)) => ok_json(&song),
-        Some(Err(Refused::Wrong { why, says })) => Ok(json_reply(422, &json!({ "error": why, "says": says }))),
-        Some(Err(Refused::Cant(status, why))) => Err((status, why)),
-        None => Err((
+        Ok(Ok(song)) => ok_json(&song),
+        Ok(Err(Refused::Wrong { why, says })) => Ok(json_reply(422, &json!({ "error": why, "says": says }))),
+        Ok(Err(Refused::Cant(status, why))) => Err((status, why)),
+        Err(_) => Err((
             500,
             "meek broke off while it made this song. if it does so again, drop your vocal once more".into(),
         )),

@@ -30,8 +30,19 @@ pub enum Job {
     },
 }
 
-/// What came of it, or `None` if it broke off.
-pub type Outcome = Option<Result<Value, Refused>>;
+/// How a job broke off.
+pub enum Broke {
+    /// By itself, over numbers that don't fit together.
+    Itself,
+    /// The system ended it, or a person did. That says nothing about the song.
+    Stopped,
+}
+
+/// What came of it, if it didn't break off.
+pub type Outcome = Result<Result<Value, Refused>, Broke>;
+
+/// What a Rust program that panics ends with.
+const PANICKED: i32 = 101;
 
 impl Job {
     /// Has another meek do it, and waits.
@@ -48,7 +59,11 @@ impl Job {
         // One that has broken off already doesn't listen, and its end says so.
         let _ = child.stdin.take().map(|mut to| to.write_all(&job));
         let out = child.wait_with_output().map_err(|e| cant(&e))?;
-        Ok(out.status.success().then(|| serde_json::from_slice(&out.stdout).ok()).flatten())
+        Ok(match out.status.code() {
+            Some(0) => serde_json::from_slice(&out.stdout).map_err(|_| Broke::Stopped),
+            Some(PANICKED) => Err(Broke::Itself),
+            _ => Err(Broke::Stopped),
+        })
     }
 
     fn work(self) -> Result<Value, Refused> {

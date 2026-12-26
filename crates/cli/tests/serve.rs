@@ -1202,8 +1202,13 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));
     // Without room for another one, the one before is still whole.
     let folder = home.join("songs/one");
-    let left = folder.join(".tmp-1-0-finished.wav");
-    std::fs::write(&left, b"half a song").expect("left behind");
+    let [left, new] = ["1", "2"].map(|meek| folder.join(format!(".tmp-{meek}-0-finished.wav")));
+    for tmp in [&left, &new] {
+        std::fs::write(tmp, b"half a song").expect("left behind");
+    }
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let file = std::fs::File::options().write(true).open(&left).expect("left behind");
+    file.set_modified(earlier).expect("an hour old");
     let may = |write: bool| {
         let mut rights = std::fs::metadata(&folder).expect("the song").permissions();
         std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
@@ -1214,7 +1219,8 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     may(true);
     assert_eq!((failed.status, sound(&louder).status), (500, 200), "{}", error(&failed));
 
-    assert!(finished(&server, "one", take, json!({})).status == 200 && !left.exists());
+    assert_eq!(finished(&server, "one", take, json!({})).status, 200);
+    assert!(!left.exists() && new.exists(), "what another meek may be writing stays");
     assert_eq!(finished(&server, "one", &json!("2026-01-01T00:00:00Z"), json!({})).status, 409);
     assert_eq!(server.post("/api/songs/one/name", r#"{"to":"two"}"#).status, 200);
     assert_eq!(server.get("/api/songs/two").json()["finished"]["file"], "two take 1 finished 3.wav");

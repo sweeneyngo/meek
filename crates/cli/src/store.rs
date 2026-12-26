@@ -2,7 +2,7 @@ use std::fs;
 use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
@@ -353,6 +353,9 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
     })
 }
 
+/// Another meek may be writing a file that is younger than this.
+const LEFT_BEHIND: Duration = Duration::from_secs(600);
+
 /// A finished song, and what is said about it.
 pub const FINISHED: [&str; 2] = ["finished.wav", "finished.json"];
 
@@ -361,10 +364,11 @@ pub const FINISHED: [&str; 2] = ["finished.wav", "finished.json"];
 pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
     let [sound, words] = FINISHED.map(|file| song_file(name, file));
     let (sound, words) = (sound?, words?);
-    // What one left behind that was ended in the middle of this. It is as large as a song, and nobody would ever look for it.
+    // What a meek left behind that was ended in the middle of its work. It is as large as a song, and nobody would ever look for it.
     for file in fs::read_dir(song_dir(name)?).into_iter().flatten().flatten() {
-        let called = file.file_name().to_string_lossy().into_owned();
-        if called.starts_with(".tmp-") && FINISHED.iter().any(|name| called.ends_with(&format!("-{name}"))) {
+        let written = file.metadata().and_then(|about| about.modified()).ok();
+        let is_old = written.and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago > LEFT_BEHIND);
+        if is_old && file.file_name().to_string_lossy().starts_with(".tmp-") {
             let _ = fs::remove_file(file.path());
         }
     }
@@ -530,8 +534,10 @@ pub fn house() -> (Option<House>, usize) {
     (Some(house), refs.len())
 }
 
+/// To the thousandth, because takes are told apart by it, and two can come within a second.
 pub fn utc_now() -> String {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let secs = now.as_secs() as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -543,10 +549,11 @@ pub fn utc_now() -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rem / 3600,
         rem % 3600 / 60,
-        rem % 60
+        rem % 60,
+        now.subsec_millis()
     )
 }
 

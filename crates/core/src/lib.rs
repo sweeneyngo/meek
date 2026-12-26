@@ -6,6 +6,7 @@ pub mod features;
 pub mod fmt;
 pub mod mixer;
 pub mod parts;
+pub mod places;
 pub mod plot;
 pub mod recipe;
 pub mod sections;

@@ -3,13 +3,14 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::chain::{Block, Chain, Does, Fader, NO_PARTS};
+use crate::chain::{Block, Chain, Does, Fader};
 use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Report, Status, WORTH, repeats_fill, sides, sides_clear, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, Settings, high_cut, low_cut};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
 use crate::stats::{db, mean};
 
+const NO_PARTS: &str = "meek can't set one part of a song by itself yet";
 const PASSES: usize = 2;
 /// How much of what the check lets pass an EQ may leave. No render comes out quite as meek works it out: with all of it,
 /// the check wanted one more band after every ninth recipe.
@@ -157,7 +158,7 @@ impl Rig {
 
     /// Blocks of one kind. Only compressors come more than one at a time.
     fn solve_all(&self, chain: &Chain, ids: &[u32], part: Option<&str>) -> Result<Vec<Block>, String> {
-        if part.is_some() {
+        if part.is_some() || chain.has_own() {
             return Err(NO_PARTS.into());
         }
         let blocks: Vec<&Block> = chain.blocks().filter(|b| ids.contains(&b.id)).collect();

@@ -166,11 +166,7 @@ pub fn odd(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
     let mut names: Vec<&str> = r.sections.iter().map(|s| s.2.as_str()).collect();
     names.sort_unstable();
     names.dedup();
-    let within = |p: usize, name: &str| {
-        let middle = f64::midpoint(r.phrases[p][0], r.phrases[p][1]);
-        r.sections.iter().any(|s| s.2 == name && s.0 <= middle && middle < s.1)
-    };
-    let lines = |name: &str| -> Vec<bool> { (0..counts.len()).map(|p| counts[p] && within(p, name)).collect() };
+    let lines = |name: &str| -> Vec<bool> { (0..counts.len()).map(|p| counts[p] && r.part_of(p) == Some(name)).collect() };
     let sung = names
         .iter()
         .map(|name| (*name, lines(name)))

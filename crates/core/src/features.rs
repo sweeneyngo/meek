@@ -364,6 +364,17 @@ fn by_cut(v: &Track, i: &Track, loud: &[usize], over: impl Fn(usize) -> f64) -> 
 }
 
 impl Profile {
+    /// The part of the song that a line is in: the one that its middle is in.
+    pub(crate) fn part_of(&self, line: usize) -> Option<&str> {
+        let [start, end, _] = self.phrases[line];
+        self.part_at(f64::midpoint(start, end))
+    }
+
+    pub(crate) fn part_at(&self, seconds: f64) -> Option<&str> {
+        let part = self.sections.iter().find(|s| s.0 <= seconds && seconds < s.1);
+        part.map(|s| s.2.as_str())
+    }
+
     /// Every line of the voice this was measured from by itself.
     pub fn with_lines(mut self, v: &Track, i: &Track) -> Profile {
         let lv = smooth_db(&v.k);

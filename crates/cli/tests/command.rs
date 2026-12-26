@@ -209,7 +209,10 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
         (check["found"].clone(), file("vocal.wav"), check["profile"]["tail_early"].clone())
     };
     let finished = kept();
-    said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
+    let told = said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
+    for what in ["only on one side", "clipped in", "in the middle of a note at 0:"] {
+        assert!(told.contains(what), "no '{what}' in the check: {told}");
+    }
     let (found, vocal, reverb) = kept();
     assert!(
         found == finished.0 && vocal == finished.1,

@@ -1,6 +1,6 @@
 # How far does meek follow your chain?
 
-Decided on 25 December 2026.
+Decided on 25 December 2026. That `match` gives a part its own reverb and echo by itself was confirmed on 26 December.
 
 **Pick:** you build the chain and lock what you like. meek sets the unlocked blocks, and says what is still off.
 
@@ -48,6 +48,16 @@ Tried on a made-up song of a minute, this is how far the voice ends from the ori
 
 The phone voice needs an EQ that can cut, and meek had none when this was tried. With the very cut that made it, it ends at 1.3 dB, so that is the best case. The song and the way to measure are not those of the [ten mixes](../guides/trust.md#mixes), so don't compare the numbers with the ones there.
 
+### What `match` does by itself
+
+`match` gives a reverb and an echo their own amount, length and tone in a part, without being asked. Those can only come from the mix. In the [prototype](../style-guide/prototype/index.html) the reverb gets its amount that way too. Everything else waits for `part verse` and then `match`: a singer who is brighter in the chorus reads just like a brighter mix, and doubles read like a wider reverb. So how wide a reverb is stays the song's as well. Core can do all this, and the page doesn't ask for it yet.
+
+- **What you set in a part stays.** Turn a knob there, and it is yours. If you set how much reverb or echo a part has, `match` leaves that block alone there. What `match` gave a part by itself, it can take back the next time.
+- **A part needs two lines that you sing,** and so does the rest of the song. meek may name the verse and not the wetter chorus. Both sound the same.
+- **An EQ in a part is a whole EQ.** The song's no longer counts there.
+- **Two parts with the same name are one.** If only the third chorus is wetter, nothing gets its own values, and nothing says so. Give it a name of its own first.
+- **It misses some.** Under an echo that goes all through the song, meek only names a part with a wetter reverb. A part that is just 6 dB wetter mostly keeps the song's reverb, and so does every part with an echo of its own. Length and tone hardly show in a few lines, so a part mostly gets those only if its amount is another too. A louder echo in one part can be missed where all of the song echoes. In a bridge of three lines meek doesn't hear every echo, and one of half a second can go unheard.
+
 ## What it costs
 
 - You can build a chain that never gets close. meek then says what is off, and no more.
@@ -56,10 +66,9 @@ The phone voice needs an EQ that can cut, and meek had none when this was tried.
 - In your DAW, values for a part are automation or a second track, so there is more to copy.
 - Every block takes time. In a song of four minutes, meek's readings follow a turned knob after 36 ms with all five blocks on, 13 of them for the compressor. While one of them is untouched, meek works it out twice, which makes it about 50.
 
-## Two picks that can still change
+## A pick that can still change
 
-- **Does `match` give a part its own values without asking?** The pick: a reverb and an echo get their own amount, length and tone, because those can only come from the mix. In the [prototype](../style-guide/prototype/index.html) the reverb gets its amount that way too. Everything else waits for `part verse`. A singer who is brighter in the chorus reads just like a brighter mix, and doubles read like a wider reverb.
-- **Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. The EQ can cut now, so a phone voice all through the song can be copied. In one part alone it still waits for values of its own there, and the doubler isn't built. Until then meek only names the part with the phone voice or the doubles.
+**Do two more blocks come in?** An EQ that cuts and a doubler were not in the plan. The pick: yes. The EQ can cut now, so a phone voice all through the song can be copied. In one part alone core can do that too, with an EQ of the part's own, but the page can't ask for one yet, and the doubler isn't built. Until then meek only names the part with the phone voice or the doubles.
 
 ## Picking another one
 

@@ -101,6 +101,24 @@ impl Does {
         if let Does::Comp(comp) = self { Some(comp) } else { None }
     }
 
+    /// The knob that says how much of it there is. A part that has this one itself has no say in how the song's is set.
+    pub(crate) fn main(&self) -> &'static str {
+        match self {
+            Does::Eq { .. } => "bands",
+            Does::Comp(_) => "threshold",
+            Does::Verb(_) => "send",
+            Does::Echo(_) | Does::Fader(_) => "level",
+        }
+    }
+
+    /// Every knob with its value.
+    pub(crate) fn knobs(&self) -> Map<String, Value> {
+        match serde_json::to_value(self).map(|mut all| all["set"].take()) {
+            Ok(Value::Object(knobs)) => knobs,
+            _ => Map::new(),
+        }
+    }
+
     pub(crate) fn room(&self) -> Option<&Room> {
         if let Does::Verb(room) = self { Some(room) } else { None }
     }
@@ -135,6 +153,15 @@ impl Block {
     /// Whether a match may set it.
     pub fn is_open(&self) -> bool {
         self.on && !self.lock
+    }
+
+    pub(crate) fn own_in(&self, part: &str) -> Option<&Own> {
+        self.own.iter().find(|own| own.part == part)
+    }
+
+    /// Whether it has a value of its own for how much of it there is in a part.
+    pub(crate) fn is_own_in(&self, part: &str) -> bool {
+        self.own_in(part).is_some_and(|own| own.set.contains_key(self.does.main()))
     }
 
     /// Whether what it has of its own fits it.
@@ -234,30 +261,46 @@ impl Chain {
         self
     }
 
-    /// The same chain with every block that a match sets at rest.
+    /// The same chain with some of its blocks at rest. What they have of their own in a part stays.
     #[must_use]
-    pub(crate) fn rested(&self) -> Chain {
-        let set: Vec<u32> = UNITS.iter().flat_map(|&unit| self.open(unit)).collect();
+    pub(crate) fn rested(&self, ids: &[u32]) -> Chain {
         let mut out = self.clone();
-        for b in out.blocks_mut().filter(|b| set.contains(&b.id)) {
+        for b in out.blocks_mut().filter(|b| ids.contains(&b.id)) {
             b.does = b.does.at_rest();
         }
         out
     }
 
-    /// The same chain with one block on, and set like this.
-    pub(crate) fn set(&self, id: u32, does: Does) -> Chain {
+    /// The same chain without what a match gave some of its blocks in a part unasked.
+    #[must_use]
+    pub(crate) fn asked(&self, ids: &[u32]) -> Chain {
         let mut out = self.clone();
-        for b in out.blocks_mut().filter(|b| b.id == id) {
-            (b.on, b.does) = (true, does.clone());
+        for b in out.blocks_mut().filter(|b| ids.contains(&b.id)) {
+            for own in &mut b.own {
+                let auto = std::mem::take(&mut own.auto);
+                own.set.retain(|name, _| !auto.contains(name));
+            }
+            b.own.retain(|own| own.on.is_some() || !own.set.is_empty());
         }
         out
     }
 
-    /// The same chain with some of its blocks off.
-    pub(crate) fn off(&self, which: impl Fn(&Block) -> bool) -> Chain {
+    /// The same chain with one block set like this in the song. In a part that has values of its own, those still count.
+    pub(crate) fn set(&self, id: u32, does: &Does) -> Chain {
         let mut out = self.clone();
-        out.blocks_mut().filter(|b| which(b)).for_each(|b| b.on = false);
+        for b in out.blocks_mut().filter(|b| b.id == id) {
+            b.does = does.clone();
+        }
+        out
+    }
+
+    /// The same chain with some of its blocks on, or off, all through the song.
+    pub(crate) fn switched(&self, on: bool, which: impl Fn(&Block) -> bool) -> Chain {
+        let mut out = self.clone();
+        for b in out.blocks_mut().filter(|b| which(b)) {
+            b.on = on;
+            b.own.iter_mut().for_each(|own| own.on = None);
+        }
         out
     }
 
@@ -302,7 +345,7 @@ impl From<&Settings> for Chain {
             })),
         ];
         let used = UNITS.iter().zip(set).filter_map(|(unit, does)| Some((unit.id(), does?)));
-        used.fold(Chain::usual(), |chain, (id, does)| chain.set(id, does))
+        used.fold(Chain::usual(), |chain, (id, does)| chain.set(id, &does))
     }
 }
 

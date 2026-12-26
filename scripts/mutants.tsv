@@ -114,7 +114,10 @@ crates/core/src/space.rs	 + ECHO_EARLY * FPS	 + 0.0	an echo a step too long is n
 crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 1000.0 * crate::space::echo(&track, &self.rests(), ECHO_RESTS, f64::NAN)[0]);	an echo is fitted at the original's time and not where it sounds strongest
 crates/core/src/recipe.rs	sides(orig.tail_early, orig.tail_width) - sides(now[0], now[5])	orig.tail_width - now[5]	a reverb gets no longer to make up for an echo that is too loud
 crates/core/src/recipe.rs	[(level - ECHO_ROOM).clamp(FAINTEST_ECHO, 0.0), 0.0]	[FAINTEST_ECHO, 0.0]	an echo that hardly follows its knob is not turned down without end
-crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood
+crates/core/src/recipe.rs	s = s.rested(&ids);	s = s.rested(&[]);	a match begins at rest, wherever the knobs stood
+crates/core/src/recipe.rs	|(line, away)| *line &= !away	|(line, away)| *line &= *line || !away	the song's reverb goes by the parts that have none of their own
+crates/core/src/chain.rs	own.set.retain(|name, _| !auto.contains(name));	own.set.retain(|_, _| false);	a match takes back only what it gave a part
+crates/core/src/parts.rs	!has_echo && is_odd(&TAILS)	!has_echo && (is_odd(&TAILS) || is_odd(&["width"]))	doubles do not get a part a reverb of its own
 crates/core/src/mixer.rs	there.iter().map(|x| *x == Some(room)).collect();	there.iter().map(|_| true).collect();	a reverb of one part doesn't hear the others
 crates/core/src/mixer.rs	set[place].map_or(f64::INFINITY, |c| c.threshold);	set[0].map_or(f64::INFINITY, |c| c.threshold);	a compressor has a threshold of its own in a part
 crates/core/src/mixer.rs	.wrapping_mul(seed.wrapping_mul(2).wrapping_add(1));	.wrapping_mul(seed.wrapping_mul(0).wrapping_add(1));	every reverb has a noise of its own

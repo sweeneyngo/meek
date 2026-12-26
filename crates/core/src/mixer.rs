@@ -4,15 +4,16 @@
 
 use std::borrow::Cow;
 use std::f64::consts::PI;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
 use crate::chain::{Block, Chain, Does};
-use crate::compare::{Band, Report, analyse, counted, response};
+use crate::compare::{Band, Report, analyse, counted, delay, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
-use crate::places::Places;
+use crate::parts::Echoing;
+use crate::places::{Places, stretches};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
 use crate::stats::{db, nanmedian};
 
@@ -293,7 +294,11 @@ pub struct Rig {
     sung: Vec<bool>,
     counts: Vec<bool>,
     /// The part of the song that it listens to, if not to all of it.
-    part: Option<String>,
+    pub(crate) part: Option<String>,
+    /// The frames that a compressor is set by: not those of a part that has no line here. None for all of them.
+    ears: Option<Vec<bool>>,
+    /// Which parts of the original echo, once someone has asked.
+    echoing: OnceLock<Echoing>,
 }
 
 const MAGIC: &[u8; 8] = b"MEEKRIG2";
@@ -339,6 +344,8 @@ impl Rig {
             sung: Vec::new(),
             counts: Vec::new(),
             part: None,
+            ears: None,
+            echoing: OnceLock::new(),
             voice: Arc::new(voice),
             power: Arc::new(power),
             window: Arc::new(hann()),
@@ -373,19 +380,80 @@ impl Rig {
             }
             return Err(format!("this song has no part called {part}. It has {}", has.join(", ")));
         }
-        let lines: Vec<bool> = (0..self.counts.len())
-            .map(|p| self.counts[p] && song.part_of(p) == Some(part))
-            .collect();
+        let lines = self.lines_in(Some(part));
         if !lines.contains(&true) {
             return Err(format!("you sing no line in {part}"));
         }
         Ok(Rig {
-            reference: song.over(&lines).into_owned(),
-            sung: lines.clone(),
-            counts: lines,
             part: Some(part.into()),
-            ..self.clone()
+            ..self.over(&lines)
         })
+    }
+
+    /// The lines of one part that count, or those that are in no part.
+    pub(crate) fn lines_in(&self, part: Option<&str>) -> Vec<bool> {
+        let lines = self.counts.iter().enumerate();
+        lines.map(|(p, counts)| *counts && self.reference.part_of(p) == part).collect()
+    }
+
+    /// The parts that have a line that counts, in the song's order. None stands for the lines that are in no part.
+    pub(crate) fn parts(&self) -> Vec<Option<&str>> {
+        let mut out = Vec::new();
+        for part in (0..self.counts.len())
+            .filter(|&p| self.counts[p])
+            .map(|p| self.reference.part_of(p))
+        {
+            if !out.contains(&part) {
+                out.push(part);
+            }
+        }
+        out
+    }
+
+    /// How many lines the original has, whether they count or not.
+    pub(crate) fn count_of_lines(&self) -> usize {
+        self.counts.len()
+    }
+
+    /// Which parts of the original echo.
+    pub(crate) fn echoing(&self) -> &Echoing {
+        self.echoing.get_or_init(|| Echoing::of(self))
+    }
+
+    /// The same, listening only to some of the lines that count. Where the original echoes in only some of its parts, what it has in
+    /// these lines goes by their own rests: the song as a whole may not show it.
+    pub(crate) fn over(&self, lines: &[bool]) -> Rig {
+        if self.counts == lines {
+            return self.clone();
+        }
+        let song = &self.reference;
+        let mut reference = song.over(lines).into_owned();
+        if let Some([time, level, feedback]) = self.echoing().over(self, lines) {
+            let space = &mut reference.space;
+            (space.delay, space.delay_level, space.delay_feedback) = (time, level, feedback);
+        }
+        let here = |name: &str| (0..lines.len()).any(|p| lines[p] && song.part_of(p) == Some(name));
+        let away: Vec<String> = song.sections.iter().map(|s| s.2.clone()).filter(|name| !here(name)).collect();
+        let mut ears = vec![true; self.frames()];
+        for ([start, end], _) in stretches(song, &away) {
+            let [a, b] = [start, end].map(|s| ((s * FPS).round() as usize).min(ears.len()));
+            ears[a..b.max(a)].fill(false);
+        }
+        Rig {
+            reference,
+            sung: lines.to_vec(),
+            counts: lines.to_vec(),
+            ears: Some(ears),
+            ..self.clone()
+        }
+    }
+
+    /// The original's voice, as far as an echo is found by it.
+    pub(crate) fn theirs(&self) -> Track {
+        Track {
+            k: self.original.clone(),
+            ..Track::default()
+        }
     }
 
     /// Everything but the audio, so a page can go on where the measuring stopped.
@@ -681,8 +749,28 @@ impl Rig {
         report
     }
 
+    /// What there is to say about `yours`, which is a `take` of this voice through `chain`. While the chain echoes in only some of
+    /// the lines, those say what is off about its echo: over all of them it would seem to have none.
+    pub fn judge(&self, chain: &Chain, take: &Take, yours: &Profile) -> Result<Report, String> {
+        let mut report = self.compare(yours);
+        if chain.has_own() {
+            let echoes = |part: Option<&str>| !chain.within(part).echoes().is_empty();
+            let mut lines = vec![false; self.counts.len()];
+            for part in self.parts().into_iter().filter(|part| echoes(*part)) {
+                lines.iter_mut().zip(self.lines_in(part)).for_each(|(all, line)| *all |= line);
+            }
+            if lines.contains(&true) && lines != self.counts {
+                let there = self.over(&lines);
+                report.delay = delay(&there.reference, &there.read(take)?);
+            }
+        }
+        Ok(report)
+    }
+
     pub fn report<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Result<Report, String> {
-        Ok(self.compare(&self.measure(&self.play(chain))?))
+        let chain: Cow<Chain> = chain.into();
+        let take = self.play(&*chain);
+        self.judge(&chain, &take, &self.measure(&take)?)
     }
 
     /// A report without what only one part has: no setting changes that, and it takes the longest.
@@ -705,7 +793,8 @@ impl Rig {
     pub(crate) fn dip(&self, chain: &Chain, ids: &[u32]) -> f64 {
         let stages = self.line(&self.places(chain), ids.last().copied()).stages;
         let ours = stages.into_iter().filter(|stage| ids.contains(&stage.id)).map(|stage| stage.cut);
-        let mut dips = ours.reduce(added).unwrap_or_default();
+        let dips = ours.reduce(added).unwrap_or_default();
+        let mut dips: Vec<f32> = self.at_these_lines(dips).collect();
         dips.sort_unstable_by(f32::total_cmp);
         dips.get(dips.len() / 50).map_or(0.0, |&d| -f64::from(d))
     }
@@ -715,9 +804,16 @@ impl Rig {
         let Some(Stage { tilt, power, .. }) = self.line(&self.places(chain), Some(id)).stages.pop() else {
             return -60.0;
         };
-        let mut p: Vec<f64> = power.iter().enumerate().map(|(j, &p)| f64::from(p) * tilt[j / PER_FRAME]).collect();
+        let all = power.iter().enumerate().map(|(j, &p)| f64::from(p) * tilt[j / PER_FRAME]);
+        let mut p: Vec<f64> = self.at_these_lines(all).collect();
         p.sort_unstable_by(f64::total_cmp);
         p.get(p.len() * 995 / 1000).map_or(-60.0, |&p| db(p))
+    }
+
+    /// Something for every millisecond, without those of the parts that have no line here.
+    fn at_these_lines<X>(&self, all: impl IntoIterator<Item = X>) -> impl Iterator<Item = X> {
+        let here = |j: usize| self.ears.as_ref().is_none_or(|ears| ears.get(j / PER_FRAME) == Some(&true));
+        all.into_iter().enumerate().filter(move |(j, _)| here(*j)).map(|(_, x)| x)
     }
 
     /// Whether some of the original's lines don't count, and hardly any rests are left to hear yours in.

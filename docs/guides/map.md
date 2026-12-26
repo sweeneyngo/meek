@@ -192,11 +192,11 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
-| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song |
+| [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song, and which parts get a reverb or an echo of their own |
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
 | [places](../../crates/core/src/places.rs) | which values of a chain hold in which part of the song |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
-| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
+| [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps, for the song and for a part |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
 | [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |
 | [stats](../../crates/core/src/stats.rs) | medians and decibels |

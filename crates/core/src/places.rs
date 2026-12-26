@@ -123,7 +123,7 @@ impl Places {
 /// Start and end in seconds each time that one of these `parts` comes, and which one it is. A line that goes over a border is with
 /// the part that its middle is in, as in every reading. So the border moves into the rest beside it, and no line changes its
 /// sound halfway.
-fn stretches(song: &Profile, parts: &[String]) -> Vec<([f64; 2], usize)> {
+pub(crate) fn stretches(song: &Profile, parts: &[String]) -> Vec<([f64; 2], usize)> {
     let border = |at: f64| {
         let [mut end, mut start] = [f64::NEG_INFINITY, f64::INFINITY];
         for (span, line) in song.spans.iter().zip(&song.phrases) {

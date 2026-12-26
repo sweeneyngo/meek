@@ -99,7 +99,7 @@ You can't read plugin settings out of a finished record: many EQ, compression an
 
 Data lives in `~/.local/share/meek` (override with `MEEK_HOME`): per song, `reference.json` (the original's measurements), `tracks.bin` (the off-vocal's analysis), `voice.wav` (the original's voice on its own), `check.json` (your latest check in full), `vocal.wav` and `rig.bin` (that vocal and what the page needs to change it), `takes/` (every check in full, for the page to look back at), `checks.jsonl` (one line per check), `timeline.html`, and under `files/` what you dropped on the page. Measuring the original again clears your latest check, because its phrases may have moved.
 
-On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.8 s, or 1.5 to 2 s for a whole mix. `finish` takes about 4 s, or 2 s for a song it knows, and up to 1.3 GB of memory. All of it on four cores of a laptop (M3 Pro).
+On a 4-minute song, `reference` takes about 1.5 to 2 s and `check` about 0.8 s, or 1.5 to 2 s for a whole mix. `finish` takes about 4 s, or 2 s for a song it knows, and up to 1.3 GB of memory. `serve` gives back what it took after each. All of it on four cores of a laptop (M3 Pro).
 
 ## Code layout
 

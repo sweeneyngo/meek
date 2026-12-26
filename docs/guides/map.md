@@ -173,6 +173,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
 | [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
+| [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
@@ -234,7 +235,7 @@ If you drop the singer's own track too, `align_to` lines it up, and there is not
 3. [adding](../../ui/src/adding.ts) `start` has it checked
 4. [session](../../ui/src/session.ts) `runCheck` one check per song at a time
 5. [api](../../ui/src/api.ts) `upload` `check` sends it
-6. [serve](../../crates/cli/src/serve.rs) `run_check` hands it over
+6. [serve](../../crates/cli/src/serve.rs) `run_check` hands it over, and [apart](../../crates/cli/src/apart.rs) `run` to a second meek
 7. [main](../../crates/cli/src/main.rs) `check` and [finish](../../crates/cli/src/finish.rs) `taken_in` put it in the middle and at its place in the song, and keep what only the file tells
 8. [features](../../crates/core/src/features.rs) `profile` measures it at the same moments as the original
 9. [compare](../../crates/core/src/compare.rs) `analyse` eleven readings, each with its own room for error

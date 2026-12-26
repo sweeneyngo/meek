@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
+use crate::apart::Job;
 use crate::care;
 use crate::logo::{ORIGINAL, YOU};
 use crate::store::{self, ENVELOPE_FPS, Source};
@@ -519,8 +520,17 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         .filter(|s| same_original || uploaded(s) >= uploaded(Path::new(&full)))
         .map(|p| p.display().to_string());
     let marks = req.sections.filter(|s| !s.trim().is_empty());
-    if let Err(why) = crate::reference(name, &full, &inst, stem.as_deref(), None, marks.as_deref()) {
-        return Ok(in_words(name)(why));
+    let job = Job::Reference {
+        song: name.into(),
+        full,
+        inst,
+        stem,
+        marks,
+    };
+    match job.run().map_err(bad(500))? {
+        Some(Ok(_)) => {}
+        Some(Err(why)) => return Ok(in_words(name)(why)),
+        None => return Err((500, "meek broke off while it listened to these files. try it again".into())),
     }
     for role in ["full", "inst", "stem"] {
         tidy(name, role, None)?;
@@ -532,15 +542,16 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
     let req: CheckBody = read_json(body)?;
     let _guard = work();
     let input = path_of(name, "yours")?;
-    let (vocal, mix) = match req.source {
-        Source::Vocal => (Some(input.as_str()), None),
-        Source::Mix => (None, Some(input.as_str())),
+    let job = Job::Check {
+        song: name.into(),
+        input,
+        source: req.source,
     };
-    // Measuring your vocal reads the original's saved numbers, so ones that don't fit together panic here too.
-    match std::panic::catch_unwind(|| crate::check(name, vocal, mix, None)) {
-        Ok(Ok(_)) => {}
-        Ok(Err(why)) => return Ok(in_words(name)(why)),
-        Err(_) => return Ok(broken_song(misshapen(name))),
+    match job.run().map_err(bad(500))? {
+        Some(Ok(_)) => {}
+        Some(Err(why)) => return Ok(in_words(name)(why)),
+        // Measuring your vocal reads the original's saved numbers, so ones that don't fit together panic here too.
+        None => return Ok(broken_song(misshapen(name))),
     }
     tidy(name, "yours", None)?;
     detail(name)

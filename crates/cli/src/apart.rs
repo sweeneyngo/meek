@@ -1,0 +1,74 @@
+//! The heavy work of the server, each piece in a process of its own, because only its end gives all of its memory back. On a Mac a
+//! program keeps what it has freed: a server that had checked one vocal of four minutes went on sitting there with 0.8 GB.
+
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+
+use serde::{Deserialize, Serialize};
+
+use crate::store::Source;
+
+#[derive(Serialize, Deserialize)]
+pub enum Job {
+    Reference {
+        song: String,
+        full: String,
+        inst: String,
+        stem: Option<String>,
+        marks: Option<String>,
+    },
+    Check {
+        song: String,
+        input: String,
+        source: Source,
+    },
+}
+
+/// What came of it, or `None` if it broke off.
+pub type Outcome = Option<Result<String, String>>;
+
+impl Job {
+    /// Has another meek do it, and waits.
+    pub fn run(&self) -> Result<Outcome, String> {
+        let cant = |e: &dyn std::fmt::Display| format!("meek can't start itself a second time ({e}). stop it and open it again");
+        let job = serde_json::to_vec(self).map_err(|e| cant(&e))?;
+        let meek = std::env::current_exe().map_err(|e| cant(&e))?;
+        let mut child = Command::new(meek)
+            .arg("work")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| cant(&e))?;
+        // One that has broken off already doesn't listen, and its end says so.
+        let _ = child.stdin.take().map(|mut to| to.write_all(&job));
+        let out = child.wait_with_output().map_err(|e| cant(&e))?;
+        Ok(out.status.success().then(|| serde_json::from_slice(&out.stdout).ok()).flatten())
+    }
+
+    fn work(self) -> Result<String, String> {
+        match self {
+            Job::Reference {
+                song,
+                full,
+                inst,
+                stem,
+                marks,
+            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, marks.as_deref()),
+            Job::Check { song, input, source } => {
+                let (vocal, mix) = match source {
+                    Source::Vocal => (Some(input.as_str()), None),
+                    Source::Mix => (None, Some(input.as_str())),
+                };
+                crate::check(&song, vocal, mix, None)
+            }
+        }
+    }
+}
+
+/// Does the job that comes in, and says what came of it.
+pub fn work() -> Result<String, String> {
+    let mut job = String::new();
+    std::io::stdin().read_to_string(&mut job).map_err(|e| e.to_string())?;
+    let job: Job = serde_json::from_str(&job).map_err(|e| e.to_string())?;
+    serde_json::to_string(&job.work()).map_err(|e| e.to_string())
+}

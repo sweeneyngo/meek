@@ -206,7 +206,7 @@ fn copied(full: &Audio, inst: &Audio, voice: &Audio) -> Report {
     let it = track(inst, false);
     let s = separate(full, inst, &it).expect("separate");
     let orig = profile(&s.track, &it, s.bleed_db, Some(s.bleed_bands), None).expect("the original");
-    let copy = profile(&track(voice, true), &it, -120.0, None, Some(orig.spans.clone())).expect("the copy");
+    let copy = profile(&track(voice, true), &it, -120.0, None, Some(&orig)).expect("the copy");
     analyse(&orig, &copy, None, 0, 0.0, 1.0)
 }
 
@@ -586,7 +586,7 @@ fn eq_leaves_out_bands_either_voice_lacks() {
     let full = measure(&airy(&s.vocal, &s.phrases), &s.it);
     for cut in [8000.0, 11000.0, 14000.0] {
         let dull = track(&lowpass(&s.vocal, cut), true);
-        let dull = profile(&dull, &s.it, -120.0, None, Some(full.spans.clone())).unwrap();
+        let dull = profile(&dull, &s.it, -120.0, None, Some(&full)).unwrap();
         for (orig, yours) in [(&full, &dull), (&dull, &full)] {
             let fit = analyse(orig, yours, None, 0, 0.0, 1.0).tone.fit.unwrap();
             assert!(
@@ -723,7 +723,7 @@ fn section_ride() {
 #[test]
 fn timeline_has_a_marker_per_phrase_per_series() {
     let s = &*SONG;
-    let prof = profile(&track(&s.vocal, true), &s.it, -120.0, None, Some(s.reference.spans.clone())).unwrap();
+    let prof = profile(&track(&s.vocal, true), &s.it, -120.0, None, Some(&s.reference)).unwrap();
     let page = timeline("test", &analyse(&s.reference, &prof, None, 0, 0.0, 1.0));
     assert_eq!(page.matches("<circle").count(), 2 * s.reference.phrases.len());
     assert_eq!(page.matches("data-tip=").count(), s.reference.phrases.len());
@@ -824,7 +824,7 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
     let said = |loud: [f64; 4]| {
         let vocal = sing(loud, 5.0);
         let yours = track(&vocal, true);
-        let read = profile(&yours, &it, -120.0, None, Some(original.spans.clone())).expect("yours");
+        let read = profile(&yours, &it, -120.0, None, Some(&original)).expect("yours");
         let checked = Checked {
             bleed: -120.0,
             bleed_bands: read.bleed_bands.clone(),
@@ -934,7 +934,7 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         let mut r = profile(&stem, &it, -120.0, None, None).expect("the original");
         r.sections = parse(parts, &it).expect("parts");
         let v = track(yours, true);
-        let u = profile(&v, &it, -120.0, None, Some(r.spans.clone())).expect("yours");
+        let u = profile(&v, &it, -120.0, None, Some(&r)).expect("yours");
         let names = |x: &Report| x.odd.iter().map(|x| format!("{} {}", x.part, x.key)).collect::<Vec<_>>();
         let check = analyse(&r, &u, None, 0, 0.0, 1.0);
         let checked = Checked {
@@ -992,7 +992,7 @@ fn a_cut_is_only_asked_for_where_the_original_has_one() {
     let said = |original: &Audio, yours: &Audio, left: f64| {
         let mut r = profile(&track(original, true), &it, left, Some(vec![left; 24]), None).expect("the original");
         r.sections = parse(&format!("0:00 Verse, 0:{half:.1} Chorus"), &it).expect("parts");
-        let u = profile(&track(yours, true), &it, -120.0, None, Some(r.spans.clone())).expect("yours");
+        let u = profile(&track(yours, true), &it, -120.0, None, Some(&r)).expect("yours");
         analyse(&r, &u, None, 0, 0.0, 1.0)
     };
     let tone = |r: &Report| r.tone.fit.clone().expect("a tone");

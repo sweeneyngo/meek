@@ -125,6 +125,9 @@ function heardAt({ sounds, rig, start, steps }) {
   )
 }
 
+/** Whether a step leaves every knob where the one before it had it. */
+const isStill = (now, before) => JSON.stringify(now) === JSON.stringify(before)
+
 export async function showHow(song) {
   const { sounds, start, steps, measured, clip } = song
   const readings = steps.map(({ report }) => readingsOf(report))
@@ -153,6 +156,7 @@ export async function showHow(song) {
       unit,
       said: said(settings, unit),
       settings,
+      still: isStill(settings, steps[i - 1]?.settings),
       readings: readings[i],
       curve: drawn(settings.eq),
       taken: inSteps(taken, 40, Math.min),

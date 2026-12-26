@@ -403,18 +403,10 @@ fn band_range(lo: f64, hi: f64) -> Vec<usize> {
     (0..NB).filter(|&b| T.centers[b] >= lo && T.centers[b] <= hi).collect()
 }
 
-pub fn profile(
-    v: &Track,
-    i: &Track,
-    bleed_db: f64,
-    bleed_bands: Option<Vec<f64>>,
-    spans: Option<Vec<[usize; 3]>>,
-) -> Result<Profile, String> {
-    let given = spans.map(|s| {
-        let there = sung(v, i, &s, bleed_db);
-        (s, there)
-    });
-    let vocal = measure(v, i, bleed_db, bleed_bands, given)?.with_lines(v, i);
+/// A voice as the report wants it. Yours is read beside the `original`: in its lines, and its echo at the original's time first.
+pub fn profile(v: &Track, i: &Track, bleed_db: f64, bleed_bands: Option<Vec<f64>>, original: Option<&Profile>) -> Result<Profile, String> {
+    let beside = original.map(|r| (r, sung(v, i, &r.spans, bleed_db)));
+    let vocal = measure(v, i, bleed_db, bleed_bands, beside)?.with_lines(v, i);
     let phrases: Vec<[f64; 2]> = vocal.phrases.iter().map(|p| [p[0], p[1]]).collect();
     Ok(Profile {
         tempo: tempo(&i.k),
@@ -424,16 +416,17 @@ pub fn profile(
 }
 
 /// `profile` without the instrumental's own tempo and sections, which take longer than everything else together.
-/// `given` are another voice's phrases, and which of them this one sings.
+/// `original` comes with which of its phrases this voice sings.
 pub fn measure(
     v: &Track,
     i: &Track,
     bleed_db: f64,
     bleed_bands: Option<Vec<f64>>,
-    given: Option<(Vec<[usize; 3]>, Vec<bool>)>,
+    original: Option<(&Profile, Vec<bool>)>,
 ) -> Result<Profile, String> {
     let bleed_bands = bleed_bands.unwrap_or_else(|| vec![NO_BLEED; NB]);
-    let (spans, sung) = given.unwrap_or_else(|| {
+    let known = original.as_ref().map_or(f64::NAN, |(r, _)| r.space.delay);
+    let (spans, sung) = original.map(|(r, sung)| (r.spans.clone(), sung)).unwrap_or_else(|| {
         let own = phrases(v, i, bleed_db);
         let all = vec![true; own.len()];
         (own, all)
@@ -460,7 +453,7 @@ pub fn measure(
         rests: rests.len(),
         tails: tails(v, i, &lv, &rests, (bleed_db, &bleed_bands)),
     };
-    Ok(heard.read(spans, sung, (bleed_db, bleed_bands), |least| echo(v, &rests, least)))
+    Ok(heard.read(spans, sung, (bleed_db, bleed_bands), |least| echo(v, &rests, least, known)))
 }
 
 /// A voice's lines, measured but not yet read.

@@ -398,10 +398,15 @@ pub(crate) fn repeats_fill(p: &Profile) -> bool {
     p.rests < ECHO_RESTS && p.space.delay.is_nan() && echoing(p.space.tail_early, p.space.tail_width, p.width)
 }
 
+/// How loud the sides of the rests are, against the voice.
+pub(crate) fn sides(tail_early: f64, tail_width: f64) -> f64 {
+    tail_early + tail_width.min(0.0)
+}
+
 /// Whether the sides of the rests are as clear of the music left over as a reverb has to be. What is left of the music is
 /// mostly wide, so it drowns the sides of a narrow reverb first, and that reads wider than it is.
 pub(crate) fn sides_clear(s: &Space) -> bool {
-    s.tail_early + s.tail_width.min(0.0) >= s.tail_floor + REVERB_ROOM
+    sides(s.tail_early, s.tail_width) >= s.tail_floor + REVERB_ROOM
 }
 
 fn state(key: &str, r: &Profile, u: &Profile) -> Why {

@@ -110,8 +110,9 @@ const states = [
 const LAST = states.length - 1
 
 const right = (state) => state.readings.filter((reading) => reading.ok).map((reading) => reading.name)
-/** What a unit put right, and what it put out again. */
+/** What a unit put right, and what it put out again. In the second round the first may have been right already. */
 function changes(i) {
+  if (states[i].still) return 'nothing left to change'
   const [before, now] = [right(states[i - 1]), right(states[i])]
   const fixes = now.filter((name) => !before.includes(name))
   const upsets = before.filter((name) => !now.includes(name))

@@ -105,7 +105,7 @@ How fast the reverb falls.
 - **Exactly:** a straight line through the loudness from 0.1 s after a line to 2.5 s at most, carried on until it is 60 dB down. It stops sooner where music left over or noise takes over, and needs 0.2 s and 10 dB of fall.
 - **Close enough:** 0.3 s
 - **Word:** `Too short` `Too long`
-- **Turns:** the reverb's decay. If the music hides how the reverb falls but not the reverb itself, `width` sets it, from 1.5 to 3 s. If something hides the rests altogether, it stays at 1.5 s, or `reverb width` sets it if that something is a delay.
+- **Turns:** the reverb's decay. If the music hides how the reverb falls but not the reverb itself, `width` sets it, from 1.5 to 3 s. If something hides the rests altogether, it stays at 1.5 s, or the sides of the rests set it if that something is a delay. The reverb then gets no longer than it takes to make them as loud as the original's.
 - **Stays quiet:** when either voice has a delay, because the repeats hide the fall, and when the original's reverb is within 16 dB of the music left over.
 - **In the code:** `tail_rt60`
 
@@ -127,7 +127,7 @@ How wide the reverb is by itself.
 - **Exactly:** the energy at the sides over the energy in the middle, from 0.1 to 0.7 s after a line.
 - **Close enough:** 3 dB
 - **Word:** `Too narrow` `Too wide`
-- **Turns:** the reverb's width. If something hides the rests, that stays at 100 %. Under a delay this reading sets the decay instead, because the repeats stay where the voice is and only the reverb is wide.
+- **Turns:** the reverb's width. If something hides the rests, that stays at 100 %. Under a delay this reading and `reverb` set the decay instead: together they say how loud the sides of the rests are, and only the reverb is there, because the repeats stay where the voice is.
 - **Stays quiet:** when the original's reverb is within 16 dB of the music left over, or its sides by themselves within 6 dB.
 - **In the code:** `tail_width`
 
@@ -135,10 +135,10 @@ How wide the reverb is by itself.
 
 The end of a line coming back.
 
-- **Exactly:** where notes start in a line's last second, compared with the rest after it at every distance from 60 ms to 1 s. The distance that matches best is a delay if the match is 0.35 or more over at least 3 rests and stands out from the other distances, and if the rests rise and fall as the line did. Where an echo must be what fills them, 2 rests are enough: they are 6 dB narrower than the voice, and most reverbs are wider. The first copy gives the amount, and the second against the first gives the feedback.
+- **Exactly:** where notes start in a line's last second, compared with the rest after it at every distance from 60 ms to 1 s. The distance that matches best is a delay if the match is 0.35 or more over at least 3 rests and stands out from the other distances, and if the rests rise and fall as the line did. Where an echo must be what fills them, 2 rests are enough: they are 6 dB narrower than the voice, and most reverbs are wider. The first copy gives the amount, and the second against the first gives the feedback. If the original has a delay, yours is looked for at that time first, because an echo can sound stronger at twice its own time. There the rests alone have to rise and fall as the line did, with a match of 0.6 or more. The time at which they do so most closely has to be within 5 % of the original's. It is read between two steps of 10 ms, and 3 ms are added, because an echo sinks into what is left of the voice and seems to come that much too early. No time under 0.7 times as long may come to 0.8 of that match. So an echo of half or twice the time isn't taken for the original's. Only if yours isn't there does the distance count that matches best.
 - **Close enough:** 5 % in time, 4 dB in amount, 3 dB in feedback
 - **Word:** `Missing` `Different` `Not in the original`
-- **Turns:** the delay's time, amount and feedback
+- **Turns:** the delay's time, amount and feedback. The reverb and the end of the word sound at that moment too, so the amount can end lower than what was read, but by 4 dB at most.
 - **Stays quiet:** when it finds no delay in the original, and the original's reverb is within 12 dB of the music left over, which could hide one, or fewer than 3 lines have a clean rest to hear one in. And when what it finds may be the music itself: the reverb is within 6 dB of the music left over and the repeats fall by less than 6 dB each, or they fall by less than 1 dB each. And when an echo must be what fills the rests, but its time can't be read. Or when the original has one, you have sung only some of the lines, and fewer than 3 of them have a rest to hear yours in, unless yours is dry.
 - **In the code:** `delay`
 

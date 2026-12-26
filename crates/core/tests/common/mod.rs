@@ -349,7 +349,7 @@ pub fn measure(vocal: &Audio, it: &Track) -> Profile {
 }
 
 pub fn check_against(user: &Audio, reference: &Profile) -> (Profile, String) {
-    let prof = profile(&track(user, true), &SONG.it, -120.0, None, Some(reference.spans.clone())).expect("profile");
+    let prof = profile(&track(user, true), &SONG.it, -120.0, None, Some(reference)).expect("profile");
     let text = render("test", &analyse(reference, &prof, None, 0, 0.0, 1.0));
     (prof, text)
 }

@@ -59,6 +59,15 @@ pub fn argmax(v: &[f64]) -> usize {
     v.iter().enumerate().fold(0, |best, (i, &x)| if x > v[best] { i } else { best })
 }
 
+/// Where the top of the curve through `v[i]` and its two neighbours lies, which can be between them.
+pub fn peak(v: &[f64], i: usize) -> f64 {
+    let (Some(before), Some(after)) = (i.checked_sub(1).map(|b| v[b]), v.get(i + 1)) else {
+        return i as f64;
+    };
+    let bend = before - 2.0 * v[i] + after;
+    i as f64 + if bend < 0.0 { 0.5 * (before - after) / bend } else { 0.0 }
+}
+
 pub fn pymax(a: f64, b: f64) -> f64 {
     if b > a { b } else { a }
 }
@@ -95,10 +104,17 @@ pub fn runs(mask: &[bool]) -> Vec<(usize, usize)> {
 
 /// Pearson's r of two equally long series; 0 if either is flat.
 pub fn correlation(x: &[f64], y: &[f64]) -> f64 {
-    let (mx, my) = (mean(x), mean(y));
-    let dot: f64 = x.iter().zip(y).map(|(a, b)| (a - mx) * (b - my)).sum();
-    let spread = |v: &[f64], m: f64| v.iter().map(|a| (a - m) * (a - m)).sum::<f64>();
-    let norm = (spread(x, mx) * spread(y, my)).sqrt();
+    // Both at once: every turn of a knob asks for hundreds of these.
+    let (sx, sy) = x.iter().zip(y).fold((0.0, 0.0), |(sx, sy), (a, b)| (sx + a, sy + b));
+    let (mx, my) = (sx / x.len() as f64, sy / y.len() as f64);
+    let (mut dot, mut xx, mut yy) = (0.0, 0.0, 0.0);
+    for (a, b) in x.iter().zip(y) {
+        let (a, b) = (a - mx, b - my);
+        dot += a * b;
+        xx += a * a;
+        yy += b * b;
+    }
+    let norm = (xx * yy).sqrt();
     if norm > 0.0 { dot / norm } else { 0.0 }
 }
 

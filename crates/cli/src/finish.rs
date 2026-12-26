@@ -130,7 +130,10 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         None => saved(beside(song, vocal), &done.song)?.ok_or("there is no name left for the song")?,
     };
     let off = still_off(&after, &heard.rig.moments(&chain), guess.is_some());
-    Ok(said(&path, &done, goal, &off, guess.is_some()))
+    let is_left = asked.eq && after.tone.fit.as_ref().is_some_and(|fit| fit.left.is_some());
+    let but = [(is_left, "your tone"), (guess.is_some(), "the reverb and the echo")];
+    let but: Vec<&str> = but.into_iter().filter_map(|(is, what)| is.then_some(what)).collect();
+    Ok(said(&path, &done, goal, &off, &but))
 }
 
 /// Whether there is anything to work with, and room for what comes out. Asked before all the work.
@@ -456,7 +459,8 @@ fn still_off(report: &Report, moments: &Moments, is_guess: bool) -> Vec<String> 
     lines
 }
 
-fn said(path: &Path, done: &Finished, goal: f64, off: &[String], is_guess: bool) -> String {
+/// `off` is what meek could still set, and `but` what it leaves or has to guess.
+fn said(path: &Path, done: &Finished, goal: f64, off: &[String], but: &[&str]) -> String {
     let most = done.gain.iter().copied().fold(1.0, f32::min);
     let mut lines = vec![
         path.display().to_string(),
@@ -476,7 +480,11 @@ fn said(path: &Path, done: &Finished, goal: f64, off: &[String], is_guess: bool)
         ));
     }
     if off.is_empty() {
-        let but = if is_guess { ", but for the reverb and the echo" } else { "" };
+        let but = if but.is_empty() {
+            String::new()
+        } else {
+            format!(", but for {}", but.join(" and "))
+        };
         lines.push(format!(
             "by its settings, every reading of your voice is as close to the original as meek can tell{but}"
         ));

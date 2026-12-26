@@ -3,9 +3,10 @@ mod mixing;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
-use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song};
+use mixing::common::{Rng, breath, eq, mix, reverb, scale, shaped_noise, synth_song};
 use mixing::{load, save, strip};
 
 /// What `meek` prints when it isn't told what to do: to a file or a pipe, or as if to a terminal with colors.
@@ -213,6 +214,19 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     }
     said(&finish(&new("copies/full.wav", "copies/off.wav", "take.wav")));
     let kept = || std::fs::read_to_string(dir.join("home/songs/song/reference.json")).expect("the song");
+    // What it leaves of a tone it doesn't call as close as can be a moment later.
+    let shelf = Band {
+        kind: Kind::HighShelf,
+        freq: 4000.0,
+        gain: -10.0,
+        bw: 1.0,
+    };
+    save(&dir.join("dull.wav"), &eq(&dry, &[shelf]), &wav);
+    let told = said(&finish(&["song", "--vocal", "dull.wav"]));
+    assert!(
+        told.contains("under the original from 4 kHz") && told.contains("can tell, but for your tone"),
+        "{told}"
+    );
     let before = kept();
     assert!(before.contains("Rest"), "the named parts are gone");
     assert!(!before.contains("copies"), "it left files that are still there");

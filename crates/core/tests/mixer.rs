@@ -816,6 +816,20 @@ fn a_singer_who_changes_gets_no_other_reverb() {
         ("breathing", &breathing),
     ];
     std::thread::scope(|scope| {
+        // Where your breath fills the rests, a drier verse seems to want no reverb at all. That would leave it far too narrow, so it
+        // gets nothing.
+        scope.spawn(|| {
+            let wet_chorus: &Mixing<'_> = &|x, within| {
+                let y = toned(x);
+                mix(
+                    &reverb(&within(&y, false), 1.2, -24.0, 1, -4.0),
+                    &reverb(&within(&y, true), 2.2, -7.0, 1, -4.0),
+                )
+            };
+            let yours: &Mixing<'_> = &|x, within| mix(&within(&breathing(x), false), &within(x, true));
+            let chain = turns("Chorus", &[3, 7, 10], false, wet_chorus, yours).matched(&Chain::usual());
+            assert!(!chain.has_own(), "{chain:?}");
+        });
         for (name, change) in sings {
             scope.spawn(move || {
                 let changing: &Mixing<'_> = &|x, within| mix(&within(x, false), &within(&change(x), true));
@@ -826,6 +840,17 @@ fn a_singer_who_changes_gets_no_other_reverb() {
                     let song = turns("Chorus", &[3, 7, 10], false, original, yours);
                     let as_ever = song.case.rig.matched(&Chain::usual(), None).expect("a match");
                     assert_eq!(song.matched(&Chain::usual()), as_ever, "{whose} is {name} in the chorus");
+                }
+                // The compressor of one part doesn't hear the others.
+                if name == "louder" {
+                    let verse = |yours| {
+                        let rig = turns("Chorus", &[3, 7, 10], false, released, yours).case.rig;
+                        let set = rig.matched(&Chain::usual(), Some("Verse")).expect("a match").within(Some("Verse"));
+                        set.block(2).expect("a compressor").clone()
+                    };
+                    let as_ever = verse(steady);
+                    assert!(as_ever.works());
+                    assert_eq!(verse(changing), as_ever);
                 }
             });
         }

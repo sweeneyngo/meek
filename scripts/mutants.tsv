@@ -132,9 +132,11 @@ crates/core/src/places.rs	at.max(end + clear).min(start - clear)	at.max((end + c
 crates/core/src/recipe.rs	room.send < FAINTEST && self.part.is_none()	room.send < FAINTEST	a part keeps a reverb that is too faint for a song
 crates/core/src/recipe.rs	const LINES: usize = 2;	const LINES: usize = 1;	one line gets no reverb of its own
 crates/core/src/recipe.rs	self.settled(chain, chain.has_auto(|b| !b.lock));	self.settled(chain, false);	what a match gave a part goes with the song's
+crates/core/src/recipe.rs	if odd.is_empty() {	if odd.is_empty() || true {	a part that still sounds wrong keeps nothing
 crates/core/src/parts.rs	under("tail_early", TOO_DRY) && under("width", 0.0)	false	a reverb that fills the rests of its part is heard there
 crates/core/src/parts.rs	let hidden = !differs	let hidden = false && !differs	a part whose dry rests the music hides isn't left too wet
 crates/core/src/mixer.rs	if lines.contains(&true) && lines != self.counts {	if false {	an echo of one part is not missing from the song
+crates/core/src/mixer.rs	ears.get(j / PER_FRAME) == Some(&true)	ears.get(j / PER_FRAME).is_some()	the compressor of a part doesn't hear the others
 crates/core/src/features.rs	#[serde(default = "no_bleed")]	// nothing	an original that an older meek measured still opens
 crates/core/src/compare.rs	left[b] >= 8.0	left[b] >= 6.0	a band of the tone has room for what an encoder leaves
 crates/core/src/compare.rs	miss <= gone::FITS && (nothing(third) || falls)	miss <= 2.0 * gone::FITS || falls	a gap that stays flat is no cut

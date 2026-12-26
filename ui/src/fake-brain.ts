@@ -22,7 +22,8 @@ export function measured(s: Settings): Report {
   const echo = { orig: ECHO, yours: s.delay ? ECHO : null, status: s.delay ? ('ok' as const) : ('fix' as const), advice: '' }
   const tone = report().tone
   const bright = s.eq.reduce((sum, b) => sum + b.gain, 0)
-  const by_band: [number, number][] = [[8000, bright - 5]]
+  // The gap is wider than the band, as it is in core: meek only goes a part of the way.
+  const by_band: [number, number][] = [[8000, 2 * (bright - 5)]]
   const fit = { top_hz: 16000, before: 0, after: 0, bands: bright === 5 ? [] : GOAL.eq, by_band }
   const off = {
     micro: s.comp ? 0 : 3,

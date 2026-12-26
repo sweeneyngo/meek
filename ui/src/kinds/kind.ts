@@ -36,9 +36,10 @@ export type Setting<S> = {
 
 /**
  * How one block compares with the original: one word for it. `near` is off by little. `ask` is what to do in the
- * project when nothing here can help. `song` is there when only one part is off, and says how the whole song compares.
+ * project when nothing here can help. `says` is what to know about it that asks for nothing. `song` is there when only one
+ * part is off, and says how the whole song compares.
  */
-export type Verdict = { status: Status; word: string; near?: boolean; ask?: string; song?: Verdict }
+export type Verdict = { status: Status; word: string; near?: boolean; ask?: string; says?: string; song?: Verdict }
 
 export type Daw = 'reaper' | 'plugins' | 'live'
 /** One control as the other program names it. `at` places its knob or slider; without it, it's a choice. */

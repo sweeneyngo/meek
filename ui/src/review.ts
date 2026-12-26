@@ -1,7 +1,7 @@
 /** What meek would change, one block at a time. The rack says what: it is what `match` would do. */
 import { type Ref, computed, shallowRef, watch } from 'vue'
-import { BLOCKS, type Change, changesIn, forYou } from './blocks'
-import { type Setup, isSame } from './rack'
+import { BLOCKS, type Change, changesIn, forYou, leaves } from './blocks'
+import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
 import { readings } from './readings'
 import type { Report, Unit } from './types'
@@ -59,16 +59,20 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
     const now = rack.value?.now()
     if (now) mine.value = new Map([...mine.value, [unit, now]])
   }
-  /** What meek can't change, by the block it is about. */
-  const yours = computed(() => {
+  /** What there is to say about a block beside the cards, by its name. */
+  function about(of: (now: Rack, unit: Unit) => string | undefined) {
     const now = rack.value
     return (now?.units ?? []).flatMap((unit) => {
-      const text = now ? forYou(now, unit) : undefined
+      const text = now ? of(now, unit) : undefined
       return text === undefined ? [] : [{ name: BLOCKS[unit].name, text }]
     })
-  })
+  }
+  /** What meek can't change. */
+  const yours = computed(() => about(forYou))
+  /** What it leaves on purpose. While there is a card for the block, that comes first. */
+  const left = computed(() => about((now, unit) => (now.fits(unit) ? undefined : leaves(now, unit))))
   /** The one block that is being set. */
   const taking = computed(() => rack.value?.matching.value?.only)
-  return { advice, yours, kept: names, keep, taking }
+  return { advice, yours, left, kept: names, keep, taking }
 }
 export type Review = ReturnType<typeof createReview>

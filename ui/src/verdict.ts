@@ -4,8 +4,7 @@ import { inSong } from './kinds/judging'
 import type { Verdict } from './kinds/kind'
 import type { Band, Odd, Report, Unit } from './types'
 
-export { withCuts } from './kinds/eq'
-export { FLOOR, inSong } from './kinds/judging'
+export { FLOOR, SET, inSong } from './kinds/judging'
 export type { Verdict } from './kinds/kind'
 
 /** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */

@@ -91,7 +91,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 | Locked | `錠` beside the name, no target marks |
 | Being dragged | 35 % strength where it was, and the place it would land in `you` |
 | Close enough | `ink` where it was `you` |
-| Left alone on purpose | 40 % strength, 60 % for a band |
+| Left alone on purpose | 40 % strength, 60 % for a band. A reading, and what meek leaves of the tone, in `dim` |
 
 ## Reach
 

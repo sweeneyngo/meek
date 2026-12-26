@@ -1,8 +1,8 @@
 import { hz, num } from '../format'
-import { CENTERS, freqAt, response } from '../pictures'
+import { freqAt, response } from '../pictures'
 import type { Band, Fit, Report } from '../types'
 import { BANDS, BAND_RANGE, FLAT, FREQ, GAIN, cuts, flat, isDoing, q, readBand, shownBand } from './bands'
-import { EAR, MATCH, inSong, said, voiceIn } from './judging'
+import { EAR, MATCH, SET, said, voiceIn } from './judging'
 import type { Daw, Kind, Panel, Setting, Verdict } from './kind'
 import { full, like, only, set } from './panel'
 import { clamp, db } from './scale'
@@ -73,53 +73,35 @@ const REGIONS: { from: number; words: [string, string] }[] = [
   { from: 0, words: ['Thin', 'Muddy'] },
 ]
 
-/** The part of the spectrum that is furthest off, and which way. A gap is a frequency, and how far yours is over there. */
-function furthest(gaps: readonly (readonly [number, number])[]): string {
+/** Two voices are seldom further apart than this over one of these, in dB: `VOICES` in core. Up to here no word says that your tone is off. */
+const VOICES = 6
+
+/** The part of the spectrum that is furthest off, and which way. `by_band` says how far yours is over the original at a frequency. */
+function furthest({ by_band }: Fit): { mean: number; word: string } {
   const parts = REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
-    const here = gaps.filter(([f]) => f >= from && f < to).map(([, by]) => by)
+    const here = by_band.filter(([f]) => f >= from && f < to).map(([, by]) => by)
     const mean = here.length > 0 ? here.reduce((a, b) => a + b, 0) / here.length : 0
     return { mean, word: mean < 0 ? words[0] : words[1] }
   })
-  return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a)).word
+  return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a))
 }
 
-/** What a high cut takes away may have no number. */
-const region = (fit: Fit) => (fit.bands.some(({ kind }) => kind === 'high cut') ? 'Harsh' : furthest(fit.by_band))
+/** What a cut takes away may have no number, so one that is missing has the word. */
+function lacking({ bands }: Fit): string | undefined {
+  if (bands.some(({ kind }) => kind === 'high cut')) return 'Harsh'
+  return bands.some(({ kind }) => kind === 'low cut') ? 'Muddy' : undefined
+}
+const region = (fit: Fit) => lacking(fit) ?? furthest(fit).word
+const isFar = (fit: Fit) => lacking(fit) !== undefined || Boolean(fit.off) || Math.abs(furthest(fit).mean) >= VOICES
 
+/** With nothing missing, what still differs is left on purpose. A take that was further off than voices are has that said, also once the bands are on. */
 function judge(r: Report): Verdict {
-  const fit = r.tone.fit
+  const { fit } = r.tone
   if (fit === null) return EAR
-  if (fit.bands.length === 0) return MATCH
-  return { status: 'fix', word: region(fit), near: fit.bands.every((b) => !cuts(b.kind) && Math.abs(b.gain) < 3) }
-}
-
-/** Whether your low cuts and low shelves take less than half of what meek's low cut takes an octave under it. A bell only digs a hole there. */
-function lacksLowCut(bands: Band[], asked: Band[]): boolean {
-  const cut = asked.find(({ kind }) => kind === 'low cut')
-  const low = bands.filter(({ kind }) => kind === 'low cut' || kind === 'low shelf')
-  return cut !== undefined && response(low, cut.freq / 2) > response([cut], cut.freq / 2) / 2
-}
-
-/** Where your EQ differs most from meek's, in a word. Where they are the same, core's `word` stands. */
-function fromMeeks(bands: Band[], asked: Band[], word: string): string {
-  const gaps = CENTERS.map((f) => [f, response(bands, f) - response(asked, f)] as const)
-  return gaps.some(([, by]) => Math.abs(by) >= 0.05) ? furthest(gaps) : word
-}
-
-/**
- * What core can't say of an EQ that needs a cut. It has no number where a cut took everything away, so the word goes by how
- * your bands differ from meek's, which is what their cards show. And it only finds a low cut beside a missing high one, so
- * with that one set it would call the EQ a match whatever the lows do.
- */
-export function withCuts(v: Verdict, bands: Band[], asked: Band[]): Verdict {
-  if (!asked.some(({ kind }) => cuts(kind))) return v
-  const song = inSong(v)
-  const lacks = lacksLowCut(bands, asked)
-  if (song.status === 'unknown' || (song.status === 'ok' && !lacks)) return v
-  const word = song.status === 'ok' ? 'Muddy' : fromMeeks(bands, asked, song.word)
-  const now: Verdict = { ...song, status: 'fix', word, near: song.near === true && !lacks }
-  return v.song ? { ...v, song: now } : now
+  const about = fit.says ? { says: fit.says } : {}
+  if (fit.bands.length === 0) return { ...(fit.off || fit.left ? SET : MATCH), ...about }
+  return { status: 'fix', word: isFar(fit) ? region(fit) : 'Close', near: !isFar(fit), ...about }
 }
 
 /** The same words as a difference between two voices: a singer may be brighter in one part on purpose. */

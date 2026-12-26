@@ -362,6 +362,7 @@ Everything meek hears in a vocal, yours on the left and the original's on the ri
 - A reading that is close enough is `ink` (`ok`), else `you`. Core says which, and `swing` goes by what the fader's word goes by, so no limit is written down twice.
 - `swing` is off when a line or a part sticks out, and its two numbers can be the same then. So the row says `a line sticks out` or `a part sticks out` where the bar was, or `a line` where there is less room.
 - One that meek can't tell says `by ear`, and shows no number.
+- One that still differs and that meek leaves on purpose has its number and its bar in `dim`, and doesn't count. That can be `tone`, `presence` and `esses`.
 - Yours is as meek compares it: for `presence` and `esses` with your voice as loud as the original's, and for `level` with the suggested EQ on.
 - `tone` is a whole curve, so it has one number: how far yours is from the original's.
 - `reverb highs` and `reverb lows` are one reading. The one further off shows.
@@ -369,7 +370,7 @@ Everything meek hears in a vocal, yours on the left and the original's on the ri
 - A voice with no reverb, or with nothing at the sides, says `none`.
 - In a wide, low pane the rows run in two columns. In a tall one, as on a phone, they spread out.
 - A screen reader hears each row as one sentence.
-- In a drawing, a row is `decay 1.20 1.90 s`, `tone 3.0 dB` or `decay by ear`, with commas between them, `[level]` in brackets when it is close enough, and `a line sticks out` after the numbers of `swing`. `readings demo` is the demo song.
+- In a drawing, a row is `decay 1.20 1.90 s`, `tone 3.0 dB` or `decay by ear`, with commas between them, `[level]` in brackets when it is close enough, `(esses)` when meek leaves it, and `a line sticks out` after the numbers of `swing`. `readings demo` is the demo song.
 - Not built yet: a button in place of the bar when no block in the chain could move a reading, and a faded row for one meek is asked to leave alone.
 
 ### Suggestion
@@ -484,7 +485,7 @@ The chain from top to bottom, in the order the sound takes.
 - Pressing a row opens its block, and pressing the square switches it off.
 - Rows are 56 to 96px high. They share the room there is, then they scroll.
 
-Each kind of block has its own words for what is off. [What meek hears](../guides/ears.md) says how each reading is taken. When several are off, the first one from the top counts. For an EQ it is the range that is furthest off.
+Each kind of block has its own words for what is off. [What meek hears](../guides/ears.md) says how each reading is taken. When several are off, the first one from the top counts. For an EQ it is the range that is furthest off, and only if that is 6 dB or more. Two voices often differ by less.
 
 | Block | Under the original | Over it | From the reading |
 |---|---|---|---|
@@ -514,11 +515,14 @@ What else a block can say, and the color of each word:
 | any of the above | something is off | `you` |
 | `match` | nothing is off. `fader` also says it when meek can't tell | `ink` |
 | `not in the verse` | the song as a whole is close enough, and one part is clearly off. It has the name you gave that part, with a `the` only before plain words: `not in verse 1`, `not in サビ`. A name that takes more than two lines ends in `…`. While a match can still bring the whole song closer, the block has its word from the table above | `you` |
-| `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word | `dim` |
+| `close` | it is off by little, and a match brings it no closer. Too much of what your file already has keeps its word. An `eq` says it earlier: there is an EQ to set, for a difference that two voices can have | `dim` |
+| `set` | only for `eq`: it is as far as meek goes. The tone still differs, and that may be your voice, so nothing is left to do | `ink` |
 | `by ear` | meek can't tell, because music, noise or an echo hides what it would go by. Today that can happen to `eq`, `comp`, `verb` and `echo`. The knobs have no targets then | `dim` |
 | `off` | it is switched off | `ink` |
 
 When nothing here can put a block right, because your vocal already has too much of it or only one part of the song is off, a line above the open block says what to change in your project, in `you`. `suggestions` says it too, and so does `match` when it is refused for that block.
+
+What meek leaves of the tone has a line there as well, in `dim`: how far off it still is, where, and why. Nothing in it is for the person to do. In the EQ's picture that part is woven in `dim`, between the original's line and where your tone comes to with meek's bands. So before a match, the bare gap below it is what those bands turn.
 
 ### OpenBlock
 

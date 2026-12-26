@@ -152,8 +152,8 @@
   {
     "name": "the level goes by what you hear",
     "file": "ui/src/rack.ts",
-    "old": "told.value = { ...each(word), level: judge(mine.report, 'level') }",
-    "new": "told.value = each(word)"
+    "old": "verdicts.value = { ...each(word), level: judge(mine.report, 'level') }",
+    "new": "verdicts.value = each(word)"
   },
   {
     "name": "what is right without a unit can be off later",
@@ -306,10 +306,10 @@
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
   {
-    "name": "lows that are still there are a match",
-    "file": "ui/src/rack.ts",
-    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value",
-    "new": "told.value"
+    "name": "what meek leaves of a tone is not called a match",
+    "file": "ui/src/kinds/eq.ts",
+    "old": "(fit.off || fit.left ? SET : MATCH)",
+    "new": "MATCH"
   },
   {
     "name": "a match takes the band you pressed out of hand",
@@ -318,16 +318,16 @@
     "new": "    change(to, unit, true)\n"
   },
   {
-    "name": "an EQ without cuts goes by its bands too",
+    "name": "a tone that is off as far as voices are has no word for it",
     "file": "ui/src/kinds/eq.ts",
-    "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
-    "new": ""
+    "old": "Math.abs(furthest(fit).mean) >= VOICES",
+    "new": "Math.abs(furthest(fit).mean) >= 0"
   },
   {
-    "name": "beside a cut the word goes by the numbers that are left",
+    "name": "a cut that is missing is never close",
     "file": "ui/src/kinds/eq.ts",
-    "old": ": fromMeeks(bands, asked, song.word)",
-    "new": ": song.word"
+    "old": "lacking(fit) !== undefined || ",
+    "new": ""
   },
   {
     "name": "a cut goes nowhere but to meek's own cut",

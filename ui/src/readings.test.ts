@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { report } from './fixtures'
-import { type Reading, readings } from './readings'
+import { type Reading, readings, said } from './readings'
 import type { Delay, Echo, Report, Row } from './types'
 import { judge } from './verdict'
 
@@ -77,6 +77,9 @@ describe('readings', () => {
     const part = { start: 0, end: 9, name: 'A', inst: null, orig: 0, yours: 2, diff: 2, status: 'fix' as const, advice: '' }
     expect(of(report({}, { sections: [part] }), 'swing')).toMatchObject({ status: 'fix', sticks: 'a part' })
     expect(of(report({ spread: 2 }), 'swing')?.status).toBe('ok')
+    const words = changed(report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 3.1, after: 3.1, bands: [], by_band: [], left: { from: 4000, to: null, db: -3 } } } }), 'presence_p10', { diff: -4, status: 'ok' })
+    expect(readings(words).filter(({ status }) => status === 'fix'), 'what meek leaves is nothing to do').toEqual([])
+    expect(readings(words).flatMap((one) => (one.isLeft ? said(one) : []))).toEqual(['tone: 3.1 dB from the original, which may be your voice', 'presence: you −4.0 dB, original 0.0 dB, 4.0 dB under, which may be your voice'])
     const deaf = changed(report(), 'tail_early', { status: 'unknown', diff: null })
     expect(judge(deaf, 'room').word).toBe('By ear')
     expect(of(deaf, 'reverb')).toMatchObject({ yours: '', theirs: '', lean: null, status: 'unknown' })

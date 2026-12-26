@@ -301,7 +301,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
 6. [judging](../../ui/src/kinds/judging.ts) `near` what still counts as Close
-7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `withCuts` the same for an EQ, and what a missing or too high cut is called
+7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `lacking` the same for an EQ: Close, Set or Match, and what a missing cut is called
 8. [delay](../../ui/src/kinds/delay.ts) `alike` the same for an echo
 9. [level](../../ui/src/kinds/level.ts) `judge` the same for lines that stick out
 10. [tone](../../crates/core/src/tone.rs) `SHARE` `VOICES` how much of a gap in tone the EQ mends, and from where on a voice alone doesn't explain it

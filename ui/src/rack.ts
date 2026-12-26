@@ -5,7 +5,7 @@ import { type Desk, deskOf, turned } from './desk'
 import { type Words, each, firstHeard, isRight, same, uses } from './goal'
 import { type Glide, animate, between, still } from './glide'
 import type { Band, Report, Room, Unit } from './types'
-import { type Verdict, inRender, inSong, judge, shown, tips, withCuts } from './verdict'
+import { type Verdict, inRender, inSong, judge, shown, tips } from './verdict'
 
 /** Where the chain goes to be heard. It must take any: a turn that stops halfway would leave a match without an end. */
 export type Sink = { set: (chain: Chain) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
@@ -53,7 +53,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   const live = shallowRef(start.live)
   const at = (u: Unit) => blockIn(chain.value, ID[u])
   /** What core's last answers say of each unit. */
-  const told = shallowRef(opened())
+  const verdicts = shallowRef(opened())
   const open = ref<Unit>(units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq')
   const band = ref(0)
   const error = ref<string | null>(null)
@@ -93,8 +93,6 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** What the units are judged by: the chain, with all that nobody has touched on and set right. The volume moves are the ones you have. */
   const judged = () => withMoves(chain.value.map((b) => (live.value.has(b.unit) ? b : blockIn(goal, b.id))), movesIn(chain.value))
-  /** The same, with what core can't say of an EQ that needs a cut. That goes by where meek's bands are now, as their cards do. */
-  const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value))
 
   const played = shallowRef<Played>(bare)
   /** The report to count and list. While knobs turn by themselves it waits for the words, or it would say that nothing is off before they do. */
@@ -125,7 +123,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     counted.value = mine.report
     const { report } = isHeard ? mine : await brain.play(all)
     const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
-    told.value = { ...each(word), level: judge(mine.report, 'level') }
+    verdicts.value = { ...each(word), level: judge(mine.report, 'level') }
   }
 
   /** Ends once nothing is left to measure. */

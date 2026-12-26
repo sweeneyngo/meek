@@ -219,7 +219,7 @@ export function bandsBlock(hands: Hands): () => Body {
   const paint = computed(() => {
     const { report, tone } = rack.played.value
     const meek = rack.known('eq') ? doing(rack.marks.value.eq) : []
-    return curves.tonePaint({ orig: tone.orig, yours: tone.yours, floor: report.tone.floor_hz, bands: rack.desk.value.eq, meek })
+    return curves.tonePaint({ orig: tone.orig, yours: tone.yours, floor: report.tone.floor_hz, bands: rack.desk.value.eq, meek, fit: report.tone.fit })
   })
   return () => {
     const { eq } = rack.desk.value
@@ -228,11 +228,13 @@ export function bandsBlock(hands: Hands): () => Body {
     const goals = rack.known('eq') ? eq.map((one, i) => paired[i] ?? flat(one)) : []
     const cards = eq.map((one, i) => card(hands, bands, { one, i, goal: goals[i] }))
     const chosen = cards[rack.band.value]
+    const isLeft = Boolean(rack.played.value.report.tone.fit?.left)
     return {
       plot: {
         paint: paint.value,
-        label: 'Your tone and the original’s from low to high, and what this EQ does. Double-click to add a band.',
+        label: `Your tone and the original’s from low to high, ${isLeft ? 'what this EQ does, and what meek leaves as it is' : 'and what this EQ does'}. Double-click to add a band.`,
         ink: 'this EQ',
+        dim: isLeft ? 'left as it is' : undefined,
         axis: [100, 1000, 10000].map((f) => ({ at: across(f, 1), label: f < 1000 ? `${f} Hz` : `${f / 1000} kHz`, ends: f > 5000 })),
         scale: [6, 0, -6].map((g) => ({ at: curves.gainUp(g), label: `${g > 0 ? '+' : ''}${g} dB` })),
         points: points(eq, rack.band.value),

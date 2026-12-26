@@ -1026,8 +1026,9 @@ fn a_cut_is_only_asked_for_where_the_original_has_one() {
         before.before,
         after.before
     );
-    let verse = said(&mix(&phone(&during(&voice, true)), &during(&voice, false)), &voice, -120.0);
-    // The voice is the same all through, so the song's EQ has nothing to do with the phone.
+    let loud_phone = scale(&phone(&during(&voice, true)), 8.0);
+    let verse = said(&mix(&loud_phone, &during(&voice, false)), &voice, -120.0);
+    // The voice is the same all through, so the song's EQ has nothing to do with the phone, however loud that is.
     assert!(tone(&verse).bands.is_empty(), "{:?}", tone(&verse).bands);
     let named = verse.odd.first().expect("the verse is off");
     assert_eq!(named.part, "Verse");

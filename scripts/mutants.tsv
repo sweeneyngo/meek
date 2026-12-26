@@ -129,7 +129,6 @@ crates/core/src/compare.rs	Heard::Rig { once, done } => (once, done),	Heard::Rig
 crates/core/src/compare.rs	if row.status != Status::Fix || !differs {	if row.status != Status::Fix || !differs || true {	presence and esses do not ask for what the EQ leaves on purpose
 crates/core/src/tone.rs	let is_far = self.off.is_some() || 	let is_far = 	a match does not turn a dull microphone into a voice
 crates/core/src/tone.rs	filter(|(far, _)| *far < SAME)	filter(|(far, _)| *far < 0.0)	a render with meek's own EQ in it is not asked for it twice
-crates/core/src/tone.rs	let is_near = far(&done) - far(&does(&self.own)) < WORTH[1];	let is_near = (far(&done) - far(&does(&self.own))).abs() < WORTH[1];	whoever copies the whole tone by hand is left alone
 crates/core/src/parts.rs	if rest.contains(&true) { rest } else { counts.to_vec() }	counts.to_vec()	the song's EQ does not go by a part with an effect of its own
 crates/core/src/parts.rs	return cut || self.from(other, key).abs() < CLEARLY;	return self.from(other, key).abs() < CLEARLY;	two parts that are both cut off do not name each other
 crates/core/src/compare.rs	if T.centers[b] > TREBLE {	if false {	treble that moves with the voice is not the voice

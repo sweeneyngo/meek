@@ -615,7 +615,7 @@ fn another_singer_keeps_a_voice_of_their_own() {
     at_once(
         &[
             ("a voice", &|| case(13, release, singer(5.0))),
-            ("a dull microphone", &|| case(13, release, singer(16.0))),
+            ("a dull microphone", &|| case(13, release, singer(12.0))),
         ],
         |name, c| {
             let start = tone(&c.rig.report(&Settings::default()).expect("report"));

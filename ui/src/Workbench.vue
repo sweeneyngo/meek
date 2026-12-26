@@ -55,11 +55,10 @@ const sound = createSound()
 const { ear, time, loop, playing, loading } = sound
 const { opened: rackOf, load: openRack, again: listenAgain } = createRacks((song) => api.rig(song), sound)
 
-/** A song starts just before its first line. */
+/** A song starts just before its first line. Its sound comes after the numbers that the words on the blocks are made from. */
 function load(song: Song | null) {
-  sound.load(song)
+  sound.load(song, openRack(song))
   if (song) sound.seek((song.phrases[0]?.[0] ?? 0) - 0.5)
-  openRack(song)
 }
 const session = createSession(api, { load })
 const songMoved = followAddress(session)
@@ -127,7 +126,7 @@ const editor = computed(() => (ready.value ? openOnPage(ready.value, line, { ...
 watch([adding.shown, layouts.panes], () => (isCovered() || !isThere('block')) && editor.value?.hold.end())
 const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
 const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
-const against = computed(() => (ready.value ? readings(ready.value.rack.played.value.report) : []))
+const against = computed(() => (ready.value ? readings(ready.value.rack.counted.value) : []))
 const matching = computed(() => ready.value?.rack.matching.value ?? null)
 /** Why a vocal that is there can't be mixed. */
 const stale = computed(() => {

@@ -29,6 +29,7 @@ crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>()
 crates/core/src/plot.rs	for (a, b) in &pts {	for (a, b) in pts.iter().skip(1) {	chart markers
 crates/core/src/dsp.rs	Ok(coarse + fine)	Ok(coarse + 0 * fine)	fine alignment
 crates/core/src/align.rs	levels.get(FPS as usize / 3)	levels.first()	one loud drum hides where the original sings
+crates/core/src/dsp.rs	after.fill(0.0);	after[..0].fill(0.0);	past the end of a song a frame reads silence
 crates/core/src/align.rs	const AS_GOOD: f64 = 0.8;	const AS_GOOD: f64 = 1.1;	a take that fits two places is not placed by guess
 crates/core/src/dsp.rs	.position(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	.rposition(|c| c * 2f64.powf(1.0 / 6.0) >= freq(k))	band layout
 crates/cli/src/serve.rs	if !header(req, "Host").is_some_and(|h| local.iter().any(|l| l == h)) {	if header(req, "Host").is_none() {	only answer on localhost
@@ -74,7 +75,7 @@ crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE
 crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::min);	what the compressor hears
 crates/core/src/mixer.rs	stage.cut.get(j).copied()).fold(0.0, f32::min);	stage.cut.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
-crates/cli/src/main.rs	encode(path, x, "pcm_f32le")	encode(path, x, "pcm_s24le")	a hot render isn't clipped
+crates/cli/src/main.rs	store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_f32le"))	store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_s24le"))	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
 crates/core/src/compare.rs	(&*r.over(&counts), &*u.over(&counts))	(r, &*u.over(&counts))	the original is read over only the lines you sing
 crates/core/src/parts.rs	if song && rest.off(key).is_some()	if false && song && rest.off(key).is_some()	what is off all through the song is not blamed on a part
@@ -109,10 +110,15 @@ crates/core/src/mixer.rs	self.tilt(&equalise(&bands), &[1.0; NB]);	self.tilt(&[1
 crates/core/src/chain.rs	self.on && !self.lock	self.on	a locked block stays as it is
 crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20.0)).log10()	10.0 * (10f64.powf(*sum / 10.0) + 10f64.powf(level / 10.0)).log10()	two echoes of one time are one sound
 crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
+crates/core/src/space.rs	.then(|| self.own(unsung, lag))	.then_some(lag)	an echo is read at its own time and not at twice that
+crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [0.0, 2.0];	the first repeat of an echo may be in its line
+crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [-0.5, 1.0];	notes at half an echo's time do not halve it
+crates/core/src/space.rs	near((lag + 1) / 3).chain(near(lag.div_ceil(2)))	near(lag.div_ceil(2))	an echo with two repeats in its line is not read at three times its time
+crates/core/src/space.rs	self.follow(&self.unsung(&[rest]), lag, REST)	self.follow(&self.unsung(&[rest]), lag, ROW)	a line by itself shows an echo by its first repeat
 crates/core/src/space.rs	heard.shows(&unsung, lag)	false && heard.shows(&unsung, lag)	a right echo is not called wrong for sounding stronger at twice its time
 crates/core/src/space.rs	(time / lag as f64 - 1.0).abs() <= DELAY_TIME_TOL	lags().start + best == lag	a right echo a little beside the original's time is heard there too
 crates/core/src/space.rs	 + ECHO_EARLY * FPS	 + 0.0	an echo a step too long is not taken for the original's
-crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 1000.0 * crate::space::echo(&track, &self.rests(), ECHO_RESTS, f64::NAN)[0]);	an echo is fitted at the original's time and not where it sounds strongest
+crates/core/src/mixer.rs	let heard = Echoes::of(&track);	let (heard, ms) = (Echoes::of(&track), 2.0 * ms);	an echo is fitted at the original's time and not at twice that
 crates/core/src/recipe.rs	sides(orig.tail_early, orig.tail_width) - sides(now[0], now[5])	orig.tail_width - now[5]	a reverb gets no longer to make up for an echo that is too loud
 crates/core/src/recipe.rs	[(level - ECHO_ROOM).clamp(FAINTEST_ECHO, 0.0), 0.0]	[FAINTEST_ECHO, 0.0]	an echo that hardly follows its knob is not turned down without end
 crates/core/src/recipe.rs	let mut s = chain.rested();	let mut s = chain.clone();	a match begins at rest, wherever the knobs stood

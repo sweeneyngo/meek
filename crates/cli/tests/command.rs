@@ -5,8 +5,9 @@ use std::process::{Command, Output};
 
 use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
-use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song};
+use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use mixing::{load, save, strip};
+use serde_json::Value;
 
 /// What `meek` prints when it isn't told what to do: to a file or a pipe, or as if to a terminal with colors.
 fn help(in_color: bool) -> String {
@@ -86,20 +87,22 @@ fn a_vocal_becomes_a_finished_song() {
     let full = mix(&off, &reverb(&strip(&dry), 1.4, -12.0, 1, -4.0));
     // One line isn't sung, and all of them are late.
     let gap = [phrases[3].0 - 0.3, phrases[3].1 + 0.3].map(|s| (s * SR as f64) as usize);
-    let late = |ms: usize| {
+    let (_, higher, _) = synth_song_moved(40.0, 7, 3.0);
+    let higher = mix(&higher, &breath(&higher));
+    let late = |voice: &Audio, ms: usize| {
         let side = |side: &Vec<f32>| {
             let mut sung = side.clone();
             sung[gap[0]..gap[1]].fill(0.0);
             [vec![0.0; ms * SR / 1000], sung].concat()
         };
-        scale(&Audio(dry.0.each_ref().map(side)), -9.0)
+        scale(&Audio(voice.0.each_ref().map(side)), -9.0)
     };
     let wav = ["-c:a", "pcm_f32le"];
     save(&dir.join("full.wav"), &full, &wav);
     save(&dir.join("off.wav"), &off, &wav);
     save(&dir.join("quiet off.wav"), &scale(&off, -6.0), &wav);
-    save(&dir.join("take:1.wav"), &late(20), &wav);
-    save(&dir.join("take 2.wav"), &late(200), &wav);
+    save(&dir.join("take:1.wav"), &late(&dry, 20), &wav);
+    save(&dir.join("take 2.wav"), &late(&higher, 200), &wav);
     let finish = |args: &[&str]| meek(&dir, &[&["finish"], args].concat());
     let read = |name: &str| std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
 
@@ -114,6 +117,7 @@ fn a_vocal_becomes_a_finished_song() {
     ]));
     let missing = format!("you don't: 0:{:02} to", phrases[3].0 as usize);
     assert!(words.contains(&missing), "no '{missing}' in: {words}");
+    assert!(!words.contains("half tones"), "this one is in the right key: {words}");
     assert!(!words.contains("moved"), "20 ms late is how it was sung: {words}");
     let song = load(Path::new(&dir.join("song finished.wav")));
     assert!(song.len() >= off.len(), "all of the off-vocal is there");
@@ -125,7 +129,10 @@ fn a_vocal_becomes_a_finished_song() {
     // The song is known now. Its first finished song is not touched.
     let first = read("song finished.wav");
     let words = said(&finish(&["song", "--vocal", "take 2.wav", "--no-eq"]));
-    assert!(words.contains("moved by -200 ms"), "{words}");
+    assert!(
+        words.contains("moved by -200 ms") && words.contains("you sing 3 half tones higher"),
+        "{words}"
+    );
     assert!(words.contains("\n  tone\n"), "without an eq the tone stays off: {words}");
     assert!(!read("song finished 2.wav").is_empty());
     let refused = finish(&["song", "--vocal", "take 2.wav", "--out", "song finished.wav"]);
@@ -168,8 +175,19 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     let (other_off, other_voice, _) = synth_song(40.0, 8);
     save(&dir.join("another song.wav"), &other_off, &wav);
     save(&dir.join("another voice.wav"), &other_voice, &wav);
-    // Too loud for its file, only on the left, in a room with a fan, and stopped a second into the last line.
-    let noisy = mix(&dry, &shaped_noise(&mut Rng::new(5), 40.0, 0.0, 0.004));
+    // Too loud for its file, only on the left, in a room with a fan, humming softly in the rests, and stopped a second into the last line.
+    let mut noisy = mix(&dry, &shaped_noise(&mut Rng::new(5), 40.0, 0.0, 0.004));
+    let at = |s: f64| (s * SR as f64) as usize;
+    for two in phrases.windows(2) {
+        let own = at(two[0].1 + 0.2)..at(two[1].0 - 0.25);
+        let line = at(two[0].0 + 0.3);
+        for (side, dry) in noisy.0.iter_mut().zip(&dry.0) {
+            side[own.clone()]
+                .iter_mut()
+                .zip(&dry[line..])
+                .for_each(|(x, sung)| *x += 0.25 * sung);
+        }
+    }
     let peak = noisy.0[0].iter().fold(0f32, |top, x| top.max(x.abs()));
     let last = phrases.last().expect("a line").0;
     let stop = ((last + 1.0) * SR as f64) as usize;
@@ -190,6 +208,30 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     for what in ["only on one side", "clipped in", "there is noise", "in the middle of a note at 0:"] {
         assert!(told.contains(what), "no '{what}' in: {told}");
     }
+    // A check takes it in the same way, and both keep what only its file tells.
+    let kept = || {
+        let file = |name: &str| std::fs::read(dir.join("home/songs/song").join(name)).expect("a file of the song");
+        let check: Value = serde_json::from_slice(&file("check.json")).expect("a check");
+        (check["found"].clone(), file("vocal.wav"), check["profile"]["tail_early"].clone())
+    };
+    let finished = kept();
+    said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
+    let (found, vocal, reverb) = kept();
+    assert!(
+        found == finished.0 && vocal == finished.1,
+        "{found} after a check, {} after a finish",
+        finished.0
+    );
+    let told = ["looked", "clipped", "aside", "cut_off", "nowhere"].map(|key| &found[key]);
+    assert!(
+        told[0] == true && told[1][0].is_number() && told[2] == "oneside" && told[3].is_number() && told[4] == false,
+        "{found}"
+    );
+    // The fan is noise, and neither that nor the humming is a reverb.
+    assert!(
+        found["noise"].is_number() && found["leaks"] == false && reverb.as_f64().is_some_and(|x| x < -40.0),
+        "{found}, a reverb of {reverb} dB"
+    );
     let song = load(&dir.join("song finished.wav"));
     let rest = song
         .0

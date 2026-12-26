@@ -7,8 +7,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
+use meek_core::files::Wrong;
+use meek_core::music::Music;
 use meek_core::stats::{db, mean32, nanmedian};
-use serde::{Deserialize, Serialize};
+use meek_core::take::Found;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 const MAGIC: &[u8; 8] = b"MEEKTRK1";
@@ -20,10 +23,20 @@ pub struct Meta {
     pub stem: Option<String>,
     pub lag_ms: f64,
     pub onset_corr: f64,
-    /// How loud the original is, in LUFS, and how much louder the off-vocal is in it than in its own file, in dB. A song that an
-    /// older meek measured has neither.
+    /// How loud the original is, in LUFS, and how loud the off-vocal is in it. A song that an older meek measured has neither, or
+    /// only `sits`: the level in dB, read through the original's voice, and up to 3 dB off.
     pub loudness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sits: Option<f64>,
+    pub music: Option<Music>,
+    /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
+    pub wrong: Option<Option<Wrong>>,
+}
+
+/// What is written down as nothing was looked for, and what isn't there wasn't.
+fn looked<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Option<Wrong>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +57,9 @@ pub struct Check {
     pub profile: Profile,
     /// The `stamp` of the off-vocal it was held against. An older meek's check has none until it is kept as a take.
     pub inst: Option<u64>,
+    /// What its file told before it was moved. Nobody looked for an older meek's check.
+    #[serde(default)]
+    pub found: Found,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -169,7 +185,7 @@ fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
 }
 
 /// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
-/// the song) and `rig.bin` (what trying settings on yours needs).
+/// the song), `rig.bin` (what trying settings on yours needs) and `notes.bin` (the notes the original sings).
 pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
     Ok(song_dir(name)?.join(file))
 }
@@ -331,7 +347,7 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
         sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
-            for stale in ["check.json", "rig.bin", "vocal.wav"] {
+            for stale in ["notes.bin", "check.json", "rig.bin", "vocal.wav"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
             Ok(())

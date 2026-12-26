@@ -3,6 +3,7 @@
 //! follow a knob while it turns.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::f64::consts::PI;
 use std::sync::{Arc, OnceLock};
 
@@ -15,7 +16,9 @@ use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung
 use crate::parts::Echoing;
 use crate::places::{Places, stretches};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
-use crate::stats::{db, nanmedian};
+use crate::stats::{db, mean32, nanmedian, percentile};
+use crate::take::OVER_MUSIC;
+use crate::words::Words;
 
 const MS: usize = SR / 1000;
 const PER_FRAME: usize = HOP / MS;
@@ -509,9 +512,22 @@ impl Rig {
         Places::of(chain, &self.reference, self.frames())
     }
 
-    /// Each frame's power through `gain`, over its power without it, both seen through `weight`.
+    /// Leaves nothing of `gain`, which has a value for every millisecond, where music from headphones is all there is in the pauses
+    /// of the voice, see `take::Pauses`. A line of your own in there is a voice like any other.
+    pub(crate) fn only_sung(&self, gain: &mut [f32]) {
+        let level: Vec<f64> = self.power.chunks(PER_FRAME).map(|p| db(mean32(p))).collect();
+        let least = percentile(&level, 95.0) - OVER_MUSIC;
+        for ((gain, k), level) in gain.chunks_mut(PER_FRAME).zip(&self.voice.k).zip(level) {
+            if *k == 0.0 && level < least {
+                gain.fill(0.0);
+            }
+        }
+    }
+
+    /// Each frame's power through `gain`, over its power without it, both seen through `weight`. What sounds in a pause has no bands,
+    /// see `take::Pauses`, and there it is as the whole voice would be in that place.
     fn tilt(&self, places: &Places, gain: &[[f64; NB]], weight: &[f64; NB]) -> Vec<f64> {
-        places.each(|place, t| {
+        let both = |place: usize, t: usize| {
             let (row, gain) = (&self.voice.bands[t], &gain[place]);
             let (mut with, mut without) = (0.0, 0.0);
             for b in 0..NB {
@@ -519,7 +535,21 @@ impl Rig {
                 with += p * gain[b];
                 without += p;
             }
+            [with, without]
+        };
+        let usual: Vec<OnceCell<f64>> = vec![OnceCell::new(); gain.len()];
+        let in_all = |place: usize| {
+            let all = (0..self.frames()).map(|t| both(place, t));
+            let [with, without] = all.fold([0.0; 2], |sum, one| [sum[0] + one[0], sum[1] + one[1]]);
             if without > 0.0 { with / without } else { 1.0 }
+        };
+        places.each(|place, t| {
+            let [with, without] = both(place, t);
+            if without > 0.0 {
+                with / without
+            } else {
+                *usual[place].get_or_init(|| in_all(place))
+            }
         })
     }
 
@@ -580,10 +610,11 @@ impl Rig {
             .collect()
     }
 
-    fn ride(&self, places: &Places, line: &Line) -> Ride {
+    fn ride(&self, places: &Places, line: &Line, words: &[f64]) -> Ride {
         let (level, _) = places.chains[0].level();
         let kept: Vec<f64> = line.cut.iter().map(|&g| if g < 0.0 { power(f64::from(g)) } else { 1.0 }).collect();
-        let moves = self.moves(places);
+        let mut moves = self.moves(places);
+        moves.iter_mut().zip(words).for_each(|(all, word)| *all += word);
         let squeezed = |t: usize| {
             let (mut with, mut without) = (0.0, 0.0);
             for (i, w) in self.window.iter().enumerate() {
@@ -658,10 +689,14 @@ impl Rig {
     }
 
     pub fn play<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Take {
-        let chain: Cow<Chain> = chain.into();
-        let (places, n) = (&self.places(&chain), self.frames());
+        self.evened(&chain.into(), &[])
+    }
+
+    /// The same with `words` as more volume moves, in dB by the frame, see `words::Words`.
+    pub fn evened(&self, chain: &Chain, words: &[f64]) -> Take {
+        let (places, n) = (&self.places(chain), self.frames());
         let line = self.line(places, None);
-        let (ride, beside) = (self.ride(places, &line), self.beside(places, &line.eq));
+        let (ride, beside) = (self.ride(places, &line, words), self.beside(places, &line.eq));
         let eq = line.eq;
         let mut bands = vec![[0f32; NB]; n];
         for b in 0..NB {
@@ -782,7 +817,13 @@ impl Rig {
     fn loud(&self, chain: &Chain) -> Vec<f32> {
         let places = &self.places(chain);
         let line = self.line(places, None);
-        self.loudness(places, &line.eq, &self.beside(places, &line.eq), &self.ride(places, &line))
+        self.loudness(places, &line.eq, &self.beside(places, &line.eq), &self.ride(places, &line, &[]))
+    }
+
+    /// What evens out the words that you sing, once they went through `chain`.
+    pub(crate) fn words(&self, chain: &Chain) -> Words {
+        let lines = self.reference.spans.iter().copied().zip(self.sung.iter().copied());
+        Words::of(&self.original, &self.loud(chain), &lines.collect::<Vec<_>>())
     }
 
     pub(crate) fn evenness(&self, chain: &Chain) -> f64 {

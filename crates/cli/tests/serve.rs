@@ -858,8 +858,13 @@ fn the_takes_shown_are_the_last_twelve_that_can_be_set_beside_each_other() {
     // It was the one the song has now, so it goes with the others when that is replaced.
     put("y/check.json", &|older| {
         older["time"] = "2026-01-01T00:00:00Z".into();
-        older.as_object_mut().expect("a check").remove("inst");
+        let check = older.as_object_mut().expect("a check");
+        ["inst", "found"].map(|key| check.remove(key).expect(key));
     });
+    let original = home.join("songs/y/reference.json");
+    let mut older: Value = serde_json::from_slice(&std::fs::read(&original).expect("read")).expect("an original");
+    older["meta"].as_object_mut().expect("its files").remove("wrong").expect("wrong");
+    std::fs::write(&original, older.to_string()).expect("write");
     assert_eq!(shown(&server.get("/api/songs/y").json()).last(), Some(&16));
 
     // The lines are where they were, but every level was held against the louder music.

@@ -37,6 +37,11 @@ pub fn stamp(t: f64) -> String {
     format!("{}:{:04.1}", (t / 60.0).floor() as i64, t.rem_euclid(60.0))
 }
 
+/// A time in a song the way a player shows it, and the way `go` takes it.
+pub fn clock(seconds: f64) -> String {
+    format!("{}:{:02}", seconds as u64 / 60, seconds as u64 % 60)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,17 +7,24 @@ use meek_core::careful::Guess;
 use meek_core::chain::{Block, Chain, Does, Fader, Own};
 use meek_core::compare::{Band, Kind, Status, analyse};
 use meek_core::dsp::{Audio, SR};
-use meek_core::features::{profile, track};
+use meek_core::features::{Track, profile, track};
 use meek_core::files::{Wrong, alike, wrong};
-use meek_core::last::{finish, loudness, sits};
+use meek_core::finish::{Done, Wanted, Yours};
+use meek_core::last::{finish, loudness};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
+use meek_core::music::{Moves, Music};
+use meek_core::notes::Notes;
 use meek_core::places::Places;
 use meek_core::sections::Section;
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
-use meek_core::take::{Aside, centred, clipped, faded, flat_topped, hush};
+use meek_core::take::{Aside, Found, Pauses, centred, clipped, faded, flat_topped, hush};
 
 const MS: usize = SR / 1000;
+
+fn at(seconds: f64) -> usize {
+    (seconds * SR as f64) as usize
+}
 
 fn rms(x: &Audio, from: f64, to: f64) -> f64 {
     let range = (from * SR as f64) as usize..(to * SR as f64) as usize;
@@ -31,6 +38,12 @@ fn rms(x: &Audio, from: f64, to: f64) -> f64 {
 
 /// `yours`, ready to be matched to an original over the same music.
 fn rig(original: &Audio, yours: &Audio, inst: &Audio) -> Rig {
+    let whole = track(yours, true);
+    rig_of(original, yours, inst, |_| whole)
+}
+
+/// The same with the numbers of `yours` that count, by the original's lines.
+fn rig_of(original: &Audio, yours: &Audio, inst: &Audio, counts: impl FnOnce(&[[usize; 3]]) -> Track) -> Rig {
     let (it, original) = (track(inst, false), track(original, true));
     let reference = profile(&original, &it, -120.0, None, None).expect("reference");
     let checked = Checked {
@@ -39,7 +52,8 @@ fn rig(original: &Audio, yours: &Audio, inst: &Audio) -> Rig {
         lag_ms: 0.0,
         corr: 1.0,
     };
-    Rig::new(yours, track(yours, true), it, original.k, reference, checked)
+    let voice = counts(&reference.spans);
+    Rig::new(yours, voice, it, original.k, reference, checked)
 }
 
 /// Every reading of the sound itself is what `play` said it would be, with every kind of block at work.
@@ -114,8 +128,9 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
             .each_ref()
             .map(|side| [&side[..side.len() / 2], &vec![0.0; side.len() - side.len() / 2]].concat()),
     );
-    let moments = rig(&wet, &half, &inst).moments(&Chain::from(&clean));
-    assert!(moments.off.abs() < 2.0, "{} dB in what you do sing", moments.off);
+    let rig_of_half = rig(&wet, &half, &inst);
+    let louder = rig_of_half.louder(&rig_of_half.play(&Chain::from(&clean)).track);
+    assert!(louder.abs() < 2.0, "{louder} dB in what you do sing");
     let clean = clean.room.expect("a reverb");
     assert!(guess.is_none() && (clean.decay - 1.4).abs() < 0.2, "{guess:?} {clean:?}");
 
@@ -159,6 +174,149 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
     );
 }
 
+/// Lines of your own, music from headphones and hiss: none of it is a reverb, and only what a match reads is without it.
+#[test]
+fn what_lies_in_the_rests_moves_no_setting() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let dry = mix(&tone, &breath(&tone));
+    let wet = reverb(&dry, 1.4, -12.0, 1, -4.0);
+    let taken = |yours: &Audio| {
+        let mut found = (false, None);
+        let rig = rig_of(&wet, yours, &inst, |lines| {
+            let mut voice = track(yours, true);
+            let pauses = Pauses::of(&voice, lines);
+            let leaks = pauses.leak(yours, &inst);
+            found = (leaks, pauses.noise(leaks));
+            pauses.silence(&mut voice);
+            voice
+        });
+        let room = Settings::from(rig.careful(&Chain::usual()).expect("a match").0).room;
+        (rig, room.expect("a reverb"), found)
+    };
+    let (_, clean, nothing) = taken(&dry);
+    assert_eq!(nothing, (false, None));
+
+    // In every other rest you sing on, with a piece of the line before that dies away.
+    let rests: Vec<_> = phrases.windows(2).map(|two| (two[0], two[1].0)).step_by(2).collect();
+    let mut more = dry.clone();
+    for &((from, end), next) in &rests {
+        let own = at(end + 0.2)..at(next - 0.25);
+        for (side, dry) in more.0.iter_mut().zip(&dry.0) {
+            let long = own.len();
+            side[own.clone()].copy_from_slice(&dry[at(from + 0.3)..at(from + 0.3) + long]);
+            let end = &mut side[own.end - at(0.25)..own.end];
+            end.iter_mut()
+                .enumerate()
+                .for_each(|(i, x)| *x *= 10f32.powf(-3.0 * i as f32 / at(0.25) as f32));
+        }
+    }
+    let leak = Audio(inst.0.each_ref().map(|_| {
+        let late = at(0.13);
+        (0..dry.len())
+            .map(|s| {
+                if s < late {
+                    0.0
+                } else {
+                    0.03 * (inst.0[0][s - late] + inst.0[1][s - late])
+                }
+            })
+            .collect()
+    }));
+    let hiss = shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003);
+    let all = [&more, &mix(&dry, &leak), &mix(&dry, &hiss)].map(taken);
+    for (what, (rig, room, _)) in ["lines", "music", "hiss"].iter().zip(&all) {
+        let heard = rig.report(&Chain::usual()).expect("a report");
+        let reverb = heard.space.iter().find(|row| row.key == "tail_early").expect("a reverb").yours;
+        assert!(reverb < -40.0, "{what} are taken for a reverb of {reverb} dB");
+        let apart = [room.decay - clean.decay, (room.send - clean.send) / 10.0];
+        assert!(apart.iter().all(|x| x.abs() < 0.3), "with {what} {room:?} instead of {clean:?}");
+    }
+    let [(own, _, sung), (_, _, music), (_, _, noise)] = all;
+    let between = |x: Option<f64>, a: f64, b: f64| x.is_some_and(|x| (a..b).contains(&x));
+    assert!(music.0 && between(music.1, 15.0, 35.0), "{music:?}");
+    assert!(!noise.0 && between(noise.1, 25.0, 45.0), "{noise:?}");
+    assert_eq!(sung, (false, None), "a second voice is no noise");
+
+    // The song's own music comes back between the lines, and stays down for one of your own.
+    let loud = mix(&more, &scale(&leak, 8.0));
+    let (rig_with_leak, _, (leaks, noise)) = taken(&loud);
+    let moves = Some(Moves {
+        rests: vec![0.0],
+        dip: -4.0,
+    });
+    let done = meek_core::finish::finish(Wanted {
+        rig: &rig_with_leak,
+        vocal: &loud,
+        inst: &inst,
+        music: &Music { moves, ..Music::at(-4.0) },
+        goal: loudness(&mix(&wet, &inst)),
+        chain: Chain::usual(),
+        yours: Yours::default(),
+        file: &Found {
+            looked: true,
+            leaks,
+            noise,
+            ..Found::default()
+        },
+    })
+    .expect("a song");
+    for (n, two) in phrases.windows(2).enumerate() {
+        let near = &done.music[(10.0 * two[0].1) as usize + 3..(10.0 * two[1].0) as usize - 3];
+        let most = near.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            between(noise, 10.0, 25.0) && if n % 2 == 0 { most < -3.0 } else { most > -0.7 },
+            "{most} dB after line {n}, with a leak {noise:?} dB down"
+        );
+    }
+
+    // A voice that already has an echo keeps its last repeats, which are quiet too.
+    let mut chain = Chain::usual();
+    chain.sends[1].does = Does::Echo(Repeats {
+        ms: 370.0,
+        level: -10.0,
+        feedback: -8.0,
+    });
+    let voice = Voice {
+        vocal: &dry,
+        chain: &chain,
+        gain: &[1.0],
+    };
+    let mut echoing = sound(&[voice], dry.len());
+    echoing.0.iter_mut().for_each(|side| side.truncate(dry.len()));
+    let (it, whole) = (track(&inst, false), track(&echoing, true));
+    let original = profile(&whole, &it, -120.0, None, None).expect("an original");
+    let mut left = track(&echoing, true);
+    Pauses::of(&left, &original.spans).silence(&mut left);
+    let copy = profile(&left, &it, -120.0, None, Some(&original)).expect("a copy");
+    let [is, should] = [&copy, &original].map(|p| p.space.delay_feedback);
+    assert!((is - should).abs() < 0.3, "repeats {is} dB apart instead of {should}");
+
+    // Your own lines are still in the song, so they are squeezed like all the others.
+    let mut chain = Chain::usual();
+    chain.steps[0].does = Does::Eq {
+        bands: vec![Band {
+            kind: Kind::HighShelf,
+            freq: 1000.0,
+            gain: 8.0,
+            bw: 1.0,
+        }],
+    };
+    chain.steps[1].does = Does::Comp(Comp {
+        threshold: -30.0,
+        ratio: 4.0,
+    });
+    let [gain, whole] = [&own, &rig(&wet, &more, &inst)].map(|rig| rig.play(&chain).gain);
+    for ((_, end), next) in rests {
+        let there = (1000.0 * (end + 0.4)) as usize..(1000.0 * (next - 0.4)) as usize;
+        let mean = |gain: &[f32]| 20.0 * f64::from(gain[there.clone()].iter().sum::<f32>() / there.len() as f32).log10();
+        let [is, should] = [&gain, &whole].map(|gain| mean(gain));
+        assert!(
+            should < -3.0 && (is - should).abs() < 1.0,
+            "{is} dB at {end} s, and it should be {should}"
+        );
+    }
+}
+
 /// One of the original's lines is soft, and you sing it louder and may hold its last word until the next line.
 #[test]
 fn a_word_held_longer_stays_as_quiet_as_its_line() {
@@ -182,6 +340,208 @@ fn a_word_held_longer_stays_as_quiet_as_its_line() {
         line[2] < -5.0 && (0.0..0.3).contains(&until),
         "{moves:?}, and the next line starts at {next}"
     );
+}
+
+/// What you have set stays, everything beside it is found, and the page can open what is wrong.
+#[test]
+fn what_you_set_stays_and_the_rest_is_found() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let mut soft = tone.clone();
+    let (a, b) = phrases[4];
+    for side in &mut soft.0 {
+        let line = (a * SR as f64) as usize..(b * SR as f64) as usize;
+        side[line].iter_mut().for_each(|x| *x *= 0.4);
+    }
+    let rig = rig(&soft, &tone, &inst);
+    let looked = Found {
+        looked: true,
+        clipped: vec![1.0],
+        moved: 2 * SR as isize,
+        key: Some(-2.97),
+        ..Found::default()
+    };
+    let moves = Some(Moves {
+        rests: vec![0.0],
+        dip: -3.0,
+    });
+    let music = Music { moves, ..Music::at(-3.0) };
+    let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
+        let (chain, goal) = (chain.clone(), loudness(&mix(&soft, &inst)));
+        meek_core::finish::finish(Wanted {
+            rig: &rig,
+            vocal: &tone,
+            inst: &inst,
+            music: &music,
+            goal,
+            chain,
+            yours,
+            file,
+        })
+        .expect("a song")
+    };
+    let mut chain = Chain::usual();
+    chain.steps[0].on = false;
+    chain.steps[1].lock = true;
+    chain.steps[1].does = Does::Comp(Comp {
+        threshold: -20.0,
+        ratio: 3.0,
+    });
+    let fader = |done: &Done| match &done.chain.fader.does {
+        Does::Fader(fader) => fader.clone(),
+        other => panic!("{other:?} in the place of the fader"),
+    };
+    let level = Some(6.0);
+    let found = made(&chain, Yours::default(), &looked);
+    let louder = made(&chain, Yours { level, ..Yours::default() }, &looked);
+    assert_eq!(louder.chain.steps, chain.steps, "off stays off, and locked stays as it is");
+    let (is, yours) = (fader(&found), fader(&louder));
+    assert!(
+        yours.level == 6.0 && !is.moves.is_empty() && yours.moves == is.moves,
+        "{is:?} and {yours:?}"
+    );
+
+    // The music goes down in the lines and comes back after them, and a page can play it so.
+    let loud = |s: f64| found.music[(10.0 * s) as usize];
+    let after = phrases[4].1 + 0.9;
+    assert!(
+        (loud(a + 1.0) + 3.0).abs() < 0.1 && loud(after) > -0.5,
+        "{} and {}",
+        loud(a + 1.0),
+        loud(after)
+    );
+    assert!(found.all.iter().any(|say| say.text.contains("down by 3 dB")), "{:?}", found.all);
+
+    // Without moves the level is found for a voice without them.
+    let still = made(
+        &chain,
+        Yours {
+            moves: Some(Vec::new()),
+            ..Yours::default()
+        },
+        &looked,
+    );
+    let left = rig.report(&still.chain).expect("a report").level;
+    assert!(
+        fader(&still).moves.is_empty() && left.abs() < 0.5,
+        "{left} dB off, {:?}",
+        fader(&still)
+    );
+    let mut locked = chain.clone();
+    locked.fader.lock = true;
+    locked.fader.does = Does::Fader(Fader {
+        level: 2.0,
+        moves: vec![[a, b + 0.1, 3.0]],
+    });
+    let older = made(&locked, Yours::default(), &Found::default());
+    assert_eq!(older.chain.fader, locked.fader);
+
+    // A second into a file that starts two seconds into the song.
+    assert!(found.says[0].text.contains("you sing 3 half tones lower"), "{:?}", found.says[0]);
+    let clipped = &found.says[1];
+    assert!(
+        clipped.text.contains("clipped once at 0:01") && clipped.line.as_deref() == Some("go 0:03"),
+        "{clipped:?}"
+    );
+    let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
+    assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
+}
+
+/// A word that only you shout goes back to its line. One that the original shouts too stays, and so does one that you turned up.
+#[test]
+fn a_word_that_jumps_out_goes_back_to_its_line() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    // Hardly any music, so that the song is the voice.
+    let inst = scale(&inst, -50.0);
+    let word = |line: usize| [1.0, 1.6].map(|s| phrases[line].0 + s);
+    let shout = |voice: &mut Audio, [a, b]: [f64; 2]| {
+        let sides = voice.0.iter_mut();
+        sides.for_each(|side| side[at(a)..at(b)].iter_mut().for_each(|x| *x *= 3.0));
+    };
+    let (mut theirs, mut yours) = (tone.clone(), tone.clone());
+    // You are a little late with the word that both of you shout.
+    let both = word(2).map(|s| s + 0.12);
+    shout(&mut theirs, word(2));
+    (0..phrases.len()).for_each(|line| shout(&mut yours, if line == 2 { both } else { word(line) }));
+    let rig = rig(&theirs, &yours, &inst);
+    // A compressor would do some of the work.
+    let mut chain = Chain::usual();
+    chain.steps[1].on = false;
+    let made = |as_sung: bool, moves: Option<Vec<[f64; 3]>>| {
+        meek_core::finish::finish(Wanted {
+            rig: &rig,
+            vocal: &yours,
+            inst: &inst,
+            music: &Music::at(0.0),
+            goal: loudness(&theirs) - 6.0,
+            chain: chain.clone(),
+            yours: Yours {
+                as_sung,
+                moves,
+                ..Yours::default()
+            },
+            file: &Found::default(),
+        })
+        .expect("a song")
+    };
+    let (sung, even) = (made(true, None), made(false, None));
+    let turned = |a: f64, b: f64| rms(&even.song, a, b) - rms(&sung.song, a, b);
+    for (line, &(a, b)) in phrases.iter().enumerate() {
+        let before = turned(a + 0.1, a + 0.7);
+        let whole = turned(a, b);
+        assert!(whole.abs() < 0.5, "line {line} is {whole} dB louder than it was");
+        if line == 2 {
+            let end = turned(both[1] - 0.1, both[1]) - before;
+            assert!(end.abs() < 1.0, "{end} dB at the end of a word that the original shouts too");
+        } else {
+            let [from, to] = word(line);
+            let by = turned(from + 0.1, to - 0.1) - before;
+            assert!(by < -3.0, "{by} dB in a word that only you shout, in line {line}");
+        }
+    }
+    let told = |done: &Done| done.all.iter().any(|say| say.text.contains("they are evened out, most at 0:"));
+    assert!(told(&even) && !told(&sung), "{:?}", even.all);
+
+    // A word that you turn up on purpose goes up, whether the others are evened out or not.
+    let (a, _) = phrases[3];
+    let up = |as_sung: bool| {
+        let song = made(as_sung, Some(vec![[a + 0.2, a + 0.7, 8.0]])).song;
+        rms(&song, a + 0.3, a + 0.6) - rms(&song, a + 1.1, a + 1.5)
+    };
+    let apart = up(false) - up(true);
+    assert!(apart > 3.0, "it is {apart} dB louder beside a shouted word that went down");
+}
+
+/// The off-vocal is in the original's key, whatever voice sings over it.
+#[test]
+fn somebody_who_sings_in_another_key_is_told() {
+    // Another singer has other strong overtones, and breath.
+    let sung = |half_tones: f64| {
+        let (_, tone, _) = synth_song_moved(40.0, 7, half_tones);
+        let bell = |freq, gain| Band {
+            kind: Kind::Bell,
+            freq,
+            gain,
+            bw: 1.0,
+        };
+        Notes::of(&mix(&eq(&tone, &[bell(400.0, -9.0), bell(1500.0, 9.0)]), &breath(&tone)))
+    };
+    let (_, original, _) = synth_song(40.0, 7);
+    let original = Notes::from_bytes(&Notes::of(&original).to_bytes());
+    let moved = |half_tones: f64| original.moved(&sung(half_tones));
+    for (is, near) in [(3.0, 3.0), (-1.0, -1.0), (15.0, 3.0)] {
+        let told = moved(is).unwrap_or_else(|| panic!("nothing about {is}"));
+        assert!((told - near).abs() < 0.15, "{told} for {is}");
+    }
+    assert_eq!([0.0, 0.35, -0.35, 12.0].map(moved), [None; 4], "that is out of tune, or an octave");
+    let other = Notes::of(&synth_song(40.0, 8).1);
+    assert_eq!(original.moved(&other), None, "other notes are no other key");
+    // Rap fits as well in one key as in the next.
+    let hum = |hz: f64| {
+        let tone = |s: usize| (0.1 * (std::f64::consts::TAU * hz * s as f64 / SR as f64).sin()) as f32;
+        let side: Vec<f32> = (0..20 * SR).map(tone).collect();
+        Notes::of(&Audio([side.clone(), side]))
+    };
+    assert_eq!(hum(200.0).moved(&hum(252.0)), None);
 }
 
 #[test]
@@ -406,7 +766,7 @@ fn a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling() 
     (10 * SR..10 * SR + 96).for_each(|s| voice.0[0][s] = 1.5);
     let before = loudness(&mix(&voice, &inst));
 
-    let done = finish(voice.clone(), &inst, 0.0, before + 3.0);
+    let done = finish(voice.clone(), &inst, &[1.0], before + 3.0);
     assert!(
         (done.loudness - before - 3.0).abs() < 0.1,
         "from {before} to {} LUFS",
@@ -422,10 +782,10 @@ fn a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling() 
     let most = done.gain.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
     assert!(done.gain.iter().any(|&g| g < 0.5) && most < 0.25, "a step of {most}");
 
-    let quiet = finish(voice.clone(), &inst, 0.0, before - 20.0);
+    let quiet = finish(voice.clone(), &inst, &[1.0], before - 20.0);
     assert!(quiet.gain.iter().all(|&g| g > 0.9999), "nothing to limit");
 
-    let full = finish(voice, &inst, 0.0, before + 30.0);
+    let full = finish(voice, &inst, &[1.0], before + 30.0);
     let deep = full.gain.iter().filter(|&&g| g < 10f32.powf(-3.0 / 20.0)).count() as f64 / full.gain.len() as f64;
     assert!(
         full.loudness < before + 25.0,
@@ -446,7 +806,7 @@ fn a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling() 
             *x = 0.9 * (s as f32 * 0.03).sin();
         }
     }
-    let done = finish(shout, &inst, 0.0, before + 6.0);
+    let done = finish(shout, &inst, &[1.0], before + 6.0);
     assert!(long(&done.gain) <= Some(400), "{:?} ms at once", long(&done.gain));
 }
 
@@ -458,7 +818,7 @@ fn the_music_is_as_loud_under_the_voice_as_in_the_original() {
     let pressed = compress(&song, rms(&song, 0.0, 40.0) - 6.0, 8.0);
     let off = scale(&compress(&inst, rms(&inst, 0.0, 40.0) - 6.0, 8.0), -6.0);
     let found = separate(&pressed, &off, &track(&off, false)).expect("separate");
-    let turned = scale(&off, sits(&pressed, &found.vocal, &off));
+    let turned = scale(&off, Music::read(&pressed, &found.vocal, &off, found.bleed_db).sung);
     let over = |voice: &Audio, music: &Audio| {
         let lines = phrases.iter().map(|&(a, b)| rms(voice, a, b) - rms(music, a, b));
         lines.sum::<f64>() / phrases.len() as f64
@@ -467,6 +827,85 @@ fn the_music_is_as_loud_under_the_voice_as_in_the_original() {
     assert!((is - should).abs() < 0.5, "{is} dB over the music, in the original {should}");
     let untouched = over(&found.vocal, &off);
     assert!((untouched - should).abs() > 2.0, "this song has nothing to find: {untouched}");
+
+    // Where the music goes down for the voice, some of it is left in the voice that meek takes out.
+    let ducked = scale(&inst, -4.0);
+    let left = mix(&vocal, &scale(&ducked, -10.0));
+    let read = Music::read(&mix(&ducked, &vocal), &left, &inst, -40.0);
+    assert!((read.sung + 4.0).abs() < 0.5 && !read.is_guess, "{read:?} instead of -4 dB");
+    // Another song's off-vocal is in none of it, and still the finished song needs music that can be heard.
+    let (other, _, _) = synth_song(40.0, 6);
+    let read = Music::read(&song, &vocal, &other, -40.0);
+    assert!(read.is_guess && read.sung.abs() < 6.0, "{read:?}");
+}
+
+/// Where the original turns its music down for the voice, the song does it for yours, whenever you sing.
+#[test]
+fn the_music_goes_down_while_you_sing_as_in_the_original() {
+    let (inst, _, _) = synth_song(40.0, 5);
+    // Lines of 3 s with 2.5 s between them. `without` is one that isn't sung.
+    let line = |n: usize| (2.0 + 5.5 * n as f64, 5.0 + 5.5 * n as f64);
+    let sung = |without: usize| {
+        let mut side = vec![0f32; inst.len()];
+        for (a, b) in (0..7).filter(|&n| n != without).map(line) {
+            (at(a)..at(b)).for_each(|s| side[s] = 0.2 * (s as f32 * 0.03).sin());
+        }
+        Audio([side.clone(), side])
+    };
+    let (theirs, yours) = (sung(9), sung(3));
+    // Down by 4 dB in the lines, for half a second after them, and slowly back in the next.
+    let down = |s: usize| {
+        let after = |n: usize| (s as f64 / SR as f64 - line(n).1).max(0.0);
+        let n = (0..7).rev().find(|&n| s >= at(line(n).0));
+        n.map_or(0.0, |n| -4.0 * (2.0 - 2.0 * after(n)).clamp(0.0, 1.0))
+    };
+    let turned = |x: &Vec<f32>| x.iter().enumerate().map(|(s, x)| x * 10f64.powf(down(s) / 20.0) as f32).collect();
+    let full = mix(&Audio(inst.0.each_ref().map(turned)), &theirs);
+    let moving = Music::read(&full, &theirs, &inst, -40.0);
+    let gain = vec![1f32; inst.len() / MS + 1];
+    // So quiet that no limiter has to work, and then only the music, in which one gain is left.
+    let music = |of: &Music| finish(Audio::zeros(0), &inst, &of.under(&yours, &gain), -40.0).song;
+    let song = music(&moving);
+    let level = |a: f64, b: f64| rms(&song, a, b) - rms(&inst, a, b);
+    let rest = level(6.5, 7.0);
+    let lines = [0, 1, 2, 4, 5, 6].map(line).map(|(a, b)| level(a + 0.3, b) - rest);
+    assert!(
+        lines.iter().all(|by| (by + 4.0).abs() < 0.3),
+        "{lines:?} dB in the lines, {:?}",
+        moving.moves
+    );
+    let unsung = level(line(3).0, line(3).1) - rest;
+    assert!(unsung.abs() < 0.3, "{unsung} dB in a line that you leave out");
+    let (is, should) = (moving.moves.map(|m| f64::from(m.rests[0]) + m.dip), moving.sung);
+    assert!(
+        is.is_some_and(|is| (is - should).abs() < 0.05),
+        "{is:?} under your voice instead of {should}"
+    );
+
+    // Music that is as loud all through, or that belongs to another mix, is turned by one number.
+    let plain = Music::read(&mix(&inst, &theirs), &theirs, &inst, -40.0);
+    let strange = Music::read(&full, &theirs, &inst, -10.0);
+    assert_eq!(
+        [&plain, &strange].map(|music| music.under(&yours, &gain).len()),
+        [1; 2],
+        "{plain:?} and {strange:?}"
+    );
+    // One that fades out in the original only does so in the song.
+    let fading = |x: &Vec<f32>| {
+        x.iter()
+            .enumerate()
+            .map(|(s, x)| x * (1.0 - s as f32 / inst.len() as f32))
+            .collect()
+    };
+    let faded = Audio(inst.0.each_ref().map(fading));
+    let song = music(&Music::read(&mix(&faded, &theirs), &theirs, &inst, -40.0));
+    let falls = |x: &Audio| rms(x, 35.0, 36.0) - rms(x, 3.0, 4.0);
+    assert!(
+        (falls(&song) - falls(&faded)).abs() < 1.0,
+        "{} dB instead of {}",
+        falls(&song),
+        falls(&faded)
+    );
 }
 
 #[test]
@@ -484,8 +923,7 @@ fn a_take_is_silent_where_nobody_sings_and_untouched_where_somebody_does() {
     }
     let lines = [[frame(3.0), frame(8.0), frame(8.0)], [frame(15.0), frame(16.0), frame(16.0)]];
     let mut gain = vec![1f32; 20_000];
-    let noise = hush(&take, &lines, &mut gain);
-    assert!((30.0..50.0).contains(&noise), "the hiss is {noise} dB under the voice");
+    assert!(hush(&take, &lines, &mut gain));
     for (a, b, _) in sung.into_iter().chain([(6.0, 6.5, 0.0), (15.0, 16.0, 0.0)]) {
         let there = &gain[(a * 1000.0) as usize..(b * 1000.0) as usize];
         assert!(there.iter().all(|&g| g == 1.0), "something is missing between {a} and {b} s");
@@ -505,10 +943,9 @@ fn a_take_is_silent_where_nobody_sings_and_untouched_where_somebody_does() {
         side[17 * SR..].fill(0.0);
     }
     let mut gain = vec![1f32; 20_000];
-    let same = hush(&bare, &lines, &mut gain);
     assert!(
-        (same - noise).abs() < 1.0 && gain[9500] == 0.0,
-        "{same} dB under the voice instead of {noise}, {} between two lines",
+        hush(&bare, &lines, &mut gain) && gain[9500] == 0.0,
+        "{} between two lines",
         gain[9500]
     );
 

@@ -336,7 +336,8 @@ fn readings_of(rig: &Rig, s: &Settings) -> Vec<f64> {
 }
 
 /// The page, the program and every saved song count on these five as they are. The numbers are from before a chain could have
-/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees.
+/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees. Only the second song's recipe is newer: its
+/// reverb is now 1.4 s long, as it was made, and was 1.3.
 #[test]
 fn the_five_blocks_read_as_they_did() {
     let uneven = |x: &Audio| ride(&scale(x, -4.0), &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
@@ -380,14 +381,14 @@ fn the_five_blocks_read_as_they_did() {
         ],
     );
     let second = (
-        "verb 1.30 s -11.0 dB 7000 to 200 Hz 100 %, echo 500 ms -17.5 dB -18.0 dB, fader -5.8",
+        "verb 1.40 s -11.0 dB 7000 to 200 Hz 100 %, echo 500 ms -17.5 dB -18.0 dB, fader -5.8",
         [
             vec![
                 -1.4088, 1.2988, 2.8862, -0.3181, -6.6832, -60.0, none, none, none, -60.0, -60.0, 0.0, 0.0,
             ],
             vec![
-                -6.8819, 1.3169, 2.7341, -18.1910, -12.3525, -19.2675, 1.7894, 0.1228, -0.0670, -15.5079, -15.3397, 500.0, -17.9765,
-                -18.2235, 0.0, 0.0,
+                -6.8819, 1.3169, 2.7697, -18.0512, -12.3553, -19.1829, 1.7749, 0.0770, -0.1092, -14.0792, -15.3406, 500.0, -17.8873,
+                -18.2295, 0.0, 0.0,
             ],
             vec![
                 -3.6749, 4.0434, 3.7829, -9.8352, -3.5924, -16.7402, 3.8010, 0.1867, 0.0937, -21.8891, -18.5208, 380.0, -11.9450, -7.1091,
@@ -758,21 +759,45 @@ fn music_left_where_you_have_not_sung_is_not_a_quiet_line() {
 
 #[test]
 fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
-    let look = |[ms, level, feedback]: [f64; 3], decay: f64| {
-        let c = case_with_stem(21, |x| echo_and_reverb(x, [ms, level, feedback], decay));
-        let recipe = c.rig.targets().expect("targets");
-        let (room, echo) = (recipe.room.clone().expect("a reverb"), recipe.delay.clone().expect("a delay"));
-        assert!(
-            (room.decay / decay - 1.0).abs() < 0.15 && (room.send + 11.0).abs() < 1.6,
-            "{decay} s: {room:?}"
-        );
-        assert!(
-            (echo.ms - ms).abs() < 1.0 && (echo.level - level).abs() < 1.6 && (echo.feedback - feedback).abs() < 1.6,
-            "{decay} s: {echo:?}"
-        );
-        let report = c.rig.report(&recipe).expect("report");
+    let near = |room: &Room, decay: f64| assert!((room.decay / decay - 1.0).abs() < 0.15, "{decay} s: {room:?}");
+    let nothing_off = |c: &Case, recipe: &Settings| {
+        let report = c.rig.report(recipe).expect("report");
+        let all = report.dynamics.iter().chain(&report.space);
+        let off: Vec<_> = all.filter(|r| r.status == Status::Fix).collect();
+        assert!(off.is_empty(), "{off:?}");
         let fade = report.space.iter().find(|r| r.key == "tail_rt60").expect("decay row");
         assert_eq!(fade.status, Status::Unknown, "{fade:?}");
+    };
+    // With the reverb in place, this echo sounds about as strong at twice its time as at its own. Fitted at whichever is the
+    // stronger, it ended at -5 dB and hardly fell, beside a reverb of 8 s.
+    let twice = || {
+        let c = case_with_stem(21, |x| echo_and_reverb(x, [300.0, -12.0, -5.0], 2.4));
+        let recipe = c.rig.targets().expect("targets");
+        let (room, echo) = (recipe.room.clone().expect("a reverb"), recipe.delay.clone().expect("a delay"));
+        near(&room, 2.4);
+        assert!((room.send + 11.0).abs() < 1.6, "{room:?}");
+        assert!(
+            (echo.ms - 300.0).abs() < 1.0 && (echo.level + 12.0).abs() < 1.6 && (echo.feedback + 5.0).abs() < 1.6,
+            "{echo:?}"
+        );
+        nothing_off(&c, &recipe);
+        // An echo that is far too loud, and that a match may not touch, makes the rests narrower. No reverb makes up for that, and
+        // one that tried ended at 8 s.
+        let mut chain = Chain::usual();
+        chain.sends.push(Block {
+            lock: true,
+            ..block(6, echo_of(300.0, 0.0, -5.0))
+        });
+        let beside = Settings::from(c.rig.matched(&chain, None).expect("a match"));
+        near(&beside.room.expect("a reverb"), 2.4);
+    };
+    // So short an echo under so long a reverb reads 3 dB too loud and hardly follows its knob. The reverb was 4.7 s beside it, and
+    // 7.5 s when the echo was fitted at the wrong time too.
+    let short = || {
+        let c = case_with_stem(21, |x| echo_and_reverb(x, [200.0, -10.0, -6.0], 3.0));
+        let recipe = c.rig.targets().expect("targets");
+        near(recipe.room.as_ref().expect("a reverb"), 3.0);
+        nothing_off(&c, &recipe);
     };
     // Backing left in the original's voice drowns the tails, so their width says nothing.
     let drowned = || {
@@ -787,24 +812,13 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let dry = rhythm(6, 0.25, 0.8);
         let dry = mix(&dry, &breath(&dry));
         let c = stem_case(&inst, &echo_and_reverb(&dry, [167.0, -11.0, -5.0], 1.2), dry);
-        let report = c.rig.report(&c.rig.targets().expect("targets")).expect("report");
-        let off: Vec<_> = report
-            .dynamics
-            .iter()
-            .chain(&report.space)
-            .filter(|r| r.status == Status::Fix)
-            .collect();
-        assert!(off.is_empty(), "{off:?}");
+        nothing_off(&c, &c.rig.targets().expect("targets"));
     };
     std::thread::scope(|scope| {
-        // With the reverb in place, this echo sounds about as strong at twice its time as at its own. Fitted at whichever is the
-        // stronger, it ended at -5 dB and hardly fell, beside a reverb of 8 s. The reverb is nearly as loud as the echo but falls
-        // faster, so the echo is still fitted: as it was read, it holds the reverb's share and is 3.5 dB too loud.
-        scope.spawn(|| look([300.0, -12.0, -5.0], 2.4));
+        scope.spawn(twice);
+        scope.spawn(short);
         scope.spawn(drowned);
-        scope.spawn(quick);
-        // So long a reverb is as loud as the echo in it, and says nothing of how loud that has to be.
-        look([250.0, -8.0, -9.0], 2.4);
+        quick();
     });
 }
 

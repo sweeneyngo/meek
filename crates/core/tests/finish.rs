@@ -616,7 +616,11 @@ fn the_music_goes_down_while_you_sing_as_in_the_original() {
 /// goes too where the original's does.
 #[test]
 fn music_that_goes_away_under_a_long_line_does_so_there() {
-    let (inst, _, _) = synth_song(38.0, 5);
+    let (mut inst, _, _) = synth_song(38.0, 5);
+    // For a while there is hardly any music under the long line, in both files, and that says nothing about its level.
+    inst.0
+        .iter_mut()
+        .for_each(|side| side[at(20.5)..at(26.5)].iter_mut().for_each(|x| *x *= 0.03));
     // The short lines begin and end softly, and the music only goes down where they are loud.
     let lines = [(3.0, 6.0), (8.5, 11.5), (14.0, 17.0), (19.5, 37.9)];
     let loud = |s: usize| {

@@ -263,6 +263,28 @@ fn what_lies_in_the_rests_moves_no_setting() {
         );
     }
 
+    // A voice that already has an echo keeps its last repeats, which are quiet too.
+    let mut chain = Chain::usual();
+    chain.sends[1].does = Does::Echo(Repeats {
+        ms: 370.0,
+        level: -10.0,
+        feedback: -8.0,
+    });
+    let voice = Voice {
+        vocal: &dry,
+        chain: &chain,
+        gain: &[1.0],
+    };
+    let mut echoing = sound(&[voice], dry.len());
+    echoing.0.iter_mut().for_each(|side| side.truncate(dry.len()));
+    let (it, whole) = (track(&inst, false), track(&echoing, true));
+    let original = profile(&whole, &it, -120.0, None, None).expect("an original");
+    let mut left = track(&echoing, true);
+    Pauses::of(&left, &original.spans).silence(&mut left);
+    let copy = profile(&left, &it, -120.0, None, Some(&original)).expect("a copy");
+    let [is, should] = [&copy, &original].map(|p| p.space.delay_feedback);
+    assert!((is - should).abs() < 0.3, "repeats {is} dB apart instead of {should}");
+
     // Your own lines are still in the song, so they are squeezed like all the others.
     let mut chain = Chain::usual();
     chain.steps[0].does = Does::Eq {

@@ -228,6 +228,15 @@ fn what_lies_in_the_rests_moves_no_setting() {
     assert!(music.0 && between(music.1, 15.0, 35.0), "{music:?}");
     assert!(!noise.0 && between(noise.1, 25.0, 45.0), "{noise:?}");
     assert_eq!(sung, (false, None), "a second voice is no noise");
+    let mut hum = dry.clone();
+    let loud = 10f64.powf((rms(&dry, phrases[0].0, phrases[0].1) - 12.0) / 20.0) * 2f64.sqrt();
+    for two in phrases.windows(2) {
+        for s in at(two[0].1)..at(two[1].0) {
+            hum.0.iter_mut().for_each(|side| side[s] += (loud * (s as f64 * 0.03).sin()) as f32);
+        }
+    }
+    let soft = Pauses::of(&track(&hum, true), &own.reference.spans).noise(false);
+    assert_eq!(soft, None, "nor is one that holds a soft note");
 
     // A voice that already has an echo keeps its last repeats, which are quiet too.
     let mut chain = Chain::usual();
@@ -317,6 +326,8 @@ fn what_you_set_stays_and_the_rest_is_found() {
         looked: true,
         clipped: vec![1.0],
         moved: 2 * SR as isize,
+        leaks: true,
+        noise: Some(33.0),
         ..Found::default()
     };
     let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
@@ -384,6 +395,9 @@ fn what_you_set_stays_and_the_rest_is_found() {
         clipped.text.contains("clipped once at 0:01") && clipped.line.as_deref() == Some("go 0:03"),
         "{clipped:?}"
     );
+    // Nothing was turned off in the rests of this take, and the music may be only a little of the noise.
+    let noise = "there is noise 33 dB under your voice, with music from your headphones in it. it stays under your words";
+    assert!(found.says.iter().any(|say| say.text == noise), "{:?}", found.says);
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }

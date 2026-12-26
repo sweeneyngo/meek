@@ -18,10 +18,8 @@ use crate::unheard::unheard;
 const LATE_MS: isize = 20;
 /// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
 const MIXED: f64 = 0.3;
-/// Noise less than this far under the voice can be heard under the words, in dB, and music from headphones, which is mostly under the
-/// song's own. Guesses, until somebody has listened.
+/// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
-const LEAKING: f64 = 30.0;
 /// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
 const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
@@ -122,7 +120,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
     let mut gain = rig.play(&chain).gain;
     let hushed = hush(vocal, &rig.reference.spans, &mut gain);
     let mut all = about(file, inst.len());
-    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len()));
+    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), hushed));
     all.extend(too_far(&chain));
     if file.flat {
         let text = "your voice is flat at the top of its file. it was clipped before the file was made, or pressed by a limiter, and that can still be heard";
@@ -274,8 +272,9 @@ fn guessed(guess: Guess, original: &Profile) -> Line {
     say(About::Guess, text, Some("verb"))
 }
 
-/// What no setting puts right. `report` is of the take without any, and the song is `length` samples long.
-fn cant_save(report: &Report, file: &Found, length: usize) -> Vec<Line> {
+/// What no setting puts right. `report` is of the take without any, and the song is `length` samples long. `hushed` is whether something
+/// was turned off in its rests.
+fn cant_save(report: &Report, file: &Found, length: usize, hushed: bool) -> Vec<Line> {
     let mut lines = Vec::new();
     // Lines with hardly a breath between them are one gap for whoever reads this.
     let mut gaps: Vec<[f64; 2]> = Vec::new();
@@ -309,12 +308,15 @@ fn cant_save(report: &Report, file: &Found, length: usize) -> Vec<Line> {
     }
     lines.extend(file.noise.and_then(|noise| {
         let under = num(noise, 0);
-        let text = if file.leaks {
-            format!("music from your headphones is in your take, {under} dB under your voice. it stays under your words")
+        // How loud the music is by itself, nobody has measured: a fan may be most of it.
+        let music = if file.leaks {
+            ", with music from your headphones in it"
         } else {
-            format!("there is noise {under} dB under your voice. it is off in the longer rests, and stays under your words")
+            ""
         };
-        (noise < if file.leaks { LEAKING } else { NOISY }).then(|| say(About::Dirt, text, Some("vocal")))
+        let rests = if hushed { "is off in the longer rests, and " } else { "" };
+        let text = format!("there is noise {under} dB under your voice{music}. it {rests}stays under your words");
+        (noise < NOISY).then(|| say(About::Dirt, text, Some("vocal")))
     }));
     let echoey = |r: &&Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {

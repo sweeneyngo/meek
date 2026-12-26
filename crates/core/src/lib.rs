@@ -12,6 +12,7 @@ pub mod mixer;
 pub mod music;
 pub mod notes;
 pub mod parts;
+pub mod places;
 pub mod plot;
 pub mod recipe;
 pub mod sections;

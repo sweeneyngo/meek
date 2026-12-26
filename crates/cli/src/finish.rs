@@ -261,11 +261,12 @@ fn kept(song: &str, files: Option<(&str, &str)>) -> Result<Song, String> {
 
 /// The notes that the original sings. For a song from an older meek they are worked out from its voice, and kept from then on.
 pub(crate) fn notes_of(song: &str) -> Option<Notes> {
-    let kept = store::song_file(song, "notes.bin").ok()?;
-    if let Ok(bytes) = std::fs::read(&kept) {
+    let [kept, voice] = [store::song_file(song, "notes.bin").ok()?, store::song_file(song, "voice.wav").ok()?];
+    let made = |path: &Path| path.metadata().and_then(|file| file.modified()).ok();
+    // An older meek that measures the song again leaves the notes of the original before that behind.
+    if let (true, Ok(bytes)) = (made(&kept) >= made(&voice), std::fs::read(&kept)) {
         return Some(Notes::from_bytes(&bytes));
     }
-    let voice = store::song_file(song, "voice.wav").ok().filter(|voice| voice.is_file())?;
     let notes = Notes::of(&load(&voice.display().to_string()).ok()?);
     // The next take only waits a little longer without the file.
     let _ = store::write(&kept, notes.to_bytes());

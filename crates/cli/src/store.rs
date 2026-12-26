@@ -20,6 +20,10 @@ pub struct Meta {
     pub stem: Option<String>,
     pub lag_ms: f64,
     pub onset_corr: f64,
+    /// How loud the original is, in LUFS, and how much louder the off-vocal is in it than in its own file, in dB. A song that an
+    /// older meek measured has neither.
+    pub loudness: Option<f64>,
+    pub sits: Option<f64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,7 +120,7 @@ pub fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<(), String> {
     replace(path, |tmp| fs::write(tmp, data).map_err(|e| cant_save(path, e)))
 }
 
-fn cant_save(path: &Path, why: impl std::fmt::Display) -> String {
+pub fn cant_save(path: &Path, why: impl std::fmt::Display) -> String {
     format!("can't save {}: {why}", path.display())
 }
 

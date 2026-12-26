@@ -169,7 +169,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 | File | What it does |
 |---|---|
-| [main](../../crates/cli/src/main.rs) | the command line: `reference`, `check`, `baseline`, `serve` |
+| [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
+| [finish](../../crates/cli/src/finish.rs) | from your vocal to a finished song, and what it says on the way |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
@@ -362,10 +363,12 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 ### how a finished song ends up
 
-1. [take](../../crates/core/src/take.rs) `hush` `centred` what is done to the recording first
-2. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
-3. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` its highest peak, and how hard the limiter may work before the song ends quieter
-4. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
+1. [finish](../../crates/cli/src/finish.rs) `finish` the steps, and their order
+2. [take](../../crates/core/src/take.rs) `hush` `centred` what is done to the recording first
+3. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
+4. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` its highest peak, and how hard the limiter may work before the song ends quieter
+5. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
+6. [finish](../../crates/cli/src/finish.rs) `cant_save` `still_off` what it says it can't do, and `NOISY` `FAR` from when on
 
 ### what a song keeps
 
@@ -448,8 +451,9 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
 | [recordings.sh](../../scripts/recordings.sh), [recordings.tsv](../../scripts/recordings.tsv) | fetches real singers and a real song, and shows how well meek reads them |
 | [recordings.rs](../../crates/cli/tests/recordings.rs) | mixes them in known ways, and holds meek to the table in [trust.md](trust.md#real-recordings-every-week) |
+| [command.rs](../../crates/cli/tests/command.rs) | runs `meek finish` on a made-up song, and looks at what it prints |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
-| [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for both |
+| [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for all three |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
 | [heard.test.ts](../../ui/src/heard.test.ts), [fake-song.ts](../../ui/src/fake-song.ts) | types lines into the page with the real core behind it, and holds what is heard after each. The second one makes up its song. |
 | [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |

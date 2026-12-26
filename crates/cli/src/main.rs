@@ -1,4 +1,5 @@
 mod care;
+mod finish;
 mod logo;
 mod serve;
 mod store;
@@ -9,10 +10,11 @@ use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, place, separate};
-use meek_core::compare::{analyse, render};
+use meek_core::compare::{Report, analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
-use meek_core::features::{SCALARS, profile, track};
+use meek_core::features::{SCALARS, Track, profile, track};
 use meek_core::fmt::{num, signed};
+use meek_core::last::{loudness, sits};
 use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
@@ -58,6 +60,23 @@ enum Cmd {
         #[arg(long)]
         save_vocal: Option<String>,
     },
+    /// make a finished song: your vocal, mixed like the original's, on the off-vocal, as loud as the original
+    Finish {
+        /// the song's name in meek, or a new one
+        song: String,
+        /// your vocal, sung over the off-vocal
+        #[arg(long)]
+        vocal: String,
+        /// original full version. Only for a song that meek doesn't know yet
+        #[arg(long, requires = "inst")]
+        full: Option<String>,
+        /// off-vocal (the same file you sang over). Only for a song that meek doesn't know yet
+        #[arg(long, requires = "full")]
+        inst: Option<String>,
+        /// write the song here (default: '<song> finished.wav' beside your vocal)
+        #[arg(long)]
+        out: Option<String>,
+    },
     /// table of every song's original and your latest check
     Baseline,
     /// open the meek page in your browser: songs, playback, recipe, and checks by drag and drop
@@ -85,9 +104,21 @@ fn file_name(path: &str) -> String {
     Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
+/// The whole path, for ffmpeg: it takes a name with a colon in it for an address, and one that begins with a dash for an option.
+fn whole(path: &str) -> String {
+    std::path::absolute(path).map_or_else(|_| path.to_string(), |p| p.display().to_string())
+}
+
 pub(crate) fn load(path: &str) -> Result<Audio, String> {
+    decode(path, &["-ar", &SR.to_string()])
+}
+
+/// Both sides of a file, as many samples a second as `rate` tells ffmpeg to make of it.
+fn decode(path: &str, rate: &[&str]) -> Result<Audio, String> {
     let out = Command::new("ffmpeg")
-        .args(["-v", "error", "-i", path, "-ac", "2", "-ar", &SR.to_string(), "-f", "f32le", "-"])
+        .args(["-v", "error", "-i", &whole(path), "-ac", "2"])
+        .args(rate)
+        .args(["-f", "f32le", "-"])
         .output()
         .map_err(|e| format!("can't run ffmpeg: {e}"))?;
     if !out.status.success() {
@@ -104,6 +135,10 @@ pub(crate) fn load(path: &str) -> Result<Audio, String> {
 }
 
 pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
+    encode(path, x, "pcm_f32le")
+}
+
+fn encode(path: &str, x: &Audio, codec: &str) -> Result<(), String> {
     let mut child = Command::new("ffmpeg")
         .args([
             "-v",
@@ -118,8 +153,8 @@ pub(crate) fn save(path: &str, x: &Audio) -> Result<(), String> {
             "-i",
             "-",
             "-c:a",
-            "pcm_f32le",
-            path,
+            codec,
+            &whole(path),
         ])
         .stdin(Stdio::piped())
         .spawn()
@@ -161,16 +196,29 @@ pub(crate) fn reference(
     save_vocal: Option<&str>,
     marks: Option<&str>,
 ) -> Result<String, String> {
+    measured(song, full, inst_path, stem, save_vocal, marks).map(|(text, _)| text)
+}
+
+/// What `reference` says, and the off-vocal it has read.
+fn measured(
+    song: &str,
+    full: &str,
+    inst_path: &str,
+    stem: Option<&str>,
+    save_vocal: Option<&str>,
+    marks: Option<&str>,
+) -> Result<(String, Audio), String> {
     store::song_dir(song)?;
     let inst = load(inst_path)?;
     let it = track(&inst, false);
+    let song_file = load(full)?;
     let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(stem) = stem {
-        let full_aligned = align_to(&inst, &it.k, &load(full)?, true)?;
+        let full_aligned = align_to(&inst, &it.k, &song_file, true)?;
         let vocal = align_to(&full_aligned.audio, &track(&full_aligned.audio, false).k, &load(stem)?, true)?.audio;
         let vt = track(&vocal, true);
         (vocal, vt, -120.0, None, full_aligned.lag, full_aligned.corr)
     } else {
-        let s = separate(&load(full)?, &inst, &it)?;
+        let s = separate(&song_file, &inst, &it)?;
         (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr)
     };
     if let Some(path) = save_vocal {
@@ -186,11 +234,13 @@ pub(crate) fn reference(
         stem: stem.map(String::from),
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
+        loudness: Some(loudness(&song_file)),
+        sits: Some(sits(&shift(&song_file, lag, inst.len())?, &vocal, &inst)),
     };
     store::save_reference(song, &meta, &prof, &it, &vt.k)?;
     keep(song, "voice.wav", &vocal)?;
     let warning = unheard(&prof).map_or_else(String::new, |found| format!("\n{}", found.full()));
-    Ok(format!(
+    let text = format!(
         "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
         signed(meta.lag_ms, 1),
         num(prof.bleed, 0),
@@ -198,29 +248,89 @@ pub(crate) fn reference(
         signed(prof.level, 1),
         num(prof.f0[0], 0),
         num(prof.f0[2], 0)
-    ))
+    );
+    Ok((text, inst))
+}
+
+/// A vocal at its place in the song, measured.
+struct Placed {
+    vocal: Audio,
+    track: Track,
+    bleed_db: f64,
+    bleed_bands: Option<Vec<f64>>,
+    lag: isize,
+    corr: f64,
+    sure: bool,
+}
+
+/// Finds where in the song a vocal belongs, by the original's loudness. One that is no more than `leave` samples from there
+/// stays where it is.
+fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
+    let found = place(&envelope(ref_k), &envelope(&track(raw, false).k));
+    let lag = if found.lag.abs() <= leave { 0 } else { found.lag };
+    let vocal = shift(raw, lag, HOP * (ref_k.len() - 1))?;
+    Ok(Placed {
+        track: track(&vocal, true),
+        vocal,
+        bleed_db: -120.0,
+        bleed_bands: None,
+        lag,
+        corr: found.corr,
+        sure: found.sure,
+    })
+}
+
+/// What a check found: in words, in numbers, and what a match needs.
+struct Heard {
+    text: String,
+    report: Report,
+    vocal: Audio,
+    rig: Rig,
 }
 
 pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_vocal: Option<&str>) -> Result<String, String> {
-    let (stored, it, ref_k) = store::load_reference(song)?;
-    let (vocal, vt, bleed_db, bleed_bands, lag, corr, sure) = if let Some(mix) = mix_path {
-        let s = separate(&load(mix)?, &load(&stored.meta.inst)?, &it)?;
-        (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr, true)
+    let known = store::load_reference(song)?;
+    let (stored, it, ref_k) = &known;
+    let (placed, path, source) = if let Some(mix) = mix_path {
+        let s = separate(&load(mix)?, &load(&stored.meta.inst)?, it)?;
+        let placed = Placed {
+            vocal: s.vocal,
+            track: s.track,
+            bleed_db: s.bleed_db,
+            bleed_bands: Some(s.bleed_bands),
+            lag: s.lag,
+            corr: s.corr,
+            sure: true,
+        };
+        (placed, mix, store::Source::Mix)
     } else {
-        let raw = load(vocal_path.ok_or("pass --vocal or --mix")?)?;
-        let length = HOP * (it.k.len() - 1);
-        let found = place(&envelope(&ref_k), &envelope(&track(&raw, false).k));
-        let vocal = shift(&raw, found.lag, length)?;
-        let vt = track(&vocal, true);
-        (vocal, vt, -120.0, None, found.lag, found.corr, found.sure)
+        let vocal = vocal_path.ok_or("pass --vocal or --mix")?;
+        (placed(&load(vocal)?, ref_k, 0)?, vocal, store::Source::Vocal)
     };
     if let Some(path) = save_vocal {
-        save(path, &vocal)?;
+        save(path, &placed.vocal)?;
     }
-    let nobody = |_| {
-        let file = file_name(mix_path.or(vocal_path).unwrap_or_default());
-        format!("{file} has no voice where the original sings. Is it the right file?")
-    };
+    held(song, known, placed, path, source).map(|heard| heard.text)
+}
+
+/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from.
+fn held(
+    song: &str,
+    (stored, it, ref_k): (store::Stored, Track, Vec<f32>),
+    placed: Placed,
+    path: &str,
+    source: store::Source,
+) -> Result<Heard, String> {
+    let Placed {
+        vocal,
+        track: vt,
+        bleed_db,
+        bleed_bands,
+        lag,
+        corr,
+        sure,
+    } = placed;
+    let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
@@ -230,7 +340,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     }
     // Asked after the voice: a file without one fits everywhere, and saying that would not help.
     if !sure {
-        let file = file_name(vocal_path.unwrap_or_default());
+        let file = file_name(path);
         return Err(format!(
             "{file} fits more than one part of the song, so meek can't tell where it belongs. Render it from the start of the song, with more lines if you have them."
         ));
@@ -238,12 +348,6 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     let text = render(song, &data);
     let plot = store::song_dir(song)?.join("timeline.html");
     store::write(&plot, timeline(song, &data))?;
-    let source = if mix_path.is_some() {
-        store::Source::Mix
-    } else {
-        store::Source::Vocal
-    };
-    let input = absolute(mix_path.or(vocal_path).unwrap_or_default());
     let checked = Checked {
         bleed: prof.bleed,
         bleed_bands: prof.bleed_bands.clone(),
@@ -252,7 +356,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     };
     let made = store::Check {
         time: store::utc_now(),
-        input,
+        input: absolute(path),
         source,
         lag_ms,
         corr,
@@ -264,7 +368,12 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     keep(song, "vocal.wav", &vocal)?;
     store::write(&store::song_file(song, "rig.bin")?, rig.to_bytes()?)?;
     store::save_check(song, &made)?;
-    Ok(format!("{text}\n\nTimeline chart: {}", plot.display()))
+    Ok(Heard {
+        text: format!("{text}\n\nTimeline chart: {}", plot.display()),
+        report: data,
+        vocal,
+        rig,
+    })
 }
 
 fn baseline() -> Result<String, String> {
@@ -318,6 +427,13 @@ fn main() -> ExitCode {
             sections,
         } => reference(&song, &full, &inst, stem.as_deref(), save_vocal.as_deref(), sections.as_deref()),
         Cmd::Check { song, source, save_vocal } => check(&song, source.vocal.as_deref(), source.mix.as_deref(), save_vocal.as_deref()),
+        Cmd::Finish {
+            song,
+            vocal,
+            full,
+            inst,
+            out,
+        } => finish::finish(&song, full.as_deref().zip(inst.as_deref()), &vocal, out.as_deref()),
         Cmd::Baseline => baseline(),
         Cmd::Serve { port } => serve::run(port),
     };

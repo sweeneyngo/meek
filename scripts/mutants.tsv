@@ -73,7 +73,7 @@ crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE
 crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::min);	what the compressor hears
 crates/core/src/mixer.rs	stage.cut.get(j).copied()).fold(0.0, f32::min);	stage.cut.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
-crates/cli/src/main.rs	"pcm_f32le",	"pcm_s24le",	a hot render isn't clipped
+crates/cli/src/main.rs	encode(path, x, "pcm_f32le")	encode(path, x, "pcm_s24le")	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
 crates/core/src/compare.rs	(&*r.over(&counts), &*u.over(&counts))	(r, &*u.over(&counts))	the original is read over only the lines you sing
 crates/core/src/parts.rs	if song && rest.off(key).is_some()	if false && song && rest.off(key).is_some()	what is off all through the song is not blamed on a part
@@ -137,3 +137,6 @@ crates/core/src/last.rs	(0..held.len()).map(|j| mean(&held[j.saturating_sub(AHEA
 crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(heard, middle) <= goal	finished: a song with too little room ends quieter
 crates/core/src/last.rs	if gain > 0.0 { 2.0 * db(gain) } else { 0.0 }	0.0 * gain	finished: the off-vocal is as loud as it is in the song
 crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished: a take is not cut where the original sings
+crates/cli/src/finish.rs	write(true).create_new(true)	write(true).create(true)	finished: a second song is written over the first
+crates/cli/src/finish.rs	&inst, sits, goal)	&inst, 0.0, goal)	finished: a quieter off-vocal is as loud as the one in the song
+crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	finished: a take that was sung a little late is not moved

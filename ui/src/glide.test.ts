@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FIVE, untouched } from './chain'
 import { type Desk, deskFor, deskOf, turned } from './desk'
-import { type Change, GOAL, harness, settle } from './fake-brain'
+import { type Change, GOAL, harness, measured, played, settle } from './fake-brain'
 import { type Deferred, deferred } from './fixtures'
 import { animate, between } from './glide'
 import type { Settings } from './types'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('turning by itself', () => {
   it('moves the way the knob does, and ends exactly where it should', () => {
@@ -31,14 +34,26 @@ describe('turning by itself', () => {
     expect(steps).toEqual([1])
   })
 
-  /** A rack whose knobs turn when the test says so, and how many are turning. */
+  it('is there after 0.3 seconds, however few pictures there are', () => {
+    const frames: ((t: number) => void)[] = []
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.stubGlobal('requestAnimationFrame', (next: (t: number) => void) => frames.push(next))
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const steps: number[] = []
+    animate((at) => void steps.push(at))
+    for (const t of [1150, 1300]) frames.shift()?.(t)
+    expect([steps, frames.length]).toEqual([[0.5, 1], 0])
+  })
+
+  /** A rack whose knobs turn when the test says so, how many are turning, and all it asked core to play. */
   async function byHand(change: Change = {}) {
     const steps = new Set<(at: number) => void>()
-    const rack = await harness(change).rack((step) => {
+    const h = harness(change)
+    const rack = await h.rack((step) => {
       steps.add(step)
       return () => steps.delete(step)
     })
-    return { rack, turning: () => steps.size, to: (at: number) => steps.forEach((step) => step(at)) }
+    return { rack, asked: h.asked, turning: () => steps.size, to: (at: number) => steps.forEach((step) => step(at)) }
   }
 
   it('leaves the knobs to you if you reach for them before it knows where they belong', async () => {
@@ -92,6 +107,55 @@ describe('turning by itself', () => {
     expect(turning()).toBe(0)
     expect(rack.desk.value.eq).toEqual(GOAL.eq)
     expect(rack.words.value.eq.word).toBe('Match')
+  })
+
+  it('asks on the way only for what is heard, and for the words where it ends, also halfway', async () => {
+    /** Within 1 dB the level is right, and only the volume moves are missing, which come at the end. */
+    const near = (s: Settings) => measured(Math.abs(s.level - 4) < 1 ? { ...s, level: 4 } : s)
+    const { rack, asked, to } = await byHand({ measure: near })
+    /** What was asked since the last time, and what the block says now. */
+    let from = asked.length
+    async function came() {
+      await settle()
+      const levels = asked.slice(from).map(({ level }) => Number(level.toFixed(1)))
+      from = asked.length
+      return [rack.words.value.level.word, ...levels]
+    }
+    const matching = rack.match('level')
+    await settle()
+    to(0.5)
+    expect(await came()).toEqual(['Too quiet', 2])
+    to(0.95)
+    expect(await came()).toEqual(['Too quiet', 3.8])
+    rack.stop()
+    expect(await came(), 'what is heard, and the same with the others set right').toEqual(['Jumps around', 3.8, 3.8])
+    expect(await matching).toBe(false)
+  })
+
+  it('says and counts nothing new until core has heard where the block stopped', async () => {
+    let answer: Deferred<void> | null = null
+    const play = async (s: Settings) => {
+      await answer?.promise
+      return played(measured(s))
+    }
+    const { rack, to } = await byHand({ play })
+    rack.turn({ ...rack.desk.value, room: { ...rack.desk.value.room, send: -14 } }, 'room')
+    await settle()
+    const tail = () => rack.counted.value.space.find(({ key }) => key === 'tail_early')?.diff
+    const seen = [[rack.words.value.room.word, tail()]]
+    const came = async () => {
+      await settle()
+      seen.push([rack.words.value.room.word, tail()])
+    }
+    await rack.fix('room')
+    to(0.99)
+    await came()
+    answer = deferred<void>()
+    to(1)
+    await came()
+    answer.resolve()
+    await came()
+    expect(seen).toEqual([['Too dry', -3], ['Too dry', -3], ['Too dry', -3], ['Match', 0]])
   })
 
   it('stops as soon as you take the knob', async () => {

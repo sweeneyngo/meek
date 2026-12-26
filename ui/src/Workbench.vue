@@ -126,7 +126,7 @@ const editor = computed(() => (ready.value ? openOnPage(ready.value, line, { ...
 watch([adding.shown, layouts.panes], () => (isCovered() || !isThere('block')) && editor.value?.hold.end())
 const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
 const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
-const against = computed(() => (ready.value ? readings(ready.value.rack.played.value.report) : []))
+const against = computed(() => (ready.value ? readings(ready.value.rack.counted.value) : []))
 const matching = computed(() => ready.value?.rack.matching.value ?? null)
 /** Why a vocal that is there can't be mixed. */
 const stale = computed(() => {

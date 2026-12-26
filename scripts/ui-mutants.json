@@ -198,6 +198,24 @@
     "new": "if (room) {"
   },
   {
+    "name": "knobs that turn by themselves ask only for what is heard",
+    "file": "ui/src/rack.ts",
+    "old": "const isOnTheWay = turning !== null",
+    "new": "const isOnTheWay = false"
+  },
+  {
+    "name": "a match that is stopped halfway still finds its words",
+    "file": "ui/src/rack.ts",
+    "old": "    if (isHalfway) void refresh()\n",
+    "new": ""
+  },
+  {
+    "name": "a block that has just arrived is not close before core has heard it",
+    "file": "ui/src/rack.ts",
+    "old": "void measuring.then(() => {",
+    "new": "void [0].forEach(() => {"
+  },
+  {
     "name": "your hand stops a knob that turns itself",
     "file": "ui/src/rack.ts",
     "old": "    turn: (next: Desk, unit: Unit) => {\n      take()\n",

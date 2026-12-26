@@ -330,8 +330,8 @@ fn detail(name: &str) -> Answer {
         "report": report,
         "finished": check.as_ref().and_then(|c| door::finished(name, c)),
         // How much louder the off-vocal is in the original than in its own file, in dB, spread evenly over the song. One number
-        // for all of it so far, and none for a song that an older meek measured and that nobody has finished since.
-        "music": stored.meta.sits.map(|db| [db]),
+        // for all of it so far, the one under the voice, and none for a song from before anybody measured that.
+        "music": crate::finish::stands(&stored.meta).ok().map(|(music, _)| [music.sung]),
         "takes": takes(name, &stored.profile, &inst, house.as_ref(), n),
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,

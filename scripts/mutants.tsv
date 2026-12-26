@@ -167,6 +167,7 @@ crates/core/src/music.rs	falls(t) + between(&back, t)	0.0 * between(&back, t)	fi
 crates/core/src/music.rs	&& !sings_on)	|| sings_on)	finished: the voice goes away with music that goes away under it
 crates/core/src/music.rs	const GONE: f64 = 10.0;	const GONE: f64 = 5.0;	finished: a song that ends a little quieter fades out
 crates/core/src/music.rs	.filter(away).chain	.filter(|_| false).chain	finished: music that goes away under a long line does so from its start
+crates/core/src/music.rs	const DROWNED: f64 = 10.0;	const DROWNED: f64 = 99.0;	finished: music that is drowned by a voice seems to move
 crates/core/src/music.rs	 && there < f64::midpoint(low, high)		finished: music that comes back after a soft end of a line stays down
 crates/core/src/finish.rs	(Some(voice), Some(less)) = (spare,	(Some(voice), Some(less)) = (spare.filter(|_| false),	finished: the limiter turns the music down once more
 crates/cli/src/store.rs	music.get("moves").is_some()	true	finished: a song that was measured before the music moved never moves

@@ -445,7 +445,9 @@ pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), Strin
 pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
     let now = serde_json::to_value(now).map_err(io)?;
     note(name, |meta| {
-        ["loudness", "sits", "wrong"].iter().for_each(|key| meta[*key] = now[*key].clone())
+        ["loudness", "sits", "music", "wrong"]
+            .iter()
+            .for_each(|key| meta[*key] = now[*key].clone())
     })
 }
 

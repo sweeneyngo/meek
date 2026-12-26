@@ -1274,7 +1274,7 @@ fn a_song_that_the_page_cannot_finish_says_why() {
         keys.iter().for_each(|key| assert!(from.remove(*key).is_some(), "{key}"));
         std::fs::write(&path, saved.to_string()).expect("written");
     };
-    forget("reference.json", "/meta", &["loudness", "sits", "wrong"]);
+    forget("reference.json", "/meta", &["loudness", "sits", "music", "wrong"]);
     forget("check.json", "", &["found"]);
     let now = || server.get("/api/songs/one").json();
     assert!(now()["music"].is_null());

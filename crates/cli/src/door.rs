@@ -123,15 +123,15 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     }
     let mut check = asked_for(name, &ask.take)?;
     let (mut stored, it, _) = crate::serve::reference_of(name)?;
-    let music = stored.meta.inst.clone();
-    if !Path::new(&music).is_file() {
-        return Err(gone(name, "the off-vocal of", &music));
+    let backing = stored.meta.inst.clone();
+    if !Path::new(&backing).is_file() {
+        return Err(gone(name, "the off-vocal of", &backing));
     }
     let off_vocal = || {
-        let inst = load(&music).map_err(cant(422))?;
+        let inst = load(&backing).map_err(cant(422))?;
         files::is_same(&inst, &it).then_some(inst).ok_or_else(|| {
             let why =
-                format!("the off-vocal at {music} is not the one that '{name}' was measured with. add the song again, then your vocal");
+                format!("the off-vocal at {backing} is not the one that '{name}' was measured with. add the song again, then your vocal");
             Refused::Cant(422, why)
         })
     };
@@ -149,11 +149,11 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     if !ask.anyway {
         look_right(&stored, &check.found)?;
     }
-    let (sits, goal) = files::stands(&stored.meta).map_err(cant(422))?;
+    let (music, goal) = files::stands(&stored.meta).map_err(cant(422))?;
 
     let [pack, sound] = ["rig.bin", "vocal.wav"].map(|file| store::song_file(name, file).map_err(cant(400)));
     let (pack, sound) = (pack?, sound?);
-    let made_from = || [pack.as_path(), &sound, Path::new(&music)].map(stamp);
+    let made_from = || [pack.as_path(), &sound, Path::new(&backing)].map(stamp);
     let from = made_from();
     // The sound and the numbers have to be the check's own. One that was ended while it saved them leaves them apart.
     let again = || {
@@ -181,7 +181,7 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
         rig: &rig,
         vocal: &vocal,
         inst: &inst,
-        sits,
+        music: &music,
         goal,
         chain: ask.chain,
         yours: ask.yours,

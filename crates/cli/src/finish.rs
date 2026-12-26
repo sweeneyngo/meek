@@ -182,7 +182,7 @@ fn cant_save(report: &Report, original: &Profile, cuts: &[f64], noise: f64, chai
     let echoey = |r: &&meek_core::compare::Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {
         lines.push(format!(
-            "your recording has {} dB more room in it than the original has reverb. nothing takes that out",
+            "just after the lines you are {} dB louder than the original's reverb. that is the room you sang in, or notes you hold longer, and it stays. your voice gets less reverb for it",
             num(room.diff, 0)
         ));
     }

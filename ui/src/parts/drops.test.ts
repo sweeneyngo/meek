@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { h, nextTick } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { draws, mounted } from '../fake-dom'
-import type { Damaged } from '../types'
+import type { Damaged, SongSummary } from '../types'
 import Button from './Button.vue'
 import buttonText from './Button.vue?raw'
 import FileDrop from './FileDrop.vue'
@@ -74,4 +74,30 @@ it('the list says beside a damaged song what to do about it', async () => {
   const items = [item('kite', { what: 'check', why: '' }), item('harbour', null), item('moth', { what: 'song', why: '' })]
   const rows = (await renderToString(h(SongList, { items }))).split('<li').slice(1)
   expect(rows.map((row) => /Drop your vocal|Add it again|no vocal yet/.exec(row)?.[0])).toEqual(['Drop your vocal', 'no vocal yet', 'Add it again'])
+})
+
+it('the list says where you stand with each song, and in grey how many readings are off', async () => {
+  const at = (change: Partial<SongSummary>): SongSummary => ({ name: 'kite', phrases: 0, checked: 'today', level: null, fixes: 9, source: 'vocal', finished: null, saved: null, ...change })
+  const items = [
+    at({ checked: null, source: null, fixes: null }),
+    at({}),
+    at({ finished: { no: 1, saved: false } }),
+    at({ finished: { no: 2, saved: true }, saved: 2, fixes: 0 }),
+    at({ saved: 2 }),
+    at({ finished: { no: 3, saved: false }, saved: 2 }),
+    // A whole mix is never finished, and an older meek doesn't say.
+    at({ source: 'mix' }),
+    { name: 'kite', phrases: 0, checked: 'today', level: null, fixes: 9 },
+  ]
+  const rows = (await renderToString(h(SongList, { items }))).split('<li').slice(1)
+  expect(rows.map((row) => [...row.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].slice(1).map(([, text]) => text).join(' | '))).toEqual([
+    'no vocal yet | ',
+    'not finished yet | 9 off',
+    'finished, not saved yet | 9 off',
+    'saved, take 2 | nothing off',
+    'not finished yet, take 2 is saved | 9 off',
+    'finished, not saved yet, take 2 is saved | 9 off',
+    ' | 9 off',
+    ' | 9 off',
+  ])
 })

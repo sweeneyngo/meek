@@ -3,26 +3,38 @@ import { wrongWith } from '../session'
 import type { SongSummary } from '../types'
 import { type Part, readChoices, writeChoices } from './part'
 
-const WORKS = 'songlist songs: [night-train] 3, harbour 0, paper-moon, tide !mp3, kite !check, moth !song'
+const WORKS = 'songlist songs: [night-train] 3 finished, lantern 1 saved, harbour 4, paper-moon, tide !mp3, kite !check, moth !song'
 
-/** A song as a line draws it: how many things to fix, nothing before there is a vocal, files that hide, or what is damaged. */
+/** A song as a line draws it: how many readings are off and whether it is finished or saved, nothing before there is a vocal, files that hide, or what is damaged. */
 function drawnSong({ name, about }: { name: string; about: string }): SongSummary {
   const what = (['song', 'check'] as const).find((one) => about === `!${one}`)
-  const fixes = /^\d+$/.test(about) ? Number(about) : null
+  const [, off, how] = /^(\d+)(?: (finished|saved))?$/.exec(about) ?? []
+  const fixes = off === undefined ? null : Number(off)
   const unheard = about === '!mp3' ? { short: "can't hear reverb or delay", full: '' } : null
-  return { name, phrases: 0, checked: fixes === null ? null : 'today', level: null, fixes, damaged: what ? { what, why: '' } : null, unheard }
+  return { name, phrases: 0, checked: fixes === null ? null : 'today', level: null, fixes, damaged: what ? { what, why: '' } : null, unheard, source: 'vocal', finished: how === undefined ? null : { no: 2, saved: how === 'saved' }, saved: how === 'saved' ? 2 : null }
 }
 
-function vocalOf({ checked, fixes }: SongSummary): string {
+/** How far the last vocal has come. Neither an older meek nor the demo says whether it is finished, and a whole mix never is. */
+function stateOf({ checked, source, finished }: SongSummary): string {
   if (checked === null) return 'no vocal yet'
-  if (fixes === null) return ''
-  return fixes === 0 ? 'nothing to fix' : `${fixes} to fix`
+  if (finished?.saved === true) return `saved, take ${finished.no}`
+  if (finished) return 'finished, not saved yet'
+  return finished === null && source === 'vocal' ? 'not finished yet' : ''
 }
 
-/** What there is to say about a song, beside its name. */
-function saidOf(song: SongSummary): string {
+/** Where a person stands with a song. A take that was saved is still theirs when another one has come after it. */
+function standsAt(song: SongSummary): string {
   if (song.damaged) return `! ${wrongWith(song.damaged)}`
-  return [vocalOf(song), song.unheard?.short].filter(Boolean).join(', ')
+  const { saved, finished } = song
+  const older = typeof saved === 'number' && saved !== finished?.no ? `take ${saved} is saved` : ''
+  return [stateOf(song), older].filter(Boolean).join(', ')
+}
+
+/** What only somebody who mixes asks for: how many readings are off, and what the files hide. */
+function readingsOf({ checked, fixes, damaged, unheard }: SongSummary): string {
+  if (damaged) return ''
+  const off = fixes === 0 ? 'nothing off' : `${fixes} off`
+  return [checked === null || fixes === null ? '' : off, unheard?.short].filter(Boolean).join(', ')
 }
 
 export const part: Part = {
@@ -58,7 +70,7 @@ function press(name: string) {
     <ul :aria-label="label ?? 'songs'">
       <li v-for="song in items" :key="song.name">
         <button type="button" :aria-pressed="open === song.name" @click="press(song.name)">
-          <span>{{ song.name }}</span><span :class="song.damaged ? 'wrong' : 'about'">{{ saidOf(song) }}</span>
+          <span>{{ song.name }}</span><span class="says"><span :class="{ wrong: song.damaged }">{{ standsAt(song) }}</span><span class="about">{{ readingsOf(song) }}</span></span>
         </button>
       </li>
     </ul>
@@ -94,6 +106,12 @@ li button {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+/* On a phone the readings go below. */
+.says {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
 }
 .about {
   color: var(--dim);

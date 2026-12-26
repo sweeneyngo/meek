@@ -185,6 +185,8 @@ export function createAdding({ api, session, goTo, demo }: Given) {
       const names = songs.value.map((one) => one.name)
       name.value = names.find((one) => tidy(one) === tidy(as)) ?? songThere(names, as) ?? as
     }
+    // Another window or a terminal may have been at them since.
+    if (what === 'songs') void refreshList().catch(() => undefined)
     note.value = ''
     opened.value = what
     opens.value += 1

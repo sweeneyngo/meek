@@ -42,7 +42,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `mv <block> <place>` | move a block |
 | `bypass <block>` | switch it off or on |
 | `lock <block>` | meek leaves it alone |
-| `keep <block>` | stop suggesting anything for it until you turn it. `match` still sets it |
+| `keep <block>` | stop suggesting anything for it until you turn it. `finish` leaves it as it is, and `match` still sets it |
 | `split <block>` | run it beside the dry voice |
 | `eq 2 3.2k +2 q1.1` | set band 2 of an EQ: its frequency, gain and width. Or of another kind: `eq 2 low cut 80`. A cut has no gain and no width, and a notch no gain |
 | `route <name>` | start from another kind of chain |

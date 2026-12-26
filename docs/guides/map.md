@@ -291,14 +291,21 @@ From your whole mix, the off-vocal is taken out first, the way it is when you ad
 
 1. [Workbench](../../ui/src/Workbench.vue) `act` the button, which says `save` once there is a song
 2. [line](../../ui/src/line.ts) `act` runs it as a command. A match that runs ends first
-3. [finishing](../../ui/src/finishing.ts) `finish` `wantedOf` your blocks go out locked, so meek only sets the others
-4. [api](../../ui/src/api.ts) `finish` `finished` asks for the song, and reads the file once
-5. [finishing](../../ui/src/finishing.ts) `isStill` drops an answer for other knobs or another take
-6. [rack](../../ui/src/rack.ts) `go` every block goes where the song has it. It is one step to undo
-7. [sound](../../ui/src/sound.ts) `finished` `you` is the file, until a knob turns
-8. [graph](../../ui/src/graph.ts) `standIn` the file takes the place of your vocal and the music, at the same moment
-9. [FinishedPane](../../ui/src/FinishedPane.vue) `made` `save`, and what meek can’t change
-10. [finishing](../../ui/src/finishing.ts) `download` hands the same file to the browser
+3. [finishing](../../ui/src/finishing.ts) `finish` `wantedOf` your blocks and those you keep go out locked, so meek only sets the others
+4. [api](../../ui/src/api.ts) `finish` asks for the song
+5. [serve](../../crates/cli/src/serve.rs) `finish` one at a time, and [apart](../../crates/cli/src/apart.rs) `run` in a second meek
+6. [door](../../crates/cli/src/door.rs) `asked_for` `look_right` the same take as on the page, and files that are what they are given as
+7. [finish](../../crates/core/src/finish.rs) `find` `finish_as` the match, the sound and the last step, as for `meek finish`
+8. [door](../../crates/cli/src/door.rs) `keep` the song beside its take, one for each song
+9. [api](../../ui/src/api.ts) `finished` reads the file, once
+10. [finishing](../../ui/src/finishing.ts) `isStill` drops an answer for other knobs or another take
+11. [rack](../../ui/src/rack.ts) `go` every block goes where the song has it. It is one step to undo
+12. [sound](../../ui/src/sound.ts) `finished` `you` is the file, until a knob turns
+13. [graph](../../ui/src/graph.ts) `standIn` the file takes the place of your vocal and the music, at the same moment
+14. [FinishedPane](../../ui/src/FinishedPane.vue) `made` `save`, and what meek can’t change
+15. [finishing](../../ui/src/finishing.ts) `download` hands the same file to the browser
+
+A take that an older meek heard is listened to once more on the way (`listen_again` in main.rs). Then the page has its sound and its numbers anew (`hear` in finishing.ts).
 
 ## Where to change
 

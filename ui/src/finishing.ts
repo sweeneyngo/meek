@@ -125,7 +125,11 @@ function createKept({ view, opened, review, sound }: Given) {
     return isSame(now, setup) && same([sorted(now.yours), sorted(review.held.value)], [sorted(setup.yours), sorted(held)])
   }
   const isWorking = computed(() => asked.value !== null && isStill(asked.value))
-  const isComing = computed(() => coming.value !== null && rack.value !== null && isSame(heardOf(rack.value.now()), heardOf(coming.value.setup)))
+  /** Whether a finished song is on its way, from the moment its take opens. A knob that turns meanwhile is heard, and makes it an older one. */
+  const isComing = computed(() => {
+    if (opened.value.kind === 'opening') return Boolean(song.value?.finished)
+    return coming.value !== null && rack.value !== null && isSame(heardOf(rack.value.now()), heardOf(coming.value.setup))
+  })
   const fits = computed(() => made.value !== null && rack.value !== null && made.value.visit === visit.value && isSame(heardOf(rack.value.now()), heardOf(made.value.setup)))
   // `you` is the file for as long as it fits. A knob is heard the moment it turns, so this can't wait.
   watch(
@@ -246,10 +250,10 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
 /** Hands the file out, and what the one button says before and after that. */
 function createSaving({ api, refreshList, hand = download }: Given, { song, made, fits, isComing }: Kept) {
   const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
-  /** Whether it has been handed out, so that nothing is left to do. */
-  const isSaved = computed(() => fits.value && made.value?.saved === true)
   /** What the one button does. */
   const word = computed(() => (fits.value || isComing.value ? 'save' : 'finish'))
+  /** Whether it has been handed out, so that nothing is left to do. */
+  const isSaved = computed(() => (isComing.value ? song.value?.finished : made.value)?.saved === true && word.value === 'save')
   function save() {
     const now = made.value
     if (now) hand(now.blob, file.value)
@@ -258,7 +262,7 @@ function createSaving({ api, refreshList, hand = download }: Given, { song, made
       // Only the page knows, and the list of songs says it, also tomorrow. An older meek has no use for it.
       void api.saved(song.value?.name ?? now.song, now).then(refreshList).catch(() => undefined)
     }
-    return { done: `save  to your downloads: ${file.value}` }
+    return { done: `save  in your downloads now: ${file.value}` }
   }
   return { file, isSaved, word, /** And what it says. */ text: computed(() => (isSaved.value ? 'save again' : word.value)), save }
 }

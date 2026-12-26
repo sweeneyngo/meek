@@ -26,7 +26,7 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect(await answer('finished')).toBe('finish  1:12, as loud as the original, 1 thing stays')
   expect([you(), went.value, finishing.word.value]).toEqual([file('finished'), ['finished'], 'save'])
   expect([fader(), rack.desk.value.room.send, rack.desk.value.riding, rack.desk.value.comp.threshold]).toEqual([6, -16, true, -24])
-  expect([type('save'), saved.value]).toEqual(['save  to your downloads: night-train take 2 finished.wav', ['night-train take 2 finished.wav']])
+  expect([type('save'), saved.value]).toEqual(['save  in your downloads now: night-train take 2 finished.wav', ['night-train take 2 finished.wav']])
   expect(finishing.apart.value.map(({ name, word }) => `${name} ${word}`), 'what you set is still off, and said').toEqual(['verb too dry', 'fader too loud'])
 
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
@@ -38,7 +38,7 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect([you(), went.value.length, rack.desk.value.comp.ratio], 'the pane opens by itself once').toEqual([file('finished 2'), 1, 2])
   expect(line.record.value.filter(({ text }) => text === 'finish').length).toBe(3)
   view.value = taken('v2', 'day-train')
-  expect(type('save'), 'renamed since').toBe('save  to your downloads: day-train take 2 finished 2.wav')
+  expect(type('save'), 'renamed since').toBe('save  in your downloads now: day-train take 2 finished 2.wav')
 })
 
 it('an answer that is late changes nothing, and says why', async () => {
@@ -88,7 +88,7 @@ it('says why there is no song, and what is left where it can’t be played', asy
   type('finish anyway')
   await answer('big')
   // There was no room to play it, and it can be saved all the same.
-  expect([finishing.title.value, went.value.length, you(), type('save')]).toEqual(['finished', 2, undefined, 'save  to your downloads: night-train take 2 big.wav'])
+  expect([finishing.title.value, went.value.length, you(), type('save')]).toEqual(['finished', 2, undefined, 'save  in your downloads now: night-train take 2 big.wav'])
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
   type('finish')
   expect(asked.map(({ anyway }) => anyway), 'you have said so of this take').toEqual([false, true, true])

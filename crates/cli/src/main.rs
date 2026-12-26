@@ -1,5 +1,6 @@
 mod apart;
 mod care;
+mod door;
 mod finish;
 mod logo;
 mod serve;

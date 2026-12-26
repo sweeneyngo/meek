@@ -13,8 +13,9 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 use crate::apart::Job;
 use crate::care;
+use crate::door::{self, Refused};
 use crate::logo::{ORIGINAL, YOU};
-use crate::store::{self, ENVELOPE_FPS, Source};
+use crate::store::{self, ENVELOPE_FPS, FINISHED, Source};
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
@@ -279,7 +280,7 @@ fn shown_path(path: &Path) -> String {
 }
 
 /// A song that was never measured is missing (404); one whose files are damaged can't be used (422).
-fn reference_of(name: &str) -> Result<(store::Stored, Track, Vec<f32>), (u16, String)> {
+pub(crate) fn reference_of(name: &str) -> Result<(store::Stored, Track, Vec<f32>), (u16, String)> {
     store::load_reference(name).map_err(|e| {
         let measured = store::song_dir(name).is_ok_and(|d| d.join("reference.json").exists());
         (if measured { 422 } else { 404 }, e)
@@ -327,6 +328,10 @@ fn detail(name: &str) -> Answer {
             "time": c.time, "input": c.input, "source": c.source, "lag_ms": c.lag_ms, "corr": c.corr,
         })),
         "report": report,
+        "finished": check.as_ref().and_then(|c| door::finished(name, c)),
+        // How much louder the off-vocal is in the original than in its own file, in dB, spread evenly over the song. One number
+        // for all of it so far, and none for a song that an older meek measured and that nobody has finished since.
+        "music": stored.meta.sits.map(|db| [db]),
         "takes": takes(name, &stored.profile, &inst, house.as_ref(), n),
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,
@@ -529,7 +534,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     };
     match job.run().map_err(bad(500))? {
         Some(Ok(_)) => {}
-        Some(Err(why)) => return Ok(in_words(name)(why)),
+        Some(Err(refused)) => return Ok(in_words(name)(refused.why())),
         None => return Err((500, "meek broke off while it listened to these files. try it again".into())),
     }
     for role in ["full", "inst", "stem"] {
@@ -549,12 +554,37 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
     };
     match job.run().map_err(bad(500))? {
         Some(Ok(_)) => {}
-        Some(Err(why)) => return Ok(in_words(name)(why)),
+        Some(Err(refused)) => return Ok(in_words(name)(refused.why())),
         // Measuring your vocal reads the original's saved numbers, so ones that don't fit together panic here too.
         None => return Ok(broken_song(misshapen(name))),
     }
     tidy(name, "yours", None)?;
     detail(name)
+}
+
+fn finish(name: &str, body: &mut dyn Read) -> Answer {
+    let ask: door::Ask = read_json(body)?;
+    let _guard = work();
+    match (Job::Finish { song: name.into(), ask }).run().map_err(bad(500))? {
+        Some(Ok(song)) => ok_json(&song),
+        Some(Err(Refused::Wrong { why, says })) => Ok(json_reply(422, &json!({ "error": why, "says": says }))),
+        Some(Err(Refused::Cant(status, why))) => Err((status, why)),
+        None => Err((
+            500,
+            "meek broke off while it made this song. if it does so again, drop your vocal once more".into(),
+        )),
+    }
+}
+
+fn finished(name: &str, query: &str, range: Option<&str>) -> Answer {
+    let id = query.split('&').find_map(|kv| kv.strip_prefix("id=")).unwrap_or_default();
+    // Opened before it is asked for by its id: another song may take its place at any moment, and an open file stays what it was.
+    let song = file(&made(name, FINISHED[0])?, range);
+    if door::is_kept(name, id) {
+        song
+    } else {
+        Err((404, "this finished song is no longer there. press finish once more".into()))
+    }
 }
 
 // Each of these waits for a measurement that runs, which would otherwise write into a folder that has moved.
@@ -627,6 +657,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Get, ["api", "songs"]) => songs(),
         (Method::Get, ["api", "songs", name]) => detail(&song_name(name)?),
         (Method::Get, ["api", "songs", name, "audio", which]) => audio(&song_name(name)?, which, range.as_deref()),
+        (Method::Get, ["api", "songs", name, "finished"]) => finished(&song_name(name)?, query, range.as_deref()),
         (Method::Get, ["api", "songs", name, "rig"]) => file(&made(&song_name(name)?, "rig.bin")?, None),
         (Method::Put, ["api", "songs", name, "files", role]) => {
             let length = req.body_length();
@@ -634,6 +665,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
         }
         (Method::Post, ["api", "songs", name, "reference"]) => run_reference(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "check"]) => run_check(&song_name(name)?, req.as_reader()),
+        (Method::Post, ["api", "songs", name, "finish"]) => finish(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "name"]) => rename(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
         (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),

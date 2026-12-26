@@ -347,9 +347,44 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
             for stale in ["check.json", "rig.bin", "vocal.wav"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
+            unfinished(&dir);
             Ok(())
         })
     })
+}
+
+/// A finished song, and what is said about it.
+pub const FINISHED: [&str; 2] = ["finished.wav", "finished.json"];
+
+/// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
+/// beside each other, wherever this stops. Without room for both, the one before stays.
+pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
+    let [sound, words] = FINISHED.map(|file| song_file(name, file));
+    let (sound, words) = (sound?, words?);
+    // What one left behind that was ended in the middle of this. It is as large as a song, and nobody would ever look for it.
+    for file in fs::read_dir(song_dir(name)?).into_iter().flatten().flatten() {
+        let called = file.file_name().to_string_lossy().into_owned();
+        if called.starts_with(".tmp-") && FINISHED.iter().any(|name| called.ends_with(&format!("-{name}"))) {
+            let _ = fs::remove_file(file.path());
+        }
+    }
+    replace(&words, |tmp| {
+        fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
+        replace(&sound, |tmp| {
+            fill(&sound, tmp)?;
+            match fs::remove_file(&words) {
+                Err(e) if e.kind() != ErrorKind::NotFound => Err(cant_save(&words, e)),
+                _ => Ok(()),
+            }
+        })
+    })
+}
+
+/// A finished song goes with the take it was made from.
+fn unfinished(dir: &Path) {
+    for file in FINISHED.iter().rev() {
+        let _ = fs::remove_file(dir.join(file));
+    }
 }
 
 /// Writes down where a song's two files are now, each only if it is gone from where it was: that may be the song's own upload, which
@@ -525,6 +560,7 @@ pub fn save_check(name: &str, check: &Check) -> Result<(), String> {
         let _ = fs::remove_file(take);
         return Err(e);
     }
+    unfinished(&dir);
     let mut entry = Map::new();
     entry.insert("time".into(), Value::from(check.time.clone()));
     entry.insert("input".into(), Value::from(check.input.clone()));

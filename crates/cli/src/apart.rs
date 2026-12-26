@@ -1,11 +1,13 @@
 //! The heavy work of the server, each piece in a process of its own, because only its end gives all of its memory back. On a Mac a
-//! program keeps what it has freed: a server that had checked one vocal of four minutes went on sitting there with 0.8 GB.
+//! program keeps what it has freed: a server that had finished one song of four minutes went on sitting there with 1.4 GB.
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use crate::door::{self, Refused};
 use crate::store::Source;
 
 #[derive(Serialize, Deserialize)]
@@ -22,10 +24,14 @@ pub enum Job {
         input: String,
         source: Source,
     },
+    Finish {
+        song: String,
+        ask: door::Ask,
+    },
 }
 
 /// What came of it, or `None` if it broke off.
-pub type Outcome = Option<Result<String, String>>;
+pub type Outcome = Option<Result<Value, Refused>>;
 
 impl Job {
     /// Has another meek do it, and waits.
@@ -45,7 +51,8 @@ impl Job {
         Ok(out.status.success().then(|| serde_json::from_slice(&out.stdout).ok()).flatten())
     }
 
-    fn work(self) -> Result<String, String> {
+    fn work(self) -> Result<Value, Refused> {
+        let failed = |why| Refused::Cant(422, why);
         match self {
             Job::Reference {
                 song,
@@ -53,14 +60,17 @@ impl Job {
                 inst,
                 stem,
                 marks,
-            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, marks.as_deref()),
+            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, marks.as_deref())
+                .map(Value::from)
+                .map_err(failed),
             Job::Check { song, input, source } => {
                 let (vocal, mix) = match source {
                     Source::Vocal => (Some(input.as_str()), None),
                     Source::Mix => (None, Some(input.as_str())),
                 };
-                crate::check(&song, vocal, mix, None)
+                crate::check(&song, vocal, mix, None).map(Value::from).map_err(failed)
             }
+            Job::Finish { song, ask } => door::finish(&song, ask),
         }
     }
 }

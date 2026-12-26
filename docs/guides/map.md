@@ -174,6 +174,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
+| [door](../../crates/cli/src/door.rs) | makes the finished song that the page asks for, keeps it beside its take, and says why when it can't |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
@@ -376,6 +377,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
 7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on
 8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/core/src/finish.rs) `refused` which files it refuses
+9. [door](../../crates/cli/src/door.rs) `finish` `Refused` the same for the page, and what it answers when it can't
 
 ### what a song keeps
 
@@ -384,6 +386,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
 4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.
 5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
+6. [store](../../crates/cli/src/store.rs) `save_finished` `unfinished` the song that the page finished last, and when it goes
 
 Songs measured by an older meek have to keep opening, or say what to do instead.
 

@@ -34,7 +34,8 @@ meek is a program one person runs on their own computer. It has no accounts, and
 | The server does its heavy work in a second meek. What is to be done goes there as data, never as words on a command line. | `run` in [apart.rs](../crates/cli/src/apart.rs) | nothing |
 | ffmpeg gets its words as a list, never as a line for a shell, and every file by its whole path, so that no name can be an address or an option. | `decode` and `encode` in [main.rs](../crates/cli/src/main.rs) | `a_vocal_becomes_a_finished_song` |
 | A finished song is never written over a file that is there. | `add` in [store.rs](../crates/cli/src/store.rs) | the same |
-| Something half-written never replaces a good file. | `replace` in store.rs | `an_upload_that_breaks_off_is_not_kept`, `saves_replace_files_instead_of_writing_into_them` |
+| A song that the page has finished stays in that song's folder. meek names the file, and the page only says what to put into it. | `save_finished` in store.rs | `the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take` |
+| Something half-written never replaces a good file. | `replace` in store.rs | `an_upload_that_breaks_off_is_not_kept`, `saves_replace_files_instead_of_writing_into_them`, and for a finished song the one above |
 | The weekly test opens a recording it has fetched only if the checksum is the one in the repo. | [recordings.sh](../scripts/recordings.sh) | nothing |
 | Only `pages.yml` may change the site. It runs from `master`'s own files, and never takes what a fork has built. | [pages.yml](../.github/workflows/pages.yml), [copies.mjs](../scripts/copies.mjs) | [copies.test.mjs](../scripts/copies.test.mjs) |
 

@@ -138,7 +138,7 @@ impl Case {
     /// What meek says about the vocal once it has really been through the settings.
     fn check<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Report {
         let heard = track(&render(&self.vocal, chain), true);
-        let yours = profile(&heard, &self.it, -120.0, None, Some(self.reference.spans.clone())).expect("yours");
+        let yours = profile(&heard, &self.it, -120.0, None, Some(&self.reference)).expect("yours");
         analyse(&self.reference, &yours, None, 0, 0.0, 1.0)
     }
 }
@@ -762,11 +762,30 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
     let near = |room: &Room, decay: f64| assert!((room.decay / decay - 1.0).abs() < 0.15, "{decay} s: {room:?}");
     let nothing_off = |c: &Case, recipe: &Settings| {
         let report = c.rig.report(recipe).expect("report");
+        assert_eq!(report.delay.status, Status::Ok, "{:?}", report.delay);
         let all = report.dynamics.iter().chain(&report.space);
         let off: Vec<_> = all.filter(|r| r.status == Status::Fix).collect();
         assert!(off.is_empty(), "{off:?}");
         let fade = report.space.iter().find(|r| r.key == "tail_rt60").expect("decay row");
         assert_eq!(fade.status, Status::Unknown, "{fade:?}");
+    };
+    // The page and a check of the real mix both listen at the original's time first, so the echo that a match sets is right, and so
+    // is one 4 % longer. One of half or twice that time still isn't, and neither is a reverb by itself.
+    let only_at_its_time = |c: &Case, recipe: &Settings| {
+        let echo = recipe.delay.as_ref().expect("a delay");
+        for (time, status) in [
+            (Some(echo.ms), Status::Ok),
+            (Some(1.04 * echo.ms), Status::Ok),
+            (Some(echo.ms / 2.0), Status::Fix),
+            (Some(2.0 * echo.ms), Status::Fix),
+            (None, Status::Fix),
+        ] {
+            let delay = time.map(|ms| Repeats { ms, ..echo.clone() });
+            let set = Settings { delay, ..recipe.clone() };
+            for said in [c.rig.report(&set).expect("report").delay, c.check(&set).delay] {
+                assert_eq!(said.status, status, "{time:?} ms where {} is right: {said:?}", echo.ms);
+            }
+        }
     };
     // With the reverb in place, this echo sounds about as strong at twice its time as at its own. Fitted at whichever is the
     // stronger, it ended at -5 dB and hardly fell, beside a reverb of 8 s.
@@ -781,6 +800,7 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
             "{echo:?}"
         );
         nothing_off(&c, &recipe);
+        only_at_its_time(&c, &recipe);
         // An echo that is far too loud, and that a match may not touch, makes the rests narrower. No reverb makes up for that, and
         // one that tried ended at 8 s.
         let mut chain = Chain::usual();
@@ -798,6 +818,7 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         let recipe = c.rig.targets().expect("targets");
         near(recipe.room.as_ref().expect("a reverb"), 3.0);
         nothing_off(&c, &recipe);
+        only_at_its_time(&c, &recipe);
     };
     // Backing left in the original's voice drowns the tails, so their width says nothing.
     let drowned = || {
@@ -806,13 +827,17 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
         assert!((room.decay - 1.5).abs() < 1e-9, "{room:?}");
     };
     // A quick voice leaves short rests, where the echo reads the same however far down it is turned. It ended 5 dB too soft, with a
-    // compressor of 6:1 to make up for it.
+    // compressor of 6:1 to make up for it. Its echo is so short that one step of 10 ms is more than the time may be off by.
     let quick = || {
         let (inst, _, _) = synth_song(40.0, 33);
         let dry = rhythm(6, 0.25, 0.8);
         let dry = mix(&dry, &breath(&dry));
         let c = stem_case(&inst, &echo_and_reverb(&dry, [167.0, -11.0, -5.0], 1.2), dry);
-        nothing_off(&c, &c.rig.targets().expect("targets"));
+        let recipe = c.rig.targets().expect("targets");
+        nothing_off(&c, &recipe);
+        let delay = recipe.delay.clone().map(|d| Repeats { ms: 1.1 * d.ms, ..d });
+        let longer = c.rig.report(&Settings { delay, ..recipe }).expect("report").delay;
+        assert_eq!(longer.status, Status::Fix, "{longer:?}");
     };
     std::thread::scope(|scope| {
         scope.spawn(twice);
@@ -925,8 +950,8 @@ fn the_page_hears_the_reverb_in_a_whole_mix_as_the_check_does() {
     }));
     let yours = separate(&whole, &inst, &c.it).expect("separate");
     let (bleed, bands) = (yours.bleed_db, yours.bleed_bands);
-    let spans = Some(c.reference.spans.clone());
-    let read = profile(&yours.track, &c.it, bleed, Some(bands.clone()), spans).expect("yours");
+    let original = Some(&c.reference);
+    let read = profile(&yours.track, &c.it, bleed, Some(bands.clone()), original).expect("yours");
     let check = analyse(&c.reference, &read, None, 0, 0.0, 1.0);
     let checked = Checked {
         bleed,

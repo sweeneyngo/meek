@@ -156,6 +156,12 @@
     "new": "return desk.value"
   },
   {
+    "name": "what the compressor does now is heard",
+    "file": "ui/src/rack.ts",
+    "old": "sink.curve(mine.gain)",
+    "new": "sink.curve(bare.gain)"
+  },
+  {
     "name": "set as well as it can be is close",
     "file": "ui/src/rack.ts",
     "old": "!tired(u) && !settled.value.has(state(u)) &&",

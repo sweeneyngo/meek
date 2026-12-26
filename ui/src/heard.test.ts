@@ -137,7 +137,12 @@ it('what is heard after each step is what core says, with the others around it',
   const verb = withBlock(mine, 'room', wet)
   await step('match verb', verb)
   // Only the fader goes by what you hear now.
-  await step('match fader', withBlock(verb, 'level', await answer('level', verb)))
+  const louder = withBlock(verb, 'level', await answer('level', verb))
+  await step('match fader', louder)
+  await step('reset', NOTHING)
+  // The start has its own volume moves, whatever a match has made of them since.
+  expect(louder.moves, 'which makes a difference here').not.toEqual(moves)
+  await step('fader moves on', { ...NOTHING, moves })
   await step('reset', NOTHING)
   // Those knobs follow what you have turned: a reverb beside a softer echo is a shorter one.
   const soft = { ...NOTHING, delay: { ...delay, level: -20 } }

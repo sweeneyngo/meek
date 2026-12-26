@@ -150,6 +150,18 @@
     "new": "told.value = each(word)"
   },
   {
+    "name": "what is right without a unit can be off later",
+    "file": "ui/src/rack.ts",
+    "old": "live: new Set(fine)",
+    "new": "live: new Set()"
+  },
+  {
+    "name": "a turn is measured once where that says it all",
+    "file": "ui/src/rack.ts",
+    "old": "same(now, all) ? mine : await brain.play(all)",
+    "new": "await brain.play(all)"
+  },
+  {
     "name": "a match leaves out what a block that is off would do",
     "file": "ui/src/rack.ts",
     "old": "return out.value.has(u) ? null : desk.value",
@@ -378,6 +390,12 @@
     "new": "    moves.value = fitting\n"
   },
   {
+    "name": "the start has its own volume moves",
+    "file": "ui/src/rack.ts",
+    "old": "    fitting = to.moves\n    put(to.desk)\n",
+    "new": "    put(to.desk)\n"
+  },
+  {
     "name": "no band past the last",
     "file": "ui/src/rack.ts",
     "old": "place < 0 ? Math.min(at, now.length - 1) : place",
@@ -454,6 +472,12 @@
     "file": "ui/src/rack.ts",
     "old": "!tired(u) && !settled",
     "new": "!settled"
+  },
+  {
+    "name": "a unit is set again once another one has moved it",
+    "file": "ui/src/rack.ts",
+    "old": "const TRIES = 2",
+    "new": "const TRIES = 1"
   },
   {
     "name": "echoes don't make a dry voice wet",

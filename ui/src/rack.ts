@@ -39,22 +39,23 @@ export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => un
 export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide: Glide = animate) {
   const { original, after, bare, own, render, say, first, fine, goal } = await firstHeard(brain, rig)
   const target = deskFor(goal)
-  const start = untouched(target)
+  /** How everything was before anyone turned anything. */
+  const start: Setup = { desk: untouched(target), out: new Set(), live: new Set(fine), moves: goal.moves }
   const units = UNITS.filter((u) => u !== 'delay' || hasDelay(after))
   const opened = (): Words => ({ ...first, level: own.level })
 
-  const desk = shallowRef(start)
+  const desk = shallowRef(start.desk)
   const marks = shallowRef(target)
-  const live = shallowRef<ReadonlySet<Unit>>(new Set(fine))
-  const out = shallowRef<ReadonlySet<Unit>>(new Set())
+  const live = shallowRef(start.live)
+  const out = shallowRef(start.out)
   /** What core's last answers say of each unit. */
   const told = shallowRef(opened())
   const open = ref<Unit>(units.find((u) => inSong(first[u]).status === 'fix' && uses(goal, u)) ?? 'eq')
   const band = ref(0)
   const error = ref<string | null>(null)
   /** The volume moves in use, and the ones that would fit now. */
-  const moves = shallowRef(goal.moves)
-  let fitting = goal.moves
+  const moves = shallowRef(start.moves)
+  let fitting = start.moves
   /** The unit that is turning by itself, and where to. */
   let turning: { unit: Unit; to: Desk } | null = null
   /** The unit that was asked for, until it is known where its knobs go. */
@@ -340,8 +341,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     stop: take,
     now,
     go,
-    /** How everything was before anyone turned anything. */
-    start: { desk: start, out: new Set(), live: new Set(fine), moves: goal.moves } satisfies Setup,
+    start,
     /** Stops a knob that is still turning by itself. */
     close: take,
   }

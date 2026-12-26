@@ -374,7 +374,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 2. [finish](../../crates/cli/src/finish.rs) `taken_in` and [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first, `Pauses` which of it no reading hears, `Found` what only its file tells, and [notes](../../crates/core/src/notes.rs) `moved` `ANOTHER` when you sing in another key
 3. [careful](../../crates/core/src/careful.rs) `careful` `LENGTHS` `SOONER` when the original's reverb is a guess, and what your voice gets then
 4. [words](../../crates/core/src/words.rs) `USUAL` `FREE` `NEAR` which words are turned, and `MOST` how far
-5. [music](../../crates/core/src/music.rs) `read` how loud the off-vocal is under the voice, and `HIDDEN` when that is a guess. `moves` `under` how it goes down while you sing
+5. [music](../../crates/core/src/music.rs) `read` how loud the off-vocal is under the voice, and `HIDDEN` `FITS` when that is a guess. `moves` `under` how it goes down while you sing
 6. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 7. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
 8. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on

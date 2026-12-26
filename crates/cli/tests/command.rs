@@ -152,8 +152,22 @@ fn a_vocal_becomes_a_finished_song() {
         "take:1.wav",
     ]));
     let again = load(Path::new(&dir.join("again finished.wav")));
-    let apart = level(&mix(&song, &Audio(again.0.map(|side| side.iter().map(|x| -x).collect()))));
+    let between = |a: &Audio, b: &Audio| level(&mix(a, &Audio(b.0.each_ref().map(|side| side.iter().map(|x| -x).collect()))));
+    let apart = between(&song, &again);
     assert!(apart < level(&song) - 20.0, "{apart} dB between the two");
+
+    // An older meek wrote down one number for that, and it still counts once the original is gone.
+    let kept = dir.join("home/songs/again/reference.json");
+    let mut older: Value = serde_json::from_slice(&std::fs::read(&kept).expect("a song")).expect("a song");
+    let meta = older["meta"].as_object_mut().expect("what is known of the song");
+    assert!(meta.remove("music").is_some());
+    meta.insert("sits".into(), 6.0.into());
+    std::fs::write(&kept, older.to_string()).expect("an older song");
+    std::fs::remove_file(dir.join("full.wav")).expect("no original");
+    said(&finish(&["again", "--vocal", "take:1.wav"]));
+    let older = load(Path::new(&dir.join("again finished 2.wav")));
+    let apart = between(&again, &older);
+    assert!(apart < level(&song) - 20.0, "{apart} dB from what it was");
     std::fs::remove_dir_all(&dir).expect("cleaned up");
 }
 

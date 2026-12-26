@@ -10,8 +10,8 @@ use crate::dsp::{Audio, HOP, SR};
 use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
 use crate::mixer::Rig;
-use crate::music::Music;
-use crate::sound::{MS, Voice, sound};
+use crate::music::{MOST, Music};
+use crate::sound::{MS, Voice, amp, sound};
 use crate::take::{Aside, Found, hush};
 use crate::unheard::unheard;
 use crate::words::Words;
@@ -155,8 +155,20 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
     }
     if let Some(moves) = music.moves.as_ref().filter(|moves| moves.dip < 0.0) {
         let by = num(-moves.dip, 0);
-        let text = format!("the original turns its music down by {by} dB while they sing. yours does too");
+        let text = if moves.dip <= -MOST {
+            format!("the original turns its music down by more than {by} dB while they sing. yours goes down by {by}")
+        } else {
+            format!("the original turns its music down by {by} dB while they sing. yours does too")
+        };
         all.push(say(About::Fine, text, None));
+    }
+    let lines = rig.lines();
+    let fade = music.fade(&rig.original, &take.track.k, &lines);
+    if !fade.is_empty() {
+        all.push(say(About::Fine, "the original fades out at the end. yours does too", None));
+    }
+    for (gain, by) in gain.chunks_mut(HOP / MS).zip(&fade) {
+        gain.iter_mut().for_each(|gain| *gain *= amp(*by) as f32);
     }
 
     let voice = Voice {
@@ -169,8 +181,15 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         // Music from headphones is no voice. It would hold the song's own down in the rests.
         rig.only_sung(&mut sings);
     }
-    let level = music.under(vocal, &sings);
-    let done = crate::last::finish(sound(&[voice], inst.len()), inst, &level, goal);
+    let sung: Vec<[usize; 3]> = lines.into_iter().filter(|(_, sung)| *sung).map(|(line, _)| line).collect();
+    let voice = sound(&[voice], inst.len());
+    let mut level = music.under(vocal, &sings, &sung);
+    let spare = music.moves.as_ref().filter(|moves| moves.dip < 0.0).map(|_| voice.clone());
+    let mut done = crate::last::finish(voice, inst, &level, goal);
+    if let (Some(voice), Some(less)) = (spare, music.pressed(vocal, &sings, &sung, &done.gain)) {
+        level = less.under(vocal, &sings, &sung);
+        done = crate::last::finish(voice, inst, &level, goal);
+    }
     let music: Vec<f32> = level.iter().step_by(SR / 10 / MS).map(|g| 20.0 * g.log10()).collect();
     let most = done.gain.iter().copied().fold(1.0, f32::min);
     let mut says = all.clone();
@@ -188,7 +207,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         },
         says: bare(says),
         all: bare(all),
-        live: only_in_the_file(&music, &words, hushed),
+        live: only_in_the_file(&music, &words, hushed, !fade.is_empty()),
         off: still_off(&rig.compare(&rig.measure(&take)?), rig.louder(&take.track), guess.is_some()),
         is_guess: guess.is_some(),
         limited: (20.0 * f64::from(most).log10()).abs(),
@@ -404,7 +423,7 @@ fn too_far(chain: &Chain) -> Option<Line> {
 }
 
 /// A page plays the blocks by themselves, so it lacks what is done to the whole song.
-fn only_in_the_file(music: &[f32], words: &Words, hushed: bool) -> String {
+fn only_in_the_file(music: &[f32], words: &Words, hushed: bool, fades: bool) -> String {
     let mut lacks = vec!["the limiter"];
     if words.gain.iter().any(|by| by.abs() >= f64::from(SAME)) {
         lacks.push("your words evened out");
@@ -414,6 +433,9 @@ fn only_in_the_file(music: &[f32], words: &Words, hushed: bool) -> String {
     }
     if music.iter().any(|by| by.abs() >= SAME) {
         lacks.push("the off-vocal as loud as in the original");
+    }
+    if fades {
+        lacks.push("the fade at the end");
     }
     let last = lacks.pop().unwrap_or_default();
     let all = if lacks.is_empty() {

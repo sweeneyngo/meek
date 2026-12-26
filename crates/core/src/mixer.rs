@@ -632,6 +632,11 @@ impl Rig {
         })
     }
 
+    /// The original's phrases, and whether your voice sings them.
+    pub(crate) fn lines(&self) -> Vec<([usize; 3], bool)> {
+        self.reference.spans.iter().copied().zip(self.sung.iter().copied()).collect()
+    }
+
     /// The phrases your voice sings that count.
     fn voiced(&self) -> Vec<[usize; 3]> {
         let all = self.reference.spans.iter().zip(&self.counts);
@@ -659,8 +664,7 @@ impl Rig {
 
     /// What evens out the words that you sing, once they went through `chain`.
     pub(crate) fn words(&self, chain: &Chain) -> Words {
-        let lines = self.reference.spans.iter().copied().zip(self.sung.iter().copied());
-        Words::of(&self.original, &self.loud(chain), &lines.collect::<Vec<_>>())
+        Words::of(&self.original, &self.loud(chain), &self.lines())
     }
 
     pub(crate) fn evenness(&self, chain: &Chain) -> f64 {

@@ -75,7 +75,7 @@ crates/core/src/mixer.rs	let times = (GONE / -d.feedback).ceil().clamp(1.0, GONE
 crates/core/src/mixer.rs	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::max);	let loudest = |t: usize| frame(t).map(|j| stage.power[j]).fold(0.0, f32::min);	what the compressor hears
 crates/core/src/mixer.rs	stage.cut.get(j).copied()).fold(0.0, f32::min);	stage.cut.get(j).copied()).fold(0.0, f32::max);	how deep the compressor goes
 crates/cli/src/main.rs	    if data.level < TOO_QUIET {	    if false {	a vocal that is only noise is refused
-crates/cli/src/main.rs	store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_f32le"))	store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_s24le"))	a hot render isn't clipped
+crates/cli/src/main.rs	encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;	encoded(sound, sound_tmp, &vocal, "pcm_s24le")?;	a hot render isn't clipped
 crates/core/src/compare.rs	there(p) && offs[p] >= quiet	offs[p] >= quiet	music left in the rests is not a quiet line
 crates/core/src/compare.rs	(&*r.over(&counts), &*u.over(&counts))	(r, &*u.over(&counts))	the original is read over only the lines you sing
 crates/core/src/parts.rs	if song && rest.off(key).is_some()	if false && song && rest.off(key).is_some()	what is off all through the song is not blamed on a part
@@ -160,18 +160,30 @@ crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(hea
 crates/core/src/last.rs	if gain > 0.0 { 2.0 * db(gain) } else { 0.0 }	0.0 * gain	finished: the off-vocal is as loud as it is in the song
 crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished: a take is not cut where the original sings
 crates/cli/src/store.rs	match fs::hard_link(tmp, path) {	match fs::rename(tmp, path) {	finished: a second song is written over the first
-crates/cli/src/finish.rs	&inst, sits, goal)	&inst, 0.0, goal)	finished: a quieter off-vocal is as loud as the one in the song
+crates/cli/src/finish.rs	let (sits, goal) = stands(&stored.meta)?;	let (sits, goal) = (0.0, stands(&stored.meta)?.1);	finished: a quieter off-vocal is as loud as the one in the song
 crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	finished: a take that was sung a little late is not moved
 crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it
 crates/core/src/careful.rs	        if let Does::Fader(fader) = &mut chain.fader.does {	        if let (Does::Fader(fader), true) = (&mut chain.fader.does, false) {	finished: a word held longer than the original's stays as quiet as its line
+crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	finished: a fader you have locked is moved
+crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew
+crates/cli/src/finish.rs	        aside,	        aside: None,	finished: a check forgets what the file of a take told
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
+crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	finished: a second reverb is set beside one that is a guess
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come
-crates/cli/src/finish.rs	match new.wrong.filter(|_| !anyway) {	match new.wrong.filter(|_| false) {	finished: wrong files are kept as a song
+crates/cli/src/finish.rs	meta.wrong.flatten().filter(|_| !anyway)	meta.wrong.flatten().filter(|_| false)	finished: wrong files are kept as a song
 crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a take is mixed over another off-vocal with the old name
 crates/cli/src/store.rs	.filter(|(_, was, _)| !Path::new(was).is_file())	.filter(|_| true)	finished: a song forgets its own files for copies of them
 crates/cli/src/finish.rs	if lost && placed.from_start {	if false {	finished: a take sung freely is put into another verse
 crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).is_err());	let new = files;	finished: the same files again undo how a song was set up
+crates/cli/src/store.rs	for file in FINISHED.iter().rev() {	for file in FINISHED.iter().take(0) {	finished: the song on the page stays when its take goes
+crates/cli/src/door.rs	if check.time != take {	if false {	finished: the page gets a song of another take than it shows
+crates/cli/src/store.rs	fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;	fs::rename(sound_tmp, &sound).and_then(|()| fs::copy(&sound, sound_tmp)).map_err(io)?; fs::write(last_tmp, &text).map_err(io)?;	finished: a check that fails leaves its sound beside the last one
+crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))	.filter(|vocal| vocal.len() > 0)	finished: the sound of one take is mixed by the numbers of another
+crates/cli/src/door.rs	crate::listen_again(name, &check, &own).is_ok()	false	finished: a take that an older meek heard is taken as it left it
+crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {	finished: another file that has the name of the original tells how loud the song is
+crates/cli/src/door.rs	if let Some(wrong) = stored.meta.wrong.flatten() {	if let Some(wrong) = None::<Wrong> {	finished: the page makes a song of files that looked wrong
+crates/cli/src/door.rs	is_some_and(|kept| kept.id == id)	is_some()	finished: the page saves a song that took the place of its own

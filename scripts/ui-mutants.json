@@ -348,6 +348,12 @@
     "new": "taken(yours.value, was, to)"
   },
   {
+    "name": "volume moves that you switched off can be switched on, also where meek has none",
+    "file": "ui/src/rack.ts",
+    "old": "...(yours.value.has('moves') ? { riding: true } : {}) ",
+    "new": ""
+  },
+  {
     "name": "what a block has of its own in a part goes back to core",
     "file": "ui/src/chain.ts",
     "old": "...(own ? { own } : {})",

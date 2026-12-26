@@ -348,7 +348,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   /** The views still go by desks and units. */
   const outside: { desk: Readonly<Ref<Desk>>; marks: Readonly<Ref<Desk>>; out: Readonly<Ref<ReadonlySet<Unit>>> } = {
     desk: computed(() => deskOf(chain.value)),
-    marks: computed(() => deskOf(marks.value)),
+    // Moves that you switched off can always be given back, also while meek would make none.
+    marks: computed(() => ({ ...deskOf(marks.value), ...(yours.value.has('moves') ? { riding: true } : {}) })),
     out: computed(() => new Set(chain.value.filter(({ on }) => !on).map(({ unit }) => unit))),
   }
 

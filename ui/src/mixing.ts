@@ -84,7 +84,11 @@ function reset(page: Page): Command {
       if (page.opened.value.kind !== 'ready') return undefined
       const { rack } = page.opened.value
       const before = rack.now()
-      if (isSame(before, rack.start)) return rack.matching.value ? stopped(rack, 'reset') : NOTHING
+      if (isSame(before, rack.start)) {
+        if (rack.matching.value) return stopped(rack, 'reset')
+        // A knob that you turned away and back reads as before, and its block is still yours until here.
+        if (before.yours.size === 0) return NOTHING
+      }
       rack.go(rack.start)
       return { done: ['reset', listed(changesFrom(before, rack.start))].filter(Boolean).join('  ') }
     },

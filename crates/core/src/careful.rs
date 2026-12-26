@@ -80,14 +80,15 @@ impl Rig {
         } else {
             verb.does.at_rest()
         };
-        let set = Block {
-            lock: true,
-            does: does.clone(),
-            ..verb.clone()
-        };
-        let again = self.matched(&chain.clone().with(set), None)?;
-        let set = Block { does, ..verb };
-        Ok((self.held(again.with(set)), guess))
+        // Another reverb that is open stays as it is, too. It would be set by the very reading that this one isn't.
+        let rooms = found
+            .blocks()
+            .filter(|b| b.does.unit() == Unit::Room && b.is_open() && b.id != verb.id);
+        let mut set: Vec<Block> = rooms.cloned().collect();
+        set.push(Block { does, ..verb });
+        let locked = set.iter().map(|b| Block { lock: true, ..b.clone() });
+        let again = self.matched(&locked.fold(chain.clone(), Chain::with), None)?;
+        Ok((self.held(set.into_iter().fold(again, Chain::with)), guess))
     }
 
     /// `chain` with volume moves that hold until the next phrase, or until the song is over. A match lets one go soon after the

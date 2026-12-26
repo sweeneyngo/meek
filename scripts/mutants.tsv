@@ -155,6 +155,7 @@ crates/core/src/careful.rs	if !chain.fader.is_open() {	if !chain.fader.on {	fini
 crates/core/src/finish.rs	(Some(level), _) => level,	(Some(_), None) => found.level, (Some(level), _) => level,	finished: the level you set is found anew
 crates/cli/src/finish.rs	        aside,	        aside: None,	finished: a check forgets what the file of a take told
 crates/core/src/careful.rs	if !odd && !hidden {	if !odd {	finished: noise in a take takes the reverb with it
+crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	finished: a second reverb is set beside one that is a guess
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come

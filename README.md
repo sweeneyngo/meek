@@ -82,6 +82,8 @@ You can't read plugin settings out of a finished record: many EQ, compression an
 
    You can run it on the dry UTAU render too: the report is then a full recipe from scratch.
 
+   The report is about your vocal in the middle and at its place in the song. If your file had it on one side, late, clipped or with music in it, the first lines say so.
+
 4. **Apply the report top to bottom and re-check** until the rows say `ok`:
    - **Tone:** EQ bands to type into ReaEQ.
    - **Level:** the static level change, already corrected for the EQ.

@@ -18,6 +18,9 @@ use crate::unheard::unheard;
 const LATE_MS: isize = 20;
 /// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
 const MIXED: f64 = 0.3;
+/// From here on it is said that music is in a take that is finished all the same. Fourteen voices alone had 0.006 at most, and one
+/// with the music 30 dB down in it 0.13.
+const LEAKS: f64 = 0.05;
 /// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
 /// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
@@ -141,10 +144,7 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     let mut all = about(file, inst.len());
     all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), noise));
     all.extend(too_far(&chain));
-    if file.flat {
-        let text = "your voice is flat at the top of its file. it was clipped before the file was made, or pressed by a limiter, and that can still be heard";
-        all.push(say(About::Lost, text, Some("vocal")));
-    }
+    all.extend(flat(file));
     all.extend(guess.map(|guess| guessed(guess, &rig.reference)));
 
     let voice = Voice {
@@ -225,6 +225,16 @@ impl Found {
     pub fn is_mixed(&self) -> bool {
         self.music.is_some_and(|music| music > MIXED)
     }
+
+    /// What there is to know before the readings of this take, which are made once it is in the middle and at its place in a song of
+    /// `length` samples. `file` is what to call it.
+    pub fn told(&self, file: &str, length: usize) -> Vec<String> {
+        if !self.looked {
+            return Vec::new();
+        }
+        let lines = about(self, length).into_iter().chain(clipped(self, length)).chain(flat(self));
+        self.refused(file).into_iter().chain(lines.map(|(_, say)| say.text)).collect()
+    }
 }
 
 /// What was done to the take, and where it is in a song of `length` samples.
@@ -264,6 +274,26 @@ fn about(file: &Found, length: usize) -> Vec<Line> {
         say(About::Lost, text, Some(&format!("go {at}")))
     }));
     lines
+}
+
+/// Where it was too loud for its file.
+fn clipped(file: &Found, length: usize) -> Option<Line> {
+    let first = file.clipped.first()?;
+    let places = if file.clipped.len() == 1 {
+        "once".into()
+    } else {
+        format!("in {} places, first", file.clipped.len())
+    };
+    let text = format!("your file is clipped {places} at {}. that can still be heard", clock(*first));
+    // The words go by the file, and the button by the song. What is before the song or after it can't be heard.
+    let mut in_song = file.clipped.iter().map(|at| at + file.moved as f64 / SR as f64);
+    let there = in_song.find(|at| (0.0..length as f64 / SR as f64).contains(at));
+    Some(say(About::Lost, text, there.map(|at| format!("go {}", clock(at))).as_deref()))
+}
+
+fn flat(file: &Found) -> Option<Line> {
+    let text = "your voice is flat at the top of its file. it was clipped before the file was made, or pressed by a limiter, and that can still be heard";
+    file.flat.then(|| say(About::Lost, text, Some("vocal")))
 }
 
 /// Why the reverb is a guess.
@@ -312,18 +342,7 @@ fn cant_save(report: &Report, file: &Found, length: usize, noise: f64) -> Vec<Li
         let text = format!("the original sings here and you don't: {}{more}", some.join(", "));
         lines.push(say(About::Lost, text, Some(&format!("go {}", clock(*first)))));
     }
-    if let Some(first) = file.clipped.first() {
-        let places = if file.clipped.len() == 1 {
-            "once".into()
-        } else {
-            format!("in {} places, first", file.clipped.len())
-        };
-        let text = format!("your file is clipped {places} at {}. that can still be heard", clock(*first));
-        // The words go by the file, and the button by the song. What is before the song or after it can't be heard.
-        let in_song = file.clipped.iter().map(|at| at + file.moved as f64 / SR as f64);
-        let there = in_song.into_iter().find(|at| (0.0..length as f64 / SR as f64).contains(at));
-        lines.push(say(About::Lost, text, there.map(|at| format!("go {}", clock(at))).as_deref()));
-    }
+    lines.extend(clipped(file, length));
     if noise < NOISY {
         let text = format!(
             "there is noise {} dB under your voice: the room, or music from your headphones. it is off in the longer rests, and stays under your words",
@@ -333,8 +352,13 @@ fn cant_save(report: &Report, file: &Found, length: usize, noise: f64) -> Vec<Li
     }
     let echoey = |r: &&Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {
+        let why = if file.music.is_some_and(|music| music > LEAKS) {
+            "that is the song's music in your file, maybe from your headphones"
+        } else {
+            "that is the room you sang in, or notes you hold longer"
+        };
         let text = format!(
-            "just after the lines you are {} dB louder than the original's reverb. that is the room you sang in, or notes you hold longer, and it stays",
+            "just after the lines you are {} dB louder than the original's reverb. {why}, and it stays",
             num(room.diff, 0)
         );
         lines.push(say(About::Dirt, text, Some("vocal")));

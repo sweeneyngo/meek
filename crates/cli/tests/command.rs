@@ -175,8 +175,19 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     let (other_off, other_voice, _) = synth_song(40.0, 8);
     save(&dir.join("another song.wav"), &other_off, &wav);
     save(&dir.join("another voice.wav"), &other_voice, &wav);
-    // Too loud for its file, only on the left, in a room with a fan, and stopped a second into the last line.
-    let noisy = mix(&dry, &shaped_noise(&mut Rng::new(5), 40.0, 0.0, 0.004));
+    // Too loud for its file, only on the left, in a room with a fan, humming softly in the rests, and stopped a second into the last line.
+    let mut noisy = mix(&dry, &shaped_noise(&mut Rng::new(5), 40.0, 0.0, 0.004));
+    let at = |s: f64| (s * SR as f64) as usize;
+    for two in phrases.windows(2) {
+        let own = at(two[0].1 + 0.2)..at(two[1].0 - 0.25);
+        let line = at(two[0].0 + 0.3);
+        for (side, dry) in noisy.0.iter_mut().zip(&dry.0) {
+            side[own.clone()]
+                .iter_mut()
+                .zip(&dry[line..])
+                .for_each(|(x, sung)| *x += 0.25 * sung);
+        }
+    }
     let peak = noisy.0[0].iter().fold(0f32, |top, x| top.max(x.abs()));
     let last = phrases.last().expect("a line").0;
     let stop = ((last + 1.0) * SR as f64) as usize;
@@ -216,7 +227,7 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
         told[0] == true && told[1][0].is_number() && told[2] == "oneside" && told[3].is_number() && told[4] == false,
         "{found}"
     );
-    // The fan is noise and no reverb.
+    // The fan is noise, and neither that nor the humming is a reverb.
     assert!(
         found["noise"].is_number() && found["leaks"] == false && reverb.as_f64().is_some_and(|x| x < -40.0),
         "{found}, a reverb of {reverb} dB"

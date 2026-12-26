@@ -1,25 +1,35 @@
 //! From your vocal to a finished song: what `reference` and `check` do, then a match, the sound of it, and the last step.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::thread;
 
+use meek_core::align::align_to;
+use meek_core::careful::{Guess, Moments};
 use meek_core::chain::{Chain, Does};
 use meek_core::compare::{Report, Status};
-use meek_core::dsp::{Audio, SR, shift};
-use meek_core::features::{Profile, Track};
+use meek_core::dsp::{Audio, HOP, SR, shift};
+use meek_core::features::{Profile, Track, track};
+use meek_core::files::{Wrong, alike};
 use meek_core::fmt::{num, signed};
 use meek_core::last::{Finished, loudness, sits};
 use meek_core::sound::{Voice, sound};
-use meek_core::take::{centred, clipped, hush};
+use meek_core::stats::mean32;
+use meek_core::take::{Aside, centred, clipped, faded, flat_topped, hush};
 use meek_core::unheard::unheard;
 
 use crate::store::{self, Stored};
-use crate::{decode, encode, held, load, measured, placed};
+use crate::{Original, Placed, absolute, decode, encoded, file_name, held, load, measured, placed};
 
 /// A take this close to its place, in milliseconds, was sung there: a singer is late by that much, and a file is not.
 const LEAVE_MS: isize = 40;
+/// From here on it is said that a take is late or early all through, in milliseconds.
+const LATE_MS: isize = 20;
+/// A take that has to be moved by more than this, in seconds, and that fits the original no better than this, is not from this song.
+/// The right takes tried reached 0.45 and more, wrong files 0.16 to 0.34.
+const FAR_OFF: isize = 1;
+const FITS: f64 = 0.35;
+/// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
+const MIXED: f64 = 0.3;
 /// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
 /// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
@@ -28,45 +38,68 @@ const FAR: f64 = 8.0;
 const QUIETER: f64 = 0.3;
 /// No more lines than this about what is still off.
 const LINES: usize = 8;
+/// Words that are off for this share of the time are named, and so is a voice that is off by this much at a usual moment, in dB.
+const OFTEN: f64 = 0.12;
+const OFF: f64 = 1.0;
 
-/// `files` are the original and its off-vocal, for a song that isn't kept yet.
-/// Without an `eq`, a voice keeps its own tone.
-pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: Option<&str>, eq: bool) -> Result<String, String> {
-    ready(song, files, vocal, out)?;
-    eprintln!("listening to {}", if files.is_some() { "the original and to you" } else { "you" });
+/// What somebody wants finished.
+pub(crate) struct Asked<'a> {
+    pub song: &'a str,
+    /// The original and its off-vocal, for a song that isn't kept yet.
+    pub files: Option<(&'a str, &'a str)>,
+    pub vocal: &'a str,
+    pub out: Option<&'a str>,
+    /// Without it, a voice keeps its own tone.
+    pub eq: bool,
+    /// Even with files that look wrong.
+    pub anyway: bool,
+}
+
+pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
+    ready(asked)?;
+    let &Asked { song, files, vocal, .. } = asked;
+    let new = files.filter(|_| store::load_reference(song).is_err());
+    eprintln!("listening to {}", if new.is_some() { "the original and to you" } else { "you" });
     let (known, take) = thread::scope(|s| {
         let take = s.spawn(|| recording(vocal));
-        let known = song_kept(song, files);
+        let known = match new {
+            Some((full, inst)) => measured(full, inst, None, None, None).map(Box::new).map(Song::New),
+            None => kept(song, files),
+        };
         (known, take.join().unwrap_or_else(|_| Err("the vocal can't be read".into())))
     });
-    let ((stored, it, ref_k), inst) = known?;
-    let (mut take, cuts) = take?;
+    // A new song is only kept once both are known to be sound files, and the right ones.
+    let (Recording { mut take, cuts, is_flat }, known) = (take?, known?);
+    let ((stored, it, ref_k), inst) = known.kept(song, asked.anyway)?;
     let (sits, goal) = stands(song, &stored, &inst)?;
-    let was_aside = centred(&mut take).is_some();
-    let take = placed(&take, &ref_k, LEAVE_MS * SR as isize / 1000)?;
-    let moved = take.lag;
+    let aside = centred(&mut take);
+    let (music, placed) = thread::scope(|s| {
+        let music = s.spawn(|| music_in(&take, &inst, &it));
+        let placed = placed(&take, &ref_k, LEAVE_MS * SR as isize / 1000);
+        (music.join().unwrap_or(0.0), placed)
+    });
+    if !asked.anyway {
+        is_the_take(vocal, music, placed.as_ref().ok(), take.len() as f64 / inst.len() as f64)?;
+    }
+    let mut placed = placed?;
+    let ends = (take.len() as isize + placed.lag).max(0) as usize;
+    let cut_off = faded(&mut placed.vocal, ends).then_some(ends);
+    let mut stays = about(&placed, aside, cut_off, &inst);
     let original = stored.profile.clone();
-    let heard = held(song, (stored, it, ref_k), take, vocal, store::Source::Vocal)?;
+    let heard = held(song, (stored, it, ref_k), placed, vocal, store::Source::Vocal)?;
 
     eprintln!("matching you to the original");
     let mut chain = Chain::usual();
     let eqs = chain.steps.iter_mut().filter(|b| matches!(b.does, Does::Eq { .. }));
-    eqs.for_each(|b| b.on = eq);
-    let chain = heard.rig.matched(&chain, None)?;
+    eqs.for_each(|b| b.on = asked.eq);
+    let (chain, guess) = heard.rig.careful(&chain)?;
     let mut gain = heard.rig.play(&chain).gain;
     let noise = hush(&heard.vocal, &original.spans, &mut gain);
-    let mut stays = Vec::new();
-    if was_aside {
-        stays.push("your voice was not in the middle of the file. it is now".into());
+    stays.extend(cant_save(&heard.report, &cuts, noise, &chain));
+    if is_flat {
+        stays.push("your voice is flat at the top of its file. it was clipped before the file was made, or pressed by a limiter, and that can still be heard".into());
     }
-    if moved != 0 {
-        let ms = 1000.0 * moved as f64 / SR as f64;
-        stays.push(format!(
-            "your vocal didn't start with the song. it is moved by {} ms",
-            signed(ms, 0)
-        ));
-    }
-    stays.extend(cant_save(&heard.report, &original, &cuts, noise, &chain));
+    stays.extend(guess.map(|guess| guessed(guess, &original)));
     for line in stays {
         eprintln!("  {line}");
     }
@@ -78,52 +111,129 @@ pub(crate) fn finish(song: &str, files: Option<(&str, &str)>, vocal: &str, out: 
         gain: &gain,
     };
     let done = meek_core::last::finish(sound(&[voice], inst.len()), &inst, sits, goal);
-    let path = match out {
-        Some(out) => keep_at(PathBuf::from(out), &done.song)?.ok_or_else(|| taken(out))?,
-        None => keep_beside(song, vocal, &done.song)?,
+    let path = match asked.out {
+        Some(out) => saved([PathBuf::from(out)], &done.song)?.ok_or_else(|| taken(out))?,
+        None => saved(beside(song, vocal), &done.song)?.ok_or("there is no name left for the song")?,
     };
-    Ok(said(&path, &done, goal, &still_off(&heard.rig.report(&chain)?)))
+    let off = still_off(&heard.rig.report(&chain)?, &heard.rig.moments(&chain), guess.is_some());
+    Ok(said(&path, &done, goal, &off, guess.is_some()))
 }
 
 /// Whether there is anything to work with, and room for what comes out. Asked before all the work.
-fn ready(song: &str, files: Option<(&str, &str)>, vocal: &str, out: Option<&str>) -> Result<(), String> {
+fn ready(asked: &Asked) -> Result<(), String> {
+    let &Asked { song, files, vocal, .. } = asked;
     let given = files.map_or_else(Vec::new, |(full, inst)| vec![full, inst]);
     if let Some(missing) = given.into_iter().chain([vocal]).find(|path| !Path::new(path).is_file()) {
         return Err(format!("there is no file {missing}"));
     }
     if files.is_none() && !store::song_file(song, "reference.json")?.is_file() {
         return Err(format!(
-            "meek doesn't know '{song}' yet. give it the original and its off-vocal too: meek finish '{song}' --full original.flac --inst off-vocal.flac --vocal {vocal}"
+            "meek doesn't know '{song}' yet. give it the original and its off-vocal too: meek finish {} --full original.flac --inst off-vocal.flac --vocal {}",
+            quoted(song),
+            quoted(vocal)
         ));
     }
-    out.map_or(Ok(()), free)
+    store::song_dir(song)?;
+    asked.out.map_or(Ok(()), free)
 }
 
-/// The take, and where it is clipped, in seconds.
-fn recording(path: &str) -> Result<(Audio, Vec<f64>), String> {
+/// A name the way a shell takes it for one word.
+fn quoted(name: &str) -> String {
+    format!("'{}'", name.replace('\'', "'\\''"))
+}
+
+struct Recording {
+    take: Audio,
+    /// Where it is clipped, in seconds.
+    cuts: Vec<f64>,
+    /// Whether it was clipped before it became this file.
+    is_flat: bool,
+}
+
+fn recording(path: &str) -> Result<Recording, String> {
     let take = load(path)?;
     let own = decode(path, &[])?;
     let rate = SR as f64 * own.len() as f64 / take.len().max(1) as f64;
-    Ok((take, clipped(&own, rate)))
+    let cuts = clipped(&own, rate);
+    Ok(Recording {
+        take,
+        is_flat: cuts.is_empty() && flat_topped(&own),
+        cuts,
+    })
 }
 
 type Known = (Stored, Track, Vec<f32>);
 
-/// The song as meek keeps it, and its off-vocal. With `files` it is measured first.
-fn song_kept(song: &str, files: Option<(&str, &str)>) -> Result<(Known, Audio), String> {
-    if let Some((full, inst)) = files {
-        let (_, inst) = measured(song, full, inst, None, None, None)?;
-        return Ok((store::load_reference(song)?, inst));
+/// A song and its off-vocal, as sound.
+enum Song {
+    Known(Box<Known>, Audio),
+    New(Box<Original>),
+}
+
+impl Song {
+    /// The song as meek keeps it. A new one is kept now, unless its files look wrong.
+    fn kept(self, song: &str, anyway: bool) -> Result<(Known, Audio), String> {
+        let new = match self {
+            Song::Known(known, inst) => return Ok((*known, inst)),
+            Song::New(new) => new,
+        };
+        let go_on = "--anyway makes the song all the same";
+        match new.wrong.filter(|_| !anyway) {
+            Some(Wrong::Strangers) => {
+                return Err(format!(
+                    "the off-vocal is not the music of this original. are --full and --inst from the same song and the same release? {go_on}"
+                ));
+            }
+            Some(Wrong::Swapped) => {
+                return Err(format!(
+                    "the voice is in the off-vocal and not in the original. --full is the song with its singer, --inst the one without. {go_on}"
+                ));
+            }
+            None => {}
+        }
+        new.keep(song)?;
+        Ok((store::load_reference(song)?, new.inst))
     }
+}
+
+/// A song that meek knows, and its off-vocal. If `files` are given again, they have to be the same.
+fn kept(song: &str, files: Option<(&str, &str)>) -> Result<Song, String> {
     let known = store::load_reference(song)?;
-    let at = &known.0.meta.inst;
+    let meta = &known.0.meta;
+    let again = format!("to measure the song anew: meek reference {} --full ... --inst ...", quoted(song));
+    let given = files.map(|(full, inst)| [full, inst].map(absolute));
+    let elsewhere = given.filter(|[full, inst]| [full, inst] != [&meta.full, &meta.inst]);
+    let at = elsewhere.as_ref().map_or(&meta.inst, |[_, inst]| inst);
     if !Path::new(at).is_file() {
         return Err(format!(
             "the off-vocal of '{song}' is no longer at {at}. give --full and --inst again"
         ));
     }
     let inst = load(at)?;
-    Ok((known, inst))
+    let same = same_music(&track(&inst, false).k, &known.1.k);
+    if let Some([full, at]) = &elsewhere {
+        let is = meta
+            .loudness
+            .is_some_and(|l| same && load(full).is_ok_and(|x| (loudness(&x) - l).abs() < 0.05));
+        if !is {
+            return Err(format!(
+                "meek knows '{song}' already, from other files. give this song another name, or {again}"
+            ));
+        }
+        store::moved(song, full, at)?;
+    } else if !same {
+        return Err(format!(
+            "the off-vocal at {at} is not the one that '{song}' was measured with. {again}"
+        ));
+    }
+    Ok(Song::Known(Box::new(known), inst))
+}
+
+/// Whether two off-vocals are one, by their loudness from frame to frame. Another version of meek or of ffmpeg may read the same
+/// file a little differently.
+fn same_music(a: &[f32], b: &[f32]) -> bool {
+    let apart: Vec<f32> = a.iter().zip(b).map(|(a, b)| (a - b).abs()).collect();
+    a.len() == b.len() && mean32(&apart) <= 0.01 * mean32(b)
 }
 
 /// How much louder the off-vocal is in the original than in its own file, in dB, and how loud the original is, in LUFS.
@@ -132,10 +242,91 @@ fn stands(song: &str, stored: &Stored, inst: &Audio) -> Result<(f64, f64), Strin
     if let (Some(sits), Some(loudness)) = (meta.sits, meta.loudness) {
         return Ok((sits, loudness));
     }
+    if !Path::new(&meta.full).is_file() {
+        return Err(format!(
+            "an older meek measured '{song}', and its original is no longer at {}. measure it again: meek reference {} --full ... --inst ...",
+            meta.full,
+            quoted(song)
+        ));
+    }
     let full = load(&meta.full)?;
     let voice = load(&store::song_file(song, "voice.wav")?.display().to_string())?;
     let lag = (meta.lag_ms * SR as f64 / 1000.0).round() as isize;
     Ok((sits(&shift(&full, lag, inst.len())?, &voice, inst), loudness(&full)))
+}
+
+/// How much of the off-vocal is in a take, from 0 to 1, wherever in it the song begins.
+fn music_in(take: &Audio, inst: &Audio, it: &Track) -> f64 {
+    align_to(inst, &it.k, take, true).map_or(0.0, |found| alike(&found.audio, inst))
+}
+
+/// Whether a take is a voice alone, and one that sings this song. A file that is only a `share` as long as the song can't fit all
+/// of it.
+fn is_the_take(vocal: &str, music: f64, placed: Option<&Placed>, share: f64) -> Result<(), String> {
+    let file = file_name(vocal);
+    if music > MIXED {
+        return Err(format!(
+            "the song's music is in {file}, and it would be in the finished song twice. render your voice alone. --anyway makes the song all the same"
+        ));
+    }
+    match placed {
+        Some(p) if p.lag.abs() > FAR_OFF * SR as isize && p.corr < FITS * share.min(1.0).sqrt() => Err(format!(
+            "{file} fits this song nowhere well. is it the right take? if it is, render it from the start of the song. --anyway puts it where it fits best"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// What was done to the take, and where it is in the song. `cut_off` is where it stops in the middle of a note, in samples.
+fn about(placed: &Placed, aside: Option<Aside>, cut_off: Option<usize>, inst: &Audio) -> Vec<String> {
+    let mut lines = Vec::new();
+    lines.extend(aside.map(|aside| match aside {
+        Aside::OneSide => "your voice was only on one side of the file. it is in the middle now".into(),
+        Aside::Leaning => "your voice was louder on one side of the file. it is in the middle now".into(),
+    }));
+    let ms = |samples: isize| 1000 * samples / SR as isize;
+    if placed.lag != 0 {
+        lines.push(format!(
+            "your vocal didn't start with the song. it is moved by {} ms",
+            signed(ms(placed.lag) as f64, 0)
+        ));
+    } else if ms(placed.off).abs() >= LATE_MS {
+        lines.push(format!(
+            "you sing about {} ms {} the original all through. that stays",
+            ms(placed.off).abs(),
+            if placed.off < 0 { "after" } else { "before" }
+        ));
+    }
+    if let Some(end) = cut_off {
+        lines.push(if end + HOP >= inst.len() {
+            "your last note goes on after the music is over. it fades out there".into()
+        } else {
+            format!(
+                "your file stops in the middle of a note at {}. it fades out there",
+                clock(end as f64 / SR as f64)
+            )
+        });
+    }
+    lines
+}
+
+/// Why the reverb is a guess.
+fn guessed(guess: Guess, original: &Profile) -> String {
+    match guess {
+        Guess::Files => {
+            let found = unheard(original).map_or_else(String::new, |found| found.full() + " ");
+            format!("{found}your voice gets an ordinary reverb, and it may miss an echo")
+        }
+        Guess::Rests(n) => {
+            let times = match n {
+                0 => "never rests".into(),
+                1 => "rests only once".into(),
+                n => format!("rests only {n} times"),
+            };
+            format!("the original {times} for long enough to hear its reverb well, so that is a guess, and an echo may be missing")
+        }
+        Guess::Drowned => "the original's reverb is hardly louder than what is left of its music, so how long it is is a guess".into(),
+    }
 }
 
 fn clock(seconds: f64) -> String {
@@ -143,7 +334,7 @@ fn clock(seconds: f64) -> String {
 }
 
 /// What no setting puts right, for the singer to know before they wait for the song.
-fn cant_save(report: &Report, original: &Profile, cuts: &[f64], noise: f64, chain: &Chain) -> Vec<String> {
+fn cant_save(report: &Report, cuts: &[f64], noise: f64, chain: &Chain) -> Vec<String> {
     let mut lines = Vec::new();
     if !report.missing.is_empty() {
         // Lines with hardly a breath between them are one gap for whoever reads this.
@@ -175,14 +366,14 @@ fn cant_save(report: &Report, original: &Profile, cuts: &[f64], noise: f64, chai
     }
     if noise < NOISY {
         lines.push(format!(
-            "there is noise {} dB under your voice: the room, or music from your headphones. it is off between your lines, and stays under your words",
+            "there is noise {} dB under your voice: the room, or music from your headphones. it is off in the longer rests, and stays under your words",
             num(noise, 0)
         ));
     }
     let echoey = |r: &&meek_core::compare::Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {
         lines.push(format!(
-            "just after the lines you are {} dB louder than the original's reverb. that is the room you sang in, or notes you hold longer, and it stays. your voice gets less reverb for it",
+            "just after the lines you are {} dB louder than the original's reverb. that is the room you sang in, or notes you hold longer, and it stays",
             num(room.diff, 0)
         ));
     }
@@ -198,7 +389,6 @@ fn cant_save(report: &Report, original: &Profile, cuts: &[f64], noise: f64, chai
             num(band.freq / 1000.0, 2)
         ));
     }
-    lines.extend(unheard(original).map(|found| found.full()));
     lines
 }
 
@@ -218,16 +408,26 @@ fn word(key: &str) -> &str {
     }
 }
 
-/// What is still not as in the original once the chain is set.
-fn still_off(report: &Report) -> Vec<String> {
+/// What is still not as in the original once the chain is set. A reverb that is a guess has nothing to be held against.
+fn still_off(report: &Report, moments: &Moments, is_guess: bool) -> Vec<String> {
+    let known = |key: &str| !is_guess || !(key.starts_with("tail") || key == "delay");
     let by = |key: &str, diff: f64| {
         let unit = if key == "tail_rt60" { "s" } else { "dB" };
         let digits = if key == "tail_rt60" { 2 } else { 1 };
         format!("{} {} {unit}", word(key), signed(diff, digits))
     };
+    let mut lines = Vec::new();
+    if moments.off.abs() >= OFF || moments.far >= OFTEN {
+        lines.push(format!(
+            "single words: {} dB at a usual moment, and over {} dB off for {}% of the time",
+            signed(moments.off, 1),
+            num(meek_core::careful::FAR, 0),
+            num(100.0 * moments.far, 0)
+        ));
+    }
     let rows = report.dynamics.iter().chain(&report.space).filter(|r| r.status == Status::Fix);
-    let mut lines: Vec<String> = rows.map(|r| by(r.key, r.diff)).collect();
-    if report.delay.status == Status::Fix {
+    lines.extend(rows.filter(|r| known(r.key)).map(|r| by(r.key, r.diff)));
+    if report.delay.status == Status::Fix && known("delay") {
         lines.push("delay".into());
     }
     if report.tone.fit.as_ref().is_some_and(|fit| !fit.bands.is_empty()) {
@@ -235,7 +435,7 @@ fn still_off(report: &Report) -> Vec<String> {
     }
     let parts = report.sections.iter().filter(|s| s.status == Status::Fix);
     lines.extend(parts.map(|s| format!("{} at {}: level {} dB", s.name, clock(s.start), signed(s.diff, 1))));
-    lines.extend(report.odd.iter().map(|odd| {
+    lines.extend(report.odd.iter().filter(|odd| known(odd.key)).map(|odd| {
         // A tone and a delay have more to them than one number.
         let what = if matches!(odd.key, "tone" | "delay") {
             odd.key.into()
@@ -247,7 +447,7 @@ fn still_off(report: &Report) -> Vec<String> {
     lines
 }
 
-fn said(path: &Path, done: &Finished, goal: f64, off: &[String]) -> String {
+fn said(path: &Path, done: &Finished, goal: f64, off: &[String], is_guess: bool) -> String {
     let most = done.gain.iter().copied().fold(1.0, f32::min);
     let mut lines = vec![
         path.display().to_string(),
@@ -267,7 +467,10 @@ fn said(path: &Path, done: &Finished, goal: f64, off: &[String]) -> String {
         ));
     }
     if off.is_empty() {
-        lines.push("by its settings, every reading of your voice is as close to the original as meek can tell".into());
+        let but = if is_guess { ", but for the reverb and the echo" } else { "" };
+        lines.push(format!(
+            "by its settings, every reading of your voice is as close to the original as meek can tell{but}"
+        ));
     } else {
         lines.push("still off against the original, by its settings:".into());
         lines.extend(off.iter().take(LINES).map(|line| format!("  {line}")));
@@ -302,36 +505,19 @@ fn free(out: &str) -> Result<(), String> {
     }
 }
 
-/// `<song> finished.wav` beside the vocal, or `finished 2` and so on if there is one.
-fn keep_beside(song: &str, vocal: &str, x: &Audio) -> Result<PathBuf, String> {
+/// `<song> finished.wav` beside the vocal, then `finished 2` and so on.
+fn beside(song: &str, vocal: &str) -> impl Iterator<Item = PathBuf> {
     // A song that an older meek named `AC/DC` is still one file.
     let name = song.replace('/', "-");
-    let mut n = 1;
-    loop {
-        let file = if n == 1 {
-            format!("{name} finished.wav")
-        } else {
-            format!("{name} finished {n}.wav")
-        };
-        if let Some(path) = keep_at(Path::new(vocal).with_file_name(file), x)? {
-            return Ok(path);
-        }
-        n += 1;
-    }
+    let vocal = PathBuf::from(vocal);
+    (1..=u32::MAX).map(move |n| {
+        let number = if n == 1 { String::new() } else { format!(" {n}") };
+        vocal.with_file_name(format!("{name} finished{number}.wav"))
+    })
 }
 
-/// Writes a song, unless something has that name. The name is claimed with an empty file first, so that nothing is ever
-/// written over, and the song only takes its place once it is whole.
-fn keep_at(path: PathBuf, x: &Audio) -> Result<Option<PathBuf>, String> {
-    let path = std::path::absolute(&path).unwrap_or(path);
-    match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-        Ok(_) => {}
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Ok(None),
-        Err(e) => return Err(store::cant_save(&path, e)),
-    }
-    let done = store::replace(&path, |tmp| encode(&tmp.display().to_string(), x, "pcm_s24le"));
-    if done.is_err() {
-        let _ = fs::remove_file(&path);
-    }
-    done.map(|()| Some(path))
+/// Writes a song under the first of these names that is free.
+fn saved(names: impl IntoIterator<Item = PathBuf>, x: &Audio) -> Result<Option<PathBuf>, String> {
+    let whole = |path: PathBuf| std::path::absolute(&path).unwrap_or(path);
+    store::add(names.into_iter().map(whole), |path, tmp| encoded(path, tmp, x, "pcm_s24le"))
 }

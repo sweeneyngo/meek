@@ -12,7 +12,8 @@ use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, place, separate};
 use meek_core::compare::{Report, analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
-use meek_core::features::{SCALARS, Track, profile, track};
+use meek_core::features::{Profile, SCALARS, Track, profile, track};
+use meek_core::files::{Wrong, wrong};
 use meek_core::fmt::{num, signed};
 use meek_core::last::{loudness, sits};
 use meek_core::mixer::{Checked, Rig};
@@ -67,10 +68,10 @@ enum Cmd {
         /// your vocal, sung over the off-vocal
         #[arg(long)]
         vocal: String,
-        /// original full version. Only for a song that meek doesn't know yet
+        /// original full version, for a song that meek doesn't know yet
         #[arg(long, requires = "inst")]
         full: Option<String>,
-        /// off-vocal (the same file you sang over). Only for a song that meek doesn't know yet
+        /// off-vocal (the same file you sang over), for a song that meek doesn't know yet
         #[arg(long, requires = "full")]
         inst: Option<String>,
         /// write the song here (default: '<song> finished.wav' beside your vocal)
@@ -79,6 +80,9 @@ enum Cmd {
         /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
         #[arg(long)]
         no_eq: bool,
+        /// make the song even if a file looks like the wrong one
+        #[arg(long)]
+        anyway: bool,
     },
     /// table of every song's original and your latest check
     Baseline,
@@ -168,23 +172,25 @@ fn encode(path: &str, x: &Audio, codec: &str) -> Result<(), String> {
         .flat_map(|(a, b)| [a.to_le_bytes(), b.to_le_bytes()])
         .flatten()
         .collect();
-    child
-        .stdin
-        .take()
-        .ok_or("ffmpeg has no stdin")?
-        .write_all(&bytes)
-        .map_err(|e| e.to_string())?;
+    // Without room on the disk ffmpeg stops listening. It says why, and only its end tells whether the file is whole.
+    let heard = child.stdin.take().ok_or("ffmpeg has no stdin")?.write_all(&bytes);
     let status = child.wait().map_err(|e| e.to_string())?;
-    if status.success() {
+    if status.success() && heard.is_ok() {
         Ok(())
     } else {
-        Err(format!("ffmpeg couldn't write {path}"))
+        Err(format!("ffmpeg couldn't write {path}. Is the disk full?"))
     }
+}
+
+/// Writes sound into `tmp`, which is to become `path`.
+fn encoded(path: &Path, tmp: &Path, x: &Audio, codec: &str) -> Result<(), String> {
+    encode(&tmp.display().to_string(), x, codec).map_err(|_| store::cant_save(path, "is the disk full?"))
 }
 
 /// Saves sound that the page plays beside the song's numbers.
 fn keep(song: &str, file: &str, x: &Audio) -> Result<(), String> {
-    store::replace(&store::song_file(song, file)?, |tmp| save(&tmp.display().to_string(), x))
+    let path = store::song_file(song, file)?;
+    store::replace(&path, |tmp| encoded(&path, tmp, x, "pcm_f32le"))
 }
 
 fn absolute(path: &str) -> String {
@@ -199,19 +205,23 @@ pub(crate) fn reference(
     save_vocal: Option<&str>,
     marks: Option<&str>,
 ) -> Result<String, String> {
-    measured(song, full, inst_path, stem, save_vocal, marks).map(|(text, _)| text)
+    store::song_dir(song)?;
+    measured(full, inst_path, stem, save_vocal, marks)?.keep(song)
 }
 
-/// What `reference` says, and the off-vocal it has read.
-fn measured(
-    song: &str,
-    full: &str,
-    inst_path: &str,
-    stem: Option<&str>,
-    save_vocal: Option<&str>,
-    marks: Option<&str>,
-) -> Result<(String, Audio), String> {
-    store::song_dir(song)?;
+/// An original that is measured, and not kept yet.
+struct Original {
+    meta: store::Meta,
+    profile: Profile,
+    /// Its off-vocal, as sound and as numbers.
+    inst: Audio,
+    it: Track,
+    voice: Audio,
+    loud: Vec<f32>,
+    wrong: Option<Wrong>,
+}
+
+fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<&str>, marks: Option<&str>) -> Result<Original, String> {
     let inst = load(inst_path)?;
     let it = track(&inst, false);
     let song_file = load(full)?;
@@ -227,10 +237,11 @@ fn measured(
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let mut prof = profile(&vt, &it, bleed_db, bleed_bands, None)?;
+    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None)?;
     if let Some(marks) = marks {
-        prof.sections = parse(marks, &it)?;
+        profile.sections = parse(marks, &it)?;
     }
+    let aligned = shift(&song_file, lag, inst.len())?;
     let meta = store::Meta {
         full: absolute(full),
         inst: absolute(inst_path),
@@ -238,21 +249,36 @@ fn measured(
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
-        sits: Some(sits(&shift(&song_file, lag, inst.len())?, &vocal, &inst)),
+        sits: Some(sits(&aligned, &vocal, &inst)),
     };
-    store::save_reference(song, &meta, &prof, &it, &vt.k)?;
-    keep(song, "voice.wav", &vocal)?;
-    let warning = unheard(&prof).map_or_else(String::new, |found| format!("\n{}", found.full()));
-    let text = format!(
-        "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
-        signed(meta.lag_ms, 1),
-        num(prof.bleed, 0),
-        prof.phrases.len(),
-        signed(prof.level, 1),
-        num(prof.f0[0], 0),
-        num(prof.f0[2], 0)
-    );
-    Ok((text, inst))
+    Ok(Original {
+        wrong: wrong(&aligned, &inst),
+        meta,
+        profile,
+        inst,
+        it,
+        voice: vocal,
+        loud: vt.k,
+    })
+}
+
+impl Original {
+    /// Keeps it as `song`, and says what it is like.
+    fn keep(&self, song: &str) -> Result<String, String> {
+        let p = &self.profile;
+        store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
+        keep(song, "voice.wav", &self.voice)?;
+        let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
+        Ok(format!(
+            "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
+            signed(self.meta.lag_ms, 1),
+            num(p.bleed, 0),
+            p.phrases.len(),
+            signed(p.level, 1),
+            num(p.f0[0], 0),
+            num(p.f0[2], 0)
+        ))
+    }
 }
 
 /// A vocal at its place in the song, measured.
@@ -262,6 +288,8 @@ struct Placed {
     bleed_db: f64,
     bleed_bands: Option<Vec<f64>>,
     lag: isize,
+    /// How far it was from its place, moved there or not.
+    off: isize,
     corr: f64,
     sure: bool,
 }
@@ -278,6 +306,7 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
         bleed_db: -120.0,
         bleed_bands: None,
         lag,
+        off: found.lag,
         corr: found.corr,
         sure: found.sure,
     })
@@ -302,6 +331,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             bleed_db: s.bleed_db,
             bleed_bands: Some(s.bleed_bands),
             lag: s.lag,
+            off: s.lag,
             corr: s.corr,
             sure: true,
         };
@@ -332,6 +362,7 @@ fn held(
         lag,
         corr,
         sure,
+        ..
     } = placed;
     let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
@@ -437,7 +468,15 @@ fn main() -> ExitCode {
             inst,
             out,
             no_eq,
-        } => finish::finish(&song, full.as_deref().zip(inst.as_deref()), &vocal, out.as_deref(), !no_eq),
+            anyway,
+        } => finish::finish(&finish::Asked {
+            song: &store::there(&song).unwrap_or(song),
+            files: full.as_deref().zip(inst.as_deref()),
+            vocal: &vocal,
+            out: out.as_deref(),
+            eq: !no_eq,
+            anyway,
+        }),
         Cmd::Baseline => baseline(),
         Cmd::Serve { port } => serve::run(port),
     };

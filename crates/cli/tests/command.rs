@@ -5,7 +5,7 @@ use std::process::{Command, Output};
 
 use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
-use mixing::common::{breath, mix, reverb, scale, synth_song};
+use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song};
 use mixing::{load, save, strip};
 
 /// What `meek` prints when it isn't told what to do: to a file or a pipe, or as if to a terminal with colors.
@@ -61,6 +61,21 @@ fn level(x: &Audio) -> f64 {
     10.0 * (power / (2 * x.len()) as f64).log10()
 }
 
+fn meek(dir: &Path, args: &[&str]) -> Output {
+    let mut meek = Command::new(env!("CARGO_BIN_EXE_meek"));
+    meek.current_dir(dir).env("MEEK_HOME", dir.join("home"));
+    meek.args(args).output().expect("run meek")
+}
+
+fn words(out: &Output) -> String {
+    [&out.stderr, &out.stdout].map(|x| String::from_utf8_lossy(x).into_owned()).concat()
+}
+
+fn said(out: &Output) -> String {
+    assert!(out.status.success(), "{}", words(out));
+    words(out)
+}
+
 /// From an original, its off-vocal and a take to a song that could be published, with everything a take and its name can be.
 #[test]
 fn a_vocal_becomes_a_finished_song() {
@@ -85,16 +100,7 @@ fn a_vocal_becomes_a_finished_song() {
     save(&dir.join("quiet off.wav"), &scale(&off, -6.0), &wav);
     save(&dir.join("take:1.wav"), &late(20), &wav);
     save(&dir.join("take 2.wav"), &late(200), &wav);
-    let finish = |args: &[&str]| -> Output {
-        let mut meek = Command::new(env!("CARGO_BIN_EXE_meek"));
-        meek.current_dir(&dir).env("MEEK_HOME", dir.join("home")).arg("finish");
-        meek.args(args).output().expect("run meek")
-    };
-    let said = |out: &Output| {
-        let words = [&out.stderr, &out.stdout].map(|x| String::from_utf8_lossy(x).into_owned()).concat();
-        assert!(out.status.success(), "{words}");
-        words
-    };
+    let finish = |args: &[&str]| meek(&dir, &[&["finish"], args].concat());
     let read = |name: &str| std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
 
     let words = said(&finish(&[
@@ -141,5 +147,67 @@ fn a_vocal_becomes_a_finished_song() {
     let again = load(Path::new(&dir.join("again finished.wav")));
     let apart = level(&mix(&song, &Audio(again.0.map(|side| side.iter().map(|x| -x).collect()))));
     assert!(apart < level(&song) - 20.0, "{apart} dB between the two");
+    std::fs::remove_dir_all(&dir).expect("cleaned up");
+}
+
+/// A person gives meek a rough take, and files that aren't what they are given as.
+#[test]
+fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
+    let dir = std::env::temp_dir().join(format!("meek-wrong-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let (mut off, tone, phrases) = synth_song(40.0, 7);
+    // Nothing plays in the first second, so what a take leaves there can be heard.
+    off.0.iter_mut().for_each(|side| side[..SR].fill(0.0));
+    let dry = mix(&tone, &breath(&tone));
+    let full = mix(&off, &reverb(&strip(&dry), 1.4, -12.0, 1, -4.0));
+    let wav = ["-c:a", "pcm_f32le"];
+    save(&dir.join("full.wav"), &full, &wav);
+    save(&dir.join("off.wav"), &off, &wav);
+    save(&dir.join("take.wav"), &dry, &wav);
+    save(&dir.join("mix.wav"), &mix(&off, &dry), &wav);
+    save(&dir.join("another song.wav"), &synth_song(40.0, 8).0, &wav);
+    // Too loud for its file, only on the left, in a room with a fan, and stopped a second into the last line.
+    let noisy = mix(&dry, &shaped_noise(&mut Rng::new(5), 40.0, 0.0, 0.004));
+    let peak = noisy.0[0].iter().fold(0f32, |top, x| top.max(x.abs()));
+    let last = phrases.last().expect("a line").0;
+    let stop = ((last + 1.0) * SR as f64) as usize;
+    let left: Vec<f32> = noisy.0[0][..stop].iter().map(|x| (1.5 * x / peak).clamp(-1.0, 1.0)).collect();
+    save(&dir.join("rough.wav"), &Audio([left, vec![0.0; stop]]), &wav);
+
+    let finish = |args: &[&str]| meek(&dir, &[&["finish"], args].concat());
+    let refused = |args: &[&str], why: &str| {
+        let out = finish(args);
+        assert!(!out.status.success() && words(&out).contains(why), "no '{why}' in: {}", words(&out));
+    };
+    let new = |full, off, vocal| ["song", "--full", full, "--inst", off, "--vocal", vocal];
+    refused(&new("off.wav", "full.wav", "take.wav"), "the voice is in the off-vocal");
+    refused(&new("full.wav", "another song.wav", "take.wav"), "not the music of this original");
+    refused(&["song", "--vocal", "take.wav"], "doesn't know 'song'");
+
+    let told = said(&finish(&new("full.wav", "off.wav", "rough.wav")));
+    for what in ["only on one side", "clipped in", "there is noise", "in the middle of a note at 0:"] {
+        assert!(told.contains(what), "no '{what}' in: {told}");
+    }
+    let song = load(&dir.join("song finished.wav"));
+    let rest = song
+        .0
+        .iter()
+        .flat_map(|side| &side[SR / 4..SR * 3 / 4])
+        .fold(0f32, |top, x| top.max(x.abs()));
+    assert!(rest < 1e-4, "the fan is still there before the first line: {rest}");
+    refused(&["song", "--vocal", "mix.wav"], "in the finished song twice");
+
+    // The same files again leave the song as it was set up, and other ones never take its place.
+    let parts = "0:00 Start, 0:20 Rest";
+    let set_up = ["reference", "song", "--full", "full.wav", "--inst", "off.wav", "--sections", parts];
+    said(&meek(&dir, &set_up));
+    said(&finish(&new("full.wav", "off.wav", "take.wav")));
+    let kept = || std::fs::read_to_string(dir.join("home/songs/song/reference.json")).expect("the song");
+    let before = kept();
+    assert!(before.contains("Rest"), "the named parts are gone");
+    refused(&new("take.wav", "another song.wav", "take.wav"), "from other files");
+    assert!(kept() == before);
+    std::fs::rename(dir.join("another song.wav"), dir.join("off.wav")).expect("another off-vocal with the old name");
+    refused(&["song", "--vocal", "take.wav"], "is not the one that 'song' was measured with");
     std::fs::remove_dir_all(&dir).expect("cleaned up");
 }

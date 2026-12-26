@@ -32,7 +32,7 @@ meek is a program one person runs on their own computer. It has no accounts, and
 | A song is renamed and deleted inside meek's home. It is removed for good only 30 days after it was deleted. | [care.rs](../crates/cli/src/care.rs) | `a_song_is_renamed_given_other_parts_deleted_and_brought_back_without_losing_a_file` |
 | An upload goes into one of four places. meek names the file, and the sender only picks its ending: up to five letters or digits. | `upload` in serve.rs | `the_server_refuses_other_sites_and_odd_names` |
 | ffmpeg gets its words as a list, never as a line for a shell, and every file by its whole path, so that no name can be an address or an option. | `decode` and `encode` in [main.rs](../crates/cli/src/main.rs) | `a_vocal_becomes_a_finished_song` |
-| A finished song is never written over a file that is there. | `keep_at` in [finish.rs](../crates/cli/src/finish.rs) | the same |
+| A finished song is never written over a file that is there. | `add` in [store.rs](../crates/cli/src/store.rs) | the same |
 | Something half-written never replaces a good file. | `replace` in store.rs | `an_upload_that_breaks_off_is_not_kept`, `saves_replace_files_instead_of_writing_into_them` |
 | The weekly test opens a recording it has fetched only if the checksum is the one in the repo. | [recordings.sh](../scripts/recordings.sh) | nothing |
 | Only `pages.yml` may change the site. It runs from `master`'s own files, and never takes what a fork has built. | [pages.yml](../.github/workflows/pages.yml), [copies.mjs](../scripts/copies.mjs) | [copies.test.mjs](../scripts/copies.test.mjs) |

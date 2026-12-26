@@ -373,6 +373,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 5. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
 7. [finish](../../crates/cli/src/finish.rs) `cant_save` `still_off` what it says it can't do, and `NOISY` `FAR` from when on
+8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/cli/src/finish.rs) `is_the_take` which files it refuses
 
 ### what a song keeps
 

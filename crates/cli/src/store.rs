@@ -98,17 +98,57 @@ fn found(dir: &Path, path: &mut String) {
 /// Fills a temporary file beside `path`, then renames it over `path`, so a crash never leaves `path` half-written.
 /// The temporary file keeps `path`'s extension, which ffmpeg reads the format from.
 pub fn replace<T, E: From<String>>(path: &Path, fill: impl FnOnce(&Path) -> Result<T, E>) -> Result<T, E> {
+    aside(path, |tmp| {
+        let out = fill(tmp)?;
+        sync(tmp).and_then(|()| fs::rename(tmp, path)).map_err(|e| cant_save(path, e))?;
+        Ok(out)
+    })
+}
+
+/// Fills a temporary file beside the first of `names`, then gives it the first name that is free, and says which. Nothing is ever
+/// written over, and until the file is whole there is none with that name.
+pub fn add(
+    names: impl IntoIterator<Item = PathBuf>,
+    fill: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> Result<Option<PathBuf>, String> {
+    let mut names = names.into_iter().peekable();
+    let Some(first) = names.peek().cloned() else {
+        return Ok(None);
+    };
+    aside(&first, |tmp| {
+        fill(&first, tmp)?;
+        sync(tmp).map_err(|e| cant_save(&first, e))?;
+        for path in names {
+            match named(tmp, &path) {
+                Ok(()) => return Ok(Some(path)),
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(cant_save(&path, e)),
+            }
+        }
+        Ok(None)
+    })
+}
+
+/// Gives a file a second name, which fails if there is one like it. Some disks, such as a USB stick's, know no second names: there
+/// the name is claimed with an empty file first.
+fn named(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    match fs::hard_link(tmp, path) {
+        Err(e) if e.kind() != ErrorKind::AlreadyExists => {
+            fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+            fs::rename(tmp, path).inspect_err(|_| drop(fs::remove_file(path)))
+        }
+        done => done,
+    }
+}
+
+/// Lets `make` work with a temporary file beside `path`, and leaves none behind.
+fn aside<T, E>(path: &Path, make: impl FnOnce(&Path) -> Result<T, E>) -> Result<T, E> {
     static COUNT: AtomicU64 = AtomicU64::new(0);
     let file = path.file_name().unwrap_or_default().to_string_lossy();
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_file_name(format!(".tmp-{}-{n}-{file}", std::process::id()));
-    let done = fill(&tmp).and_then(|out| {
-        sync(&tmp).and_then(|()| fs::rename(&tmp, path)).map_err(|e| cant_save(path, e))?;
-        Ok(out)
-    });
-    if done.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
+    let done = make(&tmp);
+    let _ = fs::remove_file(&tmp);
     done
 }
 
@@ -297,6 +337,16 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
             Ok(())
         })
     })
+}
+
+/// Writes down where a song's two files are now.
+pub fn moved(name: &str, full: &str, inst: &str) -> Result<(), String> {
+    let path = song_file(name, "reference.json")?;
+    let broken = |e: serde_json::Error| damaged(name, "reference.json", e);
+    let mut stored: Value = serde_json::from_slice(&fs::read(&path).map_err(io)?).map_err(broken)?;
+    stored["meta"]["full"] = full.into();
+    stored["meta"]["inst"] = inst.into();
+    write(&path, serde_json::to_string_pretty(&stored).map_err(io)?)
 }
 
 /// The start and length of each array in tracks.bin, in the order `save_reference` writes them.

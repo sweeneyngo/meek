@@ -8,7 +8,7 @@ use crate::chain::{Block, Chain, Does, Fader, Own};
 use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Phrase, Report, Status, WORTH, repeats_fill, response, sides, sides_clear, tone};
 use crate::dsp::{NB, T};
 use crate::mixer::{Comp, Repeats, Rig, Room, SILENT, Settings, high_cut, low_cut};
-use crate::parts::{Named, named, still_odd};
+use crate::parts::{Named, Parts, named, still_odd};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
 use crate::stats::{db, mean};
 
@@ -49,7 +49,7 @@ const DECAY_WORTH_OWN: f64 = 0.1;
 /// As short as a reverb gets where the music hides the original's.
 const SHORTEST_HIDDEN: f64 = 0.3;
 /// A part takes at least so many lines, and leaves the song as many. One line says too little.
-const LINES: usize = 2;
+pub(crate) const LINES: usize = 2;
 const CUTS: [[f64; 2]; 2] = [[2000.0, 20_000.0], [20.0, 600.0]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,11 +159,11 @@ impl Rig {
     /// has values from `matched_by_part` gets those anew.
     pub fn matched(&self, chain: &Chain, part: Option<&str>) -> Result<Chain, String> {
         let Some(part) = part else {
-            return self.settled(chain, chain.has_auto(|b| !b.lock));
+            return self.settled(chain, Parts::odd(chain.has_auto(|b| !b.lock)));
         };
         let there = chain.within(Some(part));
         let ids: Vec<u32> = UNITS.iter().flat_map(|&unit| there.open(unit)).collect();
-        let found = self.within(part)?.settled(&there, false)?;
+        let found = self.within(part)?.settled(&there, Parts::Alike)?;
         let set = ids.iter().filter_map(|&id| Some((chain.block(id)?, found.block(id)?)));
         let set: Vec<Block> = set.map(|(block, found)| owned(block, part, &found.does, None)).collect();
         Ok(set.into_iter().fold(chain.clone(), Chain::with))
@@ -172,7 +172,7 @@ impl Rig {
     /// The same for all of the song, and where the original's reverb or echo is another one in a part, that part gets its own. What
     /// an earlier match gave a part goes first, so a second match changes nothing.
     pub fn matched_by_part(&self, chain: &Chain) -> Result<Chain, String> {
-        self.settled(chain, true)
+        self.settled(chain, Parts::Odd)
     }
 
     /// The open blocks of a kind, set together to match the original.
@@ -180,12 +180,12 @@ impl Rig {
         if let Some(part) = part {
             return self.solve_in(chain, &chain.within(Some(part)).open(unit), part);
         }
-        self.solve_steps(chain, unit, chain.has_auto(|b| b.does.unit() == unit))
+        self.solve_steps(chain, unit, Parts::odd(chain.has_auto(|b| b.does.unit() == unit)))
     }
 
     /// The same, with values of its own for a part that needs them.
     pub fn solve_open_by_part(&self, chain: &Chain, unit: Unit) -> Result<Vec<Block>, String> {
-        self.solve_steps(chain, unit, true)
+        self.solve_steps(chain, unit, Parts::Odd)
     }
 
     /// One block set to match the original, given the others as they are. It rests if nothing asks for it. Whether it is on or
@@ -204,9 +204,13 @@ impl Rig {
     }
 
     /// A match of all the lines that this rig listens to. A block that nothing here goes by stays as it is.
-    fn settled(&self, chain: &Chain, by_part: bool) -> Result<Chain, String> {
+    pub(crate) fn settled(&self, chain: &Chain, by_part: Parts) -> Result<Chain, String> {
         let ids: Vec<u32> = UNITS.iter().flat_map(|&unit| self.last_ones(chain, unit)).collect();
-        let mut s = if by_part { chain.asked(&ids) } else { chain.clone() };
+        let mut s = if by_part == Parts::Alike {
+            chain.clone()
+        } else {
+            chain.asked(&ids)
+        };
         let ids: Vec<u32> = UNITS
             .iter()
             .flat_map(|&unit| self.steps(&s, unit))
@@ -217,11 +221,18 @@ impl Rig {
         if let (Does::Fader(set), Some(moves)) = (&mut s.fader.does, moves) {
             set.moves = moves;
         }
-        for pass in 1..=PASSES {
-            for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {
-                let set = self.solve_steps(&s, unit, by_part && pass == PASSES)?;
-                s = set.into_iter().fold(s, Chain::with);
-            }
+        for _ in 1..PASSES {
+            s = self.settled_once(&s, Parts::Alike)?;
+        }
+        self.settled_once(&s, by_part)
+    }
+
+    /// Every open block set once more, beside all the others as they are.
+    pub(crate) fn settled_once(&self, chain: &Chain, by_part: Parts) -> Result<Chain, String> {
+        let mut s = chain.clone();
+        for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {
+            let set = self.solve_steps(&s, unit, by_part)?;
+            s = set.into_iter().fold(s, Chain::with);
         }
         Ok(s)
     }
@@ -283,7 +294,8 @@ impl Rig {
     }
 
     /// All open blocks of a kind, step by step.
-    fn solve_steps(&self, chain: &Chain, unit: Unit, by_part: bool) -> Result<Vec<Block>, String> {
+    fn solve_steps(&self, chain: &Chain, unit: Unit, parts: Parts) -> Result<Vec<Block>, String> {
+        let by_part = parts != Parts::Alike;
         let mut s = if by_part {
             chain.asked(&self.last_ones(chain, unit))
         } else {
@@ -298,7 +310,7 @@ impl Rig {
             s = self.solve_all(&s, step)?.into_iter().fold(s, Chain::with);
         }
         if by_part && matches!(unit, Unit::Room | Unit::Delay) {
-            s = self.with_parts(s, unit, &steps)?;
+            s = self.with_parts(s, unit, &steps, parts)?;
         }
         let set = |b: &&Block| steps.iter().any(|step| step.ids.contains(&b.id)) || chain.block(b.id) != Some(*b);
         Ok(s.blocks().filter(set).cloned().collect())
@@ -326,7 +338,7 @@ impl Rig {
         }
         let mut s = self.solve_all(&s, &step)?.into_iter().fold(s, Chain::with);
         if by_part && !is_off && matches!(unit, Unit::Room | Unit::Delay) {
-            s = self.with_parts(s, unit, std::slice::from_ref(&step))?;
+            s = self.with_parts(s, unit, std::slice::from_ref(&step), Parts::Odd)?;
         }
         Ok(s.block(id).map(|b| as_on(b, asked)))
     }
@@ -367,7 +379,7 @@ impl Rig {
     }
 
     /// The parts that have an echo to themselves, in the original and in this chain.
-    fn echoing_alone(&self, chain: &Chain) -> Vec<String> {
+    pub(crate) fn echoing_alone(&self, chain: &Chain) -> Vec<String> {
         let echoes = |part: Option<&str>| !chain.within(part).echoes().is_empty();
         let parts = self.parts().into_iter().flatten().filter(|_| !echoes(None));
         let own = parts.filter(|part| echoes(Some(part)) && self.echoing().is_own(Some(part)));
@@ -395,14 +407,18 @@ impl Rig {
 
     /// Gives a reverb or an echo values of its own in the parts where the original's is another one, and then sets the song's by
     /// the rest. A part that sounds wrong with them gets none.
-    fn with_parts(&self, chain: Chain, unit: Unit, steps: &[Step]) -> Result<Chain, String> {
+    fn with_parts(&self, chain: Chain, unit: Unit, steps: &[Step], which: Parts) -> Result<Chain, String> {
         // The block that a part would get its values in, if the part is free to get any.
         let home = |part: &str| {
             let lines = self.lines_in(Some(part));
             let there = |step: &&Step| lines.iter().zip(&step.lines).all(|(here, step)| *step || !*here);
             steps.iter().find(there).filter(|_| count(&lines) >= LINES)
         };
-        let mut parts = if steps.is_empty() { Vec::new() } else { named(self, &chain, unit)? };
+        let mut parts = if steps.is_empty() {
+            Vec::new()
+        } else {
+            named(self, &chain, unit, which)?
+        };
         parts.retain(|x| home(&x.part).is_some());
         loop {
             let mut out = chain.clone();
@@ -452,7 +468,7 @@ impl Rig {
 
     /// A reverb or an echo with values of its own in a part, beside those that someone set there. How wide a reverb is stays the
     /// song's: doubles read like a wider one.
-    fn solve_part(&self, chain: &Chain, id: u32, Named { part, hidden }: &Named) -> Result<Option<Block>, String> {
+    fn solve_part(&self, chain: &Chain, id: u32, Named { part, hidden, .. }: &Named) -> Result<Option<Block>, String> {
         let (rig, there) = (self.within(part)?, chain.within(Some(part)));
         let Some((block, here)) = chain.block(id).zip(there.block(id)) else {
             return Ok(None);
@@ -522,7 +538,7 @@ impl Rig {
     /// tails set how long, and the rest stays as usual. Where only their fall can't be read, a voice that gets
     /// too wide needs less of a longer reverb. That has an end, because either voice may just be doubled.
     /// What is `held` in a part stays as it is.
-    fn solve_room(&self, bare: &Chain, id: u32, held: &Map<String, Value>) -> Result<Option<Room>, String> {
+    pub(crate) fn solve_room(&self, bare: &Chain, id: u32, held: &Map<String, Value>) -> Result<Option<Room>, String> {
         let report = self.whole(bare)?;
         let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);
         let orig = &self.reference.space;
@@ -746,7 +762,7 @@ fn differs(knob: &str, own: &Value, song: &Value) -> bool {
 /// `block` with the knobs of `found` that differ from the song's as its own in `part`. `held` are those that someone set there:
 /// they stay, and the others are meek's to take back. Without it someone asked for this part, and it takes the place of all but
 /// `on`.
-fn owned(block: &Block, part: &str, found: &Does, held: Option<&Map<String, Value>>) -> Block {
+pub(crate) fn owned(block: &Block, part: &str, found: &Does, held: Option<&Map<String, Value>>) -> Block {
     let was = block.own_in(part);
     let (song, main) = (block.does.knobs(), found.main());
     let mut set = was.filter(|_| held.is_some()).map(|own| own.set.clone()).unwrap_or_default();

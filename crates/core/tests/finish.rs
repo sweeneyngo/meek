@@ -446,6 +446,138 @@ fn what_you_set_stays_and_the_rest_is_found() {
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }
 
+/// A chorus that is wetter in the original, or that has an echo, is so in the finished song too, and the verse isn't. A singer who has
+/// doubles there gets nothing, and neither does a block that you have set.
+#[test]
+fn a_wet_chorus_is_as_wet_in_the_finished_song() {
+    let (inst, tone, lines) = synth_song(60.0, 7);
+    let dry = mix(&tone, &breath(&tone));
+    let before = |line: usize| lines[line].0 - 0.4;
+    let starts = [0.0, before(3), before(7), before(10), 60.0];
+    let within = |x: &Audio, chorus: bool| {
+        let is_chorus = |s: usize| {
+            starts
+                .iter()
+                .rposition(|start| *start <= s as f64 / SR as f64)
+                .is_some_and(|n| n % 2 == 1)
+        };
+        let gate = |side: &Vec<f32>| {
+            side.iter()
+                .enumerate()
+                .map(|(s, x)| if is_chorus(s) == chorus { *x } else { 0.0 })
+                .collect()
+        };
+        Audio(x.0.each_ref().map(gate))
+    };
+    let named = |original: &Audio, yours: &Audio, starts: &[f64]| {
+        let mut rig = rig(original, yours, &inst);
+        let names = ["Verse", "Chorus"].into_iter().cycle();
+        let parts = starts
+            .windows(2)
+            .zip(names)
+            .map(|(at, name)| Section(at[0], at[1], name.into(), 0.0));
+        rig.reference.sections = parts.collect();
+        rig
+    };
+    // Only the voice, and so quiet that no limiter touches it.
+    let made_with = |original: &Audio, chain: Chain, starts: &[f64]| -> Done {
+        meek_core::finish::finish(Wanted {
+            rig: &named(original, &dry, starts),
+            vocal: &dry,
+            inst: &Audio::zeros(inst.len()),
+            music: &Music::at(0.0),
+            goal: -40.0,
+            chain,
+            yours: Yours::default(),
+            file: &Found {
+                looked: true,
+                ..Found::default()
+            },
+        })
+        .expect("a song")
+    };
+    let made = |original: &Audio, chain: Chain| made_with(original, chain, &starts);
+    let wet = |decay, verse, chorus| {
+        let room = |x, send| reverb(&x, decay, send, 1, -4.0);
+        mix(&room(within(&dry, false), verse), &room(within(&dry, true), chorus))
+    };
+    let much = wet(1.8, -22.0, -8.0);
+    let echo = mix(&much, &minus(&delay(&within(&dry, true), 0.32, -10.0, -7.0), &within(&dry, true)));
+    for (what, original) in [
+        ("much more", &much),
+        ("a little more", &wet(1.5, -15.0, -10.0)),
+        ("an echo too", &echo),
+    ] {
+        let done = made(original, Chain::usual());
+        let mut song = done.song;
+        song.0.iter_mut().for_each(|side| side.resize(inst.len(), 0.0));
+        let heard = named(original, &song, &starts);
+        for part in ["Verse", "Chorus"] {
+            let report = heard
+                .within(part)
+                .and_then(|there| there.report(&Settings::default()))
+                .expect("a report");
+            let off = report
+                .space
+                .iter()
+                .filter(|row| row.status == Status::Fix && ["width", "tail_early"].contains(&row.key));
+            let off: Vec<_> = off.map(|row| format!("{} {:+.1}", row.key, row.diff)).collect();
+            assert!(off.is_empty(), "{what}, in the {part}: {off:?} with {:?}", done.chain.sends);
+        }
+        let more = done
+            .all
+            .iter()
+            .find(|say| say.text.contains("reverb than the rest. yours does too"));
+        assert!(
+            more.is_some_and(|say| say.line.as_ref().is_some_and(|line| line.starts_with("go 0:"))),
+            "{:?}",
+            done.all
+        );
+        let echoes = done
+            .all
+            .iter()
+            .any(|say| say.text == "the chorus has an echo, and the rest has none. yours does too");
+        assert!(
+            echoes == (what == "an echo too") && done.live.contains("what a part has of its own"),
+            "{:?}",
+            done.all
+        );
+    }
+
+    let mut chain = Chain::usual();
+    let mine = Own {
+        part: "Chorus".into(),
+        on: None,
+        set: serde_json::json!({ "send": -30.0 }).as_object().expect("knobs").clone(),
+        auto: Vec::new(),
+    };
+    chain.sends[0].own = vec![mine];
+    assert_eq!(
+        made(&much, chain.clone()).chain.sends[0].own,
+        chain.sends[0].own,
+        "you have set how much"
+    );
+    chain.sends[0].lock = true;
+    assert_eq!(made(&much, chain.clone()).chain.sends[0], chain.sends[0], "a locked block");
+
+    let twice = within(&dry, true)
+        .0
+        .map(|side| [vec![0.0; 23 * MS], side[..side.len() - 23 * MS].to_vec()].concat());
+    let [left, _] = scale(&Audio(twice), -6.0).0;
+    let doubled = Audio([left.clone(), left.iter().map(|x| -x).collect()]);
+    let doubled = made(&reverb(&mix(&dry, &doubled), 1.4, -12.0, 1, -4.0), Chain::usual());
+    // Parts that were cut in the wrong place would get the chorus's reverb onto lines of the verse.
+    let moved = made_with(&much, Chain::usual(), &[0.0, before(2), before(5), before(9), 60.0]);
+    for done in [doubled, moved] {
+        assert!(!done.chain.has_own() && !done.live.contains("a part"), "{:?}", done.chain.sends);
+    }
+}
+
+/// `a` without what is in `b` too.
+fn minus(a: &Audio, b: &Audio) -> Audio {
+    Audio(std::array::from_fn(|c| a.0[c].iter().zip(&b.0[c]).map(|(a, b)| a - b).collect()))
+}
+
 /// A word that only you shout goes back to its line. One that the original shouts too stays, and so does one that you turned up.
 #[test]
 fn a_word_that_jumps_out_goes_back_to_its_line() {

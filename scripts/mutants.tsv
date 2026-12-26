@@ -131,7 +131,7 @@ crates/core/src/mixer.rs	.wrapping_mul(seed.wrapping_mul(2).wrapping_add(1));	.w
 crates/core/src/places.rs	at.max(end + clear).min(start - clear)	at.max((end + clear).min(at)).min((start - clear).max(at))	a line over a border keeps one sound
 crates/core/src/recipe.rs	room.send < FAINTEST && self.part.is_none()	room.send < FAINTEST	a part keeps a reverb that is too faint for a song
 crates/core/src/recipe.rs	const LINES: usize = 2;	const LINES: usize = 1;	one line gets no reverb of its own
-crates/core/src/recipe.rs	self.settled(chain, chain.has_auto(|b| !b.lock));	self.settled(chain, false);	what a match gave a part goes with the song's
+crates/core/src/recipe.rs	self.settled(chain, Parts::odd(chain.has_auto(|b| !b.lock)));	self.settled(chain, Parts::Alike);	what a match gave a part goes with the song's
 crates/core/src/recipe.rs	if odd.is_empty() {	if odd.is_empty() || true {	a part that still sounds wrong keeps nothing
 crates/core/src/parts.rs	under("tail_early", TOO_DRY) && under("width", 0.0)	false	a reverb that fills the rests of its part is heard there
 crates/core/src/parts.rs	let hidden = !differs	let hidden = false && !differs	a part whose dry rests the music hides isn't left too wet
@@ -158,6 +158,10 @@ crates/core/src/sound.rs	(toned * (from + (to - from) * i as f64 / MS as f64)) a
 crates/core/src/sound.rs	const FADE: usize = 20;	const FADE: usize = 1;	finished: a note held over a border clicks
 crates/core/src/sound.rs	let gate = Gate::of(holds);	let gate = Gate::of(holds.filter(|_| false));	finished: the chorus's own reverb is heard all through the song
 crates/core/src/sound.rs	*wet = level * x + again * *wet;	*wet = if x == 0.0 { 0.0 } else { level * x + again * *wet };	finished: an echo stops where its part ends
+crates/core/src/by_part.rs	|| one.1 == Some(Guess::Misread) {	|| true {	finished: a wet chorus gets the reverb of the song
+crates/core/src/parts.rs	which == Parts::Heard && unit	false && unit	finished: a chorus that is a little wetter is told by its width and its tail together
+crates/core/src/by_part.rs	all.into_iter().filter(|(chain, _)| self.differs_as(chain)).collect()	all	finished: a chorus that begins in the wrong place puts its reverb on the verse
+crates/core/src/by_part.rs	let is_narrow = now[0] < -2.0 * TOO_WIDE;	let is_narrow = false;	finished: a reverb under the chorus's own echo is heard by how wide the voice is
 crates/core/src/last.rs	(0..held.len()).map(|j| mean(&held[j.saturating_sub(AHEAD)..=j])).collect()	held.iter().map(|&g| mean(&[g])).collect()	finished: the limiter goes down before a peak
 crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(heard, middle) <= goal	finished: a song with too little room ends quieter
 crates/core/src/music.rs	2.0 * db(gain)	0.0 * gain	finished: the off-vocal is as loud as it is in the song

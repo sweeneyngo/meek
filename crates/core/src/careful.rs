@@ -1,5 +1,5 @@
-//! A match for a song that nobody turns a knob on afterwards. Where the original's reverb can hardly be read, it gets one that can't
-//! be far off. On the page somebody hears a wrong guess and turns it down.
+//! A match for a song that nobody turns a knob on afterwards, with the same settings all through. Where the original's reverb can hardly
+//! be read, it gets one that can't be far off. On the page somebody hears a wrong guess and turns it down. `by_part` does the rest.
 
 use crate::chain::{Block, Chain, Does};
 use crate::dsp::FPS;
@@ -33,11 +33,11 @@ const LENGTHS: [f64; 2] = [1.0, 2.0];
 const SOONER: f64 = 15.0;
 
 /// A voice this much wider than the original's has too loud a reverb, in dB.
-const TOO_WIDE: f64 = 3.0;
+pub(crate) const TOO_WIDE: f64 = 3.0;
 
 /// What a reverb is brought to the original's by.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum By {
+pub(crate) enum By {
     /// How loud it is in the rests.
     Rests,
     /// That, its length and its tone.
@@ -57,8 +57,8 @@ const SOFT: f64 = 12.0;
 const MISSING: f64 = 30.0;
 
 impl Rig {
-    /// A match as `matched` finds it, but for a reverb that it can't be sure of. The reason, if it is a guess.
-    pub fn careful(&self, chain: &Chain) -> Result<(Chain, Option<Guess>), String> {
+    /// `careful` for a song whose parts are alike.
+    pub(crate) fn in_one(&self, chain: &Chain) -> Result<(Chain, Option<Guess>), String> {
         let found = self.matched(chain, None)?;
         let (guess, room) = self.ordinary(&found);
         let verb = found.open(Unit::Room).pop().and_then(|id| found.block(id)).cloned();
@@ -84,7 +84,7 @@ impl Rig {
     /// `chain` with volume moves that hold until the next phrase, or until the song is over. A match lets one go soon after the
     /// original's phrase, and a word that you hold longer would jump back in the middle.
     /// A fader that is locked or off is somebody else's, and stays as it is.
-    fn held(&self, mut chain: Chain) -> Chain {
+    pub(crate) fn held(&self, mut chain: Chain) -> Chain {
         if !chain.fader.is_open() {
             return chain;
         }
@@ -101,7 +101,7 @@ impl Rig {
     }
 
     /// Whether the original's reverb is a guess, and one to take instead of what `found` has.
-    fn ordinary(&self, found: &Chain) -> (Option<Guess>, Option<Room>) {
+    pub(crate) fn ordinary(&self, found: &Chain) -> (Option<Guess>, Option<Room>) {
         let orig = &self.reference.space;
         let verb = found.open(Unit::Room).pop().and_then(|id| found.block(id));
         let Some((id, Does::Verb(set))) = verb.map(|b| (b.id, &b.does)) else {
@@ -181,7 +181,7 @@ impl Rig {
 
     /// `room` as loud as the original's, by what it adds to your voice alone, and never so loud that your voice gets wider than the
     /// original's: an echo in the rests, or music, makes a reverb seem louder than it is.
-    fn like_the_original(&self, bare: &Chain, id: u32, mut room: Room, by: By, most: f64) -> Room {
+    pub(crate) fn like_the_original(&self, bare: &Chain, id: u32, mut room: Room, by: By, most: f64) -> Room {
         let orig = &self.reference.space;
         let alone = self.play(bare).track;
         for _ in 0..8 {

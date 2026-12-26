@@ -1196,8 +1196,11 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!(server.get("/api/songs/one").json()["finished"], made);
 
     // What you have set stays, and there is one song at a time.
-    let louder = finished(&server, "one", take, json!({ "chain": chain, "yours": { "level": 6.0 } })).json();
+    let mut with_mine = json!(chain);
+    with_mine["sends"][0]["own"] = json!([{ "part": "A", "set": { "send": -15.0 } }]);
+    let louder = finished(&server, "one", take, json!({ "chain": with_mine, "yours": { "level": 6.0 } })).json();
     assert_eq!(louder["chain"]["fader"]["set"]["level"], 6.0);
+    assert_eq!(louder["chain"]["sends"][0]["own"], with_mine["sends"][0]["own"]);
     assert_eq!(louder["file"], "one take 1 finished 2.wav");
     assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));
     // Without room for another one, the one before is still whole.

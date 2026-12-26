@@ -28,6 +28,9 @@ const TOO_WET: f64 = 6.0;
 /// How much softer than the original's your tail has to be to be too dry for sure where only one rest is left to hear it in, in dB.
 /// A breath of the other singer's in that rest can be as loud, but it makes no voice wider.
 const TOO_DRY: f64 = 12.0;
+/// How much wetter or drier than the rest of the song a part has to be by both of two readings, in dB. Alike parts, singers who change
+/// and doubles never came to 3 in both, and parts that differ by 6 dB or more mostly did.
+const WETTER: f64 = 3.0;
 /// A voice this much narrower than the original's has lost a reverb that it needs, in dB.
 const NARROW: f64 = 20.0;
 
@@ -329,17 +332,37 @@ impl Echoing {
     }
 }
 
+/// Which parts a match may give a reverb or an echo of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Parts {
+    /// None.
+    Alike,
+    /// Those where a reading is surely off, and only there.
+    Odd,
+    /// Those too where how wide the voice is and how loud its tail is say the same, even if neither would be sure by itself. For
+    /// whoever holds the outcome against one setting for all of the song.
+    Heard,
+}
+
+impl Parts {
+    pub(crate) fn odd(by_part: bool) -> Parts {
+        if by_part { Parts::Odd } else { Parts::Alike }
+    }
+}
+
 /// A part that gets a reverb or an echo of its own.
 #[derive(Clone, Debug)]
 pub(crate) struct Named {
     pub part: String,
     /// The music hides the original's tail there, so all that is known is that yours is too wet.
     pub hidden: bool,
+    /// Named by `wetter`, so `still_odd` has no say in it.
+    pub heard: bool,
 }
 
 /// The parts where the original's reverb or echo is another one than in the rest of the song, once the song's is set in `chain`.
 /// How wide the voice or its tail is never says so: doubles read like that.
-pub(crate) fn named(rig: &Rig, chain: &Chain, unit: Unit) -> Result<Vec<Named>, String> {
+pub(crate) fn named(rig: &Rig, chain: &Chain, unit: Unit, which: Parts) -> Result<Vec<Named>, String> {
     let echoing = rig.echoing();
     let echoes = |part: Option<&str>| !chain.within(part).echoes().is_empty();
     let is_quiet = echoing.own.is_empty() && !echoing.is_everywhere() && !rig.parts().into_iter().any(echoes);
@@ -348,6 +371,11 @@ pub(crate) fn named(rig: &Rig, chain: &Chain, unit: Unit) -> Result<Vec<Named>, 
     }
     let take = rig.play(chain);
     let found = rig.compare(&rig.measure(&take)?).odd;
+    let heard = if which == Parts::Heard && unit == Unit::Room {
+        wetter(rig, &take)?
+    } else {
+        Vec::new()
+    };
     let mut out = Vec::new();
     for part in rig.parts().into_iter().flatten() {
         let there = rig.within(part)?;
@@ -367,11 +395,31 @@ pub(crate) fn named(rig: &Rig, chain: &Chain, unit: Unit) -> Result<Vec<Named>, 
         let is_hidden = orig.tail_early < orig.tail_floor + REVERB_ROOM && yours[0] - orig.tail_early >= TOO_WET;
         let hidden = !differs && mine && !has_echo && is_hidden && there.rests().len() >= FEW_RESTS;
         let filled = !differs && unit == Unit::Room && !has_echo && fills_its_rests(&there, &take)?;
-        if differs || hidden || filled {
-            out.push(Named { part: part.into(), hidden });
+        let heard = heard.iter().any(|x| x == part);
+        if differs || hidden || filled || heard {
+            let part = part.into();
+            out.push(Named { part, hidden, heard });
         }
     }
     Ok(out)
+}
+
+/// The parts that are too wet or too dry beside the one with the most lines, by how wide the voice is there and by how loud its tail
+/// is. Doubles only make a voice wider, and a breath or a note that is held only makes a rest louder.
+fn wetter(rig: &Rig, take: &Take) -> Result<Vec<String>, String> {
+    let mut all: Vec<(String, usize, [f64; 2])> = Vec::new();
+    for part in rig.parts().into_iter().flatten().filter(|part| !rig.echoing().has(Some(part))) {
+        let there = rig.within(part)?;
+        all.push((part.into(), count(&rig.lines_in(Some(part))), there.too_wet(take)?));
+    }
+    let Some((most, _, usual)) = all.iter().max_by_key(|x| x.1).cloned() else {
+        return Ok(Vec::new());
+    };
+    let differs = |x: &[f64; 2]| {
+        let [wide, loud] = [x[0] - usual[0], x[1] - usual[1]];
+        wide.abs() >= WETTER && loud.abs() >= WETTER && wide.signum() == loud.signum()
+    };
+    Ok(all.into_iter().filter(|x| x.0 != most && differs(&x.2)).map(|x| x.0).collect())
 }
 
 /// Whether a reverb of the original goes on into the next line nearly all through this part. Then `odd` has too few rests to be sure,
@@ -390,7 +438,7 @@ fn fills_its_rests(there: &Rig, take: &Take) -> Result<bool, String> {
 pub(crate) fn still_odd(rig: &Rig, chain: &Chain, unit: Unit, parts: &[Named]) -> Result<Vec<String>, String> {
     let found = if unit == Unit::Room { rig.report(chain)?.odd } else { Vec::new() };
     let mut out = Vec::new();
-    for Named { part, .. } in parts {
+    for Named { part, .. } in parts.iter().filter(|x| !x.heard) {
         let there = rig.within(part)?;
         let set = chain.within(Some(part));
         let gone = !set.sends.iter().any(|b| b.works() && b.does.unit() == unit);

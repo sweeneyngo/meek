@@ -110,10 +110,7 @@ export function handsOn(rack: OpenRack, unit: () => Unit, clock: Clock, { turn, 
     turned: held,
     scale,
     write,
-    knobs: () => {
-      const one = unit()
-      return one === 'eq' ? [] : KNOBS_IN[one].map(knob)
-    },
+    knobs: () => KNOBS_IN[unit()].map(knob),
     /** Keeps what is there before a drag, so that it can be given back. */
     grab: (at: [number, number]) => (grabbed = { desk: rack.desk.value, at }),
     held: () => grabbed?.at ?? null,

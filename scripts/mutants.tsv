@@ -167,7 +167,7 @@ crates/cli/src/finish.rs	let new = files.filter(|_| store::load_reference(song).
 crates/cli/src/store.rs	for file in FINISHED.iter().rev() {	for file in FINISHED.iter().take(0) {	finished: the song on the page stays when its take goes
 crates/cli/src/door.rs	if check.time != take {	if false {	finished: the page gets a song of another take than it shows
 crates/cli/src/store.rs	fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;	fs::rename(sound_tmp, &sound).and_then(|()| fs::copy(&sound, sound_tmp)).map_err(io)?; fs::write(last_tmp, &text).map_err(io)?;	finished: a check that fails leaves its sound beside the last one
-crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))		finished: the sound of one take is mixed by the numbers of another
+crates/cli/src/door.rs	.filter(|vocal| check.is_of(&track(vocal, false).k))	.filter(|vocal| vocal.len() > 0)	finished: the sound of one take is mixed by the numbers of another
 crates/cli/src/door.rs	crate::listen_again(name, &check, &own).is_ok()	false	finished: a take that an older meek heard is taken as it left it
 crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {	finished: another file that has the name of the original tells how loud the song is
 crates/cli/src/door.rs	if let Some(wrong) = stored.meta.wrong.flatten() {	if let Some(wrong) = None::<Wrong> {	finished: the page makes a song of files that looked wrong

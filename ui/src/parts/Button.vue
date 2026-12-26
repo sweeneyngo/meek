@@ -3,10 +3,10 @@ import type { Part } from './part'
 
 type Kind = 'main' | 'chosen' | 'plain' | 'bare'
 /** What a screen is for. Nothing else gets your color as its ground. */
-const MAIN = ['match', 'take all']
+const MAIN = ['finish', 'save', 'match', 'take all']
 
 export const part: Part = {
-  about: 'A word you press. Only match and take all have your color, and white is one that is on.',
+  about: 'A word you press. Only finish or save, match and take all have your color, and white is one that is on.',
   start: 'button match\nbutton [play]\nbutton undo',
   read(rest) {
     const on = /^\[(.+)\]$/.exec(rest)?.[1]
@@ -17,11 +17,19 @@ export const part: Part = {
 </script>
 
 <script setup lang="ts">
-withDefaults(defineProps<{ text: string; kind?: Kind }>(), { kind: 'plain' })
+withDefaults(
+  defineProps<{
+    text: string
+    kind?: Kind
+    /** What it does is on its way. It keeps the focus, so that the keyboard goes on from there. */
+    isWaiting?: boolean
+  }>(),
+  { kind: 'plain' },
+)
 </script>
 
 <template>
-  <button type="button" :class="kind">{{ text }}</button>
+  <button type="button" :class="isWaiting ? 'plain' : kind" :aria-disabled="isWaiting || undefined">{{ text }}</button>
 </template>
 
 <style scoped>
@@ -40,5 +48,9 @@ button {
 }
 .plain {
   border: var(--edge) solid var(--line);
+}
+[aria-disabled='true'] {
+  color: var(--dim);
+  cursor: default;
 }
 </style>

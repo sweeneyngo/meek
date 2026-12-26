@@ -1,4 +1,4 @@
-// The page on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a match.
+// The page on a phone, with real touches: for page-check.mjs, and by itself from an empty meek to a saved song.
 //   pnpm -C ui build && node scripts/thumb.mjs ui/dist ui/public/demo <folder for pictures>
 // There the demo song stands in for what meek would hear, which takes no ffmpeg. With a meek of its own, it hears it itself:
 //   MEEK_HOME=$(mktemp -d) target/release/meek serve --port 7979
@@ -252,11 +252,13 @@ async function makeRoom({ page, expect, phone, see }, { width, height }) {
 }
 
 /** Ends with nothing off that a match can set right. */
-async function matchAll({ page, expect, see }) {
+async function matchAll({ page, expect, see, pick }) {
   await tap(word(page, 'mix'))
   const off = async () => parseInt(await page.locator('.top .off').innerText())
   const before = await off()
-  await tap(page.locator('.top .main'))
+  // Where meek can finish songs, that has the place beside the title, and match is first in the list.
+  if ((await page.locator('.top .main').innerText()) === 'match') await tap(page.locator('.top .main'))
+  else await pick('match')
   await page.waitForFunction(() => /^match  (set|nothing)/.test(document.querySelector('.docked [role="status"]').textContent), null, { timeout: 30000 })
   await nextFrame(page)
   expect((await off()) < before, `a match leaves ${await off()} of ${before} off`)
@@ -325,9 +327,24 @@ async function addSong({ page, expect, see, pick }, files) {
   await see('chain at first')
 }
 
-/** A meek with no songs that hears the demo song in whatever it gets. */
+/** Press finish, press save, and the song is there under its own name. A knob after that is not in it, and finish is back. */
+async function finishAndSave({ page, expect, see }) {
+  const button = page.locator('.top .main')
+  await tap(button)
+  await page.locator('.finished .wide').waitFor({ timeout: 60000 })
+  await tap(page.locator('.deck').getByRole('button', { name: 'you', exact: true }))
+  await see('finished')
+  const [file] = await Promise.all([page.waitForEvent('download'), tap(page.locator('.finished .wide'))])
+  expect(/^night-train take \d+ finished\.wav$/.test(file.suggestedFilename()) && (await file.failure()) === null, `save hands out "${file.suggestedFilename()}"`)
+  await tap(word(page, 'comp'))
+  expect((await button.innerText()) === 'save', `with a finished song the button says "${await button.innerText()}"`)
+  await tap(page.getByRole('button', { name: 'ratio, a little more' }))
+  expect((await button.innerText()) === 'finish', `after a knob the button says "${await button.innerText()}"`)
+}
+
+/** A meek with no songs that hears the demo song in whatever it gets. Finished, a song has the blocks it came with. */
 async function pretend(page, files) {
-  const song = { ...JSON.parse(readFileSync(join(files, 'song.json'), 'utf8')), name: 'night-train' }
+  const song = { ...JSON.parse(readFileSync(join(files, 'song.json'), 'utf8')), name: 'night-train', finished: null }
   const unsung = { ...song, envelope: { ...song.envelope, yours: null }, audio: { ...song.audio, vocal: { available: false, offset: 0 } }, check: null, report: null, history: [], rig: false }
   let now = null
   await page.route('**/api/**', (route) => {
@@ -337,6 +354,8 @@ async function pretend(page, files) {
     if (what === 'audio') return route.fulfill({ path: join(files, `${which}.mp3`) })
     if (what === 'rig') return route.fulfill({ path: join(files, 'rig.bin') })
     if (what === 'files') return route.fulfill({ json: { bytes: 1 } })
+    if (what === 'finished') return route.fulfill({ path: join(files, 'original.mp3') })
+    if (what === 'finish') return route.fulfill({ json: { id: '1', seconds: song.duration, file: 'night-train take 1 finished.wav', loud: 'as loud as the original', live: '', chain: route.request().postDataJSON().chain, says: [{ text: 'the reverb is a guess', line: 'verb' }] } })
     const isList = route.request().url().endsWith('/api/songs')
     return route.fulfill({ json: isList ? { songs: now ? [{ name: now.name, phrases: 1, checked: null, level: null, fixes: null }] : [], house: 0 } : now })
   })
@@ -352,8 +371,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = await onPhone(site, { ...size, pictures, ...(!isReal && { before: (page) => pretend(page, files) }) })
   await takeSteps(here, [addSong], files)
   await walkByThumb(here, size)
+  // A meek that can't finish songs yet has no such button.
+  if ((await here.page.locator('.top .main').innerText()) !== 'match') await takeSteps(here, [finishAndSave])
   const wrong = await here.leave()
   await site.close()
-  console.log(wrong.length ? wrong.join('\n') : 'from an empty meek to a match, and nothing broke')
+  console.log(wrong.length ? wrong.join('\n') : 'from an empty meek to a saved song, and nothing broke')
   process.exit(wrong.length ? 1 : 0)
 }

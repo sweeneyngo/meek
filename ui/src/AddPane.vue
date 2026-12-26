@@ -13,7 +13,12 @@ import SongCare from './SongCare.vue'
 import type { Takes } from './takes'
 import TakesPane from './TakesPane.vue'
 
-const props = defineProps<{ adding: AddingState; care: Care; takes: Takes; line: Pick<Line, 'act' | 'give' | 'typed'> }>()
+const props = defineProps<{
+  adding: AddingState
+  care: Care
+  takes: Takes
+  line: Pick<Line, 'act' | 'give' | 'typed'>
+}>()
 
 const shown = computed(() => props.adding.shown.value)
 const songs = computed(() => props.adding.songs.value)
@@ -148,7 +153,7 @@ onBeforeUnmount(() => {
     <p v-if="adding.note.value" class="wrong" role="alert">! {{ adding.note.value }}</p>
     <p v-for="one in adding.news.value" :key="`${one.pane} ${one.name} ${one.isBusy}`" :class="{ wrong: one.wrong }" :role="one.wrong ? 'alert' : 'status'">{{ one.wrong ? `! ${one.text}` : one.text }} <Button text="see it" @click="see(one)" /></p>
     <p v-if="warning && shown !== 'songs'" class="wrong" role="alert">! {{ warning }}</p>
-    <p v-if="unheard && shown !== 'songs' && shown !== 'new'" role="status">
+    <p v-if="unheard && (!shown || shown === 'vocal')" role="status">
       {{ unheard }}
       <template v-if="adding.demo === undefined && song">You don't have to.{{ song.check ? ' Adding it again clears your last check.' : '' }} <Button text="add it again" @click="line.act('new', `song ${song.name}`)" /></template>
     </p>
@@ -170,6 +175,8 @@ onBeforeUnmount(() => {
       <!-- Also with no last check: measuring the original again clears that one and keeps these. -->
       <TakesPane v-if="takes.list.value.length > 0" :takes="takes" @act="line.act" />
     </Pane>
+    <!-- The finished song, which the page draws. -->
+    <slot v-if="shown === 'finished'" />
   </div>
 </template>
 

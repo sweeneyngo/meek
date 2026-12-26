@@ -1,5 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Adding, AddingState } from './adding'
+import { createFinishing } from './finishing'
+import type { api as realApi } from './api'
 import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
@@ -23,8 +25,8 @@ const nothing = () => undefined
 
 type Given = Parameters<typeof createCare>[0]
 /** What meek does about the songs. A test that asks for it puts its own in. */
-const meekOf = (): Pick<Given, 'api'> & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
-  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked },
+const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finished'> } & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
+  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked, finish: unasked, finished: unasked },
   refreshList: unasked,
   open: unasked,
   retell: nothing,
@@ -58,7 +60,13 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     sound, listen: nothing, moved: nothing, goTo: goToLater,
   })
   const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
-  const commands = commandsOf({ adding, care, takes, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
+  const saved = ref<string[]>([])
+  const finishing = createFinishing({
+    api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id) },
+    view, opened, adding, sound, isTyping: () => line.typed.value !== null,
+    hand: (_, name) => void saved.value.push(name),
+  })
+  const commands = commandsOf({ adding, care, takes, finishing, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))
   function type(text: string) {
     line.open(text)
@@ -70,5 +78,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved }
 }

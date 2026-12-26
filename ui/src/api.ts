@@ -1,17 +1,19 @@
 import { fileExt } from './format'
-import type { AudioName, Bin, Damaged, Song, SongSummary, Source } from './types'
+import type { AudioName, Bin, Damaged, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read. */
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, and `says` why no song was made of the files. */
 export class Refused extends Error {
   readonly file: Role | undefined
   readonly damaged: Damaged | undefined
+  readonly says: readonly Say[] | undefined
 
-  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null } = {}) {
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[] } = {}) {
     super(message)
     this.file = about.file ?? undefined
     this.damaged = about.damaged ?? undefined
+    this.says = about.says
   }
 }
 
@@ -29,7 +31,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await ask(path, init)
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) {
-    const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged }
+    const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[] }
     throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
   }
   return body as T
@@ -47,6 +49,17 @@ const post = (body: object): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+/** A song of four minutes takes about two seconds, and may have to wait until meek has listened to another one. After this long, in ms, nothing will come. */
+const LONGEST = 120000
+
+/** The finished song as a file. It is read once, to play it and to save it. */
+async function finished(name: string, id: string): Promise<Blob> {
+  const res = await ask(`/api/songs/${enc(name)}/finished?id=${enc(id)}`, { signal: AbortSignal.timeout(LONGEST) })
+  const file = res.ok ? await res.blob().catch(() => null) : null
+  if (!file) throw new Error('The finished song didn’t get here. Press finish once more.')
+  return file
+}
+
 const local = {
   songs: () => call<{ songs: SongSummary[]; house: number } & Partial<Bin>>('/api/songs'),
   song: (name: string) => call<Song>(`/api/songs/${enc(name)}`),
@@ -63,6 +76,8 @@ const local = {
   remove: (name: string) => call<{ name: string }>(`/api/songs/${enc(name)}`, { method: 'DELETE' }),
   restore: (name: string, at?: number) => call<{ name: string }>(`/api/deleted/${enc(name)}/restore`, post({ at })),
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
+  finish: (name: string, wanted: Wanted) => call<Finished>(`/api/songs/${enc(name)}/finish`, { ...post(wanted), signal: AbortSignal.timeout(LONGEST) }),
+  finished,
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
@@ -80,6 +95,8 @@ const demo: typeof local = {
   parts: refuse,
   remove: refuse,
   restore: refuse,
+  finish: refuse,
+  finished: refuse,
   rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }

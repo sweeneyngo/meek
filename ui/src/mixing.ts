@@ -56,6 +56,8 @@ function block(unit: Unit, page: Page): Command {
       if (value !== '') return set(value)
       ready()?.rack.show(unit)
       page.layouts.goTo('block')
+      // What meek says about the finished song leads to a block, which stands behind that.
+      if (page.adding.shown.value === 'finished') page.adding.close()
     },
     keys: [
       { key: '[', name: '[', text: 'block before', isOn: () => isNext(-1) },

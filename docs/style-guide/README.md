@@ -30,7 +30,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 2. **White means chosen.** Put a chosen word on an `ink` ground with `bg` text. Put a 2px `ink` outline, 2px away, around a chosen block, band or tile.
 3. **Show the number, then the target.** Every control shows its value in its real unit. When meek would move it, the target stands under the value in `original`, as `→ 3.1:1`, with a mark on the control.
 4. **Everything you can press, you can type.** A new button needs a command, and pressing it writes that command on the last line.
-5. **meek suggests, the person decides.** Nothing changes until someone presses `match`, `take it` or a target. A locked block is never touched, and every change can be undone.
+5. **meek suggests, the person decides.** Nothing changes until someone presses `finish`, `match`, `take it` or a target. A locked block is never touched, and every change can be undone.
 
 ## Words
 
@@ -47,7 +47,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 - Put everything on `bg`. Use `low` only for a header inside a list, such as the top of a suggestion.
 - Draw frames and title bars in `bar`, with `on-bar` for the text on them. Draw quiet lines in `line`.
 - Set values in `ink`. Set labels, units and choices not in use in `dim`.
-- Give one thing on the screen a `you` ground: `match`, or `take all` in review. The only others are the small buttons in the readings that add a missing block.
+- Give one thing on the screen a `you` ground: `finish`, which then says `save`, or `take all` in review. Where meek can't finish songs, as in the demo, it is `match`. The only others are the small buttons in the readings that add a missing block.
 - There is no color for errors or success. A refused command starts with `!`. A finished match turns the score from `you` to `ink`.
 - Keep every pair of text and ground at 4.5:1 or more, in every theme. [Themes](themes.md) has the checks.
 

@@ -6,8 +6,8 @@ import type { NewSongPhase, Slot } from './parts/NewSong.vue'
 import { type CheckPhase, busy, type createSession, wrongWith } from './session'
 import type { Song, Source } from './types'
 
-/** What can be open in the song's place. */
-export type Adding = 'songs' | 'new' | 'vocal'
+/** What can be open in the song's place. The finished song has it too: it comes of what was added. */
+export type Adding = 'songs' | 'new' | 'vocal' | 'finished'
 /** How a new song or a vocal came out, for whoever was looking elsewhere. */
 type End = { pane: 'new' | 'vocal'; name: string; wrong?: string | undefined }
 /** A line about what meek is at, or what came of it. */

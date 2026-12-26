@@ -1258,5 +1258,23 @@
     "file": "ui/src/line.ts",
     "old": "  if (value !== null && first.command.whole === true) return rowOfName(first, value)\n",
     "new": ""
+  },
+  {
+    "name": "the finished song is only heard while it fits the knobs",
+    "file": "ui/src/finishing.ts",
+    "old": "made.value.visit === visit.value && isSame(rack.value.now(), made.value.setup)",
+    "new": "made.value.visit === visit.value"
+  },
+  {
+    "name": "an answer for other knobs is dropped",
+    "file": "ui/src/finishing.ts",
+    "old": "=== null && isSame(now, setup) && same(yoursIn(now), yoursIn(setup))",
+    "new": "=== null"
+  },
+  {
+    "name": "your voice alone is not in the finished song",
+    "file": "ui/src/graph.ts",
+    "old": "const isHeard = isIn && !alone",
+    "new": "const isHeard = isIn"
   }
 ]

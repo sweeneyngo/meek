@@ -35,7 +35,7 @@ export const TYPED: Record<Named, Typed> = tableOf(
   }),
 )
 /** The knobs of each block that are typed by their names. */
-export const KNOBS_IN: Record<Unit, Named[]> = tableOf(UNITS.map((unit) => [unit, KNOBS_OF[unit].filter(isNamed)]))
+export const KNOBS_IN: Record<Unit, Named[]> = perKind((unit) => KNOBS_OF[unit].filter(isNamed))
 
 /** What can be typed for a block besides its knobs. */
 function moreIn<U extends Unit>(unit: U, desk: Desk, goal: Desk): Setting[] {

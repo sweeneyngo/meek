@@ -81,7 +81,7 @@ impl Does {
         }
     }
 
-    /// Whether it changes nothing that anyone could hear. The page goes by the same limits, in `desk.ts`.
+    /// Whether it changes nothing that anyone could hear. The page goes by the same limits, in `ui/src/kinds`.
     pub fn rests(&self) -> bool {
         match self {
             // Every kind of band by its name, so that a new one doesn't build before somebody says when it is flat.

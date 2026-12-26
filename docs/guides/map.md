@@ -171,7 +171,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | File | What it does |
 |---|---|
 | [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
-| [finish](../../crates/cli/src/finish.rs) | from your vocal to a finished song, and what it says on the way |
+| [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
@@ -235,7 +235,7 @@ If you drop the singer's own track too, `align_to` lines it up, and there is not
 4. [session](../../ui/src/session.ts) `runCheck` one check per song at a time
 5. [api](../../ui/src/api.ts) `upload` `check` sends it
 6. [serve](../../crates/cli/src/serve.rs) `run_check` hands it over
-7. [main](../../crates/cli/src/main.rs) `check` lines it up with the original
+7. [main](../../crates/cli/src/main.rs) `check` and [finish](../../crates/cli/src/finish.rs) `taken_in` put it in the middle and at its place in the song, and keep what only the file tells
 8. [features](../../crates/core/src/features.rs) `profile` measures it at the same moments as the original
 9. [compare](../../crates/core/src/compare.rs) `analyse` eleven readings, each with its own room for error
 10. [mixer](../../crates/core/src/mixer.rs) `Rig` packs what the page needs to try settings on it
@@ -367,14 +367,14 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 ### how a finished song ends up
 
-1. [finish](../../crates/cli/src/finish.rs) `finish` the steps, and their order
-2. [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first
+1. [finish](../../crates/core/src/finish.rs) `finish` the steps, and their order. `Yours` is what you have set of the fader
+2. [finish](../../crates/cli/src/finish.rs) `taken_in` and [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first, and `Found` what only its file tells
 3. [careful](../../crates/core/src/careful.rs) `careful` `LENGTHS` `SOONER` when the original's reverb is a guess, and what your voice gets then
 4. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
 5. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
-7. [finish](../../crates/cli/src/finish.rs) `cant_save` `still_off` what it says it can't do, and `NOISY` `FAR` from when on
-8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/cli/src/finish.rs) `is_the_take` which files it refuses
+7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on
+8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/core/src/finish.rs) `refused` which files it refuses
 
 ### what a song keeps
 

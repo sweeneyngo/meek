@@ -7,6 +7,7 @@ use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
 use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song};
 use mixing::{load, save, strip};
+use serde_json::Value;
 
 /// What `meek` prints when it isn't told what to do: to a file or a pipe, or as if to a terminal with colors.
 fn help(in_color: bool) -> String {
@@ -190,6 +191,25 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     for what in ["only on one side", "clipped in", "there is noise", "in the middle of a note at 0:"] {
         assert!(told.contains(what), "no '{what}' in: {told}");
     }
+    // A check takes it in the same way, and both keep what only its file tells.
+    let kept = || {
+        let file = |name: &str| std::fs::read(dir.join("home/songs/song").join(name)).expect("a file of the song");
+        let check: Value = serde_json::from_slice(&file("check.json")).expect("a check");
+        (check["found"].clone(), file("vocal.wav"))
+    };
+    let finished = kept();
+    said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
+    let (found, vocal) = kept();
+    assert!(
+        found == finished.0 && vocal == finished.1,
+        "{found} after a check, {} after a finish",
+        finished.0
+    );
+    let told = ["looked", "clipped", "aside", "cut_off", "nowhere"].map(|key| &found[key]);
+    assert!(
+        told[0] == true && told[1][0].is_number() && told[2] == "oneside" && told[3].is_number() && told[4] == false,
+        "{found}"
+    );
     let song = load(&dir.join("song finished.wav"));
     let rest = song
         .0

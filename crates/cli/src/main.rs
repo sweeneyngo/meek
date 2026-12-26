@@ -7,18 +7,20 @@ mod store;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
+use std::thread;
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, place, separate};
-use meek_core::compare::{Report, analyse, render};
+use meek_core::compare::{analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
-use meek_core::files::{Wrong, wrong};
+use meek_core::files::wrong;
 use meek_core::fmt::{num, signed};
 use meek_core::last::{loudness, sits};
 use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
+use meek_core::take::Found;
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -218,7 +220,6 @@ struct Original {
     it: Track,
     voice: Audio,
     loud: Vec<f32>,
-    wrong: Option<Wrong>,
 }
 
 fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<&str>, marks: Option<&str>) -> Result<Original, String> {
@@ -250,9 +251,9 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
         sits: Some(sits(&aligned, &vocal, &inst)),
+        wrong: Some(wrong(&aligned, &inst)),
     };
     Ok(Original {
-        wrong: wrong(&aligned, &inst),
         meta,
         profile,
         inst,
@@ -294,6 +295,7 @@ struct Placed {
     sure: bool,
     /// Whether it looks rendered from the start of the song.
     from_start: bool,
+    found: Found,
 }
 
 /// Finds where in the song a vocal belongs, by the original's loudness. One that is no more than `leave` samples from there
@@ -312,13 +314,13 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
         corr: found.corr,
         sure: found.sure,
         from_start: found.from_start,
+        found: Found::default(),
     })
 }
 
 /// What a check found: in words, in numbers, and what a match needs.
 struct Heard {
     text: String,
-    report: Report,
     vocal: Audio,
     rig: Rig,
 }
@@ -338,11 +340,19 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             corr: s.corr,
             sure: true,
             from_start: true,
+            found: Found::default(),
         };
         (placed, mix, store::Source::Mix)
     } else {
         let vocal = vocal_path.ok_or("pass --vocal or --mix")?;
-        (placed(&load(vocal)?, ref_k, 0)?, vocal, store::Source::Vocal)
+        // The off-vocal may be gone since the song was measured. Then nobody looks for it in the take.
+        let inst = Path::new(&stored.meta.inst);
+        let (raw, inst) = thread::scope(|s| {
+            let inst = s.spawn(|| inst.is_file().then(|| load(&stored.meta.inst).ok()).flatten());
+            (finish::recording(vocal), inst.join().unwrap_or(None))
+        });
+        let placed = finish::taken_in(raw?, ref_k, inst.as_ref().map(|inst| (inst, it)))?;
+        (placed, vocal, store::Source::Vocal)
     };
     if let Some(path) = save_vocal {
         save(path, &placed.vocal)?;
@@ -366,6 +376,7 @@ fn held(
         lag,
         corr,
         sure,
+        found,
         ..
     } = placed;
     let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
@@ -401,6 +412,7 @@ fn held(
         envelope: store::envelope(&vt.k),
         profile: prof,
         inst: Some(store::stamp(&it.k)),
+        found,
     };
     let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     keep(song, "vocal.wav", &vocal)?;
@@ -408,7 +420,6 @@ fn held(
     store::save_check(song, &made)?;
     Ok(Heard {
         text: format!("{text}\n\nTimeline chart: {}", plot.display()),
-        report: data,
         vocal,
         rig,
     })

@@ -7,8 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
+use meek_core::files::Wrong;
 use meek_core::stats::{db, mean32, nanmedian};
-use serde::{Deserialize, Serialize};
+use meek_core::take::Found;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 const MAGIC: &[u8; 8] = b"MEEKTRK1";
@@ -24,6 +26,14 @@ pub struct Meta {
     /// older meek measured has neither.
     pub loudness: Option<f64>,
     pub sits: Option<f64>,
+    /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
+    pub wrong: Option<Option<Wrong>>,
+}
+
+/// What is written down as nothing was looked for, and what isn't there wasn't.
+fn looked<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Option<Wrong>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +54,9 @@ pub struct Check {
     pub profile: Profile,
     /// The `stamp` of the off-vocal it was held against. An older meek's check has none until it is kept as a take.
     pub inst: Option<u64>,
+    /// What its file told before it was moved. Nobody looked for an older meek's check.
+    #[serde(default)]
+    pub found: Found,
 }
 
 #[derive(Serialize, Deserialize)]

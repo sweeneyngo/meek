@@ -2,12 +2,14 @@ use std::fs;
 use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use meek_core::chain::Chain;
 use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
 use meek_core::files::Wrong;
+use meek_core::mixer::Rig;
 use meek_core::stats::{db, mean32, nanmedian};
 use meek_core::take::Found;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -57,6 +59,30 @@ pub struct Check {
     /// What its file told before it was moved. Nobody looked for an older meek's check.
     #[serde(default)]
     pub found: Found,
+}
+
+/// A moment of an envelope is another one if it is further off than this, in dB. An envelope is kept to a tenth.
+const ANOTHER: f32 = 0.15;
+/// So many moments may be others in the same take, half a second in all: a voice that is cut off is faded after it is measured.
+const FADED: usize = ENVELOPE_FPS / 2;
+
+impl Check {
+    /// Whether `k` is the loudness of the voice that was checked, frame by frame.
+    pub fn is_of(&self, k: &[f32]) -> bool {
+        self.is_like(k, |_| true)
+    }
+
+    /// The same for the numbers of it, in which its pauses are silent, see `take::Pauses`. Its picture still has what lies in them.
+    pub fn is_in(&self, rig: &Rig) -> bool {
+        self.is_like(&rig.play(&Chain::usual()).track.k, |frames| !frames.contains(&0.0))
+    }
+
+    fn is_like(&self, k: &[f32], counts: impl Fn(&[f32]) -> bool) -> bool {
+        let heard = envelope(k);
+        let both = heard.iter().zip(&self.envelope).zip(k.chunks(FPS as usize / ENVELOPE_FPS));
+        let others = both.filter(|((a, b), frames)| counts(frames) && (*a - *b).abs() > ANOTHER);
+        heard.len() == self.envelope.len() && others.count() <= FADED
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -347,9 +373,48 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
             for stale in ["notes.bin", "check.json", "rig.bin", "vocal.wav"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
+            unfinished(&dir);
             Ok(())
         })
     })
+}
+
+/// Another meek may be writing a file that is younger than this.
+const LEFT_BEHIND: Duration = Duration::from_secs(600);
+
+/// A finished song, and what is said about it.
+pub const FINISHED: [&str; 2] = ["finished.wav", "finished.json"];
+
+/// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
+/// beside each other, wherever this stops. Without room for both, the one before stays.
+pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
+    let [sound, words] = FINISHED.map(|file| song_file(name, file));
+    let (sound, words) = (sound?, words?);
+    // What a meek left behind that was ended in the middle of its work. It is as large as a song, and nobody would ever look for it.
+    for file in fs::read_dir(song_dir(name)?).into_iter().flatten().flatten() {
+        let written = file.metadata().and_then(|about| about.modified()).ok();
+        let is_old = written.and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago > LEFT_BEHIND);
+        if is_old && file.file_name().to_string_lossy().starts_with(".tmp-") {
+            let _ = fs::remove_file(file.path());
+        }
+    }
+    replace(&words, |tmp| {
+        fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
+        replace(&sound, |tmp| {
+            fill(&sound, tmp)?;
+            match fs::remove_file(&words) {
+                Err(e) if e.kind() != ErrorKind::NotFound => Err(cant_save(&words, e)),
+                _ => Ok(()),
+            }
+        })
+    })
+}
+
+/// A finished song goes with the take it was made from.
+fn unfinished(dir: &Path) {
+    for file in FINISHED.iter().rev() {
+        let _ = fs::remove_file(dir.join(file));
+    }
 }
 
 /// Writes down where a song's two files are now, each only if it is gone from where it was: that may be the song's own upload, which
@@ -362,10 +427,23 @@ pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), Strin
     if gone.peek().is_none() {
         return Ok(());
     }
+    note(name, |meta| gone.for_each(|(file, _, now)| meta[file] = now.into()))
+}
+
+/// Writes down what an older meek didn't know of a song's files.
+pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
+    let now = serde_json::to_value(now).map_err(io)?;
+    note(name, |meta| {
+        ["loudness", "sits", "wrong"].iter().for_each(|key| meta[*key] = now[*key].clone())
+    })
+}
+
+/// Changes what is written down about a song's files, and leaves all the rest as it is.
+fn note(name: &str, change: impl FnOnce(&mut Value)) -> Result<(), String> {
     let path = song_file(name, "reference.json")?;
     let broken = |e: serde_json::Error| damaged(name, "reference.json", e);
     let mut stored: Value = serde_json::from_slice(&fs::read(&path).map_err(io)?).map_err(broken)?;
-    gone.for_each(|(file, _, now)| stored["meta"][file] = now.into());
+    change(&mut stored["meta"]);
     write(&path, serde_json::to_string_pretty(&stored).map_err(io)?)
 }
 
@@ -482,8 +560,10 @@ pub fn house() -> (Option<House>, usize) {
     (Some(house), refs.len())
 }
 
+/// To the thousandth, because takes are told apart by it, and two can come within a second.
 pub fn utc_now() -> String {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let secs = now.as_secs() as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -495,22 +575,50 @@ pub fn utc_now() -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rem / 3600,
         rem % 3600 / 60,
-        rem % 60
+        rem % 60,
+        now.subsec_millis()
     )
 }
 
-pub fn save_check(name: &str, check: &Check) -> Result<(), String> {
+/// The sound of a check, and the pack that settings are tried on. Both are of the same take as `check.json`.
+const CHECKED: [&str; 2] = ["vocal.wav", "rig.bin"];
+
+/// Keeps a check with its sound and its pack, which `fill` writes: it is told where they are to be, and where to write them. All of it
+/// is written before any of it takes the place of the last check, so one that fails leaves that one whole.
+pub fn save_check(name: &str, check: &Check, fill: impl FnOnce([&Path; 2], [&Path; 2]) -> Result<(), String>) -> Result<(), String> {
     let dir = song_dir(name)?;
+    let [sound, pack] = CHECKED.map(|file| dir.join(file));
+    let last = dir.join("check.json");
     keep_last(&dir)?;
     let text = serde_json::to_string(check).map_err(io)?;
-    let take = add_take(&dir, &text)?;
-    if let Err(e) = write(&dir.join("check.json"), text) {
-        // The person is told that this check failed, so it can't stand among the takes.
-        let _ = fs::remove_file(take);
-        return Err(e);
+    // A take that was listened to once more stays the take it is.
+    let again = takes(name).take(NEWEST).find(|(_, take)| take.time == check.time);
+    let again = again.map(|(n, _)| dir.join("takes").join(format!("{n}.json")));
+    aside(&sound, |sound_tmp| {
+        aside(&pack, |pack_tmp| {
+            aside(&last, |last_tmp| {
+                fill([&sound, &pack], [sound_tmp, pack_tmp])?;
+                fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;
+                let all = [(sound_tmp, &sound), (pack_tmp, &pack), (last_tmp, &last)];
+                all.iter().try_for_each(|(tmp, path)| sync(tmp).map_err(|e| cant_save(path, e)))?;
+                let take = match &again {
+                    Some(take) => write(take, &text).map(|()| None)?,
+                    None => Some(add_take(&dir, &text)?),
+                };
+                let moved = all
+                    .iter()
+                    .try_for_each(|(tmp, path)| fs::rename(tmp, path).map_err(|e| cant_save(path, e)));
+                // The person is told that this check failed, so it can't stand among the takes.
+                moved.inspect_err(|_| drop(take.map(fs::remove_file)))
+            })
+        })
+    })?;
+    unfinished(&dir);
+    if again.is_some() {
+        return Ok(());
     }
     let mut entry = Map::new();
     entry.insert("time".into(), Value::from(check.time.clone()));

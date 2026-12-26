@@ -12,6 +12,9 @@ import { nextFrame, tabThrough, takeSteps, visit } from './looks.mjs'
 /** The first is a phone, the second the smallest one that is sold, and the third a tablet. */
 export const PHONES = [[375, 812], [320, 568], [820, 1180]]
 
+/** Meek listens to the vocal before there is a chain. That is its work and not a press, and on a busy machine it takes longer than one may. */
+const LISTENS = { timeout: 60000 }
+
 /* ---------- what is on the screen ---------- */
 const title = async (page) => (await page.locator('.top .name span').first().innerText()).trim().toLowerCase()
 const said = async (page) => (await page.locator('.docked [role="status"]').first().textContent()).trim()
@@ -81,8 +84,8 @@ export async function onPhone(site, { width, height, path = '', before, pictures
   const { page, expect, look } = here
   // Whatever isn't there by then won't come.
   page.setDefaultTimeout(8000)
+  await page.locator('.middle .note[role="status"]').waitFor({ state: 'detached', ...LISTENS }).catch(() => expect(false, 'meek still listens to the vocal after a minute'))
   const see = async (name) => {
-    await nextFrame(page)
     await look(name)
     for (const what of await page.evaluate(forThumbs)) expect(false, `${name}: ${what}`)
     if (pictures) await page.screenshot({ path: join(pictures, `phone-${width}-${name.replaceAll(' ', '-')}.png`) })
@@ -182,7 +185,7 @@ async function goBack({ page, expect, pick }) {
   // A phone loads the page again by itself when it was away for a while.
   await tap(word(page, 'verb'))
   await page.reload({ waitUntil: 'networkidle' })
-  await page.locator('.open-block').waitFor().catch(() => {})
+  await page.locator('.open-block').waitFor(LISTENS).catch(() => {})
   seen.push(await title(page))
   await back()
   await tap(word(page, 'mix'))

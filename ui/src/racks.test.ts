@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Played } from './brain'
-import { BYPASS } from './desk'
+import { BYPASS, toSettings } from './chain'
 import { GOAL, fakeBrain, measured, played, settle } from './fake-brain'
 import { type Deferred, deferred, song } from './fixtures'
 import { createRacks } from './racks'
@@ -16,7 +16,7 @@ it('another song has a way back of its own, and the one before stays silent', as
     return late.at(-1)?.promise ?? played(measured(s))
   }
   const rooms: string[] = []
-  const { opened, load } = createRacks(async () => new ArrayBuffer(0), { set: (s) => sent.push(s), curve: () => undefined, room: () => rooms.push('room') }, () => fakeBrain({ play }).brain)
+  const { opened, load } = createRacks(async () => new ArrayBuffer(0), { set: (chain) => sent.push(toSettings(chain)), curve: () => undefined, room: () => rooms.push('room') }, () => fakeBrain({ play }).brain)
   const ready = () => {
     if (opened.value.kind !== 'ready') throw new Error(`it is ${opened.value.kind}`)
     return opened.value

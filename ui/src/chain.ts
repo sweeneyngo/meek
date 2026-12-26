@@ -60,6 +60,8 @@ export const untouched = (chain: Chain): Chain => chain.map((b) => turnedDown(b)
 const usual = <U extends Unit>(b: Block<U>): Block<U> => ({ ...b, set: ALL[b.unit].rest })
 /** A block as core answers, with the usual knobs where it does nothing. Core leaves them where they stood, and then a mark would say your own ratio. */
 export const asUsual = (b: Block): Block => (isDoing(b) ? b : usual(b))
+/** The same chain with the blocks of some kinds doing nothing. */
+export const rested = (chain: Chain, units: readonly Unit[]): Chain => chain.map((b) => (units.includes(b.unit) ? usual(b) : b))
 
 /** The volume moves a chain has, also while they are off, and the same chain with other ones. */
 export const movesIn = (chain: Chain): Move[] => setIn(chain, 'level').moves

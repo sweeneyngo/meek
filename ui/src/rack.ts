@@ -1,14 +1,14 @@
 import { type Ref, computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
-import { type Block, type Chain, ID, UNITS, blockIn, fromSettings, movesIn, ridden, setIn, soundOf, toSettings, untouched, withMoves, withSets, works } from './chain'
-import { type Desk, deskOf, turned, uses, without } from './desk'
-import { type Words, each, firstHeard, isRight, same } from './goal'
+import { type Block, type Chain, ID, UNITS, blockIn, movesIn, ridden, setIn, soundOf, toSettings, untouched, withMoves, withSets, works } from './chain'
+import { type Desk, deskOf, turned } from './desk'
+import { type Words, each, firstHeard, isRight, same, uses } from './goal'
 import { type Glide, animate, between, still } from './glide'
-import type { Band, Report, Room, Settings, Unit } from './types'
+import type { Band, Report, Room, Unit } from './types'
 import { type Verdict, inRender, inSong, judge, shown, tips, withCuts } from './verdict'
 
-/** Where the rack's settings go to be heard. */
-export type Sink = { set: (s: Settings) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
+/** Where the chain goes to be heard. It must take any: a turn that stops halfway would leave a match without an end. */
+export type Sink = { set: (chain: Chain) => void; curve: (gain: Float32Array) => void; room: (sides: Impulse) => void }
 
 const CLOSE: Verdict = { status: 'unknown', word: 'Close' }
 /** How often a match sets one unit before it leaves it at that. */
@@ -39,17 +39,17 @@ export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => un
  * hear: everything before it moves it, and it comes last.
  */
 export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide: Glide = animate) {
-  const { original, after, bare, own, render, say, first, fine, goal } = await firstHeard(brain, rig)
+  const { original, after, bare, own, render, say, first, fine, goal: five } = await firstHeard(brain, rig)
   /** Where neither voice has an echo, the chain has none. */
-  const target: Chain = fromSettings(goal).filter(({ unit }) => unit !== 'delay' || hasDelay(after))
+  const goal: Chain = five.filter(({ unit }) => unit !== 'delay' || hasDelay(after))
   /** How everything was before anyone turned anything. */
-  const start: Setup = { chain: untouched(target), live: new Set(fine) }
-  const units = target.map(({ unit }) => unit)
+  const start: Setup = { chain: untouched(goal), live: new Set(fine) }
+  const units = goal.map(({ unit }) => unit)
   const opened = (): Words => ({ ...first, level: own.level })
 
   const chain = shallowRef(start.chain)
   /** The same blocks where meek would set them. A fader's moves in here are the ones that would fit now. */
-  const marks = shallowRef(target)
+  const marks = shallowRef(goal)
   const live = shallowRef(start.live)
   const at = (u: Unit) => blockIn(chain.value, ID[u])
   /** What core's last answers say of each unit. */
@@ -92,12 +92,12 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   }
 
   /** What the units are judged by: the chain, with all that nobody has touched on and set right. The volume moves are the ones you have. */
-  const judged = () => withMoves(chain.value.map((b) => (live.value.has(b.unit) ? b : blockIn(target, b.id))), movesIn(chain.value))
+  const judged = () => withMoves(chain.value.map((b) => (live.value.has(b.unit) ? b : blockIn(goal, b.id))), movesIn(chain.value))
   /** The same, with what core can't say of an EQ that needs a cut. That goes by where meek's bands are now, as their cards do. */
   const verdicts = computed<Words>(() => (live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value))
 
   const played = shallowRef<Played>(bare)
-  sink.set(toSettings(chain.value))
+  sink.set(chain.value)
   sink.curve(bare.gain)
 
   let asked = 0
@@ -109,11 +109,11 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     answered = asked
     const [now, all] = [chain.value, judged()]
     const isHeard = same(soundOf(now), soundOf(all))
-    const mine = await brain.play(toSettings(now), !isHeard)
+    const mine = await brain.play(now, !isHeard)
     played.value = mine
     sink.curve(mine.gain)
-    const { report } = isHeard ? mine : await brain.play(toSettings(all))
-    const word = (u: Unit) => (live.value.has(u) ? say(report, u, toSettings(all)) : first[u])
+    const { report } = isHeard ? mine : await brain.play(all)
+    const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
     told.value = { ...each(word), level: judge(mine.report, 'level') }
     const { room } = toSettings(now)
     if (room && shape(room) !== sounding) {
@@ -127,7 +127,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** Measures again. While one answer is on its way, only the latest of the changes behind it counts. */
   function refresh(): Promise<void> {
-    sink.set(toSettings(chain.value))
+    sink.set(chain.value)
     asked += 1
     if (!busy) measuring = catchUp()
     return measuring
@@ -159,9 +159,8 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   }
 
   /** Where a unit's knobs belong, given how the others are set. */
-  async function belongs(unit: Unit, others = toSettings(unit === 'level' ? chain.value : judged())): Promise<Block> {
-    if (isRight(others, goal, unit)) return blockIn(target, ID[unit])
-    return blockIn(fromSettings(await brain.solve(without(others, unit), unit)), ID[unit])
+  async function belongs(unit: Unit, others = unit === 'level' ? chain.value : judged()): Promise<Block> {
+    return isRight(others, goal, ID[unit]) ? blockIn(goal, ID[unit]) : brain.solve(others, ID[unit])
   }
 
   /** What `fix` would make of a unit now, and what meek would hear then. Nothing turns. */
@@ -169,7 +168,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     const from = chain.value
     const goes = await belongs(unit)
     const to = withSets(from, [goes])
-    return { to: deskOf(to), report: (await brain.play(toSettings(to))).report }
+    return { to: deskOf(to), report: (await brain.play(to)).report }
   }
 
   /** Has the volume moves that would fit now in use. */
@@ -322,7 +321,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     ...outside,
     units,
     original,
-    tips: tips(after, goal.eq),
+    tips: tips(after, toSettings(goal).eq),
     words,
     played,
     open,

@@ -154,7 +154,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
 | [fade](../../ui/src/fade.ts) | swaps a sound without a click |
-| [brain](../../ui/src/brain.ts) | questions for core, asked without holding up the page |
+| [brain](../../ui/src/brain.ts) | questions for core about a chain, asked without holding up the page |
 | [rig.worker](../../ui/src/rig.worker.ts) | the thread those questions run on |
 | [rig](../../ui/src/rig.ts) | the door to core in the browser |
 | [api](../../ui/src/api.ts) | questions for the server, or for the hosted demo's files |

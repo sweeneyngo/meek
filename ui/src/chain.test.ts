@@ -1,47 +1,51 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { type Block, type Chain, FIVE, ID, asUsual, blockIn, fromCore, fromSettings, soundOf, toCore, toSettings, withSets, works } from './chain'
+import { brainWith } from './brain'
+import { type Block, type Chain, FIVE, ID, blockIn, fromSettings, soundOf, toCore, toSettings, withSets, works } from './chain'
 import { fakeSong } from './fake-song'
 import { ALL, namesIn } from './kinds/all'
 import { loadRig } from './rig'
-import type { Band, CoreBlock, CoreChain, Report, Settings } from './types'
+import type { Band, CoreChain, Report, Settings } from './types'
 
 const wasm = new Uint8Array(readFileSync(new URL('./meek.wasm', import.meta.url))).buffer
 
-/** meek's own rules with a song open, asked about chains and about settings. */
+/** meek's own rules with a song open: asked by the page about chains, and as they are, about settings too. */
 async function core() {
   const rig = await loadRig(wasm)
+  const brain = brainWith({ send: async (body) => ('open' in body ? rig.open(body.open) : rig.ask(body.question)), close: () => undefined })
   type Heard = { report: Report; tone: { orig: number[]; yours: number[] }; rests: number[] }
   const ask = <T>(question: Parameters<typeof rig.ask>[0]): T => JSON.parse(JSON.stringify(rig.ask(question).value))
   const play = (about: { settings: Settings } | { chain: CoreChain }) => ask<Heard>({ ask: 'play', ...about })
-  rig.open(await fakeSong({ open: async (file) => rig.open(file), play: async (settings) => play({ settings }) }))
-  const solve = (chain: Chain, id: number) => fromCore(ask<CoreBlock>({ ask: 'solve', chain: toCore(chain), id }))
-  return { ask, play, solve }
+  await brain.open(await fakeSong({ open: brain.open, play: async (settings) => play({ settings }) }))
+  return { ask, play, brain }
 }
 
 const COMP = { id: 6, on: true, lock: false, unit: 'comp' as const, set: { threshold: -30, ratio: 2 } }
 
 describe('a chain', () => {
   it('gets the same answers from core as its settings do', async () => {
-    const { ask, play, solve } = await core()
+    const { ask, play, brain } = await core()
     const recipe = ask<Settings>({ ask: 'recipe' })
-    const { steps, sends, fader } = ask<CoreChain>({ ask: 'recipe', chain: toCore(FIVE) })
-    const chain = [...steps, ...sends, fader].map(fromCore)
+    const chain = await brain.recipe(FIVE)
     expect(chain).toEqual(fromSettings(recipe))
-    expect(play({ chain: toCore(chain) })).toMatchObject(play({ settings: recipe }))
+    const one = await brain.play(chain)
+    expect(play({ settings: recipe })).toMatchObject({ report: one.report, tone: one.tone })
     for (const unit of namesIn(ALL)) {
       // A block that is off is no different from one that isn't there, and its knobs are no part of the question.
       const others = chain.map((b) => (b.unit === unit ? { ...b, on: false } : b))
-      const found = solve(others, ID[unit])
+      const found = await brain.solve(others, ID[unit])
       const said = fromSettings(ask<Settings>({ ask: 'solve', settings: toSettings(others), unit }))
       expect(found.set, unit).toEqual(blockIn(said, ID[unit]).set)
       expect(works({ ...found, on: true }), `the song needs its ${unit}`).toBe(true)
     }
-    // Core leaves the knobs of what it has no use for where they were.
-    const second = { ...COMP, id: 7, set: { threshold: -20, ratio: 10 } }
-    const spare = solve([...chain.slice(0, 2), second, ...chain.slice(2)], 7)
-    expect([spare.set, asUsual(spare)]).toEqual([{ threshold: 0, ratio: 10 }, { ...second, set: ALL.comp.rest }])
-    expect(chain.map(asUsual), 'and what it does use stays').toEqual(chain)
+    // Core leaves the knobs of what it has no use for where they were, and a mark there would say your own ratio.
+    const second = { ...COMP, set: { threshold: -20, ratio: 10 } }
+    const two = [...chain.slice(0, 2), second, ...chain.slice(2)]
+    expect(await brain.solve(two, COMP.id)).toEqual({ ...second, set: ALL.comp.rest })
+    // Each compressor has curves of its own, and the first one's are shown.
+    const both = await brain.play(two)
+    expect([both.gain.length, both.gain.every((x, i) => x === one.gain[i])], 'a second one is heard, and makes the song no longer').toEqual([one.gain.length, false])
+    expect(both.cut).toEqual(one.cut)
   })
 
   it('counts the same blocks as doing nothing as core does', async () => {

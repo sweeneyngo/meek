@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { api, ask } from './api'
 import type { Impulse } from './brain'
-import { BYPASS } from './desk'
+import { BYPASS, type Chain, toSettings } from './chain'
 import { type Graph, type Loop, RATE, type Tracks, curveBuffer, lineUp, position, roomBuffer, wire } from './graph'
 import type { AudioName, Settings, Song } from './types'
 
@@ -204,9 +204,9 @@ export function createSound() {
       ear.value = which
       mix()
     },
-    set: (s: Settings) => {
-      settings = s
-      graph?.set(s)
+    set: (chain: Chain) => {
+      settings = toSettings(chain)
+      graph?.set(settings)
     },
     curve: (gain: Float32Array) => {
       curve = curveBuffer(gain)

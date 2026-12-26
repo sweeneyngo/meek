@@ -141,7 +141,7 @@
     "name": "a unit is judged with the others set right",
     "file": "ui/src/goal.ts",
     "old": "say((await brain.play(rest)).report, unit, rest)",
-    "new": "say((await brain.play(BYPASS)).report, unit, rest)"
+    "new": "say((await brain.play(FIVE)).report, unit, rest)"
   },
   {
     "name": "the level goes by what you hear",
@@ -158,8 +158,8 @@
   {
     "name": "a turn is measured once where that says it all",
     "file": "ui/src/rack.ts",
-    "old": "isHeard ? mine : await brain.play(toSettings(all))",
-    "new": "await brain.play(toSettings(all))"
+    "old": "isHeard ? mine : await brain.play(all)",
+    "new": "await brain.play(all)"
   },
   {
     "name": "a match leaves out what a block that is off would do",
@@ -330,10 +330,22 @@
     "new": "=> b"
   },
   {
+    "name": "a second compressor makes no song longer",
+    "file": "ui/src/brain.ts",
+    "old": "(1 + 2 * comps.length) * frames",
+    "new": "3 * frames"
+  },
+  {
     "name": "an answer sets the block that has its id",
     "file": "ui/src/chain.ts",
     "old": "to.find((one) => one.id === b.id)",
     "new": "to.find((one) => one.unit === b.unit)"
+  },
+  {
+    "name": "an answer switches no block on",
+    "file": "ui/src/chain.ts",
+    "old": "{ ...next, on: b.on, lock: b.lock }",
+    "new": "next"
   },
   {
     "name": "FabFilter's Q",
@@ -440,7 +452,7 @@
   {
     "name": "the level makes up for a unit left out",
     "file": "ui/src/goal.ts",
-    "old": "spare.some((u) => u !== 'level') ? brain.solve(without(rest, 'level'), 'level') : rest",
+    "old": "spare.some((u) => u !== 'level') ? withSets(rest, [await brain.solve(rest, ID.level)]) : rest",
     "new": "rest"
   },
   {
@@ -518,7 +530,7 @@
   {
     "name": "echoes don't make a dry voice wet",
     "file": "ui/src/goal.ts",
-    "old": "now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(s, u) ? inSong(own[u]) : now",
+    "old": "now.status === 'fix' && inSong(own[u]).word === 'Dry' && !uses(chain, u) ? inSong(own[u]) : now",
     "new": "now"
   },
   {

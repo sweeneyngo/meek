@@ -18,8 +18,10 @@ use crate::unheard::unheard;
 const LATE_MS: isize = 20;
 /// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
 const MIXED: f64 = 0.3;
-/// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
+/// Noise less than this far under the voice can be heard under the words, in dB, and music from headphones, which is mostly under the
+/// song's own. Guesses, until somebody has listened.
 const NOISY: f64 = 35.0;
+const LEAKING: f64 = 30.0;
 /// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
 const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
@@ -118,9 +120,9 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
     let (chain, guess) = rig.careful(&chain)?;
     let chain = yours.kept(rig, chain)?;
     let mut gain = rig.play(&chain).gain;
-    let noise = hush(vocal, &rig.reference.spans, &mut gain);
+    let hushed = hush(vocal, &rig.reference.spans, &mut gain);
     let mut all = about(file, inst.len());
-    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), noise));
+    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len()));
     all.extend(too_far(&chain));
     if file.flat {
         let text = "your voice is flat at the top of its file. it was clipped before the file was made, or pressed by a limiter, and that can still be heard";
@@ -150,7 +152,7 @@ pub fn finish(wanted: Wanted) -> Result<Done, String> {
         },
         says: bare(says),
         all: bare(all),
-        live: only_in_the_file(sits, noise),
+        live: only_in_the_file(sits, hushed),
         off: still_off(&rig.report(&chain)?, &rig.moments(&chain), guess.is_some()),
         is_guess: guess.is_some(),
         limited: (20.0 * f64::from(most).log10()).abs(),
@@ -273,7 +275,7 @@ fn guessed(guess: Guess, original: &Profile) -> Line {
 }
 
 /// What no setting puts right. `report` is of the take without any, and the song is `length` samples long.
-fn cant_save(report: &Report, file: &Found, length: usize, noise: f64) -> Vec<Line> {
+fn cant_save(report: &Report, file: &Found, length: usize) -> Vec<Line> {
     let mut lines = Vec::new();
     // Lines with hardly a breath between them are one gap for whoever reads this.
     let mut gaps: Vec<[f64; 2]> = Vec::new();
@@ -305,13 +307,15 @@ fn cant_save(report: &Report, file: &Found, length: usize, noise: f64) -> Vec<Li
         let there = in_song.into_iter().find(|at| (0.0..length as f64 / SR as f64).contains(at));
         lines.push(say(About::Lost, text, there.map(|at| format!("go {}", clock(at))).as_deref()));
     }
-    if noise < NOISY {
-        let text = format!(
-            "there is noise {} dB under your voice: the room, or music from your headphones. it is off in the longer rests, and stays under your words",
-            num(noise, 0)
-        );
-        lines.push(say(About::Dirt, text, Some("vocal")));
-    }
+    lines.extend(file.noise.and_then(|noise| {
+        let under = num(noise, 0);
+        let text = if file.leaks {
+            format!("music from your headphones is in your take, {under} dB under your voice. it stays under your words")
+        } else {
+            format!("there is noise {under} dB under your voice. it is off in the longer rests, and stays under your words")
+        };
+        (noise < if file.leaks { LEAKING } else { NOISY }).then(|| say(About::Dirt, text, Some("vocal")))
+    }));
     let echoey = |r: &&Row| r.key == "tail_early" && r.status == Status::Fix && r.diff > 0.0;
     if let Some(room) = report.space.iter().find(echoey) {
         let text = format!(
@@ -340,9 +344,9 @@ fn too_far(chain: &Chain) -> Option<Line> {
 }
 
 /// A page plays the blocks by themselves, so it lacks what is done to the whole song.
-fn only_in_the_file(sits: f64, noise: f64) -> String {
+fn only_in_the_file(sits: f64, hushed: bool) -> String {
     let mut lacks = vec!["the limiter"];
-    if noise.is_finite() {
+    if hushed {
         lacks.push("the silence between your lines");
     }
     if sits.abs() >= SAME {

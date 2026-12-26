@@ -402,9 +402,12 @@ impl Rig {
         self.voice.k.len()
     }
 
-    /// Each frame's power through `gain`, over its power without it, both seen through `weight`.
+    /// Each frame's power through `gain`, over its power without it, both seen through `weight`. What sounds in a pause has no bands,
+    /// see `take::Pauses`, and there it is as in the whole voice.
     fn tilt(&self, gain: &[f64; NB], weight: &[f64; NB]) -> Vec<f64> {
-        self.voice
+        let mut all = [0.0; 2];
+        let mut tilt: Vec<f64> = self
+            .voice
             .bands
             .iter()
             .map(|row| {
@@ -414,9 +417,14 @@ impl Rig {
                     with += p * gain[b];
                     without += p;
                 }
-                if without > 0.0 { with / without } else { 1.0 }
+                all[0] += with;
+                all[1] += without;
+                if without > 0.0 { with / without } else { f64::NAN }
             })
-            .collect()
+            .collect();
+        let usual = if all[1] > 0.0 { all[0] / all[1] } else { 1.0 };
+        tilt.iter_mut().filter(|x| x.is_nan()).for_each(|x| *x = usual);
+        tilt
     }
 
     /// Goes along the line, as far as the block `until` or to its end.

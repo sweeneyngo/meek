@@ -20,7 +20,7 @@ use meek_core::last::{loudness, sits};
 use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
-use meek_core::take::Found;
+use meek_core::take::{Found, Pauses};
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -296,6 +296,8 @@ struct Placed {
     /// Whether it looks rendered from the start of the song.
     from_start: bool,
     found: Found,
+    /// Where nothing of it counts. A whole mix has none: what is left of its music is known already.
+    pauses: Pauses,
 }
 
 /// Finds where in the song a vocal belongs, by the original's loudness. One that is no more than `leave` samples from there
@@ -315,6 +317,7 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
         sure: found.sure,
         from_start: found.from_start,
         found: Found::default(),
+        pauses: Pauses::default(),
     })
 }
 
@@ -341,6 +344,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             sure: true,
             from_start: true,
             found: Found::default(),
+            pauses: Pauses::default(),
         };
         (placed, mix, store::Source::Mix)
     } else {
@@ -351,7 +355,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             let inst = s.spawn(|| inst.is_file().then(|| load(&stored.meta.inst).ok()).flatten());
             (finish::recording(vocal), inst.join().unwrap_or(None))
         });
-        let placed = finish::taken_in(raw?, ref_k, inst.as_ref().map(|inst| (inst, it)))?;
+        let placed = finish::taken_in(raw?, &stored.profile, ref_k, inst.as_ref().map(|inst| (inst, it)))?;
         (placed, vocal, store::Source::Vocal)
     };
     if let Some(path) = save_vocal {
@@ -370,15 +374,19 @@ fn held(
 ) -> Result<Heard, String> {
     let Placed {
         vocal,
-        track: vt,
+        track: mut vt,
         bleed_db,
         bleed_bands,
         lag,
         corr,
         sure,
         found,
+        pauses,
         ..
     } = placed;
+    // The picture of it still has all that you did.
+    let envelope = store::envelope(&vt.k);
+    pauses.silence(&mut vt);
     let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
@@ -409,7 +417,7 @@ fn held(
         source,
         lag_ms,
         corr,
-        envelope: store::envelope(&vt.k),
+        envelope,
         profile: prof,
         inst: Some(store::stamp(&it.k)),
         found,

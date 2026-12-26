@@ -195,11 +195,11 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     let kept = || {
         let file = |name: &str| std::fs::read(dir.join("home/songs/song").join(name)).expect("a file of the song");
         let check: Value = serde_json::from_slice(&file("check.json")).expect("a check");
-        (check["found"].clone(), file("vocal.wav"))
+        (check["found"].clone(), file("vocal.wav"), check["profile"]["tail_early"].clone())
     };
     let finished = kept();
     said(&meek(&dir, &["check", "song", "--vocal", "rough.wav"]));
-    let (found, vocal) = kept();
+    let (found, vocal, reverb) = kept();
     assert!(
         found == finished.0 && vocal == finished.1,
         "{found} after a check, {} after a finish",
@@ -209,6 +209,11 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     assert!(
         told[0] == true && told[1][0].is_number() && told[2] == "oneside" && told[3].is_number() && told[4] == false,
         "{found}"
+    );
+    // The fan is noise and no reverb.
+    assert!(
+        found["noise"].is_number() && found["leaks"] == false && reverb.as_f64().is_some_and(|x| x < -40.0),
+        "{found}, a reverb of {reverb} dB"
     );
     let song = load(&dir.join("song finished.wav"));
     let rest = song

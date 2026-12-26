@@ -6,13 +6,13 @@ use std::thread;
 use meek_core::align::align_to;
 use meek_core::chain::{Chain, Does};
 use meek_core::dsp::{Audio, SR, shift};
-use meek_core::features::{Track, track};
+use meek_core::features::{Profile, Track, track};
 use meek_core::files::{Wrong, alike};
 use meek_core::finish::{Done, Wanted, Yours, is_quieter};
 use meek_core::fmt::{clock, num};
 use meek_core::last::{loudness, sits};
 use meek_core::stats::mean32;
-use meek_core::take::{Found, centred, clipped, faded, flat_topped};
+use meek_core::take::{Found, Pauses, centred, clipped, faded, flat_topped};
 
 use crate::store::{self, Stored};
 use crate::{Original, Placed, absolute, decode, encoded, file_name, held, load, measured, placed};
@@ -56,7 +56,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
     let (take, known) = (take?, known?);
     let ((stored, it, ref_k), inst) = known.kept(song, asked.anyway)?;
     let (sits, goal) = stands(song, &stored, &inst)?;
-    let placed = taken_in(take, &ref_k, Some((&inst, &it)))?;
+    let placed = taken_in(take, &stored.profile, &ref_k, Some((&inst, &it)))?;
     if !asked.anyway {
         is_the_take(vocal, &placed.found)?;
     }
@@ -138,11 +138,12 @@ pub(crate) fn recording(path: &str) -> Result<Recording, String> {
     Ok(Recording { take, found })
 }
 
-/// Brings a take to its place, into the middle and to a soft end, and writes down what was wrong with it. `music` is the
+/// Brings a take to its place in the song, into the middle and to a soft end, and writes down what was wrong with it. `music` is the
 /// off-vocal, to look for it in the take.
-pub(crate) fn taken_in(raw: Recording, ref_k: &[f32], music: Option<(&Audio, &Track)>) -> Result<Placed, String> {
+pub(crate) fn taken_in(raw: Recording, original: &Profile, ref_k: &[f32], music: Option<(&Audio, &Track)>) -> Result<Placed, String> {
     let Recording { mut take, found } = raw;
     let aside = centred(&mut take);
+    let inst = music.map(|(inst, _)| inst);
     let (music, placed) = thread::scope(|s| {
         let take = &take;
         let music = music.map(|(inst, it)| s.spawn(move || music_in(take, inst, it)));
@@ -162,6 +163,8 @@ pub(crate) fn taken_in(raw: Recording, ref_k: &[f32], music: Option<(&Audio, &Tr
             ..placed
         };
     }
+    placed.pauses = Pauses::of(&placed.track, &original.spans);
+    let leaks = inst.is_some_and(|inst| placed.pauses.leak(&placed.vocal, inst));
     let ends = (take.len() as isize + placed.lag).max(0) as usize;
     placed.found = Found {
         aside,
@@ -169,6 +172,8 @@ pub(crate) fn taken_in(raw: Recording, ref_k: &[f32], music: Option<(&Audio, &Tr
         off: placed.off,
         cut_off: faded(&mut placed.vocal, ends).then_some(ends),
         music,
+        leaks,
+        noise: placed.pauses.noise(leaks),
         nowhere: lost,
         from_start: placed.from_start,
         ..found

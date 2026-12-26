@@ -377,7 +377,7 @@ impl<'a> Echoes<'a> {
     /// what comes after it.
     fn own(&self, unsung: &[Rest], lag: usize) -> usize {
         let near = |at: usize| at - 1..=at + 1;
-        let shorter = near((lag + 1) / 3).chain(near((lag + 1) / 2)).filter(|at| lags().contains(at));
+        let shorter = near((lag + 1) / 3).chain(near(lag.div_ceil(2))).filter(|at| lags().contains(at));
         let times: Vec<usize> = shorter.chain([lag]).collect();
         times[argmax(&times.iter().map(|&at| self.follow(unsung, at, ROW)).collect::<Vec<_>>())]
     }
@@ -624,8 +624,8 @@ mod tests {
             145..160 => 0.5 * 0.02f32.powf((t - 145) as f32 / 15.0),
             170..175 => 0.1,
             240..245 => 0.01,
-            0..200 => 0.01,
-            _ => 0.001,
+            200..300 => 0.001,
+            _ => 0.01,
         };
         let delay = read(&flicker, 200);
         assert!(delay.is_nan(), "heard an echo every {delay} s");

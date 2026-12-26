@@ -1,5 +1,7 @@
 //! What a recording needs before it is mixed, whatever the original sounds like.
 
+use serde::{Deserialize, Serialize};
+
 use crate::dsp::{Audio, HOP, SR};
 use crate::sound::{MS, amp};
 use crate::stats::{db, median, percentile, runs};
@@ -9,10 +11,36 @@ const ONE_SIDE: f64 = 20.0;
 const LEANS: f64 = 1.5;
 
 /// Where a voice was in its file, if not in the middle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Aside {
     OneSide,
     Leaning,
+}
+
+/// What only the file of a take tells, before anything is done to it. Whoever takes one in writes it down, because the sound that is
+/// kept is at its place and in the middle by then. The default is a take that nobody looked at.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Found {
+    /// Not so for a take that an older meek heard, or a whole mix. Then nothing below means anything.
+    pub looked: bool,
+    /// Where it was too loud for its file, in seconds from the start of the file.
+    pub clipped: Vec<f64>,
+    /// Whether it was clipped before it became this file.
+    pub flat: bool,
+    pub aside: Option<Aside>,
+    /// By how many samples it was moved to its place, and how far it was from there, moved or not.
+    pub moved: isize,
+    pub off: isize,
+    /// The sample of the song where it stops in the middle of a note.
+    pub cut_off: Option<usize>,
+    /// How much of the off-vocal is in it, from 0 to 1. None if there was no off-vocal to look for.
+    pub music: Option<f64>,
+    /// Whether no place in the song fits it well.
+    pub nowhere: bool,
+    /// Whether it looks rendered from the start of the song.
+    pub from_start: bool,
 }
 
 /// Puts a voice into the middle that was recorded on one side of a stereo file only, or louder on one side. Which of the two it was.

@@ -1038,6 +1038,12 @@
     "new": "if (event.type === 'pointercancel' && isAcross !== null) return"
   },
   {
+    "name": "a quick drag is not taken for a throw",
+    "file": "ui/src/parts/drag.ts",
+    "old": "if (e.cancelable) e.preventDefault()",
+    "new": "void e"
+  },
+  {
     "name": "a drag in the open block is one step",
     "file": "ui/src/open-page.ts",
     "old": "line.act(name(), typed, hold.goesOn())",

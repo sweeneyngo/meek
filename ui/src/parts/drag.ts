@@ -19,7 +19,15 @@ const STILL = { touch: 8, other: 3 }
 
 type Pointed = Event & Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'shiftKey'>
 const isPointed = (event: Event): event is Pointed => 'pointerId' in event
-const captures = (on: EventTarget): on is EventTarget & Pick<Element, 'setPointerCapture'> => 'setPointerCapture' in on
+const isDrawn = (on: EventTarget): on is Element => 'setPointerCapture' in on
+
+/**
+ * For a finger that moves on something of ours. The browser takes a quick one for a throw, also where nothing scrolls,
+ * and then the next press only stops that throw: whatever is pressed right after a drag doesn't get it.
+ */
+export function keepFromThrowing(e: Pick<TouchEvent, 'cancelable' | 'preventDefault'>) {
+  if (e.cancelable) e.preventDefault()
+}
 
 /**
  * Follows the mouse or one finger from a press until it lets go. False for a press that drags nothing: another
@@ -31,7 +39,7 @@ export function drag(press: Press, { move, cancel, end }: Drag): boolean {
   press.preventDefault()
   // What is around it must not take the same press, as a picture of time would to go there.
   press.stopPropagation()
-  if (captures(on)) on.setPointerCapture(press.pointerId)
+  if (isDrawn(on)) on.setPointerCapture(press.pointerId)
   const isTouch = press.pointerType === 'touch'
   let from = { x: press.clientX, y: press.clientY }
   let last = from
@@ -50,6 +58,8 @@ export function drag(press: Press, { move, cancel, end }: Drag): boolean {
     last = at
   }
 
+  /** Where the page scrolls under a thumb, up and down is the page's. */
+  const scrolls = isDrawn(on) && getComputedStyle(on).touchAction !== 'none'
   const listening = new AbortController()
   function stop(event: Event) {
     if (!isPointed(event) || event.pointerId !== press.pointerId) return
@@ -61,6 +71,7 @@ export function drag(press: Press, { move, cancel, end }: Drag): boolean {
   for (const [name, heard] of [['pointermove', follow], ['pointerup', stop], ['pointercancel', stop]] as const) {
     on.addEventListener(name, heard, { signal: listening.signal })
   }
+  on.addEventListener('touchmove', (e) => (scrolls ? isAcross : isAcross !== null) && keepFromThrowing(e), { signal: listening.signal, passive: false })
   return true
 }
 

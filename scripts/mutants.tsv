@@ -110,7 +110,9 @@ crates/core/src/mixer.rs	20.0 * (10f64.powf(*sum / 20.0) + 10f64.powf(level / 20
 crates/core/src/recipe.rs	Unit::Delay => true,	Unit::Delay => false,	an echo of the chain is not taken for yours
 crates/core/src/space.rs	.then(|| self.own(unsung, lag))	.then_some(lag)	an echo is read at its own time and not at twice that
 crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [0.0, 2.0];	the first repeat of an echo may be in its line
-crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [-0.5, 0.5];	notes at half an echo's time do not halve it
+crates/core/src/space.rs	const ROW: [f64; 2] = [-0.5, 2.0];	const ROW: [f64; 2] = [-0.5, 1.0];	notes at half an echo's time do not halve it
+crates/core/src/space.rs	near((lag + 1) / 3).chain(near(lag.div_ceil(2)))	near(lag.div_ceil(2))	an echo with two repeats in its line is not read at three times its time
+crates/core/src/space.rs	self.follow(&self.unsung(&[rest]), lag, REST)	self.follow(&self.unsung(&[rest]), lag, ROW)	a line by itself shows an echo by its first repeat
 crates/core/src/space.rs	heard.shows(&unsung, lag)	false && heard.shows(&unsung, lag)	a right echo is not called wrong for sounding stronger at twice its time
 crates/core/src/space.rs	(time / lag as f64 - 1.0).abs() <= DELAY_TIME_TOL	lags().start + best == lag	a right echo a little beside the original's time is heard there too
 crates/core/src/space.rs	 + ECHO_EARLY * FPS	 + 0.0	an echo a step too long is not taken for the original's

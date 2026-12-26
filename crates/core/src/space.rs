@@ -595,10 +595,17 @@ mod tests {
                 ..Track::default()
             };
             let rests: Vec<Rest> = (0..4).map(|n| (n * 300, n * 300 + ends, n * 300 + 300)).collect();
-            echo(&v, &rests, ECHO_RESTS, f64::NAN)[0]
+            let [delay, ..] = echo(&v, &rests, ECHO_RESTS, f64::NAN);
+            // An echo of the song is also there in one line by itself.
+            let [alone, ..] = echo_over(delay, &[&Echoes::of(&v).at(rests[0], delay)]);
+            assert!(
+                delay.is_nan() || alone == delay,
+                "an echo every {delay} s isn't heard after the first line"
+            );
+            delay
         };
-        // Notes from one frame to another, each as loud as it says, and all of them again `halves` half frames later and later.
-        let echoing = |notes: &[(usize, usize, f32)], halves: usize, fall: f32, t: usize| -> f32 {
+        // Notes from one frame to another, each as loud as it says, and all of them again and again `every` so many frames.
+        let echoing = |notes: &[(usize, usize, f32)], every: f64, fall: f32, t: usize| -> f32 {
             let sung = |back: usize| {
                 notes
                     .iter()
@@ -606,17 +613,27 @@ mod tests {
                     .map(|n| n.2)
                     .sum::<f32>()
             };
-            let repeat = |n: usize| fall.powi(n as i32) * (sung(n * halves / 2) + sung((n * halves).div_ceil(2))) / 2.0;
+            // One that comes between two frames is in both.
+            let repeat = |n: usize| {
+                let (at, part) = ((n as f64 * every) as usize, (n as f64 * every).fract() as f32);
+                fall.powi(n as i32) * (sung(at) * (1.0 - part) + sung(at + 1) * part)
+            };
             1e-6 + (0..8).map(repeat).sum::<f32>()
         };
-        // The first repeat counts as part of the line. Then the last note is held against the second one, and matches best.
+        // One repeat counts as part of the line, or two. Then the last note is held against the next one, and matches best.
         let loud = [(20, 35, 0.5), (70, 85, 0.5), (95, 105, 0.5)];
-        let delay = read(&|t| echoing(&loud, 61, 0.4, t), 136);
-        assert!((delay - 0.305).abs() < 0.006, "heard an echo of 0.305 s every {delay} s");
-        // Notes at half the echo's time, and a breath in the rest. Right after the line, the rest follows that time more closely.
-        let even = [(20, 45, 0.25), (50, 60, 0.5)];
-        let breath = |t: usize| if (75..83).contains(&t) { 0.03 } else { 0.0 };
-        assert_eq!(read(&|t| echoing(&even, 120, 0.1, t) + breath(t), 60), 0.6);
+        for (every, ends) in [(30.5, 136), (91.0 / 3.0, 170)] {
+            let delay = read(&|t| echoing(&loud, every, 0.4, t), ends);
+            assert!((FPS * delay - every).abs() < 0.6, "heard an echo of {every} frames every {delay} s");
+        }
+        // Notes at half the echo's time, and a breath in the rest. Up to the first repeat, the level follows that time more closely.
+        let even = [(5, 16, 0.25), (20, 48, 0.25), (50, 69, 0.5)];
+        let breath = |t: usize| if (79..107).contains(&t) { 0.01 } else { 0.0 };
+        assert_eq!(read(&|t| echoing(&even, 60.0, 0.4, t) + breath(t), 69), 0.6);
+        // A breath long after the first repeat. One line by itself shows the echo only right after its end.
+        let short = [(0, 8, 0.1), (13, 46, 0.25), (48, 62, 0.1)];
+        let late = |t: usize| if (127..133).contains(&t) { 0.1 } else { 0.0 };
+        assert_eq!(read(&|t| echoing(&short, 40.0, 0.1, t) + late(t), 62), 0.4);
         // A line that ends in a loud onset and, 0.35 s later, a soft one. The rest repeats the soft one.
         let flicker = |t: usize| match t {
             135..140 => 1.0,

@@ -132,3 +132,8 @@ crates/cli/src/serve.rs	.filter(|(_, check)| same_music(check) && same_lines(che
 crates/cli/src/serve.rs	.take(TAKES)	.take(TAKES + 1)	more than the last 12 takes are shown
 crates/cli/src/care.rs	make_way(&found.name)?;	let _ = &found.name;	a folder that an upload left keeps a deleted song from coming back
 crates/cli/src/care.rs	e.file_name().to_string_lossy().starts_with('.')	e.path().exists()	a song that lost its saved original makes way and is gone after 30 days
+crates/core/src/sound.rs	(toned * (from + (to - from) * i as f64 / MS as f64)) as f32	(toned * from) as f32	finished: a gain goes in a straight line
+crates/core/src/last.rs	(0..held.len()).map(|j| mean(&held[j.saturating_sub(AHEAD)..=j])).collect()	held.iter().map(|&g| mean(&[g])).collect()	finished: the limiter goes down before a peak
+crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(heard, middle) <= goal	finished: a song with too little room ends quieter
+crates/core/src/last.rs	if gain > 0.0 { 2.0 * db(gain) } else { 0.0 }	0.0 * gain	finished: the off-vocal is as loud as it is in the song
+crates/core/src/take.rs	level[t] < least && !sings(t)	level[t] < least	finished: a take is not cut where the original sings

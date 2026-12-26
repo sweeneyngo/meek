@@ -195,6 +195,9 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
 | [recipe](../../crates/core/src/recipe.rs) | finds the settings that close the gaps |
+| [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: both sides, silence where nobody sings, and where it is clipped |
+| [sound](../../crates/core/src/sound.rs) | your vocal through a chain, as sound |
+| [last](../../crates/core/src/last.rs) | voice and off-vocal as one finished song, as loud as the original |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
 | [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |
 | [stats](../../crates/core/src/stats.rs) | medians and decibels |
@@ -357,6 +360,13 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
 5. [room](../../ui/src/kinds/room.ts) `panels` the pre-delay, written out for your DAW
 
+### how a finished song ends up
+
+1. [take](../../crates/core/src/take.rs) `hush` `centred` what is done to the recording first
+2. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
+3. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` its highest peak, and how hard the limiter may work before the song ends quieter
+4. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
+
 ### what a song keeps
 
 1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` what meek measured, and the sound it made
@@ -413,8 +423,9 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 5. [types](../../ui/src/types.ts) `Settings` how core gets it
 6. [desk](../../ui/src/desk.ts) `UNITS` `Desk` `deskFor` `BYPASS` `uses` `without` its place in the chain, and in those settings
 7. [goal](../../ui/src/goal.ts) `each` `firstWords` its place among the others
-8. [graph](../../ui/src/graph.ts) `chain` how it sounds
-9. [open](../../ui/src/open.ts) `openBlock` the block when it is open
+8. [graph](../../ui/src/graph.ts) `chain` how it sounds on the page
+9. [sound](../../crates/core/src/sound.rs) `beside` `add_to` `dry` how it sounds in a finished song
+10. [open](../../ui/src/open.ts) `openBlock` the block when it is open
 
 ## After a change
 

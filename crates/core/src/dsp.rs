@@ -54,6 +54,38 @@ pub fn biquad_power(b: &[f64; 3], a: &[f64; 3], f: f64) -> f64 {
     (poly(b) / poly(a)).norm_sqr()
 }
 
+/// What makes a sound's power its loudness for an ear, as BS.1770 has it: a shelf for the highs, and a cut under the voice.
+pub(crate) const EAR: [([f64; 3], [f64; 3]); 2] = [
+    (
+        [1.53512485958697, -2.69169618940638, 1.19839281085285],
+        [1.0, -1.69065929318241, 0.73248077421585],
+    ),
+    ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]),
+];
+
+/// A filter that sound runs through, sample by sample.
+pub(crate) struct Filter {
+    b: [f64; 3],
+    a: [f64; 2],
+    held: [f64; 2],
+}
+
+impl Filter {
+    pub fn new((b, a): ([f64; 3], [f64; 3])) -> Filter {
+        Filter {
+            b: b.map(|v| v / a[0]),
+            a: [a[1] / a[0], a[2] / a[0]],
+            held: [0.0; 2],
+        }
+    }
+
+    pub fn next(&mut self, x: f64) -> f64 {
+        let y = self.b[0] * x + self.held[0];
+        self.held = [self.b[1] * x - self.a[0] * y + self.held[1], self.b[2] * x - self.a[1] * y];
+        y
+    }
+}
+
 pub static T: LazyLock<Tables> = LazyLock::new(|| {
     let mut planner = RealFftPlanner::<f32>::new();
     let (r2c, c2r) = (planner.plan_fft_forward(N), planner.plan_fft_inverse(N));
@@ -79,13 +111,8 @@ pub static T: LazyLock<Tables> = LazyLock::new(|| {
         .collect();
     let k_weight: Vec<f32> = (0..BINS)
         .map(|k| {
-            let shelf = biquad_power(
-                &[1.53512485958697, -2.69169618940638, 1.19839281085285],
-                &[1.0, -1.69065929318241, 0.73248077421585],
-                freq(k),
-            );
-            let hp = biquad_power(&[1.0, -2.0, 1.0], &[1.0, -1.99004745483398, 0.99007225036621], freq(k));
-            (shelf * hp) as f32
+            let [shelf, cut] = EAR.map(|(b, a)| biquad_power(&b, &a, freq(k)));
+            (shelf * cut) as f32
         })
         .collect();
     let k_band: [f64; NB] = std::array::from_fn(|b| {

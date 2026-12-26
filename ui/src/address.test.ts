@@ -58,6 +58,11 @@ describe('going to a song', () => {
     listed('v1')
     await goTo('Night train')
     expect(asked.length).toBe(2)
+    // Checked in a terminal after the page read its list, it is the list that is behind.
+    listed('older')
+    await session.open('Night train')
+    await goTo('Night train')
+    expect(asked.length, 'what you set in it would be gone').toBe(3)
   })
 
   it('waits for one that is still on its way', async () => {

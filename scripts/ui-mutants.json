@@ -1306,5 +1306,11 @@
     "file": "ui/src/finishing.ts",
     "old": "        if (open.check?.looked === false) void",
     "new": "        if (open.check === undefined) void"
+  },
+  {
+    "name": "a list that is older than the open song doesn't load it anew",
+    "file": "ui/src/session.ts",
+    "old": "{ ...one, checked: song.check?.time ?? null } : one",
+    "new": "one : one"
   }
 ]

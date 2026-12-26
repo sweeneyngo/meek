@@ -38,8 +38,14 @@ export function createSession(api: Api, player: Player) {
     bin.value = { deleted, folder }
   }
 
-  function show(song: Song) {
+  /** The list may be older than the song, which somebody has checked since. It is told, or the song would look like the one that is behind. */
+  function put(song: Song) {
     view.value = { kind: 'song', song }
+    songs.value = songs.value.map((one) => (one.name === song.name ? { ...one, checked: song.check?.time ?? null } : one))
+  }
+
+  function show(song: Song) {
+    put(song)
     player.load(song)
   }
 
@@ -70,7 +76,7 @@ export function createSession(api: Api, player: Player) {
   function retell(song: Song) {
     token += 1
     selected.value = song.name
-    view.value = { kind: 'song', song }
+    put(song)
   }
 
   async function runCheck(name: string, file: File, source: Source) {

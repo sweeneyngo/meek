@@ -105,16 +105,20 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
   let busy = false
   let sounding = shape(null)
 
+  /** What is heard now, then the words. While knobs turn by themselves the words wait until they arrive: on the way each would be out of date at once. */
   async function measure() {
     answered = asked
+    const isOnTheWay = turning !== null
     const [now, all] = [chain.value, judged()]
     const isHeard = same(soundOf(now), soundOf(all))
-    const mine = await brain.play(now, !isHeard)
+    const mine = await brain.play(now, isOnTheWay || !isHeard)
     played.value = mine
     sink.curve(mine.gain)
-    const { report } = isHeard ? mine : await brain.play(all)
-    const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
-    told.value = { ...each(word), level: judge(mine.report, 'level') }
+    if (!isOnTheWay) {
+      const { report } = isHeard ? mine : await brain.play(all)
+      const word = (u: Unit) => (live.value.has(u) ? say(report, u, all) : first[u])
+      told.value = { ...each(word), level: judge(mine.report, 'level') }
+    }
     const { room } = toSettings(now)
     if (room && shape(room) !== sounding) {
       sounding = shape(room)
@@ -213,6 +217,13 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     settled.value = new Set([...settled.value, state(unit)])
     times.value = { ...times.value, [unit]: (times.value[unit] ?? 0) + 1 }
     landed(true)
+  }
+
+  /** Leaves the knobs where they are now. Halfway there they have no words yet. */
+  function stop() {
+    const isHalfway = turning !== null
+    take()
+    if (isHalfway) void refresh()
   }
 
   /** Puts the knobs that are still turning where they are going. */
@@ -345,7 +356,7 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
     preview,
     match,
     matching,
-    stop: take,
+    stop,
     now,
     go,
     start,

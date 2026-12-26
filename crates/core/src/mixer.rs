@@ -402,6 +402,15 @@ impl Rig {
         self.voice.k.len()
     }
 
+    /// Leaves nothing of `gain`, which has a value for every millisecond, in the pauses of the voice, see `take::Pauses`.
+    pub(crate) fn only_sung(&self, gain: &mut [f32]) {
+        for (gain, k) in gain.chunks_mut(PER_FRAME).zip(&self.voice.k) {
+            if *k == 0.0 {
+                gain.fill(0.0);
+            }
+        }
+    }
+
     /// Each frame's power through `gain`, over its power without it, both seen through `weight`. What sounds in a pause has no bands,
     /// see `take::Pauses`, and there it is as in the whole voice.
     fn tilt(&self, gain: &[f64; NB], weight: &[f64; NB]) -> Vec<f64> {

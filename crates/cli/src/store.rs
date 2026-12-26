@@ -8,6 +8,7 @@ use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
 use meek_core::files::Wrong;
+use meek_core::music::Music;
 use meek_core::stats::{db, mean32, nanmedian};
 use meek_core::take::Found;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -22,10 +23,12 @@ pub struct Meta {
     pub stem: Option<String>,
     pub lag_ms: f64,
     pub onset_corr: f64,
-    /// How loud the original is, in LUFS, and how much louder the off-vocal is in it than in its own file, in dB. A song that an
-    /// older meek measured has neither.
+    /// How loud the original is, in LUFS, and how loud the off-vocal is in it. A song that an older meek measured has neither, or
+    /// only `sits`: the level in dB, read through the original's voice, and up to 3 dB off.
     pub loudness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sits: Option<f64>,
+    pub music: Option<Music>,
     /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
     pub wrong: Option<Option<Wrong>>,

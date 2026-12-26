@@ -203,6 +203,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: the voice in the middle, silence where nobody sings, a fade where it is cut off, where it is clipped, and what lies in the rests |
 | [notes](../../crates/core/src/notes.rs) | which notes a voice sings, and by how much yours are in another key than the original's |
 | [sound](../../crates/core/src/sound.rs) | your vocal through a chain, as sound |
+| [music](../../crates/core/src/music.rs) | how loud the off-vocal is inside the original, and how it goes down while somebody sings |
 | [last](../../crates/core/src/last.rs) | voice and off-vocal as one finished song, as loud as the original |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
 | [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |
@@ -371,7 +372,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [finish](../../crates/core/src/finish.rs) `finish` the steps, and their order. `Yours` is what you have set of the fader
 2. [finish](../../crates/cli/src/finish.rs) `taken_in` and [take](../../crates/core/src/take.rs) `centred` `faded` `hush` what is done to the recording first, `Pauses` which of it no reading hears, `Found` what only its file tells, and [notes](../../crates/core/src/notes.rs) `moved` `ANOTHER` when you sing in another key
 3. [careful](../../crates/core/src/careful.rs) `careful` `LENGTHS` `SOONER` when the original's reverb is a guess, and what your voice gets then
-4. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
+4. [music](../../crates/core/src/music.rs) `read` how loud the off-vocal is under the voice, and `HIDDEN` when that is a guess. `moves` `under` how it goes down while you sing
 5. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
 7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on

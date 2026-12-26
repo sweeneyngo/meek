@@ -38,10 +38,10 @@ function furthest(gaps: readonly (readonly [number, number])[]): string {
   const parts = REGIONS.map(({ from, words }, i) => {
     const to = REGIONS[i - 1]?.from ?? Infinity
     const here = gaps.filter(([f]) => f >= from && f < to).map(([, db]) => db)
-    const mean = here.length > 0 ? here.reduce((x, y) => x + y, 0) / here.length : 0
+    const mean = here.length > 0 ? here.reduce((a, b) => a + b, 0) / here.length : 0
     return { mean, word: mean < 0 ? words[0] : words[1] }
   })
-  return parts.reduce((x, y) => (Math.abs(y.mean) > Math.abs(x.mean) ? y : x)).word
+  return parts.reduce((a, b) => (Math.abs(b.mean) > Math.abs(a.mean) ? b : a)).word
 }
 
 /** What a high cut takes away may have no number. */

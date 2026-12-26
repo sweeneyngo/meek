@@ -264,6 +264,12 @@
     "new": "change(withUnit(desk.value, unit, to), unit, true)"
   },
   {
+    "name": "an EQ without cuts goes by its bands too",
+    "file": "ui/src/verdict.ts",
+    "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
+    "new": ""
+  },
+  {
     "name": "beside a cut the word goes by the numbers that are left",
     "file": "ui/src/verdict.ts",
     "old": ": fromMeeks(bands, asked, song.word)",

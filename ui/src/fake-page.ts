@@ -34,7 +34,7 @@ const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finish
 })
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
-export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened = { kind: 'none' }, demo?: string) {
+export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened & { demo?: string } = { kind: 'none' }) {
   const [view, selected, went] = [ref(shown), ref(first), ref<string[]>([])]
   const songs = ref<SongSummary[]>(names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
   const look = { theme: ref('signal'), faces: ref('pixel'), dither: ref('bayer'), dots: ref('3'), tried: ref({}) }
@@ -67,7 +67,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     heardAgain: (one) => meek.heardAgain(one), refreshList: () => meek.refreshList(),
     view, opened, adding, review, sound, isTyping: () => line.typed.value !== null, tell: (text) => void (line.said.value = { text, isWrong: false }),
     hand: (_, name) => void saved.value.push(name),
-    demo,
+    demo: mix.demo,
   })
   const commands = commandsOf({ adding, care, takes, finishing, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))

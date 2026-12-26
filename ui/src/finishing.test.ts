@@ -179,7 +179,7 @@ it('says so when you come back to a song whose blocks start again, and the demo 
   expect(await goTo({ ...made, song: { ...made.song, finished: { id: '1' } } })).toBe('song night-train  its blocks start again. finish makes a new song')
 
   const rack = await harness().rack()
-  const demo = page(made, ['demo'], 'demo', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }, 'only in your own meek')
+  const demo = page(made, ['demo'], 'demo', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }), demo: 'only in your own meek' })
   expect([demo.finishing.first.value, demo.type('finish')]).toEqual(['match', '! finish: only in your own meek'])
 })
 

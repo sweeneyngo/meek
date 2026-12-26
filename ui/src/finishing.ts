@@ -105,6 +105,12 @@ function isSet({ now, start }: Rack): boolean {
   return yours.size > 0 || chain.some(({ id, on }) => on !== blockIn(start.chain, id).on)
 }
 
+/** What you have set that is still off by itself: `finish` leaves it, so only you can change that. Not what you keep, or you would be told again. */
+function apartIn(rack: Rack, held: ReadonlySet<Unit>) {
+  const { yours } = rack.now()
+  return rack.units.filter((unit) => yours.has(unit) && rack.fits(unit) && !held.has(unit)).map((unit) => ({ name: BLOCKS[unit].name, word: rack.words.value[unit].word.toLowerCase() }))
+}
+
 const sorted = (all: ReadonlySet<string>) => [...all].toSorted()
 
 /** What is there of the open take, and whether it is still what the blocks are set to. */
@@ -275,12 +281,6 @@ export function createFinishing(given: Given) {
     { flush: 'sync' },
   )
 
-  /** What you have set that is still off by itself: `finish` leaves it, so only you can change that. Not what you keep, or you would be told again. */
-  const apart = computed(() => {
-    const now = rack.value
-    return (now?.units ?? []).filter((unit) => now?.now().yours.has(unit) === true && now.fits(unit) && !review.held.value.has(unit)).map((unit) => ({ name: BLOCKS[unit].name, word: now?.words.value[unit].word.toLowerCase() ?? '' }))
-  })
-
   const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
 
   function finish(anyway: boolean) {
@@ -313,7 +313,7 @@ export function createFinishing(given: Given) {
     fits,
     made,
     refused,
-    apart,
+    apart: computed(() => (rack.value ? apartIn(rack.value, review.held.value) : [])),
     file,
     wrong,
     finish,

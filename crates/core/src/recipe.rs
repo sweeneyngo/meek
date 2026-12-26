@@ -563,7 +563,8 @@ impl Rig {
             room = hold(room, held);
             room.send = (room.send + if more.is_finite() { more.clamp(-12.0, 12.0) } else { 0.0 }).clamp(-40.0, most);
         }
-        if room.send < FAINTEST {
+        // A part keeps one as faint as that. Beside a wetter rest of the song it is nearer than that reverb, and nearer than none.
+        if room.send < FAINTEST && self.part.is_none() {
             return Ok(None);
         }
         Ok(Some(hold(rounded(&room), held)))

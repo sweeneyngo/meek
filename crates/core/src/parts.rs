@@ -9,9 +9,9 @@ use crate::chain::Chain;
 use crate::compare::{Band, Delay, Fit, REVERB_ROOM, Row, Status, WORTH, delay, fit_eq, measured, tone};
 use crate::dsp::{NB, T};
 use crate::features::Profile;
-use crate::mixer::Rig;
+use crate::mixer::{Rig, Take};
 use crate::recipe::Unit;
-use crate::space::{ECHO_NARROWER, ECHO_RESTS, FEW_RESTS, FLOOR, echo, enough_rests, gaps};
+use crate::space::{ECHO_NARROWER, ECHO_RESTS, FEW_RESTS, FLOOR, echo, echoing, enough_rests, gaps};
 
 /// How often what counts as the same a part has to be off by. Its few lines are less sure than a whole song, and half of this
 /// is only `Close` on a lamp.
@@ -25,6 +25,9 @@ const TAILS: [&str; 4] = ["tail_early", "tail_rt60", "tail_highs", "tail_lows"];
 /// How much louder than the original's your tail has to be to be too wet for sure, in dB. What the music may hide in the original is
 /// no louder than what is read there.
 const TOO_WET: f64 = 6.0;
+/// How much softer than the original's your tail has to be to be too dry for sure where only one rest is left to hear it in, in dB.
+/// A breath of the other singer's in that rest can be as loud, but it makes no voice wider.
+const TOO_DRY: f64 = 12.0;
 /// A voice this much narrower than the original's has lost a reverb that it needs, in dB.
 const NARROW: f64 = 20.0;
 
@@ -363,11 +366,24 @@ pub(crate) fn named(rig: &Rig, chain: &Chain, unit: Unit) -> Result<Vec<Named>, 
         let mine = unit == Unit::Room || echoes(Some(part));
         let is_hidden = orig.tail_early < orig.tail_floor + REVERB_ROOM && yours[0] - orig.tail_early >= TOO_WET;
         let hidden = !differs && mine && !has_echo && is_hidden && there.rests().len() >= FEW_RESTS;
-        if differs || hidden {
+        let filled = !differs && unit == Unit::Room && !has_echo && fills_its_rests(&there, &take)?;
+        if differs || hidden || filled {
             out.push(Named { part: part.into(), hidden });
         }
     }
     Ok(out)
+}
+
+/// Whether a reverb of the original goes on into the next line nearly all through this part. Then `odd` has too few rests to be sure,
+/// but in the one that is left yours is far drier, and all of the voice is narrower.
+fn fills_its_rests(there: &Rig, take: &Take) -> Result<bool, String> {
+    let (space, width) = (&there.reference.space, there.reference.width);
+    if there.rests().len() >= FEW_RESTS || echoing(space.tail_early, space.tail_width, width) {
+        return Ok(false);
+    }
+    let rows = there.compare(&there.read(take)?).space;
+    let under = |key: &str, by: f64| rows.iter().any(|x| x.key == key && x.status == Status::Fix && x.diff <= -by);
+    Ok(under("tail_early", TOO_DRY) && under("width", 0.0))
 }
 
 /// Which of these parts still sound another way than the rest, now that `chain` has values for them.

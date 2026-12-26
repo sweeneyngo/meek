@@ -179,6 +179,7 @@ crates/cli/src/store.rs	match fs::hard_link(tmp, path) {	match fs::rename(tmp, p
 crates/cli/src/finish.rs	let (sits, goal) = stands(&stored.meta)?;	let (sits, goal) = (0.0, stands(&stored.meta)?.1);	finished: a quieter off-vocal is as loud as the one in the song
 crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	finished: a take that was sung a little late is not moved
 crates/cli/src/finish.rs	(done.leaves_tone, "your tone")	(false, "your tone")	finished: a tone that is left is as close as meek can tell
+crates/core/src/finish.rs	.filter(|_| !chain.open(Unit::Eq).is_empty())	.filter(|_| true)	finished: an EQ of your own is said to leave some of the tone
 crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it

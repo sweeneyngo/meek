@@ -10,8 +10,9 @@ export type Off = { label: string; now: string; was: string }
 export type Looked = { n: number; time: string; off: number; since: string; rows: Off[]; before: number | null }
 
 /** How far off one reading is, in few words. */
-function far({ status, apart, sticks, yours, theirs, unit }: Reading): string {
+function far({ status, apart, sticks, yours, theirs, unit, isLeft }: Reading): string {
   if (status === 'unknown') return 'by ear'
+  if (isLeft) return 'left as it is'
   if (status === 'ok') return 'close enough'
   if (sticks !== undefined) return `${sticks} sticks out`
   if (apart !== undefined) return apart

@@ -59,6 +59,7 @@ const ear = computed(() => (hear.value.modelValue === 'original' ? 'original' : 
     <MixerPane v-else-if="at === 'in your DAW' && rack" class="scrolled" :rack="rack" :view="daw" @act="act" @listen="(time) => emit('listen', time)" />
     <div v-else-if="at === 'block' && editor && rack" class="open" v-bind="editor.hold.heard">
       <p v-if="editor.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
+      <p v-if="editor.leaves.value" class="leaves" role="status">{{ editor.leaves.value }}</p>
       <OpenBlock :key="rack.open.value" v-bind="editor.block.value" />
     </div>
     <div v-else-if="at === 'song'" class="form beside">
@@ -125,9 +126,31 @@ const ear = computed(() => (hear.value.modelValue === 'original' ? 'original' : 
   min-height: 0;
   height: auto;
 }
-.for-you {
+.for-you,
+.leaves {
   flex: none;
+}
+.for-you {
   color: var(--you);
+}
+/* Nothing here is for anyone to do. */
+.leaves {
+  color: var(--dim);
+}
+/* On a low screen the knobs need the room. How far off it is comes first, so that stays. */
+@media (max-height: 640px) {
+  .leaves {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+/* On the smallest ones there isn't even room for that. The word and the picture still say that something is left. */
+@media (max-height: 480px) {
+  .leaves {
+    display: none;
+  }
 }
 /* Narrower than its strips need, so that it is the list, track by track. A press on a strip would lead away from it. */
 .scrolled :deep(.mixer) {

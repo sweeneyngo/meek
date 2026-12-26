@@ -78,13 +78,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         file: &found,
     })?;
     for say in &done.all {
-        // The page has a button there, and the command a flag.
-        let or = if say.line.as_deref() == Some("eq") {
-            ". --no-eq leaves your tone as it is"
-        } else {
-            ""
-        };
-        eprintln!("  {}{or}", say.text);
+        eprintln!("  {}", say.text);
     }
 
     eprintln!("making the song");
@@ -358,7 +352,13 @@ fn said(path: &Path, done: &Done, goal: f64) -> String {
         ));
     }
     if off.is_empty() {
-        let but = if done.is_guess { ", but for the reverb and the echo" } else { "" };
+        let but = [(done.leaves_tone, "your tone"), (done.is_guess, "the reverb and the echo")];
+        let but: Vec<&str> = but.into_iter().filter_map(|(is, what)| is.then_some(what)).collect();
+        let but = if but.is_empty() {
+            String::new()
+        } else {
+            format!(", but for {}", but.join(" and "))
+        };
         lines.push(format!(
             "by its settings, every reading of your voice is as close to the original as meek can tell{but}"
         ));

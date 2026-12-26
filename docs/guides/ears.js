@@ -316,7 +316,7 @@ const ears = () => {
     both.made.hidden = !wide
     const says = now.says[you]
     theirs.amount.className = `card__amount ${amountOf(now, 'original') === 'can’t tell' ? 'is-dim' : 'is-original'}`
-    const looks = says.unsure ? 'is-dim' : says.word === 'Match' || says.advice === 'ok' ? '' : 'is-you'
+    const looks = says.unsure ? 'is-dim' : ['Match', 'Set'].includes(says.word) || says.advice?.startsWith('ok') ? '' : 'is-you'
     theirs.amount.textContent = amountOf(now, 'original')
     mine.amount.textContent = amountOf(now, you)
     both.amount.replaceChildren(span('is-original', amountOf(now, 'original')), span(looks, amountOf(now, you)))

@@ -198,7 +198,8 @@ fn a_word_held_longer_stays_as_quiet_as_its_line() {
     );
 }
 
-/// What you have set stays, everything beside it is found, and the page can open what is wrong.
+/// What you have set stays, everything beside it is found, and the page can open what is wrong. What an EQ leaves of the tone is
+/// only said where meek set it.
 #[test]
 fn what_you_set_stays_and_the_rest_is_found() {
     let (inst, tone, phrases) = synth_song(40.0, 7);
@@ -208,18 +209,25 @@ fn what_you_set_stays_and_the_rest_is_found() {
         let line = (a * SR as f64) as usize..(b * SR as f64) as usize;
         side[line].iter_mut().for_each(|x| *x *= 0.4);
     }
-    let rig = rig(&soft, &tone, &inst);
+    let shelf = Band {
+        kind: Kind::HighShelf,
+        freq: 4000.0,
+        gain: -10.0,
+        bw: 1.0,
+    };
+    let dull = eq(&tone, std::slice::from_ref(&shelf));
+    let (dark, rig) = (rig(&soft, &dull, &inst), rig(&soft, &tone, &inst));
     let looked = Found {
         looked: true,
         clipped: vec![1.0],
         moved: 2 * SR as isize,
         ..Found::default()
     };
-    let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
+    let made_of = |rig: &Rig, vocal: &Audio, chain: &Chain, yours: Yours, file: &Found| -> Done {
         let (chain, goal) = (chain.clone(), loudness(&mix(&soft, &inst)));
         meek_core::finish::finish(Wanted {
-            rig: &rig,
-            vocal: &tone,
+            rig,
+            vocal,
             inst: &inst,
             sits: 0.0,
             goal,
@@ -229,6 +237,7 @@ fn what_you_set_stays_and_the_rest_is_found() {
         })
         .expect("a song")
     };
+    let made = |chain: &Chain, yours: Yours, file: &Found| made_of(&rig, &tone, chain, yours, file);
     let mut chain = Chain::usual();
     chain.steps[0].on = false;
     chain.steps[1].lock = true;
@@ -282,6 +291,21 @@ fn what_you_set_stays_and_the_rest_is_found() {
     );
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
+
+    let of_tone = |rig: &Rig, vocal: &Audio, chain: &Chain| {
+        let done = made_of(rig, vocal, chain, Yours::default(), &looked);
+        let lines = [&done.says, &done.all].map(|all| all.iter().filter(|say| say.line.as_deref() == Some("eq")).count());
+        assert!(done.all.iter().all(|say| done.says.contains(say)), "{:?}", done.says);
+        (lines, done.leaves_tone)
+    };
+    let mut by_hand = Chain::usual();
+    assert_eq!(of_tone(&dark, &dull, &by_hand), ([1, 1], true), "what meek's own EQ leaves");
+    assert_eq!(of_tone(&rig, &tone, &by_hand), ([0, 0], false), "a tone that is the original's");
+    by_hand.steps[0].lock = true;
+    by_hand.steps[0].does = Does::Eq {
+        bands: vec![Band { gain: 3.0, ..shelf }],
+    };
+    assert_eq!(of_tone(&dark, &dull, &by_hand), ([0, 0], false), "an EQ that is yours");
 }
 
 #[test]

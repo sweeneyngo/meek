@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use common::*;
 use meek_core::align::separate;
-use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq, render};
+use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analyse_with, fit_eq, render};
 use meek_core::dsp::{Audio, BINS, Framer, HOP, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
 use meek_core::mixer::{Checked, Rig, Settings};
@@ -12,6 +12,7 @@ use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
 use meek_core::stats::{db, nanmedian, percentile};
+use meek_core::tone::{Mixed, SHARE, does, known};
 
 fn error_db(got: &Audio, want: &Audio, reference: &Audio) -> f64 {
     let power = |a: &Audio, b: Option<&Audio>| -> f64 {
@@ -614,6 +615,98 @@ fn eq_leaves_out_bands_either_voice_lacks() {
     }
 }
 
+/// The voice of the song with this much more at each frequency, in dB.
+fn toned(by: impl Fn(f64) -> f64) -> Profile {
+    let mut p = SONG.reference.clone();
+    p.lines.clear();
+    p.tone.iter_mut().zip(T.centers).for_each(|(x, hz)| *x += by(hz));
+    p
+}
+
+/// Octaves over `from`, and nothing below it.
+fn over(from: f64) -> impl Fn(f64) -> f64 {
+    move |hz| (hz / from).log2().max(0.0)
+}
+
+/// What the EQ says and leaves, on takes whose tone is known.
+#[test]
+fn what_is_said_of_a_tone_fits_where_it_is_off() {
+    let original = toned(|_| 0.0);
+    let said = |u: &Profile| analyse(&original, u, None, 0, 0.0, 1.0);
+    let says = |u: &Profile| said(u).tone.fit.expect("a tone").says.unwrap_or_default();
+
+    // Sung high, so only two bands under 900 Hz are compared. They stand out the most, and nothing is wrong with them.
+    let high = |mut u: Profile| {
+        u.f0[1] = 370.0;
+        u
+    };
+    let muffled = high(toned(|hz| -7.0 * over(2000.0)(hz) + if hz < 900.0 { 1.5 } else { 0.0 }));
+    assert!(says(&muffled).contains("under the original from 4 kHz"), "{}", says(&muffled));
+    let boomy = says(&high(toned(|hz| if hz < 900.0 { 9.0 } else { 0.0 })));
+    assert!(boomy.contains("over the original below 900 Hz"), "{boomy}");
+
+    // However large a gap is, its bands together go for 12 dB of it up and 12 down. Where they overlap they do a little more.
+    let gone = said(&toned(|hz| if hz > 4500.0 { -40.0 } else { 0.0 }))
+        .tone
+        .fit
+        .expect("a tone")
+        .bands;
+    let all = does(&gone);
+    let most = all.iter().copied().fold(f64::MIN, f64::max) - all.iter().copied().fold(f64::MAX, f64::min);
+    assert!(most > 4.0 && most < SHARE * 24.0 + 1.5, "{most} dB from {gone:?}");
+
+    // Words that are buried and esses that hiss are asked for where the tone is the original's.
+    let mut u = original.clone();
+    (u.presence_p10, u.sib_peak) = (u.presence_p10 - 6.0, u.sib_peak + 6.0);
+    let off = said(&u)
+        .dynamics
+        .iter()
+        .filter(|r| r.status == Status::Fix)
+        .map(|r| r.key)
+        .collect::<Vec<_>>();
+    assert_eq!(off, ["presence_p10", "sib_peak"]);
+}
+
+/// A render is known by its tone. So is a render of a take that needed no EQ, or the compressor's part of the tone would be asked
+/// back. A take that is only brighter than the last one is not a render.
+#[test]
+fn a_brighter_take_is_not_taken_for_a_render() {
+    let original = toned(|_| 0.0);
+    // Two singers differ here and there, and nothing that a wide band could mend.
+    let singer = |hz: f64| if (hz.log2() * 3.0).round() as i64 % 2 == 0 { 1.5 } else { -1.5 };
+    let take = |by: &dyn Fn(f64) -> f64| toned(|hz| singer(hz) + by(hz));
+    let plus = |p: &Profile, by: &[f64]| p.tone.iter().zip(by).map(|(a, b)| a + b).collect::<Vec<_>>();
+    let asks = |u: &Profile, has: Option<&[Band]>| analyse_with(&original, u, has, None, 0, 0.0, 1.0).tone.fit.expect("a tone").bands;
+    let with = |tone: Vec<f64>| Profile { tone, ..original.clone() };
+
+    let dull = take(&|hz| -2.0 * over(3000.0)(hz));
+    let eq = asks(&dull, None);
+    assert!(!eq.is_empty());
+    let rendered = plus(&dull, &does(&eq));
+    let mixed = Mixed {
+        has: None,
+        asks: eq.clone(),
+        tone: rendered.clone(),
+        plain: dull.tone.clone(),
+    };
+    assert_eq!(known(&original, &with(rendered), [(&dull, &mixed)]), Some(eq));
+    assert_eq!(known(&original, &take(&|_| 0.0), [(&dull, &mixed)]), None, "a better microphone");
+
+    let fine = take(&|_| 0.0);
+    assert_eq!(asks(&fine, None), []);
+    let squashed: Vec<f64> = T.centers.map(|hz| if (900.0..2600.0).contains(&hz) { -5.0 } else { 0.0 }).to_vec();
+    let render = with(plus(&fine, &squashed));
+    let none = Mixed {
+        has: None,
+        asks: Vec::new(),
+        tone: render.tone.clone(),
+        plain: render.tone.clone(),
+    };
+    let has = known(&original, &render, [(&fine, &none)]);
+    assert_eq!((has.as_deref(), known(&original, &fine, [(&fine, &none)])), (Some(&[][..]), None));
+    assert!(!asks(&render, None).is_empty() && asks(&render, has.as_deref()).is_empty());
+}
+
 #[test]
 fn eq_never_stacks_one_band_on_another() {
     let target: Vec<f64> = T.centers.iter().map(|&c| if c > 15000.0 { 60.0 } else { 0.0 }).collect();
@@ -866,9 +959,10 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             assert!(near, "{what}, {}: {:.2} and {:.2}, {}", x.key, x.diff, y.diff, y.advice);
         }
         let bands = |r: &Report| r.tone.fit.as_ref().expect("a tone").bands.clone();
-        let near = |(x, y): (&Band, &Band)| x.freq == y.freq && (x.gain - y.gain).abs() < 0.5;
+        // A shelf from 5 kHz and a wide bell at 16 kHz are nearly the same once they are this small, so it goes by what they do.
+        let near = does(&bands(a)).iter().zip(does(&bands(b))).all(|(x, y)| (x - y).abs() < 1.0);
         assert!(
-            bands(a).len() == bands(b).len() && bands(a).iter().zip(&bands(b)).all(near),
+            near && bands(a).is_empty() == bands(b).is_empty(),
             "{what}: {:?} and {:?}",
             bands(a),
             bands(b)
@@ -1021,13 +1115,17 @@ fn a_cut_is_only_asked_for_where_the_original_has_one() {
     assert!(!text.contains("high-pass around"), "a second low cut, far under the first:\n{text}");
     let after = tone(&said(&phoned, &eq(&voice, &before.bands), -120.0));
     assert!(cut(&after).is_empty(), "asked for twice: {:?}", after.bands);
+    // The cuts come whole. Of what they leave between them meek mends only a share, as anywhere: that could be the singer.
     assert!(
-        after.before < before.before / 4.0,
+        after.before < before.before / 2.0,
         "{} dB before, {} after",
         before.before,
         after.before
     );
-    let verse = said(&mix(&phone(&during(&voice, true)), &during(&voice, false)), &voice, -120.0);
+    let loud_phone = scale(&phone(&during(&voice, true)), 8.0);
+    let verse = said(&mix(&loud_phone, &during(&voice, false)), &voice, -120.0);
+    // The voice is the same all through, so the song's EQ has nothing to do with the phone, however loud that is.
+    assert!(tone(&verse).bands.is_empty(), "{:?}", tone(&verse).bands);
     let named = verse.odd.first().expect("the verse is off");
     assert_eq!(named.part, "Verse");
     assert!(

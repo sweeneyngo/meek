@@ -5,12 +5,13 @@ use std::borrow::Cow;
 use common::*;
 use meek_core::align::separate;
 use meek_core::chain::{Block, Chain, Does, Fader, Own};
-use meek_core::compare::{Band, Kind, Report, Status, analyse};
-use meek_core::dsp::{Audio, SR};
+use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analyse_with, fit_eq};
+use meek_core::dsp::{Audio, SR, T};
 use meek_core::features::{Profile, Track, profile, track};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
 use meek_core::sections::{Section, parse};
 use meek_core::stats::{db, percentile};
+use meek_core::tone::{Mixed, known};
 use realfft::RealFftPlanner;
 use serde_json::{Value, json};
 
@@ -148,11 +149,15 @@ fn against(it: Track, reference: Profile, original: Vec<f32>, vocal: Audio) -> C
 }
 
 impl Case {
-    /// What meek says about the vocal once it has really been through the settings.
+    fn read(&self, vocal: &Audio) -> Profile {
+        profile(&track(vocal, true), &self.it, -120.0, None, Some(&self.reference)).expect("yours")
+    }
+
+    /// What meek says about the vocal once it has really been through the settings, after a check of the vocal as it was.
     fn check<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Report {
-        let heard = track(&render(&self.vocal, chain), true);
-        let yours = profile(&heard, &self.it, -120.0, None, Some(&self.reference)).expect("yours");
-        analyse(&self.reference, &yours, None, 0, 0.0, 1.0)
+        let (dry, yours) = (self.read(&self.vocal), self.read(&render(&self.vocal, chain)));
+        let has = known(&self.reference, &yours, [(&dry, &self.rig.mixed().expect("mixed"))]);
+        analyse_with(&self.reference, &yours, has.as_deref(), None, 0, 0.0, 1.0)
     }
 }
 
@@ -358,9 +363,10 @@ fn readings_of(rig: &Rig, s: &Settings) -> Vec<f64> {
 }
 
 /// The page, the program and every saved song count on these five as they are. The numbers are from before a chain could have
-/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees. Only the second song's recipe is newer. Its
+/// more than them, on 25 December 2026. Computers only differ in digits that nobody sees. Two recipes are newer. The second song's
 /// original went through a compressor and has an echo every 250 ms. meek read 500 and set no compressor, and then your quiet words
-/// sank into the music. Its reverb is now 1.4 s long, as it was made, and was 1.3.
+/// sank into the music. Its reverb is now 1.4 s long, as it was made, and was 1.3. And since 26 December the first song's EQ goes
+/// 0.4 of the way, so it asks for +1.3 where it asked for +4.0. The compressor hears that, and the fader makes up for it.
 #[test]
 fn the_five_blocks_read_as_they_did() {
     let uneven = |x: &Audio| ride(&scale(x, -4.0), &[[0.0, 20.0, -3.0], [30.0, 34.0, 4.0]]);
@@ -389,13 +395,13 @@ fn the_five_blocks_read_as_they_did() {
     // Untouched, with the recipe, then with all five on.
     let none = f64::NAN;
     let first = (
-        "bell 16000 Hz +4.0, comp -35.5 dB 2:1, verb 1.25 s -11.0 dB 5900 to 20 Hz 100 %, fader +6.3, 0 to 18 s +1.5, 29 to 33 s -2.0",
+        "bell 16000 Hz +1.3, comp -36.0 dB 2:1, verb 1.25 s -11.0 dB 5900 to 20 Hz 100 %, fader +6.7, 0 to 18 s +1.5, 29 to 33 s -1.5",
         [
             vec![
                 -5.5576, 3.3742, 2.8769, -6.2685, -7.1519, -60.0, none, none, none, -60.0, -60.0, 0.0, 0.0,
             ],
             vec![
-                -5.0088, 1.1572, 1.5633, -3.9730, -9.1091, -22.0057, 1.2496, -3.0835, 0.4629, 0.0, -14.5986, -11.9621, -3.7825,
+                -5.0957, 1.1120, 1.5597, -4.1557, -10.3049, -21.9330, 1.2496, -3.0850, 0.4638, 0.0, -14.5462, -11.5429, -3.8167,
             ],
             vec![
                 -7.2711, 2.8216, 1.3030, -6.3233, -8.3651, -10.9861, 3.2500, 0.0381, 0.0651, -17.6446, -18.6862, 380.0, -11.9969, -7.3818,
@@ -551,6 +557,45 @@ fn own(part: &str, on: Option<bool>, set: Value) -> Own {
         set: set.as_object().expect("knobs").clone(),
         auto: Vec::new(),
     }
+}
+
+/// A chorus that was sung into a dull microphone. Its EQ goes by its own lines, and what an EQ does in only some parts counts for
+/// the lines that are there.
+#[test]
+fn an_eq_in_a_part_goes_by_that_part() {
+    let shelf = |gain: f64| band(Kind::HighShelf, 3000.0, gain);
+    let song = turns("Chorus", &[3, 7, 10], false, &|x, _| x.clone(), &|x, within| {
+        mix(&within(x, false), &eq(&within(x, true), &[shelf(-12.0)]))
+    });
+    let (rig, usual) = (&song.case.rig, Chain::usual());
+    let id = usual.steps.iter().find(|b| matches!(b.does, Does::Eq { .. })).expect("an EQ").id;
+    let asked = |part: &str, chain: &Chain| {
+        let report = rig.within(part).expect("a part").report(chain).expect("a report");
+        report.tone.fit.expect("a tone").bands
+    };
+    assert_eq!(asked("Verse", &usual), []);
+    assert!(
+        asked("Chorus", &usual).iter().any(|b| b.gain > 3.0),
+        "{:?}",
+        asked("Chorus", &usual)
+    );
+    let set = rig.solve(&usual, id, Some("Chorus")).expect("an EQ of its own");
+    let mended = usual.clone().with(set);
+    assert_eq!([asked("Verse", &mended), asked("Chorus", &mended)], [vec![], vec![]]);
+
+    // The same EQ in every part is the song's, also where it goes far too far.
+    let bands = vec![shelf(10.0)];
+    let everywhere = usual.clone().with(Block {
+        does: Does::Eq { bands: bands.clone() },
+        ..usual.block(id).expect("an EQ").clone()
+    });
+    let by_part = usual.clone().with(Block {
+        own: ["Verse", "Chorus"].map(|part| own(part, None, json!({ "bands": bands }))).to_vec(),
+        ..usual.block(id).expect("an EQ").clone()
+    });
+    let fit = |chain: &Chain| rig.report(chain).expect("a report").tone.fit.expect("a tone").bands;
+    assert_eq!(fit(&by_part), fit(&everywhere));
+    assert_ne!(fit(&by_part), fit(&usual));
 }
 
 /// An EQ, a compressor, a reverb and a fader with values of their own in one part, and an echo that is on in the other alone. Both
@@ -1047,6 +1092,152 @@ fn a_really_applied_recipe_leaves_nothing_to_fix() {
     });
 }
 
+/// A telephone takes a high cut and a low one. With one of them on, the other is still missing, however close the rest of the tone is.
+#[test]
+fn a_cut_that_is_missing_beside_another_is_asked_for() {
+    let cuts = [band(Kind::LowCut, 450.0, 0.0), band(Kind::HighCut, 2800.0, 0.0)];
+    let c = case_with_stem(7, |x| eq(&eq(x, &cuts), &cuts));
+    let all = c.rig.targets().expect("targets").eq;
+    let kinds = |bands: &[Band]| bands.iter().map(|b| b.kind).filter(|kind| kind.cuts()).collect::<Vec<_>>();
+    assert_eq!(kinds(&all), [Kind::HighCut, Kind::LowCut], "{all:?}");
+    for gone in kinds(&all) {
+        let eq = all.iter().filter(|b| b.kind != gone).cloned().collect();
+        let report = c.rig.report(&Settings { eq, ..Settings::default() }).expect("report");
+        assert_eq!(kinds(&report.tone.fit.expect("a tone").bands), [gone]);
+    }
+}
+
+/// Another singer than the original's. meek takes the tone a part of the way there and says what it leaves. Nothing asks for the
+/// rest: not a second match, not presence or esses, and not a check of the render, which has that EQ in it.
+#[test]
+fn another_singer_keeps_a_voice_of_their_own() {
+    let singer = |by: f64| {
+        let shape = [
+            band(Kind::HighShelf, 3000.0, -by),
+            band(Kind::Bell, 1200.0, 5.0),
+            band(Kind::LowShelf, 400.0, 4.0),
+        ];
+        move |x: &Audio| eq(x, &shape)
+    };
+    let tone = |r: &Report| r.tone.fit.clone().expect("a tone");
+    let says = |fit: &Fit| fit.says.clone().unwrap_or_default();
+    at_once(
+        &[
+            ("a voice", &|| case(13, release, singer(5.0))),
+            ("a dull microphone", &|| case(13, release, singer(12.0))),
+        ],
+        |name, c| {
+            let start = tone(&c.rig.report(&Settings::default()).expect("report"));
+            let recipe = c.rig.targets().expect("targets");
+            assert!(
+                !recipe.eq.is_empty() && recipe.eq == start.bands,
+                "{name}: {:?}, and shown was {start:?}",
+                recipe.eq
+            );
+            let report = c.rig.report(&recipe).expect("report");
+            assert_eq!(left(&report), Vec::<String>::new(), "{name}: {recipe:?}");
+            let after = tone(&report);
+            let kept = after.before / start.before;
+            assert!((0.5..0.8).contains(&kept), "{name}: {kept} of the gap is left, {after:?}");
+            // What to think of the rest goes by the take, so a match doesn't turn a dull microphone into a voice.
+            for fit in [&start, &after] {
+                let words = if name == "a voice" {
+                    "may be your voice"
+                } else {
+                    "may be the microphone"
+                };
+                assert!(says(fit).contains(words) && fit.left.is_some(), "{name}: {fit:?}");
+            }
+
+            // Whoever wants all of it sets that by hand, and nobody takes it back. Too much is still too much.
+            let target: Vec<f64> = T
+                .centers
+                .iter()
+                .map(|hz| start.by_band.iter().find(|x| x[0] == *hz).map_or(0.0, |x| -x[1]))
+                .collect();
+            let mask: Vec<bool> = T.centers.iter().map(|hz| start.by_band.iter().any(|x| x[0] == *hz)).collect();
+            let all = fit_eq(&target, &mask, 0.0, WORTH).0;
+            let with = |times: f64| {
+                let eq = all
+                    .iter()
+                    .map(|b| Band {
+                        gain: times * b.gain,
+                        ..b.clone()
+                    })
+                    .collect();
+                tone(&c.rig.report(&Settings { eq, ..recipe.clone() }).expect("report"))
+            };
+            // And with nothing left, nothing is said of how the take was.
+            let (all, too_much) = (with(1.0), with(2.5));
+            assert!(all.bands.is_empty() && !too_much.bands.is_empty(), "{name}: {all:?}, {too_much:?}");
+            assert!(all.left.is_some() || all.says.is_none(), "{name}: {all:?}");
+
+            // Rendered with the EQ alone, with everything, or that rendered once more: all have the EQ. The take itself hasn't, and
+            // nor has another one through the compressor.
+            let (dry, mixed) = (c.read(&c.vocal), c.rig.mixed().expect("mixed"));
+            let has = |x: &Audio| known(&c.reference, &c.read(x), [(&dry, &mixed)]);
+            let only = Settings {
+                eq: recipe.eq.clone(),
+                ..Settings::default()
+            };
+            let bare = Settings {
+                eq: Vec::new(),
+                ..recipe.clone()
+            };
+            let done = render(&c.vocal, &recipe);
+            assert_eq!(
+                [has(&render(&c.vocal, &only)), has(&done)],
+                [Some(recipe.eq.clone()), Some(recipe.eq.clone())],
+                "{name}"
+            );
+            assert_eq!([has(&c.vocal), has(&render(&c.vocal, &bare))], [None, None], "{name}");
+            let second = Mixed {
+                has: Some(recipe.eq.clone()),
+                asks: Vec::new(),
+                tone: c.read(&done).tone,
+                plain: c.read(&done).tone,
+            };
+            assert_eq!(
+                known(&c.reference, &c.read(&scale(&done, 2.0)), [(&c.read(&done), &second)]),
+                Some(recipe.eq.clone()),
+                "{name}"
+            );
+            assert!(tone(&c.check(&recipe)).bands.is_empty(), "{name}: asked for twice");
+            // The original itself has no EQ of meek's, however near to it that would bring a take.
+            let near = c
+                .reference
+                .tone
+                .iter()
+                .enumerate()
+                .map(|(b, x)| x + f64::from(b as u32 % 2))
+                .collect();
+            let near = Mixed { tone: near, ..second };
+            assert_eq!(known(&c.reference, &c.reference, [(&dry, &near)]), None, "{name}");
+        },
+    );
+}
+
+/// A dark reverb as loud as the voice moves the tone. That is not the singer's doing, and nobody is told that it may be.
+#[test]
+fn what_other_blocks_do_to_the_tone_is_not_called_the_voice() {
+    let c = case(13, release, Audio::clone);
+    let says = |s: &Settings| c.rig.report(s).expect("report").tone.fit.expect("a tone").says.unwrap_or_default();
+    let eq = c.rig.targets().expect("targets").eq;
+    let room = Some(Room {
+        decay: 1.4,
+        send: 3.0,
+        high_cut: 1500.0,
+        low_cut: 20.0,
+        width: 1.0,
+    });
+    let dark = says(&Settings {
+        eq,
+        room,
+        ..Settings::default()
+    });
+    assert!(dark.contains("comes from your other blocks"), "{dark}");
+}
+
 #[test]
 fn an_echo_goes_on_until_it_has_faded() {
     let c = case(7, release, Audio::clone);
@@ -1398,6 +1589,13 @@ fn a_rig_survives_the_trip_to_the_page() {
     assert!(Rig::from_bytes(&sent[..sent.len() - 1]).is_err());
     assert!(Rig::from_bytes(b"MEEKRIG2").is_err());
     assert!(Rig::from_bytes(b"something else").is_err());
+
+    // meek's own EQ goes along, where a meek that has no word for it passes over it.
+    let render = c.rig.with_eq(Some(vec![band(Kind::Bell, 1000.0, 4.0)])).to_bytes().expect("bytes");
+    let size = u32::from_le_bytes(render[8..12].try_into().expect("a size")) as usize;
+    serde_json::from_slice::<(Profile, Checked)>(&render[12..12 + size]).expect("what an older meek reads");
+    let there = Rig::from_bytes(&render).expect("rig").report(&Settings::default()).expect("report");
+    assert!(there.tone.fit.is_some_and(|fit| fit.has_eq));
 }
 
 /// Your whole mix, 6 dB louder and with a level that jumps by 1 dB, as under a limiter that only rests in the last lines.

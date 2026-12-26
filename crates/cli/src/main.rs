@@ -13,7 +13,7 @@ use std::thread;
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, place, separate};
-use meek_core::compare::{analyse, render};
+use meek_core::compare::{analyse_with, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
 use meek_core::files::wrong;
@@ -23,6 +23,7 @@ use meek_core::mixer::{Checked, Rig};
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
 use meek_core::take::Found;
+use meek_core::tone::known;
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -81,7 +82,7 @@ enum Cmd {
         /// write the song here (default: '<song> finished.wav' beside your vocal)
         #[arg(long)]
         out: Option<String>,
-        /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
+        /// leave the tone of your voice as it is. The eq goes a part of the way to the original's, and some of that is the other singer's own voice
         #[arg(long)]
         no_eq: bool,
         /// make the song even if a file looks like the wrong one
@@ -405,7 +406,9 @@ fn held(
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
-    let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    let before = store::before(song, &stored.profile, &it);
+    let has = known(&stored.profile, &prof, before.iter().map(|(then, mixed)| (then, mixed)));
+    let data = analyse_with(&stored.profile, &prof, has.as_deref(), house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }
@@ -425,18 +428,20 @@ fn held(
         lag_ms,
         corr,
     };
+    let (envelope, inst) = (store::envelope(&vt.k), store::stamp(&it.k));
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked).with_eq(has);
     let made = store::Check {
         time,
         input: absolute(path),
         source,
         lag_ms,
         corr,
-        envelope: store::envelope(&vt.k),
+        envelope,
         profile: prof,
-        inst: Some(store::stamp(&it.k)),
+        inst: Some(inst),
         found,
+        mixed: rig.mixed().ok(),
     };
-    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
         encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
         std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))

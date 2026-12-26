@@ -46,8 +46,8 @@ How far the loud and the soft moments of one line are apart. A compressor change
 
 The voice's own balance from low to high, a third of an octave at a time.
 
-- **Exactly:** each third of an octave against the voice's whole loudness, yours minus the original's. It starts at 1.5 times the higher of the two middle pitches, because below that you hear the singer and not the mix. Up to four bells, shelves and cuts are fitted to the difference. A high cut needs 3 bands in a row, up to the highest that can be compared, that are 15 dB or more under yours. A low cut only comes beside a high one, and only if the two voices sing within 3 semitones of each other.
-- **Close enough:** when no band of 1 dB or more would bring it at least 0.25 dB closer, and no cut is missing. Once the high cut is set, the page itself sees to it that the low one is there too
+- **Exactly:** each third of an octave against the voice's whole loudness, yours minus the original's. It starts at 1.5 times the higher of the two middle pitches, because below that you hear the singer and not the mix. A cut that the original has and yours hasn't is asked for whole. The rest of the difference may be the singer, so meek only goes 0.4 of the way: it smooths it over about an octave and a third, lets no band of it count for more than 12 dB, fits up to four bells, shelves and cuts in all, and turns each bell and shelf by that much. It works this out once, from your vocal as you dropped it. A high cut needs 3 bands in a row, up to the highest that can be compared, that are 15 dB or more under yours. A low cut only comes beside a high one, and only if the two voices sing within 3 semitones of each other.
+- **Close enough:** when your EQ brings it as near as meek's own would, or nearer. It asks for no band under 1 dB, and for none that would bring it less than 0.25 dB closer. What still differs then is said and not counted
 - **Word:** `Dull` `Harsh` `Hollow` `Honky` `Thin` `Muddy`
 - **Turns:** the EQ
 - **Stays quiet:** about a band where the music left over is within 8 dB, or where one of the voices has nothing. Over 9 kHz the music left under the singing counts too, and not only in the quietest seconds. Music left over can hide a cut too.
@@ -61,6 +61,7 @@ The words, where the music buries them most.
 - **Close enough:** 2 dB
 - **Tip:** `Duck the music's 1–5 kHz under the voice`
 - **Turns:** nothing by itself, because every unit moves it a little. If the words are still buried at the end, duck the music.
+- **Stays quiet:** while meek leaves some of the tone as it is. This is the tone at its worst moments, so it may be your voice too. The row still has both numbers, and doesn't count.
 - **In the code:** `presence_p10`
 
 ### esses
@@ -71,6 +72,7 @@ S, sh and breath, where they stand out most from the music.
 - **Close enough:** 2 dB
 - **Tip:** `De-ess: your esses are`
 - **Turns:** nothing by itself. The EQ moves it, and so does your de-esser.
+- **Stays quiet:** while meek leaves some of the tone as it is, as for `presence`. So a take that really hisses isn't told so while its tone differs too.
 - **In the code:** `sib_peak`
 
 ### width
@@ -144,11 +146,24 @@ The end of a line coming back.
 
 ## What else it hears
 
+**Your own voice.** No two singers have the same tone, and nobody can hear in one song which part of a difference is the voice, the microphone or the mix. So meek mends a part of it and says what it leaves. The EQ's block has a word for each case:
+
+| Word | What it means |
+|---|---|
+| `Dull` and the others | the lows, the middle or the highs are 6 dB or more off, which is a lot for two voices. Or a cut is missing |
+| `Close` | there is an EQ to set, and the difference is one that two voices can have |
+| `Set` | your EQ is as far as meek goes. The tone still differs, and that may be your voice |
+| `Match` | nothing is missing, and nothing worth a word is left |
+
+The first two count as one thing to do, and the last two as none. Above the open EQ, and in `meek check`, a sentence says how far off the tone still is, and where. If more than one place is off, it names the one that makes up most of the difference. If your vocal was 6 dB or more off as you dropped it, that sentence names the microphone first, and does so after a match too, as long as something is left. It is no proof: of 15 pairs of real singers in the same mix, 5 were that far apart. meek can't tell a dull microphone from a dark voice, so the rest is for your ears. If most of what is left comes from your compressor or your reverb, it says that instead.
+
+**Its own EQ.** Drop a render with meek's EQ in it, and that EQ isn't asked for once more. meek holds each new vocal against your last twelve checks and what they asked for. That goes by the tone, so there are two things it can't know. If you sing anew through that EQ, drop the dry vocal. And a take that differs from the last one by just what that EQ does, such as the same one 2 dB brighter, is taken for a render. The sentence above the EQ says so then.
+
 **Pitch.** Your voicebank may sing an octave or more away from the original singer. The pitch of both voices decides where tone starts to count. Your lowest note decides how high a low cut may go, unless the original's lows are cut off.
 
 **Lines you leave out.** A line with no voice in it is left out of your readings, and out of the original's too. So an unfinished take gets the advice that the finished one would get for the lines that are sung. A song that an older meek measured still has the original read over all of its lines, until you measure the original again.
 
-**One part by itself.** All units but the level are set once for the whole song. So once the song matches, meek reads evenness, tone, width and everything after a line again in each part. Parts with the same name are read together. If one is off and the rest of the song isn't, or not half as far, its block says `Not in the Verse`, with the name you gave it. Two verses with names of their own can share what is off: neither counts as the rest for the other. But what the whole song clearly has, and the rest of it too, is the song's, and no part is named for it. A singer who is brighter in the chorus than the original looks the same as a mix that is, so meek says how that part differs, and what to change in your project if it isn't on purpose. A part has fewer lines than a song, so each reading is less sure. That is why it has to be off by 2 times what is close enough, or by an EQ band of 3 dB or a cut, and still be off without any one of its lines. After a match the song is in the middle between its parts, so the part that is further off is also held against the rest: that far from it counts too. So a part you sing only one line of is never named, and neither is one that you haven't sung. If the song only has letters, it says `Not in A`.
+**One part by itself.** All units but the level are set once for the whole song. So once the song matches, meek reads evenness, tone, width and everything after a line again in each part. Parts with the same name are read together. If one is off and the rest of the song isn't, or not half as far, its block says `Not in the Verse`, with the name you gave it. Two verses with names of their own can share what is off: neither counts as the rest for the other. But what the whole song clearly has, and the rest of it too, is the song's, and no part is named for it. A singer who is brighter in the chorus than the original looks the same as a mix that is, so meek says how that part differs, and what to change in your project if it isn't on purpose. A part has fewer lines than a song, so each reading is less sure. That is why it has to be off by 2 times what is close enough, or by 6 dB over the lows, the middle or the highs of its tone, or by a cut, and still be off without any one of its lines. After a match the song is in the middle between its parts, so the part that is further off is also held against the rest: that far from it counts too. So a part you sing only one line of is never named, and neither is one that you haven't sung. If the song only has letters, it says `Not in A`.
 
 **Tempo.** It is found from the off-vocal, so that a delay can be named as a note: 370 ms at 120 BPM is a dotted eighth.
 

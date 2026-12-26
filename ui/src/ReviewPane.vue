@@ -18,6 +18,7 @@ function gainOf({ fewer }: Advice): string {
 const advice = computed(() => props.review.advice.value)
 const yours = computed(() => props.review.yours.value)
 const kept = computed(() => props.review.kept.value)
+const left = computed(() => props.review.left.value)
 const says = computed(() => {
   if (advice.value === null) return 'working out what would help'
   if (advice.value.length > 0) return 'best first, one block at a time'
@@ -58,6 +59,7 @@ watch(advice, async () => {
       @keep="emit('act', 'keep', one.name)"
     />
     <p v-for="{ name, text } in yours" :key="name"><span class="yours">{{ name }}</span> {{ text }}</p>
+    <p v-for="{ name, text } in left" :key="`${name} left`" class="kept">{{ name }}: {{ text }}</p>
     <p v-if="kept.length > 0" class="kept">You keep {{ kept.join(', ') }} as it is, until you turn it.</p>
   </div>
 </template>

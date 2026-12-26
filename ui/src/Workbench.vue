@@ -287,6 +287,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             <Pipe v-else-if="pane === 'pipe'" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="(name) => act(name)" />
             <div v-else-if="pane === 'block'" class="open" v-bind="editor?.hold.heard">
               <p v-if="editor?.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
+              <p v-if="editor?.leaves.value" class="for-you leaves" role="status">{{ editor.leaves.value }}</p>
               <Editor v-if="editor" v-bind="editor.block.value" />
               <!-- A narrow block has no room for what its name can do. -->
               <Button class="narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
@@ -412,6 +413,10 @@ main {
   flex: none;
   padding: var(--space-6) var(--space-10) 0;
   color: var(--you);
+}
+/* Nothing here is for anyone to do. */
+.leaves {
+  color: var(--dim);
 }
 /* One square for each block, white for the open one and empty for one that is off. */
 .squares {

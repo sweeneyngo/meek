@@ -8,7 +8,7 @@ import { KNOBS, KNOBS_OF, type KnobId } from './knobs'
 import { listed } from './line'
 import type { Rack, Setup } from './rack'
 import type { Unit } from './types'
-import { redo } from './verdict'
+import { SET, inSong, redo } from './verdict'
 
 export { KINDS, bandWords, has, shownBand } from './kinds/bands'
 export { db, hz } from './kinds/typing'
@@ -104,10 +104,14 @@ export function changesFrom(a: Setup, b: Setup, units: readonly Unit[] = UNITS):
 /** What only you can put right, in your project: your vocal already has too much of it, or only one part is off. */
 export const forYou = ({ stuck, words }: Pick<Rack, 'stuck' | 'words'>, unit: Unit) => (stuck(unit) ? redo(unit, words.value[unit], !readOnly) : undefined)
 
+/** What to know about a block that asks for nothing: how far off the tone is, and what meek leaves of that. */
+export const leaves = ({ out, words }: Pick<Rack, 'out' | 'words'>, unit: Unit) => (out.value.has(unit) ? undefined : inSong(words.value[unit]).says)
+
 /** Why a match wouldn't set a block, and what to do instead. */
 export function whyNot(rack: Rack, unit: Unit): string {
   const { name } = BLOCKS[unit]
   if (rack.out.value.has(unit)) return `${name} is off, so switch it on first`
+  if (rack.words.value[unit].word === SET.word) return `${name} is as far as meek goes, the rest may be your voice`
   return forYou(rack, unit) ?? (rack.known(unit) ? `${name} is as close as it gets` : `meek can’t tell, so set ${name} by ear`)
 }
 

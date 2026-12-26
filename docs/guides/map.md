@@ -196,6 +196,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
 | [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song, and which parts get a reverb or an echo of their own |
+| [tone](../../crates/core/src/tone.rs) | how much of another singer’s tone the EQ takes on, and what it leaves |
 | [chain](../../crates/core/src/chain.rs) | the blocks of a chain: their order, how each is set, and which of them a match may set |
 | [places](../../crates/core/src/places.rs) | which values of a chain hold in which part of the song |
 | [mixer](../../crates/core/src/mixer.rs) | what a check would read if your vocal went through some settings |
@@ -310,10 +311,11 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
 6. [judging](../../ui/src/kinds/judging.ts) `near` what still counts as Close
-7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `withCuts` the same for an EQ, and what a missing or too high cut is called
+7. [the EQ](../../ui/src/kinds/eq.ts) `judge` `lacking` the same for an EQ: Close, Set or Match, and what a missing cut is called
 8. [delay](../../ui/src/kinds/delay.ts) `alike` the same for an echo
 9. [level](../../ui/src/kinds/level.ts) `judge` the same for lines that stick out
-10. [parts](../../crates/core/src/parts.rs) `CLEARLY` `TONE_CLEARLY` when a part is off by itself: twice as far, and past Close
+10. [tone](../../crates/core/src/tone.rs) `SHARE` `VOICES` how much of a gap in tone the EQ mends, and from where on a voice alone doesn't explain it
+11. [parts](../../crates/core/src/parts.rs) `CLEARLY` when a part is off by itself: twice as far, and past Close. A tone has to be `VOICES` off
 
 ### the word on a block
 
@@ -322,15 +324,16 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [comp](../../ui/src/kinds/comp.ts) `judge` Uneven and Squashed. The delay's and the level's are in the same place in [delay](../../ui/src/kinds/delay.ts) and [level](../../ui/src/kinds/level.ts)
 4. [kind](../../ui/src/kinds/kind.ts) `redo` `tips` `differs` what each of these files tells you to do in your project, and how one part differs
 5. [compare](../../crates/core/src/compare.rs) `advise` the longer advice on the command line
-6. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
-7. [verdict](../../ui/src/verdict.ts) `called` `judge` how a block names that part
+6. [tone](../../crates/core/src/tone.rs) `why` what the EQ leaves of the tone, and why
+7. [parts](../../crates/core/src/parts.rs) `odd` what only one part has
+8. [verdict](../../ui/src/verdict.ts) `called` `judge` how a block names that part
 
 ### a knob
 
 1. [comp](../../ui/src/kinds/comp.ts) `knobs` its name, its range, how it reads and how it is typed. Each kind of block has its own file, and this is the compressor's
 2. [comp](../../ui/src/kinds/comp.ts) `rest` where it rests when meek has no use for its unit. An EQ's band is `FLAT` in [bands](../../ui/src/kinds/bands.ts)
 3. [recipe](../../crates/core/src/recipe.rs) `solve_comp` `solve_room` `solve_delay` how far meek goes when it turns it
-4. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` the same for the EQ's knobs, and where it cuts
+4. [tone](../../crates/core/src/tone.rs) `Aim` the same for the EQ, once and from the untouched vocal. [compare](../../crates/core/src/compare.rs) `fit_eq` `high_cut` `low_cut` has its knobs, and where it cuts
 
 ### what a match does next
 
@@ -377,7 +380,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [last](../../crates/core/src/last.rs) `sits` how loud the off-vocal is under the voice
 5. [last](../../crates/core/src/last.rs) `CEILING` `DEEPEST` `AT_ONCE` its highest peak, and how hard the limiter may work before the song ends quieter
 6. [last](../../crates/core/src/last.rs) `AHEAD` `RELEASE_MS` how fast that limiter is
-7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` `FAR` from when on
+7. [finish](../../crates/core/src/finish.rs) `cant_save` `still_off` what it says it can't do, `About` in which order, and `NOISY` from when on. What it says about the tone is [tone](../../crates/core/src/tone.rs) `why`
 8. [files](../../crates/core/src/files.rs) `wrong` and [finish](../../crates/core/src/finish.rs) `refused` which files it refuses
 9. [door](../../crates/cli/src/door.rs) `finish` `Refused` the same for the page, and what it answers when it can't
 10. [main](../../crates/cli/src/main.rs) `listen_again` a take that an older meek heard, listened to once more
@@ -387,7 +390,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 1. [store](../../crates/cli/src/store.rs) `save_reference` `save_check` `song_file` `is_of` what meek measured, and the sound it made, which has to be of the same take
 2. [store](../../crates/cli/src/store.rs) `MAGIC` `layout` the music, already measured. Change the mark when you change what is in it.
 3. [features](../../crates/core/src/features.rs) `Profile` the numbers about a voice
-4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark.
+4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark, but not for one more name in `Kept`: an older meek passes over that.
 5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
 6. [store](../../crates/cli/src/store.rs) `save_finished` `unfinished` the song that the page finished last, and when it goes
 

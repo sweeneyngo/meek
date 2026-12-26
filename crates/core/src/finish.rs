@@ -10,6 +10,7 @@ use crate::dsp::{Audio, HOP, SR};
 use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
 use crate::mixer::Rig;
+use crate::recipe::Unit;
 use crate::sound::{Voice, sound};
 use crate::take::{Aside, Found, hush};
 use crate::unheard::unheard;
@@ -23,8 +24,6 @@ const MIXED: f64 = 0.3;
 const LEAKS: f64 = 0.05;
 /// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
-/// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
-const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
 const QUIETER: f64 = 0.3;
 /// Words that are off for this share of the time are named, and so is a voice that is off by this much at a usual moment, in dB.
@@ -77,6 +76,8 @@ pub struct Done {
     pub off: Vec<String>,
     /// Whether the reverb is a guess, and so in none of them.
     pub is_guess: bool,
+    /// Whether an EQ of meek's leaves some of the tone on purpose. That is in none of them either.
+    pub leaves_tone: bool,
 }
 
 /// One line. `line` is the command that shows it on the page. It only opens or goes somewhere, and changes nothing.
@@ -143,9 +144,14 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     let noise = hush(vocal, &rig.reference.spans, &mut gain);
     let mut all = about(file, inst.len());
     all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), noise));
-    all.extend(too_far(&chain));
     all.extend(flat(file));
     all.extend(guess.map(|guess| guessed(guess, &rig.reference)));
+    let after = rig.report(&chain)?;
+    // Where meek was to set no EQ, nobody asked what one would leave.
+    let fit = after.tone.fit.as_ref().filter(|_| !chain.open(Unit::Eq).is_empty());
+    let tone = fit.and_then(|fit| fit.says.as_ref());
+    all.extend(tone.map(|says| say(About::Tone, format!("your tone: {says}"), Some("eq"))));
+    let leaves_tone = fit.is_some_and(|fit| fit.left.is_some());
 
     let voice = Voice {
         vocal,
@@ -170,8 +176,9 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         says: bare(says),
         all: bare(all),
         live: only_in_the_file(sits, noise),
-        off: still_off(&rig.report(&chain)?, &rig.moments(&chain), guess.is_some()),
+        off: still_off(&after, &rig.moments(&chain), guess.is_some()),
         is_guess: guess.is_some(),
+        leaves_tone,
         limited: (20.0 * f64::from(most).log10()).abs(),
         loudness: done.loudness,
         peak: done.peak,
@@ -364,22 +371,6 @@ fn cant_save(report: &Report, file: &Found, length: usize, noise: f64) -> Vec<Li
         lines.push(say(About::Dirt, text, Some("vocal")));
     }
     lines
-}
-
-/// An EQ that meek has set and that goes a long way.
-fn too_far(chain: &Chain) -> Option<Line> {
-    let bands = chain.blocks().filter(|b| b.is_open()).filter_map(|b| match &b.does {
-        Does::Eq { bands } => Some(bands),
-        _ => None,
-    });
-    let most = bands.flatten().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs()));
-    let band = most.filter(|b| b.gain.abs() > FAR)?;
-    let text = format!(
-        "the eq goes {} dB at {} kHz to sound like the original. some of that is the other singer's own voice, and may not suit yours",
-        signed(band.gain, 1),
-        num(band.freq / 1000.0, 2)
-    );
-    Some(say(About::Tone, text, Some("eq")))
 }
 
 /// A page plays the blocks by themselves, so it lacks what is done to the whole song.

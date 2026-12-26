@@ -112,5 +112,5 @@ type Asks = { open: (rig: ArrayBuffer) => Promise<unknown>; play: (settings: Set
 export async function fakeSong({ open, play }: Asks): Promise<ArrayBuffer> {
   await open(rigOf(sing(() => 0), () => 0, { tone: colour(0).map(() => 0) }))
   const { report, tone } = await play(SOUND)
-  return rigOf(sing((line) => (line === 4 ? -8 : 0)), (line) => (line < VERSE ? -9 : 0), { report, tone: tone.yours })
+  return rigOf(sing((line) => (line === 4 ? -8 : 0)), (line) => (line < VERSE ? -14 : 0), { report, tone: tone.yours })
 }

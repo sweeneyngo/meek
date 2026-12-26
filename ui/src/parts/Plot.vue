@@ -21,6 +21,8 @@ export type PlotProps = {
   head?: number | undefined
   /** What the white line is. */
   ink?: string | undefined
+  /** What is woven in `dim`. */
+  dim?: string | undefined
   points?: readonly PlotPoint[] | undefined
   /** Flags on the left edge that go up and down, such as a threshold. */
   levels?: readonly PlotFlag[] | undefined
@@ -165,7 +167,7 @@ const dragged = (flag: PlotFlag) => ({
     <Picture :paint="paint" :label="label" />
     <div class="key" :class="{ aside }">
       <span v-if="tip !== undefined">{{ tip }}</span>
-      <template v-else><span class="original">original</span> <span class="you">you</span> <span v-if="ink">{{ ink }}</span></template>
+      <template v-else><span class="original">original</span> <span class="you">you</span> <span v-if="ink">{{ ink }}</span> <span v-if="dim" class="dim">{{ dim }}</span></template>
     </div>
     <span v-for="{ at, label: name, ends } in axis" :key="at" class="axis" :class="{ ends: ends || at > 0.9 }" :style="{ left: share(at) }">{{ name }}</span>
     <span v-for="{ at, label: name } in scale" :key="at" class="mark" :style="{ bottom: share(at) }">{{ name }}</span>
@@ -250,6 +252,9 @@ canvas {
 }
 .you {
   color: var(--you);
+}
+.dim {
+  color: var(--dim);
 }
 .aside {
   left: calc(10ch + var(--space-16));

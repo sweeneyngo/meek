@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::dsp::FPS;
 use crate::features::Track;
+use crate::heard::KNOWN;
+use crate::sides::Sides;
 use crate::stats::percentile;
 
 /// A frame is in a drop when it is this many dB under the loudest one of the `BEFORE` frames before it, without the last two.
@@ -69,6 +71,22 @@ pub struct Whole {
     pub lead: f64,
     /// How many frames are in drops.
     pub drops: usize,
+    /// What of this the sides are sure of, and not the gaps. A meek that only listened to the gaps has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sides: Option<BySides>,
+}
+
+/// Which numbers of a `Whole` come from the sides of the voice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BySides {
+    pub level: bool,
+    pub length: bool,
+    /// There is an echo that the gaps don't hear, so it is no part of their reverb.
+    pub echo_alone: bool,
+    /// The echo that the rests seem to have is none.
+    pub no_echo: bool,
+    /// How wide the reverb by itself is, its sides against its middle in dB.
+    pub width: Option<f64>,
 }
 
 /// An echo by its time in seconds, how loud its first repeat is against the dry voice, and how much each one falls, both in dB.
@@ -80,6 +98,32 @@ pub struct Repeat {
 }
 
 impl Whole {
+    /// The same with what the sides are sure of in its place.
+    #[must_use]
+    pub fn with_sides(mut self, sides: &Sides) -> Whole {
+        let echo_alone = sides.echo.is_some() && self.echo.is_none();
+        if let Some(echo) = sides.echo {
+            (self.echo, self.lead) = (Some(echo), KNOWN);
+        }
+        // The gaps can't be sure that there is no reverb where the sides hear one. But its length alone is no use then.
+        self.sure &= !(self.none && sides.rt60.is_some());
+        let rt60 = sides.rt60.filter(|_| sides.level.is_some() || !self.none);
+        if let Some(rt60) = rt60 {
+            (self.rt60, self.none) = (rt60, false);
+        }
+        if let Some([send, _]) = sides.level {
+            self.send = send;
+        }
+        self.sides = Some(BySides {
+            level: sides.level.is_some(),
+            length: rt60.is_some(),
+            echo_alone,
+            no_echo: sides.no_echo,
+            width: sides.level.map(|x| x[1]),
+        });
+        self
+    }
+
     /// Whether the voice drops often enough to say anything at all.
     pub fn is_heard(&self) -> bool {
         self.drops >= ENOUGH
@@ -497,5 +541,6 @@ pub fn hear(v: &Track, music: &Track, first: usize, bleed: f64, known: f64) -> W
         }),
         lead,
         drops: count,
+        sides: None,
     }
 }

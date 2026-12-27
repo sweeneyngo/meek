@@ -644,7 +644,9 @@ fn echoes_beside(r: &Profile, u: &Profile) -> [Option<Repeat>; 2] {
 /// your lines as after the original's.
 fn may_echo(r: &Profile, u: &Profile) -> bool {
     let by_gaps = r.space.whole.as_ref().filter(|x| x.repeats().is_some());
-    if by_gaps.map_or(r.rests >= MANY, |x| x.lead >= CLEAR_LEAD * x.drops as f64) {
+    // One that only the sides hear is soft beside the reverb.
+    let is_clear = |x: &Whole| !x.by_sides().echo_alone && x.lead >= CLEAR_LEAD * x.drops as f64;
+    if by_gaps.map_or(r.rests >= MANY, is_clear) {
         return false;
     }
     if u.space.whole.as_ref().is_some_and(|x| x.sure && x.none) {

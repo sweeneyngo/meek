@@ -3,7 +3,7 @@
 
 use crate::compare::{DECAY_ROOM, DELAY_TIME_TOL, REVERB_ROOM, is_music, repeats_fill};
 use crate::features::Profile;
-use crate::gaps::{Repeat, Whole};
+use crate::gaps::{BySides, Repeat, Whole};
 use crate::space::{FLOOR, Space};
 use crate::stats::db;
 
@@ -41,8 +41,8 @@ pub(crate) const MANY: usize = 6;
 /// A take whose own space is this far under what a chain adds, in dB, is as good as dry.
 const DROWNED: f64 = 6.0;
 
-/// The lead of an echo that nobody has to hear, because a chain makes it.
-const KNOWN: f64 = f64::MAX;
+/// The lead of an echo that needs none, because a chain makes it, or because it is heard at the sides.
+pub(crate) const KNOWN: f64 = f64::MAX;
 
 /// What a chain puts behind a voice.
 #[derive(Clone, Debug, Default)]
@@ -71,6 +71,17 @@ impl Whole {
         self.sure && !self.none
     }
 
+    /// How wide a reverb has to be set, from 0 to 1, to be as wide as this one, if the sides say so.
+    pub(crate) fn width(&self) -> Option<f64> {
+        let width = self.by_sides().width?;
+        Some(10f64.powf(width / 20.0).clamp(0.05, 1.0))
+    }
+
+    /// What of this the sides are sure of.
+    pub(crate) fn by_sides(&self) -> BySides {
+        self.sides.unwrap_or_default()
+    }
+
     /// What the gaps of a take would say once a chain has put this behind it. To listen again takes too long while a knob turns.
     pub(crate) fn with(&self, behind: &Behind) -> Whole {
         let mut out = self.clone();
@@ -85,6 +96,7 @@ impl Whole {
             out.sure = own <= more - DROWNED;
             out.send = db(10f64.powf(own / 10.0) + behind.energy);
             out.rt60 = behind.decay;
+            out.sides = None;
         }
         out
     }
@@ -116,7 +128,8 @@ impl Profile {
         } else {
             f64::NAN
         };
-        let theirs = self.clearly_in_the_rests();
+        let sides = whole.by_sides();
+        let theirs = self.clearly_in_the_rests().filter(|_| !sides.no_echo);
 
         let repeats = whole.repeats();
         let echo = match (repeats, theirs) {
@@ -207,11 +220,15 @@ impl Profile {
         if dry { Some(FLOOR) } else { whole.sure.then_some(whole.send) }
     }
 
-    /// The reverb of this voice, or that it has none, where the gaps are sure of it and nothing echoes that could pass for a part of it.
+    /// The reverb of this voice, or that it has none, where the sides are sure of it, or the gaps are and nothing echoes that could pass
+    /// for a part of it. A finished song gets just that. A report goes by `heard`, and says nothing of what only the sides know.
     pub(crate) fn surely(&self) -> Option<&Whole> {
-        let whole = self.space.whole.as_ref().filter(|x| x.is_heard() && x.sure)?;
+        let whole = self.space.whole.as_ref().filter(|x| x.is_heard())?;
         let dry = self.space.tail_early <= FLOOR;
-        (whole.echo.is_none() && self.repeats().is_none() && !dry).then_some(whole)
+        let sides = whole.by_sides();
+        let echoes = !sides.echo_alone && (whole.echo.is_some() || self.repeats().is_some());
+        let by_gaps = (whole.sure || sides.length) && !echoes && !dry;
+        (by_gaps || sides.level).then_some(whole)
     }
 
     /// The likeliest reverb of this voice, whether the gaps are sure of it or not. Nothing where they are too few, or hear none.

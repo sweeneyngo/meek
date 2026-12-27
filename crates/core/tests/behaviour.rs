@@ -7,7 +7,7 @@ use meek_core::align::separate;
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analyse_with, fit_eq, render};
 use meek_core::dsp::{Audio, BINS, Framer, HOP, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
-use meek_core::gaps::Repeat;
+use meek_core::gaps::{BySides, Repeat};
 use meek_core::mixer::{Checked, Rig, Settings};
 use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
@@ -607,6 +607,44 @@ fn a_song_without_rests_is_heard_between_its_words() {
     let breaths = shift(&scale(&breath(&soft), -8.0), -(SR as isize) / 5, soft.len()).expect("early");
     let dry = read(&mix(&soft, &breaths));
     assert!(dry.sure && dry.none && dry.echo.is_none(), "{dry:?}");
+}
+
+fn inverted(x: &Audio) -> Audio {
+    Audio(x.0.each_ref().map(|side| side.iter().map(|v| -v).collect()))
+}
+
+/// Beside an echo neither the rests nor the gaps say how long a reverb is. At the sides, where the voice and its echo aren't, it is there
+/// by itself. An echo that is only at the sides is heard there. A doubled voice is at the sides too, and is neither.
+#[test]
+fn a_space_is_heard_at_the_sides_of_the_voice() {
+    let s = &*SONG;
+    let repeats = |x: &Audio, level: f64| mix(&delay(x, 0.3, level, -8.0), &inverted(x));
+    let read = |x: &Audio| {
+        let p = measure(x, &s.it);
+        let whole = p.space.whole.clone().expect("what the whole song says");
+        let by = whole.sides.expect("something at the sides");
+        (p.repeats().map(|x| x.time), whole, by)
+    };
+    let (echo, whole, by) = read(&mix(&reverb(&s.vocal, 1.2, -14.0, 1, 0.0), &repeats(&s.vocal, -12.0)));
+    let near = (whole.rt60 / 1.2 - 1.0).abs() < 0.25 && (whole.send + 14.0).abs() <= 3.0;
+    assert!(
+        by.length && by.level && near && echo.is_some_and(|x| (x - 0.3).abs() < 0.01),
+        "{echo:?} {whole:?}"
+    );
+    assert!(by.width.is_some_and(|width| width.abs() < 3.0), "{by:?}");
+
+    let sung = close_words(1, 0.03);
+    let echoes = repeats(&sung, -8.0);
+    let at_the_sides = Audio([echoes.0[0].clone(), inverted(&echoes).0[1].clone()]);
+    let (echo, whole, by) = read(&mix(&sung, &at_the_sides));
+    assert!(
+        by.echo_alone && !by.length && echo.is_some_and(|x| (x - 0.3).abs() < 0.01),
+        "{echo:?} {whole:?}"
+    );
+
+    let late = [vec![0.0; SR / 80], sung.0[1][..sung.len() - SR / 80].to_vec()].concat();
+    let (echo, whole, by) = read(&Audio([sung.0[0].clone(), late]));
+    assert!(by == BySides::default() && echo.is_none(), "{whole:?}");
 }
 
 /// Advice has one band of each kind per frequency, and boosts nothing above `top_hz`.

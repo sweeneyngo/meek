@@ -547,7 +547,8 @@ impl Rig {
         if let Some(whole) = whole.as_ref().filter(|_| by_gaps || report.space.iter().any(|r| r.label == SENT)) {
             let by_rests = length == Some(By::Rests);
             let decay = if by_rests { self.reference.space.tail_rt60 } else { whole.rt60 };
-            let room = hold(Room { decay, ..USUAL }, held);
+            let width = whole.width().unwrap_or(USUAL.width);
+            let room = hold(Room { decay, width, ..USUAL }, held);
             return Ok(self.sent_like(bare, id, room, whole, held));
         }
         let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);

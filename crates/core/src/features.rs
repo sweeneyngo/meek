@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
 use crate::gaps::hear;
 use crate::sections::{Section, detect};
+use crate::sides;
 use crate::space::{ECHO_RESTS, Echoes, FLOOR, Space, Tails, echo, echo_over, gaps, tails, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
 
@@ -425,11 +426,20 @@ pub fn profile(v: &Track, i: &Track, bleed_db: f64, bleed_bands: Option<Vec<f64>
     let closely = original.is_none_or(|r| r.space.whole.is_some());
     let known = original.map_or(f64::NAN, Profile::echo_time);
     // Beside all the rest, which one core is busy with.
-    let (whole, (tempo, sections)) = rayon::join(
-        || closely.then(|| hear(v, i, first, bleed_db, known)),
+    let rests = vocal.clearly_in_the_rests();
+    let ((whole, sides), (tempo, sections)) = rayon::join(
+        || {
+            rayon::join(
+                || closely.then(|| hear(v, i, first, bleed_db, known)),
+                || closely.then(|| sides::hear(v, i, rests)).flatten(),
+            )
+        },
         || (tempo(&i.k), detect(i, &phrases)),
     );
-    vocal.space.whole = whole;
+    vocal.space.whole = whole.map(|whole| match &sides {
+        Some(sides) => whole.with_sides(sides),
+        None => whole,
+    });
     Ok(Profile {
         tempo,
         sections,

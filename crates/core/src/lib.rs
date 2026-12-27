@@ -18,6 +18,7 @@ pub mod places;
 pub mod plot;
 pub mod recipe;
 pub mod sections;
+pub mod sides;
 pub mod sound;
 pub mod space;
 pub mod stats;

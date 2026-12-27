@@ -43,9 +43,10 @@ const SOONER: f64 = 15.0;
 /// A voice this much wider than the original's has too loud a reverb, in dB.
 const TOO_WIDE: f64 = 3.0;
 
-/// A reverb this near to the right level, in dB, and to the right length, in octaves, stays as it was found.
+/// A reverb this near to the right level, in dB, and to the right length and width, in octaves, stays as it was found.
 const NEARLY: f64 = 2.0;
 const NEARLY_AS_LONG: f64 = 0.2;
+const NEARLY_AS_WIDE: f64 = 0.5;
 
 /// What a reverb is brought to the original's by.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -76,9 +77,11 @@ fn hides(guess: Option<Guess>) -> bool {
 }
 
 impl Room {
-    /// Whether nobody would hear which of the two it is, by how loud and how long they are.
+    /// Whether nobody would hear which of the two it is, by how loud, how long and how wide they are.
     fn is_nearly(&self, other: &Room) -> bool {
-        (self.send - other.send).abs() <= NEARLY && (self.decay / other.decay).log2().abs() <= NEARLY_AS_LONG
+        let octaves = |a: f64, b: f64| (a / b).log2().abs();
+        let as_long = octaves(self.decay, other.decay) <= NEARLY_AS_LONG;
+        (self.send - other.send).abs() <= NEARLY && as_long && octaves(self.width, other.width) <= NEARLY_AS_WIDE
     }
 }
 
@@ -143,11 +146,14 @@ impl Rig {
         let echoes = self.reference.repeats().is_some() || orig.whole.as_ref().is_some_and(|x| x.echo.is_some());
         // How long it is can be a guess even where the gaps are sure of how loud it is. `matched` has set that if the rests say nothing.
         let sure = self.reference.surely();
-        if sure.is_some() || who.is_some_and(|who| who.level == Some(Who::Gaps)) {
+        // The sides can be sure of the length alone. Beside an echo how loud it is stays a guess then.
+        let sides = orig.whole.as_ref().map(Whole::by_sides).unwrap_or_default();
+        let how_loud = sides.length && echoes && sure.is_none();
+        if sure.is_some() || !how_loud && who.is_some_and(|who| who.level == Some(Who::Gaps)) {
             let guess = if echoes { Guess::Echo } else { Guess::Length };
             let decay = |sure: &Whole| if known == Some(Who::Rests) { orig.tail_rt60 } else { sure.rt60 };
             let room = sure.and_then(|sure| self.as_the_gaps_say(found, id, set, sure, decay(sure)));
-            return (likely.filter(|_| known.is_none()).map(|_| guess), room);
+            return (likely.filter(|_| known.is_none() && !sides.length).map(|_| guess), room);
         }
         let rests = self.rests().len();
         let guess = match unheard(&self.reference) {
@@ -158,7 +164,7 @@ impl Rig {
             None if orig.tail_early < orig.tail_floor + CLEAR => Some(Guess::Drowned),
             None => None,
         };
-        if let Some(likely) = likely.filter(|_| known.is_none()) {
+        if let Some(likely) = likely.filter(|_| known.is_none() || how_loud) {
             let guess = guess.or(echoes.then_some(Guess::Echo));
             let guess = guess.or(self.falls_sooner(orig.tail_rt60).then_some(Guess::Misread));
             if guess.is_some() {
@@ -221,9 +227,15 @@ impl Rig {
             decay,
             ..if works {
                 set.clone()
+            } else if self.reference.repeats().is_some() {
+                USUAL
             } else {
                 self.like_the_original(&bare, id, Room { decay, ..USUAL }, By::Tone, LOUDEST)
             }
+        };
+        let start = Room {
+            width: sure.width().unwrap_or(start.width),
+            ..start
         };
         match self.sent_like(&bare, id, start, sure, &Map::new()) {
             Some(room) => (!works || !room.is_nearly(set)).then_some(room),

@@ -63,7 +63,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off, or never saved the finished song |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry. And `before`, once a song is finished: your take as it came, on the off-vocal, and as loud as the finished song |
-| `show <pane>` | a pane, such as `in your DAW`: your settings as a mixer. If it isn't on the screen, it takes the place of the close up, or else of what you read. `show console for close up` says whose place it takes, and two that are both there change places |
+| `show <pane>` | a pane, such as `in your DAW`: your settings as a mixer. If it isn't on the screen, it takes the place of the close up, or else of what you read. `show console for close up` says whose place it takes, and two that are both there change places. From `look`, it leads back to the layout you work in |
 | `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |
 | `music <on>` | the music on or off, to hear a voice alone |
 | `theme <name>` | colors. Or your own: theme #0e0c0c #f1ece6 #ff4a14 #38b6e8 |

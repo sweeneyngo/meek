@@ -148,9 +148,12 @@ dd {
   width: 0;
   height: 100%;
 }
+/* The words beside them say how high the lane is, and what has no room scrolls. */
 .notes {
   flex: 1;
   min-width: 0;
+  height: 0;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -203,6 +206,8 @@ dd {
 }
 .narrow .notes {
   flex: none;
+  height: auto;
+  min-height: 0;
   padding-left: 0;
   border-left: 0;
 }

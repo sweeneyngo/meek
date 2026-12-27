@@ -112,7 +112,8 @@ const isNamed = ref(false)
 watch(isEmpty, () => (isNamed.value = false))
 /** Where the name is taken, it has to be seen. */
 const showsName = computed(() => isNamed.value || tray.isTaken.value || tray.wrongName.value !== undefined)
-const canName = computed(() => tray.title.value !== '' && now.value.known === null && now.value.ask === null && !isMaking.value)
+/** A phone has room for it once nothing is missing. */
+const canName = computed(() => tray.title.value !== '' && (!props.isNarrow || now.value.missing.length === 0 || tray.isTaken.value) && now.value.known === null && now.value.ask === null && !isMaking.value)
 /** What stands in the field is what the song will be called. Emptied, it is called as its file again. */
 const name = computed({ get: () => tray.name.value || tray.title.value, set: (to) => (tray.name.value = to) })
 </script>
@@ -178,9 +179,9 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
 .first {
   flex: none;
 }
+/* Each as high as the others, but for one with more to say in a low window. */
 .file {
   flex: 1 1 0;
-  min-height: 138px;
 }
 /* Without its file, a pane looks like a block that is off. */
 .off :deep(.bar) {

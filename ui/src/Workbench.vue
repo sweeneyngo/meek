@@ -416,7 +416,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     </CommandLine>
     <!-- Two of them, so that a press that closes the line never lands on the other. -->
     <Button v-if="isNarrow && line.typed.value !== null" class="beside" kind="bare" text="close" @click="line.close()" />
-    <Button v-else-if="isNarrow && ready" class="beside" kind="bare" text="undo" @click="act('undo')" />
+    <Button v-else-if="isNarrow && ready && !isForm" class="beside" kind="bare" text="undo" @click="act('undo')" />
   </div>
 </template>
 

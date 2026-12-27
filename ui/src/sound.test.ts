@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeBuffer, FakeContext, heard, installAudio, starts } from './fake-audio'
+import { FakeBuffer, FakeContext, heard, installAudio, reach, starts } from './fake-audio'
 import { fakeBrain } from './fake-brain'
 import { type Deferred, deferred, song, tick } from './fixtures'
 import { createRacks } from './racks'
@@ -79,6 +79,47 @@ describe('sound', () => {
     sound.load(song('B'))
     await sound.play()
     expect(heard(card.context()), 'another song has none').toEqual(['inst', 'vocal'])
+  })
+
+  it('plays your take as it came on the music, as loud as the finished song, from the same moment', async () => {
+    const sound = await playing()
+    const { context } = card
+    /** Fills one of the sounds with a tone. */
+    const tone = (name: string, amplitude: number) => {
+      const buffer = context()?.nodes.find((n) => n.options.buffer?.name === name)?.options.buffer
+      for (const side of buffer?.channels ?? []) for (let i = 0; i < side.length; i++) side[i] = amplitude * Math.sin((2 * Math.PI * 1000 * i) / 48000)
+    }
+    const file = (name: string) => {
+      const made = new FakeBuffer({ length: 60 * 48000, numberOfChannels: 2, sampleRate: 48000 }, name)
+      for (const side of made.channels) side.set(Float32Array.from(side, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / 48000)))
+      return made
+    }
+    const loud = (name: string) => Math.max(...(context()?.nodes ?? []).filter((n) => n.options.buffer?.name === name && !n.stopped).map((n) => reach(n)))
+    tone('inst', 0.08)
+    tone('vocal', 0.02)
+    card.run(3.06)
+    // @ts-expect-error A fake file.
+    sound.finished(file('finished'))
+    const cover = 0.5 * loud('finished')
+    sound.hear('before')
+    expect([heard(context()), starts(context(), 'inst'), sound.time.value.toFixed(1)], 'nothing starts anew').toEqual([['inst', 'vocal'], [0], '3.0'])
+    expect([0.08 * loud('inst') + 0.02 * loud('vocal'), loud('inst')]).toEqual([expect.closeTo(cover, 2), expect.closeTo(loud('vocal'), 5)])
+    sound.solo(true)
+    expect(heard(context())).toEqual(['vocal'])
+    await tick()
+    sound.solo(false)
+
+    // One word that is far over the rest would be too much for the speakers. All of it goes down then, and stays as loud as the other.
+    const [vocal] = context()?.nodes.filter((n) => n.options.buffer?.name === 'vocal') ?? []
+    vocal?.options.buffer?.channels.forEach((side) => side.fill(0.9, 0, 20))
+    // @ts-expect-error A fake file.
+    sound.finished(file('finished 2'))
+    const before = loud('vocal')
+    expect(0.98 * before, 'as high as it can go').toBeCloseTo(1)
+    sound.hear('you')
+    expect(20 * Math.log10(before / loud('finished 2')), 'as far over it as at first').toBeCloseTo(20 * Math.log10(0.5 / 0.1), 0)
+    sound.load(song('B'))
+    expect(sound.ear.value, 'another song has none').toBe('you')
   })
 
   it('plays your vocal anew from the same moment once meek has listened to it again', async () => {

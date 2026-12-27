@@ -128,8 +128,8 @@
   {
     "name": "only one of the two is heard",
     "file": "ui/src/graph.ts",
-    "old": "glide(inst.gain, mine && !alone ? 1 : 0)",
-    "new": "glide(inst.gain, alone ? 0 : 1)"
+    "old": "glide(original.gain, theirs * music)",
+    "new": "glide(original.gain, music)"
   },
   {
     "name": "echoes repeat by the feedback",
@@ -1378,5 +1378,29 @@
     "file": "ui/src/session.ts",
     "old": "{ ...one, checked: song.check?.time ?? null } : one",
     "new": "one : one"
+  },
+  {
+    "name": "what you were before is your take as it came, and not your blocks",
+    "file": "ui/src/graph.ts",
+    "old": "run(tracks.vocal, input).connect(before)",
+    "new": "run(tracks.vocal, input)"
+  },
+  {
+    "name": "what you were before is as loud as the finished song",
+    "file": "ui/src/graph.ts",
+    "old": "Number(ear === 'before') * amp(lift)",
+    "new": "Number(ear === 'before')"
+  },
+  {
+    "name": "whoever turns knobs stays at the blocks when the song is finished again",
+    "file": "ui/src/opening.ts",
+    "old": "if (!isFree() || (isSong && hasOpened)) return",
+    "new": "if (!isFree()) return"
+  },
+  {
+    "name": "a reload leads back to the blocks and not to the finished song",
+    "file": "ui/src/opening.ts",
+    "old": "if (!wasAtBlocks(open.check.time)) show(true)",
+    "new": "show(true)"
   }
 ]

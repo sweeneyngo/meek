@@ -48,11 +48,21 @@ const movingOn = ({ care, finishing }: Page, command: Command): Command => ({
   },
 })
 
+/** The panes stand behind the finished song, so asking for one leads to them. The look stands above it. */
+const leading = ({ adding }: Page, command: Command): Command => ({
+  ...command,
+  run(value) {
+    const answer = command.run(value)
+    if (typeof answer !== 'string' && value !== 'look' && adding.shown.value === 'finished') adding.close()
+    return answer
+  },
+})
+
 /** Everything you can do on the page. A new screen adds what it can do here, and nowhere else. */
 const all = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
-  ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))),
+  ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))).map((one) => leading(page, one)),
   lookCommand(page.layouts), ...looks(page.look), ...addingCommands(page), ...careCommands(page), ...takeCommands(page), ...finishCommands(page),
 ]
 

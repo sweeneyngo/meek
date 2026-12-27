@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="adding" :class="{ open: shown }" tabindex="-1" @change="adding.note.value = ''">
+  <div ref="root" class="adding" :class="{ open: shown, whole: shown === 'finished' }" tabindex="-1" @change="adding.note.value = ''">
     <p v-if="adding.note.value" class="wrong" role="alert">! {{ adding.note.value }}</p>
     <p v-for="one in adding.news.value" :key="`${one.pane} ${one.name} ${one.isBusy}`" :class="{ wrong: one.wrong }" :role="one.wrong ? 'alert' : 'status'">{{ one.wrong ? `! ${one.text}` : one.text }} <Button text="see it" @click="see(one)" /></p>
     <p v-if="warning && shown !== 'songs'" class="wrong" role="alert">! {{ warning }}</p>
@@ -218,6 +218,11 @@ onBeforeUnmount(() => {
 /* It has the song's place. */
 .open {
   flex: 1;
+}
+/* The finished song has all of the screen. */
+.whole {
+  width: 100%;
+  min-height: 0;
 }
 /* The last line lies over the end of the page, so a take that comes into view stops above it. */
 .adding :deep(.takes li) {

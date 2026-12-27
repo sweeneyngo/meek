@@ -18,6 +18,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `space` | play, stop |
 | `←` and `→` | 5 seconds back, 5 seconds on |
 | `v` | hear a voice alone, or with the music |
+| `y` | once a song is finished: switch between your cover and your take as it came |
 | `t` | themes |
 | `f` | pairs of faces |
 | `1` `2` `3` `4` | the layouts `bench`, `focus`, `review` and `console`. `5`, for `library`, isn't there yet |
@@ -32,10 +33,11 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
 | `finish` | make the song: your voice on the off-vocal, with every block set that you haven’t turned yourself. A match that runs ends there. Then the same button says `save`, and `save again` once you have, until you turn something |
 | `finish anyway` | the same from files that look wrong. For that take, `finish` does so from then on |
-| `finished` | the finished song, which of the blocks you set are still off, and what meek can’t change, or why there is none. It has a button beside `vocal` while there is something to read |
+| `finished` | the finished song on the whole screen: to play, to save, beside the original and your take as it came, and what meek can’t change. Or why there is none. It opens by itself after the first `finish` of a take, and when you open a finished song again. From the blocks, the button beside `vocal` leads back to it |
 | `save` | save the finished song. It goes where your browser puts downloads. After that the button has no color, because nothing is left to do |
 | `match` | fit every unlocked block to the original |
 | `match <block>` | fit just that block |
+| `mix` | how it is mixed: the blocks, from whatever lies over them, such as the finished song |
 | `<block>` | open it |
 | `<block> <setting>` | set it. A setting is its name and the value: `comp.1 ratio 3`, `verb pre-delay 1/64` |
 | `add <block>` | put a block at the end, or: add comp after eq |
@@ -60,7 +62,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `swap` | the original and the off-vocal the other way round, when meek hears the singer in the wrong one. Both files are there already, and so is your vocal, so nothing is dropped again |
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
-| `hear <what>` | original, you or dry |
+| `hear <what>` | original, you or dry. And `before`, once a song is finished: your take as it came, on the off-vocal, and as loud as the finished song |
 | `show <pane>` | a pane, such as `in your DAW`: your settings as a mixer. If it isn't on the screen, it takes the place of the close up, or else of what you read. `show console for close up` says whose place it takes, and two that are both there change places |
 | `daw <name>` | the DAW you mix in: REAPER, FabFilter + Valhalla, Ableton Live |
 | `music <on>` | the music on or off, to hear a voice alone |

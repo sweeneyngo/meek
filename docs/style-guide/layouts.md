@@ -75,10 +75,26 @@ On the page, `color` stands over `type`: side by side, both would be half empty 
 | `color` | themes, and a color picker |
 | `type` | pairs of faces, dither and dot size |
 
+## The finished song
+
+What came out has the whole screen, and the blocks are one press away.
+
+| Where | What |
+|---|---|
+| Top | what it is and how long, `play`, and `save` in your color. Once it is saved, nothing has that |
+| Middle | the whole song, the original above and you below. Beside each half stands who that is, with `hear it`: the original, your cover, and you before. All three run along, so a press changes what you hear at the same moment. They are as loud as each other, because the louder one always seems better |
+| Under it | what meek can’t change, the worst first: two lines, or one on a phone. The rest is behind `3 more`. The last line asks you to listen |
+| Files | the three files it was made from, each by the name you gave it, and `another take`. A phone has no room for their names and has only the button |
+| Last | `how it is mixed`, and the chain as a line of text. Every word leads to its block, and `mix` to all of them |
+
+- It opens after the first `finish` of a take, and whenever a finished song is opened again. Whoever has gone on to the blocks stays there, also after the next `finish` and after a reload.
+- When there is no song, the same page says why, with one button in your color for the way on. The file that it is about looks like a block that is off.
+
 ## The bars
 
 - The header and the bar under it have only what you do with a song: which one, `play`, whose voice you hear, `songs`, `vocal`, `match` and `finish`. How meek looks and is laid out is behind `look`.
 - With no song yet, the lower bar isn't there, and the last line only shows `/`.
+- The finished song has no bars. The header has `songs`, `new song` and `look`, and what played in it is on the page.
 - When something moves out of a bar, say once in the last line where it went, to those who had used it.
 
 ## Building one
@@ -114,10 +130,10 @@ From top to bottom:
 
 | Line | What is in it |
 |---|---|
-| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `finish`. `match` is first in that list, or second in a block, after `match <block>`. While there is a finished song, or a reason why there is none, `finished` comes next on the chain. |
+| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `finish`. `match` is first in that list, or second in a block, after `match <block>`. While there is a finished song, or a reason why there is none, `finished` comes next on the chain. Over the finished song itself, only the title is there. |
 | Pane | One pane, with all the room that is left. |
 | Chain | `vocal \| eq \| comp > verb > echo \| fader = mix`, as you would type it. Every word is a place to go. |
-| Song | `play`, the whole song, and whose voice you hear. Press the song to open it. |
+| Song | `play`, the whole song, and whose voice you hear. Press the song to open it. The finished song has its own, so there this line goes. |
 | Last line | What just happened, and `undo`. An answer longer than the line gets more lines, over what is above, until the next press. |
 
 What a thumb needs least is lowest, because a browser keeps presses at the very edge for its own bars.
@@ -131,6 +147,7 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | `against the original` | `mix`, then `readings` |
 | `in your DAW` | `mix`, then `in your DAW`: every plug-in, track by track |
 | `song` | the strip under the chain, or larger when pressed |
+| the finished song | a place of its own, by `finished` in the list under the title |
 | `takes` | `vocal`, where a new one is added |
 | `blocks` | `+ add a block` under the rows, or `+ before` and `+ after` in the list under a block's title |
 | `color`, `type` | `look`, in the list under the title of `mix` |

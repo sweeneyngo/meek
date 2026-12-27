@@ -13,7 +13,7 @@ import { createFinishing } from './finishing'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { IN_DAW, type LittlePane, type PaneName, WORK_NAMES, createLayouts, stacked, whereItWent } from './layouts'
-import { keptLeft } from './left'
+import { keptDesk, keptLeft } from './left'
 import { createLine } from './line'
 import LookPane from './LookPane.vue'
 import MixerPane from './MixerPane.vue'
@@ -37,7 +37,7 @@ import SongStrip from './parts/Song.vue'
 import Readings from './parts/Readings.vue'
 import { chainOf } from './parts/stamps'
 import Top from './parts/Top.vue'
-import { LEVELS, momentsOf, voicesOf } from './parts/voices'
+import { LEVELS, type Voices, momentsOf, voicesOf } from './parts/voices'
 import Words from './parts/Words.vue'
 import { createPhone } from './phone'
 import './phone.css'
@@ -56,7 +56,7 @@ import { outdated } from './verdict'
 
 const look = keptLook()
 const sound = createSound()
-const { ear, time, loop, playing, loading } = sound
+const { ear, alone, time, loop, playing, loading } = sound
 const { opened: rackOf, load: openRack, again: listenAgain } = createRacks((song) => api.rig(song), sound)
 
 /** A song starts just before its first line. Its sound comes after the numbers that the words on the blocks are made from. */
@@ -88,7 +88,9 @@ const wide = computed(() => piece.value.to - piece.value.from)
 const times = computed(() => timesOf(piece.value, length.value))
 
 const voices = computed(() => voicesOf(song.value?.envelope ?? { orig: [], yours: null }))
-const closeUp = computed(() => momentsOf(voices.value, piece.value, ear.value))
+/** Whose voice you hear. Before the finished song it is yours too. */
+const whose = computed<keyof Voices>(() => (ear.value === 'original' ? 'original' : 'you'))
+const closeUp = computed(() => momentsOf(voices.value, piece.value, whose.value))
 const about = computed(() => `How loud both voices are from ${clock(piece.value.from * length.value)} to ${clock(piece.value.to * length.value)}`)
 
 /** Under this, there is one pane at a time. */
@@ -110,7 +112,9 @@ function tell(text: string) {
   phone.ask()
   line.said.value = { text, isWrong: false }
 }
-const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, retell: session.retell, left: keptLeft(), refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
+/** The finished take whose blocks you are at. */
+const takeAtBlocks = () => (song.value?.finished && adding.shown.value === null ? (song.value.check?.time ?? null) : null)
+const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, retell: session.retell, left: keptLeft(), refreshList: session.refreshList, isBusy: () => line.typed.value !== null || (isNarrow.value && phone.isGoing()), wasAtBlocks: keptDesk(takeAtBlocks), tell, demo: readOnly ? DEMO_ONLY : undefined })
 
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
@@ -167,7 +171,14 @@ const off = computed(() => against.value.filter(({ status }) => status === 'fix'
 function hush({ target }: Event) {
   if (target instanceof Element && !target.closest('.docked')) phone.hush()
 }
-const onAnyKey = (e: KeyboardEvent) => e.repeat || hush(e)
+function onAnyKey(e: KeyboardEvent) {
+  // Escape is for the list that is open, and not for what lies under it too.
+  if (e.key === 'Escape' && isListed.value) {
+    isListed.value = false
+    e.preventDefault()
+  }
+  if (!e.repeat) hush(e)
+}
 
 /** Where everything stands. Without blocks there is only the song, and what to do about the vocal. */
 const rows = computed(() => {
@@ -186,6 +197,15 @@ const kindsOf = () => (ready.value ? show.value.items : undefined)
 const turnInto = (what: string, name: PaneName) => what !== name && act('show', `${what} for ${name}`)
 /** The look is open where it has no panes to stand among: without blocks, or while something lies over them. Then it stands above that, which is also what shows how it looks. */
 const isLookAbove = computed(() => !isNarrow.value && layouts.isLook.value && (!hasBlocks.value || adding.shown.value !== null))
+/** The finished song has the whole screen, and no bars. */
+const isFinished = computed(() => adding.shown.value === 'finished')
+/** How far the fader turns your take up. Before the blocks are here, as the song has it. */
+const level = computed(() => {
+  const rack = ready.value?.rack
+  if (rack) return rack.out.value.has('level') ? 0 : rack.desk.value.level
+  const fader = song.value?.finished?.chain.fader
+  return fader?.kind === 'fader' ? fader.set.level : 0
+})
 /** With one block and nothing else, there is nothing to put a frame around. */
 const isBare = computed(() => ready.value !== null && layouts.name.value === 'focus')
 /** Where the chain isn't on the screen, the header has its blocks as small squares. */
@@ -221,7 +241,12 @@ watch(takes.looks, async () => {
 const isEmpty = computed(() => view.value.kind === 'empty')
 /** The few keys that are worth a hint, in this order. The guide has them all. */
 const HINTED = ['m', ' ', 'a', '[', ']', 'b', 'u', '/']
-const hints = computed(() => HINTED.filter((key) => (isEmpty.value ? key === '/' : ready.value || !'bu'.includes(key))).flatMap((name) => keys.value.filter(({ key }) => key === name)))
+const isHinted = (key: string) => {
+  if (isEmpty.value) return key === '/'
+  if (isFinished.value) return ' a/'.includes(key)
+  return ready.value !== null || !'bu'.includes(key)
+}
+const hints = computed(() => HINTED.filter(isHinted).flatMap((name) => keys.value.filter(({ key }) => key === name)))
 
 const goTo = (at: number) => act('go', stamp(within(at * length.value, [0, length.value])))
 /** A drag in the close-up stays in the piece it started in. */
@@ -233,7 +258,6 @@ function goInPiece(at: number, isNew: boolean) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') isListed.value = false
   const found = keys.value.find(({ key }) => key.toLowerCase() === e.key.toLowerCase())
   if (!found || taken(e)) return
   e.preventDefault()
@@ -263,7 +287,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 
 <template>
   <!-- On a narrow screen this is a phone. Where a song or a vocal is added and the last line are the same ones for both, so turning a tablet loses no file that was picked. -->
-  <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value && !isLookAbove }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
+  <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && (!adding.shown.value || isFinished) && !isLookAbove }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
     <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
@@ -272,23 +296,24 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     </Top>
     <header v-if="!isNarrow">
       <h1><Logo is-named /></h1>
-      <Select v-if="songs.length > 0" v-bind="opened" :notes="notes" label="Song" />
-      <template v-if="song">
+      <Select v-if="songs.length > 0 && !isFinished" v-bind="opened" :notes="notes" label="Song" />
+      <template v-if="song && !isFinished">
         <span v-if="song.tempo !== null">{{ Math.round(song.tempo) }} bpm</span>
         <span class="transport">
           <Button :text="playing ? 'stop' : 'play'" kind="chosen" @click="act(playing ? 'stop' : 'play')" />
           <span>{{ playing && loading ? 'loading' : running(time) }}</span>
         </span>
       </template>
-      <span v-if="ready && hasSquares" class="squares" role="group" aria-label="Your blocks">
+      <span v-if="ready && hasSquares && !isFinished" class="squares" role="group" aria-label="Your blocks">
         <button v-for="{ name, isOn } in chain" :key="name" type="button" :class="{ off: !isOn }" :title="name" :aria-label="`open ${name}`" :aria-current="openName === name" @click="act(name)"><span /></button>
       </span>
       <span class="look">
+        <template v-if="isFinished"><Button text="songs" @click="act('songs')" /><Button text="new song" @click="act('new', 'song')" /></template>
         <Words v-if="hasBlocks && layouts.isLook.value" :items="WORK_NAMES" :model-value="layout.modelValue" label="layout" @update:model-value="pickLayout" />
         <button type="button" :aria-pressed="layouts.isLook.value" @click="act('look')">look</button>
       </span>
     </header>
-    <div v-if="!isNarrow && !isEmpty" class="toolbar">
+    <div v-if="!isNarrow && !isEmpty && !isFinished" class="toolbar">
       <Words v-bind="hear" label="hear" />
       <Words v-bind="music" label="music" />
       <a v-if="readOnly" class="aside" :href="GUIDE">Get meek</a>
@@ -297,7 +322,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
         <Button text="vocal" @click="act('vocal')" />
         <Button v-if="finishing.hasPane.value" text="finished" @click="act('finished')" />
       </template>
-      <template v-if="hasBlocks && (matching || !adding.shown.value || adding.shown.value === 'finished')">
+      <template v-if="hasBlocks && (matching || !adding.shown.value)">
         <Button v-for="{ id, verb, bind } in buttons" :key="id" class="match" v-bind="bind" @click="act(verb)" />
       </template>
     </div>
@@ -306,8 +331,13 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <Pane v-for="what in ['color', 'type'] as const" :key="what" :title="what" is-full><LookPane :what="what" :line="line" /></Pane>
     </div>
     <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value">
-      <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song.name" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.no" :parts="parts" :voices="voices" :head="head" :is-narrow="isNarrow" :is-playing="playing" @seek="goTo" @close="isNarrow ? phone.close() : adding.close()" />
+      <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.no" :level="level" :head="head" :ear="ear" :is-narrow="isNarrow" :is-playing="playing" :is-loading="loading" :is-alone="alone" @seek="goTo" />
     </AddPane>
+    <!-- The one line that leads from the finished song to the blocks. -->
+    <div v-if="isFinished && !isNarrow" class="way">
+      <span>{{ finishing.refused.value ? 'your blocks' : 'how it is mixed' }}</span>
+      <Path :items="phone.path.value.items" label="The chain" @update:model-value="(name) => act(name)" />
+    </div>
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">
@@ -330,7 +360,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             <LookPane v-else-if="pane === 'color' || pane === 'type'" :what="pane" :line="line" />
             <Log v-else-if="pane === 'console'" :items="line.record.value" />
             <template v-else-if="pane === IN_DAW"><MixerPane v-if="ready" :rack="ready.rack" :view="daw" @act="act" @listen="songClock.seek" /></template>
-            <SongStrip v-else-if="pane === 'song'" v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="ear" :head="head" @seek="goTo" />
+            <SongStrip v-else-if="pane === 'song'" v-bind="repeat" :label="song.name" :items="parts" :voices="voices" :ear="whose" :head="head" @seek="goTo" />
             <Plot v-else :paint="closeUp" :label="about" :axis="times" :scale="LEVELS" :head="(head - piece.from) / wide" @seek="goInPiece" />
           </Pane>
         </template>
@@ -356,8 +386,10 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <p v-if="!isNarrow && song && song.envelope.yours === null && !song.damaged && !adding.shown.value">Your vocal isn’t in this song yet. <Button text="add it" @click="act('vocal')" /></p>
     <template v-if="isNarrow && song">
       <Path v-bind="phone.path.value" label="The chain" @update:model-value="phone.follow" />
+      <!-- The finished song has its own play, and all three to hear. -->
       <Deck
-        :ear="ear"
+        v-if="!isFinished"
+        :ear="whose"
         :text="playing ? 'stop' : 'play'"
         :clock="playing && loading ? 'loading' : running(time)"
         :voices="voices"
@@ -440,6 +472,18 @@ a {
 }
 .oops {
   color: var(--you);
+}
+.way {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+.way > span {
+  color: var(--dim);
+}
+.way > .path {
+  flex: 0 1 520px;
 }
 main {
   flex: 1;

@@ -36,7 +36,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [SongCare](../../ui/src/SongCare.vue) | under the list of songs: the open one’s name and parts, delete, and what was deleted |
 | [PhonePane](../../ui/src/PhonePane.vue) | on a narrow screen: the one pane that is open |
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
-| [FinishedPane](../../ui/src/FinishedPane.vue) | the finished song: play it, save it, and what meek can’t change. Or why there is none |
+| [FinishedPane](../../ui/src/FinishedPane.vue) | the finished song on the whole screen: play it, save it, hear it beside the original and your take as it came, and what meek can’t change. Or why there is none |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
 | [LookPane](../../ui/src/LookPane.vue) | every theme and pair of typefaces as tiles, the weave and the size of the dots |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | what meek would change as cards, with take it or keep mine, and what only you can change |
@@ -47,6 +47,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, what puts wrong files right, and the commands for them |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
+| [opening](../../ui/src/opening.ts) | when the finished song opens by itself, and when you are left where you are |
 | [reopening](../../ui/src/reopening.ts) | opens a finished song as it was left: its blocks, its file to play and to save, and one step back to your take |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
 | [takes](../../ui/src/takes.ts) | the checks there have been of a song: what was off in each, whether that came closer, and the command to look at one |
@@ -124,7 +125,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [wanted](../../ui/src/wanted.ts) | your blocks on their way to a finished song and back: which are yours, which you keep, and how the song left them |
-| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload |
+| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload, and whether you were at the blocks before it |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | what can be typed for a block, what changed in one, and what only you can put right |
@@ -157,6 +158,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [verdict](../../ui/src/verdict.ts) | one word per unit, or the one part of the song that is off, and what to change in your project |
 | [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
+| [loudness](../../ui/src/loudness.ts) | how loud a sound is to an ear, so that what you compare is as loud |
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
 | [fade](../../ui/src/fade.ts) | swaps a sound without a click |
@@ -181,7 +183,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
 | [door](../../crates/cli/src/door.rs) | makes the finished song that the page asks for, keeps it beside its take, and says why when it can't |
-| [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
+| [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own, and what you call its files |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
 
@@ -313,7 +315,7 @@ If the vocal has the music in it, or fits the song nowhere, the answer says so (
 11. [rack](../../ui/src/rack.ts) `go` every block goes where the song has it. It is one step to undo
 12. [sound](../../ui/src/sound.ts) `finished` `you` is the file, until a knob turns
 13. [graph](../../ui/src/graph.ts) `standIn` the file takes the place of your vocal and the music, at the same moment
-14. [FinishedPane](../../ui/src/FinishedPane.vue) `made` `save`, and what meek can’t change
+14. [opening](../../ui/src/opening.ts) `show` the finished song has the screen, unless you were at the blocks, and [FinishedPane](../../ui/src/FinishedPane.vue) `hear` holds it against the original and your take as it came
 15. [finishing](../../ui/src/finishing.ts) `download` hands the same file to the browser, and tells meek so, for the list of songs
 
 A take that an older meek heard is listened to once more on the way (`listen_again` in main.rs). Then the page has its sound and its numbers anew (`hear` in finishing.ts).

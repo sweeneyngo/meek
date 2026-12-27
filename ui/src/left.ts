@@ -20,6 +20,31 @@ function write(takes: readonly string[]) {
   }
 }
 
+const DESK = 'meek at the blocks'
+/** The take whose blocks you were at when this window was loaded anew, and only the first time it is asked for. Then a finished song doesn't open over them. */
+export function keptDesk(takeNow: () => string | null, page: Pick<Window, 'addEventListener'> = window): (take: string) => boolean {
+  let was: string | null = null
+  try {
+    was = sessionStorage.getItem(DESK)
+    sessionStorage.removeItem(DESK)
+  } catch {
+    // The same.
+  }
+  page.addEventListener('pagehide', () => {
+    const now = takeNow()
+    try {
+      if (now !== null) sessionStorage.setItem(DESK, now)
+    } catch {
+      // The same.
+    }
+  })
+  return (take) => {
+    const isBack = was === take
+    was = null
+    return isBack
+  }
+}
+
 /** Only written down as the page goes: while it is open in another window, nothing is lost there. */
 export function keptLeft(page: Pick<Window, 'addEventListener'> = window): Set<string> {
   const left = new Set(read())

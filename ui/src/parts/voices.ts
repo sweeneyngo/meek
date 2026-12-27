@@ -55,6 +55,35 @@ export function songOf({ original, you }: Voices, { ear, cuts, repeats = { from:
   }
 }
 
+/** What a file has in it, each as loud as it is over the song, in dB. */
+export type InFile = { music?: readonly number[] | undefined; voice?: readonly number[] | undefined; color: 'original' | 'you' }
+/** Music is drawn lower than a voice, so that the voice stands out of it. */
+const MUSIC = { height: 0.62, shade: 0.42 }
+const VOICE = { height: 0.95, shade: 0.8 }
+/** What is left of a voice where nobody sings. */
+const LEFT = 0.12
+
+const heardIn = (curve: readonly number[] = []) => voicesOf({ orig: curve, yours: null }).original
+
+/** A sound file by what is in it: the music, and a voice over it in the color of whoever sings. */
+export function fileOf({ music, voice, color }: InFile): Paint {
+  const [low, high] = [heardIn(music), heardIn(voice)]
+  return (screen) => {
+    const { w, h } = screen
+    const middle = Math.floor(h / 2)
+    const column = (x: number, share: number, ink: Color, shade: number) => {
+      const tall = Math.round(share * (middle - 1))
+      screen.box({ x, y: middle - tall, w: 1, h: 2 * tall }, ink, shade)
+    }
+    if (!music) screen.row(middle, 'line', 2)
+    for (let x = 0; x < w; x++) {
+      const here = { from: x / w, to: (x + 1) / w }
+      column(x, MUSIC.height * low(here), 'dim', MUSIC.shade)
+      if (high(here) > LEFT) column(x, VOICE.height * high(here), color, VOICE.shade)
+    }
+  }
+}
+
 /** The width of a bar with the gap after it, in dots. */
 const BAR = 5
 

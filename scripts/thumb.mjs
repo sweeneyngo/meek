@@ -332,11 +332,16 @@ async function finishAndSave({ page, expect, see }) {
   // Once the song is saved it has no color any more.
   const button = page.locator('.top').getByRole('button', { name: /^(finish|save|save again)$/ })
   await tap(button)
-  await page.locator('.finished .wide').waitFor({ timeout: 60000 })
-  // What came of it is longer than the last line of a phone, and a press beside the pane leaves a short one.
-  await tap(page.locator('.deck .hear'))
+  const save = page.locator('.finished .grow')
+  await save.waitFor({ timeout: 60000 })
+  // What came of it is longer than the last line of a phone, and any press leaves a short one. This one plays too.
+  await tap(page.getByRole('button', { name: 'hear you before' }))
+  expect((await said(page)) === 'hear before' && (await page.locator('.finished .play').innerText()) !== 'play', `a press on what you were before says "${await said(page)}", or nothing plays`)
+  await tap(page.locator('.finished .play'))
+  await tap(page.getByRole('button', { name: 'hear your cover' }))
   await see('finished')
-  const [file] = await Promise.all([page.waitForEvent('download'), tap(page.locator('.finished .wide'))])
+  await tap(page.locator('.finished .play'))
+  const [file] = await Promise.all([page.waitForEvent('download'), tap(save)])
   expect(/^night-train take \d+ finished\.wav$/.test(file.suggestedFilename()) && (await file.failure()) === null, `save hands out "${file.suggestedFilename()}"`)
   await tap(word(page, 'comp'))
   expect((await button.innerText()) === 'save again', `with a saved song the button says "${await button.innerText()}"`)

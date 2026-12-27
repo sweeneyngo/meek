@@ -11,6 +11,7 @@ import { changed } from './mixing'
 import { type Page, firstForBlocks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
+import { createOpening } from './opening'
 import { fetched, openAgain } from './reopening'
 import type { View } from './session'
 import type { Sound } from './sound'
@@ -28,7 +29,7 @@ export type Given = {
   adding: Pick<AddingState, 'open' | 'close'> & { shown: Readonly<Ref<Adding | null>> }
   /** What you keep as it is. */
   review: Pick<Review, 'held' | 'keep'>
-  sound: Pick<Sound, 'finished'>
+  sound: Pick<Sound, 'finished' | 'hear' | 'solo' | 'ear' | 'playing'>
   /** The open take is another recording and has other numbers now, because meek has listened to it once more. */
   heardAgain: (song: Song) => void
   /** There is more to say about the open song. Nothing starts anew. */
@@ -36,8 +37,10 @@ export type Given = {
   /** The takes you left with something turned, also before the page was loaded. */
   left: Set<string>
   refreshList: () => Promise<void>
-  /** Whether you are typing, which a pane that opens by itself would end. */
-  isTyping: () => boolean
+  /** Whether you are typing, or on your way to another place. A pane that opens by itself would end that. */
+  isBusy: () => boolean
+  /** Whether you were at the blocks of this take when the page was loaded anew. */
+  wasAtBlocks: (take: string) => boolean
   /** Has the last line say something that nobody has just asked for. */
   tell: (text: string) => void
   /** Hands a file to the browser. */
@@ -137,7 +140,9 @@ function createKept({ view, opened, review, sound }: Given) {
     (file) => sound.finished(file),
     { flush: 'sync' },
   )
-  return { song, take, visit, rack, back, coming, asked, made, refused, isStill, isWorking, isComing, fits }
+  /** What there is to say about the finished song, which is known before its file is here. */
+  const about = computed<Finished | Made | null>(() => made.value ?? (opened.value.kind === 'opening' || coming.value !== null ? (song.value?.finished ?? null) : null))
+  return { song, take, visit, rack, back, coming, asked, made, refused, isStill, isWorking, isComing, fits, about }
 }
 export type Kept = ReturnType<typeof createKept>
 
@@ -250,8 +255,8 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
 }
 
 /** Hands the file out, and what the one button says before and after that. */
-function createSaving({ api, refreshList, hand = download }: Given, { song, made, fits, isComing }: Kept) {
-  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
+function createSaving({ api, refreshList, hand = download }: Given, { song, made, about, fits, isComing }: Kept) {
+  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : (about.value?.file ?? '')))
   /** What the one button does. */
   const word = computed(() => (fits.value || isComing.value ? 'save' : 'finish'))
   /** Whether it has been handed out, so that nothing is left to do. */
@@ -270,21 +275,13 @@ function createSaving({ api, refreshList, hand = download }: Given, { song, made
 }
 
 export function createFinishing(given: Given) {
-  const { adding, review, isTyping, demo } = given
+  const { adding, review, demo } = given
   const kept = createKept(given)
-  const { song, take, rack, made, refused, isWorking, isComing, fits } = kept
+  const { song, take, rack, made, refused, isWorking, isComing, fits, about } = kept
   /** Whether this meek can finish songs. An older one, and the demo, go on with `match`. */
   const isThere = computed(() => demo === undefined && (song.value?.finished !== undefined || song.value?.music !== undefined))
 
-  /** The pane opens by itself for the first song of a take, and whenever there is none. Not while you are busy with something else. */
-  let hasOpened = false
-  const isOpen = () => adding.shown.value === 'finished'
-  function show(isSong: boolean) {
-    const isFree = adding.shown.value === null && !isTyping()
-    if (!isOpen() && (!isFree || (isSong && hasOpened))) return
-    hasOpened ||= isSong
-    adding.open('finished')
-  }
+  const { show, begin, hasPane } = createOpening(given, kept)
   const { wrong, isAnyway, start } = createMaking(given, kept, show)
   tellOnReturn(given, kept, isThere)
   openAgain(given, kept)
@@ -293,11 +290,10 @@ export function createFinishing(given: Given) {
   watch(
     take,
     () => {
-      hasOpened = Boolean(song.value?.finished)
       made.value = null
       refused.value = null
       wrong.value = ''
-      if (isOpen()) adding.close()
+      begin()
     },
     { flush: 'sync' },
   )
@@ -321,7 +317,7 @@ export function createFinishing(given: Given) {
     /** Whether a new take can be listened to at once: nothing that you have set would be lost. */
     isFree: computed(() => isThere.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))),
     /** Whether the pane has something to say: about a song, or why there is none. */
-    hasPane: computed(() => made.value !== null || refused.value !== null),
+    hasPane,
     title: computed(() => (refused.value ? 'not finished' : 'finished')),
     isWorking,
     isComing,
@@ -329,6 +325,7 @@ export function createFinishing(given: Given) {
     isWaiting: computed(() => isWorking.value || isComing.value),
     fits,
     made,
+    about,
     refused,
     apart: computed(() => (rack.value ? apartIn(rack.value, review.held.value) : [])),
     wrong,

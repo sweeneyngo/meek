@@ -228,3 +228,4 @@ crates/cli/src/door.rs	is_some_and(|kept| kept.id == id)	is_some()	finished: the
 crates/cli/src/door.rs	(store::number(&made, &self.take), self.is_saved(&made))	(store::takes(name).count(), self.is_saved(&made))	finished: a take that was replaced before it became a song takes a number	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
 crates/cli/src/serve.rs	"wrong": door::doubt_of_song(meta),	"wrong": null,	adding: swapped files are only named at finish	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay
 crates/cli/src/serve.rs	if meta.doubted() != Some(Wrong::Swapped) {	if false {	adding: a second window turns the two files round once more	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay
+crates/cli/src/store.rs	    if folder(Path::new(path)) != folder(&list) {	    if true {	the name that meek gave a file is shown as yours	serve::the_page_measures_an_original_and_checks_a_render

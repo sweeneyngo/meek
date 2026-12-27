@@ -5,7 +5,7 @@ import { UNITS, deskOf } from './desk'
 import { same } from './goal'
 import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
-import { type Page, firstForBlocks, picks } from './page'
+import { type Page, first, firstForBlocks, picks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Unit } from './types'
 
@@ -181,11 +181,23 @@ function match(page: Page): Command {
   }
 }
 
+/** Where all blocks stand, from whatever lies over them. */
+const mix = ({ adding, layouts, view, songs, selected }: Page): Command => ({
+  verb: 'mix',
+  about: 'how it is mixed: every block',
+  needs: () => (view.value.kind === 'song' ? undefined : first({ songs, selected, view })),
+  run() {
+    layouts.goTo('chain')
+    if (adding.shown.value) adding.close()
+  },
+})
+
 export function mixing(page: Page): Command[] {
   const rack = () => (page.opened.value.kind === 'ready' ? page.opened.value.rack : null)
   const units = () => rack()?.units ?? []
   return [
     match(page),
+    mix(page),
     ...UNITS.map((unit) => block(unit, page)),
     picks(
       {

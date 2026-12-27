@@ -3,6 +3,11 @@ import { after, relay } from './fade'
 import { BANDS, FLAT, cuts, flat } from './kinds/bands'
 import type { AudioName, Band, Settings } from './types'
 
+/** What you can listen to: the original song, your cover, or your take as it came, on the off-vocal. */
+export type Ear = 'original' | 'you' | 'before'
+/** What puts your take as it came beside the finished song, in dB: `lift` is for that take, so that both are as loud, and `room` for all of it, where that would be too loud to play. */
+export type Even = { lift: number; room: number }
+
 /** Start and end in seconds. */
 export type Loop = [number, number]
 export type Tracks = Partial<Record<AudioName, AudioBuffer>>
@@ -15,7 +20,9 @@ export type Graph = {
   room: (impulse: AudioBuffer) => void
   /** The finished song takes the place of your vocal and the music, or with nothing they are back. `mix` comes after it. */
   finished: (file: AudioBuffer | null) => void
-  mix: (ear: 'original' | 'you', alone: boolean) => void
+  mix: (ear: Ear, alone: boolean) => void
+  /** Sets your take as it came beside the finished song. `mix` comes after it. */
+  even: (to: Even) => void
   stop: () => void
 }
 
@@ -23,7 +30,7 @@ export const RATE = 48000
 /** The slowest rate every browser plays. The gain curve has one value per millisecond. */
 const CURVE_RATE = 8000
 /** Room for a voice that is still too loud. Every source gets the same. */
-const HEADROOM = 0.7
+export const HEADROOM = 0.7
 const LEAD = 0.06
 const GLIDE = 0.012
 const FADE = 0.03
@@ -225,18 +232,23 @@ export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from
   const master = chained(new GainNode(c, { gain: 0 }), c.destination)
   master.gain.setValueAtTime(0, when)
   master.gain.linearRampToValueAtTime(HEADROOM, when + FADE)
-  const whole = chained(new GainNode(c), master)
+  const quieter = chained(new GainNode(c), master)
+  const whole = chained(new GainNode(c), quieter)
   if (loop) hideSeams(whole.gain, when + loop[1] - from, loop[1] - loop[0])
   const bus = (to = whole) => chained(new GainNode(c, { gain: 0 }), to)
   /** Your vocal and the music, which the finished song takes the place of. */
   const live = chained(new GainNode(c), whole)
   const [original, voice, inst, you, done] = [bus(), bus(), bus(live), bus(live), bus()]
   const { input, set, curve, room } = chain(c, you, run)
+  /** Your take as it came, and the same music under it. Both run along, so that nothing starts anew when you ask for them. */
+  const before = bus()
+  const under = bus(before)
+  let lift = 0
 
   if (tracks.original) run(tracks.original, original)
   if (tracks.voice) run(tracks.voice, voice)
-  if (tracks.inst) run(tracks.inst, inst)
-  if (tracks.vocal) run(tracks.vocal, input)
+  if (tracks.inst) run(tracks.inst, inst).connect(under)
+  if (tracks.vocal) run(tracks.vocal, input).connect(before)
   const glide = glider(c)
   const { finished, swap } = standIn(glide, live, done, (buffer) => run(buffer, done))
 
@@ -246,13 +258,19 @@ export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from
     curve,
     room,
     finished,
+    even: (to) => {
+      lift = to.lift
+      glide(quieter.gain, amp(to.room))
+    },
     mix: (ear, alone) => {
-      const mine = ear === 'you'
-      glide(original.gain, mine || alone ? 0 : 1)
-      glide(voice.gain, !mine && alone ? 1 : 0)
-      glide(inst.gain, mine && !alone ? 1 : 0)
-      glide(you.gain, mine ? 1 : 0)
-      swap(mine, alone)
+      const [mine, theirs, music] = [Number(ear === 'you'), Number(ear === 'original'), Number(!alone)]
+      glide(original.gain, theirs * music)
+      glide(voice.gain, theirs * (1 - music))
+      glide(before.gain, Number(ear === 'before') * amp(lift))
+      glide(under.gain, music)
+      glide(inst.gain, mine * music)
+      glide(you.gain, mine)
+      swap(ear === 'you', alone)
     },
     stop: () => {
       const t = c.currentTime

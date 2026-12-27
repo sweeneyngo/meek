@@ -1,4 +1,5 @@
 pub mod align;
+mod by_part;
 pub mod careful;
 pub mod chain;
 pub mod compare;

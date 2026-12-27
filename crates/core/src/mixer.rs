@@ -9,6 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
+use crate::by_part::Both;
 use crate::chain::{Block, Chain, Does};
 use crate::compare::{Band, Heard, Report, counted, delay, report, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
@@ -311,6 +312,8 @@ pub struct Rig {
     has: Option<Vec<Band>>,
     /// What there is to say about the tone, once somebody has asked. Another rig for the same lines shares it.
     once: Arc<OnceLock<Once>>,
+    /// What a match and a finished song are with nothing set by hand, once somebody has asked.
+    pub(crate) as_usual: Arc<OnceLock<Both>>,
     /// The part of the song that it listens to, if not to all of it.
     pub(crate) part: Option<String>,
     /// The frames that a compressor is set by: not those of a part that has no line here. None for all of them.
@@ -363,6 +366,7 @@ impl Rig {
             counts: Vec::new(),
             has: None,
             once: Arc::default(),
+            as_usual: Arc::default(),
             part: None,
             ears: None,
             echoing: OnceLock::new(),
@@ -464,8 +468,9 @@ impl Rig {
             sung: lines.to_vec(),
             counts: lines.to_vec(),
             ears: Some(ears),
-            // Other lines have another tone.
+            // Other lines have another tone, and another match.
             once: OnceLock::new().into(),
+            as_usual: Arc::default(),
             ..self.clone()
         }
     }
@@ -722,11 +727,13 @@ impl Rig {
         let (ride, beside) = (self.ride(places, &line, words), self.beside(places, &line.eq));
         let eq = line.eq;
         let mut bands = vec![[0f32; NB]; n];
-        for b in 0..NB {
+        let band = |b: usize| {
             let raw = |t: usize| f64::from(self.voice.bands[t][b]) * ride.frames[t];
             let kept: Vec<Vec<f64>> = beside.iter().map(|one| one.kept(b)).collect();
             let dry = places.each(|place, t| raw(t) * eq[place][b]);
-            let all = self.sum(places, &beside, dry, |i, place, t| raw(t) * kept[i][place]);
+            self.sum(places, &beside, dry, |i, place, t| raw(t) * kept[i][place])
+        };
+        for (b, all) in every_band(band).into_iter().enumerate() {
             bands.iter_mut().zip(all).for_each(|(row, x)| row[b] = x as f32);
         }
         let tilt = self.tilt(places, &eq, &[1.0; NB]);
@@ -936,6 +943,13 @@ impl Rig {
         gaps(&self.reference.spans, &self.counts, self.frames())
     }
 
+    /// By how much a take is too wet in the lines that count: how much wider the voice is than the original's, and how much louder the
+    /// tail, in dB. Not a number where one of the two can't be read.
+    pub(crate) fn too_wet(&self, take: &Take) -> Result<[f64; 2], String> {
+        let wider = self.read(take)?.width - self.reference.width;
+        Ok([wider, self.tails(&take.track)[0] - self.reference.space.tail_early])
+    }
+
     /// Reverb level, floor, decay, highs, lows and width, as `Space` keeps them.
     pub(crate) fn tails(&self, track: &Track) -> [f64; 6] {
         reverb(track, &self.inst, &self.rests(), self.checked.bleed, &self.checked.bleed_bands)
@@ -964,6 +978,18 @@ impl Rig {
         let all: Vec<[f64; 4]> = self.rests().into_iter().map(|rest| heard.at(rest, ms / 1000.0)).collect();
         [2, 3].map(|n| nanmedian(&all.iter().map(|one| one[n]).collect::<Vec<_>>()))
     }
+}
+
+/// What `of` finds in each band. A program has more than one core for that, and a page has one.
+#[cfg(not(target_arch = "wasm32"))]
+fn every_band<X: Send>(of: impl Fn(usize) -> X + Send + Sync) -> Vec<X> {
+    use rayon::prelude::*;
+    (0..NB).into_par_iter().map(of).collect()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn every_band<X>(of: impl Fn(usize) -> X) -> Vec<X> {
+    (0..NB).map(of).collect()
 }
 
 /// What two compressors take off together, in dB. One that does nothing has nothing to add.

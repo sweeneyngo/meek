@@ -10,10 +10,13 @@ import type { CoreBlock, Finished, Unit, Wanted } from './types'
 import { createUndo } from './undo'
 
 const GOES = toCore(fromSettings(GOAL))
-/** What meek makes of what it is asked: its own knobs, or `other moves`, but for a block that is locked and what of the fader is yours. */
+/** What meek makes of what it is asked: its own knobs, or `other moves`, a reverb of the chorus's `own` or an `own echo` that only the chorus has, but for a block that is locked and what of the fader is yours. */
 export const OWN = [{ part: 'Chorus', set: { send: -8 }, auto: ['send'] }]
 export function answerTo({ chain, yours, mine }: Wanted, id: string): Finished {
-  const found = (b: CoreBlock) => (id === 'own' && b.kind === 'verb' ? { ...b, own: OWN } : b)
+  function found(b: CoreBlock): CoreBlock {
+    if (id === 'own' && b.kind === 'verb') return { ...b, own: OWN }
+    return id === 'own echo' && b.kind === 'echo' ? { ...b, set: { ...b.set, level: -40 }, own: [{ part: 'Chorus', set: { level: -9 }, auto: ['level'] }] } : b
+  }
   const set = (b: CoreBlock) => (b.lock || !b.on ? b : found( ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
   const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
   return { id, seconds: 72.9, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader }, mine, saved: false }

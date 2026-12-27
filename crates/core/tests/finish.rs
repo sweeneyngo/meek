@@ -4,7 +4,7 @@ mod common;
 use common::*;
 use meek_core::align::separate;
 use meek_core::careful::Guess;
-use meek_core::chain::{Block, Chain, Does, Fader};
+use meek_core::chain::{Block, Chain, Does, Fader, Own};
 use meek_core::compare::{Band, Kind, Status, analyse};
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Track, profile, track};
@@ -14,6 +14,8 @@ use meek_core::last::{finish, loudness};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
 use meek_core::music::{Moves, Music};
 use meek_core::notes::Notes;
+use meek_core::places::Places;
+use meek_core::sections::Section;
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
 use meek_core::take::{Aside, Found, Pauses, centred, clipped, faded, flat_topped, hush};
@@ -91,7 +93,7 @@ fn a_vocal_sounds_as_its_settings_read() {
     let gain = rig.play(&chain).gain;
     let voice = Voice {
         vocal: &dry,
-        chain: &chain,
+        places: &rig.places(&chain),
         gain: &gain,
     };
     let mut heard = sound(&[voice], dry.len());
@@ -304,7 +306,7 @@ fn what_lies_in_the_rests_moves_no_setting() {
     });
     let voice = Voice {
         vocal: &dry,
-        chain: &chain,
+        places: &Places::from(&chain),
         gain: &[1.0],
     };
     let mut echoing = sound(&[voice], dry.len());
@@ -524,6 +526,191 @@ fn what_you_set_stays_and_the_rest_is_found() {
         bands: vec![Band { gain: 3.0, ..shelf }],
     };
     assert_eq!(of_tone(&dark, &dull, &by_hand), ([0, 0], false), "an EQ that is yours");
+}
+
+/// A chorus that is wetter in the original, or that has an echo, is so in the finished song too, and the verse isn't. What is said of
+/// it is true of the original. Where only the singer changes, or a part would get further off, all parts stay alike, and so does a
+/// block that you have set.
+#[test]
+fn a_wet_chorus_is_as_wet_in_the_finished_song() {
+    let (inst, tone, lines) = synth_song(60.0, 7);
+    let dry = mix(&tone, &breath(&tone));
+    let before = |line: usize| lines[line].0 - 0.4;
+    let starts = [0.0, before(3), before(7), before(10), 60.0];
+    let within = |x: &Audio, chorus: bool| {
+        let is_chorus = |s: usize| {
+            starts
+                .iter()
+                .rposition(|start| *start <= s as f64 / SR as f64)
+                .is_some_and(|n| n % 2 == 1)
+        };
+        let gate = |side: &Vec<f32>| {
+            side.iter()
+                .enumerate()
+                .map(|(s, x)| if is_chorus(s) == chorus { *x } else { 0.0 })
+                .collect()
+        };
+        Audio(x.0.each_ref().map(gate))
+    };
+    let named = |original: &Audio, yours: &Audio, starts: &[f64], third: &str| {
+        let mut rig = rig(original, yours, &inst);
+        let names = ["Verse", "Chorus", third, "Chorus"];
+        let parts = starts
+            .windows(2)
+            .zip(names)
+            .map(|(at, name)| Section(at[0], at[1], name.into(), 0.0));
+        rig.reference.sections = parts.collect();
+        rig
+    };
+    // Only the voice, and so quiet that no limiter touches it.
+    let made_with = |original: &Audio, take: &Audio, chain: Chain, starts: &[f64], third: &str| -> Done {
+        meek_core::finish::finish(Wanted {
+            rig: &named(original, take, starts, third),
+            vocal: take,
+            inst: &Audio::zeros(inst.len()),
+            music: &Music::at(0.0),
+            goal: -40.0,
+            chain,
+            yours: Yours::default(),
+            file: &Found {
+                looked: true,
+                ..Found::default()
+            },
+        })
+        .expect("a song")
+    };
+    let made = |original: &Audio, chain: Chain| made_with(original, &dry, chain, &starts, "Verse");
+    let wet = |decay, verse, chorus| {
+        let room = |x, send| reverb(&x, decay, send, 1, -4.0);
+        mix(&room(within(&dry, false), verse), &room(within(&dry, true), chorus))
+    };
+    let much = wet(1.8, -22.0, -8.0);
+    let echo = mix(&much, &minus(&delay(&within(&dry, true), 0.32, -10.0, -7.0), &within(&dry, true)));
+    for (what, original) in [
+        ("much more", &much),
+        ("a little more", &wet(1.5, -15.0, -10.0)),
+        ("an echo too", &echo),
+    ] {
+        let done = made(original, Chain::usual());
+        let rig = named(original, &dry, &starts, "Verse");
+        let tone = rig.read(&rig.play(&done.chain)).expect("a voice").tone;
+        assert_eq!(rig.mixed().expect("mixed").song, tone, "what the next check knows the song by");
+        let mut song = done.song;
+        song.0.iter_mut().for_each(|side| side.resize(inst.len(), 0.0));
+        let heard = named(original, &song, &starts, "Verse");
+        for part in ["Verse", "Chorus"] {
+            let report = heard
+                .within(part)
+                .and_then(|there| there.report(&Settings::default()))
+                .expect("a report");
+            let off = report
+                .space
+                .iter()
+                .filter(|row| row.status == Status::Fix && ["width", "tail_early"].contains(&row.key));
+            let off: Vec<_> = off.map(|row| format!("{} {:+.1}", row.key, row.diff)).collect();
+            assert!(off.is_empty(), "{what}, in the {part}: {off:?} with {:?}", done.chain.sends);
+        }
+        let more = done
+            .all
+            .iter()
+            .find(|say| say.text.contains("reverb than the rest. yours does too"));
+        assert!(
+            more.is_some_and(|say| say.line.as_ref().is_some_and(|line| line.starts_with("go 0:"))),
+            "{:?}",
+            done.all
+        );
+        let echoes = done
+            .all
+            .iter()
+            .any(|say| say.text == "the chorus has an echo, and the rest has none. yours does too");
+        assert!(
+            echoes == (what == "an echo too") && done.live.contains("what a part has of its own"),
+            "{:?}",
+            done.all
+        );
+    }
+
+    // The original's bridge is as dry as its verse, so it isn't the rest that has a reverb.
+    let bridge = |s: usize| s > at(before(7)) && s < at(before(10));
+    let bridge = Audio(
+        dry.0
+            .each_ref()
+            .map(|side| side.iter().enumerate().map(|(s, x)| if bridge(s) { *x } else { 0.0 }).collect()),
+    );
+    let three = mix(&wet(2.0, -60.0, -9.0), &minus(&delay(&bridge, 0.3, -8.0, -6.0), &bridge));
+    let three = made_with(&three, &dry, Chain::usual(), &starts, "Bridge").all;
+    let none = "the verse has no reverb, and the chorus does. yours has none there either";
+    assert!(three.iter().any(|say| say.text == none), "{three:?}");
+
+    // With music left over, a little reverb seems far longer than it is. The verse gets an ordinary one, and that stays a guess.
+    let faint = within(&minus(&reverb(&dry, 5.0, -26.0, 1, -4.0), &dry), false);
+    let drowned = mix(&wet(1.2, -18.0, -9.0), &faint);
+    let mut rig = named(&drowned, &dry, &starts, "Verse");
+    let sections = rig.reference.sections;
+    let bleed = -38.0;
+    rig.reference = profile(&track(&drowned, true), &track(&inst, false), bleed, Some(vec![bleed; 24]), None).expect("reference");
+    rig.reference.sections = sections;
+    let (chain, guess) = rig.careful(&Chain::usual()).expect("a match");
+    let [verse, chorus] = ["Verse", "Chorus"].map(|part| Settings::from(chain.within(Some(part))).room.expect("a reverb"));
+    assert!(
+        guess == Some(Guess::Files) && verse.decay <= 2.0 && verse.send < chorus.send - 5.0,
+        "{guess:?} {verse:?} {chorus:?}"
+    );
+
+    // Nothing is said of a reverb that you switch off, or of what you have set yourself.
+    let own = |part: &str, knob: &str, by: f64| Own {
+        part: part.into(),
+        on: None,
+        set: [(knob.into(), by.into())].into_iter().collect(),
+        auto: Vec::new(),
+    };
+    let mut chain = made(&much, Chain::usual()).chain;
+    chain.sends[0].on = false;
+    chain.sends[1].own = vec![own("Solo", "level", -6.0)];
+    let off = made(&much, chain);
+    assert!(off.all.is_empty() && !off.live.contains("a part"), "{:?}, {}", off.all, off.live);
+    let mut chain = Chain::usual();
+    chain.sends[0].own = vec![own("Chorus", "send", -6.0)];
+    let set = made(&much, chain.clone());
+    assert_eq!(set.chain.sends[0].own, chain.sends[0].own, "you have set how much");
+    assert!(!set.all.iter().any(|say| say.text.contains("the chorus has")), "{:?}", set.all);
+    chain.sends[0].lock = true;
+    assert_eq!(made(&much, chain.clone()).chain.sends[0], chain.sends[0], "a locked block");
+
+    let twice = within(&dry, true)
+        .0
+        .map(|side| [vec![0.0; 23 * MS], side[..side.len() - 23 * MS].to_vec()].concat());
+    let [left, _] = scale(&Audio(twice), -6.0).0;
+    let doubled = Audio([left.clone(), left.iter().map(|x| -x).collect()]);
+    let alike = |x: &Audio, send| reverb(x, 1.4, send, 1, -4.0);
+    let room = mix(&within(&dry, false), &reverb(&within(&dry, true), 0.8, -14.0, 3, -4.0));
+    let chorus = mix(&within(&dry, true), &doubled);
+    let both = mix(
+        &reverb(&within(&dry, false), 1.0, -19.0, 1, -4.0),
+        &reverb(&chorus, 1.0, -15.0, 1, -4.0),
+    );
+    for (what, original, take, starts) in [
+        ("doubles in the chorus", &alike(&mix(&dry, &doubled), -12.0), &dry, starts),
+        ("you sing the chorus in a room", &alike(&dry, -20.0), &room, starts),
+        ("hardly wetter", &wet(1.5, -15.0, -12.0), &dry, starts),
+        // A reverb as wide as the doubles would ring on after every line.
+        ("doubles, and a little wetter", &both, &dry, starts),
+        // Lines of the verse would get the chorus's reverb.
+        ("cut in the wrong place", &much, &dry, [0.0, before(2), before(5), before(9), 60.0]),
+        ("cut a line too early", &much, &dry, [0.0, before(2), before(6), before(9), 60.0]),
+    ] {
+        let done = made_with(original, take, Chain::usual(), &starts, "Verse");
+        assert!(
+            !done.chain.has_own() && !done.live.contains("a part"),
+            "{what}: {:?}",
+            done.chain.sends
+        );
+    }
+}
+
+/// `a` without what is in `b` too.
+fn minus(a: &Audio, b: &Audio) -> Audio {
+    Audio(std::array::from_fn(|c| a.0[c].iter().zip(&b.0[c]).map(|(a, b)| a - b).collect()))
 }
 
 /// A word that only you shout goes back to its line. One that the original shouts too stays, and so does one that you turned up.
@@ -773,11 +960,11 @@ fn every_sound_is_where_and_as_loud_as_the_settings_say() {
     let near = |a: f32, b: f64| assert!((f64::from(a) - b).abs() < 1e-5, "{a} instead of {b}");
     let half = 10f64.powf(-6.0 / 20.0);
 
-    let echoing = with(&[Does::Echo(echo)]);
+    let echoing = Places::from(&with(&[Does::Echo(echo)]));
     let gain = vec![1.0; 41];
-    let voice = |chain| Voice {
+    let voice = |places| Voice {
         vocal: &click,
-        chain,
+        places,
         gain: &gain,
     };
     let one = sound(&[voice(&echoing)], 1200);
@@ -785,13 +972,13 @@ fn every_sound_is_where_and_as_loud_as_the_settings_say() {
     assert!(one.0[1].iter().all(|&x| x == 0.0), "an echo stays on its side");
     assert_eq!(one.len(), 1000 + 3 * 480 + 1, "it ends where the last repeat is 60 dB down");
 
-    let roomy = with(&[
+    let roomy = Places::from(&with(&[
         Does::Verb(room.clone()),
         Does::Verb(Room {
             decay: 0.4,
             ..room.clone()
         }),
-    ]);
+    ]));
     let both = sound(&[voice(&roomy)], 1200);
     let [first, second] = [impulse(&room, 0), impulse(&Room { decay: 0.4, ..room }, 0)];
     // It ends where the reverb is 60 dB down, which is well before this one is over.
@@ -813,13 +1000,106 @@ fn every_sound_is_where_and_as_loud_as_the_settings_say() {
     }
 
     let steady = Audio([vec![1.0; 2 * MS], vec![1.0; 2 * MS]]);
-    let rest = Chain::usual();
     let falling = Voice {
         vocal: &steady,
-        chain: &rest,
+        places: &Places::from(&Chain::usual()),
         gain: &[1.0, 0.0],
     };
     near(sound(&[falling], 0).0[0][MS / 2], 0.5);
+}
+
+/// One note held all through a song whose chorus has an EQ, a fader, a reverb and an echo of its own. Each changes at the border and
+/// nowhere else, what the sends already have rings on, and nothing clicks. How a whole part reads is in `mixer.rs`.
+#[test]
+fn a_part_begins_without_a_click_and_its_tail_rings_on() {
+    let (inst, tone, lines) = synth_song(40.0, 7);
+    let turn = 2.0 * std::f64::consts::PI * 1000.0 / SR as f64;
+    let note = |s: usize| (0.1 * (s as f64 * turn).sin() * (s as f64 / SR as f64 / 0.5).min(1.0)) as f32;
+    let side: Vec<f32> = (0..tone.len()).map(note).collect();
+    let held = Audio([side.clone(), side]);
+    let mut rig = rig(&tone, &held, &inst);
+    // Both in the middle of a rest, which is longer than a second.
+    let borders = [lines[3].1 + 0.5, lines[5].1 + 0.5];
+    let part = |start, end, name: &str| Section(start, end, name.into(), 0.0);
+    rig.reference.sections = vec![
+        part(0.0, borders[0], "Verse"),
+        part(borders[0], borders[1], "Chorus"),
+        part(borders[1], 40.0, "Verse"),
+    ];
+    let in_chorus = |block: &mut Block, on, set: serde_json::Value| {
+        let set = set.as_object().expect("knobs").clone();
+        let part = "Chorus".into();
+        block.own = vec![Own {
+            part,
+            on,
+            set,
+            auto: Vec::new(),
+        }];
+    };
+    // The sends on in the song, and in its chorus. Both are loud and long.
+    let with = |song: bool, chorus: bool| {
+        let bell = |gain| Band {
+            kind: Kind::Bell,
+            freq: 1000.0,
+            gain,
+            bw: 1.0,
+        };
+        let mut chain = Chain::usual();
+        chain.steps[0].does = Does::Eq { bands: vec![bell(-3.0)] };
+        in_chorus(&mut chain.steps[0], None, serde_json::json!({ "bands": [bell(3.0)] }));
+        in_chorus(&mut chain.fader, None, serde_json::json!({ "level": 2.0 }));
+        let room = Room {
+            decay: 1.5,
+            send: -6.0,
+            ..Room::default()
+        };
+        let echo = Repeats {
+            ms: 400.0,
+            level: -6.0,
+            feedback: -4.0,
+        };
+        for (block, does) in chain.sends.iter_mut().zip([Does::Verb(room), Does::Echo(echo)]) {
+            (block.does, block.on) = (does, song);
+            in_chorus(block, Some(chorus), serde_json::json!({}));
+        }
+        let voice = Voice {
+            vocal: &held,
+            places: &rig.places(&chain),
+            gain: &rig.play(&chain).gain,
+        };
+        let mut out = sound(&[voice], held.len());
+        out.0.iter_mut().for_each(|side| side.truncate(held.len()));
+        out
+    };
+    let [dry, here, elsewhere, all] = [(false, false), (false, true), (true, false), (true, true)].map(|(song, chorus)| with(song, chorus));
+
+    let at = |seconds: f64| (seconds * SR as f64) as usize;
+    let top = |x: &Audio, from: f64| x.0[0][at(from)..at(from) + 10 * MS].iter().fold(0f32, |top, v| top.max(v.abs()));
+    for (border, steps) in [(borders[0], [-3.0, 5.0]), (borders[1], [5.0, -3.0])] {
+        for (from, level) in [(border - 0.06, steps[0]), (border + 0.05, steps[1])] {
+            let said = 2.0 * db(f64::from(top(&dry, from)));
+            assert!((said + 20.0 - level).abs() < 0.1, "{said} dB at {from} s, not {level}");
+        }
+    }
+    // The reverb is heard 20 ms after what goes into it, and nothing goes in before the chorus.
+    let is_wet = |s: &usize| (here.0[0][*s] - dry.0[0][*s]).abs() > 1e-5;
+    let first = (0..dry.len()).find(is_wet).expect("a wet chorus");
+    let late = first as f64 / SR as f64 - borders[0] - 0.02;
+    assert!((-0.02..0.02).contains(&late), "the chorus is sent {late} s after its border");
+    // What the chorus sends and what the rest sends is all there is, so neither loses its tail at a border.
+    for s in 0..dry.len() {
+        let [dry, here, elsewhere, all] = [&dry, &here, &elsewhere, &all].map(|x| f64::from(x.0[1][s]));
+        let lost = here + elsewhere - dry - all;
+        assert!(lost.abs() < 1e-5, "{lost} at {} s", s as f64 / SR as f64);
+    }
+    // Two samples of a steady note say what the next one is, through a reverb and an echo too. A click is what they don't.
+    for (name, x) in [("dry", &dry), ("wet in the chorus", &here), ("dry in the chorus", &elsewhere)] {
+        for side in &x.0 {
+            let off = |w: &[f32]| (f64::from(w[0]) + f64::from(w[2]) - 2.0 * turn.cos() * f64::from(w[1])).abs();
+            let click = side[SR..].windows(3).map(off).fold(0.0, f64::max);
+            assert!(click < 1e-4, "{name}: a click of {click}");
+        }
+    }
 }
 
 /// The highest of a sound between its samples, worked out eight times as finely.

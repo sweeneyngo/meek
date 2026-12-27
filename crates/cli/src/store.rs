@@ -29,6 +29,16 @@ pub struct Meta {
     /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
     pub wrong: Option<Option<Wrong>>,
+    /// Somebody has said that they go on with these two all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anyway: bool,
+}
+
+impl Meta {
+    /// What is wrong with the two files, unless somebody has said that they go on with them.
+    pub fn doubted(&self) -> Option<Wrong> {
+        self.wrong.flatten().filter(|_| !self.anyway)
+    }
 }
 
 /// What is written down as nothing was looked for, and what isn't there wasn't.
@@ -491,6 +501,11 @@ pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
     })
 }
 
+/// Writes down that somebody goes on with a song's files, whatever meek thinks of them.
+pub fn go_on(name: &str) -> Result<(), String> {
+    note(name, |meta| meta["anyway"] = true.into())
+}
+
 /// Changes what is written down about a song's files, and leaves all the rest as it is.
 fn note(name: &str, change: impl FnOnce(&mut Value)) -> Result<(), String> {
     let path = song_file(name, "reference.json")?;
@@ -577,8 +592,8 @@ pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {
     Ok((stored, track, ref_k))
 }
 
-/// Each measured song, with its original's numbers or what is wrong with it.
-pub type Song = (String, Result<Profile, String>);
+/// Each measured song, with what is kept of its original or what is wrong with it.
+pub type Song = (String, Result<Stored, String>);
 
 pub fn all_songs() -> Vec<Song> {
     let Ok(entries) = fs::read_dir(home().join("songs")) else {
@@ -589,14 +604,14 @@ pub fn all_songs() -> Vec<Song> {
         .filter(|e| e.path().join("reference.json").exists())
         .filter_map(|e| e.file_name().into_string().ok())
         .map(|name| {
-            let profile = load_stored(&name).and_then(|stored| {
+            let stored = load_stored(&name).and_then(|stored| {
                 fs::File::open(song_dir(&name)?.join("tracks.bin"))
                     .map_err(io)
                     .and_then(|mut f| layout(&mut f))
                     .map_err(|why| damaged(&name, "tracks.bin", why))?;
-                Ok(stored.profile)
+                Ok(stored)
             });
-            (name, profile)
+            (name, stored)
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -605,7 +620,7 @@ pub fn all_songs() -> Vec<Song> {
 
 /// The median of the healthy originals.
 pub fn house() -> (Option<House>, usize) {
-    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, p)| p.ok()).collect();
+    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, s)| Some(s.ok()?.profile)).collect();
     if refs.len() < 2 {
         return (None, refs.len());
     }

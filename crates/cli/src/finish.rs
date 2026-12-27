@@ -191,7 +191,7 @@ impl Song {
             Song::Known(known, _) => &known.0.meta,
             Song::New(new) => &new.meta,
         };
-        if let Some(wrong) = meta.wrong.flatten().filter(|_| !anyway) {
+        if let Some(wrong) = meta.doubted().filter(|_| !anyway) {
             let hint = match wrong {
                 Wrong::Strangers => "are --full and --inst from the same song and the same release?",
                 Wrong::Swapped => "--full is the song with its singer, --inst the one without.",
@@ -333,7 +333,7 @@ fn is_the_take(vocal: &str, found: &Found) -> Result<(), String> {
     } else if found.from_start {
         "--anyway leaves it where it is, as rendered from the start of the song"
     } else {
-        "if it is, render it from the start of the song. --anyway puts it where it fits best"
+        "if it is of this one, render it from the start of the song. --anyway puts it where it fits best"
     };
     Err(format!("{why} {way_on}"))
 }

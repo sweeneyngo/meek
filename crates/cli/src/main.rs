@@ -237,11 +237,13 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None)?;
+    let aligned = shift(&song_file, lag, inst.len())?;
+    let wrong = wrong(&aligned, &inst);
+    // With another song's off-vocal there may be no line to hear, and that is the reason to give.
+    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
     if let Some(marks) = marks {
         profile.sections = parse(marks, &it)?;
     }
-    let aligned = shift(&song_file, lag, inst.len())?;
     let meta = store::Meta {
         full: absolute(full),
         inst: absolute(inst_path),
@@ -250,7 +252,8 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
         sits: Some(sits(&aligned, &vocal, &inst)),
-        wrong: Some(wrong(&aligned, &inst)),
+        wrong: Some(wrong),
+        anyway: false,
     };
     Ok(Original {
         meta,
@@ -465,9 +468,9 @@ fn baseline() -> Result<String, String> {
         "",
         SCALARS.iter().map(|k| format!("{k:>12}")).collect::<Vec<_>>().join(" ")
     )];
-    for (name, prof) in store::all_songs() {
-        let prof = match prof {
-            Ok(prof) => prof,
+    for (name, stored) in store::all_songs() {
+        let prof = match stored {
+            Ok(stored) => stored.profile,
             Err(why) => {
                 lines.push(why);
                 continue;

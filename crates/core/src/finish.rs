@@ -219,7 +219,7 @@ impl Found {
             ));
         }
         self.nowhere
-            .then(|| format!("{file} fits this song nowhere well. is it the right take?"))
+            .then(|| format!("{file} fits this song nowhere well. it may be a take of another song."))
     }
 
     pub fn is_mixed(&self) -> bool {

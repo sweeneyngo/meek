@@ -1300,6 +1300,60 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
 }
 
 #[test]
+fn a_wrong_file_is_named_when_it_is_added_and_the_others_stay() {
+    let dir = scratch("named");
+    let (t, tone) = sung(&dir);
+    let server = Server::start(&dir.join("home"));
+    let kind = |song: &Value| song["wrong"]["kind"].as_str().map(String::from);
+    let is_full = || server.get("/api/songs/one/audio/original").body == std::fs::read(&t.full).expect("the original");
+    let again = |how: Value| {
+        let reply = server.post("/api/songs/one/reference", &how.to_string());
+        assert_eq!(reply.status, 200, "{}", error(&reply));
+        reply.json()
+    };
+
+    let song = measured(&server, "one", &[("full", &t.inst), ("inst", &t.full)]).json();
+    assert_eq!(kind(&song).as_deref(), Some("swapped"), "{}", song["wrong"]);
+    let list = server.get("/api/songs").json();
+    assert_eq!(kind(listed(&list, "one")).as_deref(), Some("swapped"));
+    let vocal = checked(&server, "one", &t.vocal, "vocal").json();
+    // One press, and nothing is sent twice: the vocal is there too. A second window that presses it later changes nothing.
+    for _ in 0..2 {
+        let song = again(json!({ "swap": true }));
+        assert!(kind(&song).is_none() && is_full(), "{}", song["wrong"]);
+        assert!(song["check"]["wrong"].is_null() && song["check"]["time"].is_string() && song["check"]["time"] != vocal["check"]["time"]);
+    }
+
+    // Another song's off-vocal. The original stays, though the two were the other way round when they came.
+    let other = dir.join("other.wav");
+    wav(&other, &synth_song(40.0, 5).0);
+    assert_eq!(server.put_file("/api/songs/one/files/inst?ext=wav", &other).status, 200);
+    // No voice can be heard between these two, and that is not what the person has to know.
+    let refused = server.post("/api/songs/one/reference", r#"{"sent":["inst"]}"#);
+    assert_eq!(
+        (refused.status, &refused.json()["file"]),
+        (422, &json!("inst")),
+        "{}",
+        error(&refused)
+    );
+    assert!(
+        error(&refused).contains("not the music of this original. pick the off-vocal"),
+        "{}",
+        error(&refused)
+    );
+    let own = dir.join("own.wav");
+    wav(&own, &tone);
+    assert_eq!(server.put_file("/api/songs/one/files/stem?ext=wav", &own).status, 200);
+    let song = again(json!({ "sent": ["inst", "stem"] }));
+    assert!(kind(&song).as_deref() == Some("strangers") && is_full(), "{}", song["wrong"]);
+    // Whoever is sure of it says so once, and `finish` doesn't ask again.
+    assert!(kind(&server.post("/api/songs/one/anyway", "").json()).is_none());
+    let song = checked(&server, "one", &t.vocal, "vocal").json();
+    let made = finished(&server, "one", &song["check"]["time"], json!({}));
+    assert_eq!(made.status, 200, "{}", error(&made));
+}
+
+#[test]
 fn a_song_that_the_page_cannot_finish_says_why() {
     let dir = scratch("unfinished");
     let (t, tone) = sung(&dir);
@@ -1313,6 +1367,10 @@ fn a_song_that_the_page_cannot_finish_says_why() {
 
     // With `says`, the page offers to go on anyway. That is only for files that look wrong.
     let song = checked(&server, "one", &whole, "vocal").json();
+    assert_eq!(
+        song["check"]["wrong"]["kind"], "mixed",
+        "said at the check, before anybody presses finish"
+    );
     let of_another = std::fs::read(home.join("songs/one/rig.bin")).expect("a pack");
     let refused = ask(&song, json!({}));
     assert!(refused.status == 422 && error(&refused).contains("in your vocal") && refused.json()["says"].is_array());
@@ -1386,11 +1444,12 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     std::fs::write(&reference, swapped.to_string()).expect("written");
     let refused = ask(&song, json!({}));
     assert!(
-        refused.status == 422 && refused.json()["says"][0]["line"] == "new",
+        refused.status == 422 && refused.json()["says"][0]["line"] == "swap",
         "{}",
         error(&refused)
     );
     assert_eq!(ask(&song, json!({ "anyway": true })).status, 200);
+    assert!(now()["wrong"].is_null(), "whoever goes on with the files is told again");
     std::fs::write(&reference, kept).expect("written");
 
     // An older meek could leave the sound of one take, or its pack, beside the numbers of another.

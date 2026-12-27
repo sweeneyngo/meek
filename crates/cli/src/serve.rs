@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use meek_core::compare::{House, Report, Status, analyse};
 use meek_core::dsp::FPS;
 use meek_core::features::{Profile, Track};
+use meek_core::files::Wrong;
 use meek_core::unheard::unheard;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -15,7 +16,7 @@ use crate::apart::{Broke, Job};
 use crate::care;
 use crate::door::{self, Refused};
 use crate::logo::{ORIGINAL, YOU};
-use crate::store::{self, ENVELOPE_FPS, FINISHED, Source};
+use crate::store::{self, Check, ENVELOPE_FPS, FINISHED, Source};
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
@@ -190,7 +191,7 @@ pub(crate) fn off_in(rep: &Report) -> usize {
 
 /// The report on a check, or what is damaged. Saved numbers that don't fit together can panic the analysis, and
 /// the original held against itself tells whose numbers those are.
-fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
+fn report(name: &str, original: &Profile, check: &Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
     let held = |yours: &Profile, lag_ms, corr| std::panic::catch_unwind(|| analyse(original, yours, house, n, lag_ms, corr));
     held(&check.profile, check.lag_ms, check.corr).map_err(|_| {
         if held(original, 0.0, 1.0).is_ok() {
@@ -209,8 +210,8 @@ const TAKES: usize = 12;
 /// another off-vocal, can't be set beside the rest. That happens when other files are measured under the same name.
 fn takes(name: &str, original: &Profile, inst: &Track, house: Option<&House>, n: usize) -> Vec<Value> {
     let stamp = store::stamp(&inst.k);
-    let same_music = |check: &store::Check| check.inst.is_none_or(|made_with| made_with == stamp);
-    let same_lines = |check: &store::Check| {
+    let same_music = |check: &Check| check.inst.is_none_or(|made_with| made_with == stamp);
+    let same_lines = |check: &Check| {
         let mut both = check.profile.phrases.iter().zip(&original.phrases);
         check.profile.phrases.len() == original.phrases.len() && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
     };
@@ -241,7 +242,7 @@ fn damaged(what: &str, why: String) -> Value {
 }
 
 /// The last check of a song, or what is wrong with it. A damaged one is not the same as none.
-fn last_check(name: &str) -> (Option<store::Check>, Option<Value>) {
+fn last_check(name: &str) -> (Option<Check>, Option<Value>) {
     match store::load_check(name) {
         Ok(check) => (check, None),
         Err(why) => (None, Some(damaged("check", why))),
@@ -258,14 +259,16 @@ fn unheard_in(original: &Profile) -> Option<Value> {
 fn songs() -> Answer {
     let (house, n) = store::house();
     let mut list = Vec::new();
-    for (name, prof) in store::all_songs() {
-        let (prof, check, mut wrong) = match prof {
-            Ok(prof) => {
+    for (name, stored) in store::all_songs() {
+        let (stored, check, mut wrong) = match stored {
+            Ok(stored) => {
                 let (check, wrong) = last_check(&name);
-                (Some(prof), check, wrong)
+                (Some(stored), check, wrong)
             }
             Err(why) => (None, None, Some(damaged("song", why))),
         };
+        let doubt = stored.as_ref().and_then(|stored| door::doubt_of_song(&stored.meta));
+        let prof = stored.map(|stored| stored.profile);
         let rep = prof
             .as_ref()
             .zip(check.as_ref())
@@ -284,6 +287,7 @@ fn songs() -> Answer {
             "finished": finished,
             "saved": saved,
             "damaged": wrong,
+            "wrong": doubt,
         }));
     }
     let deleted: Vec<Value> = care::deleted()
@@ -352,6 +356,7 @@ fn detail(name: &str) -> Answer {
             // Not so for a whole mix, or for a take from an older meek. The first `finish` of that one listens to it once more, and
             // then the page needs it anew.
             "looked": c.found.looked,
+            "wrong": door::doubt_of_take(&c.found),
         })),
         "report": report,
         "finished": check.as_ref().and_then(|c| door::finished(name, c)),
@@ -363,6 +368,8 @@ fn detail(name: &str) -> Answer {
         "takes": takes(name, &stored.profile, &inst, house.as_ref(), n),
         "history": store::history(name).map_err(bad(500))?,
         "damaged": wrong,
+        // Not for a song that an older meek measured, until it is finished once.
+        "wrong": door::doubt_of_song(meta),
         "unheard": unheard_in(&stored.profile),
     }))
 }
@@ -489,6 +496,11 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
 #[derive(Deserialize)]
 struct ReferenceBody {
     sections: Option<String>,
+    /// Which files have just come. The song keeps its others, and its vocal. Without this, all of them are new.
+    sent: Option<Vec<String>>,
+    /// Its two files are the wrong way round.
+    #[serde(default)]
+    swap: bool,
 }
 
 #[derive(Deserialize)]
@@ -529,6 +541,9 @@ fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
         .ok_or((400, format!("upload the {role} file first")))
 }
 
+/// What to look for in place of another song's off-vocal.
+const SAME_RELEASE: &str = "pick the off-vocal of the same song and the same release";
+
 /// Says what the page calls an upload where an error has the name it is kept under, and which upload that is,
 /// so that the page can say it where the file was dropped.
 fn in_words(name: &str) -> impl Fn(String) -> Reply {
@@ -540,7 +555,14 @@ fn in_words(name: &str) -> impl Fn(String) -> Reply {
             .iter()
             .zip(ROLES)
             .find(|(file, _)| file.as_ref().is_some_and(|f| e.contains(f.as_str())));
-        let role = about.map(|(_, role)| role);
+        // What is wrong with the two files together is said at the off-vocal, as when they can be measured.
+        let is_both = [Wrong::Strangers, Wrong::Swapped].iter().any(|wrong| e == wrong.text());
+        let role = about.map(|(_, role)| role).or(is_both.then_some("inst"));
+        let e = if e == Wrong::Strangers.text() {
+            format!("{e}. {SAME_RELEASE}")
+        } else {
+            e
+        };
         json_reply(
             422,
             &json!({ "error": known.fold(e, |e, (file, word)| e.replace(file, word)), "file": role }),
@@ -548,9 +570,15 @@ fn in_words(name: &str) -> impl Fn(String) -> Reply {
     }
 }
 
-fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
-    let req: ReferenceBody = read_json(body)?;
-    let _guard = work();
+/// What an original is measured from.
+struct Files {
+    full: String,
+    inst: String,
+    stem: Option<String>,
+}
+
+/// The files that have just come for a song.
+fn all_new(name: &str) -> Result<Files, (u16, String)> {
     let (full, inst) = (path_of(name, "full")?, path_of(name, "inst")?);
     // A stem belongs to the original it came with: a new original only takes one uploaded after it.
     let same_original = store::load_stored(name).is_ok_and(|s| same_file(Path::new(&full), &s.meta.full));
@@ -558,12 +586,49 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     let stem = newest(name, "stem")
         .filter(|s| same_original || uploaded(s) >= uploaded(Path::new(&full)))
         .map(|p| p.display().to_string());
+    Ok(Files { full, inst, stem })
+}
+
+/// The song's own files, but for those in `sent`. An upload that nothing was measured from may still lie beside them. The singer's own
+/// track goes with its original.
+fn some_new(name: &str, meta: store::Meta, sent: &[String]) -> Result<Files, (u16, String)> {
+    let own_stem = meta.stem.filter(|_| !sent.iter().any(|one| one == "full"));
+    let new = |role: &str| sent.iter().any(|one| one == role).then(|| path_of(name, role)).transpose();
+    let own = |path: String, what: &str| {
+        let gone = || (422, door::gone(name, what, &path).why());
+        exists(&path).then(|| path.clone()).ok_or_else(gone)
+    };
+    Ok(Files {
+        full: new("full")?.map_or_else(|| own(meta.full, "the original of"), Ok)?,
+        inst: new("inst")?.map_or_else(|| own(meta.inst, "the off-vocal of"), Ok)?,
+        stem: new("stem")?.or(own_stem),
+    })
+}
+
+fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
+    let req: ReferenceBody = read_json(body)?;
+    let _guard = work();
+    let mends = req.swap || req.sent.is_some();
+    let files = if mends {
+        let mut meta = store::load_stored(name).map_err(bad(422))?.meta;
+        if req.swap {
+            // Another window has put them right already, and once more would undo that.
+            if meta.doubted() != Some(Wrong::Swapped) {
+                return detail(name);
+            }
+            std::mem::swap(&mut meta.full, &mut meta.inst);
+        }
+        some_new(name, meta, &req.sent.unwrap_or_default())?
+    } else {
+        all_new(name)?
+    };
+    let vocal = mends.then(|| store::load_check(name).ok().flatten()).flatten();
     let marks = req.sections.filter(|s| !s.trim().is_empty());
     let job = Job::Reference {
         song: name.into(),
-        full,
-        inst,
-        stem,
+        full: files.full,
+        inst: files.inst,
+        stem: files.stem,
         marks,
     };
     match job.run().map_err(bad(500))? {
@@ -574,6 +639,19 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
     for role in ["full", "inst", "stem"] {
         tidy(name, role, None)?;
     }
+    if let Some(Check { input, source, .. }) = vocal.filter(|check| exists(&check.input)) {
+        // One that can't be heard against the new files leaves the song without a vocal, and the page asks for it.
+        let song = name.into();
+        let _ = Job::Check { song, input, source }.run();
+    }
+    detail(name)
+}
+
+/// Goes on with a song's files, whatever meek thinks of them.
+fn go_on(name: &str) -> Answer {
+    let _guard = work();
+    reference_of(name)?;
+    store::go_on(name).map_err(bad(500))?;
     detail(name)
 }
 
@@ -706,6 +784,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
             upload(&song_name(name)?, role, query, length, req.as_reader())
         }
         (Method::Post, ["api", "songs", name, "reference"]) => run_reference(&song_name(name)?, req.as_reader()),
+        (Method::Post, ["api", "songs", name, "anyway"]) => go_on(&song_name(name)?),
         (Method::Post, ["api", "songs", name, "check"]) => run_check(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "finish"]) => finish(&song_name(name)?, req.as_reader()),
         (Method::Post, ["api", "songs", name, "saved"]) => saved(&song_name(name)?, req.as_reader()),

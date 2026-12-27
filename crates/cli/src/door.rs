@@ -14,7 +14,7 @@ use meek_core::take::Found;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::store::{self, Check, FINISHED, Made, Source, Stored};
+use crate::store::{self, Check, FINISHED, Made, Meta, Source, Stored};
 use crate::{encoded, finish as files, load};
 
 /// What the page asks for. `take` is the time of the check it shows.
@@ -183,6 +183,9 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     }
     if !ask.anyway {
         look_right(&stored, &check.found)?;
+    } else if stored.meta.doubted().is_some() {
+        // Said once of the song's own files, it holds for its next take too.
+        store::go_on(name).map_err(cant(500))?;
     }
     let (sits, goal) = files::stands(&stored.meta).map_err(cant(422))?;
 
@@ -274,7 +277,7 @@ fn newer() -> Refused {
     )
 }
 
-fn gone(name: &str, what: &str, path: &str) -> Refused {
+pub fn gone(name: &str, what: &str, path: &str) -> Refused {
     Refused::Cant(
         422,
         format!("{what} '{name}' is no longer at {path}. add the song again, then your vocal"),
@@ -295,34 +298,74 @@ fn complete(name: &str, stored: &mut Stored, inst: &Audio) -> Result<(), Refused
     Err(Refused::Cant(422, why))
 }
 
-/// Whether the files are what they were given as, in the words of the command. `line` is where another one is dropped.
-fn look_right(stored: &Stored, found: &Found) -> Result<(), Refused> {
-    let refused = |why: String, hint: Option<&str>, line: &str| {
-        let say = |text: &str| Say {
-            text: text.into(),
-            line: Some(line.into()),
-        };
-        Err(Refused::Wrong {
-            why,
-            says: json!(hint.map(say).as_slice()),
-        })
+/// A file that isn't what it was given as, in the words of the command. `kind` is for the page, and `line` is what puts it right.
+#[derive(Serialize)]
+pub struct Doubt {
+    kind: &'static str,
+    why: String,
+    hint: Option<&'static str>,
+    #[serde(skip)]
+    line: &'static str,
+}
+
+/// What is wrong with a song's two files, unless somebody goes on with them.
+pub fn doubt_of_song(meta: &Meta) -> Option<Doubt> {
+    let wrong = meta.doubted()?;
+    let (kind, hint, line) = match wrong {
+        Wrong::Strangers => (
+            "strangers",
+            "the original stays. pick the off-vocal of the same song and the same release",
+            "new",
+        ),
+        Wrong::Swapped => (
+            "swapped",
+            "the original is the song with its singer, the off-vocal the one without",
+            "swap",
+        ),
     };
-    if let Some(wrong) = stored.meta.wrong.flatten() {
-        let hint = match wrong {
-            Wrong::Strangers => "are the two from the same song and the same release?",
-            Wrong::Swapped => "the original is the song with its singer, the off-vocal the one without",
-        };
-        return refused(wrong.text().into(), Some(hint), "new");
-    }
-    let Some(why) = found.refused("your vocal") else {
+    let why = wrong.text().into();
+    Some(Doubt {
+        kind,
+        why,
+        hint: Some(hint),
+        line,
+    })
+}
+
+/// What is wrong with a take, if it isn't a voice alone that sings this song.
+pub fn doubt_of_take(found: &Found) -> Option<Doubt> {
+    let why = found.refused("your vocal")?;
+    let (kind, hint) = if found.is_mixed() {
+        ("mixed", None)
+    } else if found.from_start {
+        (
+            "nowhere",
+            Some("finish anyway leaves it where it is, as rendered from the start of the song"),
+        )
+    } else {
+        (
+            "nowhere",
+            Some("if it is of this one, render it from the start of the song. finish anyway puts it where it fits best"),
+        )
+    };
+    Some(Doubt {
+        kind,
+        why,
+        hint,
+        line: "vocal",
+    })
+}
+
+fn look_right(stored: &Stored, found: &Found) -> Result<(), Refused> {
+    let Some(Doubt { why, hint, line, .. }) = doubt_of_song(&stored.meta).or_else(|| doubt_of_take(found)) else {
         return Ok(());
     };
-    let hint = if found.is_mixed() {
-        None
-    } else if found.from_start {
-        Some("finish anyway leaves it where it is, as rendered from the start of the song")
-    } else {
-        Some("if it is, render it from the start of the song. finish anyway puts it where it fits best")
+    let say = |text: &str| Say {
+        text: text.into(),
+        line: Some(line.into()),
     };
-    refused(why, hint, "vocal")
+    Err(Refused::Wrong {
+        why,
+        says: json!(hint.map(say).as_slice()),
+    })
 }

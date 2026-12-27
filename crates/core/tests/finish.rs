@@ -407,7 +407,11 @@ fn what_you_set_stays_and_the_rest_is_found() {
         stays: Vec::new(),
         fades: None,
     });
-    let music = Music { moves, ..Music::at(-3.0) };
+    let music = Music {
+        moves,
+        is_guess: true,
+        ..Music::at(-3.0)
+    };
     // Whoever sets the level here sang in a room with a fan.
     let noisy = mix(&tone, &shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003));
     let made_of = |rig: &Rig, vocal: &Audio, chain: &Chain, yours: Yours, file: &Found| -> Done {
@@ -507,6 +511,9 @@ fn what_you_set_stays_and_the_rest_is_found() {
         let done = made_of(rig, vocal, chain, Yours::default(), &looked);
         let lines = [&done.says, &done.all].map(|all| all.iter().filter(|say| say.line.as_deref() == Some("eq")).count());
         assert!(done.all.iter().all(|say| done.says.contains(say)), "{:?}", done.says);
+        // It comes before a guess, or a song with much to say about it would leave it out.
+        let at = |what: &str| done.says.iter().position(|say| say.text.contains(what));
+        assert!(at("your tone") < at("is a guess"), "{:?}", done.says);
         (lines, done.leaves_tone)
     };
     let mut by_hand = Chain::usual();
@@ -573,6 +580,9 @@ fn a_word_that_jumps_out_goes_back_to_its_line() {
     }
     let told = |done: &Done| done.all.iter().any(|say| say.text.contains("they are evened out, most at 0:"));
     assert!(told(&even) && !told(&sung), "{:?}", even.all);
+    // What is still off is read from the song as it is. The shouts were what buried the other words.
+    let buried = [&even, &sung].map(|done| done.off.iter().any(|line| line.starts_with("presence")));
+    assert_eq!(buried, [false, true], "{:?}, and as you sang it {:?}", even.off, sung.off);
 
     // A word that you turn up on purpose goes up, whether the others are evened out or not.
     let (a, _) = phrases[3];

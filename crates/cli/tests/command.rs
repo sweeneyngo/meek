@@ -3,9 +3,11 @@ mod mixing;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use meek_core::chain::Chain;
 use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
+use meek_core::mixer::Rig;
 use mixing::common::{Rng, breath, eq, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use mixing::{load, save, strip};
 use serde_json::Value;
@@ -258,6 +260,14 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     assert!(
         found["noise"].is_number() && found["leaks"] == false && reverb.as_f64().is_some_and(|x| x < -40.0),
         "{found}, a reverb of {reverb} dB"
+    );
+    // What a match is worked out from is the same take, without them too.
+    let pack = std::fs::read(dir.join("home/songs/song/rig.bin")).expect("a pack");
+    let rig = Rig::from_bytes(&pack).expect("a rig");
+    let bare = rig.measure(&rig.play(&Chain::usual())).expect("a voice").space.tail_early;
+    assert!(
+        reverb.as_f64().is_some_and(|x| (x - bare).abs() < 0.5),
+        "{bare} dB in a match, {reverb} in the check"
     );
     let song = load(&dir.join("song finished.wav"));
     let rest = song

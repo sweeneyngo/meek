@@ -201,6 +201,7 @@ crates/cli/src/finish.rs	const LEAVE_MS: isize = 40;	const LEAVE_MS: isize = 0;	
 crates/cli/src/finish.rs	(done.leaves_tone, "your tone")	(false, "your tone")	finished: a tone that is left is as close as meek can tell	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/core/src/finish.rs	.filter(|_| !chain.open(Unit::Eq).is_empty())	.filter(|_| true)	finished: an EQ of your own is said to leave some of the tone	finish::what_you_set_stays_and_the_rest_is_found
 crates/core/src/finish.rs	fit.is_some_and(|fit| fit.left.is_some())	fit.is_some()	finished: a tone that is the original's is said to be left	finish::what_you_set_stays_and_the_rest_is_found
+crates/core/src/finish.rs	say(About::Tone, format!	say(About::Fine, format!	finished: what the EQ leaves is told after every guess	finish::what_you_set_stays_and_the_rest_is_found
 crates/cli/src/finish.rs	eqs.for_each(|b| b.on = asked.eq);	eqs.for_each(|b| b.on = true);	finished: a voice that is to keep its tone gets an eq	command::a_vocal_becomes_a_finished_song
 crates/core/src/last.rs	stretches.any(|long| long > AT_ONCE)	stretches.any(|long| long > gain.len())	finished: the music doesn't duck under one long loud note	finish::a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling
 crates/core/src/take.rs	if steady { &heard } else { &level }	&level	finished: noise is found in a take with digital silence around it	finish::a_take_is_silent_where_nobody_sings_and_untouched_where_somebody_does
@@ -211,6 +212,8 @@ crates/core/src/words.rs	const NEAR: usize = 15;	const NEAR: usize = 0;	finished
 crates/core/src/words.rs	const FREE: f64 = 3.0;	const FREE: f64 = 0.0;	finished: a word that is a little louder than its line is turned down
 crates/core/src/words.rs	const OFTEN: f64 = 0.1;	const OFTEN: f64 = 0.0;	finished: one shout in a whole song gets a line of its own
 crates/core/src/finish.rs	rig.evened(&chain, &words.gain);	rig.evened(&chain, &[]);	finished: a word that you shouted stays too loud
+crates/core/src/finish.rs	let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;	let after = rig.report(&chain)?;	finished: what is still off is told of the words as they were sung	finish::a_word_that_jumps_out_goes_back_to_its_line
+crates/core/src/finish.rs	let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;	let after = rig.compare(&chain, &rig.measure(&take)?)?;	finished: nobody hears that an echo is off in one part	mixer::a_wet_chorus_gets_a_reverb_of_its_own
 crates/core/src/take.rs	const FALLS: f64 = 4.0;	const FALLS: f64 = 400.0;	finished: the last repeats of a voice that has an echo are lost to a check
 crates/core/src/take.rs	const STANDS: f64 = 10.0;	const STANDS: f64 = 0.0;	finished: hiss is taken for music from headphones
 crates/core/src/take.rs	const SINGS: f64 = 20.0;	const SINGS: f64 = 0.0;	finished: a soft second voice in the rests is told as noise
@@ -218,6 +221,7 @@ crates/core/src/finish.rs	let rests = if hushed {	let rests = if false {	finishe
 crates/core/src/mixer.rs	.map(|(l, r)| l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32)	.enumerate().map(|(j, (l, r))| if voice.k[j / PER_FRAME] == 0.0 { 0.0 } else { l.iter().chain(r).map(|v| v * v).sum::<f32>() / (2 * MS) as f32 })	finished: lines that only you sing are not squeezed
 crates/cli/src/main.rs	pauses.silence(&mut vt);	let _ = (&pauses, &mut vt);	finished: a check takes noise in the rests for a reverb
 crates/cli/src/main.rs	pauses.silence(&mut vt);	pauses.silence(&mut vt); let envelope = store::envelope(&vt.k);	finished: the picture of a take leaves out what lies in its rests
+crates/cli/src/main.rs	Rig::new(&vocal, vt, it,	Rig::new(&vocal, track(&vocal, true), it,	finished: a match hears the noise in the rests that a check does not	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/core/src/notes.rs	const ANOTHER: f64 = 0.7;	const ANOTHER: f64 = 0.3;	finished: a take that is a little flat is said to be in another key
 crates/core/src/notes.rs	if both.len() < FEW || self.is_one_note() || yours.is_one_note() {	if both.len() < FEW {	finished: rap is said to be in another key
 crates/core/src/notes.rs	const CLEARER: f64 = 0.2;	const CLEARER: f64 = -9.0;	finished: a take that fits as well in two keys is said to be in one

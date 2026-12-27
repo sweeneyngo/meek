@@ -8,9 +8,12 @@ use meek_core::chain::{Block, Chain, Does, Fader, Own};
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analyse_with, fit_eq};
 use meek_core::dsp::{Audio, SR, T};
 use meek_core::features::{Profile, Track, profile, track};
+use meek_core::finish::{Wanted, Yours, finish};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
+use meek_core::music::Music;
 use meek_core::sections::{Section, parse};
 use meek_core::stats::{db, percentile};
+use meek_core::take::Found;
 use meek_core::tone::{Mixed, known};
 use realfft::RealFftPlanner;
 use serde_json::{Value, json};
@@ -737,6 +740,32 @@ impl Turns {
         self.case.rig.matched_by_part(chain).expect("a match")
     }
 
+    /// A finished song is judged the same way: an echo at another time in one part is named, and the right one isn't.
+    fn says_what_is_off_in_a_part(&self, chain: &Chain) {
+        let (inst, ..) = synth_song(60.0, 7);
+        let mut chain = chain.clone();
+        let off = |chain: &Chain| {
+            let done = finish(Wanted {
+                rig: &self.case.rig,
+                vocal: &self.case.vocal,
+                inst: &inst,
+                music: &Music::at(0.0),
+                goal: -20.0,
+                chain: chain.clone(),
+                yours: Yours::default(),
+                file: &Found::default(),
+            });
+            done.expect("a song").off
+        };
+        chain.steps.iter_mut().chain(&mut chain.sends).for_each(|block| block.lock = true);
+        let right = off(&chain);
+        let echo = chain.sends.iter_mut().find(|block| block.id == 4).expect("an echo");
+        echo.own.iter_mut().for_each(|own| drop(own.set.insert("ms".into(), json!(400.0))));
+        let wrong = off(&chain);
+        let named = [&right, &wrong].map(|off| off.iter().any(|line| line == "delay"));
+        assert_eq!(named, [false, true], "{right:?}, and {wrong:?}");
+    }
+
     /// What is left to do in a part once your vocal has really been through the chain.
     fn left_in(&self, chain: &Chain, part: &str) -> Vec<String> {
         let c = &self.case;
@@ -833,6 +862,9 @@ fn a_wet_chorus_gets_a_reverb_of_its_own() {
                 let heard = [delay.orig, delay.yours].map(|echo| echo.is_some());
                 assert_eq!((delay.status, heard), (Status::Ok, [has_echo; 2]), "{n}: {}", delay.advice);
                 assert_eq!(song.matched(&chain), chain, "a second match changes nothing");
+                if n == 4 {
+                    song.says_what_is_off_in_a_part(&chain);
+                }
                 assert!(!song.case.rig.matched(&Chain::usual(), None).expect("a match").has_own());
             });
         }

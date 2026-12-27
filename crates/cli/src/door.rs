@@ -97,6 +97,12 @@ impl Kept {
         Kept::of(name).filter(|kept| kept.take == check.time)
     }
 
+    /// Whether its sound is there, and as long as it was made: three bytes for each moment of each side.
+    fn is_whole(&self, name: &str) -> bool {
+        let least = 6 * (self.seconds * SR as f64).round() as u64;
+        store::song_file(name, FINISHED[0]).is_ok_and(|sound| std::fs::metadata(sound).is_ok_and(|file| file.len() >= least))
+    }
+
     fn is_saved(&self, made: &[Made]) -> bool {
         made.iter().any(|one| one.saved.as_ref() == Some(&self.id))
     }
@@ -130,15 +136,14 @@ pub fn finished(name: &str, check: &Check) -> Option<Value> {
 /// What the list of songs says of one: the song that was finished from its last check, and the number of the take that was saved last.
 pub fn listed(name: &str, check: Option<&Check>) -> (Value, Option<usize>) {
     let made = store::made(name);
-    let is_there = store::song_file(name, FINISHED[0]).is_ok_and(|sound| sound.is_file());
-    let kept = check.filter(|_| is_there).and_then(|check| Kept::from(name, check));
+    let kept = check.and_then(|check| Kept::from(name, check)).filter(|kept| kept.is_whole(name));
     let song = kept.map(|kept| json!({ "no": store::number(&made, &kept.take), "saved": kept.is_saved(&made), "off": kept.off }));
     (json!(song), made.iter().rposition(|one| one.saved.is_some()).map(|at| at + 1))
 }
 
-/// Whether the song that is kept now has this id.
+/// Whether the song that is kept now has this id, and is whole.
 pub fn is_kept(name: &str, id: &str) -> bool {
-    Kept::of(name).is_some_and(|kept| kept.id == id)
+    Kept::of(name).is_some_and(|kept| kept.id == id && kept.is_whole(name))
 }
 
 /// A file as it was at some moment. None if it isn't there.
@@ -158,15 +163,15 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     }
     let mut check = asked_for(name, &ask.take)?;
     let (mut stored, it, _) = crate::serve::reference_of(name)?;
-    let music = stored.meta.inst.clone();
-    if !Path::new(&music).is_file() {
-        return Err(gone(name, "the off-vocal of", &music));
+    let backing = stored.meta.inst.clone();
+    if !Path::new(&backing).is_file() {
+        return Err(gone(name, "the off-vocal of", &backing));
     }
     let off_vocal = || {
-        let inst = load(&music).map_err(cant(422))?;
+        let inst = load(&backing).map_err(cant(422))?;
         files::is_same(&inst, &it).then_some(inst).ok_or_else(|| {
             let why =
-                format!("the off-vocal at {music} is not the one that '{name}' was measured with. add the song again, then your vocal");
+                format!("the off-vocal at {backing} is not the one that '{name}' was measured with. add the song again, then your vocal");
             Refused::Cant(422, why)
         })
     };
@@ -187,11 +192,11 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
         // Said once of the song's own files, it holds for its next take too.
         store::go_on(name).map_err(cant(500))?;
     }
-    let (sits, goal) = files::stands(&stored.meta).map_err(cant(422))?;
+    let (music, goal) = files::stands(&stored.meta).map_err(cant(422))?;
 
     let [pack, sound] = ["rig.bin", "vocal.wav"].map(|file| store::song_file(name, file).map_err(cant(400)));
     let (pack, sound) = (pack?, sound?);
-    let made_from = || [pack.as_path(), &sound, Path::new(&music)].map(stamp);
+    let made_from = || [pack.as_path(), &sound, Path::new(&backing)].map(stamp);
     let from = made_from();
     // The sound and the numbers have to be the check's own. One that was ended while it saved them leaves them apart.
     let again = || {
@@ -201,7 +206,7 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
     let rig = std::fs::read(&pack)
         .ok()
         .and_then(|bytes| Rig::from_bytes(&bytes).ok())
-        .filter(|rig| check.is_of(&rig.play(&Chain::usual()).track.k))
+        .filter(|rig| check.is_in(rig))
         .ok_or_else(again)?;
     let (found, vocal, inst) = thread::scope(|s| {
         let vocal = s.spawn(|| {
@@ -219,7 +224,7 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
         rig: &rig,
         vocal: &vocal,
         inst: &inst,
-        sits,
+        music: &music,
         goal,
         chain: ask.chain,
         yours: ask.yours,

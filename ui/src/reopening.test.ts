@@ -26,7 +26,14 @@ it('a finished song is still there when it is opened again: as you left it, to p
   type('comp ratio 3')
   type('finish')
   await answer('finished 2')
-  expect([type('save'), type('save'), finishing.text.value, told]).toEqual([line.said.value.text, line.said.value.text, 'save again', ['night-train v2 finished 2']])
+  const { saved } = meek.api
+  meek.api.saved = () => Promise.reject(new Error('meek doesn’t answer'))
+  expect([type('save'), finishing.text.value]).toEqual([line.said.value.text, 'save again'])
+  await settle()
+  meek.api.saved = saved
+  type('save')
+  await settle()
+  expect([type('save'), told], 'the next press tells it, and once').toEqual([line.said.value.text, ['night-train v2 finished 2']])
   const [was, sent] = [first.now(), asked.at(-1)]
   // What the server says of it is what it has answered, and what it was told since.
   const kept: Song = structuredClone(view.value.kind === 'song' ? toRaw(view.value.song) : song('none'))
@@ -71,8 +78,26 @@ it('a finished song is still there when it is opened again: as you left it, to p
   type('redo')
   expect([you(), left.size]).toEqual([file('finished 2'), 0])
 
-  // Its file may be gone. How it was made is still known.
+  // An older file that is slow doesn't take the place of what was finished meanwhile.
+  const slow = deferred<Blob>()
+  meek.api.finished = async (_, id) => (id === 'finished 3' ? new Blob([id]) : slow.promise)
+  await openAgain()
+  type('comp ratio 6')
+  type('finish')
+  await answer('finished 3')
+  slow.resolve(new Blob(['finished 2']))
+  await settle()
+  expect(you()).toBe(file('finished 3'))
+  type('comp ratio 3')
+
+  // It may have been made anew while the page was loaded. Then that one is opened.
   meek.api.finished = () => Promise.reject(new Refused('gone'))
+  meek.api.song = async () => ({ ...kept, ...(kept.finished && { finished: { ...kept.finished, id: 'finished 4' } }) })
+  await openAgain()
+  await settle()
+  expect([here.reopened.value, line.said.value.text.includes('opened')]).toEqual([['night-train'], false])
+  // Or its file is gone. How it was made is still known.
+  meek.api.song = async () => kept
   const bare = await openAgain()
   await settle()
   expect([line.said.value.text, isSame(bare.now(), was), you(), finishing.text.value]).toEqual(['song night-train  its finished song can’t be opened. finish makes it again', true, LIVE, 'finish'])

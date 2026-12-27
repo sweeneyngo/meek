@@ -203,6 +203,11 @@ pub fn breath(voice: &Audio) -> Audio {
 }
 
 pub fn synth_song(seconds: f64, seed: u64) -> (Audio, Audio, Vec<(f64, f64)>) {
+    synth_song_moved(seconds, seed, 0.0)
+}
+
+/// The same with a voice that sings so many half tones higher than the music.
+pub fn synth_song_moved(seconds: f64, seed: u64, half_tones: f64) -> (Audio, Audio, Vec<(f64, f64)>) {
     assert_ne!(seed, BREATH);
     let mut rng = Rng::new(seed);
     let n = (seconds * SR as f64) as usize;
@@ -218,7 +223,7 @@ pub fn synth_song(seconds: f64, seed: u64) -> (Audio, Audio, Vec<(f64, f64)>) {
     let mut at = 2.0;
     while at + 3.0 < seconds - 2.0 {
         let dur = rng.uniform(2.0, 3.5);
-        let f0 = rng.uniform(180.0, 330.0);
+        let f0 = rng.uniform(180.0, 330.0) * 2f64.powf(half_tones / 12.0);
         let (start, end) = ((at * SR as f64).ceil() as usize, (((at + dur) * SR as f64).ceil() as usize).min(n));
         let mut phase = 0.0;
         for (s, sample) in vocal.iter_mut().enumerate().take(end).skip(start) {

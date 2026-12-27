@@ -20,6 +20,8 @@ const props = defineProps<{
   line: Pick<Line, 'act' | 'give' | 'typed'>
   /** Nothing that you have set would be lost with a new take. */
   isFree?: boolean
+  /** A new take would take the place of a finished song that was never saved. */
+  isUnsaved?: boolean
 }>()
 
 const shown = computed(() => props.adding.shown.value)
@@ -193,7 +195,7 @@ onBeforeUnmount(() => {
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <!-- The demo takes no file. It has its one check to look at. -->
-      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
+      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :is-unsaved="isUnsaved" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else-if="!song" role="status">loading</p>
       <!-- Also with no last check: measuring the original again clears that one and keeps these. -->
       <TakesPane v-if="takes.list.value.length > 0" :takes="takes" @act="line.act" />

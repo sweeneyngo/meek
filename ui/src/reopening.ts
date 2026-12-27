@@ -11,17 +11,20 @@ export async function fetched(api: Given['api'], name: string, id: string): Prom
   return { blob, sound: await blob.arrayBuffer().then(decoded).catch(() => null) }
 }
 
-export function openAgain({ api, opened, review, tell }: Given, { song, visit, rack, made, back, coming }: Kept) {
+export function openAgain({ api, opened, review, tell, reopen }: Given, { song, visit, rack, made, back, coming }: Kept) {
   /** Fetches the file for blocks that are set already. */
   async function fetchFor(finished: Finished, from: NonNullable<Kept['coming']['value']>) {
     const { chain: _, ...about } = finished
     coming.value = from
     const file = await fetched(api, from.song, about.id).catch(() => null)
+    // One that was being made when the page was loaded has taken its place by now.
+    const newer = file ? null : await api.song(from.song).then((now) => now.finished ?? null, () => null)
     if (coming.value !== from) return
     coming.value = null
     // You may have turned something and have another one by now.
     if (made.value) return
     if (file) made.value = { ...about, ...from, ...file }
+    else if (newer && newer.id !== about.id) reopen(from.song)
     else tell(`song ${from.song}  its finished song can’t be opened. finish makes it again`)
   }
 

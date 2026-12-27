@@ -44,6 +44,18 @@ function rowsInCore() {
   return [...[...list.matchAll(/"(\w+)"/g)].map(([, key]) => key), 'tone', 'delay']
 }
 
+/** The rows behind the numbers of readings that are off: over the open song by the page, and in the list of songs by the server. */
+function countedRows() {
+  const [, listed] = /fn off_in\(rep: &Report\) -> usize \{([\s\S]+?)\n\}/.exec(read('crates/cli/src/serve.rs'))
+  const shown = read('ui/src/readings.ts').matchAll(/plain\(r, '[^']+', '(\w+)'|key: '(\w+)'/g)
+  const keys = { page: [...shown].map(([, alone, one]) => alone ?? one), list: [...listed.matchAll(/"(\w+)"/g)].map(([, key]) => key) }
+  const without = (all, others) => all.filter((key) => !others.includes(key))
+  return [
+    ...without(keys.page, keys.list).map((key) => `the page counts ${key}, and the list of songs doesn't (off_in)`),
+    ...without(keys.list, keys.page).map((key) => `the list of songs counts ${key} (off_in), and the page doesn't`),
+  ]
+}
+
 /** Each row's room for error, from core's `tol`. */
 function roomInCore() {
   const [, body] = /\nfn tol\(key: &str\) -> f64 \{([\s\S]+?)\n\}/.exec(read('crates/core/src/compare.rs'))
@@ -197,6 +209,7 @@ export async function readReadings() {
   const wrong = [
     ...readings.flatMap((one) => gapsIn(one, code)),
     ...code.rows.filter((key) => !told.includes(key)).map((key) => `core reads ${key}, and ears.md doesn't say so`),
+    ...countedRows(),
     ...staleNumbers('docs/guides/ears.md', REPEATED),
   ]
   return { readings, verdict: code.verdict, wrong }

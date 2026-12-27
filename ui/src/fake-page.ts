@@ -35,6 +35,7 @@ const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finish
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
 export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened & { demo?: string } = { kind: 'none' }) {
+  const reopened = ref<string[]>([])
   const [view, selected, went] = [ref(shown), ref(first), ref<string[]>([])]
   const songs = ref<SongSummary[]>(names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
   const look = { theme: ref('signal'), faces: ref('pixel'), dither: ref('bayer'), dots: ref('3'), tried: ref({}) }
@@ -66,7 +67,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const left = new Set<string>()
   const finishing = createFinishing({
     api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), saved: (name, which) => meek.api.saved(name, which), song: (name) => meek.api.song(name) },
-    heardAgain: (one) => meek.heardAgain(one), retell: (one) => void (view.value = { kind: 'song', song: one }), left, refreshList: () => meek.refreshList(),
+    heardAgain: (one) => meek.heardAgain(one), retell: (one) => void (view.value = { kind: 'song', song: one }), left, refreshList: () => meek.refreshList(), reopen: (name) => void reopened.value.push(name),
     view, opened, adding, review, sound, isTyping: () => line.typed.value !== null, tell: (text) => void (line.said.value = { text, isWrong: false }),
     hand: (_, name) => void saved.value.push(name),
     demo: mix.demo,
@@ -83,5 +84,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, opened }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, opened, reopened }
 }

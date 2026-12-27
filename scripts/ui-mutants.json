@@ -1260,6 +1260,12 @@
     "new": ""
   },
   {
+    "name": "the page opens on the song that was open last",
+    "file": "ui/src/address.ts",
+    "old": "songs.value.find((one) => one.name === last) ?? ",
+    "new": ""
+  },
+  {
     "name": "a take that is no longer there is not another one that starts the same",
     "file": "ui/src/takes.ts",
     "old": "      whole: true,\n",
@@ -1310,8 +1316,14 @@
   {
     "name": "what is yours or switched off makes a new take wait",
     "file": "ui/src/finishing.ts",
-    "old": "isThere.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))",
+    "old": "(rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))",
     "new": "isThere.value"
+  },
+  {
+    "name": "a finished song that was never saved makes a new take wait",
+    "file": "ui/src/finishing.ts",
+    "old": "!isUnsaved.value && (rack",
+    "new": "(rack"
   },
   {
     "name": "what you keep goes out locked",
@@ -1348,6 +1360,24 @@
     "file": "ui/src/finishing.ts",
     "old": "  openAgain(given, kept)\n",
     "new": ""
+  },
+  {
+    "name": "a saved song that meek didn't hear of is told again",
+    "file": "ui/src/saving.ts",
+    "old": "() => void untold.add(now.id)",
+    "new": "() => undefined"
+  },
+  {
+    "name": "an older finished song that is slow takes no newer one's place",
+    "file": "ui/src/reopening.ts",
+    "old": "    if (made.value) return\n",
+    "new": ""
+  },
+  {
+    "name": "a song that was made while the page was loaded is opened in place of the older one",
+    "file": "ui/src/reopening.ts",
+    "old": "newer && newer.id !== about.id",
+    "new": "newer === undefined"
   },
   {
     "name": "what was yours in a finished song is yours again",

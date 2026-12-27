@@ -96,7 +96,11 @@ const demo: typeof local = {
     const all = await call<Awaited<ReturnType<typeof local.songs>>>(demoFile('songs.json'))
     return { ...all, songs: all.songs.map((one) => ({ ...one, source: null })) }
   },
-  song: () => call(demoFile('song.json')),
+  // Its one take never became a song, and is still the first.
+  song: async () => {
+    const { numbered: _, ...song } = await call<Song>(demoFile('song.json'))
+    return song
+  },
   upload: refuse,
   reference: refuse,
   anyway: refuse,

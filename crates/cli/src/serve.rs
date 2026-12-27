@@ -17,12 +17,13 @@ use crate::care;
 use crate::door::{self, Refused};
 use crate::logo::{ORIGINAL, YOU};
 use crate::store::{self, Check, ENVELOPE_FPS, FINISHED, Source};
+use crate::tray;
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 type Body = Box<dyn Read + Send>;
 
-struct Reply {
+pub(crate) struct Reply {
     status: u16,
     kind: &'static str,
     body: Body,
@@ -30,7 +31,7 @@ struct Reply {
     content_range: Option<String>,
 }
 
-type Answer = Result<Reply, (u16, String)>;
+pub(crate) type Answer = Result<Reply, (u16, String)>;
 
 fn bytes(status: u16, kind: &'static str, data: Vec<u8>) -> Reply {
     Reply {
@@ -42,15 +43,15 @@ fn bytes(status: u16, kind: &'static str, data: Vec<u8>) -> Reply {
     }
 }
 
-fn json_reply(status: u16, v: &Value) -> Reply {
+pub(crate) fn json_reply(status: u16, v: &Value) -> Reply {
     bytes(status, "application/json", v.to_string().into_bytes())
 }
 
-fn ok_json(v: &Value) -> Answer {
+pub(crate) fn ok_json(v: &Value) -> Answer {
     Ok(json_reply(200, v))
 }
 
-fn bad(status: u16) -> impl Fn(String) -> (u16, String) {
+pub(crate) fn bad(status: u16) -> impl Fn(String) -> (u16, String) {
     move |e| (status, e)
 }
 
@@ -147,7 +148,7 @@ fn in_use(name: &str) -> Option<Vec<String>> {
 }
 
 /// Removes the uploads for `role` that nothing was measured from, except `keep`.
-fn tidy(name: &str, role: &str, keep: Option<&Path>) -> Result<(), (u16, String)> {
+pub(crate) fn tidy(name: &str, role: &str, keep: Option<&Path>) -> Result<(), (u16, String)> {
     let Some(used) = in_use(name) else { return Ok(()) };
     for (_, path) in uploads(name, role) {
         if Some(path.as_path()) != keep && !used.iter().any(|u| same_file(&path, u)) {
@@ -220,7 +221,7 @@ fn takes(name: &str, original: &Profile, inst: &Track, house: Option<&House>, n:
     last
 }
 
-fn misshapen(name: &str) -> String {
+pub(crate) fn misshapen(name: &str) -> String {
     format!("'{name}' is damaged: its saved numbers don't fit together. Measure the original again to replace it.")
 }
 
@@ -305,7 +306,7 @@ pub(crate) fn reference_of(name: &str) -> Result<(store::Stored, Track, Vec<f32>
     })
 }
 
-fn detail(name: &str) -> Answer {
+pub(crate) fn detail(name: &str) -> Answer {
     let (stored, inst, ref_k) = match reference_of(name) {
         Ok(reference) => reference,
         Err((422, why)) => return Ok(broken_song(why)),
@@ -379,7 +380,7 @@ fn detail(name: &str) -> Answer {
 static WORK: Mutex<()> = Mutex::new(());
 
 // The lock guards no data, so one left behind by a crash is as good as new.
-fn work() -> MutexGuard<'static, ()> {
+pub(crate) fn work() -> MutexGuard<'static, ()> {
     WORK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -475,29 +476,52 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
     }
     let dir = files_dir(name).map_err(bad(400))?;
     fs::create_dir_all(&dir).map_err(|e| (500, e.to_string()))?;
+    let path = dir.join(next_name(name, role, &ext));
+    let size = receive(&path, length, u64::MAX, body)?;
+    tidy(name, role, Some(&path))?;
+    // An older page doesn't say what the file is called.
+    if let Some(own) = own_name(query) {
+        store::call(name, &path, &own).map_err(bad(500))?;
+    }
+    ok_json(&json!({ "role": role, "bytes": size }))
+}
+
+/// What the person calls the file that comes, only ever to be shown.
+pub(crate) fn own_name(query: &str) -> Option<String> {
+    let name = query.split('&').find_map(|kv| kv.strip_prefix("name=")).and_then(decode)?;
+    Some(name.chars().filter(|c| !c.is_control()).take(200).collect())
+}
+
+/// What the next upload for `role` is called.
+pub(crate) fn next_name(name: &str, role: &str, ext: &str) -> String {
     let n = uploads(name, role).into_iter().map(|(n, _)| n).max().map_or(1, |n| n + 1);
-    let path = dir.join(format!("{role}.{n}.{ext}"));
-    let mut broke_off = false;
-    let size = store::replace(&path, |tmp| {
+    format!("{role}.{n}.{ext}")
+}
+
+/// Writes what is sent into `path`, all of it or nothing, and no more than `most` bytes. Gives its size.
+pub(crate) fn receive(path: &Path, length: Option<usize>, most: u64, body: &mut dyn Read) -> Result<u64, (u16, String)> {
+    let too_large = format!("this file is larger than {} MB. is it a song?", most >> 20);
+    if length.is_some_and(|length| length as u64 > most) {
+        return Err((413, too_large));
+    }
+    let mut status = 500;
+    store::replace(path, |tmp| {
         let size = File::create(tmp)
-            .and_then(|mut file| std::io::copy(body, &mut file))
+            .and_then(|mut file| std::io::copy(&mut body.take(most.saturating_add(1)), &mut file))
             .map_err(|e| format!("the upload failed: {e}"))?;
         match length {
+            _ if size > most => {
+                status = 413;
+                Err(too_large)
+            }
             Some(length) if length as u64 != size => {
-                broke_off = true;
+                status = 400;
                 Err(format!("The upload broke off after {size} of {length} bytes. Drop the file again."))
             }
             _ => Ok(size),
         }
     })
-    .map_err(|e| (if broke_off { 400 } else { 500 }, e))?;
-    tidy(name, role, Some(&path))?;
-    // An older page doesn't say what the file is called.
-    if let Some(own) = query.split('&').find_map(|kv| kv.strip_prefix("name=")).and_then(decode) {
-        let own: String = own.chars().filter(|c| !c.is_control()).take(200).collect();
-        store::call(name, &path, &own).map_err(bad(500))?;
-    }
-    ok_json(&json!({ "role": role, "bytes": size }))
+    .map_err(|e| (status, e))
 }
 
 #[derive(Deserialize)]
@@ -536,13 +560,13 @@ struct CheckBody {
     source: Source,
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(body: &mut dyn Read) -> Result<T, (u16, String)> {
+pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(body: &mut dyn Read) -> Result<T, (u16, String)> {
     let mut text = String::new();
     body.take(1 << 16).read_to_string(&mut text).map_err(|e| (400, e.to_string()))?;
     serde_json::from_str(&text).map_err(|e| (400, e.to_string()))
 }
 
-fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
+pub(crate) fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
     newest(name, role)
         .map(|p| p.display().to_string())
         .ok_or((400, format!("upload the {role} file first")))
@@ -632,6 +656,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         inst: files.inst,
         stem: files.stem,
         marks,
+        laid: None,
     };
     match job.run().map_err(bad(500))? {
         Ok(Ok(_)) => {}
@@ -817,6 +842,15 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
         (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),
         (Method::Post, ["api", "deleted", name, "restore"]) => restore(name, req.as_reader()),
+        (Method::Get, ["api", "new"]) => tray::shown(),
+        (Method::Put, ["api", "new", n]) => {
+            let length = req.body_length();
+            tray::put(n, query, length, req.as_reader())
+        }
+        (Method::Post, ["api", "new", n]) => tray::say(n, req.as_reader()),
+        (Method::Delete, ["api", "new", n]) => tray::take_out(n),
+        (Method::Delete, ["api", "new"]) => tray::clear(),
+        (Method::Post, ["api", "new"]) => tray::make(req.as_reader()),
         (_, ["api", ..]) => Err((404, format!("no route for {method} {path}"))),
         (Method::Get, _) => asset(path),
         _ => Err((405, format!("{method} isn't allowed here"))),
@@ -846,6 +880,7 @@ pub fn run(port: u16) -> Result<String, String> {
     // Port 0 asks the system for one that is free.
     let port = server.server_addr().to_ip().map_or(port, |at| at.port());
     care::empty();
+    tray::empty();
     anstream::println!("{YOU}:{YOU:#}{ORIGINAL}#{ORIGINAL:#} meek is open at http://127.0.0.1:{port}  (Ctrl-C to stop)");
     for req in server.incoming_requests() {
         std::thread::spawn(move || respond(req, port));

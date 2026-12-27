@@ -182,6 +182,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
 | [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
+| [tray](../../crates/cli/src/tray.rs) | holds the files of a new song before it has a name, says what each one is, and makes a song and a take of them |
 | [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
 | [door](../../crates/cli/src/door.rs) | makes the finished song that the page asks for, keeps it beside its take, and says why when it can't |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own, and what you call its files |
@@ -213,6 +214,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [finish](../../crates/core/src/finish.rs) | a finished song from one take, what you have set yourself left as it is, and what it says it can't do |
 | [careful](../../crates/core/src/careful.rs) | the match for a finished song: no reverb that is far off, volume moves that hold until the next phrase, and how much louder your voice is than the original's at a usual moment |
 | [files](../../crates/core/src/files.rs) | whether an original, its off-vocal and a vocal are what they are given as |
+| [sort](../../crates/core/src/sort.rs) | which of some files is the original, its off-vocal and your voice, in any order, and what to ask where nobody can tell |
 | [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: the voice in the middle, silence where nobody sings, a fade where it is cut off, where it is clipped, and what lies in the rests |
 | [notes](../../crates/core/src/notes.rs) | which notes a voice sings, and by how much yours are in another key than the original's |
 | [words](../../crates/core/src/words.rs) | which of your words jump out of their line, and what brings them back |
@@ -409,6 +411,16 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [mixer](../../crates/core/src/mixer.rs) `PREDELAY` the gap before it, for both
 4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
 5. [room](../../ui/src/kinds/room.ts) `panels` the pre-delay, written out for your DAW
+
+### which file is what
+
+1. [sort](../../crates/core/src/sort.rs) `cost` `between` what has to be true of an original, an off-vocal and a voice, and how much it counts against a file
+2. [sort](../../crates/core/src/sort.rs) `like` `over` `stands` what is heard for that: rests and bass, and whether one file has a singer that the other hasn't
+3. [sort](../../crates/core/src/sort.rs) `WITHOUT` `WITH` the words in a name that count where the sound leaves it open
+4. [sort](../../crates/core/src/sort.rs) `words` `question` `needs` what is said about each file, what is asked, and what is missing
+5. [tray](../../crates/cli/src/tray.rs) `LARGEST` `LONGEST` `KEPT` how large and how long a file may be, and when it goes
+
+No page asks for this yet: [tray](../../crates/cli/src/tray.rs) answers under `/api/new`.
 
 ### how a finished song ends up
 

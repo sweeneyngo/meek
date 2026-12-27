@@ -150,7 +150,16 @@ pub struct Separated {
 }
 
 pub fn separate(mix: &Audio, inst: &Audio, inst_track: &Track) -> Result<Separated, String> {
-    let aligned = align_to(inst, &inst_track.k, mix, true)?;
+    parted(align_to(inst, &inst_track.k, mix, true)?, inst, inst_track)
+}
+
+/// The same for a mix whose place is known: it starts `lag` samples into its off-vocal, and fits there by `corr`.
+pub fn separate_at(mix: &Audio, inst: &Audio, inst_track: &Track, lag: isize, corr: f64) -> Result<Separated, String> {
+    let audio = shift(mix, lag, inst.len())?;
+    parted(Aligned { audio, lag, corr }, inst, inst_track)
+}
+
+fn parted(aligned: Aligned, inst: &Audio, inst_track: &Track) -> Result<Separated, String> {
     let (vocal, left) = subtract(&aligned.audio, inst);
     let vt = Track {
         left,

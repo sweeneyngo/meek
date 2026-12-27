@@ -1364,6 +1364,161 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert!(!is_whole(&song) || !is_whole(&next), "{}", next["check"]["time"]);
 }
 
+/// Drops a file under a name of its own, as the page does before there is a song.
+fn dropped(server: &Server, n: usize, name: &str, file: &Path) -> Value {
+    let reply = server.put_file(&format!("/api/new/{n}?name={}", name.replace(' ', "%20")), file);
+    assert_eq!(reply.status, 200, "{}", error(&reply));
+    reply.json()
+}
+
+/// What meek takes each file for, by its place.
+fn taken_for(tray: &Value) -> Vec<Value> {
+    let files = tray["files"].as_array().expect("files");
+    files.iter().map(|file| file["is"].clone()).collect()
+}
+
+#[test]
+fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
+    let dir = scratch("new");
+    let (t, _) = sung(&dir);
+    let home = dir.join("home");
+    let mut server = Server::start(&home);
+    let make = |server: &Server, tray: &Value, how: Value| {
+        let mut ask = json!({ "id": tray["id"] });
+        ask.as_object_mut()
+            .expect("an object")
+            .extend(how.as_object().cloned().expect("an object"));
+        server.post("/api/new", &ask.to_string())
+    };
+
+    // In any order, and one of them isn't sound at first.
+    let text = dir.join("text.wav");
+    std::fs::write(&text, "not a sound file").expect("text file");
+    dropped(&server, 1, "Voice Memo 14.wav", &t.vocal);
+    let wrong = dropped(&server, 2, "off.wav", &text);
+    assert_eq!(wrong["files"][1]["wrong"], "this can't be read. is it a sound file?");
+    assert_eq!(make(&server, &wrong, json!({})).json()["n"], 2);
+    let two = dropped(&server, 2, "off.wav", &t.inst);
+    assert_eq!((taken_for(&two), &two["ask"]), (vec!["you".into(), Value::Null], &Value::Null));
+    // A meek that is stopped finds them again.
+    drop(std::mem::replace(&mut server, Server::start(&home)));
+    let tray = dropped(&server, 3, "Night Train.wav", &t.full);
+    assert_eq!(taken_for(&tray), ["you", "off-vocal", "original"]);
+    assert_eq!(
+        (&tray["says"], &tray["name"]),
+        (&"all three are here".into(), &"Night Train".into())
+    );
+    assert_eq!(tray["files"][2]["says"], "the singer is in this one");
+    let picture = tray["files"][0]["outline"].as_array().map(Vec::len);
+    assert!(picture.is_some_and(|n| n.abs_diff(800) < 5), "20 a second: {picture:?}");
+    assert_eq!(server.get("/api/new").json(), tray);
+    // What you say counts, and two files swap their places. No song is made of that by accident.
+    let swapped = server.post("/api/new/3", r#"{"is":"off-vocal"}"#).json();
+    assert_eq!(taken_for(&swapped), ["you", "original", "off-vocal"]);
+    assert_eq!(make(&server, &swapped, json!({})).status, 422);
+    let tray = server.post("/api/new/3", r#"{"is":null}"#).json();
+    assert_eq!(taken_for(&tray), ["you", "off-vocal", "original"]);
+
+    assert_eq!(make(&server, &two, json!({})).status, 409, "other files than the page shows");
+    let made = make(&server, &tray, json!({}));
+    assert_eq!(made.status, 200, "{}", error(&made));
+    let made = made.json();
+    assert_eq!(
+        (&made["name"], made["takes"].as_array().map(Vec::len)),
+        (&"Night Train".into(), Some(1))
+    );
+    // What the sorting found is what adding the song by hand finds.
+    let (ok, text) = measure(&dir.join("other"), "Night Train", &t);
+    assert!(ok, "{text}");
+    let kept = |home: &Path| -> Value {
+        let text = std::fs::read(home.join("songs/Night Train/reference.json")).expect("saved");
+        serde_json::from_slice(&text).expect("json")
+    };
+    let (one, other) = (kept(&home), kept(&dir.join("other")));
+    assert_eq!(one["profile"], other["profile"]);
+    assert_eq!(
+        (&one["meta"]["lag_ms"], &one["meta"]["wrong"]),
+        (&other["meta"]["lag_ms"], &other["meta"]["wrong"])
+    );
+    let song = finished(&server, "Night%20Train", &made["check"]["time"], json!({}));
+    assert_eq!(song.status, 200, "{}", error(&song));
+    assert_eq!(song.json()["file"], "Night Train take 1 finished.wav");
+    assert_eq!(taken_for(&server.get("/api/new").json()), Vec::<Value>::new());
+
+    // The same two files again, whatever they are called, are its next take.
+    dropped(&server, 1, "a.wav", &t.inst);
+    dropped(&server, 2, "b.wav", &t.vocal);
+    let again = dropped(&server, 3, "c.wav", &t.full);
+    assert_eq!(again["known"], "Night Train");
+    let again = make(&server, &again, json!({ "name": "Another" })).json();
+    assert_eq!(
+        (&again["name"], again["takes"].as_array().map(Vec::len)),
+        (&"Night Train".into(), Some(2))
+    );
+
+    // Another song of that name is not written over it. Without a vocal it waits in the list for one.
+    let (full, inst) = (dir.join("full2.wav"), dir.join("inst2.wav"));
+    wav(&full, &mix(&SONG.inst, &SONG.vocal));
+    wav(&inst, &SONG.inst);
+    dropped(&server, 1, "night train.wav", &full);
+    let third = dropped(&server, 2, "x.wav", &inst);
+    assert_eq!(
+        (&third["taken"], &third["says"]),
+        (&"Night Train".into(), &"only your voice is missing".into())
+    );
+    assert_eq!(make(&server, &third, json!({})).status, 409);
+    assert_eq!(make(&server, &third, json!({ "name": "../out" })).status, 400);
+    let alone = make(&server, &third, json!({ "name": "Tomorrow" }));
+    assert_eq!((alone.status, &alone.json()["check"]), (200, &Value::Null), "{}", error(&alone));
+    let songs = server.get("/api/songs").json();
+    assert_eq!(songs["songs"].as_array().map(Vec::len), Some(2));
+    assert_eq!(listed(&songs, "Tomorrow")["checked"], Value::Null);
+}
+
+#[test]
+fn a_file_without_a_song_stays_in_its_folder_and_goes_after_a_day() {
+    let dir = scratch("tray");
+    let home = dir.join("home");
+    let server = Server::start(&home);
+    let voice = dir.join("voice.wav");
+    wav(&voice, &SONG.vocal);
+    let other = server.send("PUT", "/api/new/1?name=x.wav", &["Origin: http://evil.example"], b"x");
+    assert_eq!(other.status, 403);
+    for (path, status) in [("5?name=x.wav", 404), ("x?name=x.wav", 404), ("1", 400)] {
+        assert_eq!(server.send("PUT", &format!("/api/new/{path}"), &[], b"x").status, status, "{path}");
+    }
+    // It is refused by what it says of itself, before any of it is kept.
+    let mut s = TcpStream::connect(("127.0.0.1", server.port)).expect("connect");
+    let head = format!(
+        "PUT /api/new/1?name=x.wav HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nContent-Length: {}\r\n\r\nRIFF",
+        server.port,
+        (1u64 << 30) + 1
+    );
+    s.write_all(head.as_bytes()).expect("write");
+    s.shutdown(std::net::Shutdown::Write).expect("hang up");
+    let mut reply = String::new();
+    let _ = s.read_to_string(&mut reply);
+    assert!(reply.starts_with("HTTP/1.1 413"), "{reply}");
+
+    let tray = dropped(&server, 1, "..%2F..%2Fout.a%2Fb", &voice);
+    assert_eq!(tray["files"][0]["file"], "../../out.a/b");
+    let names = |folder: &Path| -> Vec<String> {
+        let all = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        all.map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+    };
+    assert_eq!(names(&home), ["new"]);
+    assert_eq!(names(&home.join("new")).len(), 2, "the file, and what is known of it");
+
+    let list = std::fs::File::options()
+        .write(true)
+        .open(home.join("new/tray.json"))
+        .expect("the list");
+    let long_ago = std::time::SystemTime::now() - Duration::from_secs(25 * 3600);
+    list.set_modified(long_ago).expect("a day ago");
+    assert_eq!(server.get("/api/new").json()["files"], json!([]));
+    assert!(!home.join("new").exists());
+}
+
 #[test]
 fn a_wrong_file_is_named_when_it_is_added_and_the_others_stay() {
     let dir = scratch("named");

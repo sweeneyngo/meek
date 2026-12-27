@@ -5,6 +5,7 @@ mod finish;
 mod logo;
 mod serve;
 mod store;
+mod tray;
 
 use std::io::Write;
 use std::path::Path;
@@ -12,7 +13,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::thread;
 
 use clap::{Args, Parser, Subcommand};
-use meek_core::align::{align_to, place, separate};
+use meek_core::align::{Aligned, align_to, place, separate, separate_at};
 use meek_core::compare::{analyse_with, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
@@ -24,6 +25,7 @@ use meek_core::music::Music;
 use meek_core::notes::Notes;
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
+use meek_core::sort::Laid;
 use meek_core::take::{Found, Pauses};
 use meek_core::tone::known;
 use meek_core::unheard::unheard;
@@ -211,9 +213,10 @@ pub(crate) fn reference(
     stem: Option<&str>,
     save_vocal: Option<&str>,
     marks: Option<&str>,
+    laid: Option<Laid>,
 ) -> Result<String, String> {
     store::song_dir(song)?;
-    measured(full, inst_path, stem, save_vocal, marks)?.keep(song)
+    measured(full, inst_path, stem, save_vocal, marks, laid)?.keep(song)
 }
 
 /// An original that is measured, and not kept yet.
@@ -227,24 +230,42 @@ struct Original {
     loud: Vec<f32>,
 }
 
-fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<&str>, marks: Option<&str>) -> Result<Original, String> {
+/// `laid` is what is known already of how the two files lie on each other.
+fn measured(
+    full: &str,
+    inst_path: &str,
+    stem: Option<&str>,
+    save_vocal: Option<&str>,
+    marks: Option<&str>,
+    laid: Option<Laid>,
+) -> Result<Original, String> {
     let inst = load(inst_path)?;
     let it = track(&inst, false);
     let song_file = load(full)?;
     let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(stem) = stem {
-        let full_aligned = align_to(&inst, &it.k, &song_file, true)?;
+        let full_aligned = match laid {
+            Some(Laid { lag, corr, .. }) => Aligned {
+                audio: shift(&song_file, lag, inst.len())?,
+                lag,
+                corr,
+            },
+            None => align_to(&inst, &it.k, &song_file, true)?,
+        };
         let vocal = align_to(&full_aligned.audio, &track(&full_aligned.audio, false).k, &load(stem)?, true)?.audio;
         let vt = track(&vocal, true);
         (vocal, vt, -120.0, None, full_aligned.lag, full_aligned.corr)
     } else {
-        let s = separate(&song_file, &inst, &it)?;
+        let s = match laid {
+            Some(Laid { lag, corr, .. }) => separate_at(&song_file, &inst, &it, lag, corr)?,
+            None => separate(&song_file, &inst, &it)?,
+        };
         (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr)
     };
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
     let aligned = shift(&song_file, lag, inst.len())?;
-    let wrong = wrong(&aligned, &inst);
+    let wrong = laid.map_or_else(|| wrong(&aligned, &inst), |laid| laid.wrong);
     // With another song's off-vocal there may be no line to hear, and that is the reason to give.
     let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
     if let Some(marks) = marks {
@@ -534,7 +555,15 @@ fn main() -> ExitCode {
             stem,
             save_vocal,
             sections,
-        } => reference(&song, &full, &inst, stem.as_deref(), save_vocal.as_deref(), sections.as_deref()),
+        } => reference(
+            &song,
+            &full,
+            &inst,
+            stem.as_deref(),
+            save_vocal.as_deref(),
+            sections.as_deref(),
+            None,
+        ),
         Cmd::Check { song, source, save_vocal } => check(&song, source.vocal.as_deref(), source.mix.as_deref(), save_vocal.as_deref()),
         Cmd::Finish {
             song,

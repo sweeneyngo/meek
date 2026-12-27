@@ -213,7 +213,7 @@ impl Song {
         if let Some(wrong) = meta.doubted().filter(|_| !anyway) {
             let hint = match wrong {
                 Wrong::Strangers => "are --full and --inst from the same song and the same release?",
-                Wrong::Swapped => "--full is the song with its singer, --inst the one without.",
+                Wrong::Swapped | Wrong::Twins => "--full is the song with its singer, --inst the one without.",
             };
             return Err(format!("{}. {hint} --anyway makes the song all the same", wrong.text()));
         }

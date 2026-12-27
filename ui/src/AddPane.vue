@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import type { AddingState, News } from './adding'
+import { type AddingState, type News, WAYS } from './adding'
 import type { Care } from './care'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
@@ -172,9 +172,7 @@ onBeforeUnmount(() => {
       <p class="wrong" role="alert">! {{ doubt.why }}</p>
       <p v-if="doubt.hint" class="hint">{{ doubt.hint }}</p>
       <div v-if="song?.wrong || shown !== 'vocal'" class="ways">
-        <Button v-if="doubt.kind === 'swapped'" text="swap" @click="line.act('swap')" />
-        <Button v-else-if="doubt.kind === 'strangers'" text="pick another off-vocal" @click="line.act('new', `song ${song?.name}`)" />
-        <Button v-else text="drop another vocal" @click="line.act('vocal')" />
+        <Button :text="WAYS[doubt.kind].text" @click="line.act(...WAYS[doubt.kind].does(song?.name ?? ''))" />
         <Button v-if="song?.wrong" text="go on anyway" @click="adding.goOn()" />
       </div>
     </template>

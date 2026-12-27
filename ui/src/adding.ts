@@ -13,6 +13,15 @@ type End = { pane: 'new' | 'vocal'; name: string; wrong?: string | undefined; is
 /** A line about what meek is at, or what came of it. */
 export type News = End & { text: string; isBusy?: boolean }
 
+/** What puts wrong files right: what the button says, and the command it is. */
+export const WAYS: Record<Doubt['kind'], { text: string; does: (song: string) => [verb: string, value?: string] }> = {
+  swapped: { text: 'swap', does: () => ['swap'] },
+  strangers: { text: 'pick another off-vocal', does: (song) => ['new', `song ${song}`] },
+  twins: { text: 'pick the right one', does: (song) => ['new', `song ${song}`] },
+  mixed: { text: 'drop another vocal', does: () => ['vocal'] },
+  nowhere: { text: 'drop another vocal', does: () => ['vocal'] },
+}
+
 type Session = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view' | 'checks' | 'refreshList' | 'apply' | 'retell' | 'runCheck'>
 type Given = {
   api: Pick<typeof realApi, 'upload' | 'reference' | 'anyway'>
@@ -157,18 +166,29 @@ function createMending({ api, session: { view }, demo }: Given, { shown }: Place
     const song = view.value.kind === 'song' ? view.value.song : null
     return song?.wrong ? { name: song.name, wrong: song.wrong } : null
   })
+  /** The song whose files are the wrong way round, also if somebody goes on with them. */
+  const swapped = computed(() => {
+    if (doubted.value?.wrong.kind === 'swapped') return doubted.value.name
+    return shown.value !== 'new' && view.value.kind === 'song' && view.value.song.swapped === true ? view.value.song.name : undefined
+  })
+  /** Whether a song's vocal is there. */
+  const hasVocal = (name: string) => view.value.kind === 'song' && view.value.song.name === name && view.value.song.check !== null
   /** Why nothing can be swapped now. */
   const noSwap = computed(() => {
     if (demo !== undefined) return demo
     if (busy(phase.value)) return `wait until meek has listened to ${reading.value}`
-    return doubted.value?.wrong.kind === 'swapped' ? undefined : 'only when the original and the off-vocal are the wrong way round'
+    return swapped.value === undefined ? 'only when the original and the off-vocal are the wrong way round' : undefined
   })
   async function swap() {
-    const to = doubted.value?.name
+    const to = swapped.value
     if (to === undefined) return null
+    const had = hasVocal(to)
     await turnRound(to)
     if (phase.value.kind === 'wrong') return `swap  ${phase.value.wrong.why}`
-    return phase.value.kind === 'idle' ? `swap  the files of ${to} are the right way round now` : 'swap: not done'
+    if (phase.value.kind !== 'idle') return 'swap: not done'
+    // The file of the vocal may have moved since, and then meek couldn't listen to it once more.
+    const isLost = had && view.value.kind === 'song' && view.value.song.name === to && !hasVocal(to)
+    return `swap  the files of ${to} are the right way round now${isLost ? '. drop your vocal again' : ''}`
   }
   async function goOn() {
     const to = doubted.value?.name
@@ -196,16 +216,21 @@ function createSongs(given: Given, place: Place) {
     const { name: to, wrong } = song
     if (selected.value === to) (isSame ? retell : apply)(song)
     await refreshList()
-    // With wrong files the form stays as it is. Whoever has gone elsewhere meanwhile, or on to the next song, stays there. All are told.
-    if (shown.value === 'new' && !wrong && songThere([to], name.value) !== undefined) goOnWith(song)
-    else tell({ pane: 'new', name: to, wrong: wrong?.why, isThere: true })
+    // Whoever has gone elsewhere meanwhile, or on to the next song, stays there. All are told.
+    const isHere = isInForm(to)
+    if (isHere && !wrong) return goOnWith(song)
+    tell({ pane: 'new', name: to, wrong: wrong?.why, isThere: true })
+    // With wrong files the form stays as it is. It is the open song all the same: a vocal that is dropped now belongs to it.
+    if (isHere) show(to)
   }
+  const isInForm = (to: string) => shown.value === 'new' && songThere([to], name.value) !== undefined
+  const show = (to: string) => void (selected.value !== to && goTo(to))
   /** Its vocal comes next, if it has none. */
   function goOnWith(song: Song) {
     added.value += 1
     name.value = ''
     opened.value = song.check ? null : 'vocal'
-    if (selected.value !== song.name) goTo(song.name)
+    show(song.name)
   }
   const newSong = createNewSong(given.api, made, (to, wrong) => tell({ pane: 'new', name: to, wrong }))
   const { news, tell } = createNews(session, shown, newSong)
@@ -224,10 +249,6 @@ export function createAdding({ api, session, goTo, demo }: Given) {
   const added = ref(0)
   /** What is wrong with a file that was dropped and can't be used. */
   const note = ref('')
-  watch(selected, () => {
-    note.value = ''
-    if (opened.value !== 'vocal') opened.value = null
-  })
   // It may have been damaged since the list came, and only the list says so.
   watch(
     () => view.value.kind,
@@ -243,6 +264,12 @@ export function createAdding({ api, session, goTo, demo }: Given) {
   const damaged = computed(() => songs.value.filter((one) => one.damaged))
 
   const { news, tell, ...newSong } = createSongs({ api, session, goTo, demo }, { opened, shown, name, added })
+  watch(selected, (to) => {
+    note.value = ''
+    // The form says what is wrong with the files of the song that has just come.
+    const isInForm = opened.value === 'new' && newSong.phase.value.kind === 'wrong' && newSong.reading.value === to
+    if (opened.value !== 'vocal' && !isInForm) opened.value = null
+  })
   const vocals = createVocals(session, (to, how) => {
     if (how?.kind === 'failed') tell({ pane: 'vocal', name: to, wrong: how.message })
     if (how?.kind !== 'done') return

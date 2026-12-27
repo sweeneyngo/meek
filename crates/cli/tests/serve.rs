@@ -1333,6 +1333,19 @@ fn a_wrong_file_is_named_when_it_is_added_and_the_others_stay() {
     let list = server.get("/api/songs").json();
     assert_eq!(kind(listed(&list, "one")).as_deref(), Some("swapped"));
     let vocal = checked(&server, "one", &t.vocal, "vocal").json();
+    // On a full disk the files stay as they are, and the vocal with them.
+    let limited = std::process::Command::new("sh")
+        .args(["-c", r#"ulimit -f 8192 && exec "$0" "$@""#, env!("CARGO_BIN_EXE_meek")])
+        .args(["reference", "one", "--full"])
+        .args([&t.full, Path::new("--inst"), &t.inst])
+        .env("MEEK_HOME", dir.join("home"))
+        .output()
+        .expect("a shell");
+    let still = server.get("/api/songs/one").json();
+    assert!(!limited.status.success() && kind(&still).is_some() && still["check"] == vocal["check"]);
+    // Whoever goes on with them can still turn them round.
+    let gone_on = server.post("/api/songs/one/anyway", "").json();
+    assert!(gone_on["wrong"].is_null() && gone_on["swapped"] == true);
     // One press, and nothing is sent twice: the vocal is there too. A second window that presses it later changes nothing.
     for _ in 0..2 {
         let song = again(json!({ "swap": true }));
@@ -1460,11 +1473,16 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     std::fs::write(&reference, swapped.to_string()).expect("written");
     let refused = ask(&song, json!({}));
     assert!(
-        refused.status == 422 && refused.json()["says"][0]["line"] == "swap",
+        refused.status == 422 && refused.json()["kind"] == "swapped" && refused.json()["says"][0]["line"] == "new",
         "{}",
         error(&refused)
     );
-    assert_eq!(ask(&song, json!({ "anyway": true })).status, 200);
+    let insisted = ask(&song, json!({ "anyway": true })).json();
+    let first = &insisted["says"][0];
+    assert!(
+        first["line"] == "swap" && first["text"].to_string().contains("the other singer"),
+        "{insisted}"
+    );
     assert!(now()["wrong"].is_null(), "whoever goes on with the files is told again");
     std::fs::write(&reference, kept).expect("written");
 

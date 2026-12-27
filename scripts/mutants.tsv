@@ -208,6 +208,7 @@ crates/core/src/careful.rs	b.is_open() && b.id != verb.id	b.id > u32::MAX - 1	fi
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) - 1e9	finished: a breath in a rest makes a long reverb	finish::a_reverb_that_is_hard_to_read_is_never_far_off
 crates/core/src/careful.rs	< line(t) - SOONER	< line(t) + 1e9	finished: a long reverb read right in two rests is cut short	finish::a_reverb_that_is_hard_to_read_is_never_far_off
 crates/core/src/files.rs	< UNDER).then_some	< -99.0).then_some	finished: original and off-vocal swapped are taken as they come	finish::the_wrong_files_are_noticed
+crates/core/src/files.rs	2) < NOBODY {	2) < -1.0 {	finished: one file picked twice is taken as an original and its off-vocal	finish::the_wrong_files_are_noticed
 crates/cli/src/finish.rs	meta.doubted().filter(|_| !anyway)	meta.doubted().filter(|_| false)	finished: wrong files are kept as a song	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/cli/src/finish.rs	    } else if !same {	    } else if false {	finished: a take is mixed over another off-vocal with the old name	command::a_rough_take_is_told_and_a_wrong_file_is_refused
 crates/cli/src/store.rs	.filter(|(_, was, _)| !Path::new(was).is_file())	.filter(|_| true)	finished: a song forgets its own files for copies of them	command::a_rough_take_is_told_and_a_wrong_file_is_refused
@@ -231,4 +232,5 @@ crates/cli/src/store.rs	made.iter().all(|one| one.take != *take)	false	finished:
 crates/cli/src/store.rs	    count(dir);	    let _ = dir;	finished: the number of a take goes with its song	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
 crates/cli/src/store.rs	if one.saved.is_none() || one.saved != now {	if true {	finished: a song that was saved counts as new once another window saves an older one	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
 crates/cli/src/serve.rs	"wrong": door::doubt_of_song(meta),	"wrong": null,	adding: swapped files are only named at finish	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay
-crates/cli/src/serve.rs	if meta.doubted() != Some(Wrong::Swapped) {	if false {	adding: a second window turns the two files round once more	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay
+crates/cli/src/serve.rs	if meta.wrong.flatten() != Some(Wrong::Swapped) {	if false {	adding: a second window turns the two files round once more	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay
+crates/cli/src/main.rs	            encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;	            store::save_reference(song, &self.meta, p, &self.it, &self.loud)?; encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;	adding: a swap on a full disk loses the vocal	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay

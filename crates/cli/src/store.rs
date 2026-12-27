@@ -363,9 +363,13 @@ fn io(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Makes room for a song, if there is none of that name.
+pub fn new_folder(name: &str) -> Result<(), String> {
+    fs::create_dir_all(song_dir(name)?).map_err(io)
+}
+
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
     let dir = song_dir(name)?;
-    fs::create_dir_all(&dir).map_err(io)?;
     keep_last(&dir)?;
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
     let mut bytes = MAGIC.to_vec();

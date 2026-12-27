@@ -18,6 +18,30 @@
     "new": "{}"
   },
   {
+    "name": "a song whose files are wrong is the one that a vocal goes to",
+    "file": "ui/src/adding.ts",
+    "old": "    if (isHere) show(to)\n",
+    "new": ""
+  },
+  {
+    "name": "swapped files can be turned round by whoever went on with them",
+    "file": "ui/src/adding.ts",
+    "old": "view.value.song.swapped === true",
+    "new": "view.value.song.swapped === undefined"
+  },
+  {
+    "name": "swap says that the vocal has to be dropped again",
+    "file": "ui/src/adding.ts",
+    "old": "${isLost ? ",
+    "new": "${!had ? "
+  },
+  {
+    "name": "swap waits until meek has listened",
+    "file": "ui/src/adding.ts",
+    "old": "    if (busy(phase.value)) return `wait until meek has listened to ${reading.value}`\n",
+    "new": ""
+  },
+  {
     "name": "a vocal with the music in it is named at its check",
     "file": "ui/src/AddPane.vue",
     "old": "(song.value?.finished ? undefined : song.value?.check?.wrong)",

@@ -370,6 +370,8 @@ fn detail(name: &str) -> Answer {
         "damaged": wrong,
         // Not for a song that an older meek measured, until it is finished once.
         "wrong": door::doubt_of_song(meta),
+        // Still so for whoever goes on with them, and can still be put right.
+        "swapped": meta.wrong.flatten() == Some(Wrong::Swapped),
         "unheard": unheard_in(&stored.profile),
     }))
 }
@@ -541,9 +543,6 @@ fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
         .ok_or((400, format!("upload the {role} file first")))
 }
 
-/// What to look for in place of another song's off-vocal.
-const SAME_RELEASE: &str = "pick the off-vocal of the same song and the same release";
-
 /// Says what the page calls an upload where an error has the name it is kept under, and which upload that is,
 /// so that the page can say it where the file was dropped.
 fn in_words(name: &str) -> impl Fn(String) -> Reply {
@@ -556,13 +555,11 @@ fn in_words(name: &str) -> impl Fn(String) -> Reply {
             .zip(ROLES)
             .find(|(file, _)| file.as_ref().is_some_and(|f| e.contains(f.as_str())));
         // What is wrong with the two files together is said at the off-vocal, as when they can be measured.
-        let is_both = [Wrong::Strangers, Wrong::Swapped].iter().any(|wrong| e == wrong.text());
-        let role = about.map(|(_, role)| role).or(is_both.then_some("inst"));
-        let e = if e == Wrong::Strangers.text() {
-            format!("{e}. {SAME_RELEASE}")
-        } else {
-            e
-        };
+        let both = [Wrong::Strangers, Wrong::Swapped, Wrong::Twins]
+            .into_iter()
+            .find(|wrong| e == wrong.text());
+        let role = about.map(|(_, role)| role).or(both.map(|_| "inst"));
+        let e = both.map_or(e, |wrong| format!("{}. {}", wrong.text(), door::look_for(wrong)));
         json_reply(
             422,
             &json!({ "error": known.fold(e, |e, (file, word)| e.replace(file, word)), "file": role }),
@@ -613,7 +610,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         let mut meta = store::load_stored(name).map_err(bad(422))?.meta;
         if req.swap {
             // Another window has put them right already, and once more would undo that.
-            if meta.doubted() != Some(Wrong::Swapped) {
+            if meta.wrong.flatten() != Some(Wrong::Swapped) {
                 return detail(name);
             }
             std::mem::swap(&mut meta.full, &mut meta.inst);
@@ -680,7 +677,7 @@ fn finish(name: &str, body: &mut dyn Read) -> Answer {
     let _guard = work();
     match (Job::Finish { song: name.into(), ask }).run().map_err(bad(500))? {
         Ok(Ok(song)) => ok_json(&song),
-        Ok(Err(Refused::Wrong { why, says })) => Ok(json_reply(422, &json!({ "error": why, "says": says }))),
+        Ok(Err(Refused::Wrong { kind, why, says })) => Ok(json_reply(422, &json!({ "error": why, "kind": kind, "says": says }))),
         Ok(Err(Refused::Cant(status, why))) => Err((status, why)),
         Err(_) => Err((
             500,

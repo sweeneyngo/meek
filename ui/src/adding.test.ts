@@ -69,11 +69,13 @@ it('wrong files are named where they were added, and one press puts them right o
   await page.act('new', 'song two')
   await page.type(1, '0:00 intro')
   await page.listen('off.wav', 'song.wav')
+  await page.act('swap')
+  expect(page.line.said.value.text).toBe('swap: wait until meek has listened to two')
   meek.calls.length = 0
-  await meek.done('reference', 'two', { check: null, wrong: swapped })
-  // On its own row, with the files still there. The song that was open is still the open one.
+  await meek.done('reference', 'two', { check: null, wrong: swapped, swapped: true })
+  // On its own row, with the files still there. It is the open song by now, so a vocal goes to it.
   expect(page.saidIn(swapped.why)).toEqual([false, true, false])
-  expect([page.saidIn('off.wav')[0], page.session.selected.value, page.text().includes('listen to it')]).toEqual([true, 'one', false])
+  expect([page.saidIn('off.wav')[0], page.adding.shown.value, page.session.selected.value, page.text().includes('listen to it')]).toEqual([true, 'new', 'two', false])
   await page.press('swap')
   await meek.done('reference', 'two', { check: null })
   // Nothing is sent again, and your vocal is next.
@@ -115,6 +117,14 @@ it('wrong files are named where they were added, and one press puts them right o
   songs['five'] = { check: mixed, finished: { id: 'x', seconds: 1, file: '', loud: '', live: '', chain: { steps: [], sends: [], fader: { id: 5, on: true, lock: false, kind: 'fader', set: { level: 0, moves: [] } } }, says: [] } }
   await page.act('song', 'five')
   expect(page.text()).toBe('')
+
+  // Whoever went on with swapped files can still turn them round. The vocal goes with that only if its file is gone, and that is said.
+  const { wrong: _, ...take } = mixed
+  songs['six'] = { check: take, swapped: true }
+  await page.act('song', 'six')
+  await page.act('swap')
+  await meek.done('reference', 'six', { check: null })
+  expect([meek.calls.at(-1), page.line.said.value.text]).toEqual(['reference six  swapped', 'swap  the files of six are the right way round now. drop your vocal again'])
 })
 
 it('what meek is at and how it came out are said wherever you have gone, and take you nowhere', async () => {

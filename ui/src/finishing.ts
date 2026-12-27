@@ -16,7 +16,7 @@ import { createSaving } from './saving'
 import type { View } from './session'
 import type { Sound } from './sound'
 import type { Review } from './review'
-import type { Finished, Say, Song, Unit } from './types'
+import type { Doubt, Finished, Say, Song, Unit } from './types'
 import { type Left, setBy, wantedOf } from './wanted'
 
 /** The one thing to press for a song with a vocal, which has your color. With `match` here it has that again, everywhere, and `finish` stands plain beside it. */
@@ -106,7 +106,7 @@ function createKept({ view, opened, review, sound }: Given) {
   const asked: ShallowRef<From | null> = shallowRef(null)
   const made = shallowRef<Made | null>(null)
   /** Why there is none. */
-  const refused = shallowRef<{ why: string; says: readonly Say[] } | null>(null)
+  const refused = shallowRef<{ kind: Doubt['kind']; why: string; says: readonly Say[] } | null>(null)
 
   /** Whether the song would still be of this take and these knobs. A match that has begun is about to turn them. */
   function isStill({ visit: of, setup, held }: From): boolean {
@@ -212,7 +212,8 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
     if (asked.value !== from || !isStill(from)) return dropped(from)
     const why = e instanceof Error ? e.message : String(e)
     if (e instanceof Refused && e.says) {
-      refused.value = { why, says: e.says }
+      // An older meek only says where another file is dropped.
+      refused.value = { kind: e.kind ?? (e.says.some(({ line }) => line?.startsWith('new')) ? 'strangers' : 'mixed'), why, says: e.says }
       show(false)
       return `finish  ${why}`
     }

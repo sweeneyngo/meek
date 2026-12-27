@@ -1,19 +1,21 @@
 import { fileExt } from './format'
-import type { AudioName, Bin, Damaged, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
+import type { AudioName, Bin, Damaged, Doubt, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, and `says` why no song was made of the files. */
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, `says` why no song was made of the files, and `kind` which of them are wrong. */
 export class Refused extends Error {
   readonly file: Role | undefined
   readonly damaged: Damaged | undefined
   readonly says: readonly Say[] | undefined
+  readonly kind: Doubt['kind'] | undefined
 
-  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[] } = {}) {
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[]; kind?: Doubt['kind'] } = {}) {
     super(message)
     this.file = about.file ?? undefined
     this.damaged = about.damaged ?? undefined
     this.says = about.says
+    this.kind = about.kind
   }
 }
 
@@ -32,7 +34,7 @@ async function answered(path: string, init?: RequestInit): Promise<Response> {
   const res = await ask(path, init)
   if (res.ok) return res
   const body: unknown = await res.json().catch(() => null)
-  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[] }
+  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[]; kind?: Doubt['kind'] }
   throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
 }
 

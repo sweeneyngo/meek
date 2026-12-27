@@ -43,7 +43,7 @@ struct Mine {
 #[derive(Serialize, Deserialize)]
 pub enum Refused {
     /// The files look wrong. Whoever is sure of them can go on `anyway`. `says` is what might help.
-    Wrong { why: String, says: Value },
+    Wrong { kind: String, why: String, says: Value },
     /// Something else has to be done first, or it went wrong. With the HTTP status that says so.
     Cant(u16, String),
 }
@@ -230,13 +230,14 @@ pub fn finish(name: &str, ask: Ask) -> Result<Value, Refused> {
         yours: ask.yours,
         file: &check.found,
     };
-    let done = found.and_then(|found| finish_as(found, wanted)).map_err(cant(422))?;
+    let mut done = found.and_then(|found| finish_as(found, wanted)).map_err(cant(422))?;
     let off = rig.report(&done.chain).ok().map(|report| crate::serve::off_in(&report));
     // A command in a terminal waits for nobody, and may have checked another take or measured another song meanwhile.
     let check = asked_for(name, &ask.take)?;
     if made_from() != from {
         return Err(newer());
     }
+    done.says.splice(0..0, gone_on(&stored.meta));
     Ok(keep(name, &check, &done, mine, off)?.told(name))
 }
 
@@ -303,12 +304,13 @@ fn complete(name: &str, stored: &mut Stored, inst: &Audio) -> Result<(), Refused
     Err(Refused::Cant(422, why))
 }
 
-/// A file that isn't what it was given as, in the words of the command. `kind` is for the page, and `line` is what puts it right.
+/// A file that isn't what it was given as, in the words of the command. By its `kind` the page knows what puts it right, and by `line` an
+/// older page does.
 #[derive(Serialize)]
 pub struct Doubt {
     kind: &'static str,
     why: String,
-    hint: Option<&'static str>,
+    hint: Option<String>,
     #[serde(skip)]
     line: &'static str,
 }
@@ -316,24 +318,39 @@ pub struct Doubt {
 /// What is wrong with a song's two files, unless somebody goes on with them.
 pub fn doubt_of_song(meta: &Meta) -> Option<Doubt> {
     let wrong = meta.doubted()?;
-    let (kind, hint, line) = match wrong {
-        Wrong::Strangers => (
-            "strangers",
-            "the original stays. pick the off-vocal of the same song and the same release",
-            "new",
-        ),
-        Wrong::Swapped => (
-            "swapped",
-            "the original is the song with its singer, the off-vocal the one without",
-            "swap",
-        ),
+    let (kind, stays) = match wrong {
+        Wrong::Strangers => ("strangers", "the original stays. "),
+        Wrong::Swapped => ("swapped", ""),
+        Wrong::Twins => ("twins", ""),
     };
     let why = wrong.text().into();
     Some(Doubt {
         kind,
         why,
-        hint: Some(hint),
-        line,
+        hint: Some(format!("{stays}{}", look_for(wrong))),
+        line: "new",
+    })
+}
+
+/// What two files to look for in place of these.
+pub fn look_for(wrong: Wrong) -> &'static str {
+    match wrong {
+        Wrong::Strangers => "pick the off-vocal of the same song and the same release",
+        Wrong::Swapped | Wrong::Twins => "the original is the song with its singer, the off-vocal the one without",
+    }
+}
+
+/// What is in a song that somebody went on with, though its two files looked wrong. `line` puts it right.
+fn gone_on(meta: &Meta) -> Option<Say> {
+    let (text, line) = match meta.wrong.flatten()? {
+        Wrong::Swapped => ("so the other singer is in this song too", "swap"),
+        Wrong::Twins => ("so meek heard no singer to set yours by", "new song"),
+        Wrong::Strangers => return None,
+    };
+    let why = meta.wrong.flatten()?.text();
+    Some(Say {
+        text: format!("{why}, {text}"),
+        line: Some(line.into()),
     })
 }
 
@@ -345,12 +362,12 @@ pub fn doubt_of_take(found: &Found) -> Option<Doubt> {
     } else if found.from_start {
         (
             "nowhere",
-            Some("finish anyway leaves it where it is, as rendered from the start of the song"),
+            Some("finish anyway leaves it where it is, as rendered from the start of the song".into()),
         )
     } else {
         (
             "nowhere",
-            Some("if it is of this one, render it from the start of the song. finish anyway puts it where it fits best"),
+            Some("if it is of this one, render it from the start of the song. finish anyway puts it where it fits best".into()),
         )
     };
     Some(Doubt {
@@ -362,14 +379,15 @@ pub fn doubt_of_take(found: &Found) -> Option<Doubt> {
 }
 
 fn look_right(stored: &Stored, found: &Found) -> Result<(), Refused> {
-    let Some(Doubt { why, hint, line, .. }) = doubt_of_song(&stored.meta).or_else(|| doubt_of_take(found)) else {
+    let Some(Doubt { kind, why, hint, line }) = doubt_of_song(&stored.meta).or_else(|| doubt_of_take(found)) else {
         return Ok(());
     };
-    let say = |text: &str| Say {
-        text: text.into(),
+    let say = |text: String| Say {
+        text,
         line: Some(line.into()),
     };
     Err(Refused::Wrong {
+        kind: kind.into(),
         why,
         says: json!(hint.map(say).as_slice()),
     })

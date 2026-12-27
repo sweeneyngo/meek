@@ -100,8 +100,8 @@ export type Damaged = { what: 'song' | 'check'; why: string }
 /** One check as it was, held against the original as it is now. */
 export type Take = { n: number; time: string; report: Report }
 
-/** A file that isn't what it was given as, in the server's words. Two are about a new song's files, and two about a vocal. `hint` is what might help. */
-export type Doubt = { kind: 'swapped' | 'strangers' | 'mixed' | 'nowhere'; why: string; hint?: string | null }
+/** A file that isn't what it was given as, in the server's words. Three are about a new song's files, and two about a vocal. `hint` is what might help. */
+export type Doubt = { kind: 'swapped' | 'strangers' | 'twins' | 'mixed' | 'nowhere'; why: string; hint?: string | null }
 
 export type Song = {
   name: string
@@ -121,6 +121,8 @@ export type Song = {
   damaged?: Damaged | null
   /** What is wrong with its original and its off-vocal, until you go on with them. An older meek only says so at `finish`. */
   wrong?: Doubt | null
+  /** Its two files are the wrong way round, also once you go on with them. */
+  swapped?: boolean
   unheard?: Unheard | null
   /** The song that was finished from this take, or null. Only a meek that can finish songs says either of these two. */
   finished?: Finished | null

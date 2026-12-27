@@ -152,6 +152,8 @@ Yours is read the same way, and one is only called different if meek is sure of 
 
 In 110 whole songs that were made up from known effects and mostly real singers, reverb and echo together are right in 66, and wrong in 13. By the rests alone those were 51 and 13. A voice that comes alone gains next to nothing.
 
+`finish` goes by the gaps wherever they are sure, also where the rests can be read. How loud a reverb rings after a line hangs on how you end that line, and a word let go too soon would get you far too much of it. Where nobody is sure, `finish` sets the reverb that explains the most of the gaps, and under an echo the softer one of the two. It says that this is a guess, how long the reverb is, and what to listen for. In 62 of those 110 songs yours then has the right reverb and echo, and by the rests alone it was 31. In 27 new songs it was 10.
+
 **Your own voice.** No two singers have the same tone, and nobody can hear in one song which part of a difference is the voice, the microphone or the mix. So meek mends a part of it and says what it leaves. The EQ's block has a word for each case:
 
 | Word | What it means |

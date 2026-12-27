@@ -55,6 +55,7 @@ it('a finished song is still there when it is opened again: as you left it, to p
   const file2 = deferred<Blob>()
   meek.api.finished = () => file2.promise
   const rack = await openAgain()
+  expect([here.line.control('hear').value.items, type('hear before')], 'its word is there, so that nothing beside it moves').toEqual([['original', 'you', 'before'], '! hear: wait until your song is here'])
   expect([you(), finishing.text.value, type('save'), type('finish')], 'its file is on its way').toEqual([LIVE, 'save again', '! save: wait until your song is here', 'finish  your song is on its way'])
   file2.resolve(new Blob(['finished 2']))
   await settle()

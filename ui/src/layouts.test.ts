@@ -73,6 +73,9 @@ it('dither is reached by look and by typing, and look leads back to where you we
   line.keys.value.find(({ key }) => key === '6')?.press()
   expect([line.said.value.text, layouts.name.value, layouts.rows.value]).toEqual(['look  off', 'review', review])
   type('look')
+  expect([type('show in your DAW'), layouts.name.value, layouts.panes.value.includes('in your DAW')], 'a pane goes where you work').toEqual(['show in your DAW', 'review', true])
+  type('look')
+  expect(layouts.panes.value, 'and the themes stay').toEqual(['chain', 'color', 'type', 'block'])
   await nextTick()
   expect(createLayouts(ref(false)).name.value, 'a reload is back at work').toBe('review')
 

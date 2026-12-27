@@ -1296,6 +1296,12 @@
     "new": "  look: 'chain; 1: color | 1.3: block',"
   },
   {
+    "name": "what is shown while the look is open leaves the themes where they are",
+    "file": "ui/src/layouts.ts",
+    "old": "!panes.value.includes(what)) isLook.value = false",
+    "new": "false) isLook.value = false"
+  },
+  {
     "name": "where the look went is said once",
     "file": "ui/src/layouts.ts",
     "old": "  if (told.value !== 'no') return null\n",
@@ -1486,6 +1492,12 @@
     "file": "ui/src/graph.ts",
     "old": "run(tracks.vocal, input).connect(before)",
     "new": "run(tracks.vocal, input)"
+  },
+  {
+    "name": "the word for what you were before is there before the file is",
+    "file": "ui/src/playing.ts",
+    "old": "finishing.about.value !== null",
+    "new": "finishing.made.value !== null"
   },
   {
     "name": "what you were before is as loud as the finished song",

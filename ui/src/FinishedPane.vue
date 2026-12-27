@@ -87,18 +87,18 @@ const files = computed(() => {
 const made = computed(() => props.finishing.made.value)
 const unheard = computed<Say[]>(() => (made.value && !made.value.sound ? [{ text: 'there is no room here to play the file, so “your cover” plays your blocks' }] : []))
 const stays = computed<Say[]>(() => props.finishing.apart.value.map(({ name, word }) => ({ text: `${name} is still ${word}. finish leaves it as you set it, “match ${name}” doesn’t`, line: name })))
-/** What is in the file and not in the blocks. */
-const only = computed<Say[]>(() => (made.value?.sound && made.value.live ? [{ text: made.value.live }] : []))
+/** What is in the file and not in the blocks. It only matters to somebody who goes on to turn them. */
+const only = computed(() => (!refused.value && fits.value && made.value?.sound ? made.value.live : ''))
 const says = computed<Say[]>(() => {
   if (refused.value) return refused.value.says.filter(({ text }) => text !== '')
   const lines = about.value?.says ?? []
-  return fits.value ? [...unheard.value, ...lines, ...stays.value, ...only.value] : lines
+  return fits.value ? [...unheard.value, ...lines, ...stays.value] : lines
 })
 const isMore = ref(false)
 /** As many as there is room for beside the song. All that is wrong with the files is there at once. */
 const few = computed(() => (refused.value ? says.value.length : 2 - Number(props.isNarrow)))
 const shown = computed(() => (isMore.value ? says.value : says.value.slice(0, few.value)))
-const rest = computed(() => says.value.length - few.value)
+const rest = computed(() => Math.max(0, says.value.length - few.value) + Number(only.value !== ''))
 /** A line of meek's is a command, typed out. */
 function see(line: string) {
   const [verb = '', ...value] = line.split(' ')
@@ -137,8 +137,9 @@ function see(line: string) {
           <span class="head" aria-hidden="true" :style="{ left: `${100 * head}%` }" />
         </div>
       </div>
-      <ul v-if="says.length > 0">
+      <ul v-if="says.length > 0 || isMore">
         <li v-for="{ text, line: leads } in shown" :key="text"><span>{{ text }}</span><Button v-if="leads && !refused" :text="leads" @click="see(leads)" /></li>
+        <li v-if="isMore && only" class="about">{{ only }}</li>
       </ul>
       <div class="last">
         <Button v-if="rest > 0" :text="isMore ? 'less' : `${rest} more`" :aria-expanded="isMore" @click="isMore = !isMore" />

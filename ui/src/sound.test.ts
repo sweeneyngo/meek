@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeBuffer, FakeContext, heard, installAudio, reach, starts } from './fake-audio'
 import { fakeBrain } from './fake-brain'
 import { type Deferred, deferred, song, tick } from './fixtures'
+import { CUT, SHELF } from './loudness'
 import { createRacks } from './racks'
 import { createSound, moved } from './sound'
 
@@ -246,6 +248,12 @@ describe('sound', () => {
     expect(sound.time.value).toBeCloseTo(21)
     sound.pause()
     expect(card.waiting()).toBe(0)
+  })
+
+  it('hears how loud something is as core does', () => {
+    const [, core = ''] = /const EAR.*? = \[([^;]*)\];/s.exec(readFileSync(new URL('../../crates/core/src/dsp.rs', import.meta.url), 'utf8')) ?? []
+    const [first, second] = [SHELF, CUT].map(([b0, b1, b2, a1, a2]) => [b0, b1, b2, 1, a1, a2])
+    expect(core.match(/-?\d+\.\d+/g)?.map(Number)).toEqual([...(first ?? []), ...(second ?? [])])
   })
 
   it('stops at the end and goes back to the start', async () => {

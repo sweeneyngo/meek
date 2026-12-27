@@ -419,7 +419,8 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
         sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
-            for stale in ["notes.bin", "check.json", "rig.bin", "vocal.wav"] {
+            // The voice comes last. A song without one was never whole, and one beside the voice before would only look so.
+            for stale in ["voice.wav", "notes.bin", "check.json", "rig.bin", "vocal.wav"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
             unfinished(&dir);

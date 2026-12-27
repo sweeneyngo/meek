@@ -14,6 +14,7 @@ use meek_core::sort::{Heard, Is, Laid, MOST, Pair, Piece, Sorted, sort};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::Parts;
 use crate::apart::{Broke, Job};
 use crate::care;
 use crate::serve::{Answer, bad, decode, detail, json_reply, misshapen, next_name, ok_json, path_of, read_json, receive, tidy, work};
@@ -230,11 +231,13 @@ fn song_name(file: &str) -> String {
     }
 }
 
-/// The song that was made of these two files, down to the last byte.
+/// The song that was made of these two files, down to the last byte. One that a stopped meek has left without its numbers is that too,
+/// if no whole one is.
 fn song_of(full: &Waiting, inst: &Waiting) -> Option<String> {
     let is_same = |one: &Waiting, path: &str| same_bytes(&folder().join(&one.file), Path::new(path)).unwrap_or(false);
-    let all = store::all_songs().into_iter().filter(|(_, song)| song.is_ok());
-    all.map(|(name, _)| name).find(|name| {
+    let mut all = store::all_songs();
+    all.sort_by_key(|(_, song)| song.is_err());
+    all.into_iter().map(|(name, _)| name).find(|name| {
         let meta = store::load_stored(name).map(|stored| stored.meta);
         meta.is_ok_and(|meta| is_same(inst, &meta.inst) && is_same(full, &meta.full))
     })
@@ -544,8 +547,8 @@ fn is_take(song: &str, vocal: &Waiting) -> bool {
 fn more_of(song: &str, own: &[Own], has_vocal: bool, sections: Option<String>, laid: Laid) -> Result<(), (u16, String)> {
     let stored = store::load_stored(song).map_err(bad(422))?;
     let sections = sections.filter(|s| !s.trim().is_empty());
-    // A meek that was ended while it saved the song has left it without its voice.
-    let is_whole = store::song_file(song, "voice.wav").is_ok_and(|voice| voice.is_file());
+    // A meek that was ended while it saved the song has left it without its voice, and maybe without its numbers.
+    let is_whole = store::song_file(song, "voice.wav").is_ok_and(|voice| voice.is_file()) && store::load_reference(song).is_ok();
     if !is_whole || (stored.meta.stem.is_none() && own.iter().any(|(role, _)| *role == "stem")) {
         // Measuring the original again takes away what was made with it, so it waits for the take that makes it anew.
         if is_whole && !has_vocal {
@@ -554,12 +557,11 @@ fn more_of(song: &str, own: &[Own], has_vocal: bool, sections: Option<String>, l
                 format!("'{song}' is here already, without the original singer's voice. add yours, and it gets both"),
             ));
         }
-        let measured = measure(song, own, sections.clone(), laid);
+        // Its parts are saved with the rest, or a meek that is ended right after it has lost them.
+        let parts = sections.map_or(Parts::Kept(stored.profile.sections), Parts::Marked);
+        let measured = measure(song, own, Some(parts), laid);
         own.iter().try_for_each(|(role, _)| tidy(song, role, None))?;
         measured?;
-        if sections.is_none() {
-            care::put_parts(song, stored.profile.sections)?;
-        }
     } else if let Some(sections) = sections {
         care::set_parts(song, &sections)?;
     }
@@ -576,18 +578,19 @@ fn add(name: &str, own: &[Own], sections: Option<String>, laid: Laid) -> Result<
     fs::create_dir_all(store::home().join("songs"))
         .and_then(|()| fs::create_dir(&dir))
         .map_err(|e| (500, e.to_string()))?;
-    measure(name, own, sections, laid).inspect_err(|_| drop(fs::remove_dir_all(&dir)))
+    let parts = sections.filter(|s| !s.trim().is_empty()).map(Parts::Marked);
+    measure(name, own, parts, laid).inspect_err(|_| drop(fs::remove_dir_all(&dir)))
 }
 
 /// Puts these files among the song's own and measures it from them.
-fn measure(name: &str, own: &[Own], sections: Option<String>, laid: Laid) -> Result<(), (u16, String)> {
+fn measure(name: &str, own: &[Own], parts: Option<Parts>, laid: Laid) -> Result<(), (u16, String)> {
     own.iter().try_for_each(|(role, one)| keep(name, role, one).map(drop))?;
     let job = Job::Reference {
         song: name.into(),
         full: path_of(name, "full")?,
         inst: path_of(name, "inst")?,
         stem: path_of(name, "stem").ok(),
-        marks: sections.filter(|s| !s.trim().is_empty()),
+        parts,
         laid: Some(laid),
     };
     match job.run().map_err(bad(500))? {

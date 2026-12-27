@@ -24,11 +24,12 @@ use meek_core::mixer::{Checked, Rig};
 use meek_core::music::Music;
 use meek_core::notes::Notes;
 use meek_core::plot::timeline;
-use meek_core::sections::parse;
+use meek_core::sections::{Section, parse};
 use meek_core::sort::Laid;
 use meek_core::take::{Found, Pauses};
 use meek_core::tone::known;
 use meek_core::unheard::unheard;
+use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
 #[command(
@@ -212,11 +213,20 @@ pub(crate) fn reference(
     inst_path: &str,
     stem: Option<&str>,
     save_vocal: Option<&str>,
-    marks: Option<&str>,
+    parts: Option<Parts>,
     laid: Option<Laid>,
 ) -> Result<String, String> {
     store::song_dir(song)?;
-    measured(full, inst_path, stem, save_vocal, marks, laid)?.keep(song)
+    measured(full, inst_path, stem, save_vocal, parts, laid)?.keep(song)
+}
+
+/// The parts of a song, where meek isn't to find them by itself.
+#[derive(Serialize, Deserialize)]
+pub(crate) enum Parts {
+    /// As a person writes them.
+    Marked(String),
+    /// Those it has, when the same off-vocal is measured again.
+    Kept(Vec<Section>),
 }
 
 /// An original that is measured, and not kept yet.
@@ -236,7 +246,7 @@ fn measured(
     inst_path: &str,
     stem: Option<&str>,
     save_vocal: Option<&str>,
-    marks: Option<&str>,
+    parts: Option<Parts>,
     laid: Option<Laid>,
 ) -> Result<Original, String> {
     let inst = load(inst_path)?;
@@ -270,8 +280,10 @@ fn measured(
     let wrong = laid.map_or(looks, |laid| laid.wrong.or(looks.filter(|wrong| *wrong == Wrong::Twins)));
     // With another song's off-vocal there may be no line to hear, and that is the reason to give.
     let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
-    if let Some(marks) = marks {
-        profile.sections = parse(marks, &it)?;
+    match parts {
+        Some(Parts::Marked(marks)) => profile.sections = parse(&marks, &it)?,
+        Some(Parts::Kept(sections)) => profile.sections = sections,
+        None => {}
     }
     let music = Music::read(&aligned, &vocal, &inst, bleed_db);
     let meta = store::Meta {
@@ -563,7 +575,7 @@ fn main() -> ExitCode {
             &inst,
             stem.as_deref(),
             save_vocal.as_deref(),
-            sections.as_deref(),
+            sections.map(Parts::Marked),
             None,
         ),
         Cmd::Check { song, source, save_vocal } => check(&song, source.vocal.as_deref(), source.mix.as_deref(), save_vocal.as_deref()),

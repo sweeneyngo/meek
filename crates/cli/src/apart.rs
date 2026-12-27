@@ -8,6 +8,7 @@ use meek_core::sort::Laid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::Parts;
 use crate::door::{self, Refused};
 use crate::store::Source;
 use crate::tray::{self, Tray};
@@ -19,7 +20,7 @@ pub enum Job {
         full: String,
         inst: String,
         stem: Option<String>,
-        marks: Option<String>,
+        parts: Option<Parts>,
         laid: Option<Laid>,
     },
     Check {
@@ -80,9 +81,9 @@ impl Job {
                 full,
                 inst,
                 stem,
-                marks,
+                parts,
                 laid,
-            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, marks.as_deref(), laid)
+            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, parts, laid)
                 .map(Value::from)
                 .map_err(failed),
             Job::Check { song, input, source } => {

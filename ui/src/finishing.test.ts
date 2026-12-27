@@ -155,6 +155,11 @@ it('what you keep stays, also what you never touched, and what a part has of its
   const { type, asked, answer, rack, finishing, turn } = await bench()
   turn('level', (d) => KNOBS.level.set(d, 3, 0))
   expect([type('keep comp'), type('keep fader'), finishing.isFree.value]).toEqual(['keep comp', 'keep fader', false])
+
+  const next = await bench()
+  next.type('finish')
+  await next.answer('finished')
+  expect([next.finishing.isFree.value, next.type('save').startsWith('save  in'), next.finishing.isFree.value], 'a song that was never saved would be gone').toEqual([false, true, true])
   type('finish')
   const sent = () => asked.at(-1)
   expect([sent()?.chain.steps.map(({ lock }) => lock), sent()?.yours]).toEqual([[false, true], { level: 3, moves: [] }])

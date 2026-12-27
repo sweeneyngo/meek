@@ -46,6 +46,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
+| [saving](../../ui/src/saving.ts) | hands the finished song to the browser, and tells meek that you have it |
 | [reopening](../../ui/src/reopening.ts) | opens a finished song as it was left: its blocks, its file to play and to save, and one step back to your take |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
 | [takes](../../ui/src/takes.ts) | the checks there have been of a song: what was off in each, whether that came closer, and the command to look at one |
@@ -309,7 +310,7 @@ From your whole mix, the off-vocal is taken out first, the way it is when you ad
 12. [sound](../../ui/src/sound.ts) `finished` `you` is the file, until a knob turns
 13. [graph](../../ui/src/graph.ts) `standIn` the file takes the place of your vocal and the music, at the same moment
 14. [FinishedPane](../../ui/src/FinishedPane.vue) `made` `save`, and what meek can’t change
-15. [finishing](../../ui/src/finishing.ts) `download` hands the same file to the browser, and tells meek so, for the list of songs
+15. [saving](../../ui/src/saving.ts) `download` hands the same file to the browser, and tells meek so, for the list of songs
 
 A take that an older meek heard is listened to once more on the way (`listen_again` in main.rs). Then the page has its sound and its numbers anew (`hear` in finishing.ts).
 

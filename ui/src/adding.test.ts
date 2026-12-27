@@ -218,8 +218,9 @@ it('one more take of your vocal is listened to at once, unless that would lose w
   const last = (source: Source) => ({ check: { time: 'v0', input: 'x.wav', source, lag_ms: 0, corr: 1 } })
   const meek = fakeMeek({ one: last('vocal'), old: last('mix') })
   const page = await paneOn(meek, 'one')
+  page.props['isUnsaved'] = true
   await drag('drop', file('take-02.wav'))
-  expect([meek.calls, page.text().includes('listen to it')], 'a block is yours').toEqual([[], true])
+  expect([meek.calls, page.text().includes('listen to it'), page.text().includes('which isn’t saved yet')], 'a song or a block of yours would be gone').toEqual([[], true, true])
   // The place for a vocal is where you say what it is, so there it waits too.
   page.props['isFree'] = true
   await drag('drop', file('take-02.wav'))

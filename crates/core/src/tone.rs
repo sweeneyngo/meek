@@ -369,19 +369,22 @@ fn without<'a>(u: &'a Profile, has: &[Band]) -> Cow<'a, Profile> {
 }
 
 /// What a check says about EQs to the checks after it: which ones the take has in it, which ones meek asked for, and the tone
-/// that the take has with all of meek's settings on. `plain` is that without the EQ. `has` is there for every render of an
-/// earlier take, and empty if that one needed no EQ.
+/// that the take has with all of meek's settings on. `plain` is that without the EQ, and `song` that of the voice in a finished
+/// song, with its words evened out. `has` is there for every render of an earlier take, and empty if that one needed no EQ.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mixed {
     pub has: Option<Vec<Band>>,
     pub asks: Vec<Band>,
     pub tone: Vec<f64>,
     pub plain: Vec<f64>,
+    #[serde(default)]
+    pub song: Vec<f64>,
 }
 
 /// meek's EQ in a take, if it is an earlier one rendered with what meek asked for then, and nothing if it isn't. Without this
 /// the EQ would be asked for twice. The take can be as it was, have only the EQ on it, all of meek's settings, or all but the
-/// EQ: whichever is nearest counts. One that is nearer to the original than to any of them got there some other way.
+/// EQ, or be the voice of a finished song: whichever is nearest counts. One that is nearer to the original than to any of them got
+/// there some other way.
 pub fn known<'a>(r: &Profile, u: &Profile, earlier: impl IntoIterator<Item = (&'a Profile, &'a Mixed)>) -> Option<Vec<Band>> {
     let on = compared(r, u);
     if !on.contains(&true) {
@@ -404,6 +407,7 @@ pub fn known<'a>(r: &Profile, u: &Profile, earlier: impl IntoIterator<Item = (&'
             (far(&mixed.plain), plain),
             (far(&with_eq), both()),
             (far(&mixed.tone), both()),
+            (far(&mixed.song), both()),
         ]
     });
     let (far, has) = ways.chain([(far(&r.tone), None)]).min_by(|a, b| a.0.total_cmp(&b.0))?;

@@ -688,6 +688,7 @@ fn a_brighter_take_is_not_taken_for_a_render() {
         asks: eq.clone(),
         tone: rendered.clone(),
         plain: dull.tone.clone(),
+        song: rendered.clone(),
     };
     assert_eq!(known(&original, &with(rendered), [(&dull, &mixed)]), Some(eq));
     assert_eq!(known(&original, &take(&|_| 0.0), [(&dull, &mixed)]), None, "a better microphone");
@@ -701,6 +702,7 @@ fn a_brighter_take_is_not_taken_for_a_render() {
         asks: Vec::new(),
         tone: render.tone.clone(),
         plain: render.tone.clone(),
+        song: render.tone.clone(),
     };
     let has = known(&original, &render, [(&fine, &none)]);
     assert_eq!((has.as_deref(), known(&original, &fine, [(&fine, &none)])), (Some(&[][..]), None));

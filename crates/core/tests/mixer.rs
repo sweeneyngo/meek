@@ -1201,6 +1201,7 @@ fn another_singer_keeps_a_voice_of_their_own() {
                 asks: Vec::new(),
                 tone: c.read(&done).tone,
                 plain: c.read(&done).tone,
+                song: c.read(&done).tone,
             };
             assert_eq!(
                 known(&c.reference, &c.read(&scale(&done, 2.0)), [(&c.read(&done), &second)]),

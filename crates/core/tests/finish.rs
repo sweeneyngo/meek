@@ -17,6 +17,7 @@ use meek_core::notes::Notes;
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
 use meek_core::take::{Aside, Found, Pauses, centred, clipped, faded, flat_topped, hush};
+use meek_core::tone::known;
 use meek_core::words::Words;
 
 const MS: usize = SR / 1000;
@@ -602,6 +603,52 @@ fn a_word_that_jumps_out_goes_back_to_its_line() {
         louder.gain.iter().all(|by| by.abs() < 0.3),
         "{:?} dB in a word that is 2 dB louder",
         louder.gain[780]
+    );
+}
+
+/// Words that you shout are brighter than the rest, so with those evened out a finished song is darker than its settings alone make
+/// it. It is still known as meek's own, and isn't asked for the same EQ again.
+#[test]
+fn the_voice_in_a_finished_song_is_known() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let inst = scale(&inst, -50.0);
+    let shelf = |gain| Band {
+        kind: Kind::HighShelf,
+        freq: 3000.0,
+        gain,
+        bw: 1.0,
+    };
+    let (mut yours, shouted) = (eq(&tone, &[shelf(-20.0)]), scale(&eq(&tone, &[shelf(-4.0)]), 12.0));
+    for (side, loud) in yours.0.iter_mut().zip(&shouted.0) {
+        for &(start, _) in &phrases {
+            let word = at(start + 1.0)..at(start + 1.4);
+            side[word.clone()].copy_from_slice(&loud[word]);
+        }
+    }
+    let rig = rig(&tone, &yours, &inst);
+    let done = meek_core::finish::finish(Wanted {
+        rig: &rig,
+        vocal: &yours,
+        inst: &inst,
+        music: &Music::at(0.0),
+        goal: loudness(&tone) - 6.0,
+        chain: Chain::usual(),
+        yours: Yours::default(),
+        file: &Found::default(),
+    })
+    .expect("a song");
+    let it = track(&inst, false);
+    let read = |x: &Audio| profile(&track(x, true), &it, -120.0, None, Some(&rig.reference)).expect("a voice");
+    let (take, mixed) = (read(&yours), rig.mixed().expect("mixed"));
+    let mut song = done.song;
+    song.0.iter_mut().for_each(|side| side.truncate(yours.len()));
+    let song = read(&song);
+    assert!(!mixed.asks.is_empty());
+    assert_eq!(
+        known(&rig.reference, &song, [(&take, &mixed)]),
+        Some(mixed.asks.clone()),
+        "{:?}",
+        mixed.asks
     );
 }
 

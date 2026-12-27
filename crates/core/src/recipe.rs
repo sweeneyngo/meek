@@ -366,13 +366,18 @@ impl Rig {
 
     /// What the checks after this one have to know to find meek's own EQ in a vocal.
     pub fn mixed(&self) -> Result<Mixed, String> {
-        let recipe = self.matched(&Chain::usual(), None)?;
+        let usual = Chain::usual();
+        let recipe = self.matched(&usual, None)?;
         let tone = |chain: &Chain| Ok::<_, String>(self.read(&self.play(chain))?.tone);
+        // A finished song is made more carefully than a match, and its words are evened out.
+        let (song, _) = self.careful_from(&usual, recipe.clone())?;
+        let song = self.evened(&song, &self.words(&song).gain);
         Ok(Mixed {
             has: self.has().map(<[_]>::to_vec),
             asks: self.once()?.asks(&[0.0; NB]),
             tone: tone(&recipe)?,
             plain: tone(&recipe.switched(false, |b| b.does.unit() == Unit::Eq))?,
+            song: self.read(&song)?.tone,
         })
     }
 

@@ -423,7 +423,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     }
     // Right under the heading: the numbers after it are of a voice that is in the middle and at its place.
     let told = placed.found.told(&file_name(path), placed.vocal.len());
-    let text = held(song, known, placed, path, source, store::utc_now())?.text;
+    let (Heard { text, .. }, ()) = held(song, known, placed, path, source, store::utc_now(), |_| ())?;
     let (heading, rest) = text.split_once('\n').unwrap_or((&text, ""));
     let told: String = told.iter().map(|line| format!("\n  {line}")).collect();
     Ok(format!("{heading}{told}\n{rest}"))
@@ -441,19 +441,20 @@ pub(crate) fn listen_again(song: &str, was: &store::Check, inst: &Audio) -> Resu
         return Err(format!("{} is another file now", was.input));
     }
     let placed = finish::taken_in(raw, &stored.profile, ref_k, Some((inst, it)), finish::notes_of(song).as_ref())?;
-    held(song, known, placed, &was.input, was.source, was.time.clone()).map(drop)
+    held(song, known, placed, &was.input, was.source, was.time.clone(), |_| ()).map(drop)
 }
 
 /// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from, and `time` tells
-/// this take from the others.
-fn held(
+/// this take from the others. `meanwhile` can work with what was heard while it is being saved.
+fn held<X>(
     song: &str,
     (stored, it, ref_k): (store::Stored, Track, Vec<f32>),
     placed: Placed,
     path: &str,
     source: store::Source,
     time: String,
-) -> Result<Heard, String> {
+    meanwhile: impl FnOnce(&Rig) -> X,
+) -> Result<(Heard, X), String> {
     let Placed {
         vocal,
         track: mut vt,
@@ -509,15 +510,25 @@ fn held(
         found,
         mixed: rig.mixed().ok(),
     };
-    store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
-        encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
-        std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))
-    })?;
-    Ok(Heard {
-        text: format!("{text}\n\nTimeline chart: {}", plot.display()),
-        vocal,
-        rig,
-    })
+    let save = || {
+        store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
+            encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
+            std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))
+        })
+    };
+    let (saved, found) = thread::scope(|s| {
+        let saved = s.spawn(save);
+        let found = meanwhile(&rig);
+        (
+            saved
+                .join()
+                .unwrap_or_else(|_| Err("meek broke off while it saved your vocal".into())),
+            found,
+        )
+    });
+    saved?;
+    let text = format!("{text}\n\nTimeline chart: {}", plot.display());
+    Ok((Heard { text, vocal, rig }, found))
 }
 
 fn baseline() -> Result<String, String> {

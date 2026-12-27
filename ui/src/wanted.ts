@@ -6,12 +6,14 @@ import type { CoreChain, Finished, Mine, Unit, Wanted, YourFader } from './types
 /** How everything is set, and which blocks you keep as they are. */
 export type Left = { setup: Setup; held: ReadonlySet<Unit> }
 
+/** Whether core leaves a block as it is. Of a fader it hears what is yours. */
+const isLocked = ({ lock, unit }: Block, { setup: { yours }, held }: Left) => lock || (unit !== 'level' && (yours.has(unit) || held.has(unit)))
 /** What goes out: your blocks and those you keep are locked, and the fader goes by `yours`, because its moves can be found beside a level of yours. A fader that you keep has both. */
-export function wantedOf({ setup: { chain, yours }, held }: Left): Pick<Wanted, 'chain' | 'yours' | 'mine'> {
-  const isLocked = (b: Block) => b.lock || (b.unit !== 'level' && (yours.has(b.unit) || held.has(b.unit)))
+export function wantedOf(left: Left): Pick<Wanted, 'chain' | 'yours' | 'mine'> {
+  const { setup: { chain, yours }, held } = left
   const idsOf = (units: ReadonlySet<string>) => chain.filter(({ unit }) => units.has(unit)).map(({ id }) => id)
   return {
-    chain: toCore(chain.map((b): Block => ({ ...b, lock: isLocked(b) }))),
+    chain: toCore(chain.map((b): Block => ({ ...b, lock: isLocked(b, left) }))),
     yours: faderOf({ chain, yours }, held.has('level')),
     mine: { blocks: idsOf(yours), moves: yours.has('moves'), keeps: idsOf(held) },
   }
@@ -26,8 +28,11 @@ function faderOf({ chain, yours }: Pick<Setup, 'chain' | 'yours'>, isHeld: boole
 const blocksOf = ({ steps, sends, fader }: CoreChain) => [...steps, ...sends, fader].map(fromCore)
 
 /** Every block as the finished song has it. What is off, yours or kept is still that. */
-export function setBy({ setup: was, held }: Left, answer: CoreChain): Setup {
-  const set = withSets(was.chain, blocksOf(answer))
+export function setBy(from: Left, answer: CoreChain): Setup {
+  const { setup: was, held } = from
+  // A block that core has left alone only comes back with what still counts of its parts. Turned back, the rest counts again.
+  const left = was.chain.filter((b) => isLocked(b, from)).map(({ id }) => id)
+  const set = withSets(was.chain, blocksOf(answer).filter(({ id }) => !left.includes(id)))
   // Moves that you switched off are still there to be switched on.
   const kept = was.yours.has('moves') || held.has('level') ? withYourMoves(set, was.chain) : set
   // A block that you keep and never touched does nothing, and is not set by this.

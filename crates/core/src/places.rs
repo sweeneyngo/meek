@@ -3,12 +3,14 @@
 use serde::Serialize;
 
 use crate::chain::{Chain, Does};
-use crate::dsp::FPS;
+use crate::dsp::{FPS, HOP, SR};
 use crate::features::Profile;
 use crate::recipe::Unit;
 
 /// How far a border stays away from a line, in seconds, where the rest is long enough.
 const CLEAR: f64 = 0.1;
+/// Milliseconds in a frame.
+const PER_FRAME: usize = 1000 * HOP / SR;
 
 /// Every way that a chain is set in a song. A part without anything of its own is no place: there the song's values hold.
 pub struct Places {
@@ -66,7 +68,7 @@ impl Places {
 
     /// Something for every frame, from its place and its number.
     pub(crate) fn each(&self, of: impl Fn(usize, usize) -> f64) -> Vec<f64> {
-        let mut out = Vec::with_capacity(self.runs.last().map_or(0, |run| run[1]));
+        let mut out = Vec::with_capacity(self.frames());
         for &[from, to, place] in &self.runs {
             out.extend((from..to).map(|t| of(place, t)));
         }
@@ -110,13 +112,54 @@ impl Places {
         out
     }
 
+    /// The different things that `of` finds in the places. With each goes whether it holds, for every millisecond, or None if it
+    /// always does.
+    pub(crate) fn different<'a, X: Clone + PartialEq>(&'a self, of: impl Fn(&'a Chain) -> Option<X>) -> Vec<(X, Option<Vec<bool>>)> {
+        let there: Vec<Option<X>> = self.chains.iter().map(of).collect();
+        let mut out = Vec::new();
+        for (i, one) in there.iter().enumerate().filter(|(i, one)| !there[..*i].contains(one)) {
+            let Some(found) = one else { continue };
+            let (here, others): (Vec<_>, Vec<_>) = self.runs.iter().partition(|run| there[run[2]] == there[i]);
+            if others.is_empty() {
+                out.push((found.clone(), None));
+            } else if !here.is_empty() {
+                let mut holds = vec![false; self.frames() * PER_FRAME];
+                for run in here {
+                    let [from, to] = self.borders(run).map(|t| (t * PER_FRAME as f64) as usize);
+                    holds[from..to].fill(true);
+                }
+                out.push((found.clone(), Some(holds)));
+            }
+        }
+        out
+    }
+
+    fn frames(&self) -> usize {
+        self.runs.last().map_or(0, |run| run[1])
+    }
+
     /// Values change in the middle between two frames, as the gain does.
-    fn seconds(&self, &[from, to, _]: &[usize; 3]) -> [f64; 2] {
-        let last = self.runs.last().map_or(0, |run| run[1]);
+    fn borders(&self, &[from, to, _]: &[usize; 3]) -> [f64; 2] {
         [from, to].map(|t| {
-            let is_edge = t == 0 || t == last;
-            (t as f64 - if is_edge { 0.0 } else { 0.5 }) / FPS
+            let is_edge = t == 0 || t == self.frames();
+            t as f64 - if is_edge { 0.0 } else { 0.5 }
         })
+    }
+
+    fn seconds(&self, run: &[usize; 3]) -> [f64; 2] {
+        self.borders(run).map(|t| t / FPS)
+    }
+}
+
+/// A chain as it is in the song, all through, for a sound that has no parts.
+impl From<&Chain> for Places {
+    fn from(chain: &Chain) -> Places {
+        Places {
+            chains: vec![chain.within(None)],
+            parts: Vec::new(),
+            runs: Vec::new(),
+            lost: Vec::new(),
+        }
     }
 }
 

@@ -29,7 +29,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 1. **Two colors have a meaning.** `you` is the person's vocal and everything they set. `original` is the original singer, and everything meek would set to get there. Never use either for decoration, and never swap them.
 2. **White means chosen.** Put a chosen word on an `ink` ground with `bg` text. Put a 2px `ink` outline, 2px away, around a chosen block, band or tile.
 3. **Show the number, then the target.** Every control shows its value in its real unit. When meek would move it, the target stands under the value in `original`, as `→ 3.1:1`, with a mark on the control.
-4. **Everything you can press, you can type.** A new button needs a command, and pressing it writes that command on the last line.
+4. **Everything you can press, you can type.** A new button needs a command, and pressing it writes that command on the last line. Only what opens a help text or the rest of a list needs none: it changes nothing.
 5. **meek suggests, the person decides.** Nothing changes until someone presses `finish`, `match`, `take it` or a target. A locked block is never touched, and every change can be undone.
 
 ## Words

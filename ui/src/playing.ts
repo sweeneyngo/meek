@@ -71,7 +71,8 @@ export function playing(page: Page): Command[] {
 }
 
 function hear({ sound, finishing }: Page): Command {
-  const isFinished = () => finishing.made.value !== null
+  /** Also while its file is on the way. If the word came with it, those beside it would move. */
+  const isFinished = () => finishing.about.value !== null
   const ears = () => (isFinished() ? [...EARS, ...BEFORE] : EARS)
   return {
     verb: 'hear',
@@ -80,7 +81,7 @@ function hear({ sound, finishing }: Page): Command {
     choices: ears,
     now: () => sound.ear.value,
     run(name) {
-      if (name === 'before' && !isFinished()) return finishing.isComing.value ? 'wait until your song is here' : 'type finish first. before is what it is held against'
+      if (name === 'before' && finishing.made.value === null) return isFinished() ? 'wait until your song is here' : 'type finish first. before is what it is held against'
       if (name !== 'original' && name !== 'you' && name !== 'before') return listed(ears().map((one) => one.name))
       sound.hear(name)
       return undefined

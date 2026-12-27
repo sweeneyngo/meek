@@ -1,9 +1,9 @@
 /** How loud a sound is to an ear, in LUFS, as every loudness meter counts it. The page needs it to set two of them beside each other. */
 type Sound = Pick<AudioBuffer, 'length' | 'numberOfChannels' | 'getChannelData'>
 
-/** The two filters that every meter puts in front of its numbers, for 48 kHz: `b0 b1 b2 a1 a2`. Core has the same in `dsp.rs`. */
-const SHELF = [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585] as const
-const CUT = [1, -2, 1, -1.99004745483398, 0.99007225036621] as const
+/** The two filters that every meter puts in front of its numbers, for 48 kHz: `b0 b1 b2 a1 a2`. Core has the same in `dsp.rs`, and a test holds the two together. */
+export const SHELF = [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585] as const
+export const CUT = [1, -2, 1, -1.99004745483398, 0.99007225036621] as const
 /** 0.4 seconds, which is what a meter listens to at a time. */
 const MOMENT = 19200
 /** So many of them, evenly over the song, are enough to compare two that have the same music in them. More would hold up the page. */

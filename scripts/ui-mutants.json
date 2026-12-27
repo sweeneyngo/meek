@@ -1458,6 +1458,12 @@
     "new": "run(tracks.vocal, input)"
   },
   {
+    "name": "the word for what you were before is there before the file is",
+    "file": "ui/src/playing.ts",
+    "old": "finishing.about.value !== null",
+    "new": "finishing.made.value !== null"
+  },
+  {
     "name": "what you were before is as loud as the finished song",
     "file": "ui/src/graph.ts",
     "old": "Number(ear === 'before') * amp(lift)",

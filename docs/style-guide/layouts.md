@@ -83,7 +83,7 @@ What came out has the whole screen, and the blocks are one press away.
 |---|---|
 | Top | what it is and how long, `play`, and `save` in your color. Once it is saved, nothing has that |
 | Middle | the whole song, the original above and you below. Beside each half stands who that is, with `hear it`: the original, your cover, and you before. All three run along, so a press changes what you hear at the same moment. They are as loud as each other, because the louder one always seems better |
-| Under it | what meek can’t change, the worst first: two lines, or one on a phone. The rest is behind `3 more`. The last line asks you to listen |
+| Under it | what meek can’t change, the worst first: two lines, or one on a phone. The rest is behind `3 more`, and at its end, in `dim`, what the blocks play otherwise than the file. The last line asks you to listen |
 | Files | the three files it was made from, each by the name you gave it, and `another take`. A phone has no room for their names and has only the button |
 | Last | `how it is mixed`, and the chain as a line of text. Every word leads to its block, and `mix` to all of them |
 

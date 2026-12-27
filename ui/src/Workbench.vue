@@ -330,7 +330,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <div v-if="isLookAbove" class="above">
       <Pane v-for="what in ['color', 'type'] as const" :key="what" :title="what" is-full><LookPane :what="what" :line="line" /></Pane>
     </div>
-    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value">
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value" :is-unsaved="finishing.isUnsaved.value">
       <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.no" :level="level" :head="head" :ear="ear" :is-narrow="isNarrow" :is-playing="playing" :is-loading="loading" :is-alone="alone" @seek="goTo" />
     </AddPane>
     <!-- The one line that leads from the finished song to the blocks. -->
@@ -350,6 +350,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             <Pipe v-else-if="pane === 'pipe'" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="(name) => act(name)" />
             <div v-else-if="pane === 'block'" class="open" v-bind="editor?.hold.heard">
               <p v-if="editor?.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
+              <p v-if="editor?.leaves.value" class="for-you leaves" role="status">{{ editor.leaves.value }}</p>
               <Editor v-if="editor" v-bind="editor.block.value" />
               <!-- A narrow block has no room for what its name can do. -->
               <Button class="narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
@@ -512,6 +513,10 @@ main {
   flex: none;
   padding: var(--space-6) var(--space-10) 0;
   color: var(--you);
+}
+/* Nothing here is for anyone to do. */
+.leaves {
+  color: var(--dim);
 }
 /* One square for each block, white for the open one and empty for one that is off. */
 .squares {

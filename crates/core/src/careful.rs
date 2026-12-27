@@ -59,7 +59,11 @@ const MISSING: f64 = 30.0;
 impl Rig {
     /// A match as `matched` finds it, but for a reverb that it can't be sure of. The reason, if it is a guess.
     pub fn careful(&self, chain: &Chain) -> Result<(Chain, Option<Guess>), String> {
-        let found = self.matched(chain, None)?;
+        self.careful_from(chain, self.matched(chain, None)?)
+    }
+
+    /// The same, once `matched` has `found` its match.
+    pub(crate) fn careful_from(&self, chain: &Chain, found: Chain) -> Result<(Chain, Option<Guess>), String> {
         let (guess, room) = self.ordinary(&found);
         let verb = found.open(Unit::Room).pop().and_then(|id| found.block(id)).cloned();
         let (Some(room), Some(verb)) = (room, verb) else {

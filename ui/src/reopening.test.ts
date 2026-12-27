@@ -26,20 +26,27 @@ it('a finished song is still there when it is opened again: as you left it, to p
   type('comp ratio 3')
   type('finish')
   await answer('finished 2')
-  expect([type('save'), type('save'), finishing.text.value, told]).toEqual([line.said.value.text, line.said.value.text, 'save again', ['night-train v2 finished 2']])
+  const { saved } = meek.api
+  meek.api.saved = () => Promise.reject(new Error('meek doesn’t answer'))
+  expect([type('save'), finishing.text.value]).toEqual([line.said.value.text, 'save again'])
+  await settle()
+  meek.api.saved = saved
+  type('save')
+  await settle()
+  expect([type('save'), told], 'the next press tells it, and once').toEqual([line.said.value.text, ['night-train v2 finished 2']])
   const [was, sent] = [first.now(), asked.at(-1)]
   // What the server says of it is what it has answered, and what it was told since.
   const kept: Song = structuredClone(view.value.kind === 'song' ? toRaw(view.value.song) : song('none'))
   if (kept.finished) kept.finished.saved = true
 
   /** Away, and back with the blocks as they are at first. */
-  async function openAgain() {
+  async function openAgain(now = kept) {
     opened.value = { kind: 'none' }
     view.value = taken('v1', 'kite')
     view.value = { kind: 'loading' }
     await settle()
     line.said.value = { text: 'song', isWrong: false }
-    view.value = { kind: 'song', song: kept }
+    view.value = { kind: 'song', song: now }
     const rack = await harness().rack()
     opened.value = { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }
     return rack
@@ -70,6 +77,24 @@ it('a finished song is still there when it is opened again: as you left it, to p
   expect([isSame(again.now(), again.start), you(), finishing.text.value], 'the take as you dropped it').toEqual([true, LIVE, 'finish'])
   type('redo')
   expect([you(), left.size]).toEqual([file('finished 2'), 0])
+
+  // A newer song that was made while the page went has what you had turned, so nothing is gone.
+  type('comp ratio 7')
+  await openAgain({ ...kept, ...(kept.finished && { finished: { ...kept.finished, id: 'finished 2b' } }) })
+  await settle()
+  expect(line.said.value.text).toBe('song')
+
+  // An older file that is slow doesn't take the place of what was finished meanwhile.
+  const slow = deferred<Blob>()
+  meek.api.finished = async (_, id) => (id === 'finished 3' ? new Blob([id]) : slow.promise)
+  await openAgain()
+  type('comp ratio 6')
+  type('finish')
+  await answer('finished 3')
+  slow.resolve(new Blob(['finished 2']))
+  await settle()
+  expect(you()).toBe(file('finished 3'))
+  type('comp ratio 3')
 
   // Its file may be gone. How it was made is still known.
   meek.api.finished = () => Promise.reject(new Refused('gone'))

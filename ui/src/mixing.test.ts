@@ -8,6 +8,7 @@ import type { Glide } from './glide'
 import { openOnPage } from './open-page'
 import { chainOf } from './parts/stamps'
 import { isSame } from './rack'
+import { readings } from './readings'
 import type { Settings } from './types'
 import { createUndo } from './undo'
 
@@ -28,6 +29,28 @@ describe('the chain', () => {
     const all = async () => [await says(), sent.at(-1)]
     return { ...here, rack, says, all }
   }
+
+  it('ends a match with nothing left to do although the tone still differs, and says what it leaves', async () => {
+    const left = { from: 4000, to: null, db: -3 }
+    const measure = (s: Settings) => {
+      const r = measured(s)
+      return { ...r, tone: { ...r.tone, fit: r.tone.fit && { ...r.tone.fit, left, says: s.eq.some(({ gain }) => gain === 5) ? 'Still 3 dB.' : 'meek’s EQ leaves 3 dB.' } } }
+    }
+    const { rack, line, type, says, review } = await mix(undefined, { measure })
+    const editor = openOnPage({ rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }, line, { time: () => 0, seek: () => undefined, isCovered: () => false })
+    type('eq')
+    type('layout review')
+    await settle()
+    expect([editor.leaves.value, review.left.value], 'a block with a card has it there').toEqual(['meek’s EQ leaves 3 dB.', []])
+    type('match')
+    expect((await says())[0]).toBe('eq 1 band set')
+    expect(readings(rack.counted.value).filter(({ status }) => status === 'fix')).toEqual([])
+    expect([editor.leaves.value, review.left.value, review.yours.value]).toEqual(['Still 3 dB.', [{ name: 'eq', text: 'Still 3 dB.' }], []])
+    expect(type('match eq')).toBe('! match: eq is as far as meek goes, the rest may be your voice')
+    type('bypass eq')
+    await settle()
+    expect(editor.leaves.value, 'without its EQ there is nothing to say of one').toBeUndefined()
+  })
 
   it('goes back and on again through every change to the sound, and to what each block said', async () => {
     const { type, line, rack, says, all } = await mix()

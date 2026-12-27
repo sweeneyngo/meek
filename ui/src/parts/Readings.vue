@@ -5,8 +5,8 @@ import type { Part } from './part'
 
 /** How far apart fills a bar in a drawn line, which has no limits to go by. */
 const FULL: Record<Unit, number> = { dB: 12, s: 1.8, ms: 400 }
-/** `decay 1.62 1.90 s`, `tone 4.2 dB` for how far apart, `decay by ear`, `[level]` for one that is close enough, and `a line sticks out` after its numbers. */
-const ITEM = /^(?<name>\[[^[\]]+\]|[^\d[\]]+?) (?:by ear|(?<yours>none|[-−+]?\d+(?:\.\d+)?)(?: (?<theirs>none|[-−+]?\d+(?:\.\d+)?))? (?<unit>dB|ms|s)(?: (?<sticks>a line|a part) sticks out)?)$/
+/** `decay 1.62 1.90 s`, `tone 4.2 dB` for how far apart, `decay by ear`, `[level]` for one that is close enough, `(esses)` for one that meek leaves, and `a line sticks out` after its numbers. */
+const ITEM = /^(?<name>\[[^[\]]+\]|\([^()]+\)|[^\d[\]()]+?) (?:by ear|(?<yours>none|[-−+]?\d+(?:\.\d+)?)(?: (?<theirs>none|[-−+]?\d+(?:\.\d+)?))? (?<unit>dB|ms|s)(?: (?<sticks>a line|a part) sticks out)?)$/
 
 const minus = (s: string) => s.replace('-', '−')
 const number = (s: string) => Number(s.replace('−', '-'))
@@ -24,16 +24,16 @@ function rowOf(text: string): Reading | null {
   const found = ITEM.exec(text.trim().replace(/\s+/g, ' '))?.groups
   if (!found) return null
   const word = (name: string) => found[name] ?? ''
-  const [label, unit] = [word('name').replace(/^\[|\]$/g, ''), word('unit')]
+  const [label, unit] = [word('name').replace(/^[[(]|[\])]$/g, ''), word('unit')]
   if (!isUnit(unit)) return { label, yours: '', theirs: '', unit: 'dB', lean: null, status: 'unknown' }
   const [yours, theirs] = [minus(word('yours')), minus(word('theirs'))]
-  const read: Reading = { label, yours, theirs, unit, lean: lean(yours, theirs, unit), status: label === word('name') ? 'fix' : 'ok' }
+  const read: Reading = { label, yours, theirs, unit, lean: lean(yours, theirs, unit), status: label === word('name') ? 'fix' : 'ok', ...(word('name').startsWith('(') ? { isLeft: true } : {}) }
   return word('sticks') === '' ? read : { ...read, sticks: word('sticks') }
 }
 
 /** The demo song, as meek hears the demo vocal. */
 const DEMO =
-  'tone 2.1 dB, presence 7.3 4.4 dB, esses 36.2 39.7 dB, evenness 6.8 9.2 dB, reverb none -17.9 dB, decay by ear, reverb tone by ear, reverb width by ear, delay none 370 ms, width none -15.6 dB, level 2.4 4.2 dB, swing 3.9 2.7 dB a line sticks out'
+  'tone 2.1 dB, (presence) 7.3 4.4 dB, (esses) 36.2 39.7 dB, evenness 6.8 9.2 dB, reverb none -17.9 dB, decay by ear, reverb tone by ear, reverb width by ear, delay none 370 ms, width none -15.6 dB, level 2.4 4.2 dB, swing 3.9 2.7 dB a line sticks out'
 
 export const part: Part = {
   about: 'Everything meek hears in a vocal, yours beside the original’s, and how far apart they are.',
@@ -68,7 +68,7 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
       </div>
     </div>
     <ul class="rows" :aria-label="`you against the original, ${off} off`">
-      <li v-for="(row, at) in rows" :key="at" class="row" :class="row.status">
+      <li v-for="(row, at) in rows" :key="at" class="row" :class="[row.status, { left: row.isLeft }]">
         <span class="aloud">{{ said(row) }}</span>
         <span class="label" aria-hidden="true">{{ row.label }}</span>
         <span class="yours" aria-hidden="true">{{ row.yours }}</span>
@@ -198,6 +198,13 @@ const bar = (at: number) => ({ left: `${50 + 50 * Math.min(at, 0)}%`, width: `${
 }
 .ok .lean span {
   background: var(--ink);
+}
+/* What meek leaves on purpose steps back. */
+.row.left .yours {
+  color: var(--dim);
+}
+.left .lean span {
+  background: var(--dim);
 }
 /* Its words wrap inside, or the sentence would stick out of the page unseen. */
 .aloud {

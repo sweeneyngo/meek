@@ -14,6 +14,24 @@ type Session = ReturnType<typeof createSession>
 /** Writes another song into the address without a new step in the browser's history. */
 const write = (name: string | null) => history.replaceState(history.state, '', name === null ? location.pathname : addressOf(name))
 
+/** The song that was open last, for whoever comes back tomorrow without an address. */
+const LAST = 'meek song'
+function lastOpened(): string | null {
+  try {
+    return localStorage.getItem(LAST)
+  } catch {
+    // Some private windows keep nothing.
+    return null
+  }
+}
+function keepOpened(name: string) {
+  try {
+    localStorage.setItem(LAST, name)
+  } catch {
+    // The same.
+  }
+}
+
 /** The song in the address, and what has become of songs since it was written there. */
 export function createAddress({ songs, selected, view, open }: Pick<Session, 'songs' | 'selected' | 'view' | 'open'>) {
   /** Songs that have another name in this visit, or with `null` are gone. Older steps of the browser's history still have them. */
@@ -26,11 +44,18 @@ export function createAddress({ songs, selected, view, open }: Pick<Session, 'so
     return at
   }
 
-  /** Opens the song in the address. Without one, the first song. */
+  function firstToOpen(): string | null {
+    const last = lastOpened()
+    const { name } = songs.value.find((one) => one.name === last) ?? songs.value[0] ?? { name: null }
+    return name
+  }
+
+  /** Opens the song in the address. Without one, the one that was open last, or else the first. */
   function follow() {
     const name = named()
     const now = latest(name)
-    const next = now ?? songs.value[0]?.name ?? null
+    const next = now ?? firstToOpen()
+    if (next !== null) keepOpened(next)
     // Another song may be the first one by the time someone comes back to this address.
     if (next !== name) write(next)
     // The open song under its new name stays as it is.

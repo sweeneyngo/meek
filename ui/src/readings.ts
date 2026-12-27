@@ -20,6 +20,8 @@ export type Reading = {
   apart?: string
   /** What sticks out, where that is why it is off and no two numbers show it. */
   sticks?: string
+  /** It still differs, and meek leaves that on purpose: it may be your voice. */
+  isLeft?: true
 }
 
 const DIGITS: Record<Unit, number> = { dB: 1, s: 2, ms: 0 }
@@ -64,8 +66,15 @@ function plain(r: Report, label: string, key: string, unit: Unit = 'dB'): Readin
 function tone(r: Report): Reading {
   const fit = r.tone.fit
   if (fit === null) return ear('tone', 'dB')
-  const status = fit.bands.length === 0 ? 'ok' : 'fix'
-  return { label: 'tone', yours: fixed(fit.before, 'dB'), theirs: '', unit: 'dB', lean: clamp(fit.before / TONE_FULL, 0, 1), status }
+  const isSet = fit.bands.length === 0
+  const left = isSet && fit.left ? { isLeft: true as const } : {}
+  return { label: 'tone', yours: fixed(fit.before, 'dB'), theirs: '', unit: 'dB', lean: clamp(fit.before / TONE_FULL, 0, 1), status: isSet ? 'ok' : 'fix', ...left }
+}
+
+/** Presence or esses: the tone at its worst moments. While the tone differs, core asks for neither, however far off they are. */
+function moments(r: Report, label: string, key: string): Reading {
+  const [read, x] = [plain(r, label, key), row(r, key)]
+  return x?.status === 'ok' && Math.abs(x.diff ?? 0) >= x.tol ? { ...read, isLeft: true } : read
 }
 
 /** The highs and the lows of the reverb are one reading. The one further off shows, else one meek can't tell, else the highs. */
@@ -121,8 +130,8 @@ function swing(r: Report): Reading {
 /** All twelve from docs/guides/ears.md, in the order the chain takes: tone, dynamics, space, level. */
 export const readings = (r: Report): Reading[] => [
   tone(r),
-  plain(r, 'presence', 'presence_p10'),
-  plain(r, 'esses', 'sib_peak'),
+  moments(r, 'presence', 'presence_p10'),
+  moments(r, 'esses', 'sib_peak'),
   plain(r, 'evenness', 'micro'),
   plain(r, 'reverb', 'tail_early'),
   plain(r, 'decay', 'tail_rt60', 's'),
@@ -134,12 +143,16 @@ export const readings = (r: Report): Reading[] => [
   swing(r),
 ]
 
+/** What to say of what meek leaves. Why it does is said once, over the open EQ, or two places could give two reasons. */
+export const LEFT = 'left as it is'
+
 /** A row as one sentence, for a screen reader. */
-export function said({ label, yours, theirs, unit, status, apart, sticks }: Reading): string {
+export function said({ label, yours, theirs, unit, status, apart, sticks, isLeft }: Reading): string {
   if (status === 'unknown') return `${label}: meek can’t tell, so go by ear`
   const of = (v: string) => (v === 'none' || v === DASH ? 'none' : `${v} ${unit}`)
   const what = theirs === '' ? `${of(yours)} from the original` : `you ${of(yours)}, original ${of(theirs)}`
   const why = sticks === undefined ? apart : `${sticks} sticks out`
-  const how = status === 'ok' ? ['close enough'] : [why, 'not close enough']
+  const fine = isLeft ? [apart, LEFT] : ['close enough']
+  const how = status === 'ok' ? fine : [why, 'not close enough']
   return [`${label}: ${what}`, ...how].filter(Boolean).join(', ')
 }

@@ -38,7 +38,22 @@ export type SectionRow = {
 export type Odd = { part: string; key: string; label: string; diff: Num; advice: string; fit?: Fit; delay?: Delay }
 
 export type Band = { kind: 'bell' | 'low shelf' | 'high shelf' | 'low cut' | 'high cut'; freq: number; gain: number; bw: number }
-export type Fit = { top_hz: number; before: number; after: number; bands: Band[]; by_band: [number, number][] }
+/** A stretch from low to high, and how far yours is over the original there. Without `from` or `to` it has no such end. */
+export type Gap = { from: Num; to: Num; db: number }
+/**
+ * `bands` is what is still missing. `off` is where the take, as it was sung, is further off than voices are, and `left` where the
+ * tone still differs once the bands are on. `says` has both in words. An older meek says none of the three.
+ */
+export type Fit = {
+  top_hz: number
+  before: number
+  after: number
+  bands: Band[]
+  by_band: [number, number][]
+  off?: Gap | null
+  left?: Gap | null
+  says?: string | null
+}
 export type Tone = { pitched: boolean; floor_hz: number; fit: Fit | null }
 export type Voice = { orig: [Num, Num, Num]; yours: [Num, Num, Num]; semis: Num; highpass: Num; sub_bass: Num }
 export type Ride = { start: number; end: number; db: number }
@@ -100,8 +115,8 @@ export type Damaged = { what: 'song' | 'check'; why: string }
 /** One check as it was, held against the original as it is now. */
 export type Take = { n: number; time: string; report: Report }
 
-/** A file that isn't what it was given as, in the server's words. Two are about a new song's files, and two about a vocal. `hint` is what might help. */
-export type Doubt = { kind: 'swapped' | 'strangers' | 'mixed' | 'nowhere'; why: string; hint?: string | null }
+/** A file that isn't what it was given as, in the server's words. Three are about a new song's files, and two about a vocal. `hint` is what might help. */
+export type Doubt = { kind: 'swapped' | 'strangers' | 'twins' | 'mixed' | 'nowhere'; why: string; hint?: string | null }
 
 export type Song = {
   name: string
@@ -124,6 +139,8 @@ export type Song = {
   damaged?: Damaged | null
   /** What is wrong with its original and its off-vocal, until you go on with them. An older meek only says so at `finish`. */
   wrong?: Doubt | null
+  /** Its two files are the wrong way round, also once you go on with them. */
+  swapped?: boolean
   unheard?: Unheard | null
   /** The song that was finished from this take, or null. Only a meek that can finish songs says either of these two. */
   finished?: Finished | null

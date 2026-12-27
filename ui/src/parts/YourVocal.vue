@@ -33,8 +33,8 @@ import Button from './Button.vue'
 import FileDrop from './FileDrop.vue'
 import Words from './Words.vue'
 
-/** `file` names one that was dropped beside the part, and `waits` says that it still has to be checked. */
-const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined; file?: string | undefined; replaces?: boolean; waits?: boolean }>(), {
+/** `file` names one that was dropped beside the part, and `waits` says that it still has to be checked. With `isUnsaved`, it replaces a finished song that was never saved. */
+const props = withDefaults(defineProps<{ song: string; items?: readonly Source[]; phase?: CheckPhase | undefined; file?: string | undefined; replaces?: boolean; isUnsaved?: boolean; waits?: boolean }>(), {
   items: () => SOURCES,
   phase: undefined,
   file: undefined,
@@ -65,6 +65,7 @@ function drop(e: DragEvent) {
   <div class="your-vocal" @dragover.prevent @drop.prevent="drop">
     <p v-if="held">{{ held }} for {{ song }}<span class="about">, from the start of the song</span></p>
     <p v-else>{{ source === 'mix' ? 'Your whole mix of' : 'Your vocal for' }} {{ song }}, rendered from the start of the song.</p>
+    <p v-if="isUnsaved">This replaces your finished song, which isn’t saved yet.</p>
     <p v-if="replaces" class="about">Your blocks start again from this one.</p>
     <Words label="it is" :items="items.map((one) => LABELS[one])" :model-value="LABELS[source]" @update:model-value="(label) => !isBusy && (source = items.find((one) => LABELS[one] === label) ?? source)" />
     <p class="about" role="status">{{ doing }}</p>

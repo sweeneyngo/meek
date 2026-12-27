@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** The finished song, which has the whole screen: play it, save it, hold it against the original and against your take as it came. Or why there is none. */
 import { computed, ref } from 'vue'
+import { WAYS } from './adding'
 import { type Finishing, lengthOf } from './finishing'
 import type { Ear } from './graph'
 import type { Line } from './line'
@@ -36,12 +37,11 @@ const refused = computed(() => props.finishing.refused.value)
 const fits = computed(() => props.finishing.fits.value || props.finishing.isComing.value)
 
 /* ---------- what it is, and the one thing to press ---------- */
-/** What puts it right: the song's two files the other way round, another off-vocal, or another vocal. */
+/** What puts it right, and which of the files it is about. */
 const way = computed(() => {
-  const line = refused.value?.says.find((one) => one.line)?.line
-  if (line === 'swap') return { text: 'swap', file: 'inst', press: () => props.line.act('swap') }
-  if (line?.startsWith('new') === true) return { text: 'pick another off-vocal', file: 'inst', press: () => props.line.act('new', `song ${props.song.name}`) }
-  return { text: 'drop another vocal', file: 'vocal', press: () => props.line.act('vocal') }
+  const kind = refused.value?.kind ?? 'nowhere'
+  const { text, does } = WAYS[kind]
+  return { text, file: kind === 'mixed' || kind === 'nowhere' ? 'vocal' : 'inst', press: () => props.line.act(...does(props.song.name)) }
 })
 const told = computed(() => {
   const now = about.value

@@ -10,6 +10,7 @@ use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Track, profile, track};
 use meek_core::files::{Wrong, alike, wrong};
 use meek_core::finish::{Done, Wanted, Yours};
+use meek_core::gaps::Repeat;
 use meek_core::last::{finish, loudness};
 use meek_core::mixer::{Checked, Comp, Repeats, Rig, Room, Settings, impulse};
 use meek_core::music::{Moves, Music};
@@ -53,7 +54,11 @@ fn rig_of(original: &Audio, yours: &Audio, inst: &Audio, counts: impl FnOnce(&[[
         corr: 1.0,
     };
     let voice = counts(&reference.spans);
-    Rig::new(yours, voice, it, original.k, reference, checked)
+    // A take without a voice in it has no gaps.
+    let gaps = profile(&voice, &it, -120.0, None, Some(&reference))
+        .ok()
+        .and_then(|yours| yours.space.whole);
+    Rig::new(yours, voice, it, original.k, reference, checked).with_gaps(gaps)
 }
 
 /// Every reading of the sound itself is what `play` said it would be, with every kind of block at work.
@@ -114,10 +119,19 @@ fn a_vocal_sounds_as_its_settings_read() {
 /// Nobody turns a knob after `careful`: what it can't read must not end up far off, and it has to say so.
 #[test]
 fn a_reverb_that_is_hard_to_read_is_never_far_off() {
+    // By the gaps between the words, and by the rests alone, as in a song that an older meek measured.
+    rayon::join(|| never_far_off(false), || never_far_off(true));
+}
+
+fn never_far_off(older: bool) {
     let (inst, tone, phrases) = synth_song(40.0, 7);
     let dry = mix(&tone, &breath(&tone));
     let found = |original: &Audio, yours: &Audio, inst: &Audio| {
-        let (chain, guess) = rig(original, yours, inst).careful(&Chain::usual()).expect("a match");
+        let mut rig = rig(original, yours, inst);
+        if older {
+            rig.reference.space.whole = None;
+        }
+        let (chain, guess) = rig.careful(&Chain::usual()).expect("a match");
         (Settings::from(chain), guess)
     };
     let wet = reverb(&dry, 1.4, -12.0, 1, -4.0);
@@ -189,6 +203,72 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
         rooms[0].as_ref().is_some_and(|room| room.decay <= 2.0) && rooms[1].is_none(),
         "{rooms:?}"
     );
+}
+
+/// What the gaps between the original's words say of its reverb counts more than how loud the ends of your lines are. Where they aren't
+/// sure, your voice gets the likeliest reverb, and the song says that it is a guess, how long it is, and that an echo may be missing.
+#[test]
+fn a_finished_song_has_the_reverb_between_the_words() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let dry = mix(&tone, &breath(&tone));
+    // Lines that fade as if there were a reverb, and lines that you let go too soon.
+    let (mut soft, mut short) = (dry.clone(), dry.clone());
+    for &(_, end) in &phrases {
+        short.0.iter_mut().for_each(|side| side[at(end - 0.2)..at(end + 0.1)].fill(0.0));
+        for s in 0..at(0.6) {
+            let fades = 0.1 * 10f32.powf(-3.0 * s as f32 / at(0.6) as f32) * (s as f32 * 0.03).sin();
+            soft.0.iter_mut().for_each(|side| side[at(end) + s] += fades);
+        }
+    }
+    let wet = reverb(&dry, 1.4, -12.0, 1, -4.0);
+    let room = |chain: &Chain| Settings::from(chain.clone()).room.unwrap_or_default();
+    for (ends, yours) in [("soft", soft), ("short", short)] {
+        let rig = rig(&wet, &yours, &inst);
+        let (chain, guess) = rig.careful(&Chain::usual()).expect("a match");
+        let by_rests = room(&rig.matched(&Chain::usual(), None).expect("a match"));
+        let (set, row) = (room(&chain), rig.report(&chain).expect("a report").space[0].clone());
+        let near = (set.send + 12.0).abs() < 4.0 && (set.decay - 1.4).abs() < 0.3;
+        // What you leave after a line yourself still sounds there.
+        assert!(
+            guess.is_none() && near && (row.status == Status::Ok || ends == "soft"),
+            "{ends} ends: {guess:?} {set:?}, by the rests {by_rests:?}, {row:?}"
+        );
+    }
+
+    let mut unsure = rig(&reverb(&close_words(1, 0.05), 0.8, -10.0, 1, 0.0), &close_words(2, 0.05), &inst);
+    let whole = unsure.reference.space.whole.as_mut().expect("what the gaps say");
+    whole.sure = false;
+    let done = |rig: &Rig| {
+        meek_core::finish::finish(Wanted {
+            rig,
+            vocal: &close_words(2, 0.05),
+            inst: &inst,
+            music: &Music::at(0.0),
+            goal: -14.0,
+            chain: Chain::usual(),
+            yours: Yours::default(),
+            file: &Found::default(),
+        })
+        .expect("a song")
+    };
+    let song = done(&unsure);
+    let set = room(&song.chain);
+    assert!((set.decay / 0.8 - 1.0).abs() < 0.25 && (set.send + 10.0).abs() < 4.0, "{set:?}");
+    let says = |song: &Done, what: &str, line: &str| song.says.iter().any(|x| x.text.contains(what) && x.line.as_deref() == Some(line));
+    let one = format!("yours gets one of {:.1} s", set.decay);
+    assert!(song.is_guess && says(&song, &one, "verb"), "no '{one}' in {:?}", song.says);
+    assert!(says(&song, "the original never rests for long enough", "verb"), "{:?}", song.says);
+    assert!(!song.all.iter().any(|x| x.text.contains("echo")), "{:?}", song.all);
+
+    let whole = unsure.reference.space.whole.as_mut().expect("what the gaps say");
+    whole.echo = Some(Repeat {
+        time: 0.32,
+        level: -12.0,
+        fall: -8.0,
+    });
+    whole.lead = 250.0;
+    let song = done(&unsure);
+    assert!(says(&song, "may have an echo every 320 ms", "echo"), "{:?}", song.says);
 }
 
 /// Lines of your own, music from headphones and hiss: none of it is a reverb, and only what a match reads is without it.

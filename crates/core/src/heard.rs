@@ -61,6 +61,11 @@ impl Whole {
         Some(Repeat { fall, ..echo })
     }
 
+    /// Whether this rings about as long as a reverb of so many seconds, or longer.
+    pub(crate) fn lasts_like(&self, seconds: f64) -> bool {
+        self.rt60 * NEAR >= seconds
+    }
+
     /// Whether there is a reverb for sure.
     fn is_wet(&self) -> bool {
         self.sure && !self.none
@@ -200,6 +205,26 @@ impl Profile {
         let whole = self.space.whole.as_ref()?;
         let dry = whole.none || (!whole.sure && self.space.tail_early <= FLOOR + 0.5);
         if dry { Some(FLOOR) } else { whole.sure.then_some(whole.send) }
+    }
+
+    /// The reverb of this voice, or that it has none, where the gaps are sure of it and nothing echoes that could pass for a part of it.
+    pub(crate) fn surely(&self) -> Option<&Whole> {
+        let whole = self.space.whole.as_ref().filter(|x| x.is_heard() && x.sure)?;
+        let dry = self.space.tail_early <= FLOOR;
+        (whole.echo.is_none() && self.repeats().is_none() && !dry).then_some(whole)
+    }
+
+    /// The likeliest reverb of this voice, whether the gaps are sure of it or not. Nothing where they are too few, or hear none.
+    pub(crate) fn likely(&self) -> Option<&Whole> {
+        let whole = self.space.whole.as_ref().filter(|x| x.is_heard() && !x.none)?;
+        (self.space.tail_early.is_nan() || self.space.tail_early > FLOOR).then_some(whole)
+    }
+
+    /// The time in seconds of an echo that this voice may have. Nobody can tell whether it does.
+    pub(crate) fn may_repeat(&self) -> Option<f64> {
+        let whole = self.space.whole.as_ref()?;
+        self.heard().filter(|who| who.echo.is_none())?;
+        whole.repeats().map(|x| x.time)
     }
 
     /// How long the gaps say the reverb is. Nothing where they aren't sure, or where an echo hides it.

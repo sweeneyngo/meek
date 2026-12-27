@@ -1,11 +1,14 @@
 //! A match for a song that nobody turns a knob on afterwards. Where the original's reverb can hardly be read, it gets one that can't
 //! be far off. On the page somebody hears a wrong guess and turns it down.
 
+use serde_json::Map;
+
 use crate::chain::{Block, Chain, Does};
 use crate::dsp::FPS;
 use crate::features::Track;
+use crate::gaps::Whole;
 use crate::heard::By as Who;
-use crate::mixer::{Rig, Room};
+use crate::mixer::{Rig, Room, SILENT};
 use crate::recipe::{FAINTEST, LOUDEST, USUAL, Unit, nearer, rounded};
 use crate::space::{ECHO_RESTS, FLOOR, Rest};
 use crate::stats::{clip, db, mean32, median, percentile};
@@ -22,6 +25,10 @@ pub enum Guess {
     Drowned,
     /// Something else in the rests, such as a breath, was read as a long reverb.
     Misread,
+    /// An echo rings where the reverb does, so nobody can tell the two apart for sure.
+    Echo,
+    /// Its rests and the gaps between its words don't agree on how long the reverb is.
+    Length,
 }
 
 /// How far a reverb has to be over what is left of the music, in dB, before its length is believed whatever it is.
@@ -36,6 +43,9 @@ const SOONER: f64 = 15.0;
 /// A voice this much wider than the original's has too loud a reverb, in dB.
 const TOO_WIDE: f64 = 3.0;
 
+/// A reverb this near to the right level, in dB, stays as it was found.
+const NEARLY: f64 = 2.0;
+
 /// What a reverb is brought to the original's by.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum By {
@@ -43,6 +53,8 @@ enum By {
     Rests,
     /// That, its length and its tone.
     Everything,
+    /// Only its tone and its width there.
+    Tone,
     /// How wide the voice is, where you still sing in the rests.
     Width,
 }
@@ -56,6 +68,11 @@ const LEAD: f64 = 0.2;
 const SOFT: f64 = 12.0;
 /// This far under the original you don't sing at all. The lines that are missing are named by themselves.
 const MISSING: f64 = 30.0;
+
+/// Whether music hides the original's reverb, so that its rests say nothing.
+fn hides(guess: Option<Guess>) -> bool {
+    matches!(guess, Some(Guess::Files | Guess::Drowned))
+}
 
 impl Rig {
     /// A match as `matched` finds it, but for a reverb that it can't be sure of. The reason, if it is a guess.
@@ -113,16 +130,17 @@ impl Rig {
         let Some((id, Does::Verb(set))) = verb.map(|b| (b.id, &b.does)) else {
             return (None, None);
         };
-        // Where the gaps between the words are sure of it, `matched` has set just that.
         let who = self.reference.heard();
-        if who.is_some_and(|who| who.level == Some(Who::Gaps)) {
-            return (None, None);
+        let (known, likely) = (who.and_then(|who| who.length), self.reference.likely());
+        let echoes = self.reference.repeats().is_some() || orig.whole.as_ref().is_some_and(|x| x.echo.is_some());
+        // How long it is can be a guess even where the gaps are sure of how loud it is. `matched` has set that if the rests say nothing.
+        let sure = self.reference.surely();
+        if sure.is_some() || who.is_some_and(|who| who.level == Some(Who::Gaps)) {
+            let guess = if echoes { Guess::Echo } else { Guess::Length };
+            let decay = |sure: &Whole| if known == Some(Who::Rests) { orig.tail_rt60 } else { sure.rt60 };
+            let room = sure.and_then(|sure| self.as_the_gaps_say(found, id, set, sure, decay(sure)));
+            return (likely.filter(|_| known.is_none()).map(|_| guess), room);
         }
-        let known = who.and_then(|who| who.length);
-        let lasts = match known {
-            Some(Who::Gaps) => self.reference.lasts().unwrap_or(f64::NAN),
-            _ => orig.tail_rt60,
-        };
         let rests = self.rests().len();
         let guess = match unheard(&self.reference) {
             _ if known.is_some() => None,
@@ -132,6 +150,13 @@ impl Rig {
             None if orig.tail_early < orig.tail_floor + CLEAR => Some(Guess::Drowned),
             None => None,
         };
+        if let Some(likely) = likely.filter(|_| known.is_none()) {
+            let guess = guess.or(echoes.then_some(Guess::Echo));
+            let guess = guess.or(self.falls_sooner(orig.tail_rt60).then_some(Guess::Misread));
+            if guess.is_some() {
+                return (guess, self.likeliest(found, id, set, likely, echoes || !hides(guess)));
+            }
+        }
         // An echo fills the rests, and `matched` goes by other signs then. So it does where nothing at all is heard in them.
         let nothing = matches!(unheard(&self.reference), Some(Unheard::Reverb | Unheard::ReverbAndDelay));
         if self.reference.repeats().is_some() || nothing || orig.tail_early.is_nan() || orig.tail_early <= FLOOR {
@@ -150,10 +175,10 @@ impl Rig {
         }
         let works = found.block(id).is_some_and(Block::works);
         let [least, most] = LENGTHS;
-        let length = if works { set.decay } else { lasts };
+        let length = if works { set.decay } else { orig.tail_rt60 };
         let guess = guess.or(misread.then_some(Guess::Misread));
         let drowned = guess == Some(Guess::Drowned);
-        let unusual = (drowned || lasts.is_nan()) && !(least..=most).contains(&length);
+        let unusual = (drowned || orig.tail_rt60.is_nan()) && !(least..=most).contains(&length);
         let odd = misread || guess.is_some() && (unusual || self.wider(found) > TOO_WIDE);
         // Noise, a room or notes held longer hide what a reverb adds to yours. It is there all the same.
         let yours = self.tails(&self.play(&bare).track)[0];
@@ -162,17 +187,69 @@ impl Rig {
         if !odd && !hidden {
             return (guess, None);
         }
-        let sure = !misread && !drowned && lasts.is_finite();
+        let sure = !misread && !drowned && orig.tail_rt60.is_finite();
         let by = match (louder, sure) {
             (true, _) => By::Width,
-            (false, true) if known != Some(Who::Gaps) => By::Everything,
-            _ => By::Rests,
+            (false, true) => By::Everything,
+            (false, false) => By::Rests,
         };
         let start = Room {
-            decay: if sure { lasts } else { USUAL.decay },
+            decay: if sure { orig.tail_rt60 } else { USUAL.decay },
             ..USUAL
         };
         (guess, Some(self.like_the_original(&bare, id, start, by, LOUDEST)))
+    }
+
+    /// The reverb that the gaps are `sure` of, if it isn't about what `found` has `set`. How loud one rings after a line hangs on how you
+    /// end the line too, so by the rests alone yours can get far too much of it, or none. They only say how it sounds.
+    fn as_the_gaps_say(&self, found: &Chain, id: u32, set: &Room, sure: &Whole, decay: f64) -> Option<Room> {
+        let works = found.block(id).is_some_and(Block::works);
+        let bare = found.rested(&[id]);
+        let silent = Room { send: SILENT, ..USUAL };
+        if self.missing(sure, &bare) <= 0.0 {
+            return works.then_some(silent);
+        }
+        let start = Room {
+            decay,
+            ..if works {
+                set.clone()
+            } else {
+                self.like_the_original(&bare, id, Room { decay, ..USUAL }, By::Tone, LOUDEST)
+            }
+        };
+        match self.sent_like(&bare, id, start, sure, &Map::new()) {
+            Some(room) => (!works || (room.send - set.send).abs() > NEARLY).then_some(room),
+            None => works.then_some(silent),
+        }
+    }
+
+    /// The reverb that explains the most of the original's gaps, instead of what `found` has `set`. `softer` is whether what the rests say
+    /// counts too: something else may ring in both, and then the softer of the two is nearer.
+    fn likeliest(&self, found: &Chain, id: u32, set: &Room, likely: &Whole, softer: bool) -> Option<Room> {
+        let works = found.block(id).is_some_and(Block::works);
+        if softer && !works {
+            return None;
+        }
+        let bare = found.rested(&[id]);
+        let start = Room {
+            decay: likely.rt60,
+            ..if softer { set.clone() } else { USUAL }
+        };
+        let Some(mut room) = self.sent_like(&bare, id, start, likely, &Map::new()) else {
+            return Some(Room { send: SILENT, ..USUAL });
+        };
+        if softer {
+            room.send = room.send.min(set.send);
+        }
+        // It makes your voice no wider than the original's, unless it is that already.
+        for _ in 0..3 {
+            let more = self.wider(&bare.set(id, &Does::Verb(room.clone())));
+            if !(more > 0.0 && self.wider(&bare) < 0.0) {
+                break;
+            }
+            room.width = (room.width * 10f64.powf(-more / 20.0)).clamp(0.05, 1.0);
+        }
+        Some(rounded(&room))
     }
 
     /// Whether the original gets quiet much sooner than a reverb of this length would, in most of its rests. A single one may be cut
@@ -210,6 +287,14 @@ impl Rig {
                 let mut track = self.play(&with).track;
                 self.hush(&mut track, &alone);
                 let now = self.tails(&track);
+                if by == By::Tone {
+                    let decay = room.decay;
+                    room = Room {
+                        decay,
+                        ..nearer(room, orig, now)
+                    };
+                    continue;
+                }
                 if by == By::Everything {
                     room = nearer(room, orig, now);
                 }

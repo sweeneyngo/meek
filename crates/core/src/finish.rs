@@ -7,7 +7,6 @@ use crate::careful::Guess;
 use crate::chain::{Chain, Does, Fader};
 use crate::compare::{Report, Row, Status};
 use crate::dsp::{Audio, HOP, SR};
-use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
 use crate::mixer::Rig;
 use crate::music::{MOST, Music};
@@ -165,7 +164,8 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         say(About::Place, text, Some(&format!("go {at}")))
     }));
     all.extend(flat(file));
-    all.extend(guess.map(|guess| guessed(guess, &rig.reference)));
+    all.extend(guess.map(|guess| guessed(guess, rig, &chain)));
+    all.extend(may_echo(rig, &chain));
     // What is said at the end is of the song as it is, with its words evened out.
     let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;
     // Where meek was to set no EQ, nobody asked what one would leave.
@@ -379,14 +379,27 @@ fn flat(file: &Found) -> Option<Line> {
     file.flat.then(|| say(About::Lost, text, Some("vocal")))
 }
 
-/// Why the reverb is a guess.
-fn guessed(guess: Guess, original: &Profile) -> Line {
-    let text = match guess {
+/// Why the reverb is a guess, which one your voice got, and what to do if it is a wrong one.
+fn guessed(guess: Guess, rig: &Rig, chain: &Chain) -> Line {
+    let original = &rig.reference;
+    let set = chain.sends.iter().filter(|b| b.works()).find_map(|b| match &b.does {
+        Does::Verb(room) => Some(num(room.decay, 1)),
+        _ => None,
+    });
+    let yours = set
+        .as_ref()
+        .map_or("yours gets none".into(), |long| format!("yours gets one of {long} s"));
+    // Nobody has listened for an echo between the words, or nobody can tell. `may_echo` says that one by itself.
+    let echo = if original.heard().is_none() {
+        ", and an echo may be missing"
+    } else {
+        ""
+    };
+    let why = match guess {
+        // Only other files would help, so there is nothing to open.
         Guess::Files => {
             let found = unheard(original).map_or_else(String::new, |found| found.full() + " ");
-            // Only other files would help, so there is nothing to open.
-            let text = format!("{found}your voice gets an ordinary reverb, and it may miss an echo");
-            return say(About::Guess, text, None);
+            return say(About::Guess, format!("{found}so your reverb is a guess: {yours}{echo}"), None);
         }
         Guess::Rests(n) => {
             let times = match n {
@@ -394,14 +407,33 @@ fn guessed(guess: Guess, original: &Profile) -> Line {
                 1 => "rests only once".into(),
                 n => format!("rests only {n} times"),
             };
-            format!(
-                "the original {times} for long enough to hear its reverb well, so yours may be a little off, and an echo may be missing"
-            )
+            format!("the original {times} for long enough to hear its reverb well")
         }
-        Guess::Drowned => "the original's reverb is hardly louder than what is left of its music, so how long it is is a guess".into(),
-        Guess::Misread => "something else sounds in the original's rests, such as a breath, so how long its reverb is is a guess".into(),
+        Guess::Drowned => "the original's reverb is hardly louder than what is left of its music".into(),
+        Guess::Misread => "something else sounds in the original's rests, such as a breath".into(),
+        Guess::Echo => "the original's echo hides its reverb".into(),
+        Guess::Length => "the original's reverb sounds longer in some places than in others".into(),
     };
-    say(About::Guess, text, Some("verb"))
+    let then = if set.is_some() {
+        "if your lines ring on longer than the original's, turn the reverb down. if they are drier, turn it up"
+    } else {
+        "if the original's lines ring on and yours don't, turn the reverb up"
+    };
+    say(
+        About::Guess,
+        format!("{why}, so your reverb is a guess: {yours}{echo}. {then}"),
+        Some("verb"),
+    )
+}
+
+/// An echo that the original may have, and that yours was not given.
+fn may_echo(rig: &Rig, chain: &Chain) -> Option<Line> {
+    let time = rig.reference.may_repeat()?;
+    let has = chain.sends.iter().any(|b| b.works() && matches!(b.does, Does::Echo(_)));
+    let ms = num(1000.0 * time, 0);
+    let text =
+        format!("the original may have an echo every {ms} ms, too soft to be sure. yours has none. if you hear one there, turn yours up");
+    (!has).then(|| say(About::Guess, text, Some("echo")))
 }
 
 /// What no setting puts right. `report` is of the take without any, and the song is `length` samples long. `hushed` is whether something

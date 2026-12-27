@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::chain::{Block, Chain, Does, Fader, Own};
 use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Phrase, Report, SENT, Status, repeats_fill, response, sides, sides_clear};
 use crate::dsp::{NB, T};
-use crate::gaps::Repeat;
+use crate::gaps::{Repeat, Whole};
 use crate::heard::By;
 use crate::mixer::{Comp, Repeats, Rig, Room, SILENT, Settings, high_cut, low_cut};
 use crate::parts::{Named, named, still_odd};
@@ -545,11 +545,10 @@ impl Rig {
         let by_gaps = who.is_some_and(|who| who.level == Some(By::Gaps));
         let report = self.whole(bare)?;
         if let Some(whole) = whole.as_ref().filter(|_| by_gaps || report.space.iter().any(|r| r.label == SENT)) {
-            let own = (length == Some(By::Rests)).then_some(self.reference.space.tail_rt60);
-            let decay = lasts.or(own).unwrap_or(USUAL.decay);
+            let by_rests = length == Some(By::Rests);
+            let decay = if by_rests { self.reference.space.tail_rt60 } else { whole.rt60 };
             let room = hold(Room { decay, ..USUAL }, held);
-            let sent = (!whole.none).then(|| self.sent_like(bare, id, room, whole.send, held));
-            return Ok(sent.flatten());
+            return Ok(self.sent_like(bare, id, room, whole, held));
         }
         let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);
         let orig = &self.reference.space;
@@ -604,14 +603,21 @@ impl Rig {
         Ok(Some(hold(rounded(&room), held)))
     }
 
-    /// `room` as loud as the original's against the dry voice, as its gaps say: `send` in dB, with what your vocal has itself. The loudness
-    /// says how much that is, so nothing has to be tried.
-    fn sent_like(&self, bare: &Chain, id: u32, mut room: Room, send: f64, held: &Map<String, Value>) -> Option<Room> {
-        let missing = 10f64.powf(send / 10.0) - self.own_reverb();
+    /// The energy of the reverb that the original has, and that your vocal behind a chain hasn't, against the dry voice.
+    pub(crate) fn missing(&self, original: &Whole, chain: &Chain) -> f64 {
+        let theirs = if original.none { 0.0 } else { 10f64.powf(original.send / 10.0) };
+        theirs - self.own_reverb(original.rt60) - self.sent(chain)
+    }
+
+    /// `room` as loud as the original's against the dry voice, as its gaps say, with what your vocal has itself. The loudness says how
+    /// much that is, so nothing has to be tried.
+    pub(crate) fn sent_like(&self, bare: &Chain, id: u32, mut room: Room, original: &Whole, held: &Map<String, Value>) -> Option<Room> {
+        let missing = self.missing(original, bare);
         if missing <= 0.0 {
             return None;
         }
-        let more = db(missing) - self.sent(&bare.set(id, &Does::Verb(room.clone())));
+        let gives = self.sent(&bare.set(id, &Does::Verb(room.clone()))) - self.sent(bare);
+        let more = db(missing) - db(gives);
         room.send = (room.send + if more.is_finite() { more } else { 0.0 }).clamp(SILENT, LOUDEST);
         (room.send >= FAINTEST || self.part.is_some()).then(|| hold(rounded(&room), held))
     }

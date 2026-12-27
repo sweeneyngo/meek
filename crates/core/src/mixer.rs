@@ -847,15 +847,17 @@ impl Rig {
         self
     }
 
-    /// How loud the reverbs of a chain are against the dry voice, in dB, as the gaps would hear it.
+    /// The energy of all reverbs of a chain against the dry voice, as the gaps would hear it.
     pub(crate) fn sent(&self, chain: &Chain) -> f64 {
-        db(self.loud(chain).1.energy)
+        let reverbs = chain.blocks().any(|b| matches!(b.does, Does::Verb(_)) && b.works());
+        if reverbs { self.loud(chain).1.energy } else { 0.0 }
     }
 
-    /// The energy of the reverb that the vocal itself has, against the dry voice, as far as the gaps are sure of it.
-    pub(crate) fn own_reverb(&self) -> f64 {
-        let sure = self.gaps.as_ref().filter(|x| x.sure && !x.none);
-        sure.map_or(0.0, |x| power(x.send))
+    /// The energy of the reverb that the vocal itself has, against the dry voice, as well as its gaps can tell. A room, or words that
+    /// end softly, are no part of a reverb that lasts `seconds` if they are over much sooner.
+    pub(crate) fn own_reverb(&self, seconds: f64) -> f64 {
+        let lasting = self.gaps.as_ref().filter(|x| !x.none && x.lasts_like(seconds));
+        lasting.map_or(0.0, |x| power(x.send))
     }
 
     pub(crate) fn has(&self) -> Option<&[Band]> {

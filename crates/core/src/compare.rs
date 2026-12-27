@@ -1058,6 +1058,12 @@ fn of_reverb(key: &'static str, label: &'static str, r: &Profile, u: &Profile) -
             };
             unknown(row, why)
         }
+        // How much rings after a line hangs on how the line ends too, and against the voice both have the same.
+        ("tail_early", ..) if row.status == Status::Fix && apart.is_some_and(|x| x.abs() < SENT_TOL / 2.0) => Row {
+            status: Status::Ok,
+            advice: "ok".into(),
+            ..row
+        },
         // What rings after a line is mostly the echo then, and how much of it depends on how the line ends.
         ("tail_early", ..) if row.status == Status::Fix && r.repeats().is_some() && yours != Some(FLOOR) => match apart {
             Some(apart) if apart.abs() < SENT_TOL => Row {

@@ -80,13 +80,18 @@ describe('a chain', () => {
     expect(soundOf(other), 'nor is that a difference').toEqual(soundOf(two))
   })
 
-  it('keeps what core gave a block in one part of the song, and sends it back once you have turned the block', async () => {
-    const own = [{ part: 'Chorus', set: { send: -8 }, auto: ['send'] }]
+  it('keeps what core gave a block in a part of the song, but for the very knob that you turn, until it is turned back', async () => {
+    const yours = { part: 'Bridge', set: { send: -12 } }
+    const own = [{ part: 'Chorus', set: { send: -8, decay: 2.4 }, auto: ['send', 'decay'] }, yours]
     const five = toCore(FIVE)
     const value = { ...five, sends: five.sends.map((b) => (b.id === ID.room ? { ...b, own } : b)) }
     const found = await brainWith({ send: async () => ({ value, floats: new Float32Array() }), close: () => undefined }).recipe(FIVE)
     const desk = deskOf(found)
-    const back = toCore(withSets(found, [turned(blockIn(found, ID.room), { ...desk, room: { ...desk.room, send: -20 } })]))
-    expect(back.sends.map((b) => [b.set, b.own])).toEqual([[{ ...ALL.room.rest, send: -20 }, own], [ALL.delay.rest, undefined]])
+    const set = (room: Partial<typeof desk.room>) => withSets(found, [turned(blockIn(found, ID.room), { ...desk, room: { ...desk.room, ...room } })])
+    const chorus = (knob: string, to: number) => [{ part: 'Chorus', set: { [knob]: to }, auto: [knob] }, yours]
+    const back = toCore(set({ send: -20 }))
+    expect(back.sends.map((b) => [b.set, b.own])).toEqual([[{ ...ALL.room.rest, send: -20 }, chorus('decay', 2.4)], [ALL.delay.rest, undefined]])
+    expect([set({ decay: 3 }), set({ width: 0.5 }), set({})].map((chain) => toCore(chain).sends[0]?.own)).toEqual([chorus('send', -8), own, own])
+    expect(soundOf(found), 'only the parts have any, and that is heard').not.toEqual(soundOf(FIVE))
   })
 })

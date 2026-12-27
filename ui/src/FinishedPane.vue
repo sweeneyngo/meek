@@ -87,12 +87,14 @@ const files = computed(() => {
 const made = computed(() => props.finishing.made.value)
 const unheard = computed<Say[]>(() => (made.value && !made.value.sound ? [{ text: 'there is no room here to play the file, so “your cover” plays your blocks' }] : []))
 const stays = computed<Say[]>(() => props.finishing.apart.value.map(({ name, word }) => ({ text: `${name} is still ${word}. finish leaves it as you set it, “match ${name}” doesn’t`, line: name })))
+/** A knob counts in every part of the song, also where meek had something else for one. */
+const evened = computed<Say[]>(() => props.finishing.evened.value.map(({ name, parts }) => ({ text: `what you turned in ${name} now counts in ${parts} too, as you hear it. with undo, meek’s own is back there` })))
 /** What is in the file and not in the blocks. It only matters to somebody who goes on to turn them. */
 const only = computed(() => (!refused.value && fits.value && made.value?.sound ? made.value.live : ''))
 const says = computed<Say[]>(() => {
   if (refused.value) return refused.value.says.filter(({ text }) => text !== '')
   const lines = about.value?.says ?? []
-  return fits.value ? [...unheard.value, ...lines, ...stays.value] : lines
+  return fits.value ? [...unheard.value, ...lines, ...stays.value] : [...evened.value, ...lines]
 })
 const isMore = ref(false)
 /** As many as there is room for beside the song. All that is wrong with the files is there at once. */
@@ -143,7 +145,7 @@ function see(line: string) {
       </ul>
       <div class="last">
         <Button v-if="rest > 0" :text="isMore ? 'less' : `${rest} more`" :aria-expanded="isMore" @click="isMore = !isMore" />
-        <p v-if="!refused" class="about">listen before you publish: meek can’t hear whether it is good</p>
+        <p v-if="!refused" class="about">{{ fits ? 'listen before you publish: meek can’t hear whether it is good' : 'what meek can’t change is from the song before' }}</p>
       </div>
       <div v-if="isNarrow && !refused" class="row"><Button text="another take" @click="line.act('vocal')" /><Button text="new song" @click="line.act('new', 'song')" /></div>
     </Pane>

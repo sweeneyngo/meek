@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Barrier;
 use std::time::Duration;
 
-use common::{Rng, SONG, compress, delay, eq, mix, reverb, scale, shaped_noise, synth_song};
+use common::{Rng, SONG, compress, delay, eq, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use meek_core::chain::Chain;
 use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
@@ -1291,6 +1291,9 @@ fn taken_for(tray: &Value) -> Vec<Value> {
 fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     let dir = scratch("new");
     let (t, _) = sung(&dir);
+    // Yours is another voice than the original's: nobody sings a line twice in the very same pitch.
+    let (_, yours, _) = synth_song_moved(40.0, 7, 0.2);
+    wav(&t.vocal, &mix(&yours, &shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003)));
     let home = dir.join("home");
     let mut server = Server::start(&home);
     let make = |server: &Server, tray: &Value, how: Value| {

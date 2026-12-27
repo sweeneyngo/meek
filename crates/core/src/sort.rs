@@ -2,12 +2,14 @@
 //! that leaves it open. Where neither tells, it asks. It gets sound and names and never a file, so that the program and the browser can
 //! both use it.
 
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 
 use crate::align::align_to;
-use crate::dsp::{Audio, FPS, NB};
+use crate::dsp::{Audio, FPS, HOP, NB, SR};
 use crate::features::{Track, track};
-use crate::files::{KIN, Wrong, alike};
+use crate::files::{KIN, Wrong, alike_in};
 use crate::stats::{db, mean32, median, percentile};
 
 /// What a file is.
@@ -36,12 +38,17 @@ pub enum By {
 /// What one file is like by itself.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Heard {
+    seconds: f64,
     silent: bool,
     /// The share of it that is a rest, from its first sound to its last, and how many rests a minute has.
     rests: f64,
     pauses: f64,
+    /// How many seconds nobody plays before its first sound and after its last.
+    still: f64,
     /// How far its quiet tenth is under its loud moments, in dB. A voice falls silent, music hardly does.
     depth: f64,
+    /// The same without the silence of a file that hardly ever rests: there nobody plays yet, or any more, or all of the band waits.
+    falls: f64,
     /// How much of its usual loud moment is under a voice, in dB.
     bass: f64,
 }
@@ -57,6 +64,14 @@ enum Like {
 const STEP: usize = FPS as usize / 10;
 /// This far under the loud moments is a rest, in dB.
 const REST: f64 = 26.0;
+/// Music rests less often than this, by the minute.
+const SELDOM: f64 = 2.0;
+/// Music has more bass than this, by `Heard::bass`. Where it has less, that says nothing about the files.
+const THIN: f64 = -20.0;
+/// A file rests if this share of it does.
+const RESTS: f64 = 0.02;
+/// No song and no line of one is shorter than this, in seconds.
+const SHORTEST: f64 = 2.0;
 /// The loud moments of a file that has nothing in it are under this, on the scale of `Track::k`.
 const NOTHING: f64 = -20.0;
 
@@ -69,29 +84,43 @@ impl Heard {
         let to = all.iter().rposition(|l| !rest(l)).map_or(all.len(), |last| last + 1);
         let within = &all[from..to];
         let pauses = within.windows(2).filter(|w| !rest(&w[0]) && rest(&w[1])).count();
+        let pauses = pauses as f64 * 60.0 * FPS / (within.len().max(1) * STEP) as f64;
+        let sounds: Vec<f64> = all.iter().filter(|l| pauses >= SELDOM || !rest(l)).copied().collect();
         let sum = |v: &[f32]| v.iter().map(|&v| f64::from(v)).sum::<f64>();
         let least = 10f64.powf((top - 15.0) / 10.0);
         let loud = x.bands.iter().zip(&x.k).filter(|(_, k)| f64::from(**k) > least);
         let bass: Vec<f64> = loud.map(|(b, _)| db(sum(&b[..2])) - db(sum(b))).collect();
         Heard {
+            seconds: x.k.len() as f64 / FPS,
             silent: bass.is_empty() || top < NOTHING,
             rests: within.iter().filter(|l| rest(l)).count() as f64 / within.len().max(1) as f64,
-            pauses: pauses as f64 * 60.0 * FPS / (within.len().max(1) * STEP) as f64,
+            pauses,
+            still: ((all.len() - within.len()) * STEP) as f64 / FPS,
             depth: top - percentile(&all, 10.0),
+            falls: top - percentile(&sounds, 10.0),
             bass: if bass.is_empty() { 0.0 } else { median(&bass) },
         }
     }
 
-    pub fn is_silent(&self) -> bool {
-        self.silent
+    /// Why it can't be any of the files that are asked for.
+    fn nothing(&self) -> Option<&'static str> {
+        if self.seconds < SHORTEST {
+            Some("this is too short to be a song or a voice")
+        } else {
+            self.silent.then_some("there is no sound in it")
+        }
     }
 
-    /// A voice alone falls silent between its lines and has no bass. The voices tried rest 8 times a minute and more, all music at most
-    /// once. What is neither for sure is only told by the files beside it.
+    fn never_rests(&self) -> bool {
+        self.pauses < SELDOM && self.rests < RESTS
+    }
+
+    /// A voice alone falls silent between its lines and has no bass. Most of the voices tried rest 8 times a minute and more, and music
+    /// hardly ever does. What is neither for sure, as a singer who holds the notes, is only told by the files beside it.
     fn like(&self) -> Like {
-        if self.pauses >= 3.0 && self.rests >= 0.02 && self.depth >= 30.0 && self.bass < -16.0 {
+        if self.pauses >= 3.0 && self.rests >= RESTS && self.depth >= REST && self.bass < -16.0 {
             Like::Voice
-        } else if self.pauses < 2.0 && (self.depth < 14.0 || (self.depth < 25.0 && self.bass > -16.0)) {
+        } else if self.never_rests() && (self.depth < 14.0 || (self.depth < 25.0 && self.bass > -16.0)) {
             Like::Music
         } else {
             Like::Either
@@ -103,6 +132,8 @@ impl Heard {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Pair {
     alike: f64,
+    /// By how much the first is longer, in seconds.
+    longer: f64,
     /// How much the first has that the second hasn't, as a share of all moments and pitches of a voice, and the other way round.
     over: [f64; 2],
     /// Where the second starts in the first, in samples, and how well it fits there: what `align_to` found.
@@ -131,6 +162,13 @@ const NOTHING_OVER: f64 = 0.2;
 const HARDLY: f64 = 0.005;
 /// The same song twice, one of them as an mp3, was 0.99 alike. An original and its off-vocal were at most 0.86.
 const TWIN: f64 = 0.97;
+/// Two copies of one file are as long as each other, but for the bit that an mp3 adds, in seconds.
+const SAME_LENGTH: f64 = 1.0;
+/// Over less than this nothing can be said about two files, in frames.
+const LAP: usize = 5 * FPS as usize;
+/// A take that never falls silent has the song in it, from the headphones or the room, and goes up and down with it by 0.42 and more.
+/// Other music did by at most 0.29.
+const LEAKS: f64 = 0.35;
 
 impl Pair {
     /// Lays the second on top of the first.
@@ -139,14 +177,21 @@ impl Pair {
         let Ok(laid) = align_to(a, &ta.k, b, true) else {
             return Pair::default();
         };
-        let alike = alike(a, &laid.audio);
+        // Only where both have sound: a piece of a song is as much of it as the whole.
+        let from = laid.lag.max(0).cast_unsigned().div_ceil(HOP);
+        let to = laid.lag.saturating_add_unsigned(b.len()).max(0).cast_unsigned().min(a.len()) / HOP;
+        if to < from + LAP {
+            return Pair::default();
+        }
+        let alike = alike_in(a, &laid.audio, from * HOP..to * HOP);
         let over = if alike < KIN {
             [0.0; 2]
         } else {
-            over(ta, &track(&laid.audio, false))
+            over(&ta.bands[from..to], &track(&laid.audio, false).bands[from..to])
         };
         Pair {
             alike,
+            longer: (a.len() as f64 - b.len() as f64) / SR as f64,
             over,
             lag: laid.lag,
             corr: laid.corr,
@@ -157,6 +202,7 @@ impl Pair {
     #[must_use]
     pub fn turned(self) -> Pair {
         Pair {
+            longer: -self.longer,
             over: [self.over[1], self.over[0]],
             lag: -self.lag,
             ..self
@@ -182,15 +228,20 @@ impl Pair {
         self.alike >= KIN
     }
 
-    fn is_twin(&self) -> bool {
-        self.alike >= TWIN && self.over[0].max(self.over[1]) < HARDLY / 5.0
+    /// Whether the first has all that is in the second.
+    fn has_all(&self) -> bool {
+        self.alike >= TWIN && self.over[0].max(self.over[1]) < HARDLY / 5.0 && self.longer > -SAME_LENGTH
+    }
+
+    fn is_longer(&self) -> bool {
+        self.longer >= SAME_LENGTH
     }
 }
 
 /// How much of `a` isn't in `b`, and of `b` not in `a`, by the moment and the band. They have to start together.
-fn over(a: &Track, b: &Track) -> [f64; 2] {
+fn over(a: &[[f32; NB]], b: &[[f32; NB]]) -> [f64; 2] {
     type Bands = [f64; NB];
-    let powers = |t: &Track| -> Vec<Bands> { t.bands.iter().map(|f| f.map(f64::from)).collect() };
+    let powers = |t: &[[f32; NB]]| -> Vec<Bands> { t.iter().map(|f| f.map(f64::from)).collect() };
     let (a, b) = (powers(a), powers(b));
     let sum = |f: &Bands| f.iter().sum::<f64>();
     let both: Vec<f64> = a.iter().zip(&b).map(|(a, b)| sum(a).min(sum(b))).collect();
@@ -311,18 +362,42 @@ type Places = Vec<Option<Is>>;
 /// The files as they are, and how each two stand to each other.
 struct Table<'a> {
     pieces: &'a [Piece<'a>],
+    likes: Vec<Like>,
     pairs: Vec<Vec<Pair>>,
 }
 
-impl Table<'_> {
+impl<'a> Table<'a> {
+    fn new(pieces: &'a [Piece<'a>], pairs: Vec<Vec<Pair>>) -> Table<'a> {
+        let alone: Vec<Like> = pieces.iter().map(|piece| piece.heard.like()).collect();
+        // What has a singer over a file that isn't a voice has that file's music in it too, however quiet.
+        let has_music = |i: usize| (0..pieces.len()).any(|j| alone[j] != Like::Voice && pairs[i][j].stands() == Stands::Over);
+        let like = |i: usize| match alone[i] {
+            Like::Voice if has_music(i) => Like::Either,
+            like => like,
+        };
+        let likes = (0..pieces.len()).map(like).collect();
+        Table { pieces, likes, pairs }
+    }
+
+    /// Whether this file is hardly the off-vocal of that song. The bass stays when the singer goes, the music doesn't wait for long where
+    /// the song goes on, and it falls no deeper than the song.
+    fn is_hollow(&self, song: usize, file: usize) -> bool {
+        let [song, file] = [song, file].map(|i| self.pieces[i].heard);
+        let is_bare = if song.bass > THIN {
+            file.bass < song.bass - 3.0
+        } else {
+            file.still - song.still - (file.seconds - song.seconds).max(0.0) > 0.1 * song.seconds
+        };
+        is_bare || file.falls - song.falls > 6.0
+    }
+
     /// How badly the files fit these places: nothing for an original, its off-vocal and a voice. Every place is weighed against what
     /// has to be true of it, so that a new kind of file is a new line here and not another way through.
     fn cost(&self, places: &[Option<Is>]) -> u32 {
         let alone: u32 = places
             .iter()
-            .zip(self.pieces)
-            .map(|(place, piece)| {
-                let like = piece.heard.like();
+            .zip(self.pieces.iter().zip(&self.likes))
+            .map(|(place, (piece, like))| {
                 let is_said = piece.said.is_some();
                 match (place, like) {
                     _ if is_said => 0,
@@ -355,12 +430,20 @@ impl Table<'_> {
         let is_kin = pair.is_kin();
         let if_kin = |cost| if is_kin { cost } else { 0 };
         let said = self.pieces[i].said.is_some() || self.pieces[j].said.is_some();
-        let deeper = self.pieces[j].heard.depth - self.pieces[i].heard.depth;
-        // Every voice falls deeper than the music, and hardly an off-vocal falls deeper than the song it is of.
-        let shallow = u32::from(deeper < 8.0);
-        let hollow = if deeper > 6.0 { 2 } else { 0 };
+        // Every voice falls deeper than the music.
+        let shallow = u32::from(self.pieces[j].heard.depth - self.pieces[i].heard.falls < 8.0);
+        let hollow = if self.is_hollow(i, j) { 2 } else { 0 };
         let Some(a) = a else {
-            return u32::from(b == Some(Is::Original) && pair.stands() == Over);
+            return match b {
+                Some(Is::Original) => u32::from(pair.stands() == Over),
+                // An off-vocal has no voice in it that is here alone.
+                Some(Is::OffVocal) if self.likes[i] == Like::Voice => if_kin(10),
+                // Of two files with the same music, and a singer in one of them, both have a place.
+                Some(Is::OffVocal) => 3 * u32::from(matches!(pair.stands(), Over | Under)),
+                // What is alike with a file that has no place is of another song.
+                Some(Is::You) => if_kin(10),
+                _ => 0,
+            };
         };
         match (a, b) {
             (Is::Original, Some(Is::OffVocal)) => {
@@ -371,17 +454,25 @@ impl Table<'_> {
                     Both => 1,
                     Under => 12,
                 };
-                if said { 0 } else { sound }
+                // What you say of one of them counts more, and the sound still tells which other one goes with it.
+                if said { sound.min(2) } else { sound }
             }
             (Is::Original | Is::OffVocal, Some(Is::You)) => if_kin(10) + shallow,
-            (Is::Original, Some(Is::Singer)) => 10 - if_kin(10) + shallow,
+            (Is::Original, Some(Is::Singer)) => match pair.stands() {
+                Over | Neither | Both => shallow,
+                // The music is missing in the singer alone, and not the other way round.
+                Apart | Under => 10 + shallow,
+            },
             (Is::OffVocal, Some(Is::Singer)) => if_kin(6) + shallow,
             // The same line sung by the same person can be alike.
             (Is::You, Some(Is::Singer)) => if_kin(1),
             (Is::Original, Some(Is::Cover)) => match pair.stands() {
                 Both => 0,
-                Over | Under | Neither => 5,
-                Apart => 6,
+                // Two quiet singers, or a singer that nobody hears.
+                Neither => 1,
+                // The louder the two singers are, the less alike it is.
+                Apart => 3,
+                Over | Under => 5,
             },
             (Is::Cover, Some(Is::OffVocal)) => match pair.stands() {
                 Over => hollow,
@@ -440,31 +531,41 @@ const WITHOUT: [&str; 16] = [
 ];
 const WITH: [&str; 2] = ["original", "official"];
 
-/// Whether the name says that a singer is in it, or that none is.
-fn named(name: &str) -> Option<bool> {
+/// Whether this word is in the name.
+fn has(name: &str, word: &str) -> bool {
     // A Mac may write ボ as two letters.
     let name = name.to_lowercase().replace("ホ\u{3099}", "ボ");
     let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let name = format!(" {} ", words.join(" "));
     // Japanese is written without spaces.
-    let has = |word: &&str| {
-        if word.is_ascii() {
-            name.contains(&format!(" {word} "))
+    if word.is_ascii() {
+        name.contains(&format!(" {word} "))
+    } else {
+        name.contains(word)
+    }
+}
+
+/// Whether the name of each file says that a singer is in it, or that none is.
+fn named(pieces: &[Piece]) -> Vec<Option<bool>> {
+    let songs: Vec<&Piece> = pieces.iter().filter(|piece| piece.heard.like() != Like::Voice).collect();
+    // A word that all of the songs have is what the song is called.
+    let tells = |word: &&&str| songs.len() < 2 || !songs.iter().all(|piece| has(piece.name, word));
+    let [without, with] = [&WITHOUT[..], &WITH[..]].map(|words| words.iter().filter(tells).collect::<Vec<_>>());
+    let of = |piece: &Piece| {
+        if without.iter().any(|word| has(piece.name, word)) {
+            Some(false)
         } else {
-            name.contains(*word)
+            with.iter().any(|word| has(piece.name, word)).then_some(true)
         }
     };
-    if WITHOUT.iter().any(has) {
-        Some(false)
-    } else {
-        WITH.iter().any(has).then_some(true)
-    }
+    pieces.iter().map(of).collect()
 }
 
 /// Of ways that fit the sound equally well, those that fit the names best.
 fn by_name(pieces: &[Piece], ways: &[Places]) -> Vec<Places> {
+    let named = named(pieces);
     let fits = |places: &Places| -> i32 {
-        let each = places.iter().zip(pieces).map(|(place, piece)| match (place, named(piece.name)) {
+        let each = places.iter().zip(&named).map(|(place, named)| match (place, named) {
             (Some(Is::OffVocal), Some(false)) | (Some(Is::Original), Some(true)) => 1,
             (Some(Is::Original | Is::Cover), Some(false)) | (Some(Is::OffVocal), Some(true)) => -1,
             _ => 0,
@@ -478,33 +579,54 @@ fn by_name(pieces: &[Piece], ways: &[Places]) -> Vec<Places> {
 /// Sorts up to `MOST` files. `pair` says how the second of two stands to the first, which always comes before it.
 pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
     let n = pieces.len().min(MOST);
-    let twin = |j: usize| (0..j).find(|&i| pair(i, j).is_twin());
-    // Those that are there for the first time, and have something in them.
-    let own: Vec<usize> = (0..n).filter(|&i| !pieces[i].heard.silent && twin(i).is_none()).collect();
-    let table = Table {
-        pieces: &own.iter().map(|&i| pieces[i]).collect::<Vec<_>>(),
-        pairs: own
-            .iter()
-            .map(|&i| {
-                own.iter()
-                    .map(|&j| match i.cmp(&j) {
-                        std::cmp::Ordering::Less => pair(i, j),
-                        std::cmp::Ordering::Equal => Pair::default(),
-                        std::cmp::Ordering::Greater => pair(j, i).turned(),
-                    })
-                    .collect()
-            })
-            .collect(),
+    let pair = |i: usize, j: usize| match i.cmp(&j) {
+        Ordering::Less => pair(i, j),
+        Ordering::Equal => Pair::default(),
+        Ordering::Greater => pair(j, i).turned(),
     };
+    // Of two that are the same the longer one counts, whichever comes first.
+    let copy_of = |j: usize| {
+        let is_copy = |&i: &usize| pair(i, j).has_all() && (i < j || pair(i, j).is_longer());
+        (0..n).find(is_copy).map(|i| pair(i, j))
+    };
+    let nothing = |i: usize| match copy_of(i) {
+        _ if pieces[i].heard.nothing().is_some() => pieces[i].heard.nothing(),
+        Some(pair) if pair.is_longer() => Some("a piece of another file"),
+        Some(_) => Some("the same file once more"),
+        None => None,
+    };
+    let own: Vec<usize> = (0..n).filter(|&i| nothing(i).is_none()).collect();
+    let kept: Vec<Piece> = own.iter().map(|&i| pieces[i]).collect();
+    let pairs = own.iter().map(|&i| own.iter().map(|&j| pair(i, j)).collect());
+    let table = Table::new(&kept, pairs.collect());
     let sounds = table.best();
     let ways = by_name(table.pieces, &sounds);
     // Each file's place, if all ways agree on it.
     let agreed = |ways: &[Places], at: usize| ways.iter().all(|w| w[at] == ways[0][at]).then(|| ways[0][at]);
     let at = |is: Is| (0..own.len()).find(|&at| agreed(&ways, at) == Some(Some(is)));
     let wrong = at(Is::Original).zip(at(Is::OffVocal)).and_then(|(o, m)| table.pairs[o][m].wrong());
-    let is_mixed = |file: usize| {
-        let has_music = |is| at(is).is_some_and(|other| table.pairs[file][other].is_kin());
-        table.pieces[file].heard.like() == Like::Music || has_music(Is::OffVocal)
+    // What is wrong with a file as your voice.
+    let not_alone = |file: usize| {
+        let piece = &table.pieces[file];
+        let to = |is| at(is).map(|other| table.pairs[file][other]);
+        let leaks = [Is::Original, Is::OffVocal]
+            .into_iter()
+            .filter_map(to)
+            .any(|pair| pair.corr >= LEAKS);
+        if table.likes[file] == Like::Music || to(Is::OffVocal).is_some_and(|pair| pair.is_kin()) {
+            Some(MIXED)
+        } else {
+            (piece.said.is_none() && piece.heard.never_rests() && !leaks).then_some(RESTLESS)
+        }
+    };
+
+    // Something else in the place of your voice.
+    let is_other = |file: usize| {
+        let is_kin = [Is::Original, Is::OffVocal]
+            .into_iter()
+            .filter_map(&at)
+            .any(|other| table.pairs[file][other].is_kin());
+        at(Is::You).is_none() && table.pieces[file].heard.never_rests() && !is_kin
     };
 
     let open: Vec<usize> = (0..own.len()).filter(|&at| agreed(&ways, at).is_none()).collect();
@@ -524,15 +646,12 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
                 wrong: None,
             };
             let Some(at) = own.iter().position(|&own| own == i) else {
-                return nowhere(if pieces[i].heard.silent {
-                    "there is no sound in it"
-                } else {
-                    "the same file once more"
-                });
+                return nowhere(nothing(i).unwrap_or_default());
             };
             match agreed(&ways, at) {
                 None if waits => nowhere("the next file tells what this one is"),
                 None => nowhere("meek can't tell what this one is"),
+                Some(None) if is_other(at) => nowhere("this sounds like other music, and not like a voice alone"),
                 Some(None) => nowhere("this one has no place in your cover"),
                 Some(Some(is)) => {
                     let by = if pieces[i].said.is_some() {
@@ -552,7 +671,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
                                 Wrong::Strangers => "this is other music than the original's",
                                 Wrong::Swapped => "the singer is in this one, and not in the original",
                             }),
-                            Is::You if is_mixed(at) => Some(MIXED),
+                            Is::You => not_alone(at),
                             _ => None,
                         },
                     }
@@ -569,6 +688,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
             _ => "two more files are missing".into(),
         },
         (None, None) if waits => "only the original or its off-vocal is missing".into(),
+        (None, None) if missing.is_empty() && at(Is::You).and_then(not_alone).is_some() => "your voice doesn't fit".into(),
         (None, None) => needs(&missing),
     };
     Sorted {
@@ -581,6 +701,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
 }
 
 const MIXED: &str = "the music is in it too. use the recording of your voice alone";
+const RESTLESS: &str = "this never falls silent, as a voice alone does. is it the right file?";
 
 fn words(is: Is, by: By, like: Like) -> &'static str {
     match (is, by) {
@@ -614,7 +735,9 @@ fn needs(missing: &[Is]) -> String {
 fn question(own: &[usize], ways: &[Places], open: &[usize]) -> Question {
     let could = |at: usize, is: Is| ways.iter().any(|w| w[at] == Some(is));
     let about = |at: usize, text: &'static str, all: &[(Is, &'static str)]| {
-        let choices = all.iter().filter(|(is, _)| could(at, *is));
+        // Where no file is the music for sure, this one may be, even if it doesn't sound like it.
+        let has_music = ways.iter().all(|w| w.contains(&Some(Is::OffVocal)));
+        let choices = all.iter().filter(|(is, _)| could(at, *is) || (*is == Is::OffVocal && !has_music));
         let choices = choices.map(|&(is, text)| Choice {
             file: own[at],
             is,
@@ -636,7 +759,7 @@ fn question(own: &[usize], ways: &[Places], open: &[usize]) -> Question {
     }
     let asks = [
         (Is::Cover, "which one is you?"),
-        (Is::Original, "which one has the singer in it?"),
+        (Is::Original, "which one is the original?"),
         (Is::OffVocal, "which one did you sing over?"),
         (Is::You, "which one is you?"),
     ];
@@ -650,7 +773,10 @@ fn question(own: &[usize], ways: &[Places], open: &[usize]) -> Question {
             })
             .collect()
     };
-    if let Some((is, text)) = asks.into_iter().find(|(is, _)| of(*is).len() > 1) {
+    // Once your voice is there, a cover beside it is no answer to which one is you.
+    let has_you = ways.iter().all(|w| w.contains(&Some(Is::You)));
+    let is_open = |is: Is| of(is).len() > 1 && !(is == Is::Cover && has_you);
+    if let Some((is, text)) = asks.into_iter().find(|(is, _)| is_open(*is)) {
         return Question { text, choices: of(is) };
     }
     let all = [

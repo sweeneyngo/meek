@@ -2,9 +2,10 @@
 # Break the code one way at a time (scripts/mutants.tsv: file, original, mutant, name, test) and require the tests to
 # fail. It works on copies in target/mutants, JOBS at a time, and leaves your files alone.
 # The test is the one that catches the mutant, like mixer::a_wet_chorus_gets_a_reverb_of_its_own. It runs first, by
-# itself, which saves minutes, and the mutant only has to build for that one. Leave it out for a new mutant: when there is
-# none, or it lets the mutant through, all the others run. Never write it by hand: after a run, --names puts down which test caught what. It reads the last run here,
-# or what GitHub has written: gh run view <id> --log | ./scripts/mutants.sh --names -
+# itself, which saves minutes, and the mutant only has to build for that one. Leave it out for a new mutant: when there
+# is none, or it lets the mutant through, all the others run. Never write it by hand: after a run, --names puts down
+# which test caught what. It reads the last run here, or what GitHub has written:
+# gh run view <id> --log | ./scripts/mutants.sh --names -
 # Give a word to run only the mutants with that word in their name. SINCE=origin/master runs only those that the changes
 # since then could let through, and --list says which, without running any.
 # GitHub runs parts of it side by side: PART=0/12 is the first of 12 equal parts, counted from 0, and PART=sound tries

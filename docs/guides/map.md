@@ -205,6 +205,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [finish](../../crates/core/src/finish.rs) | a finished song from one take, what you have set yourself left as it is, and what it says it can't do |
 | [careful](../../crates/core/src/careful.rs) | the match for a finished song: no reverb that is far off, volume moves that hold until the next phrase, and how your voice goes with the original's from moment to moment |
 | [files](../../crates/core/src/files.rs) | whether an original, its off-vocal and a vocal are what they are given as |
+| [sort](../../crates/core/src/sort.rs) | which of some files is the original, its off-vocal and your voice, in any order, and what to ask where nobody can tell |
 | [take](../../crates/core/src/take.rs) | what a recording needs before it is mixed: the voice in the middle, silence where nobody sings, a fade where it is cut off, and where it is clipped |
 | [sound](../../crates/core/src/sound.rs) | your vocal through a chain, as sound |
 | [last](../../crates/core/src/last.rs) | voice and off-vocal as one finished song, as loud as the original |
@@ -390,6 +391,13 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [mixer](../../crates/core/src/mixer.rs) `PREDELAY` the gap before it, for both
 4. [recipe](../../crates/core/src/recipe.rs) `USUAL` `solve_room` where meek starts, and how it gets closer
 5. [room](../../ui/src/kinds/room.ts) `panels` the pre-delay, written out for your DAW
+
+### which file is what
+
+1. [sort](../../crates/core/src/sort.rs) `cost` `between` what has to be true of an original, an off-vocal and a voice, and how much it counts against a file
+2. [sort](../../crates/core/src/sort.rs) `like` `over` `stands` what is heard for that: rests and bass, and whether one file has a singer that the other hasn't
+3. [sort](../../crates/core/src/sort.rs) `WITHOUT` `WITH` the words in a name that count where the sound leaves it open
+4. [sort](../../crates/core/src/sort.rs) `words` `question` `needs` what is said about each file, what is asked, and what is missing
 
 ### how a finished song ends up
 

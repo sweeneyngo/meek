@@ -40,7 +40,7 @@ impl Wrong {
 }
 
 /// An original and its own off-vocal were 0.72 and more alike in 27 songs, some of them pressed very loud.
-const KIN: f64 = 0.2;
+pub(crate) const KIN: f64 = 0.2;
 /// An original is over its off-vocal where somebody sings, against where nobody does: by 3 dB and more in those songs, and with the
 /// two swapped by at most -0.8. Where both are pressed until they are equally loud all through, nobody can tell which is which.
 const UNDER: f64 = -0.5;

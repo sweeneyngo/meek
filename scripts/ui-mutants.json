@@ -1242,6 +1242,12 @@
     "new": ""
   },
   {
+    "name": "the page opens on the song that was open last",
+    "file": "ui/src/address.ts",
+    "old": "songs.value.find((one) => one.name === last) ?? ",
+    "new": ""
+  },
+  {
     "name": "a take that is no longer there is not another one that starts the same",
     "file": "ui/src/takes.ts",
     "old": "      whole: true,\n",

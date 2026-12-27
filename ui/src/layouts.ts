@@ -200,7 +200,7 @@ export function whereItWent(): string | null {
   const told = kept('meek look is behind its word', 'no')
   if (told.value !== 'no') return null
   told.value = 'yes'
-  return CHOSEN.some((key) => kept(key, '').value !== '') ? 'look  colors, typefaces, dots and layouts are behind this word now' : null
+  return CHOSEN.some((key) => kept(key, '').value !== '') ? 'look  colors, typefaces, dots and layouts are in here now' : null
 }
 
 /** For colors no song is needed, so this always works. */

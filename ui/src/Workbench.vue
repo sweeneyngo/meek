@@ -263,7 +263,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
 
 <template>
   <!-- On a narrow screen this is a phone. Where a song or a vocal is added and the last line are the same ones for both, so turning a tablet loses no file that was picked. -->
-  <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
+  <div :class="isNarrow ? ['phone', { typing: line.typed.value !== null, answering: isAnswer }] : ['workbench', { filled: song && !adding.shown.value && !isLookAbove }]" :style="isNarrow ? room : undefined" @click.capture="letGo" @pointerdown.capture="hush" @pointerdown="pointed" @focusout="left">
     <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
@@ -528,7 +528,7 @@ main {
     display: none;
   }
 }
-/* The panes fill the screen, and what has no room in one scrolls inside it. In a lower window all of it scrolls. */
+/* The panes fill the screen, and what has no room in one scrolls inside it. In a lower window all of it scrolls, and so it does with the look above a song without blocks. */
 .filled {
   height: max(100dvh, 640px);
 }

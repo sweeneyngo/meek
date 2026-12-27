@@ -1,4 +1,4 @@
-/** The takes you have left with something turned that is in no finished song, by the time of their check. That is gone once you are back, and the page says so, also after a reload and the next day. */
+/** The takes you have left with something turned that is in no finished song, by the time of their check and the id of the song. That is gone once you are back, and the page says so, also after a reload and the next day. */
 const KEY = 'meek left'
 /** Nobody comes back to more of them than that. */
 const MOST = 50

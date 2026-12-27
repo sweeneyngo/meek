@@ -4,10 +4,13 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use meek_core::chain::Chain;
 use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
 use meek_core::files::Wrong;
+use meek_core::mixer::Rig;
+use meek_core::music::Music;
 use meek_core::stats::{db, mean32, nanmedian};
 use meek_core::take::Found;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -22,10 +25,15 @@ pub struct Meta {
     pub stem: Option<String>,
     pub lag_ms: f64,
     pub onset_corr: f64,
-    /// How loud the original is, in LUFS, and how much louder the off-vocal is in it than in its own file, in dB. A song that an
-    /// older meek measured has neither.
+    /// How loud the original is, in LUFS, and how loud the off-vocal is in it. A song that an older meek measured has neither, or
+    /// only `sits`: the level in dB, read through the original's voice, and up to 3 dB off. It is still written down, so that an older
+    /// meek can finish a song of this one too.
     pub loudness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sits: Option<f64>,
+    /// None too if that was read before meek looked where the music moves.
+    #[serde(default, deserialize_with = "moving")]
+    pub music: Option<Music>,
     /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
     pub wrong: Option<Option<Wrong>>,
@@ -34,6 +42,11 @@ pub struct Meta {
 /// What is written down as nothing was looked for, and what isn't there wasn't.
 fn looked<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Option<Wrong>>, D::Error> {
     Option::deserialize(from).map(Some)
+}
+
+fn moving<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Music>, D::Error> {
+    let music = Option::<Value>::deserialize(from)?.filter(|music| music.get("moves").is_some());
+    Ok(music.and_then(|music| serde_json::from_value(music).ok()))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,8 +80,18 @@ const FADED: usize = ENVELOPE_FPS / 2;
 impl Check {
     /// Whether `k` is the loudness of the voice that was checked, frame by frame.
     pub fn is_of(&self, k: &[f32]) -> bool {
+        self.is_like(k, |_| true)
+    }
+
+    /// The same for the numbers of it, in which its pauses are silent, see `take::Pauses`. Its picture still has what lies in them.
+    pub fn is_in(&self, rig: &Rig) -> bool {
+        self.is_like(&rig.play(&Chain::usual()).track.k, |frames| !frames.contains(&0.0))
+    }
+
+    fn is_like(&self, k: &[f32], counts: impl Fn(&[f32]) -> bool) -> bool {
         let heard = envelope(k);
-        let others = heard.iter().zip(&self.envelope).filter(|(a, b)| (*a - *b).abs() > ANOTHER);
+        let both = heard.iter().zip(&self.envelope).zip(k.chunks(FPS as usize / ENVELOPE_FPS));
+        let others = both.filter(|((a, b), frames)| counts(frames) && (*a - *b).abs() > ANOTHER);
         heard.len() == self.envelope.len() && others.count() <= FADED
     }
 }
@@ -196,7 +219,7 @@ fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
 }
 
 /// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
-/// the song) and `rig.bin` (what trying settings on yours needs).
+/// the song), `rig.bin` (what trying settings on yours needs) and `notes.bin` (the notes the original sings).
 pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
     Ok(song_dir(name)?.join(file))
 }
@@ -352,7 +375,7 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
         sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
-            for stale in ["check.json", "rig.bin", "vocal.wav"] {
+            for stale in ["notes.bin", "check.json", "rig.bin", "vocal.wav"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
             unfinished(&dir);
@@ -487,7 +510,9 @@ pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), Strin
 pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
     let now = serde_json::to_value(now).map_err(io)?;
     note(name, |meta| {
-        ["loudness", "sits", "wrong"].iter().for_each(|key| meta[*key] = now[*key].clone())
+        ["loudness", "sits", "music", "wrong"]
+            .iter()
+            .for_each(|key| meta[*key] = now[*key].clone())
     })
 }
 

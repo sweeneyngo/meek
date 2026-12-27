@@ -8,6 +8,9 @@ const FILES = Object.fromEntries(
 /** Pixels for each line of code. */
 const TALL = 0.2
 const LOWEST_BLOCK = 24
+/** A name this long has no room for a number beside it, so the number goes under it. */
+const LONG_NAME = 12
+const TWO_ROWS = 44
 
 const usedBy = (path) => Object.keys(FILES).filter((other) => FILES[other].uses.includes(path))
 
@@ -69,7 +72,7 @@ const stepList = (steps) =>
 /* ---------- the map ---------- */
 function drawMap(onPick) {
   const blocks = new Map()
-  const tall = ({ path }) => Math.max(LOWEST_BLOCK, Math.round(FILES[path].lines * TALL))
+  const tall = ({ path, short }) => Math.max(short.length < LONG_NAME ? LOWEST_BLOCK : TWO_ROWS, Math.round(FILES[path].lines * TALL))
 
   function block(file) {
     const button = el(

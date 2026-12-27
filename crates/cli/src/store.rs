@@ -421,9 +421,25 @@ pub fn made(name: &str) -> Vec<Made> {
     song_dir(name).map_or_else(|_| Vec::new(), |dir| made_in(&dir))
 }
 
+/// What is written down, and the take of the finished song there is: an older meek, or one that was ended right after it made that
+/// song, has not written that one down.
 fn made_in(dir: &Path) -> Vec<Made> {
+    let mut made = written(dir);
+    if let Some([take, _]) = now_finished(dir).filter(|[take, _]| made.iter().all(|one| one.take != *take)) {
+        made.push(Made { take, saved: None });
+    }
+    made
+}
+
+fn written(dir: &Path) -> Vec<Made> {
     let text = fs::read(dir.join(MADE)).unwrap_or_default();
     serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// The take and the id of the finished song there is.
+fn now_finished(dir: &Path) -> Option<[String; 2]> {
+    let words: Value = serde_json::from_slice(&fs::read(dir.join(FINISHED[1])).ok()?).ok()?;
+    Some([words["take"].as_str()?.into(), words["id"].as_str()?.into()])
 }
 
 /// The number of a take, or the one it gets once it is a song.
@@ -431,19 +447,11 @@ pub fn number(made: &[Made], take: &str) -> usize {
     1 + made.iter().position(|one| one.take == take).unwrap_or(made.len())
 }
 
-/// Gives the take of the finished song its number. That is asked for once there is one and again before it goes, so a meek that was
-/// ended between, or an older one, leaves none without.
+/// Writes down the take of the finished song, which has its number for good then. That is asked for once there is one, and again before
+/// it goes.
 fn count(dir: &Path) {
-    let words = fs::read(dir.join(FINISHED[1])).unwrap_or_default();
-    let Some(take) = serde_json::from_slice::<Value>(&words)
-        .ok()
-        .and_then(|words| Some(words["take"].as_str()?.to_string()))
-    else {
-        return;
-    };
-    let mut made = made_in(dir);
-    if made.iter().all(|one| one.take != take) {
-        made.push(Made { take, saved: None });
+    let made = made_in(dir);
+    if made.len() > written(dir).len() {
         let _ = keep_made(dir, &made);
     }
 }
@@ -459,7 +467,11 @@ pub fn saved(name: &str, take: &str, id: &str) -> Result<bool, String> {
     let Some(one) = made.iter_mut().find(|one| one.take == take) else {
         return Ok(false);
     };
-    one.saved = Some(id.into());
+    // Another window may still hand out an older song of this take. The one there is now stays saved.
+    let now = now_finished(&dir).map(|[_, id]| id);
+    if one.saved.is_none() || one.saved != now {
+        one.saved = Some(id.into());
+    }
     keep_made(&dir, &made).map(|()| true)
 }
 

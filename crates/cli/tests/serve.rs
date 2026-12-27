@@ -1282,11 +1282,21 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
             .status
     };
     let state = || [&row()["finished"]["no"], &row()["finished"]["saved"], &row()["saved"]].map(Clone::clone);
+    // An older meek wrote no such list. Its song has its number all the same, and is saved like any other.
+    let list = home.join("songs/two/made.json");
+    std::fs::remove_file(&list).expect("the list");
+    assert_eq!(server.get("/api/songs/two").json()["numbered"], json!([take]));
     assert_eq!((save(&louder["id"], take), state()), (200, [json!(1), json!(false), json!(1)]));
-    assert_eq!((save(&last["id"], take), state()), (200, [json!(1), json!(true), json!(1)]));
+    let saved = (200, [json!(1), json!(true), json!(1)]);
+    assert_eq!((save(&last["id"], take), state()), saved);
+    assert_eq!((save(&louder["id"], take), state()), saved, "an older one from another window");
     assert_eq!(save(&last["id"], &json!("another take")), 404);
     // Without its sound it is no finished song, and how its blocks were set is still known.
-    std::fs::remove_file(home.join("songs/two/finished.wav")).expect("the sound");
+    let sound = home.join("songs/two/finished.wav");
+    std::fs::write(&sound, &std::fs::read(&sound).expect("the sound")[..100_000]).expect("half of it");
+    let url = format!("/api/songs/two/finished?id={}", last["id"].as_str().expect("an id"));
+    assert!(row()["finished"].is_null() && server.get(&url).status == 404);
+    std::fs::remove_file(sound).expect("the sound");
     assert!(row()["finished"].is_null() && server.get("/api/songs/two").json()["finished"]["chain"].is_object());
 
     let next = checked(&server, "two", &t.vocal, "vocal").json();
@@ -1296,6 +1306,10 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!(second["file"], "two take 2 finished.wav");
     let numbered = &server.get("/api/songs/two").json()["numbered"];
     assert_eq!(numbered, &json!([take, next["check"]["time"]]));
+    // It keeps its number when it goes, also if nobody has written that down before.
+    std::fs::remove_file(&list).expect("the list");
+    let third = checked(&server, "two", &t.vocal, "vocal").json();
+    assert_eq!(third["numbered"], json!([next["check"]["time"]]));
     // Two takes can come within a second, and the page asks for one of them by its time.
     let is_whole = |song: &Value| song["check"]["time"].as_str().is_none_or(|time| time.ends_with(".000Z"));
     assert!(!is_whole(&song) || !is_whole(&next), "{}", next["check"]["time"]);

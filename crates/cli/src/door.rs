@@ -97,6 +97,12 @@ impl Kept {
         Kept::of(name).filter(|kept| kept.take == check.time)
     }
 
+    /// Whether its sound is there, and as long as it was made: three bytes for each moment of each side.
+    fn is_whole(&self, name: &str) -> bool {
+        let least = 6 * (self.seconds * SR as f64).round() as u64;
+        store::song_file(name, FINISHED[0]).is_ok_and(|sound| std::fs::metadata(sound).is_ok_and(|file| file.len() >= least))
+    }
+
     fn is_saved(&self, made: &[Made]) -> bool {
         made.iter().any(|one| one.saved.as_ref() == Some(&self.id))
     }
@@ -130,15 +136,14 @@ pub fn finished(name: &str, check: &Check) -> Option<Value> {
 /// What the list of songs says of one: the song that was finished from its last check, and the number of the take that was saved last.
 pub fn listed(name: &str, check: Option<&Check>) -> (Value, Option<usize>) {
     let made = store::made(name);
-    let is_there = store::song_file(name, FINISHED[0]).is_ok_and(|sound| sound.is_file());
-    let kept = check.filter(|_| is_there).and_then(|check| Kept::from(name, check));
+    let kept = check.and_then(|check| Kept::from(name, check)).filter(|kept| kept.is_whole(name));
     let song = kept.map(|kept| json!({ "no": store::number(&made, &kept.take), "saved": kept.is_saved(&made), "off": kept.off }));
     (json!(song), made.iter().rposition(|one| one.saved.is_some()).map(|at| at + 1))
 }
 
-/// Whether the song that is kept now has this id.
+/// Whether the song that is kept now has this id, and is whole.
 pub fn is_kept(name: &str, id: &str) -> bool {
-    Kept::of(name).is_some_and(|kept| kept.id == id)
+    Kept::of(name).is_some_and(|kept| kept.id == id && kept.is_whole(name))
 }
 
 /// A file as it was at some moment. None if it isn't there.

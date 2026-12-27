@@ -6,13 +6,15 @@ use std::thread;
 use meek_core::align::align_to;
 use meek_core::chain::{Chain, Does};
 use meek_core::dsp::{Audio, SR, shift};
-use meek_core::features::{Track, track};
+use meek_core::features::{Profile, Track, track};
 use meek_core::files::{Wrong, alike, wrong};
 use meek_core::finish::{Done, Wanted, Yours, is_quieter};
 use meek_core::fmt::{clock, num};
-use meek_core::last::{loudness, sits};
+use meek_core::last::loudness;
+use meek_core::music::Music;
+use meek_core::notes::Notes;
 use meek_core::stats::mean32;
-use meek_core::take::{Found, centred, clipped, faded, flat_topped};
+use meek_core::take::{Found, Pauses, centred, clipped, faded, flat_topped};
 
 use crate::store::{self, Meta, Stored};
 use crate::{Original, Placed, absolute, decode, encoded, file_name, held, load, measured, placed};
@@ -35,6 +37,8 @@ pub(crate) struct Asked<'a> {
     pub out: Option<&'a str>,
     /// Without it, a voice keeps its own tone.
     pub eq: bool,
+    /// Without it, every word stays as loud as it was sung.
+    pub words: bool,
     /// Even with files that look wrong.
     pub anyway: bool,
 }
@@ -55,8 +59,8 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
     // A new song is only kept once both are known to be sound files, and the right ones.
     let (take, known) = (take?, known?);
     let ((stored, it, ref_k), inst) = known.kept(song, asked.anyway)?;
-    let (sits, goal) = stands(&stored.meta)?;
-    let placed = taken_in(take, &ref_k, Some((&inst, &it)))?;
+    let (music, goal) = stands(&stored.meta)?;
+    let placed = taken_in(take, &stored.profile, &ref_k, Some((&inst, &it)), notes_of(song).as_ref())?;
     if !asked.anyway {
         is_the_take(vocal, &placed.found)?;
     }
@@ -71,10 +75,13 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         rig: &heard.rig,
         vocal: &heard.vocal,
         inst: &inst,
-        sits,
+        music: &music,
         goal,
         chain,
-        yours: Yours::default(),
+        yours: Yours {
+            as_sung: !asked.words,
+            ..Yours::default()
+        },
         file: &found,
     })?;
     for say in &done.all {
@@ -138,11 +145,18 @@ pub(crate) fn recording(path: &str) -> Result<Recording, String> {
     Ok(Recording { take, found })
 }
 
-/// Brings a take to its place, into the middle and to a soft end, and writes down what was wrong with it. `music` is the
-/// off-vocal, to look for it in the take.
-pub(crate) fn taken_in(raw: Recording, ref_k: &[f32], music: Option<(&Audio, &Track)>) -> Result<Placed, String> {
+/// Brings a take to its place in the song, into the middle and to a soft end, and writes down what was wrong with it. `music` is the
+/// off-vocal, to look for it in the take, and `notes` are the original's.
+pub(crate) fn taken_in(
+    raw: Recording,
+    original: &Profile,
+    ref_k: &[f32],
+    music: Option<(&Audio, &Track)>,
+    notes: Option<&Notes>,
+) -> Result<Placed, String> {
     let Recording { mut take, found } = raw;
     let aside = centred(&mut take);
+    let inst = music.map(|(inst, _)| inst);
     let (music, placed) = thread::scope(|s| {
         let take = &take;
         let music = music.map(|(inst, it)| s.spawn(move || music_in(take, inst, it)));
@@ -162,6 +176,8 @@ pub(crate) fn taken_in(raw: Recording, ref_k: &[f32], music: Option<(&Audio, &Tr
             ..placed
         };
     }
+    placed.pauses = Pauses::of(&placed.track, &original.spans);
+    let leaks = inst.is_some_and(|inst| placed.pauses.leak(&placed.vocal, inst));
     let ends = (take.len() as isize + placed.lag).max(0) as usize;
     placed.found = Found {
         aside,
@@ -169,6 +185,9 @@ pub(crate) fn taken_in(raw: Recording, ref_k: &[f32], music: Option<(&Audio, &Tr
         off: placed.off,
         cut_off: faded(&mut placed.vocal, ends).then_some(ends),
         music,
+        leaks,
+        noise: placed.pauses.noise(leaks),
+        key: notes.and_then(|notes| notes.moved(&Notes::of(&placed.vocal))),
         nowhere: lost,
         from_start: placed.from_start,
         ..found
@@ -254,6 +273,20 @@ fn kept(song: &str, files: Option<(&str, &str)>) -> Result<Song, String> {
     Ok(Song::Known(Box::new(known), inst))
 }
 
+/// The notes that the original sings. For a song from an older meek they are worked out from its voice, and kept from then on.
+pub(crate) fn notes_of(song: &str) -> Option<Notes> {
+    let [kept, voice] = [store::song_file(song, "notes.bin").ok()?, store::song_file(song, "voice.wav").ok()?];
+    let made = |path: &Path| path.metadata().and_then(|file| file.modified()).ok();
+    // An older meek that measures the song again leaves the notes of the original before that behind.
+    if let (true, Ok(bytes)) = (made(&kept) >= made(&voice), std::fs::read(&kept)) {
+        return Some(Notes::from_bytes(&bytes));
+    }
+    let notes = Notes::of(&load(&voice.display().to_string()).ok()?);
+    // The next take only waits a little longer without the file.
+    let _ = store::write(&kept, notes.to_bytes());
+    Some(notes)
+}
+
 /// Whether this is the off-vocal that a song was measured with.
 pub(crate) fn is_same(inst: &Audio, it: &Track) -> bool {
     same_music(&track(inst, false).k, &it.k)
@@ -266,16 +299,17 @@ fn same_music(a: &[f32], b: &[f32]) -> bool {
     a.len() == b.len() && mean32(&apart) <= 0.01 * mean32(b)
 }
 
-/// How much louder the off-vocal is in the original than in its own file, in dB, and how loud the original is, in LUFS.
-pub(crate) fn stands(meta: &Meta) -> Result<(f64, f64), String> {
-    meta.sits
+/// How loud the off-vocal is in the original, and how loud the original is, in LUFS. An older meek's number is still better than none.
+pub(crate) fn stands(meta: &Meta) -> Result<(Music, f64), String> {
+    let music = meta.music.clone().or(meta.sits.map(Music::at));
+    music
         .zip(meta.loudness)
         .ok_or_else(|| "nobody knows how loud the original is".into())
 }
 
-/// Whether both of these are known. An older meek kept neither.
+/// Whether all that this takes is known, or nobody can find out more: an older meek kept less, and the original may be gone.
 pub(crate) fn is_complete(meta: &Meta) -> bool {
-    stands(meta).is_ok()
+    meta.loudness.is_some() && meta.music.is_some() || stands(meta).is_ok() && !Path::new(&meta.full).is_file()
 }
 
 /// Finds what an older meek didn't write down of a song, from the files it was measured with, and keeps it. Not if another original
@@ -295,7 +329,9 @@ pub(crate) fn complete(song: &str, stored: &mut Stored, inst: &Audio) -> Result<
         return Ok(false);
     }
     meta.loudness = Some(loudness(&full));
-    meta.sits = Some(sits(&aligned, &voice, inst));
+    let music = Music::read(&aligned, &voice, inst, stored.profile.bleed);
+    meta.sits = Some(music.sung);
+    meta.music = Some(music);
     meta.wrong = Some(wrong(&aligned, inst));
     store::completed(song, meta).map(|()| true)
 }

@@ -191,5 +191,5 @@ crates/cli/src/finish.rs	if !own.contains(&holds(&aligned, &voice)) {	if false {
 crates/cli/src/door.rs	let wrong = meta.doubted()?;	let wrong = None::<Wrong>?;	finished: the page makes a song of files that looked wrong	serve::a_song_that_the_page_cannot_finish_says_why
 crates/cli/src/door.rs	is_some_and(|kept| kept.id == id)	is_some()	finished: the page saves a song that took the place of its own	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
 crates/cli/src/door.rs	(store::number(&made, &self.take), self.is_saved(&made))	(store::takes(name).count(), self.is_saved(&made))	finished: a take that was replaced before it became a song takes a number	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
-crates/cli/src/serve.rs	"wrong": door::doubt_of_song(meta),	"wrong": null,	adding: swapped files are only named at finish
-crates/cli/src/serve.rs	if meta.doubted() != Some(Wrong::Swapped) {	if false {	adding: a second window turns the two files round once more
+crates/cli/src/serve.rs	"wrong": door::doubt_of_song(meta),	"wrong": null,	adding: swapped files are only named at finish	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay
+crates/cli/src/serve.rs	if meta.doubted() != Some(Wrong::Swapped) {	if false {	adding: a second window turns the two files round once more	serve::a_wrong_file_is_named_when_it_is_added_and_the_others_stay

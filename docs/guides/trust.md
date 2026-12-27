@@ -63,7 +63,7 @@ Before and after say how far the two mixes are apart once both are equally loud:
 
 ## Where to use your ears
 
-- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines, and in `meek finish` the reverb and the delay move with the parts too, if at least two lines of a part clearly have another one. A block names a part that is off by itself, but only if you sing at least two lines of it, and if it is off by twice what counts as close enough. What a single line has, no block says.
+- **What comes and goes.** EQ, compressor, reverb and delay are one setting each for the whole song. Only the level moves with the parts and the lines, and in `meek finish` the reverb and the delay often move with the parts too, if at least two lines of a part clearly have another one. In 107 made-up mixes whose parts differ, it gave 71 a reverb or an echo by part, and 24 of the 48 with real singers. The others kept one setting. So does a song whose parts are cut a line too early or too late, or whose chorus never rests, if that would put a line much further off. A block names a part that is off by itself, but only if you sing at least two lines of it, and if it is off by twice what counts as close enough. What a single line has, no block says.
 - **A second voice.** Whatever is not in the off-vocal counts as the singer: doubles, choirs, shouts. meek can't add them to yours.
 - **Grit.** None of the twelve readings hears distortion, only what it does to loudness and tone.
 - **Long delays.** Over 1 s meek finds none. From 0.75 s on it misses one if the rests are shorter than two repeats.

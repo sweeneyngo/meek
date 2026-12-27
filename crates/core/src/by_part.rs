@@ -10,6 +10,7 @@ use crate::mixer::{Rig, Room};
 use crate::parts::Parts;
 use crate::recipe::{FAINTEST, LINES, LOUDEST, USUAL, Unit, owned};
 use crate::space::FLOOR;
+use crate::stats::median;
 
 /// How much nearer to the original the song has to read, in dB, see `off`. Those with alike parts came to 2.3, and nearly all others
 /// to over 4.
@@ -24,7 +25,7 @@ const ASTRAY: f64 = 4.4;
 const NO_SIDES: f64 = -30.0;
 /// The original's own voice has to be wider, or its rests louder, by this much, in dB, where a part gets so much more. In every song
 /// that was tried it was by 4 or more.
-const CLEAR: f64 = 3.0;
+pub(crate) const CLEAR: f64 = 3.0;
 /// If one in so many lines of a part has the reverb of the rest, the part is cut in the wrong place.
 const STRANGE: usize = 4;
 /// The most that one reading counts for, in dB.
@@ -142,6 +143,20 @@ impl Rig {
             *unit != Unit::Room || STRANGE * strange < count(&lines)
         };
         rest.contains(&true) && !own.is_empty() && own.iter().all(is_so)
+    }
+
+    /// Whether the original by itself has more reverb or echo in one part than in another, or less for a `more` under 0. By its usual
+    /// line, so that a last chorus that is wetter than the others says nothing of all of them.
+    pub(crate) fn has_more(&self, unit: Unit, more: f64, [part, other]: [&str; 2]) -> bool {
+        let read = |part: &str| {
+            let lines = self.lines_in(Some(part));
+            if unit == Unit::Room {
+                median(&each(&lines).map(|line| self.reference.over(&line).width).collect::<Vec<_>>())
+            } else {
+                self.reference.over(&lines).space.tail_early
+            }
+        };
+        (read(part) - read(other)) * more.signum() >= CLEAR
     }
 
     /// `found` as it is or with better reverbs, and the same with the reverb that `careful` would give the song, by the lines that

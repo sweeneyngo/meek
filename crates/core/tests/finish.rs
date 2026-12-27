@@ -494,7 +494,8 @@ fn what_you_set_stays_and_the_rest_is_found() {
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }
 
-/// A chorus that is wetter in the original, or that has an echo, is so in the finished song too, and the verse isn't. Where only the singer changes, or a part would get further off, all parts stay alike, and so does a
+/// A chorus that is wetter in the original, or that has an echo, is so in the finished song too, and the verse isn't. What is said of
+/// it is true of the original. Where only the singer changes, or a part would get further off, all parts stay alike, and so does a
 /// block that you have set.
 #[test]
 fn a_wet_chorus_is_as_wet_in_the_finished_song() {
@@ -592,16 +593,35 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         );
     }
 
+    // The original's bridge is as dry as its verse, so it isn't the rest that has a reverb.
+    let bridge = |s: usize| s > at(before(7)) && s < at(before(10));
+    let bridge = Audio(
+        dry.0
+            .each_ref()
+            .map(|side| side.iter().enumerate().map(|(s, x)| if bridge(s) { *x } else { 0.0 }).collect()),
+    );
+    let three = mix(&wet(2.0, -60.0, -9.0), &minus(&delay(&bridge, 0.3, -8.0, -6.0), &bridge));
+    let three = made_with(&three, &dry, Chain::usual(), &starts, "Bridge").all;
+    let none = "the verse has no reverb, and the chorus does. yours has none there either";
+    assert!(three.iter().any(|say| say.text == none), "{three:?}");
+
+    // Nothing is said of a reverb that you switch off, or of what you have set yourself.
     let own = |part: &str, knob: &str, by: f64| Own {
         part: part.into(),
         on: None,
         set: [(knob.into(), by.into())].into_iter().collect(),
         auto: Vec::new(),
     };
+    let mut chain = made(&much, Chain::usual()).chain;
+    chain.sends[0].on = false;
+    chain.sends[1].own = vec![own("Solo", "level", -6.0)];
+    let off = made(&much, chain);
+    assert!(off.all.is_empty() && !off.live.contains("a part"), "{:?}, {}", off.all, off.live);
     let mut chain = Chain::usual();
     chain.sends[0].own = vec![own("Chorus", "send", -6.0)];
     let set = made(&much, chain.clone());
     assert_eq!(set.chain.sends[0].own, chain.sends[0].own, "you have set how much");
+    assert!(!set.all.iter().any(|say| say.text.contains("the chorus has")), "{:?}", set.all);
     chain.sends[0].lock = true;
     assert_eq!(made(&much, chain.clone()).chain.sends[0], chain.sends[0], "a locked block");
 

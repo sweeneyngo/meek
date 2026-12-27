@@ -149,7 +149,7 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
           <Button v-if="isDemo" class="grow" text="get meek" kind="main" @click="getMeek" />
           <Button v-if="step.next" class="grow" :text="step.next.text" kind="main" @click="does(step.next)" />
           <Button v-for="one in step.others" :key="one.text" :text="one.text" @click="does(one)" />
-          <span class="quiet">
+          <span v-if="canStartOver || (canName && !showsName)" class="quiet">
             <Button v-if="canStartOver" text="start over" kind="bare" @click="line.act('start', 'over')" />
             <Button v-if="canName && !showsName" text="name and parts ▼" kind="bare" @click="line.act('name', 'and parts')" />
           </span>

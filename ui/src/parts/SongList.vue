@@ -25,14 +25,15 @@ function stateOf({ checked, source, finished }: SongSummary): string {
 /** Where a person stands with a song. A take that was saved is still theirs when another one has come after it. */
 function standsAt(song: SongSummary): string {
   if (song.damaged) return `! ${wrongWith(song.damaged)}`
+  if (song.wrong) return `! ${song.wrong.why}`
   const { saved, finished } = song
   const older = typeof saved === 'number' && saved !== finished?.no ? `take ${saved} is saved` : ''
   return [stateOf(song), older].filter(Boolean).join(', ')
 }
 
 /** What only somebody who mixes asks for: how many readings are off, and what the files hide. */
-function readingsOf({ checked, fixes, damaged, unheard }: SongSummary): string {
-  if (damaged) return ''
+function readingsOf({ checked, fixes, damaged, wrong, unheard }: SongSummary): string {
+  if (damaged || wrong) return ''
   const off = fixes === 0 ? 'nothing off' : `${fixes} off`
   return [checked === null || fixes === null ? '' : off, unheard?.short].filter(Boolean).join(', ')
 }
@@ -70,7 +71,7 @@ function press(name: string) {
     <ul :aria-label="label ?? 'songs'">
       <li v-for="song in items" :key="song.name">
         <button type="button" :aria-pressed="open === song.name" @click="press(song.name)">
-          <span>{{ song.name }}</span><span class="says"><span :class="{ wrong: song.damaged }">{{ standsAt(song) }}</span><span class="about">{{ readingsOf(song) }}</span></span>
+          <span>{{ song.name }}</span><span class="says"><span :class="{ wrong: song.damaged || song.wrong }">{{ standsAt(song) }}</span><span class="about">{{ readingsOf(song) }}</span></span>
         </button>
       </li>
     </ul>

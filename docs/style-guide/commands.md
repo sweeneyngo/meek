@@ -56,6 +56,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `song <name>` | open another song. A finished one is there again as you finished it, and `undo` leads back to your take. What you turned after that, or without a finished song, isn’t kept, and the line says so when you are back |
 | `songs` | the songs there are, which of them are finished and saved, which one is damaged, and a new one |
 | `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
+| `swap` | the original and the off-vocal the other way round, when meek hears the singer in the wrong one. Both files are there already, and so is your vocal, so nothing is dropped again |
 | `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry |

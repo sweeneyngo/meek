@@ -161,12 +161,14 @@ function tellOnReturn({ view, tell, left }: Given, { song, take, rack, back }: K
 }
 
 /**
- * Whatever came of it, a take that an older meek heard may have been listened to once more. It is still the same take, and
- * what you have set stays.
+ * Whatever came of it, a take that an older meek heard may have been listened to once more, and of a song that one measured it is
+ * known by now whether its files are wrong. It is still the same take, and what you have set stays.
  */
-async function hearAgain({ api, heardAgain }: Pick<Given, 'api' | 'heardAgain'>, name: string, from: From, isHere: () => boolean) {
+async function hearAgain({ api, heardAgain, retell }: Pick<Given, 'api' | 'heardAgain' | 'retell'>, { was, name }: { was: Song; name: string }, from: From, isHere: () => boolean) {
   const now = await api.song(name).catch(() => null)
-  if (now?.check?.looked === true && now.check.time === from.take && isHere()) heardAgain(now)
+  if (now?.check?.time !== from.take || !isHere()) return
+  if (was.check?.looked !== false) retell(now)
+  else if (now.check.looked === true) heardAgain(now)
 }
 
 /** Has meek make the song. Nothing on the page changes before all of it is here. */
@@ -197,7 +199,7 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
     refused.value = null
     // The list of songs has it now, and its take a number.
     const open = toRaw(song.value)
-    if (open) retell({ ...open, finished: came.answer, ...(open.numbered && { numbered: [...new Set([...open.numbered, from.take])] }) })
+    if (open) retell({ ...open, ...(isAnyway.value && { wrong: null }), finished: came.answer, ...(open.numbered && { numbered: [...new Set([...open.numbered, from.take])] }) })
     void refreshList().catch(() => undefined)
     const moved = now.units.filter((unit) => changed(from.setup, now.now(), [unit]).length > 0).map((unit) => BLOCKS[unit].name)
     show(true)
@@ -240,7 +242,7 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
       .finally(() => {
         if (asked.value === from) asked.value = null
         // It may have another name by now.
-        if (open.check?.looked === false) void hearAgain({ api, heardAgain }, song.value?.name ?? from.song, from, () => visit.value === from.visit)
+        if (open.check?.looked === false || open.music === null) void hearAgain({ api, heardAgain, retell }, { was: open, name: song.value?.name ?? from.song }, from, () => visit.value === from.visit)
       })
     return { done, meanwhile: 'finish  making the song', isNews: true }
   }

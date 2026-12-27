@@ -54,7 +54,7 @@ async function drag(name: 'dragover' | 'drop', ...files: File[]) {
 function fakeMeek(songs: Record<string, Partial<Song>>) {
   const calls: string[] = []
   const later: Record<'reference' | 'check', Deferred<Song> | undefined> = { reference: undefined, check: undefined }
-  const summary = ([name, { damaged }]: [string, Partial<Song>]): SongSummary => ({ name, phrases: 0, checked: null, level: null, fixes: null, damaged: damaged ?? null })
+  const summary = ([name, { damaged, wrong }]: [string, Partial<Song>]): SongSummary => ({ name, wrong: wrong ?? null, phrases: 0, checked: null, level: null, fixes: null, damaged: damaged ?? null })
   const server = {
     songs: async () => ({ songs: Object.entries(songs).map(summary), house: 0 }),
     song: async (name: string) => {
@@ -66,10 +66,15 @@ function fakeMeek(songs: Record<string, Partial<Song>>) {
       calls.push(`upload ${role}`)
       return { bytes: 1 }
     },
-    reference: (name: string, sections: string) => {
-      calls.push(`reference ${name} ${sections}`.trim())
+    reference: (name: string, { sections, sent, swap }: { sections: string; sent?: readonly Role[]; swap?: boolean }) => {
+      calls.push(`reference ${name} ${sections}${sent ? ` with only ${sent.join()}` : ''}${swap ? ' swapped' : ''}`.trim())
       later.reference = deferred<Song>()
       return later.reference.promise
+    },
+    anyway: async (name: string) => {
+      calls.push(`anyway ${name}`)
+      songs[name] = { ...songs[name], wrong: null }
+      return blank(name, songs[name])
     },
     check: (name: string, source: Source) => {
       calls.push(`check ${name} ${source}`)
@@ -162,6 +167,63 @@ it('a song is added and a vocal checked without leaving the page, and what is re
   expect(meek.calls).toEqual(['upload yours', 'check night-train mix'])
   await meek.done('check', 'night-train')
   expect([page.adding.shown.value, page.text()]).toEqual([null, ''])
+})
+
+it('wrong files are named where they were added, and one press puts them right or goes on', async () => {
+  const swapped = { kind: 'swapped', why: 'the voice is in the off-vocal', hint: 'the original has the singer' } as const
+  const strangers = { kind: 'strangers', why: 'not the music of this original', hint: 'the original stays' } as const
+  const songs: Record<string, Partial<Song>> = { one: {} }
+  const meek = fakeMeek(songs)
+  const page = await paneOn(meek, 'one')
+  await page.act('new', 'song two')
+  await page.type(1, '0:00 intro')
+  await page.listen('off.wav', 'song.wav')
+  meek.calls.length = 0
+  await meek.done('reference', 'two', { check: null, wrong: swapped })
+  // On its own row, with the files still there. The song that was open is still the open one.
+  expect(page.saidIn(swapped.why)).toEqual([false, true, false])
+  expect([page.saidIn('off.wav')[0], page.session.selected.value, page.text().includes('listen to it')]).toEqual([true, 'one', false])
+  await page.press('swap')
+  await meek.done('reference', 'two', { check: null })
+  // Nothing is sent again, and your vocal is next.
+  expect(meek.calls.splice(0)).toEqual(['reference two 0:00 intro swapped'])
+  expect([page.session.selected.value, page.adding.shown.value, page.line.said.value.text]).toEqual(['two', 'vocal', 'swap  the files of two are the right way round now'])
+
+  // Whoever has gone elsewhere is told, and the song itself says what is wrong and what to do.
+  await page.act('new', 'song three')
+  await page.listen('a.wav', 'b.wav')
+  await page.escape()
+  meek.calls.length = 0
+  await meek.done('reference', 'three', { check: null, wrong: strangers })
+  expect(page.text()).toBe('! three: not the music of this original see it')
+  await page.press('see it')
+  expect(page.text()).toBe('! not the music of this original the original stays pick another off-vocal go on anyway')
+  await page.act('swap')
+  expect(page.line.said.value).toMatchObject({ isWrong: true })
+  // The original stays, also tomorrow, when the form has forgotten both.
+  await page.act('new', 'song four')
+  await page.press('listen to it')
+  await page.fire(page.tagged('form')[0], 'onSubmit')
+  expect(page.saidIn('first.')).toEqual([true, true, false])
+  await page.act('new', 'song three')
+  expect([page.saidIn('the one there is')[0], page.saidIn('from the same release')[1]]).toEqual([true, true])
+  await page.pick(1, 'right.wav')
+  await page.listen()
+  expect(meek.calls.splice(0)).toEqual(['upload inst', 'reference three  with only inst'])
+  await meek.done('reference', 'three', { check: null, wrong: strangers })
+  await page.press('go on anyway')
+  await tick()
+  expect([meek.calls, page.adding.shown.value, page.text().includes(strangers.why)]).toEqual([['anyway three'], 'vocal', false])
+
+  // A vocal says it at its check, until you have finished a song with it.
+  const mixed = { time: 'v1', input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1, wrong: { kind: 'mixed', why: 'the music is in your vocal' } } as const
+  await page.escape()
+  songs['four'] = { check: mixed }
+  await page.act('song', 'four')
+  expect(page.text()).toBe('! the music is in your vocal drop another vocal')
+  songs['five'] = { check: mixed, finished: { id: 'x', seconds: 1, file: '', loud: '', live: '', chain: { steps: [], sends: [], fader: { id: 5, on: true, lock: false, kind: 'fader', set: { level: 0, moves: [] } } }, says: [] } }
+  await page.act('song', 'five')
+  expect(page.text()).toBe('')
 })
 
 it('what meek is at and how it came out are said wherever you have gone, and take you nowhere', async () => {

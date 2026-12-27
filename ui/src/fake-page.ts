@@ -51,7 +51,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const daw = createDawPage()
   const layouts = createLayouts(ref(false))
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
-  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref('') }
+  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref(''), noSwap: computed(() => 'not now'), swap: async () => null }
   const bin = ref<Bin>({ deleted: [], folder: 'deleted' })
   const meek = meekOf()
   const care = createCare({

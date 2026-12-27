@@ -16,10 +16,11 @@ type Box = {
   addEventListener: (name: string, heard: unknown) => void
   getRootNode: () => null
   focus: () => void
+  scrollIntoView: () => void
 }
 function box(tag: string, text = ''): Box {
   const on: Record<string, unknown> = {}
-  return { tag, text, on, kids: [], up: null, style: { display: '' }, addEventListener: (name, heard) => void (on[name] = heard), getRootNode: () => null, focus: vi.fn() }
+  return { tag, text, on, kids: [], up: null, style: { display: '' }, addEventListener: (name, heard) => void (on[name] = heard), getRootNode: () => null, focus: vi.fn(), scrollIntoView: vi.fn() }
 }
 function take(child: Box) {
   child.up?.kids.splice(child.up.kids.indexOf(child), 1)

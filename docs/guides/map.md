@@ -44,7 +44,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
-| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
+| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, what puts wrong files right, and the commands for them |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
 | [reopening](../../ui/src/reopening.ts) | opens a finished song as it was left: its blocks, its file to play and to save, and one step back to your take |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
@@ -76,9 +76,9 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
 | [FileDrop](../../ui/src/parts/FileDrop.vue) | a place to drop or pick one file, which says what is wrong with it |
-| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts |
+| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts, and which file is the wrong one |
 | [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
-| [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged |
+| [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged or has wrong files |
 | [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
 | [Band](../../ui/src/parts/Band.vue) | one band of an EQ: its kind and its three numbers |
 | [BlockInfo](../../ui/src/parts/BlockInfo.vue) | what a block is, and what you can do with it |
@@ -235,6 +235,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
 
+Whether the two files belong together is worked out in step 6 (`wrong` in files.rs). The answer to step 5 says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again.
+
 ### drop your vocal
 
 1. [YourVocal](../../ui/src/parts/YourVocal.vue) `pick` only your vocal, or your whole mix
@@ -252,6 +254,8 @@ If you drop the singer's own track too, `align_to` lines it up, and there is not
 13. [rack](../../ui/src/rack.ts) `openRack` asks for a recipe and sets the marks
 
 From your whole mix, the off-vocal is taken out first, the way it is when you add a song.
+
+If the vocal has the music in it, or fits the song nowhere, the answer says so (`doubt_of_take` in door.rs), and the line stands over the blocks until you drop another one or finish it anyway.
 
 ### turn a knob
 

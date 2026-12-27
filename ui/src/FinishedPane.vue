@@ -27,8 +27,8 @@ const made = computed(() => props.finishing.made.value)
 const refused = computed(() => props.finishing.refused.value)
 const fits = computed(() => props.finishing.fits.value)
 const name = computed(() => (props.take === undefined ? props.song : `${props.song}, take ${props.take}`))
-/** The files of the song are wrong, or only your vocal is. */
-const isOfSong = computed(() => refused.value?.says.some(({ line }) => line?.startsWith('new')) === true)
+/** What puts it right: the song's two files the other way round, another off-vocal, or another vocal. */
+const way = computed(() => refused.value?.says.find(({ line }) => line)?.line)
 
 /** What it plays is the finished song, whatever you have listened to before. */
 function play() {
@@ -49,9 +49,9 @@ function see(line: string) {
     <div v-if="refused" class="finished">
       <p class="wrong">! {{ refused.why }}</p>
       <p v-for="{ text } in refused.says" :key="text">{{ text }}</p>
-      <Button v-if="isOfSong" class="wide" text="new song" kind="main" @click="line.act('new', `song ${song}`)" />
+      <Button v-if="way === 'swap'" class="wide" text="swap" kind="main" @click="line.act('swap')" />
+      <Button v-else-if="way?.startsWith('new')" class="wide" text="pick another off-vocal" kind="main" @click="line.act('new', `song ${song}`)" />
       <Button v-else class="wide" text="drop another vocal" kind="main" @click="line.act('vocal')" />
-      <p class="about">If meek is wrong about it, go on all the same.</p>
       <Button class="wide" text="finish anyway" :is-waiting="finishing.isWorking.value" @click="line.act('finish', 'anyway')" />
     </div>
     <div v-else-if="made" class="finished">

@@ -80,7 +80,7 @@ it('an answer that is late changes nothing, and says why', async () => {
 })
 
 it('says why there is no song, and what is left where it can’t be played', async () => {
-  const { type, answer, answers, asked, finishing, view, you, line, went, turn } = await bench()
+  const { type, answer, answers, asked, finishing, view, you, line, went, turn, meek } = await bench()
   type('finish')
   answers[0]?.reject(new Refused('music in your vocal', { says: [{ text: 'render it alone', line: 'vocal' }] }))
   await settle()
@@ -101,6 +101,16 @@ it('says why there is no song, and what is left where it can’t be played', asy
   view.value = taken('v3')
   type('finish')
   expect(asked.at(-1)?.anyway, 'and not of the next one').toBe(false)
+
+  // Of a song from an older meek it is only known now that its files are wrong, and the page asks for that.
+  const old = taken('v5')
+  const wrong = { kind: 'swapped', why: 'the voice is in the off-vocal' } as const
+  view.value = { ...old, song: { ...old.song, music: null } }
+  meek.api.song = async () => ({ ...old.song, wrong })
+  type('finish')
+  answers.at(-1)?.reject(new Refused(wrong.why, { says: [{ text: '', line: 'swap' }] }))
+  await settle()
+  expect(view.value).toMatchObject({ song: { wrong } })
 
   const mix = taken('v4')
   view.value = { ...mix, song: { ...mix.song, check: { ...mix.song.check, time: 'v4', input: '', source: 'mix', lag_ms: 0, corr: 1 } } }

@@ -91,14 +91,17 @@ export type Source = 'vocal' | 'mix'
 export type AudioName = 'original' | 'inst' | 'vocal' | 'voice'
 export type AudioInfo = { available: boolean; offset: number }
 export type Section = [number, number, string, Num]
-/** `looked` is false for a whole mix, and for a take that an older meek heard. The first `finish` of that one listens to it once more. */
-export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num; looked?: boolean }
+/** `looked` is false for a whole mix, and for a take that an older meek heard. The first `finish` of that one listens to it once more. `wrong` is why no song would be made of it. */
+export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num; looked?: boolean; wrong?: Doubt | null }
 
 /** What the server can't read: the whole song, or only its last check. `why` names the file. */
 export type Damaged = { what: 'song' | 'check'; why: string }
 
 /** One check as it was, held against the original as it is now. */
 export type Take = { n: number; time: string; report: Report }
+
+/** A file that isn't what it was given as, in the server's words. Two are about a new song's files, and two about a vocal. `hint` is what might help. */
+export type Doubt = { kind: 'swapped' | 'strangers' | 'mixed' | 'nowhere'; why: string; hint?: string | null }
 
 export type Song = {
   name: string
@@ -116,6 +119,8 @@ export type Song = {
   /** The takes that became a song, by the time of their check. Their place in here is their number. An older meek has none, and numbers every check. */
   numbered?: string[]
   damaged?: Damaged | null
+  /** What is wrong with its original and its off-vocal, until you go on with them. An older meek only says so at `finish`. */
+  wrong?: Doubt | null
   unheard?: Unheard | null
   /** The song that was finished from this take, or null. Only a meek that can finish songs says either of these two. */
   finished?: Finished | null
@@ -148,6 +153,7 @@ export type SongSummary = {
   level: Num
   fixes: number | null
   damaged?: Damaged | null
+  wrong?: Doubt | null
   unheard?: Unheard | null
   source?: Source | null
   finished?: { no: number; saved: boolean } | null

@@ -69,11 +69,11 @@ it('your vocal is handed over as what you said it is, and a refusal is said wher
   expect(vocal.saidIn('no voice')).toEqual([true])
 })
 
-it('the list says beside a damaged song what to do about it', async () => {
+it('the list says beside a damaged song what to do about it, and which one has wrong files', async () => {
   const item = (name: string, damaged: Damaged | null) => ({ name, phrases: 0, checked: null, level: null, fixes: null, damaged })
-  const items = [item('kite', { what: 'check', why: '' }), item('harbour', null), item('moth', { what: 'song', why: '' })]
+  const items = [item('kite', { what: 'check', why: '' }), item('harbour', null), item('moth', { what: 'song', why: '' }), { ...item('tide', null), wrong: { kind: 'swapped' as const, why: 'the voice is in the off-vocal' } }]
   const rows = (await renderToString(h(SongList, { items }))).split('<li').slice(1)
-  expect(rows.map((row) => /Drop your vocal|Add it again|no vocal yet/.exec(row)?.[0])).toEqual(['Drop your vocal', 'no vocal yet', 'Add it again'])
+  expect(rows.map((row) => /Drop your vocal|Add it again|no vocal yet|! the voice is in the off-vocal/.exec(row)?.[0])).toEqual(['Drop your vocal', 'no vocal yet', 'Add it again', '! the voice is in the off-vocal'])
 })
 
 it('the list says where you stand with each song, and in grey how many readings are off', async () => {

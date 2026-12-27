@@ -6,6 +6,24 @@
     "new": "at"
   },
   {
+    "name": "wrong files are said on their own row when they are added",
+    "file": "ui/src/adding.ts",
+    "old": "song.wrong ? { kind: 'wrong', wrong: song.wrong } : { kind: 'idle' }",
+    "new": "{ kind: 'idle' }"
+  },
+  {
+    "name": "a song with wrong files keeps the one that isn't picked",
+    "file": "ui/src/adding.ts",
+    "old": "keeps ? { sent: sent.map(([slot]) => slot) } : {}",
+    "new": "{}"
+  },
+  {
+    "name": "a vocal with the music in it is named at its check",
+    "file": "ui/src/AddPane.vue",
+    "old": "(song.value?.finished ? undefined : song.value?.check?.wrong)",
+    "new": "undefined"
+  },
+  {
     "name": "a file dropped beside the rows waits to be checked",
     "file": "ui/src/AddPane.vue",
     "old": "    props.adding.hold(file)\n    return",
@@ -20,8 +38,8 @@
   {
     "name": "what is wrong with a file is said where it was dropped",
     "file": "ui/src/parts/NewSong.vue",
-    "old": "(failed.value?.file === slot ? failed.value.message : missing.value[slot])",
-    "new": "(failed.value ? failed.value.message : missing.value[slot])"
+    "old": "if (failed.value?.file === slot) return",
+    "new": "if (failed.value) return"
   },
   {
     "name": "picking a song stops the old one",
@@ -1304,8 +1322,8 @@
   {
     "name": "a take that was listened to once more is fetched anew",
     "file": "ui/src/finishing.ts",
-    "old": "        if (open.check?.looked === false) void",
-    "new": "        if (open.check === undefined) void"
+    "old": "        if (open.check?.looked === false ||",
+    "new": "        if (open.check === undefined ||"
   },
   {
     "name": "an answer is looked at again once its file is here",

@@ -70,7 +70,10 @@ const local = {
       if (e instanceof Refused || !(e instanceof Error)) throw e
       throw new Error(`${e.message} Drop the file again.`, { cause: e })
     }),
-  reference: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/reference`, post({ sections })),
+  /** With `sent`, the song keeps its other files and its vocal, and with `swap` it has its two the other way round. */
+  reference: (name: string, how: { sections: string; sent?: readonly Role[]; swap?: boolean }) => call<Song>(`/api/songs/${enc(name)}/reference`, post(how)),
+  /** Goes on with a song's files, whatever meek thinks of them. */
+  anyway: (name: string) => call<Song>(`/api/songs/${enc(name)}/anyway`, { method: 'POST' }),
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
   rename: (name: string, to: string) => call<{ name: string }>(`/api/songs/${enc(name)}/name`, post({ to })),
   parts: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/parts`, post({ sections })),
@@ -96,6 +99,7 @@ const demo: typeof local = {
   song: () => call(demoFile('song.json')),
   upload: refuse,
   reference: refuse,
+  anyway: refuse,
   check: refuse,
   rename: refuse,
   parts: refuse,

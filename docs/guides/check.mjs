@@ -259,15 +259,17 @@ async function pressLines({ page, state, sounds, expect, keep, button }) {
       const before = SONG.steps[i - 1]
       const isStill = JSON.stringify(settings) === JSON.stringify(before?.settings)
       const wasRight = i >= SONG.steps.length / 2 && turns[unit].every((name) => before.readings.find((one) => one.name === name).ok)
-      if (isStill) still.push(i + 1)
+      if (isStill) still.push(unit)
       if (says[i + 1] !== isStill || (prints[i] === prints[i - 1]) !== isStill || (isStill && !wasRight)) mistaken.push(i + 1)
     }
-    return [clips.size, new Set(buffers.map(printOf)).size, still.length, mistaken]
+    return [clips.size, new Set(buffers.map(printOf)).size, still, mistaken]
   }, TURNS)
   expect(!mistaken.length, `line ${mistaken.join()} changes nothing by mistake, or says so and does`)
+  // The EQ goes by your vocal as it came, so its second turn changes nothing. Of the others at most one may find nothing to do.
+  const others = still.filter((unit) => unit !== 'eq')
   expect(
-    clipsHeard === last + 4 && different === clipsHeard - still && still < 2,
-    `${clipsHeard} clips, ${different} of them different, and nothing left to change in ${still}`,
+    clipsHeard === last + 4 && different === clipsHeard - still.length && still.length === others.length + 1 && others.length < 2,
+    `${clipsHeard} clips, ${different} of them different, and nothing left to change in ${still.join(', ') || 'none'}`,
   )
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await button('match', '.matching__bar').click()

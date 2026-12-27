@@ -3,9 +3,12 @@ mod mixing;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use meek_core::chain::Chain;
+use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
 use meek_core::last::loudness;
-use mixing::common::{Rng, breath, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
+use meek_core::mixer::Rig;
+use mixing::common::{Rng, breath, eq, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use mixing::{load, save, strip};
 use serde_json::Value;
 
@@ -258,6 +261,14 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
         found["noise"].is_number() && found["leaks"] == false && reverb.as_f64().is_some_and(|x| x < -40.0),
         "{found}, a reverb of {reverb} dB"
     );
+    // What a match is worked out from is the same take, without them too.
+    let pack = std::fs::read(dir.join("home/songs/song/rig.bin")).expect("a pack");
+    let rig = Rig::from_bytes(&pack).expect("a rig");
+    let bare = rig.measure(&rig.play(&Chain::usual())).expect("a voice").space.tail_early;
+    assert!(
+        reverb.as_f64().is_some_and(|x| (x - bare).abs() < 0.5),
+        "{bare} dB in a match, {reverb} in the check"
+    );
     let song = load(&dir.join("song finished.wav"));
     let rest = song
         .0
@@ -281,6 +292,19 @@ fn a_rough_take_is_told_and_a_wrong_file_is_refused() {
     }
     said(&finish(&new("copies/full.wav", "copies/off.wav", "take.wav")));
     let kept = || std::fs::read_to_string(dir.join("home/songs/song/reference.json")).expect("the song");
+    // What it leaves of a tone it doesn't call as close as can be a moment later.
+    let shelf = Band {
+        kind: Kind::HighShelf,
+        freq: 4000.0,
+        gain: -10.0,
+        bw: 1.0,
+    };
+    save(&dir.join("dull.wav"), &eq(&dry, &[shelf]), &wav);
+    let told = said(&finish(&["song", "--vocal", "dull.wav"]));
+    assert!(
+        told.contains("under the original from 4 kHz") && told.contains("can tell, but for your tone"),
+        "{told}"
+    );
     let before = kept();
     assert!(before.contains("Rest"), "the named parts are gone");
     assert!(!before.contains("copies"), "it left files that are still there");

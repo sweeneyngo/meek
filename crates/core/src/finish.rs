@@ -25,8 +25,6 @@ const LATE_MS: isize = 20;
 const MIXED: f64 = 0.3;
 /// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
-/// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
-const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
 const QUIETER: f64 = 0.3;
 /// A voice that is off by this much at a usual moment is named, in dB.
@@ -81,6 +79,8 @@ pub struct Done {
     pub off: Vec<String>,
     /// Whether the reverb is a guess, and so in none of them.
     pub is_guess: bool,
+    /// Whether an EQ of meek's leaves some of the tone on purpose. That is in none of them either.
+    pub leaves_tone: bool,
     /// What the off-vocal is turned by in dB, for every tenth of a second. The last value holds until the end.
     pub music: Vec<f32>,
 }
@@ -188,13 +188,17 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     };
     // What there is to say needs no sound, so nobody waits for it.
     let read = || {
-        let bare = || rig.whole(&Chain::usual());
-        rayon::join(bare, || still_off(rig, &chain, &take, guess.is_some()))
+        // What is said at the end is of the song as it is, with its words evened out.
+        let after = || {
+            let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;
+            let off = still_off(rig, &chain, &take, &after, guess.is_some())?;
+            Ok::<_, String>((after, off))
+        };
+        rayon::join(|| rig.whole(&Chain::usual()), after)
     };
-    let ((done, level), (bare, off)) = rayon::join(made, read);
+    let ((done, level), (bare, after)) = rayon::join(made, read);
     let mut all = about(file, inst.len());
     all.extend(cant_save(&bare?, file, inst.len(), hushed));
-    all.extend(too_far(&chain));
     all.extend(words.told.map(|at| {
         let at = clock(at);
         let text = format!("some words were much louder or quieter than their line. they are evened out, most at {at}");
@@ -202,6 +206,12 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     }));
     all.extend(flat(file));
     all.extend(guess.map(|guess| guessed(guess, rig, &chain)));
+    let (after, off) = after?;
+    // Where meek was to set no EQ, nobody asked what one would leave.
+    let fit = after.tone.fit.as_ref().filter(|_| !chain.open(Unit::Eq).is_empty());
+    let tone = fit.and_then(|fit| fit.says.as_ref());
+    all.extend(tone.map(|says| say(About::Tone, format!("your tone: {says}"), Some("eq"))));
+    let leaves_tone = fit.is_some_and(|fit| fit.left.is_some());
     if music.is_guess {
         let text = "the off-vocal hardly fits the original, so its level is a guess";
         all.push(say(About::Guess, text, None));
@@ -238,8 +248,9 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         says: bare(says),
         all: bare(all),
         live: only_in_the_file(rig, &chain, &music, &words, hushed, !fade.is_empty()),
-        off: off?,
+        off,
         is_guess: guess.is_some(),
+        leaves_tone,
         limited: (20.0 * f64::from(most).log10()).abs(),
         loudness: done.loudness,
         peak: done.peak,
@@ -386,13 +397,13 @@ fn flat(file: &Found) -> Option<Line> {
 
 /// Why the reverb is a guess.
 fn guessed(guess: Guess, rig: &Rig, chain: &Chain) -> Line {
+    let by_part = |unit: Unit| {
+        let blocks = chain.sends.iter().filter(|b| b.does.unit() == unit);
+        blocks.flat_map(|b| &b.own).any(|own| !own.auto.is_empty())
+    };
     let text = match guess {
         Guess::Files => {
             let found = unheard(&rig.reference).map_or_else(String::new, |found| found.full() + " ");
-            let by_part = |unit: Unit| {
-                let blocks = chain.sends.iter().filter(|b| b.does.unit() == unit);
-                blocks.flat_map(|b| &b.own).any(|own| !own.auto.is_empty())
-            };
             let reverb = if by_part(Unit::Room) {
                 "meek tells how much reverb a part has by how wide the voice is there. how long it is stays a guess"
             } else {
@@ -409,9 +420,8 @@ fn guessed(guess: Guess, rig: &Rig, chain: &Chain) -> Line {
                 1 => "rests only once".into(),
                 n => format!("rests only {n} times"),
             };
-            format!(
-                "the original {times} for long enough to hear its reverb well, so yours may be a little off, and an echo may be missing"
-            )
+            let echo = if by_part(Unit::Delay) { "" } else { ", and an echo may be missing" };
+            format!("the original {times} for long enough to hear its reverb well, so yours may be a little off{echo}")
         }
         Guess::Drowned => "the original's reverb is hardly louder than what is left of its music, so how long it is is a guess".into(),
         Guess::Misread => "something else sounds in the original's rests, such as a breath, so how long its reverb is is a guess".into(),
@@ -463,22 +473,6 @@ fn cant_save(report: &Report, file: &Found, length: usize, hushed: bool) -> Vec<
         lines.push(say(About::Dirt, text, Some("vocal")));
     }
     lines
-}
-
-/// An EQ that meek has set and that goes a long way.
-fn too_far(chain: &Chain) -> Option<Line> {
-    let bands = chain.blocks().filter(|b| b.is_open()).filter_map(|b| match &b.does {
-        Does::Eq { bands } => Some(bands),
-        _ => None,
-    });
-    let most = bands.flatten().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs()));
-    let band = most.filter(|b| b.gain.abs() > FAR)?;
-    let text = format!(
-        "the eq goes {} dB at {} kHz to sound like the original. some of that is the other singer's own voice, and may not suit yours",
-        signed(band.gain, 1),
-        num(band.freq / 1000.0, 2)
-    );
-    Some(say(About::Tone, text, Some("eq")))
 }
 
 /// What to call a part in a sentence. One that nobody has given a name has a letter, and where it begins says more.
@@ -661,8 +655,7 @@ fn word(key: &str) -> &str {
 /// What is still not as in the original once the chain is set, for a `take` of the voice through it. A reverb that is a guess has
 /// nothing to be held against. Where a part has a reverb or an echo of its own, it and the rest are read by themselves: together they
 /// would be neither.
-fn still_off(rig: &Rig, chain: &Chain, take: &Take, is_guess: bool) -> Result<Vec<String>, String> {
-    let report = rig.judge(chain, take, &rig.measure(take)?)?;
+fn still_off(rig: &Rig, chain: &Chain, take: &Take, report: &Report, is_guess: bool) -> Result<Vec<String>, String> {
     let louder = rig.louder(&take.track);
     let known = |key: &str| !is_guess || !(key.starts_with("tail") || key == "delay");
     let by = |key: &str, diff: f64| {
@@ -686,7 +679,7 @@ fn still_off(rig: &Rig, chain: &Chain, take: &Take, is_guess: bool) -> Result<Ve
     };
     let space = |lines: &[bool]| -> Result<Vec<String>, String> {
         let there = rig.over(lines);
-        Ok(fix(&there.compare(&there.read(take)?).space))
+        Ok(fix(&there.compare(chain, &there.read(take)?)?.space))
     };
     lines.extend(fix(&report.dynamics));
     if parts.is_empty() || !rest.contains(&true) {

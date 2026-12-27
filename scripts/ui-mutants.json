@@ -152,8 +152,8 @@
   {
     "name": "the level goes by what you hear",
     "file": "ui/src/rack.ts",
-    "old": "told.value = { ...each(word), level: judge(mine.report, 'level') }",
-    "new": "told.value = each(word)"
+    "old": "verdicts.value = { ...each(word), level: judge(mine.report, 'level') }",
+    "new": "verdicts.value = each(word)"
   },
   {
     "name": "what is right without a unit can be off later",
@@ -266,7 +266,7 @@
   {
     "name": "the furthest part of your tone",
     "file": "ui/src/kinds/eq.ts",
-    "old": "(Math.abs(b.mean) > Math.abs(a.mean) ? b : a)",
+    "old": "(most(b) > most(a) ? b : a)",
     "new": "(b.mean > a.mean ? b : a)"
   },
   {
@@ -306,10 +306,10 @@
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
   {
-    "name": "lows that are still there are a match",
-    "file": "ui/src/rack.ts",
-    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value",
-    "new": "told.value"
+    "name": "what meek leaves of a tone is not called a match",
+    "file": "ui/src/kinds/eq.ts",
+    "old": "(fit.left ? SET : MATCH)",
+    "new": "MATCH"
   },
   {
     "name": "a match takes the band you pressed out of hand",
@@ -318,16 +318,28 @@
     "new": "    change(to, unit, true)\n"
   },
   {
-    "name": "an EQ without cuts goes by its bands too",
+    "name": "a tone that is off as far as voices are has no word for it",
     "file": "ui/src/kinds/eq.ts",
-    "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
+    "old": "Math.abs(mean) >= VOICES",
+    "new": "Math.abs(mean) >= 0"
+  },
+  {
+    "name": "two bands that stand out are named before a treble that is missing",
+    "file": "ui/src/kinds/eq.ts",
+    "old": "=> mean * mean * bands",
+    "new": "=> mean * mean * Math.min(bands, 1)"
+  },
+  {
+    "name": "what meek leaves is shown in the EQ's picture",
+    "file": "ui/src/parts/curves.ts",
+    "old": "    paintLeft(screen, seen, tones)\n",
     "new": ""
   },
   {
-    "name": "beside a cut the word goes by the numbers that are left",
+    "name": "a cut that is missing is never close",
     "file": "ui/src/kinds/eq.ts",
-    "old": ": fromMeeks(bands, asked, song.word)",
-    "new": ": song.word"
+    "old": "lacking(fit) !== undefined || ",
+    "new": ""
   },
   {
     "name": "a cut goes nowhere but to meek's own cut",

@@ -1,6 +1,6 @@
 import { clamp } from '../knobs'
 import { CENTERS, across, freqAt, loud, peaks, response } from '../pictures'
-import type { Band, Echo, Phrase } from '../types'
+import type { Band, Echo, Fit, Phrase } from '../types'
 import type { Paint, Screen } from './screen'
 
 /** From the top of a picture to its bottom, in dB. */
@@ -30,17 +30,35 @@ function toneAt(tone: readonly number[], freq: number): number {
   return a + (b - a) * (at % 1)
 }
 
-export type ToneSeen = { orig: readonly number[]; yours: readonly number[]; floor: number; bands: Band[]; meek: readonly Band[] }
+/** `fit` is core's: what is still missing, and what is left after that. */
+export type ToneSeen = { orig: readonly number[]; yours: readonly number[]; floor: number; bands: Band[]; meek: readonly Band[]; fit: Fit | null }
+
+/** What meek leaves, woven between the original's line and where yours comes to with meek's bands. What is still bare before a match is what they turn. */
+function paintLeft(screen: Screen, seen: (tone: readonly number[], more: Band[]) => number[], { orig, yours, floor, fit }: ToneSeen) {
+  if (!fit?.left || orig.length === 0 || yours.length === 0) return
+  const { from, to } = fit.left
+  // A band reaches a sixth of an octave past its middle.
+  const [low, high] = [from ?? floor, Math.min(to ?? Infinity, fit.top_hz * 2 ** (1 / 6))]
+  const [theirs, then] = [seen(orig, []), seen(yours, fit.bands)]
+  then.forEach((up, x) => {
+    const freq = freqAt(x, screen.w)
+    if (freq < low || freq > high) return
+    const [a, b] = [rowOf(screen, up), rowOf(screen, theirs[x] ?? up)]
+    screen.box({ x, y: Math.min(a, b), w: 1, h: Math.abs(a - b) }, 'dim', 0.5)
+  })
+}
 
 /** Both tones from low to high, and over them what the EQ does. Under `floor` the two differ because the singers do. */
-export function tonePaint({ orig, yours, floor, bands, meek }: ToneSeen): Paint {
+export function tonePaint(tones: ToneSeen): Paint {
+  const { orig, yours, floor, bands, meek } = tones
   return (screen) => {
     const { w, h } = screen
     const range = { top: Math.max(-30, ...orig) + 5, span: 44 }
     for (const freq of [100, 1000, 10000]) screen.column(across(freq, w), 'line')
     for (const gain of [-6, 0, 6]) screen.row(rowOf(screen, gainUp(gain)), 'line')
-    const seen = (tone: readonly number[]) => columns(screen, (u) => upOf(range)(toneAt(tone, freqAt(u, 1))))
+    const seen = (tone: readonly number[], more: Band[] = []) => columns(screen, (u) => upOf(range)(toneAt(tone, freqAt(u, 1)) + response(more, freqAt(u, 1))))
     if (yours.length > 0) fill(screen, seen(yours), (x) => (freqAt(x, w) < floor ? 0.2 : 0.55))
+    paintLeft(screen, seen, tones)
     if (orig.length > 0) line(screen, seen(orig), 'original')
     // A cut goes on falling, so under the bottom its line runs out of the picture instead of along its edge.
     const does = columns(screen, (u) => gainUp(response(bands, freqAt(u, 1))))

@@ -34,6 +34,13 @@ const MOST: f64 = 20.0;
 
 type Match = (Chain, Option<Guess>);
 
+/// A match as `matched` finds it, and the one that a finished song gets.
+#[derive(Clone)]
+pub(crate) struct Both {
+    pub matched: Chain,
+    pub song: Match,
+}
+
 /// How far a voice is from the original's in one part, in dB: by how wide it is and how loud its tail is, and by how wide each of its
 /// lines is. In every song that was tried, what brought the first two nearer brought the sound nearer too, but for a few lines.
 struct Off {
@@ -45,11 +52,37 @@ impl Rig {
     /// A match as `matched` finds it, but for a reverb that it can't be sure of. The reason, if it is a guess. Where the original's
     /// reverb or echo is another one in a part, that part gets its own.
     pub fn careful(&self, chain: &Chain) -> Result<Match, String> {
+        if *chain == Chain::usual() {
+            Ok(self.usual()?.song.clone())
+        } else {
+            Ok(self.both(chain)?.song)
+        }
+    }
+
+    /// Both matches of a chain that nobody has set anything in. A check asks for them, and then a finished song does, so they are
+    /// only worked out once.
+    pub(crate) fn usual(&self) -> Result<&Both, String> {
+        if let Some(both) = self.as_usual.get() {
+            return Ok(both);
+        }
+        let both = self.both(&Chain::usual())?;
+        Ok(self.as_usual.get_or_init(|| both))
+    }
+
+    fn both(&self, chain: &Chain) -> Result<Both, String> {
         let ids: Vec<u32> = chain.blocks().filter(|b| b.is_open()).map(|b| b.id).collect();
         let chain = &chain.asked(&ids);
+        // What there is to say about the tone is asked for on both sides, and it takes a while.
+        self.once()?;
         // Side by side, so a song with alike parts takes no longer.
         let (one, by_part) = rayon::join(|| self.in_one(chain), || self.by_part(chain));
-        let (one, by_part) = (one?, by_part?);
+        let ((one, matched), by_part) = (one?, by_part?);
+        let song = self.nearest(one, by_part)?;
+        Ok(Both { matched, song })
+    }
+
+    /// One setting for all of the song, or one of those `by_part` if the song is clearly nearer to the original with it.
+    fn nearest(&self, one: Match, by_part: Vec<Match>) -> Result<Match, String> {
         // Whatever else sounds in the rests sounds in some parts more than in others.
         if by_part.is_empty() || one.1 == Some(Guess::Misread) {
             return Ok(one);

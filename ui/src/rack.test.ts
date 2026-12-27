@@ -116,7 +116,7 @@ describe('rack', () => {
     await settle()
     const next = rack.preview('comp')
     rack.flip('eq')
-    expect((await next).report.tone.fit?.by_band).toEqual([[8000, -5]])
+    expect((await next).report.tone.fit?.by_band).toEqual([[8000, -10]])
   })
 
   it('asks core once about a turn when nothing is left that counts as set right', async () => {

@@ -39,5 +39,5 @@ export const chainOf = ({ units, desk, out, words, played }: Rack): Block[] =>
   units.map((unit) => blockOf(unit, { desk: desk.value, cut: played.value.cut, word: words.value[unit].word, isOn: !out.value.has(unit) }))
 
 /** The color of each word a block can say about itself. Any other one says what is off, and has yours. */
-const TONES: Record<string, string> = { match: 'ink', off: 'ink', close: 'dim', 'by ear': 'dim' }
+const TONES: Record<string, string> = { match: 'ink', set: 'ink', off: 'ink', close: 'dim', 'by ear': 'dim' }
 export const toneOf = (word: string) => TONES[word] ?? 'you'

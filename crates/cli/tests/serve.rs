@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Barrier;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{Rng, SONG, compress, delay, eq, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use meek_core::chain::Chain;
@@ -249,6 +249,35 @@ fn the_page_measures_an_original_and_checks_a_render() {
         [(1.into(), "fix".into()), (2.into(), "ok".into())]
     );
     assert_eq!(takes[1]["report"], again["report"]);
+
+    // Another singer gets one EQ to set. Rendered with it, the vocal is known by the check before, and nothing is asked again.
+    let check = |sound: &Audio| {
+        wav(&yours, sound);
+        assert_eq!(server.put_file("/api/songs/Test%20song/files/yours?ext=wav", &yours).status, 200);
+        let song = server.post("/api/songs/Test%20song/check", r#"{"source":"vocal"}"#).json();
+        let fixes = server.get("/api/songs").json()["songs"][0]["fixes"].clone();
+        (song["report"]["tone"]["fit"].clone(), fixes)
+    };
+    let shelf = |gain: f64| Band {
+        kind: Kind::HighShelf,
+        freq: 3000.0,
+        gain,
+        bw: 1.0,
+    };
+    let singer = eq(&SONG.vocal, &[shelf(-9.0)]);
+    let (fit, fixes) = check(&singer);
+    let asked: Vec<Band> = serde_json::from_value(fit["bands"].clone()).expect("bands");
+    assert!(!asked.is_empty() && fit["has_eq"] == false && fixes == 1, "{fixes} to fix: {fit}");
+    let (fit, fixes) = check(&eq(&singer, &asked));
+    assert!(
+        fit["bands"] == serde_json::json!([]) && fit["has_eq"] == true && fixes == 0,
+        "{fixes} to fix: {fit}"
+    );
+    assert!(fit["left"]["db"].as_f64().is_some_and(|db| db < -2.0), "{fit}");
+    // The song is made from the rig, so that has to know it too.
+    let take = server.get("/api/songs/Test%20song").json()["check"]["time"].clone();
+    let made = finished(&server, "Test%20song", &take, json!({ "anyway": true })).json();
+    assert_eq!(made["chain"]["steps"][0]["set"]["bands"], json!([]), "{made}");
 }
 
 #[test]
@@ -1205,8 +1234,12 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     let home = dir.join("home");
     let server = Server::start(&home);
     assert_eq!(measured(&server, "one", &[("full", &t.full), ("inst", &t.inst)]).status, 200);
+    // Dropped again before it became a song, so nobody ever hears of a number for it.
+    assert_eq!(checked(&server, "one", &t.vocal, "vocal").status, 200);
     let song = checked(&server, "one", &t.vocal, "vocal").json();
     assert!(song["finished"].is_null() && song["music"][0].is_number(), "{}", song["music"]);
+    let row = || server.get("/api/songs").json()["songs"][0].clone();
+    assert!(row()["finished"].is_null() && row()["saved"].is_null() && row()["fixes"].is_number());
     let take = &song["check"]["time"];
 
     // The page's blocks, with the EQ off. The command measures everything itself, in a home of its own.
@@ -1235,8 +1268,23 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!(server.get("/api/songs/one").json()["finished"], made);
 
     // What you have set stays, and there is one song at a time.
-    let louder = finished(&server, "one", take, json!({ "chain": chain, "yours": { "level": 6.0 } })).json();
-    assert_eq!(louder["chain"]["fader"]["set"]["level"], 6.0);
+    let mine = json!({ "blocks": [5], "moves": false, "keeps": [2] });
+    let how = json!({ "chain": chain, "yours": { "level": 6.0 }, "mine": mine });
+    let began = Instant::now();
+    let louder = std::thread::scope(|s| {
+        let louder = s.spawn(|| finished(&server, "one", take, how).json());
+        let mut before = Duration::ZERO;
+        while !louder.is_finished() {
+            let open = server.get("/api/songs/one").json();
+            if open["finished"] == made {
+                before = began.elapsed();
+            }
+        }
+        // A page that is loaded meanwhile waits for the new song, and gets no old one that is gone a moment later.
+        assert!(before < began.elapsed() / 2, "{before:?} of {:?}", began.elapsed());
+        louder.join().expect("a song")
+    });
+    assert_eq!((&louder["chain"]["fader"]["set"]["level"], &louder["mine"]), (&json!(6.0), &mine));
     assert_eq!(louder["file"], "one take 1 finished 2.wav");
     assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));
     // Without room for another one, the one before is still whole.
@@ -1267,8 +1315,43 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     assert_eq!(finished(&server, "one", &json!("2026-01-01T00:00:00Z"), json!({})).status, 409);
     assert_eq!(server.post("/api/songs/one/name", r#"{"to":"two"}"#).status, 200);
     assert_eq!(server.get("/api/songs/two").json()["finished"]["file"], "two take 1 finished 3.wav");
+
+    // Which song was saved only the page knows. The list says it of that song and of no other from the same take.
+    let last = server.get("/api/songs/two").json()["finished"].clone();
+    let save = |id: &Value, take: &Value| {
+        server
+            .post("/api/songs/two/saved", &json!({ "take": take, "id": id }).to_string())
+            .status
+    };
+    let state = || [&row()["finished"]["no"], &row()["finished"]["saved"], &row()["saved"]].map(Clone::clone);
+    // An older meek wrote no such list. Its song has its number all the same, and is saved like any other.
+    let list = home.join("songs/two/made.json");
+    std::fs::remove_file(&list).expect("the list");
+    assert_eq!(server.get("/api/songs/two").json()["numbered"], json!([take]));
+    assert_eq!((save(&louder["id"], take), state()), (200, [json!(1), json!(false), json!(1)]));
+    let saved = (200, [json!(1), json!(true), json!(1)]);
+    assert_eq!((save(&last["id"], take), state()), saved);
+    assert_eq!((save(&louder["id"], take), state()), saved, "an older one from another window");
+    assert_eq!(save(&last["id"], &json!("another take")), 404);
+    // Without its sound it is no finished song, and how its blocks were set is still known.
+    let sound = home.join("songs/two/finished.wav");
+    std::fs::write(&sound, &std::fs::read(&sound).expect("the sound")[..100_000]).expect("half of it");
+    let url = format!("/api/songs/two/finished?id={}", last["id"].as_str().expect("an id"));
+    assert!(row()["finished"].is_null() && server.get(&url).status == 404);
+    std::fs::remove_file(sound).expect("the sound");
+    assert!(row()["finished"].is_null() && server.get("/api/songs/two").json()["finished"]["chain"].is_object());
+
     let next = checked(&server, "two", &t.vocal, "vocal").json();
-    assert!(next["finished"].is_null() && !home.join("songs/two/finished.wav").exists());
+    assert!(next["finished"].is_null() && !home.join("songs/two/finished.json").exists());
+    assert_eq!((&row()["finished"], &row()["saved"]), (&Value::Null, &json!(1)));
+    let second = finished(&server, "two", &next["check"]["time"], json!({})).json();
+    assert_eq!(second["file"], "two take 2 finished.wav");
+    let numbered = &server.get("/api/songs/two").json()["numbered"];
+    assert_eq!(numbered, &json!([take, next["check"]["time"]]));
+    // It keeps its number when it goes, also if nobody has written that down before.
+    std::fs::remove_file(&list).expect("the list");
+    let third = checked(&server, "two", &t.vocal, "vocal").json();
+    assert_eq!(third["numbered"], json!([next["check"]["time"]]));
     // Two takes can come within a second, and the page asks for one of them by its time.
     let is_whole = |song: &Value| song["check"]["time"].as_str().is_none_or(|time| time.ends_with(".000Z"));
     assert!(!is_whole(&song) || !is_whole(&next), "{}", next["check"]["time"]);
@@ -1403,10 +1486,7 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     );
     assert_eq!(make(&server, &third, json!({})).status, 409);
     assert_eq!(make(&server, &third, json!({ "name": "../out" })).status, 400);
-    // A meek that was ended while it added a song of this name has left the voice, and no song. And what is on its way in stays.
-    let half = home.join("songs/Tomorrow");
-    std::fs::create_dir_all(&half).expect("a folder");
-    std::fs::write(half.join("voice.wav"), "half").expect("a voice");
+    // What is on its way in while the song is made stays.
     let sound = std::fs::read(&t.vocal).expect("a vocal");
     let mut slow = TcpStream::connect(("127.0.0.1", server.port)).expect("connect");
     let head = format!(
@@ -1428,6 +1508,14 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     slow.read_to_string(&mut reply).expect("a reply");
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
     assert_eq!(taken_for(&server.get("/api/new").json()), ["you"]);
+    server.send("DELETE", "/api/new", &[], b"");
+    // A meek that was ended while it saved the song has left it without its voice, and the same two files bring that.
+    let voice = home.join("songs/Tomorrow/voice.wav");
+    std::fs::remove_file(&voice).expect("the voice");
+    dropped(&server, 1, "a.wav", &full);
+    let same = dropped(&server, 2, "b.wav", &inst);
+    assert_eq!((&same["known"], make(&server, &same, json!({})).status), (&"Tomorrow".into(), 200));
+    assert!(voice.is_file());
     let songs = server.get("/api/songs").json();
     assert_eq!(songs["songs"].as_array().map(Vec::len), Some(2));
     assert_eq!(listed(&songs, "Tomorrow")["checked"], Value::Null);
@@ -1478,6 +1566,73 @@ fn a_file_without_a_song_stays_in_its_folder_and_goes_after_a_day() {
 }
 
 #[test]
+fn a_wrong_file_is_named_when_it_is_added_and_the_others_stay() {
+    let dir = scratch("named");
+    let (t, tone) = sung(&dir);
+    let server = Server::start(&dir.join("home"));
+    let kind = |song: &Value| song["wrong"]["kind"].as_str().map(String::from);
+    let is_full = || server.get("/api/songs/one/audio/original").body == std::fs::read(&t.full).expect("the original");
+    let again = |how: Value| {
+        let reply = server.post("/api/songs/one/reference", &how.to_string());
+        assert_eq!(reply.status, 200, "{}", error(&reply));
+        reply.json()
+    };
+
+    let song = measured(&server, "one", &[("full", &t.inst), ("inst", &t.full)]).json();
+    assert_eq!(kind(&song).as_deref(), Some("swapped"), "{}", song["wrong"]);
+    let list = server.get("/api/songs").json();
+    assert_eq!(kind(listed(&list, "one")).as_deref(), Some("swapped"));
+    let vocal = checked(&server, "one", &t.vocal, "vocal").json();
+    // On a full disk the files stay as they are, and the vocal with them.
+    let limited = std::process::Command::new("sh")
+        .args(["-c", r#"ulimit -f 8192 && exec "$0" "$@""#, env!("CARGO_BIN_EXE_meek")])
+        .args(["reference", "one", "--full"])
+        .args([&t.full, Path::new("--inst"), &t.inst])
+        .env("MEEK_HOME", dir.join("home"))
+        .output()
+        .expect("a shell");
+    let still = server.get("/api/songs/one").json();
+    assert!(!limited.status.success() && kind(&still).is_some() && still["check"] == vocal["check"]);
+    // Whoever goes on with them can still turn them round.
+    let gone_on = server.post("/api/songs/one/anyway", "").json();
+    assert!(gone_on["wrong"].is_null() && gone_on["swapped"] == true);
+    // One press, and nothing is sent twice: the vocal is there too. A second window that presses it later changes nothing.
+    for _ in 0..2 {
+        let song = again(json!({ "swap": true }));
+        assert!(kind(&song).is_none() && is_full(), "{}", song["wrong"]);
+        assert!(song["check"]["wrong"].is_null() && song["check"]["time"].is_string() && song["check"]["time"] != vocal["check"]["time"]);
+    }
+
+    // Another song's off-vocal. The original stays, though the two were the other way round when they came.
+    let other = dir.join("other.wav");
+    wav(&other, &synth_song(40.0, 5).0);
+    assert_eq!(server.put_file("/api/songs/one/files/inst?ext=wav", &other).status, 200);
+    // No voice can be heard between these two, and that is not what the person has to know.
+    let refused = server.post("/api/songs/one/reference", r#"{"sent":["inst"]}"#);
+    assert_eq!(
+        (refused.status, &refused.json()["file"]),
+        (422, &json!("inst")),
+        "{}",
+        error(&refused)
+    );
+    assert!(
+        error(&refused).contains("not the music of this original. pick the off-vocal"),
+        "{}",
+        error(&refused)
+    );
+    let own = dir.join("own.wav");
+    wav(&own, &tone);
+    assert_eq!(server.put_file("/api/songs/one/files/stem?ext=wav", &own).status, 200);
+    let song = again(json!({ "sent": ["inst", "stem"] }));
+    assert!(kind(&song).as_deref() == Some("strangers") && is_full(), "{}", song["wrong"]);
+    // Whoever is sure of it says so once, and `finish` doesn't ask again.
+    assert!(kind(&server.post("/api/songs/one/anyway", "").json()).is_none());
+    let song = checked(&server, "one", &t.vocal, "vocal").json();
+    let made = finished(&server, "one", &song["check"]["time"], json!({}));
+    assert_eq!(made.status, 200, "{}", error(&made));
+}
+
+#[test]
 fn a_song_that_the_page_cannot_finish_says_why() {
     let dir = scratch("unfinished");
     let (t, tone) = sung(&dir);
@@ -1491,6 +1646,10 @@ fn a_song_that_the_page_cannot_finish_says_why() {
 
     // With `says`, the page offers to go on anyway. That is only for files that look wrong.
     let song = checked(&server, "one", &whole, "vocal").json();
+    assert_eq!(
+        song["check"]["wrong"]["kind"], "mixed",
+        "said at the check, before anybody presses finish"
+    );
     let of_another = std::fs::read(home.join("songs/one/rig.bin")).expect("a pack");
     let refused = ask(&song, json!({}));
     assert!(refused.status == 422 && error(&refused).contains("in your vocal") && refused.json()["says"].is_array());
@@ -1512,7 +1671,15 @@ fn a_song_that_the_page_cannot_finish_says_why() {
         std::fs::write(&path, saved.to_string()).expect("written");
     };
     forget("reference.json", "/meta", &["loudness", "sits", "music", "wrong"]);
-    forget("check.json", "", &["found"]);
+    // The last check, and the take that it is kept as.
+    let both = ["check.json", "takes/3.json"];
+    let mixed = || {
+        both.map(|file| serde_json::from_slice::<Value>(&std::fs::read(folder.join(file)).expect("saved")).expect("json")["mixed"].clone())
+    };
+    let known = mixed();
+    for file in both {
+        forget(file, "", &["found", "mixed"]);
+    }
     let now = || server.get("/api/songs/one").json();
     assert!(
         now()["music"].is_null() && now()["check"]["looked"] == false,
@@ -1542,6 +1709,10 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     let after = now();
     assert_eq!(after["music"], song["music"], "worked out once more, and kept");
     assert_eq!([&after["takes"], &after["check"]], [&song["takes"], &song["check"]]);
+    assert!(
+        known.iter().all(|one| one["asks"].is_array()) && mixed() == known,
+        "the checks after it are told of its EQ again"
+    );
     // Without that file, or with another take under its name, the sound there is has to do.
     forget("check.json", "", &["found"]);
     let sound = read(&folder.join("vocal.wav"));
@@ -1564,11 +1735,17 @@ fn a_song_that_the_page_cannot_finish_says_why() {
     std::fs::write(&reference, swapped.to_string()).expect("written");
     let refused = ask(&song, json!({}));
     assert!(
-        refused.status == 422 && refused.json()["says"][0]["line"] == "new",
+        refused.status == 422 && refused.json()["kind"] == "swapped" && refused.json()["says"][0]["line"] == "new",
         "{}",
         error(&refused)
     );
-    assert_eq!(ask(&song, json!({ "anyway": true })).status, 200);
+    let insisted = ask(&song, json!({ "anyway": true })).json();
+    let first = &insisted["says"][0];
+    assert!(
+        first["line"] == "swap" && first["text"].to_string().contains("the other singer"),
+        "{insisted}"
+    );
+    assert!(now()["wrong"].is_null(), "whoever goes on with the files is told again");
     std::fs::write(&reference, kept).expect("written");
 
     // An older meek could leave the sound of one take, or its pack, beside the numbers of another.

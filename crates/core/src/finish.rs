@@ -11,6 +11,7 @@ use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
 use crate::mixer::Rig;
 use crate::music::{MOST, Music};
+use crate::recipe::Unit;
 use crate::sound::{MS, Voice, amp, sound};
 use crate::take::{Aside, Found, hush};
 use crate::unheard::unheard;
@@ -22,8 +23,6 @@ const LATE_MS: isize = 20;
 const MIXED: f64 = 0.3;
 /// Noise less than this far under the voice can be heard under the words, in dB. A guess, until somebody has listened.
 const NOISY: f64 = 35.0;
-/// An EQ that goes further than this, in dB, follows the other singer's voice more than their mix.
-const FAR: f64 = 8.0;
 /// A song that ends this much under the original's loudness is said to be quieter, in LU.
 const QUIETER: f64 = 0.3;
 /// A voice that is off by this much at a usual moment is named, in dB.
@@ -78,6 +77,8 @@ pub struct Done {
     pub off: Vec<String>,
     /// Whether the reverb is a guess, and so in none of them.
     pub is_guess: bool,
+    /// Whether an EQ of meek's leaves some of the tone on purpose. That is in none of them either.
+    pub leaves_tone: bool,
     /// What the off-vocal is turned by in dB, for every tenth of a second. The last value holds until the end.
     pub music: Vec<f32>,
 }
@@ -158,7 +159,6 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     let hushed = hush(vocal, &rig.reference.spans, &mut gain);
     let mut all = about(file, inst.len());
     all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), hushed));
-    all.extend(too_far(&chain));
     all.extend(words.told.map(|at| {
         let at = clock(at);
         let text = format!("some words were much louder or quieter than their line. they are evened out, most at {at}");
@@ -166,6 +166,13 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     }));
     all.extend(flat(file));
     all.extend(guess.map(|guess| guessed(guess, &rig.reference)));
+    // What is said at the end is of the song as it is, with its words evened out.
+    let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;
+    // Where meek was to set no EQ, nobody asked what one would leave.
+    let fit = after.tone.fit.as_ref().filter(|_| !chain.open(Unit::Eq).is_empty());
+    let tone = fit.and_then(|fit| fit.says.as_ref());
+    all.extend(tone.map(|says| say(About::Tone, format!("your tone: {says}"), Some("eq"))));
+    let leaves_tone = fit.is_some_and(|fit| fit.left.is_some());
     if music.is_guess {
         let text = "the off-vocal hardly fits the original, so its level is a guess";
         all.push(say(About::Guess, text, None));
@@ -225,8 +232,9 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         says: bare(says),
         all: bare(all),
         live: only_in_the_file(&music, &words, hushed, !fade.is_empty()),
-        off: still_off(&rig.compare(&rig.measure(&take)?), rig.louder(&take.track), guess.is_some()),
+        off: still_off(&after, rig.louder(&take.track), guess.is_some()),
         is_guess: guess.is_some(),
+        leaves_tone,
         limited: (20.0 * f64::from(most).log10()).abs(),
         loudness: done.loudness,
         peak: done.peak,
@@ -275,7 +283,7 @@ impl Found {
             ));
         }
         self.nowhere
-            .then(|| format!("{file} fits this song nowhere well. is it the right take?"))
+            .then(|| format!("{file} fits this song nowhere well. it may be a take of another song."))
     }
 
     pub fn is_mixed(&self) -> bool {
@@ -440,22 +448,6 @@ fn cant_save(report: &Report, file: &Found, length: usize, hushed: bool) -> Vec<
         lines.push(say(About::Dirt, text, Some("vocal")));
     }
     lines
-}
-
-/// An EQ that meek has set and that goes a long way.
-fn too_far(chain: &Chain) -> Option<Line> {
-    let bands = chain.blocks().filter(|b| b.is_open()).filter_map(|b| match &b.does {
-        Does::Eq { bands } => Some(bands),
-        _ => None,
-    });
-    let most = bands.flatten().max_by(|a, b| a.gain.abs().total_cmp(&b.gain.abs()));
-    let band = most.filter(|b| b.gain.abs() > FAR)?;
-    let text = format!(
-        "the eq goes {} dB at {} kHz to sound like the original. some of that is the other singer's own voice, and may not suit yours",
-        signed(band.gain, 1),
-        num(band.freq / 1000.0, 2)
-    );
-    Some(say(About::Tone, text, Some("eq")))
 }
 
 /// A page plays the blocks by themselves, so it lacks what is done to the whole song.

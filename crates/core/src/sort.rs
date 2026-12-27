@@ -670,6 +670,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
                             Is::OffVocal => wrong.map(|wrong| match wrong {
                                 Wrong::Strangers => "this is other music than the original's",
                                 Wrong::Swapped => "the singer is in this one, and not in the original",
+                                Wrong::Twins => "this is the same recording as the original",
                             }),
                             Is::You => not_alone(at),
                             _ => None,
@@ -683,6 +684,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
         (Some(ask), _) => ask.text.into(),
         (None, Some(Wrong::Strangers)) => "the off-vocal doesn't fit".into(),
         (None, Some(Wrong::Swapped)) => "the original and the off-vocal look swapped".into(),
+        (None, Some(Wrong::Twins)) => "the original and the off-vocal are the same recording".into(),
         (None, None) if waits && at(Is::You).is_none() => match NEEDED.len() - own.len() {
             1 => "one more file is missing".into(),
             _ => "two more files are missing".into(),

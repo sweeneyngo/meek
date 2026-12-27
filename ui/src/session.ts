@@ -22,7 +22,7 @@ function message(e: unknown) {
   if (e instanceof Refused && e.damaged) return wrongWith(e.damaged)
   return e instanceof Error ? e.message : String(e)
 }
-export const busy = (p: CheckPhase | undefined) => p?.kind === 'uploading' || p?.kind === 'measuring'
+export const busy = (p: { kind: string } | undefined) => p?.kind === 'uploading' || p?.kind === 'measuring'
 
 /** The list may be older than the song, which somebody has checked since. It is told, or the song would look like the one that is behind. */
 const withCheckOf = (song: Song, all: readonly SongSummary[]) => all.map((one) => (one.name === song.name ? { ...one, checked: song.check?.time ?? null } : one))

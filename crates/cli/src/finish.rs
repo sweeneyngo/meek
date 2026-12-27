@@ -85,13 +85,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         file: &found,
     })?;
     for say in &done.all {
-        // The page has a button there, and the command a flag.
-        let or = if say.line.as_deref() == Some("eq") {
-            ". --no-eq leaves your tone as it is"
-        } else {
-            ""
-        };
-        eprintln!("  {}{or}", say.text);
+        eprintln!("  {}", say.text);
     }
 
     eprintln!("making the song");
@@ -210,10 +204,10 @@ impl Song {
             Song::Known(known, _) => &known.0.meta,
             Song::New(new) => &new.meta,
         };
-        if let Some(wrong) = meta.wrong.flatten().filter(|_| !anyway) {
+        if let Some(wrong) = meta.doubted().filter(|_| !anyway) {
             let hint = match wrong {
                 Wrong::Strangers => "are --full and --inst from the same song and the same release?",
-                Wrong::Swapped => "--full is the song with its singer, --inst the one without.",
+                Wrong::Swapped | Wrong::Twins => "--full is the song with its singer, --inst the one without.",
             };
             return Err(format!("{}. {hint} --anyway makes the song all the same", wrong.text()));
         }
@@ -369,7 +363,7 @@ fn is_the_take(vocal: &str, found: &Found) -> Result<(), String> {
     } else if found.from_start {
         "--anyway leaves it where it is, as rendered from the start of the song"
     } else {
-        "if it is, render it from the start of the song. --anyway puts it where it fits best"
+        "if it is of this one, render it from the start of the song. --anyway puts it where it fits best"
     };
     Err(format!("{why} {way_on}"))
 }
@@ -394,7 +388,13 @@ fn said(path: &Path, done: &Done, goal: f64) -> String {
         ));
     }
     if off.is_empty() {
-        let but = if done.is_guess { ", but for the reverb and the echo" } else { "" };
+        let but = [(done.leaves_tone, "your tone"), (done.is_guess, "the reverb and the echo")];
+        let but: Vec<&str> = but.into_iter().filter_map(|(is, what)| is.then_some(what)).collect();
+        let but = if but.is_empty() {
+            String::new()
+        } else {
+            format!(", but for {}", but.join(" and "))
+        };
         lines.push(format!(
             "by its settings, every reading of your voice is as close to the original as meek can tell{but}"
         ));

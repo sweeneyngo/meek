@@ -34,6 +34,8 @@ pub enum Wrong {
     Strangers,
     /// The voice is in the off-vocal, and not in the original.
     Swapped,
+    /// Both are the same recording: one file was picked twice, or two off-vocals.
+    Twins,
 }
 
 impl Wrong {
@@ -42,6 +44,7 @@ impl Wrong {
         match self {
             Wrong::Strangers => "the off-vocal is not the music of this original",
             Wrong::Swapped => "the voice is in the off-vocal and not in the original",
+            Wrong::Twins => "the original and the off-vocal are the same recording",
         }
     }
 }
@@ -51,6 +54,9 @@ pub(crate) const KIN: f64 = 0.2;
 /// An original is over its off-vocal where somebody sings, against where nobody does: by 3 dB and more in those songs, and with the
 /// two swapped by at most -0.8. Where both are pressed until they are equally loud all through, nobody can tell which is which.
 const UNDER: f64 = -0.5;
+/// Where the original has most that its off-vocal hasn't, this share of it has to be that, or nobody sings there. With a singer it was
+/// 0.74 and more in ten songs, and between a recording and an mp3 of it at most 0.06.
+const NOBODY: f64 = 0.1;
 const STRETCH: usize = SR / 10;
 /// Nothing this quiet says anything, as a mean of squares.
 const SILENT: f64 = 1e-8;
@@ -72,11 +78,20 @@ pub fn wrong(full: &Audio, music: &Audio) -> Option<Wrong> {
                 fm += f * m;
             }
         }
-        (ff.min(mm) > SILENT * STRETCH as f64).then(|| (ff - fm * fm / mm, 10.0 * (ff / mm).log10()))
+        (ff.min(mm) > SILENT * STRETCH as f64).then(|| {
+            let own = ff - fm * fm / mm;
+            [own, 10.0 * (ff / mm).log10(), own / ff]
+        })
     };
-    let mut all: Vec<(f64, f64)> = (0..length / STRETCH).filter_map(stretch).collect();
-    all.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let some = all.len() / 4;
-    let over = |part: &[(f64, f64)]| median(&part.iter().map(|x| x.1).collect::<Vec<_>>());
-    (some > 0 && over(&all[all.len() - some..]) - over(&all[..some]) < UNDER).then_some(Wrong::Swapped)
+    let mut all: Vec<[f64; 3]> = (0..length / STRETCH).filter_map(stretch).collect();
+    all.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let middle = |part: &[[f64; 3]], of: usize| median(&part.iter().map(|x| x[of]).collect::<Vec<_>>());
+    let (some, most) = (all.len() / 4, all.len().div_ceil(20));
+    if some == 0 {
+        return None;
+    }
+    if middle(&all[all.len() - most..], 2) < NOBODY {
+        return Some(Wrong::Twins);
+    }
+    (middle(&all[all.len() - some..], 1) - middle(&all[..some], 1) < UNDER).then_some(Wrong::Swapped)
 }

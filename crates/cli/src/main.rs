@@ -14,10 +14,10 @@ use std::thread;
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{Aligned, align_to, place, separate, separate_at};
-use meek_core::compare::{analyse, render};
+use meek_core::compare::{analyse_with, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
-use meek_core::files::wrong;
+use meek_core::files::{Wrong, wrong};
 use meek_core::fmt::{num, signed};
 use meek_core::last::loudness;
 use meek_core::mixer::{Checked, Rig};
@@ -27,6 +27,7 @@ use meek_core::plot::timeline;
 use meek_core::sections::parse;
 use meek_core::sort::Laid;
 use meek_core::take::{Found, Pauses};
+use meek_core::tone::known;
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -85,7 +86,7 @@ enum Cmd {
         /// write the song here (default: '<song> finished.wav' beside your vocal)
         #[arg(long)]
         out: Option<String>,
-        /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
+        /// leave the tone of your voice as it is. The eq goes a part of the way to the original's, and some of that is the other singer's own voice
         #[arg(long)]
         no_eq: bool,
         /// leave every word as loud as you sang it. Without this, words that jump out of their line go back towards it
@@ -263,11 +264,15 @@ fn measured(
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None)?;
+    let aligned = shift(&song_file, lag, inst.len())?;
+    let looks = wrong(&aligned, &inst);
+    // Laying the two on each other has told more already, but for whether anybody sings there at all.
+    let wrong = laid.map_or(looks, |laid| laid.wrong.or(looks.filter(|wrong| *wrong == Wrong::Twins)));
+    // With another song's off-vocal there may be no line to hear, and that is the reason to give.
+    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
     if let Some(marks) = marks {
         profile.sections = parse(marks, &it)?;
     }
-    let aligned = shift(&song_file, lag, inst.len())?;
     let music = Music::read(&aligned, &vocal, &inst, bleed_db);
     let meta = store::Meta {
         full: absolute(full),
@@ -278,7 +283,8 @@ fn measured(
         loudness: Some(loudness(&song_file)),
         sits: Some(music.sung),
         music: Some(music),
-        wrong: Some(laid.map_or_else(|| wrong(&aligned, &inst), |laid| laid.wrong)),
+        wrong: Some(wrong),
+        anyway: false,
     };
     Ok(Original {
         meta,
@@ -294,12 +300,17 @@ impl Original {
     /// Keeps it as `song`, and says what it is like.
     fn keep(&self, song: &str) -> Result<String, String> {
         let p = &self.profile;
-        let voice = store::song_file(song, "voice.wav")?;
-        std::fs::create_dir_all(store::song_dir(song)?).map_err(|e| store::cant_save(&voice, e))?;
-        // Before the numbers, which make it a song: a meek that is ended in between must not leave one without its voice.
-        store::replace(&voice, |tmp| encoded(&voice, tmp, &self.voice, "pcm_f32le"))?;
-        store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
-        store::write(&store::song_file(song, "notes.bin")?, Notes::of(&self.voice).to_bytes())?;
+        let [voice, notes] = ["voice.wav", "notes.bin"].map(|file| store::song_file(song, file));
+        let (voice, notes, heard) = (voice?, notes?, Notes::of(&self.voice).to_bytes());
+        // The last check goes with the reference before, so on a full disk that has to be found out first.
+        store::new_folder(song)?;
+        store::replace(&voice, |voice_tmp| {
+            encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;
+            store::replace(&notes, |notes_tmp| {
+                std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
+                store::save_reference(song, &self.meta, p, &self.it, &self.loud)
+            })
+        })?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
             "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
@@ -450,7 +461,9 @@ fn held(
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
-    let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    let before = store::before(song, &stored.profile, &it);
+    let has = known(&stored.profile, &prof, before.iter().map(|(then, mixed)| (then, mixed)));
+    let data = analyse_with(&stored.profile, &prof, has.as_deref(), house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }
@@ -470,6 +483,8 @@ fn held(
         lag_ms,
         corr,
     };
+    let inst = store::stamp(&it.k);
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked).with_eq(has);
     let made = store::Check {
         time,
         input: absolute(path),
@@ -478,10 +493,10 @@ fn held(
         corr,
         envelope,
         profile: prof,
-        inst: Some(store::stamp(&it.k)),
+        inst: Some(inst),
         found,
+        mixed: rig.mixed().ok(),
     };
-    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
         encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
         std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))
@@ -510,9 +525,9 @@ fn baseline() -> Result<String, String> {
         "",
         SCALARS.iter().map(|k| format!("{k:>12}")).collect::<Vec<_>>().join(" ")
     )];
-    for (name, prof) in store::all_songs() {
-        let prof = match prof {
-            Ok(prof) => prof,
+    for (name, stored) in store::all_songs() {
+        let prof = match stored {
+            Ok(stored) => stored.profile,
             Err(why) => {
                 lines.push(why);
                 continue;

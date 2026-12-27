@@ -517,6 +517,9 @@ pub fn make(body: &mut dyn Read) -> Answer {
             name
         }
     };
+    if ask.anyway && sorted.wrong.is_some() {
+        store::go_on(&song).map_err(bad(500))?;
+    }
     if let Some(vocal) = vocal.map(|i| files[i])
         && !is_take(&song, vocal)
         && let Err((status, why)) = add_take(&song, vocal)
@@ -541,9 +544,11 @@ fn is_take(song: &str, vocal: &Waiting) -> bool {
 fn more_of(song: &str, own: &[Own], has_vocal: bool, sections: Option<String>, laid: Laid) -> Result<(), (u16, String)> {
     let stored = store::load_stored(song).map_err(bad(422))?;
     let sections = sections.filter(|s| !s.trim().is_empty());
-    if stored.meta.stem.is_none() && own.iter().any(|(role, _)| *role == "stem") {
+    // A meek that was ended while it saved the song has left it without its voice.
+    let is_whole = store::song_file(song, "voice.wav").is_ok_and(|voice| voice.is_file());
+    if !is_whole || (stored.meta.stem.is_none() && own.iter().any(|(role, _)| *role == "stem")) {
         // Measuring the original again takes away what was made with it, so it waits for the take that makes it anew.
-        if !has_vocal {
+        if is_whole && !has_vocal {
             return Err((
                 409,
                 format!("'{song}' is here already, without the original singer's voice. add yours, and it gets both"),

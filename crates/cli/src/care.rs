@@ -81,9 +81,8 @@ fn is_leftover(dir: &Path) -> bool {
         && fs::read_dir(dir).is_ok_and(|all| {
             // Anything else may be a song that lost its saved original and can be mended, or the songs of an older
             // version's nested names. Those are not to be moved.
-            // The original's voice comes before its numbers, so by itself it is left of an adding that was ended.
-            let is_left = |name: &str| ["files", "voice.wav"].contains(&name) || name.starts_with('.');
-            all.flatten().all(|e| is_left(&e.file_name().to_string_lossy()))
+            all.flatten()
+                .all(|e| e.file_name() == "files" || e.file_name().to_string_lossy().starts_with('.'))
         })
 }
 

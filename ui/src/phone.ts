@@ -36,7 +36,7 @@ type Given = {
   layouts: Layouts
   adding: Pick<AddingState, 'shown' | 'open' | 'close'>
   opened: Readonly<Ref<Opened>>
-  finishing: Pick<Finishing, 'hasPane' | 'title' | 'isThere' | 'first' | 'word'>
+  finishing: Pick<Finishing, 'hasPane' | 'title' | 'isThere' | 'isComing' | 'first' | 'word' | 'text'>
   line: Pick<Line, 'typed' | 'said' | 'open' | 'close' | 'act'>
   /** Where to read what meek is, for someone who only has the demo. */
   about: (() => void) | null
@@ -46,17 +46,17 @@ type Given = {
 function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Given, isOpen: Ref<boolean>, shut: () => void) {
   const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
   const at = computed<At>(() => adding.shown.value ?? (rack() === null && isMixed(layouts.little.value) ? HOME : layouts.little.value))
-  /** A block or the readings of a song that still opens. Until it has them, its chain says what meek is at. */
+  /** A block, the readings or the finished song of a song that still opens. Until it has them, its chain says what meek is at. */
   const awaited = ref<string | null>(null)
-  const isOpening = () => view.value.kind === 'loading' || opened.value.kind === 'opening'
+  const isOpening = () => view.value.kind === 'loading' || opened.value.kind === 'opening' || finishing.isComing.value
   const spot = computed(() => {
     const open = rack()?.open.value
     if (adding.shown.value === null && awaited.value !== null) return awaited.value
     return at.value === 'block' && open ? BLOCKS[open].name : at.value
   })
 
-  /** While a song opens, nobody knows yet which blocks it has, so they count. After a reload there is no finished song to go back to. */
-  const isThere = (one: string) => (one === 'finished' ? finishing.hasPane.value : !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening()))
+  /** While a song opens, nobody knows yet which blocks it has and whether it was finished, so they count. */
+  const isThere = (one: string) => (one === 'finished' ? finishing.hasPane.value || isOpening() : !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening()))
   /** Opens a block, or a pane by its name. */
   function show(to: string) {
     const unit = unitOf(to)
@@ -64,12 +64,14 @@ function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Gi
     if (unit) return 'block'
     return isLittle(to) ? to : HOME
   }
+  /** Whether it is only there once its song is. */
+  const isAhead = (to: string, isNext: boolean) => (to === 'finished' ? isNext || isOpening() : isOfSong(to) && (isNext || rack() === null))
   function goTo(to: string, isNext: boolean) {
-    if (isAdding(to) && isThere(to)) {
+    const waits = isAhead(to, isNext)
+    if (isAdding(to) && isThere(to) && !waits) {
       adding.open(to)
       return
     }
-    const waits = isOfSong(to) && (isNext || rack() === null)
     layouts.goTo(waits ? HOME : show(to))
     awaited.value = waits ? to : null
   }
@@ -82,10 +84,13 @@ function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Gi
     },
     { flush: 'sync' },
   )
-  watch([opened, view], () => {
-    if (awaited.value === null || isOpening()) return
-    if (rack() !== null && isThere(awaited.value)) layouts.open.value = show(awaited.value)
+  watch([opened, view, finishing.isComing], () => {
+    const to = awaited.value
+    if (to === null || isOpening()) return
     awaited.value = null
+    if (rack() === null || !isThere(to)) return
+    if (isAdding(to)) adding.open(to)
+    else layouts.open.value = show(to)
   })
   watch(adding.shown, (now) => isNarrow.value && now === 'vocal' && (layouts.open.value = HOME), { flush: 'sync' })
   // The blocks of another take are other blocks.
@@ -141,8 +146,8 @@ function listOf({ opened, line: { act, open }, about, finishing }: Given, at: At
   /** Beside the title there is room for one of the two. */
   function other({ matching }: Rack): BlockAction[] {
     if (!finishing.isThere.value) return []
-    const { value: word } = finishing.word
-    return [{ ...(finishing.first.value === 'match' ? does(word, word) : does(matching.value ? 'stop' : 'match', 'match')), isMain: true }]
+    const [{ value: word }, { value: text }] = [finishing.word, finishing.text]
+    return [{ ...(finishing.first.value === 'match' ? does(text, word) : does(matching.value ? 'stop' : 'match', 'match')), isMain: true }]
   }
   function ofBlock(now: Rack): BlockAction[] {
     const { name } = BLOCKS[now.open.value]

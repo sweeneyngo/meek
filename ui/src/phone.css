@@ -76,7 +76,15 @@ html:has(.phone) {
   width: auto;
   margin: 0;
 }
-.phone > .adding > p {
+/* On a wide screen its lines stand by themselves, and here they need a box, or each takes a place of its own in the grid. */
+.phone > .adding.adding:not(.open) {
+  display: flex;
+}
+/* The buttons say it too, and the blocks need the room. */
+.phone > .adding:not(.open) > .hint {
+  display: none;
+}
+.phone > .adding > :is(p, .ways) {
   padding: var(--space-4) var(--space-8);
 }
 .phone > .adding.open {

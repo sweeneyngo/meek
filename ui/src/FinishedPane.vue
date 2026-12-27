@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** The finished song in the blocks' place, or why there is none. */
 import { computed } from 'vue'
+import { WAYS } from './adding'
 import { type Finishing, lengthOf } from './finishing'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
@@ -27,8 +28,6 @@ const made = computed(() => props.finishing.made.value)
 const refused = computed(() => props.finishing.refused.value)
 const fits = computed(() => props.finishing.fits.value)
 const name = computed(() => (props.take === undefined ? props.song : `${props.song}, take ${props.take}`))
-/** The files of the song are wrong, or only your vocal is. */
-const isOfSong = computed(() => refused.value?.says.some(({ line }) => line?.startsWith('new')) === true)
 
 /** What it plays is the finished song, whatever you have listened to before. */
 function play() {
@@ -49,9 +48,7 @@ function see(line: string) {
     <div v-if="refused" class="finished">
       <p class="wrong">! {{ refused.why }}</p>
       <p v-for="{ text } in refused.says" :key="text">{{ text }}</p>
-      <Button v-if="isOfSong" class="wide" text="new song" kind="main" @click="line.act('new', `song ${song}`)" />
-      <Button v-else class="wide" text="drop another vocal" kind="main" @click="line.act('vocal')" />
-      <p class="about">If meek is wrong about it, go on all the same.</p>
+      <Button class="wide" :text="WAYS[refused.kind].text" kind="main" @click="line.act(...WAYS[refused.kind].does(song))" />
       <Button class="wide" text="finish anyway" :is-waiting="finishing.isWorking.value" @click="line.act('finish', 'anyway')" />
     </div>
     <div v-else-if="made" class="finished">
@@ -59,10 +56,11 @@ function see(line: string) {
       <p v-if="!fits">You have changed something since. Finish it once more: what you set stays.</p>
       <div class="row">
         <Button v-if="!isNarrow" class="play" :text="isPlaying ? 'stop' : 'play'" @click="play" />
-        <Button class="wide" :text="finishing.word.value" kind="main" :is-waiting="finishing.isWorking.value" @click="line.act(finishing.word.value)" />
+        <Button class="wide" :text="finishing.text.value" :kind="finishing.isSaved.value ? 'plain' : 'main'" :is-waiting="finishing.isWorking.value" @click="line.act(finishing.word.value)" />
       </div>
       <template v-if="fits">
-        <p class="about">Your voice on the off-vocal, {{ made.sound ? 'the way “you” plays it' : 'but there is no room here to play it, so “you” plays your blocks' }}. It goes into your downloads as {{ finishing.file.value }}.</p>
+        <p v-if="finishing.isSaved.value" role="status">Saved to your downloads as {{ finishing.file.value }}.</p>
+        <p class="about">Your voice on the off-vocal, {{ made.sound ? 'the way “you” plays it' : 'but there is no room here to play it, so “you” plays your blocks' }}.{{ finishing.isSaved.value ? '' : ` It goes into your downloads as ${finishing.file.value}.` }}</p>
         <p v-if="made.live && made.sound" class="about">{{ made.live }}</p>
       </template>
       <SongStrip v-if="!isNarrow" class="strip" :label="song" :items="parts" :voices="voices" ear="you" :head="head" @seek="(to) => emit('seek', to)" />

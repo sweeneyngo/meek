@@ -18,11 +18,13 @@ use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
 use meek_core::files::wrong;
 use meek_core::fmt::{num, signed};
-use meek_core::last::{loudness, sits};
+use meek_core::last::loudness;
 use meek_core::mixer::{Checked, Rig};
+use meek_core::music::Music;
+use meek_core::notes::Notes;
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
-use meek_core::take::Found;
+use meek_core::take::{Found, Pauses};
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -84,6 +86,9 @@ enum Cmd {
         /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
         #[arg(long)]
         no_eq: bool,
+        /// leave every word as loud as you sang it. Without this, words that jump out of their line go back towards it
+        #[arg(long)]
+        no_words: bool,
         /// make the song even if a file looks like the wrong one
         #[arg(long)]
         anyway: bool,
@@ -242,6 +247,7 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         profile.sections = parse(marks, &it)?;
     }
     let aligned = shift(&song_file, lag, inst.len())?;
+    let music = Music::read(&aligned, &vocal, &inst, bleed_db);
     let meta = store::Meta {
         full: absolute(full),
         inst: absolute(inst_path),
@@ -249,7 +255,8 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
-        sits: Some(sits(&aligned, &vocal, &inst)),
+        sits: Some(music.sung),
+        music: Some(music),
         wrong: Some(wrong(&aligned, &inst)),
     };
     Ok(Original {
@@ -269,6 +276,7 @@ impl Original {
         store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
         let voice = store::song_file(song, "voice.wav")?;
         store::replace(&voice, |tmp| encoded(&voice, tmp, &self.voice, "pcm_f32le"))?;
+        store::write(&store::song_file(song, "notes.bin")?, Notes::of(&self.voice).to_bytes())?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
             "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
@@ -296,6 +304,8 @@ struct Placed {
     /// Whether it looks rendered from the start of the song.
     from_start: bool,
     found: Found,
+    /// Where nothing of it counts. A whole mix has none: what is left of its music is known already.
+    pauses: Pauses,
 }
 
 /// Finds where in the song a vocal belongs, by the original's loudness. One that is no more than `leave` samples from there
@@ -315,6 +325,7 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
         sure: found.sure,
         from_start: found.from_start,
         found: Found::default(),
+        pauses: Pauses::default(),
     })
 }
 
@@ -341,6 +352,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             sure: true,
             from_start: true,
             found: Found::default(),
+            pauses: Pauses::default(),
         };
         (placed, mix, store::Source::Mix)
     } else {
@@ -351,7 +363,13 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             let inst = s.spawn(|| inst.is_file().then(|| load(&stored.meta.inst).ok()).flatten());
             (finish::recording(vocal), inst.join().unwrap_or(None))
         });
-        let placed = finish::taken_in(raw?, ref_k, inst.as_ref().map(|inst| (inst, it)))?;
+        let placed = finish::taken_in(
+            raw?,
+            &stored.profile,
+            ref_k,
+            inst.as_ref().map(|inst| (inst, it)),
+            finish::notes_of(song).as_ref(),
+        )?;
         (placed, vocal, store::Source::Vocal)
     };
     if let Some(path) = save_vocal {
@@ -369,14 +387,14 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
 /// the same take.
 pub(crate) fn listen_again(song: &str, was: &store::Check, inst: &Audio) -> Result<(), String> {
     let known = store::load_reference(song)?;
-    let (_, it, ref_k) = &known;
+    let (stored, it, ref_k) = &known;
     let raw = finish::recording(&was.input)?;
     let lag = (was.lag_ms * SR as f64 / 1000.0).round() as isize;
     let there = shift(&raw.take, lag, HOP * (ref_k.len() - 1))?;
     if !was.is_of(&track(&there, false).k) {
         return Err(format!("{} is another file now", was.input));
     }
-    let placed = finish::taken_in(raw, ref_k, Some((inst, it)))?;
+    let placed = finish::taken_in(raw, &stored.profile, ref_k, Some((inst, it)), finish::notes_of(song).as_ref())?;
     held(song, known, placed, &was.input, was.source, was.time.clone()).map(drop)
 }
 
@@ -392,15 +410,19 @@ fn held(
 ) -> Result<Heard, String> {
     let Placed {
         vocal,
-        track: vt,
+        track: mut vt,
         bleed_db,
         bleed_bands,
         lag,
         corr,
         sure,
         found,
+        pauses,
         ..
     } = placed;
+    // The picture of it still has all that you did.
+    let envelope = store::envelope(&vt.k);
+    pauses.silence(&mut vt);
     let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
@@ -431,7 +453,7 @@ fn held(
         source,
         lag_ms,
         corr,
-        envelope: store::envelope(&vt.k),
+        envelope,
         profile: prof,
         inst: Some(store::stamp(&it.k)),
         found,
@@ -506,6 +528,7 @@ fn main() -> ExitCode {
             inst,
             out,
             no_eq,
+            no_words,
             anyway,
         } => finish::finish(&finish::Asked {
             song: &store::there(&song).unwrap_or(song),
@@ -513,6 +536,7 @@ fn main() -> ExitCode {
             vocal: &vocal,
             out: out.as_deref(),
             eq: !no_eq,
+            words: !no_words,
             anyway,
         }),
         Cmd::Baseline => baseline(),

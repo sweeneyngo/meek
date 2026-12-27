@@ -155,15 +155,17 @@ async function repeatPart({ page, expect }) {
 
 async function wearEverything({ page, expect, look, wears }) {
   const seen = () => page.evaluate(() => [...document.querySelectorAll('canvas')].map((one) => one.toDataURL()).join())
-  for (const name of ['Theme', 'Typefaces']) {
-    const list = page.getByLabel(name, { exact: true })
-    const [all, different] = [await list.locator('option').allTextContents(), new Set()]
-    for (const choice of all) {
-      await list.selectOption(choice)
+  await page.getByRole('button', { name: 'look', exact: true }).click()
+  await look('the look')
+  for (const name of ['theme', 'typefaces']) {
+    const [all, different] = [await page.getByRole('group', { name, exact: true }).getByRole('button').all(), new Set()]
+    for (const tile of all) {
+      const choice = await tile.innerText()
+      await tile.click()
       await wears(choice)
       await nextFrame(page)
       await look(choice)
-      different.add(name === 'Theme' ? await seen() : await page.evaluate(() => getComputedStyle(document.querySelector('header')).font + getComputedStyle(document.querySelector('.bar')).font))
+      different.add(name === 'theme' ? await seen() : await page.evaluate(() => getComputedStyle(document.querySelector('header')).font + getComputedStyle(document.querySelector('.bar')).font))
     }
     expect(all.length > 1 && different.size === all.length, `${name}: ${all.length} to choose from, but ${different.size} look different`)
   }
@@ -181,23 +183,29 @@ async function wearEverything({ page, expect, look, wears }) {
 /** All of it is still there after a reload, and the keys work on after a list was used. */
 async function comeBack(here) {
   const { page, expect } = here
-  const state = () => page.evaluate(() => [...document.querySelectorAll('header select')].map((one) => one.value).concat([...document.querySelectorAll('.toolbar [aria-pressed="true"]')].map((one) => one.textContent)).join())
-  await page.getByLabel('Theme', { exact: true }).selectOption('amber')
-  await page.getByRole('button', { name: 'lines', exact: true }).click()
+  const state = () => page.evaluate(() => [...document.querySelectorAll('.toolbar, [data-pane="color"], [data-pane="type"]')].flatMap((one) => [...one.querySelectorAll('[aria-pressed="true"]')]).map((one) => one.textContent.trim()).join())
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await button('amber').click()
+  await button('lines').click()
   const before = await state()
   await page.reload({ waitUntil: 'networkidle' })
-  expect((await state()) === before, `after a reload it is ${await state()}, and it was ${before}`)
-  const theme = page.getByLabel('Theme', { exact: true })
-  const button = (name) => page.getByRole('button', { name, exact: true })
+  expect((await page.locator('[data-pane="color"]').count()) === 0, 'after a reload the look is still open, and not what you were at')
+  await button('look').click()
+  await page.locator('[data-pane="type"]').waitFor()
+  expect(before.includes('amber') && (await state()) === before, `after a reload it is ${await state()}, and it was ${before}`)
   // After a pick with the mouse, the keys are for the song again.
-  const { x, y } = await theme.boundingBox()
+  const songs = page.getByLabel('Song', { exact: true })
+  const { x, y } = await songs.boundingBox()
   await page.mouse.click(x + 5, y + 5)
   await page.keyboard.press('Escape')
-  await theme.selectOption('ice')
+  await songs.selectOption(song.name)
   await page.keyboard.press('a')
-  expect((await theme.inputValue()) === 'ice' && (await isOn(button('original'))), `after a pick from a list, a sets the theme ${await theme.inputValue()} and doesn't switch voices`)
-  await start(here, 'after a pick from a list, the song')
+  expect(await isOn(button('original')), 'after a pick from a list, a doesn’t switch voices')
+  await button('ice').click()
+  await start(here, 'after a pick from a list and a tile, the song')
   await page.keyboard.press(' ')
+  expect(await isOn(button('ice')), 'the space bar presses a tile')
+  await button('look').click()
 }
 
 /** A layout with an edge dragged by mouse and by key, and a pane turned into another one. */

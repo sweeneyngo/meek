@@ -20,7 +20,8 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `v` | hear a voice alone, or with the music |
 | `t` | themes |
 | `f` | pairs of faces |
-| `1` `2` `3` `4` | the layouts `bench`, `focus`, `review` and `console`. `5` and `6`, for `library` and `look`, aren't there yet |
+| `1` `2` `3` `4` | the layouts `bench`, `focus`, `review` and `console`. `5`, for `library`, isn't there yet |
+| `6` | `look`, and back from there |
 | `/` | type a command |
 | `Esc` | close what is open. Backspace on an empty line does the same |
 
@@ -70,7 +71,8 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `dither <name>` | what the pictures are woven from |
 | `dots <2-5>` | how big the dots are |
 | `scan <on>` | screen lines on or off |
-| `layout <name>` | bench, focus, review, console. Each keeps what you dragged and turned in it. Typed for the one that is open, it goes back to how it comes. Its key and its name in the header never do that. `library` and `look` aren't there yet. It needs a window of 1080 pixels |
+| `look` | colors, typefaces, dots and the names of the layouts, also before there is a song. Once more leads back to where you were. It is the word at the end of the header, and on a phone in the list under the title |
+| `layout <name>` | bench, focus, review, console, look. Each keeps what you dragged and turned in it. Typed for the one that is open, it goes back to how it comes. Its key and its name beside `look` never do that. `library` isn't there yet. It needs a window of 1080 pixels |
 | `take <n>` | what was off in an earlier check, beside the one before it. Only a check that became a finished song has a number, the one in the name of its file. Any other goes by its time: `take 14:02`. It only looks, so your blocks stay as they are. `take off`, or a press on its row, closes it |
 | `undo` | one step back |
 | `redo` | one step on again |

@@ -1,5 +1,5 @@
 // Types on the last line of the page, for page-check.mjs. Whatever can be pressed there has to be a command too.
-import { differs, enter, goInAndOut, holdKeys, isOpen, isTurn, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
+import { differs, enter, goInAndOut, holdKeys, isOpen, isTurn, LOOKING, loseTheLine, rest, restAll, RESTS, said, sayAloud, settled, stateOf, type, typed, useTheList } from './line.mjs'
 import { nextFrame, takeSteps, visit } from './looks.mjs'
 
 /** Names that make it hard: a second song, one in Japanese, one that looks like a command, and the longest there can be. */
@@ -11,8 +11,8 @@ const CLOSE_UP = '[data-pane="close up"] .plot'
 /** Every button, both pictures, the first and the last of each list, and every key. */
 async function thingsToPress(page) {
   // A match takes a while, so it has a visit of its own. What is dragged in a picture does nothing when pressed,
-  // and neither does what is already picked or open in the mixer, or the layout that is open.
-  const buttons = page.locator('button:not(.last, .point, .level, .time, [data-pane="in your DAW"] [aria-pressed="true"], [data-pane="in your DAW"] [aria-current], [aria-label="layout"] [aria-pressed="true"]):visible').filter({ hasNotText: /match$|^match/ })
+  // and neither does what is already picked or open in the mixer, the tile you wear, or the layout that is open.
+  const buttons = page.locator('button:not(.last, .point, .level, .time, [data-pane="in your DAW"] [aria-pressed="true"], [data-pane="in your DAW"] [aria-current], [data-pane="color"] [aria-pressed="true"], [data-pane="type"] [aria-pressed="true"], [aria-label="layout"] [aria-pressed="true"]):visible').filter({ hasNotText: /match$|^match/ })
   const namesNow = () => buttons.evaluateAll((all) => all.map((one) => one.textContent.trim() || one.ariaLabel))
   const names = await namesNow()
   /** By its name, and which one of that name it is: meek may find something more to set meanwhile, and that adds a button. */
@@ -21,7 +21,7 @@ async function thingsToPress(page) {
     const places = (await namesNow()).flatMap((one, at) => (one === name ? [at] : []))
     await buttons.nth(places[before]).click()
   }
-  const lists = ['Song', 'Theme', 'Typefaces'].map(async (label) => {
+  const lists = ['Song'].map(async (label) => {
     const list = page.getByLabel(label, { exact: true })
     const all = await list.locator('option').allTextContents()
     return [all[0], all.at(-1)].map((choice) => ({ name: `${label} ${choice}`, press: () => list.selectOption(choice) }))
@@ -33,20 +33,21 @@ async function thingsToPress(page) {
     await page.mouse.click(x + width * along, y + height / 2)
   }
   // The close up makes way for the mixer, and then it is not there to be pressed.
-  const drawn = (await page.locator(CLOSE_UP).count()) > 0 ? ['.wave', CLOSE_UP] : ['.wave']
+  const drawn = []
+  for (const picture of ['.wave', CLOSE_UP]) if ((await page.locator(picture).count()) > 0) drawn.push(picture)
   return [
     ...names.map((name, i) => ({ name: `the button "${name.trim()}"`, press: () => pressButton(name, i) })),
     ...drawn.flatMap((picture) => [0.2, 0.9999].map((along) => ({ name: `${picture} at ${along}`, press: () => pressAt(picture, along) }))),
     ...(await Promise.all(lists)).flat(),
-    { name: 'the title of a pane', press: () => page.locator('[data-pane="close up"], [data-pane="in your DAW"]').locator('.bar select').first().selectOption('console') },
-    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', '2', '3', '4'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
+    { name: 'the title of a pane', press: () => page.locator('[data-pane="close up"], [data-pane="in your DAW"], [data-pane="color"]').locator('.bar select').first().selectOption('console') },
+    ...[' ', 'a', 'v', 'ArrowLeft', 'ArrowRight', '[', ']', 'b', 'u', '2', '3', '4', '6'].map((key) => ({ name: `the key "${key}"`, press: () => page.keyboard.press(key) })),
   ]
 }
 
 /** Presses everything, reads the line that leaves, and types that line. The page has to end up the same both times. */
 async function typeEverything({ page, expect }) {
   const [all, works, opens] = [new Set(), new Set(), new Set()]
-  for (const to of RESTS) {
+  for (const to of [...RESTS, LOOKING]) {
     await restAll(page, to)
     const before = await stateOf(page)
     // Each of the two has another block open, with other things to set.

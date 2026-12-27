@@ -2,7 +2,7 @@
 
 A layout is rows of columns of panes. The person can drag the edges, turn a pane into any other kind, open one beside or below it, and close it. The six layouts are starting points for one kind of work each. [On a phone](#on-a-phone) there is one pane at a time.
 
-`bench`, `focus`, `review` and `console` are on [meek's page](https://ifuxyl.dev/meek/). `library` and `look` aren't there yet, and neither is opening a pane beside another or closing one. Of the panes, `routes`, `patch file`, `your songs`, `blocks`, `block file`, `color` and `type` come later. Until then the close up stands where `routes` will be in `bench`, and `takes` shows how close each check came, without a way back to it.
+All of them but `library` are on [meek's page](https://ifuxyl.dev/meek/). Opening a pane beside another and closing one aren't there yet. Of the panes, `routes`, `patch file`, `your songs`, `blocks` and `block file` come later. Until then the close up stands where `routes` will be in `bench`, and `takes` shows how close each check came, without a way back to it.
 
 | Layout | For | Panes, row by row |
 |---|---|---|
@@ -11,7 +11,7 @@ A layout is rows of columns of panes. The person can drag the edges, turn a pane
 | `review` | Going through what meek suggests, one block at a time. | suggestions, block, against the original, takes. song |
 | `console` | Working by typing. The record of commands is the main pane. | console, block, against the original. song |
 | `library` | Looking up what a block does, and moving a chain to your DAW. | chain. blocks, patch file, block file, in your DAW, your songs |
-| `look` | Changing colors and faces on the screen you work with. | chain. color, type, block |
+| `look` | Changing colors and faces on the screen you work with. | chain. color over type, block |
 
 ### `bench`
 
@@ -45,7 +45,11 @@ Looking up what a block does, and moving a chain to your DAW.
 
 ### `look`
 
-Changing colors and faces on the screen you work with.
+Changing colors and faces on the screen you work with. It is behind the word `look` at the right end of the header, and so are the names of the other layouts. A second press leads back to the one you were in, and so does a reload.
+
+Where there are no blocks to stand beside, or a pane lies over them, `color` and `type` stand in one row above what is there. So a form keeps its files, and shows what you pick.
+
+On the page, `color` stands over `type`: side by side, both would be half empty without the picker for colors of your own, which isn't there yet.
 
 <img src="pictures/layout-look.png" alt="Colors and faces, changed on the working screen.">
 
@@ -71,6 +75,12 @@ Changing colors and faces on the screen you work with.
 | `color` | themes, and a color picker |
 | `type` | pairs of faces, dither and dot size |
 
+## The bars
+
+- The header and the bar under it have only what you do with a song: which one, `play`, whose voice you hear, `songs`, `vocal`, `match` and `finish`. How meek looks and is laid out is behind `look`.
+- With no song yet, the lower bar isn't there, and the last line only shows `/`.
+- When something moves out of a bar, say once in the last line where it went, to those who had used it.
+
 ## Building one
 
 - Lead with the pane the work happens in, and give it the most room. Five of the six layouts keep the open block in view.
@@ -88,6 +98,7 @@ Changing colors and faces on the screen you work with.
 | The open block lower than 400px | the picture may shrink to 92px |
 | The readings wide and low | the rows run in two columns |
 | The window narrower than 1260px | the bar beside the score goes, the number stays |
+| The window narrower than 1300px | the last line leaves out the keys for the next block, the one before and `bypass`, so that an answer stays on one line |
 | The window lower than 640px | it scrolls |
 | The window narrower than 1080px | one pane at a time, as [on a phone](#on-a-phone) |
 

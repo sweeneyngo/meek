@@ -12,6 +12,8 @@ const PANES = {
   suggestions: 'what meek would change, best first',
   takes: 'how close each check came',
   console: 'every command and what came of it',
+  color: 'themes, each in its own colors',
+  type: 'typefaces, and what the pictures are woven from',
   chain: 'every block, in the order the sound takes',
   song: 'the whole song',
   block: 'the open block, with every knob it has',
@@ -23,7 +25,7 @@ const NAMES = Object.keys(PANES).filter(isPane)
 const named = (text: string) => NAMES.find((one) => one.toLowerCase() === text.toLowerCase()) ?? text
 export const IN_DAW = 'in your DAW' satisfies PaneName
 
-/** What a narrow screen shows, one at a time. The look has no pane of its own on a wide one, where it is in the header. */
+/** What a narrow screen shows, one at a time. The look is one pane there, and a layout on a wide one. */
 const LITTLE = {
   chain: PANES.chain,
   'against the original': PANES['against the original'],
@@ -50,15 +52,19 @@ const LAYOUTS = {
   focus: 'block; pipe',
   review: '1.2: suggestions | 1.75: block | 1: against the original, takes; song',
   console: '1: console | 1.1: block 2, against the original 1; song',
+  look: 'chain; 1: color 5, type 7 | 1.3: block',
 }
 type LayoutName = keyof typeof LAYOUTS
 const isLayout = (name: string): name is LayoutName => Object.hasOwn(LAYOUTS, name)
-export const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
+const LAYOUT_NAMES = Object.keys(LAYOUTS).filter(isLayout)
+/** The ones you work in. `look` is where you go for a moment, and it leads back to the one before. */
+export const WORK_NAMES = LAYOUT_NAMES.filter((one) => one !== 'look')
 const LAYOUT_ABOUTS: Record<LayoutName, string> = {
   bench: 'the chain, one open block, how far off you are, and the song',
   focus: 'one block and nothing else',
   review: 'what meek suggests, one block at a time',
   console: 'every command and what came of it',
+  look: 'colors, typefaces and dots, on the screen you work with',
 }
 
 /** What a pane asks for where nobody has dragged. The mixer only has its strips with most of the width, and the readings need the height for all twelve. */
@@ -129,9 +135,10 @@ const keptRows = (one: LayoutName) => kept(`meek layout ${one}`, LAYOUTS[one], (
 
 /** `isNarrow` is for a window with room for one pane at a time. */
 export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
-  const picked = kept('meek layout', 'bench', isLayout)
-  const name = computed(() => LAYOUT_NAMES.find((one) => one === picked.value) ?? 'bench')
-  const texts = { bench: keptRows('bench'), focus: keptRows('focus'), review: keptRows('review'), console: keptRows('console') }
+  const picked = kept('meek layout', 'bench', (one) => WORK_NAMES.some((work) => work === one))
+  const isLook = ref(false)
+  const name = computed(() => (isLook.value ? 'look' : (WORK_NAMES.find((one) => one === picked.value) ?? 'bench')))
+  const texts = { bench: keptRows('bench'), focus: keptRows('focus'), review: keptRows('review'), console: keptRows('console'), look: keptRows('look') }
   const rows = computed(() => readRows(texts[name.value].value) ?? [])
   const write = (next: Rows) => void (texts[name.value].value = writeRows(next))
 
@@ -155,9 +162,12 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
   function pick(to: LayoutName): boolean {
     const isAgain = to === name.value
     if (isAgain) texts[to].value = LAYOUTS[to]
-    picked.value = to
+    isLook.value = to === 'look'
+    if (to !== 'look') picked.value = to
     return isAgain
   }
+  /** Opens the look, or goes back to the layout before it. Answers whether it is open now. */
+  const turnLook = () => (isLook.value = !isLook.value)
 
   /** What isn't on the screen takes the place of another pane, and two that both are change places. */
   function show(what: PaneName, instead?: PaneName) {
@@ -179,9 +189,30 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
     write(rows.value.map((columns, i) => (i === row ? pulled(columns) : columns)))
   }
 
-  return { name, rows: computed(() => drawn(rows.value)), panes, little, open, asks, isNarrow, pick, show, goTo, pull }
+  return { name, rows: computed(() => drawn(rows.value)), panes, little, open, asks, isNarrow, isLook, turnLook, pick, show, goTo, pull }
 }
 export type Layouts = ReturnType<typeof createLayouts>
+
+/** What someone has chosen about the look and the layouts since they have been there. */
+const CHOSEN = ['meek layout', ...LAYOUT_NAMES.map((one) => `meek layout ${one}`), 'meek guides theme', 'meek faces', 'meek dither', 'meek dots']
+/** What to say, once, to somebody who chose any of that while it still stood in the bars. */
+export function whereItWent(): string | null {
+  const told = kept('meek look is behind its word', 'no')
+  if (told.value !== 'no') return null
+  told.value = 'yes'
+  return CHOSEN.some((key) => kept(key, '').value !== '') ? 'look  colors, typefaces, dots and layouts are behind this word now' : null
+}
+
+/** For colors no song is needed, so this always works. */
+export const lookCommand = ({ isNarrow, turnLook, goTo }: Layouts): Command => ({
+  verb: 'look',
+  about: 'colors, typefaces, dots and the layouts, or back from there',
+  run() {
+    if (isNarrow.value) goTo('look')
+    else if (!turnLook()) return { done: 'look  off' }
+  },
+  keys: [{ key: '6', name: '6', text: 'look' }],
+})
 
 /** `needsBlocks` says what to do first while there are no blocks to lay out, and `needsSong` while there is no song. */
 export function layoutCommands({ name, panes, open, isNarrow, pick, show, goTo }: Layouts, needsBlocks: () => string | undefined, needsSong: () => string | undefined): Command[] {
@@ -191,7 +222,9 @@ export function layoutCommands({ name, panes, open, isNarrow, pick, show, goTo }
     if (isMixed(what)) return needsBlocks()
     return what === 'song' ? needsSong() : undefined
   }
-  const needsRoom = () => needsBlocks() ?? (isNarrow.value ? 'a window of 1080 pixels or wider. Here, type show and a pane' : undefined)
+  const needsRoom = () => (isNarrow.value ? 'a window of 1080 pixels or wider. Here, type show and a pane' : undefined)
+  /** Without blocks there is nothing to lay out, but colors to pick all the same. */
+  const laidOut = () => (needsBlocks() === undefined ? LAYOUT_NAMES : LAYOUT_NAMES.filter((one) => one === 'look'))
   const abouts = () =>
     Object.entries(isNarrow.value ? LITTLE : PANES)
       .filter(([one]) => !isNarrow.value || needsFor(one) === undefined)
@@ -211,13 +244,15 @@ export function layoutCommands({ name, panes, open, isNarrow, pick, show, goTo }
       takes: '<name>',
       about: 'the same panes, arranged for one kind of work',
       needs: needsRoom,
-      choices: () => (needsRoom() === undefined ? LAYOUT_NAMES.map((one) => ({ name: one, about: LAYOUT_ABOUTS[one] })) : []),
+      choices: () => (needsRoom() === undefined ? laidOut().map((one) => ({ name: one, about: LAYOUT_ABOUTS[one] })) : []),
       now: () => name.value,
       run(to) {
+        const first = to === 'look' ? undefined : needsBlocks()
+        if (first !== undefined) return first
         if (!isLayout(to)) return listed(LAYOUT_NAMES)
         return pick(to) ? { done: `layout ${to}  as it comes` } : undefined
       },
-      keys: LAYOUT_NAMES.map((one, i) => ({ key: String(i + 1), name: String(i + 1), text: one, value: () => one, isOn: () => name.value !== one })),
+      keys: WORK_NAMES.map((one, i) => ({ key: String(i + 1), name: String(i + 1), text: one, value: () => one, isOn: () => name.value !== one })),
     },
     {
       verb: 'show',

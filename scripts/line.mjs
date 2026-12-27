@@ -52,13 +52,15 @@ export const RESTS = [
   { song: 'Demo song', theme: 'signal', font: 'pixel', dither: 'bayer', dots: '3', hear: 'you', music: 'on', block: 'eq', layout: 'bench', show: 'close up', daw: 'REAPER', place: ['stop', 'repeat off', 'go 3'] },
   { song: 'スノハレ', theme: 'ice', font: 'code', dither: 'noise', dots: '5', hear: 'original', music: 'off', block: 'fader', layout: 'bench', show: 'in your DAW', daw: 'REAPER', place: ['stop', 'go 0', 'repeat chorus.1'] },
 ]
+/** The first of them with the look open, where the tiles are. */
+export const LOOKING = { ...RESTS[0], layout: 'look', show: 'block' }
 /** Whether the line says that something in a block was turned, or that a band came or went. */
 export const isTurn = (line) => /^(eq|comp|verb|echo|fader)  ([+-] |.* → )/.test(line)
 /** Takes the page back to one of them after a command: the choice it made, or the place in the song. A new song has a new place. */
 export async function rest(page, { place, block, ...choices }, line) {
   const [verb] = line.split(' ', 1)
   // A layout goes back to how it comes, and then the one pane is turned again.
-  const isArranged = verb === 'layout' || verb === 'show'
+  const isArranged = ['layout', 'show', 'look'].includes(verb)
   const plain = verb in choices ? [`${verb} ${choices[verb]}`] : []
   const choice = isArranged ? [`layout ${choices.layout}`, `show ${choices.show}`] : plain
   // A block is switched back by the same command, and a step back is taken on again.
@@ -129,16 +131,16 @@ export async function goInAndOut({ page, expect }) {
   await page.keyboard.press('Tab')
   await fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => expect(false, 'the line stays open when the keyboard leaves it'))
 
-  // This one is so wide that the 5 slides away from under the mouse when it comes off too early.
+  // This one is so wide that `off` slides away from under the mouse when it comes off too early.
   await page.keyboard.press('f')
   await page.keyboard.type('sharp')
   // Until its file is there the page looks as if in another one, and all of it moves when that comes, away from under the mouse.
   await page.waitForFunction(() => document.fonts.check(`16px ${getComputedStyle(document.documentElement).fontFamily.split(',')[0]}`))
   await nextFrame(page)
   expect((await font()) !== own, 'a typeface is lit, and the page doesn’t show it')
-  const five = page.getByRole('button', { name: '5', exact: true })
-  await five.click({ delay: 100 })
-  expect((await isOn(five)) && (await said(page)) === 'dots 5', `a press beside the open line says "${await said(page)}"`)
+  const musicOff = page.locator('.toolbar').getByRole('button', { name: 'off', exact: true })
+  await musicOff.click({ delay: 100 })
+  expect((await isOn(musicOff)) && (await said(page)) === 'music off', `a press beside the open line says "${await said(page)}"`)
   // It closes a moment after the press.
   await fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => {})
   expect(!(await isOpen(page)) && (await font()) === own, 'after a press beside the line it is still open, or the typeface that was only tried on stays')
@@ -176,7 +178,7 @@ export async function holdKeys({ page, expect }) {
 export async function loseTheLine({ page, expect }) {
   const isGone = (what) => fieldOf(page).waitFor({ state: 'detached', timeout: 2000 }).catch(() => expect(false, `the line stays open after ${what}`))
   await page.evaluate(() => scrollTo(0, 0))
-  const { x, y } = await page.getByLabel('Theme', { exact: true }).boundingBox()
+  const { x, y } = await page.getByLabel('Song', { exact: true }).boundingBox()
   // A menu and the browser's own list have the pointer from here on, and nobody says when it is let go.
   for (const [what, button, ...at] of [['the right button beside it', 'right', 3, 3], ['a press on a list', 'left', x + 5, y + 5]]) {
     await page.keyboard.press('/')
@@ -188,7 +190,7 @@ export async function loseTheLine({ page, expect }) {
     await page.keyboard.press('Escape')
   }
 
-  const button = page.getByRole('button', { name: 'lines', exact: true })
+  const button = page.locator('.toolbar').getByRole('button', { name: 'off', exact: true })
   await button.focus()
   await page.keyboard.press('/')
   await page.keyboard.press('Shift+Tab')

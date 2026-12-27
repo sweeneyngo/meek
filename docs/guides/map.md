@@ -24,7 +24,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The page is put together from parts, and [the parts page](https://ifuxyl.dev/meek/parts/) shows every one of them by itself. On a wide screen its panes come in four layouts, and a phone shows one of them at a time. Everything you can press can be typed too.
+The page is put together from parts, and [the parts page](https://ifuxyl.dev/meek/parts/) shows every one of them by itself. On a wide screen its panes come in five layouts, and a phone shows one of them at a time. Everything you can press can be typed too.
 
 ## What each file does
 
@@ -38,6 +38,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
 | [FinishedPane](../../ui/src/FinishedPane.vue) | the finished song: play it, save it, and what meek can’t change. Or why there is none |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
+| [LookPane](../../ui/src/LookPane.vue) | every theme and pair of typefaces as tiles, the weave and the size of the dots |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | what meek would change as cards, with take it or keep mine, and what only you can change |
 | [TakesPane](../../ui/src/TakesPane.vue) | those checks as rows, and what was off in the one you open, right under its row |
 | [commands](../../ui/src/commands.ts) | everything you can do on the page: to press, to type, and by key |
@@ -129,7 +130,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [blocks](../../ui/src/blocks.ts) | what can be typed for a block, what changed in one, and what only you can put right |
 | [open-page](../../ui/src/open-page.ts) | the open block: what is done in it is typed into the line, and a drag is one step |
 | [daw-page](../../ui/src/daw-page.ts) | which DAW you mix in |
-| [layouts](../../ui/src/layouts.ts) | which pane stands where: the four layouts, what was dragged or turned in them, and the one pane of a narrow screen |
+| [layouts](../../ui/src/layouts.ts) | which pane stands where: the layouts, what was dragged or turned in them, the way to `look` and back, and the one pane of a narrow screen |
 | [trail](../../ui/src/trail.ts) | the way back on a phone, through the places you came by |
 | [review](../../ui/src/review.ts) | what meek would change, best first, and what you keep |
 | [record](../../ui/src/record.ts) | every command and what came of it |
@@ -446,7 +447,7 @@ Then give it a row in [Commands and keys](../style-guide/commands.md). A test as
 ### a pane or a layout
 
 1. [layouts](../../ui/src/layouts.ts) `PANES` `STRIPS` its name and what it shows, and its height if it is a strip
-2. [layouts](../../ui/src/layouts.ts) `LAYOUTS` `LAYOUT_ABOUTS` where it stands. The next number key is for the next layout
+2. [layouts](../../ui/src/layouts.ts) `LAYOUTS` `LAYOUT_ABOUTS` where it stands. Its number key goes by its place. `look` has the 6 in `lookCommand`
 3. [Workbench](../../ui/src/Workbench.vue) `titleOf` what is drawn in it, under the name of the pane
 
 ### the look

@@ -112,9 +112,8 @@ fn put_away(from: &Path, name: &str) -> Result<(), Refused> {
     fs::rename(from, bin.join(name)).map_err(failed)
 }
 
-/// The folder moves in one step, so the song is under its old name or its new one, never half of each.
-pub fn rename(name: &str, to: &str) -> Result<(), Refused> {
-    let from = folder_of(name)?;
+/// Where a song of this name goes, if it can have it. `own` is the name it has already.
+pub fn room_for(to: &str, own: Option<&str>) -> Result<PathBuf, Refused> {
     let target = store::song_dir(to).map_err(|e| (400, e))?;
     if !is_one_folder(to) || to.starts_with('.') || to.trim() != to || to.chars().any(char::is_control) {
         return Err((
@@ -123,9 +122,16 @@ pub fn rename(name: &str, to: &str) -> Result<(), Refused> {
         ));
     }
     make_way(to)?;
-    if let Some(taken) = store::there(to).filter(|taken| taken != name) {
+    if let Some(taken) = store::there(to).filter(|taken| Some(taken.as_str()) != own) {
         return Err((409, format!("you already have a song called '{taken}': pick another name")));
     }
+    Ok(target)
+}
+
+/// The folder moves in one step, so the song is under its old name or its new one, never half of each.
+pub fn rename(name: &str, to: &str) -> Result<(), Refused> {
+    let from = folder_of(name)?;
+    let target = room_for(to, Some(name))?;
     settle(&from)?;
     fs::rename(from, target).map_err(failed)
 }

@@ -1,5 +1,7 @@
 //! Whether some files are what they are given as.
 
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
 use crate::dsp::{Audio, SR};
@@ -7,9 +9,14 @@ use crate::stats::median;
 
 /// How alike two sounds are that start together, from 0 to 1. Two songs, or a voice and its music, are next to 0.
 pub fn alike(a: &Audio, b: &Audio) -> f64 {
+    alike_in(a, b, 0..a.len().min(b.len()))
+}
+
+/// The same for these samples of both.
+pub(crate) fn alike_in(a: &Audio, b: &Audio, part: Range<usize>) -> f64 {
     let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
     for (a, b) in a.0.iter().zip(&b.0) {
-        for (&a, &b) in a.iter().zip(b) {
+        for (&a, &b) in a[part.clone()].iter().zip(&b[part.clone()]) {
             let (a, b) = (f64::from(a), f64::from(b));
             ab += a * b;
             aa += a * a;
@@ -43,7 +50,7 @@ impl Wrong {
 }
 
 /// An original and its own off-vocal were 0.72 and more alike in 27 songs, some of them pressed very loud.
-const KIN: f64 = 0.2;
+pub(crate) const KIN: f64 = 0.2;
 /// An original is over its off-vocal where somebody sings, against where nobody does: by 3 dB and more in those songs, and with the
 /// two swapped by at most -0.8. Where both are pressed until they are equally loud all through, nobody can tell which is which.
 const UNDER: f64 = -0.5;

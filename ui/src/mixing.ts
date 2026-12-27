@@ -1,6 +1,6 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
-import { ridden, setIn } from './chain'
+import { blockIn, evenedIn, ID, ownOf, ridden, setIn } from './chain'
 import { UNITS, deskOf } from './desk'
 import { same } from './goal'
 import { ALL } from './kinds/all'
@@ -8,6 +8,7 @@ import { type Command, listed } from './line'
 import { type Page, firstForBlocks, picks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Unit } from './types'
+import { called } from './verdict'
 
 /** A setting is typed the way it reads. What comes after an arrow is where it goes: `ratio 4.0:1 → 3.0:1`. */
 function readSetting(value: string): { name: string; text: string } {
@@ -40,7 +41,10 @@ function block(unit: Unit, page: Page): Command {
     if (!next) return `${setting.name} ${setting.range}`
     // A hand on a knob ends a match, also where it changes nothing.
     if (matching.value || isNew(setting, desk.value, next)) turn(next, unit)
-    return { done: `${name}  ${setting.name} ${wentTo(setting, deskOf(now.undo.start().chain), next, typed.text)}` }
+    // Meek had something else in these, and nobody hears that go: the page plays the song's all through.
+    const parts = evenedIn(blockIn(now.rack.now().chain, ID[unit])).map(called)
+    const also = parts.length > 0 ? `, in ${listed(parts)} too` : ''
+    return { done: `${name}  ${setting.name} ${wentTo(setting, deskOf(now.undo.start().chain), next, typed.text)}${also}` }
   }
 
   return {
@@ -97,11 +101,20 @@ function reset(page: Page): Command {
   }
 }
 
-/** What is different from one setup to another. It says so too when a fader only has other volume moves. */
+/** The parts in which one of the two has something else of its own, for a block whose knobs are where they were. */
+function partsIn(a: Setup, b: Setup, unit: Unit): string[] {
+  if (changesFrom(a, b, [unit]).length > 0) return []
+  const [was, is] = [a, b].map(({ chain }) => chain.filter((one) => one.unit === unit).flatMap(ownOf))
+  const names = new Set([...(was ?? []), ...(is ?? [])].map(({ part }) => part))
+  return [...names].filter((name) => !same(was?.filter(({ part }) => part === name), is?.filter(({ part }) => part === name)))
+}
+
+/** What is different from one setup to another. It says so too when a fader only has other volume moves, or a block only has other values in a part. */
 export function changed(a: Setup, b: Setup, units: readonly Unit[] = UNITS): string[] {
   const [was, is] = [setIn(a.chain, 'level'), setIn(b.chain, 'level')]
   const isMoved = units.includes('level') && was.riding && is.riding && !same(ridden(was), ridden(is))
-  return [...changesFrom(a, b, units), ...(isMoved ? [`${BLOCKS.level.name} moves`] : [])]
+  const inParts = units.flatMap((unit) => partsIn(a, b, unit).map((part) => `${BLOCKS[unit].name} in ${called(part)}`))
+  return [...changesFrom(a, b, units), ...inParts, ...(isMoved ? [`${BLOCKS.level.name} moves`] : [])]
 }
 
 /** One step on the open rack, and what it has changed. Nothing when there was none to take. */

@@ -1,6 +1,6 @@
 import { type Ref, computed, ref, shallowRef } from 'vue'
 import type { Brain, Impulse, Played } from './brain'
-import { type Block, type Chain, ID, UNITS, blockIn, movesIn, ridden, setIn, soundOf, toSettings, untouched, withMoves, withSets, works } from './chain'
+import { type Block, type Chain, ID, UNITS, blockIn, movesIn, ridden, setIn, ownOf, soundOf, toSettings, untouched, withMoves, withOwn, withSets, works } from './chain'
 import { type Desk, deskOf, turned } from './desk'
 import { type Words, each, firstHeard, isRight, same, uses } from './goal'
 import { type Glide, animate, between, still } from './glide'
@@ -42,7 +42,7 @@ const given = (yours: ReadonlySet<Mine>, u: Unit) => new Set([...yours].filter((
 
 /** What someone has set. The knobs of a unit nobody has touched do nothing yet, and meek may still move them. */
 const setBy = ({ chain, live }: Setup, u: Unit) =>
-  chain.filter(({ unit }) => unit === u).map((b) => [b.on, live.has(u) && (b.unit === 'level' ? [b.set.level, b.set.riding && b.set.moves] : b.set)])
+  chain.filter(({ unit }) => unit === u).map((b) => [b.on, live.has(u) && [b.unit === 'level' ? [b.set.level, b.set.riding && b.set.moves] : b.set, ownOf(b)]])
 /** Whether two setups are the same to look at and to hear. Whose a block is makes no difference, so it is no step to undo by itself. */
 export const isSame = (a: Setup, b: Setup, units: readonly Unit[] = UNITS) => units.every((u) => same(setBy(a, u), setBy(b, u)))
 
@@ -171,7 +171,9 @@ export async function openRack(brain: Brain, sink: Sink, rig: ArrayBuffer, glide
 
   /** Turns one unit's knobs to where they are on `next`. */
   function change(next: Desk, unit: Unit, isByHand = false) {
-    const [was, to] = [at(unit), turned(at(unit), next)]
+    const was = at(unit)
+    // What meek has worked out for the parts goes with the knobs that it turns.
+    const to = turned(isByHand ? was : withOwn(was, blockIn(marks.value, ID[unit])), next)
     if (!same(was.set, to.set)) yours.value = isByHand ? taken(yours.value, was, to) : given(yours.value, unit)
     put(withSets(chain.value, [to]), isByHand)
     live.value = new Set([...live.value, unit])

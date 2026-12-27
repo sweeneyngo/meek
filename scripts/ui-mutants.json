@@ -368,7 +368,7 @@
   {
     "name": "what a block has of its own in a part goes back to core",
     "file": "ui/src/chain.ts",
-    "old": "...(own ? { own } : {})",
+    "old": "...(own.length > 0 ? { own } : {}), ",
     "new": ""
   },
   {
@@ -380,7 +380,7 @@
   {
     "name": "a mark never says a knob of yours that does nothing",
     "file": "ui/src/chain.ts",
-    "old": "=> (isDoing(b) ? b : usual(b))",
+    "old": "=> (isDoing(b) || b.own ? b : usual(b))",
     "new": "=> b"
   },
   {
@@ -1336,6 +1336,24 @@
     "file": "ui/src/finishing.ts",
     "old": "    if (finished) tell(",
     "new": "    if (!finished && wasSet) tell("
+  },
+  {
+    "name": "a knob that you turn leaves the chorus as meek had it",
+    "file": "ui/src/chain.ts",
+    "old": "JSON.stringify(now.get(knob)) !== JSON.stringify(came.get(knob))",
+    "new": "false"
+  },
+  {
+    "name": "a finish that only gave the chorus a reverb of its own is no step to undo",
+    "file": "ui/src/rack.ts",
+    "old": "b.set.moves] : b.set, ownOf(b)]])",
+    "new": "b.set.moves] : b.set]])"
+  },
+  {
+    "name": "nobody says that a knob now counts in the chorus too",
+    "file": "ui/src/mixing.ts",
+    "old": "next, typed.text)}${also}`",
+    "new": "next, typed.text)}`"
   },
   {
     "name": "a list that is older than the open song doesn't load it anew",

@@ -6,8 +6,8 @@ import type { CoreBlock, CoreChain, Move, Own, Settings } from './types'
 export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
 export const BYPASS: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
 
-/** What every block has, whatever its kind. */
-type Its = { id: number; on: boolean; lock: boolean; own?: Own[] }
+/** What every block has, whatever its kind. `came` is how it was set when core gave it something of its `own` in a part, see `ownOf`. */
+type Its = { id: number; on: boolean; lock: boolean; own?: Own[]; came?: CoreBlock['set'] }
 /** One block. Whether it is on or locked is up to you, and meek only ever sets its knobs. */
 export type Block<U extends Unit = Unit> = { [K in U]: Its & { unit: K; set: Sets[K] } }[U]
 /** EQs and compressors in the order the sound takes, then the reverbs and echoes, and the one fader at the end. */
@@ -60,8 +60,8 @@ const turnedDown = <U extends Unit>(b: Block<U>): Block<U> => ({ ...b, set: ALL[
 export const untouched = (chain: Chain): Chain => chain.map((b) => turnedDown(b))
 
 const usual = <U extends Unit>(b: Block<U>): Block<U> => ({ ...b, set: ALL[b.unit].rest })
-/** A block as core answers, with the usual knobs where it does nothing. Core leaves them where they stood, and then a mark would say your own ratio. */
-export const asUsual = (b: Block): Block => (isDoing(b) ? b : usual(b))
+/** A block as core answers, with the usual knobs where it does nothing. Core leaves them where they stood, and then a mark would say your own ratio. Not if it does something in a part, which goes by them. */
+export const asUsual = (b: Block): Block => (isDoing(b) || b.own ? b : usual(b))
 /** The same chain with the blocks of some kinds doing nothing. */
 export const rested = (chain: Chain, units: readonly Unit[]): Chain => chain.map((b) => (units.includes(b.unit) ? usual(b) : b))
 
@@ -80,29 +80,59 @@ function partOf(b: Block): Partial<Settings> {
 /** What can be heard, as far as `Settings` can say it: they have room for one of a kind, and that is the last one that works. */
 export const toSettings = (chain: Chain): Settings => chain.filter(works).reduce<Settings>((s, b) => ({ ...s, ...partOf(b) }), BYPASS)
 
-/** What two chains are compared by: only what can be heard. A knob that does nothing yet makes no difference. */
-export const soundOf = (chain: Chain) => chain.filter(works).map((b) => [b.id, b.unit === 'level' ? [b.set.level, ridden(b.set)] : b.set])
+/** What two chains are compared by: only what can be heard, also if it is only in a part. A knob that does nothing yet makes no difference. */
+export const soundOf = (chain: Chain) =>
+  chain.flatMap((b) => {
+    const own = b.on ? ownOf(b) : []
+    if (!works(b) && own.length === 0) return []
+    return [[b.id, b.unit === 'level' ? [b.set.level, ridden(b.set)] : b.set, ...(own.length > 0 ? [own] : [])]]
+  })
 
-const itsOf = ({ id, on, lock, own }: Its): Its => ({ id, on, lock, ...(own ? { own } : {}) })
-/** The same block as core writes it. It only hears of the volume moves in use. */
-function toCoreBlock(b: Block): CoreBlock {
-  const its = itsOf(b)
+type InCore<B = CoreBlock> = B extends CoreBlock ? Pick<B, 'kind' | 'set'> : never
+/** How a block is set, as core writes it. It only hears of the volume moves in use. */
+function setInCore(b: Block): InCore {
   switch (b.unit) {
     case 'eq':
-      return { ...its, kind: 'eq', set: { bands: b.set } }
+      return { kind: 'eq', set: { bands: b.set } }
     case 'comp':
-      return { ...its, kind: 'comp', set: b.set }
+      return { kind: 'comp', set: b.set }
     case 'room':
-      return { ...its, kind: 'verb', set: b.set }
+      return { kind: 'verb', set: b.set }
     case 'delay':
-      return { ...its, kind: 'echo', set: b.set }
+      return { kind: 'echo', set: b.set }
     case 'level':
-      return { ...its, kind: 'fader', set: { level: b.set.level, moves: ridden(b.set) } }
+      return { kind: 'fader', set: { level: b.set.level, moves: ridden(b.set) } }
   }
 }
 
+/**
+ * What a block has of its own in the parts of the song, as far as that still counts. A knob that you turn is heard all through
+ * the song, and so it is set: what meek gave a part there no longer counts. Turned back, it does. What meek gave a part of the other knobs stays.
+ */
+export function ownOf(b: Block): Own[] {
+  const [now, came] = [new Map<string, unknown>(Object.entries(setInCore(b).set)), new Map<string, unknown>(Object.entries(b.came ?? {}))]
+  const isTurned = (knob: string) => came.has(knob) && JSON.stringify(now.get(knob)) !== JSON.stringify(came.get(knob))
+  return (b.own ?? []).flatMap((own) => {
+    const gone = (own.auto ?? []).filter(isTurned)
+    if (gone.length === 0) return [own]
+    const set = Object.fromEntries(Object.entries(own.set).filter(([knob]) => !gone.includes(knob)))
+    const isEmpty = own.on === undefined && Object.keys(set).length === 0
+    return isEmpty ? [] : [{ ...own, set, auto: (own.auto ?? []).filter((knob) => !gone.includes(knob)) }]
+  })
+}
+/** The parts where a knob that you turned counts now, and not what meek gave them. */
+export const evenedIn = (b: Block): string[] => (b.own ?? []).filter((own) => !ownOf(b).includes(own)).map(({ part }) => part)
+/** A block with what another one has of its own in the parts. */
+export const withOwn = (b: Block, { own = [], came }: Block): Block => ({ ...b, own, ...(came ? { came } : {}) })
+
+/** The same block as core writes it. */
+function toCoreBlock(b: Block): CoreBlock {
+  const own = ownOf(b)
+  return { id: b.id, on: b.on, lock: b.lock, ...(own.length > 0 ? { own } : {}), ...setInCore(b) }
+}
+
 export function fromCore(b: CoreBlock): Block {
-  const its = itsOf(b)
+  const its: Its = { id: b.id, on: b.on, lock: b.lock, ...(b.own ? { own: b.own, came: b.set } : {}) }
   switch (b.kind) {
     case 'eq':
       return { ...its, unit: 'eq', set: b.set.bands }

@@ -226,6 +226,27 @@ it('what you keep stays, also what you never touched, and what a part has of its
   expect(type('comp ratio 3').startsWith('comp  ratio'), 'and turned, it is only yours').toBe(true)
 })
 
+it('a part keeps what the song gave it until you turn that knob, and all of it is a step to undo', async () => {
+  const { type, line, asked, answer, finishing } = await bench()
+  type('match')
+  await settle()
+  type('finish')
+  await answer('own')
+  expect([type('undo'), finishing.word.value], 'nothing else has moved').toEqual(['undo  verb in the Chorus', 'finish'])
+  expect([type('redo'), finishing.word.value]).toEqual(['redo  verb in the Chorus', 'save'])
+
+  const sent = () => asked.at(-1)?.chain.sends.map(({ lock, own }) => [lock, own])
+  expect(type('verb decay 2').endsWith('2.00 s')).toBe(true)
+  type('finish')
+  expect([sent(), finishing.evened.value]).toEqual([[[true, OWN], [false, undefined]], []])
+  type('undo')
+  expect([type('verb send -20').endsWith('-20.0 dB, in the Chorus too'), finishing.evened.value], line.said.value.text).toEqual([true, [{ name: 'verb', parts: 'the Chorus' }]])
+  type('finish')
+  expect(sent()).toEqual([[true, undefined], [false, undefined]])
+  type('verb send -11')
+  expect([finishing.word.value, finishing.evened.value], 'turned back, it is that song again').toEqual(['save', []])
+})
+
 it('has the take anew once meek has listened to it again, whatever came of the song', async () => {
   const { type, answer, answers, view, meek } = await bench()
   const old = (looked: boolean): Song => {

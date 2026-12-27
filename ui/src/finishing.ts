@@ -3,10 +3,10 @@ import { type Ref, type ShallowRef, computed, ref, shallowRef, watch } from 'vue
 import type { Adding, AddingState } from './adding'
 import { Refused, type api as realApi } from './api'
 import { BLOCKS } from './blocks'
-import { type Block, type Chain, blockIn, fromCore, ridden, toCore, withSets } from './chain'
+import { type Block, type Chain, blockIn, evenedIn, fromCore, ridden, toCore, withSets } from './chain'
 import { same } from './goal'
 import { clock } from './format'
-import type { Command } from './line'
+import { type Command, listed } from './line'
 import { changed } from './mixing'
 import { type Page, firstForBlocks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
@@ -15,6 +15,7 @@ import type { View } from './session'
 import { type Sound, decoded } from './sound'
 import type { Review } from './review'
 import type { CoreChain, Finished, Say, Song, Unit, Wanted, YourFader } from './types'
+import { called } from './verdict'
 
 /** The one thing to press for a song with a vocal, which has your color. With `match` here it has that again, everywhere, and `finish` stands plain beside it. */
 const FIRST: 'finish' | 'match' = 'finish'
@@ -110,6 +111,16 @@ function apartIn(rack: Rack, held: ReadonlySet<Unit>) {
   const { yours } = rack.now()
   return rack.units.filter((unit) => yours.has(unit) && rack.fits(unit) && !held.has(unit)).map((unit) => ({ name: BLOCKS[unit].name, word: rack.words.value[unit].word.toLowerCase() }))
 }
+
+/** The blocks of which you have turned something that meek had set in another way in some parts, and which those are. */
+const evenedOf = (rack: Rack) =>
+  rack
+    .now()
+    .chain.filter(({ on }) => on)
+    .flatMap((b) => {
+      const parts = evenedIn(b).map(called)
+      return parts.length > 0 ? [{ name: BLOCKS[b.unit].name, parts: listed(parts) }] : []
+    })
 
 const sorted = (all: ReadonlySet<string>) => [...all].toSorted()
 
@@ -314,6 +325,7 @@ export function createFinishing(given: Given) {
     made,
     refused,
     apart: computed(() => (rack.value ? apartIn(rack.value, review.held.value) : [])),
+    evened: computed(() => (rack.value ? evenedOf(rack.value) : [])),
     file,
     wrong,
     finish,

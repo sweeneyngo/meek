@@ -8,7 +8,7 @@ export { FLOOR, SET, inSong } from './kinds/judging'
 export type { Verdict } from './kinds/kind'
 
 /** A part as you named it. Only plain words take a `the`: not `Verse 1`, `A` or `サビ`, nor what has one, as `The Drop`. */
-const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
+export const called = (part: string) => (/^(?!the\b)(?:[a-z]{2,}(?:[ '-]|$))+$/i.test(part) ? `the ${part}` : part)
 
 /** What a unit says. If only one part is off, it names that part. */
 export function judge(r: Report, unit: Unit): Verdict {

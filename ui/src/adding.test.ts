@@ -96,7 +96,7 @@ async function paneOn({ server }: ReturnType<typeof fakeMeek>, first: string | n
   const song: Command = { verb: 'song', takes: '<name>', about: '', run: (name) => void session.open(name) }
   const line = createLine([song, ...addingCommands({ view: session.view, adding })])
   const takes = createTakes(computed(() => (session.view.value.kind === 'song' ? session.view.value.song : null)))
-  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, takes, line })
+  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, takes, line, isFree: false })
   /** What a command or a press does is on the screen a moment later. */
   async function act(verb: string, value = '') {
     line.act(verb, value)
@@ -212,6 +212,26 @@ it('what meek is at and how it came out are said wherever you have gone, and tak
   expect(page.saidIn('no voice')).toEqual([true])
   await page.escape()
   expect(page.text()).toBe('three is ready see it')
+})
+
+it('one more take of your vocal is listened to at once, unless that would lose what you have set', async () => {
+  const last = (source: Source) => ({ check: { time: 'v0', input: 'x.wav', source, lag_ms: 0, corr: 1 } })
+  const meek = fakeMeek({ one: last('vocal'), old: last('mix') })
+  const page = await paneOn(meek, 'one')
+  await drag('drop', file('take-02.wav'))
+  expect([meek.calls, page.text().includes('listen to it')], 'a block is yours').toEqual([[], true])
+  // The place for a vocal is where you say what it is, so there it waits too.
+  page.props['isFree'] = true
+  await drag('drop', file('take-02.wav'))
+  expect(meek.calls).toEqual([])
+  await page.escape()
+  await drag('drop', file('take-03.wav'))
+  expect([meek.calls.splice(0), page.text().includes('listening to it'), page.line.said.value.text]).toEqual([['upload yours', 'check one vocal'], true, 'vocal take-03.wav'])
+  await meek.done('check', 'one', last('vocal'))
+  expect(page.adding.shown.value).toBeNull()
+  await page.act('song', 'old')
+  await drag('drop', file('take.wav'))
+  expect(meek.calls, 'the last one was a whole mix').toEqual([])
 })
 
 it('a damaged song and a damaged check each say what to do, and doing it puts them right', async () => {

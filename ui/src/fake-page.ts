@@ -1,5 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Adding, AddingState } from './adding'
+import { createFinishing } from './finishing'
+import type { api as realApi } from './api'
 import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
@@ -23,15 +25,16 @@ const nothing = () => undefined
 
 type Given = Parameters<typeof createCare>[0]
 /** What meek does about the songs. A test that asks for it puts its own in. */
-const meekOf = (): Pick<Given, 'api'> & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
-  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked },
+const meekOf = (): { api: Given['api'] & Pick<typeof realApi, 'finish' | 'finished'>; heardAgain: Parameters<typeof createFinishing>[0]['heardAgain'] } & Pick<Given['session'], 'refreshList' | 'open' | 'retell'> => ({
+  api: { song: unasked, rename: unasked, parts: unasked, remove: unasked, restore: unasked, finish: unasked, finished: unasked },
   refreshList: unasked,
   open: unasked,
   retell: nothing,
+  heardAgain: nothing,
 })
 
 /** For tests: the page with a song on it, or with whatever else it shows. */
-export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened = { kind: 'none' }) {
+export function page(shown: View = { kind: 'song', song: night }, names: readonly string[] = NAMES, first: string | null = 'Night train', mix: Opened & { demo?: string } = { kind: 'none' }) {
   const [view, selected, went] = [ref(shown), ref(first), ref<string[]>([])]
   const songs = ref<SongSummary[]>(names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
   const look = { theme: ref('signal'), faces: ref('pixel'), dither: ref('bayer'), dots: ref('3'), tried: ref({}) }
@@ -55,10 +58,18 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     api: meek.api,
     session: { songs, selected, view, checks: ref({}), bin, refreshList: () => meek.refreshList(), open: (name) => meek.open(name), retell: (one) => meek.retell(one) },
     adding,
-    sound, listen: nothing, moved: nothing, goTo: goToLater,
+    sound, listen: nothing, moved: nothing, goTo: goToLater, isMaking: () => finishing.isWorking.value,
   })
   const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
-  const commands = commandsOf({ adding, care, takes, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
+  const saved = ref<string[]>([])
+  const finishing = createFinishing({
+    api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), song: (name) => meek.api.song(name) },
+    heardAgain: (one) => meek.heardAgain(one), refreshList: () => meek.refreshList(),
+    view, opened, adding, review, sound, isTyping: () => line.typed.value !== null, tell: (text) => void (line.said.value = { text, isWrong: false }),
+    hand: (_, name) => void saved.value.push(name),
+    demo: mix.demo,
+  })
+  const commands = commandsOf({ adding, care, takes, finishing, opened, daw, layouts, review, songs, selected, view, sound, look, parts, goTo })
   const line = createLine(commands, care.stepping(() => (mix.kind === 'ready' ? mix.undo.begin() : () => undefined)))
   function type(text: string) {
     line.open(text)
@@ -70,5 +81,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review }
+  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved }
 }

@@ -24,6 +24,9 @@ function message(e: unknown) {
 }
 export const busy = (p: CheckPhase | undefined) => p?.kind === 'uploading' || p?.kind === 'measuring'
 
+/** The list may be older than the song, which somebody has checked since. It is told, or the song would look like the one that is behind. */
+const withCheckOf = (song: Song, all: readonly SongSummary[]) => all.map((one) => (one.name === song.name ? { ...one, checked: song.check?.time ?? null } : one))
+
 export function createSession(api: Api, player: Player) {
   const songs = ref<SongSummary[]>([])
   const selected = ref<string | null>(null)
@@ -39,6 +42,7 @@ export function createSession(api: Api, player: Player) {
   }
 
   function show(song: Song) {
+    songs.value = withCheckOf(song, songs.value)
     view.value = { kind: 'song', song }
     player.load(song)
   }
@@ -70,6 +74,7 @@ export function createSession(api: Api, player: Player) {
   function retell(song: Song) {
     token += 1
     selected.value = song.name
+    songs.value = withCheckOf(song, songs.value)
     view.value = { kind: 'song', song }
   }
 

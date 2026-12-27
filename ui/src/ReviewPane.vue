@@ -58,7 +58,7 @@ watch(advice, async () => {
       @keep="emit('act', 'keep', one.name)"
     />
     <p v-for="{ name, text } in yours" :key="name"><span class="yours">{{ name }}</span> {{ text }}</p>
-    <p v-if="kept.length > 0" class="kept">You keep {{ kept.join(', ') }} as it is, until you turn it.</p>
+    <p v-if="kept.length > 0" class="kept">You keep {{ kept.join(', ') }} as it is, until you turn it or press match.</p>
   </div>
 </template>
 

@@ -1,17 +1,19 @@
 import { fileExt } from './format'
-import type { AudioName, Bin, Damaged, Song, SongSummary, Source } from './types'
+import type { AudioName, Bin, Damaged, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read. */
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, and `says` why no song was made of the files. */
 export class Refused extends Error {
   readonly file: Role | undefined
   readonly damaged: Damaged | undefined
+  readonly says: readonly Say[] | undefined
 
-  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null } = {}) {
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[] } = {}) {
     super(message)
     this.file = about.file ?? undefined
     this.damaged = about.damaged ?? undefined
+    this.says = about.says
   }
 }
 
@@ -25,15 +27,16 @@ export async function ask(path: string, init?: RequestInit): Promise<Response> {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** An answer that is no refusal. Of one that is, only what it says is left. */
+async function answered(path: string, init?: RequestInit): Promise<Response> {
   const res = await ask(path, init)
+  if (res.ok) return res
   const body: unknown = await res.json().catch(() => null)
-  if (!res.ok) {
-    const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged }
-    throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
-  }
-  return body as T
+  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[] }
+  throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
 }
+
+const call = async <T>(path: string, init?: RequestInit) => (await (await answered(path, init)).json().catch(() => null)) as T
 
 async function bytes(path: string): Promise<ArrayBuffer> {
   const res = await ask(path)
@@ -46,6 +49,17 @@ const post = (body: object): RequestInit => ({
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 })
+
+/** A song of four minutes takes about two seconds, and may have to wait until meek has listened to another one. After this long, in ms, nothing will come. */
+const LONGEST = 120000
+
+/** The finished song as a file. It is read once, to play it and to save it. It is gone when another window has finished one meanwhile, and the server says what to do then. */
+async function finished(name: string, id: string): Promise<Blob> {
+  const res = await answered(`/api/songs/${enc(name)}/finished?id=${enc(id)}`, { signal: AbortSignal.timeout(LONGEST) })
+  const file = await res.blob().catch(() => null)
+  if (!file) throw new Error('The finished song didn’t get here. Press finish once more.')
+  return file
+}
 
 const local = {
   songs: () => call<{ songs: SongSummary[]; house: number } & Partial<Bin>>('/api/songs'),
@@ -63,6 +77,8 @@ const local = {
   remove: (name: string) => call<{ name: string }>(`/api/songs/${enc(name)}`, { method: 'DELETE' }),
   restore: (name: string, at?: number) => call<{ name: string }>(`/api/deleted/${enc(name)}/restore`, post({ at })),
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
+  finish: (name: string, wanted: Wanted) => call<Finished>(`/api/songs/${enc(name)}/finish`, { ...post(wanted), signal: AbortSignal.timeout(LONGEST) }),
+  finished,
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
@@ -80,6 +96,8 @@ const demo: typeof local = {
   parts: refuse,
   remove: refuse,
   restore: refuse,
+  finish: refuse,
+  finished: refuse,
   rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }

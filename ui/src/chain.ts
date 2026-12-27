@@ -7,7 +7,7 @@ export const UNITS: Unit[] = ['eq', 'comp', 'room', 'delay', 'level']
 export const BYPASS: Settings = { eq: [], comp: null, room: null, delay: null, level: 0, moves: [] }
 
 /** What every block has, whatever its kind. `came` is how it was set when core gave it something of its `own` in a part, see `ownOf`. */
-type Its = { id: number; on: boolean; lock: boolean; own?: Own[]; came?: CoreBlock['set'] }
+type Its = { id: number; on: boolean; lock: boolean; own?: Own[]; came?: Readonly<Record<string, unknown>> }
 /** One block. Whether it is on or locked is up to you, and meek only ever sets its knobs. */
 export type Block<U extends Unit = Unit> = { [K in U]: Its & { unit: K; set: Sets[K] } }[U]
 /** EQs and compressors in the order the sound takes, then the reverbs and echoes, and the one fader at the end. */
@@ -105,13 +105,15 @@ function setInCore(b: Block): InCore {
   }
 }
 
+/** Whether a knob, by core's name for it, is where it was when core gave the parts something. */
+const isAsItCame = (b: Block, knob: string) => JSON.stringify(new Map<string, unknown>(Object.entries(setInCore(b).set)).get(knob)) === JSON.stringify(b.came?.[knob])
+
 /**
  * What a block has of its own in the parts of the song, as far as that still counts. A knob that you turn is heard all through
  * the song, and so it is set: what meek gave a part there no longer counts. Turned back, it does. What meek gave a part of the other knobs stays.
  */
 export function ownOf(b: Block): Own[] {
-  const [now, came] = [new Map<string, unknown>(Object.entries(setInCore(b).set)), new Map<string, unknown>(Object.entries(b.came ?? {}))]
-  const isTurned = (knob: string) => came.has(knob) && JSON.stringify(now.get(knob)) !== JSON.stringify(came.get(knob))
+  const isTurned = (knob: string) => b.came?.[knob] !== undefined && !isAsItCame(b, knob)
   return (b.own ?? []).flatMap((own) => {
     const gone = (own.auto ?? []).filter(isTurned)
     if (gone.length === 0) return [own]
@@ -119,6 +121,13 @@ export function ownOf(b: Block): Own[] {
     const isEmpty = own.on === undefined && Object.keys(set).length === 0
     return isEmpty ? [] : [{ ...own, set, auto: (own.auto ?? []).filter((knob) => !gone.includes(knob)) }]
   })
+}
+/** How loud a send is, by core's name for it. */
+const AMOUNT: Partial<Record<Unit, string>> = { room: 'send', delay: 'level' }
+/** A send that your hand has turned off is off in every part. If it came as off, with some of it only in a part, it looks as it came, so this notes that you turned it. */
+export function turnedOff(b: Block): Block {
+  const amount = AMOUNT[b.unit]
+  return b.came && amount && isAsItCame(b, amount) ? { ...b, came: { ...b.came, [amount]: null } } : b
 }
 /** The parts where a knob that you turned counts now, and not what meek gave them. */
 export const evenedIn = (b: Block): string[] => (b.own ?? []).filter((own) => !ownOf(b).includes(own)).map(({ part }) => part)

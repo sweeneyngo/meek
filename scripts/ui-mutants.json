@@ -218,8 +218,8 @@
   {
     "name": "your hand stops a knob that turns itself",
     "file": "ui/src/rack.ts",
-    "old": "    turn: (next: Desk, unit: Unit) => {\n      take()\n",
-    "new": "    turn: (next: Desk, unit: Unit) => {\n"
+    "old": "    turn: (next: Desk, unit: Unit, isOut = false) => {\n      take()\n",
+    "new": "    turn: (next: Desk, unit: Unit, isOut = false) => {\n"
   },
   {
     "name": "undo takes a reset back",
@@ -1310,8 +1310,8 @@
   {
     "name": "what you keep goes out locked",
     "file": "ui/src/finishing.ts",
-    "old": "(yours.has(b.unit) || held.has(b.unit))",
-    "new": "yours.has(b.unit)"
+    "old": "(yours.has(unit) || held.has(unit))",
+    "new": "yours.has(unit)"
   },
   {
     "name": "a take that was listened to once more is fetched anew",
@@ -1340,8 +1340,32 @@
   {
     "name": "a knob that you turn leaves the chorus as meek had it",
     "file": "ui/src/chain.ts",
-    "old": "JSON.stringify(now.get(knob)) !== JSON.stringify(came.get(knob))",
+    "old": "!isAsItCame(b, knob)",
     "new": "false"
+  },
+  {
+    "name": "a knob turned back after one more song has lost what the chorus had",
+    "file": "ui/src/finishing.ts",
+    "old": "answered.filter(({ id }) => !left.includes(id))",
+    "new": "answered"
+  },
+  {
+    "name": "an echo that only the chorus has can't be turned off",
+    "file": "ui/src/rack.ts",
+    "old": "isOut ? turnedOff(knobs) : knobs",
+    "new": "knobs"
+  },
+  {
+    "name": "a match leaves the chorus what it had before",
+    "file": "ui/src/rack.ts",
+    "old": "isByHand ? was : withOwn(was, blockIn(marks.value, ID[unit]))",
+    "new": "was"
+  },
+  {
+    "name": "a knob that counts in the chorus too isn't said to in the pane",
+    "file": "ui/src/FinishedPane.vue",
+    "old": "in finishing.evened.value\"",
+    "new": "in []\""
   },
   {
     "name": "a finish that only gave the chorus a reverb of its own is no step to undo",

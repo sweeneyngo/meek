@@ -1,7 +1,7 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
-import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
-import { blockIn, evenedIn, ID, ownOf, ridden, setIn } from './chain'
-import { UNITS, deskOf } from './desk'
+import { BLOCKS, type Setting, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
+import { blockIn, evenedIn, ID, ownOf, ridden, setIn, turnedOff } from './chain'
+import { type Desk, UNITS, deskOf } from './desk'
 import { same } from './goal'
 import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
@@ -31,16 +31,24 @@ function block(unit: Unit, page: Page): Command {
     return rack !== undefined && rack.units.at((rack.units.indexOf(rack.open.value) + by) % rack.units.length) === unit
   }
 
+  /** A hand on a knob ends a match, also where it changes nothing. */
+  function turn(rack: Rack, setting: Setting, next: Desk) {
+    const here = blockIn(rack.now().chain, ID[unit])
+    const isOut = setting.name === 'send' && setting.show(next) === 'off'
+    // A send can be off in the song and on in a part. Turned off once more, it is off there too.
+    const isLeft = isOut && turnedOff(here) !== here
+    if (rack.matching.value || isLeft || isNew(setting, rack.desk.value, next)) rack.turn(next, unit, isOut)
+  }
+
   function set(value: string): ReturnType<Command['run']> {
     const [now, typed, all] = [ready(), readSetting(value), settings()]
     if (!now) return undefined
     const setting = all.find((one) => one.name === typed.name) ?? all.find((one) => one.name.startsWith(typed.name))
     if (!setting) return listed(all.map((one) => one.name))
-    const { desk, turn, matching } = now.rack
+    const { desk } = now.rack
     const next = setting.read(typed.text, desk.value)
     if (!next) return `${setting.name} ${setting.range}`
-    // A hand on a knob ends a match, also where it changes nothing.
-    if (matching.value || isNew(setting, desk.value, next)) turn(next, unit)
+    turn(now.rack, setting, next)
     // Meek had something else in these, and nobody hears that go: the page plays the song's all through.
     const parts = evenedIn(blockIn(now.rack.now().chain, ID[unit])).map(called)
     const also = parts.length > 0 ? `, in ${listed(parts)} too` : ''

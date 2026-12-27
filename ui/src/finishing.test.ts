@@ -14,13 +14,12 @@ import { createUndo } from './undo'
 
 beforeEach(() => void installAudio(60))
 afterEach(() => void vi.unstubAllGlobals())
-
 const GOES = toCore(fromSettings(GOAL))
 /** What meek makes of what it is asked: its own knobs, or `other moves`, but for a block that is locked and what of the fader is yours. */
 const OWN = [{ part: 'Chorus', set: { send: -8 }, auto: ['send'] }]
 function answerTo({ chain, yours }: Wanted, id: string): Finished {
   const found = (b: CoreBlock) => (id === 'own' && b.kind === 'verb' ? { ...b, own: OWN } : b)
-  const set = (b: CoreBlock) => (b.lock ? b : found( ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
+  const set = (b: CoreBlock) => (b.lock ? b : found(([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
   const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
   return { id, seconds: 72.9, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader } }
 }
@@ -241,10 +240,22 @@ it('a part keeps what the song gave it until you turn that knob, and all of it i
   expect([sent(), finishing.evened.value]).toEqual([[[true, OWN], [false, undefined]], []])
   type('undo')
   expect([type('verb send -20').endsWith('-20.0 dB, in the Chorus too'), finishing.evened.value], line.said.value.text).toEqual([true, [{ name: 'verb', parts: 'the Chorus' }]])
-  type('finish')
-  expect(sent()).toEqual([[true, undefined], [false, undefined]])
   type('verb send -11')
   expect([finishing.word.value, finishing.evened.value], 'turned back, it is that song again').toEqual(['save', []])
+  type('verb send -20')
+  type('finish')
+  expect(sent()).toEqual([[true, undefined], [false, undefined]])
+  await answer('own')
+  type('verb send -11')
+  type('finish')
+  expect(sent()?.[0], 'also after a song without it').toEqual([true, OWN])
+  await answer('own')
+  type('verb send -16')
+  await settle()
+  type('match verb')
+  await settle()
+  type('finish')
+  expect(sent()?.[0], 'what a match has found is without it').toEqual([false, undefined])
 })
 
 it('has the take anew once meek has listened to it again, whatever came of the song', async () => {

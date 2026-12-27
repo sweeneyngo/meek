@@ -60,9 +60,12 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `songs` | the songs there are, which of them are finished and saved, which one is damaged, and a new one |
 | `new song <name>` | the form for a new song. Its files can be dropped in any order, and meek says what it takes each for. Without a name, the song is called as its original's file is. With the name of a song there is, that one gets other files, each on a row of its own |
 | `pick files` | all files of a new song in one window, in any order. What a drop of several files writes too |
-| `original <file>` | in that form: pick the song with its singer. With the name of a file that is there already, it says that this one is it |
-| `off-vocal <file>` | the same for the music without the singer, and `vocal` does it for you |
-| `singer <file>` | the same for the original singer alone, if you have that |
+| `original` | in that form: pick the song with its singer |
+| `original <file>` | say of a file that is there already that this one is it |
+| `off-vocal` | the same for the music without the singer. In that form, `vocal` does it for your voice |
+| `off-vocal <file>` | that is this one |
+| `singer` | the same for the original singer alone, if you have that |
+| `singer <file>` | that is this one |
 | `leave <file>` | take a file out of the form again |
 | `sing later` | keep a new song without your voice. It waits in the list |
 | `check my mix` | in that form, if what you gave for your voice has the music in it: hold it against the original as your whole mix |

@@ -1,4 +1,5 @@
 /** The form for a new song on the last line: its files, and the one press from there to the finished cover or to the blocks. */
+import { nextTick } from 'vue'
 import type { Command } from './line'
 import { until } from './making'
 import type { Page } from './page'
@@ -52,7 +53,9 @@ export function coverCommands({ adding }: Pick<Form, 'adding'>): Command[] {
   const { demo, tray, isForm, open } = adding
   const needsForm = () => demo ?? (isForm.value ? undefined : 'only while you add a song. type new song')
   const isBusy = () => (tray.busy.value ? 'wait until meek has listened' : undefined)
-  const lane = (verb: string, about: string): Command => ({ verb, takes: '<file>', about, needs: () => needsForm() ?? isBusy(), run: (value) => fileFor(tray, verb, value) })
+  /** The files that are there already, to say of one what it is or to take it out again. */
+  const choices = () => tray.now.value.files.map(({ file, says, wrong }) => ({ name: file, about: wrong ?? says ?? '' }))
+  const lane = (verb: string, about: string): Command => ({ verb, takes: '<file>', alone: `pick ${about}`, about: 'one that is there already', choices, needs: () => needsForm() ?? isBusy(), run: (value) => fileFor(tray, verb, value) })
   const isOnlyYou = () => tray.now.value.ask === null && tray.now.value.missing.length === 1 && tray.now.value.missing[0] === 'you'
 
   return [
@@ -64,17 +67,19 @@ export function coverCommands({ adding }: Pick<Form, 'adding'>): Command[] {
       run(value) {
         if (value !== 'files') return 'files'
         if (!isForm.value) open('new', '')
-        tray.picker.value()
+        // The form has to be there first. The browser still counts this as part of the press.
+        void nextTick(() => tray.picker.value())
         return undefined
       },
     },
-    lane(VERBS.original, 'the new song, with its singer'),
+    lane(VERBS.original, 'the song, with its singer'),
     lane(VERBS['off-vocal'], 'the same song, without the singer'),
     lane(VERBS.singer, 'the original singer alone, if you have that'),
     {
       verb: 'leave',
       takes: '<file>',
       about: 'take a file out of the new song again',
+      choices,
       needs: () => needsForm() ?? isBusy(),
       run(value) {
         const file = tray.now.value.files.find((one) => one.file.toLowerCase() === value.toLowerCase())

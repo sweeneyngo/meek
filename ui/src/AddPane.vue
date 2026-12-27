@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { type AddingState, type News, WAYS } from './adding'
 import type { Care } from './care'
 import CoverPane from './CoverPane.vue'
@@ -10,7 +10,6 @@ import Pane from './parts/Pane.vue'
 import SongList from './parts/SongList.vue'
 import YourVocal from './parts/YourVocal.vue'
 import { busy, wrongWith } from './session'
-import { GUIDE } from './api'
 import SongCare from './SongCare.vue'
 import type { Takes } from './takes'
 import TakesPane from './TakesPane.vue'
@@ -32,7 +31,7 @@ const songs = computed(() => props.adding.songs.value)
 const names = computed(() => songs.value.map(({ name }) => name))
 const song = computed(() => props.adding.song.value)
 const isEmpty = computed(() => props.adding.view.value.kind === 'empty')
-/** A new song has the whole screen, and its files stay in there while you look elsewhere. */
+/** A new song has the whole screen. Its files are still there after you have looked elsewhere. */
 const isForm = computed(() => props.adding.isForm.value)
 const cover = useTemplateRef('cover')
 /** Its last check can't be read. A song that can't be read at all says so where it would be. */
@@ -45,6 +44,9 @@ const mends = computed(() => songs.value.filter(({ wrong }) => wrong).map(({ nam
 const unheard = computed(() => (song.value?.wrong ? undefined : song.value?.unheard?.full))
 /** The open song when it can't be read, to add it again. */
 const lost = computed(() => (props.adding.view.value.kind === 'failed' ? props.adding.damaged.value.find(({ name, damaged }) => name === props.adding.selected.value && damaged?.what === 'song')?.name : undefined))
+
+/** Without a vocal, that is what a song needs next. */
+const isUnsung = (name: string) => songs.value.some((one) => one.name === name && one.checked === null)
 
 function open(name: string) {
   props.line.act('song', name)
@@ -63,9 +65,7 @@ function see({ pane, name, wrong, isBusy, isThere }: News) {
     return
   }
   props.line.act('song', name)
-  // A new song may have come without a vocal.
-  const isUnsung = pane === 'new' && (songs.value.find((one) => one.name === name)?.checked ?? null) === null
-  if (isUnfinished || isUnsung) props.adding.open('vocal')
+  if (isUnfinished || isUnsung(name)) props.adding.open('vocal')
   else props.adding.close()
 }
 
@@ -107,7 +107,8 @@ function take(files: File[]) {
   // The demo says there why it can't.
   if (lost.value !== undefined) props.line.act('new', `song ${lost.value}`)
   else if (props.adding.demo !== undefined || isForNew(files.length)) props.line.act('new', 'song')
-  if (isForm.value) cover.value?.land(files)
+  // The form may only just have been opened.
+  if (isForm.value) void nextTick(() => cover.value?.land(files))
   else if (shown.value === 'new') forNewSong(files.length)
   else forVocal(file)
 }
@@ -191,14 +192,9 @@ onBeforeUnmount(() => {
       <SongList :items="songs" :model-value="adding.selected.value ?? undefined" @pick="open" @add="line.act('new', 'song')" />
       <SongCare v-if="adding.demo === undefined" :care="care" :line="line" />
     </Pane>
-    <template v-if="adding.demo === undefined">
-      <CoverPane v-show="isForm" ref="cover" :adding="adding" :line="line" :is-narrow="isNarrow === true" />
-      <!-- With no song there is no list that has the deleted ones, and here is all there is to see. -->
-      <SongCare v-if="isForm && songs.length === 0 && care.bin.value.deleted.length > 0" class="bin" :care="care" :line="line" />
-    </template>
-    <Pane v-else-if="isForm" title="your cover" is-closable @close="adding.close()">
-      <p>this is a demo and takes no files. meek mixes your cover on your own computer <a :href="GUIDE">get meek</a></p>
-    </Pane>
+    <CoverPane v-if="isForm" ref="cover" :adding="adding" :line="line" :is-narrow="isNarrow === true" />
+    <!-- With no song there is no list that has the deleted ones, and here is all there is to see. -->
+    <SongCare v-if="isForm && adding.demo === undefined && songs.length === 0 && care.bin.value.deleted.length > 0" :care="care" :line="line" />
     <!-- A song that is there gets other files. It stays while you look elsewhere, with the files you picked. -->
     <Pane v-if="adding.demo === undefined" v-show="shown === 'new' && !isForm" :title="`the files of ${adding.name.value}`" is-closable @close="adding.close()">
       <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :mends="mends" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" @swap="line.act('swap')" @anyway="adding.goOn()" />

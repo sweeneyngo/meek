@@ -148,7 +148,7 @@ dd {
   flex: 1;
   width: 0;
   height: 0;
-  min-height: 100%;
+  min-height: max(100%, 48px);
 }
 .notes {
   flex: 1;

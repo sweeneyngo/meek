@@ -90,7 +90,7 @@ One form for somebody's first song and for the next hundred. It has the whole sc
 - A wrong file is named in its own lane, and the others stay. Going on with it is in that lane too, plain.
 - The same two files as before are the next take of their song. A name that is taken gets a number, and the field for it is open.
 - With songs in the list, the form has a cross, and `songs` in the header. A song that is there gets other files in the form from before, one row for each.
-- The demo takes no files, and says so in one line where the form would be.
+- The demo takes no files. It says so at the top of the form, with `get meek`, over the lanes that show what meek needs.
 
 ## The finished song
 

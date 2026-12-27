@@ -2,7 +2,8 @@
 /** A new song, from nothing to `finish`: three lanes that say which files they need, what meek took each for, and one thing to press at a time. */
 import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { AddingState } from './adding'
-import { ANYWAY, ASKS, MIXED, type Press, stepOf } from './cover-words'
+import { GUIDE } from './api'
+import { ANYWAY, ASKS, DEMO, MIXED, type Press, stepOf } from './cover-words'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
 import Lane from './parts/Lane.vue'
@@ -17,7 +18,10 @@ const now = tray.now
 
 const isFirst = computed(() => props.adding.songs.value.length === 0)
 const isEmpty = computed(() => now.value.files.length === 0)
-const step = computed(() => stepOf({ tray, songs: props.adding.songs.value, isMaking: isMaking.value, isNarrow: props.isNarrow }))
+/** The hosted demo shows which files meek needs, and takes none. */
+const isDemo = props.adding.demo !== undefined
+const getMeek = () => location.assign(GUIDE)
+const step = computed(() => isDemo ? DEMO : stepOf({ tray, songs: props.adding.songs.value, isMaking: isMaking.value, isNarrow: props.isNarrow }))
 const title = computed(() => tray.title.value || 'your cover')
 const does = ({ does: [verb, value] }: Press) => props.line.act(verb, value)
 
@@ -57,7 +61,7 @@ const answer = (n: number, is: Is) => props.line.give(VERBS[is], now.value.files
 /** Files that were dropped or picked, and what the last line says of them. For one place it is that command with the file, as it can be typed. */
 function land(files: readonly File[], to?: Place, isPicked = false) {
   const [file] = files
-  if (!file || isMaking.value) return
+  if (!file || isMaking.value || isDemo) return
   if (to !== undefined && files.length === 1) {
     props.line.give(VERBS[to], file.name, () => ({ done: came(tray, VERBS[to], tray.land(files, to, isPicked)) }))
     return
@@ -124,12 +128,13 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
     <p v-if="isNarrow && isFirst && isEmpty">your cover, mixed like the original</p>
     <Pane :title="title" is-full :is-bare="isNarrow" :is-closable="!isFirst" class="first" :class="{ off: isEmpty }" @close="adding.close()">
       <div class="cover">
-        <div class="tells" :class="{ alone: !step.next && !now.ask }">
+        <div class="tells" :class="{ alone: !step.next && !now.ask && !isDemo }">
           <p class="big" role="status">{{ step.big }}</p>
           <p v-if="step.about" :class="step.isWrong ? 'wrong' : 'about'">{{ step.isWrong ? `! ${step.about}` : step.about }}</p>
         </div>
         <div class="row">
           <template v-if="now.ask && !tray.busy.value"><Button v-for="one in now.ask.choices" :key="`${one.n} ${one.is}`" class="answer" :text="one.text" @click="answer(one.n, one.is)" /></template>
+          <Button v-if="isDemo" class="grow" text="get meek" kind="main" @click="getMeek" />
           <Button v-if="step.next" class="grow" :text="step.next.text" kind="main" @click="does(step.next)" />
           <Button v-for="one in step.others" :key="one.text" :text="one.text" @click="does(one)" />
           <Button v-if="canName && !showsName" class="quiet" text="name and parts ▼" kind="bare" @click="isNamed = true" />

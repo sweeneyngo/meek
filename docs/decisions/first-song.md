@@ -35,4 +35,4 @@ All three start from the same files and end with the same song.
 ## Not yet
 
 - The first song finishing by itself, without a press on `finish`. For now that is one press, for the first song as for any other.
-- Taking files on the website. Until then it shows the demo, and says so where the form would be.
+- Taking files on the website. Until then it shows the demo, whose form takes no files and leads to meek.

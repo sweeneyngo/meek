@@ -249,5 +249,5 @@ it('a damaged song and a damaged check each say what to do, and doing it puts th
   // It says so where a new song would go in.
   read.props['adding'] = { ...page.adding, demo: 'read only', shown: ref('new'), isForm: ref(true) }
   await tick()
-  expect(read.text()).toBe('your cover × this is a demo and takes no files. meek mixes your cover on your own computer get meek')
+  expect(read.text()).toMatch(/^your cover × this demo takes no files meek mixes your cover on your own computer get meek original the song, with its singer/)
 })

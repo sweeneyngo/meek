@@ -373,7 +373,9 @@ async function coverAtOnce({ page, expect, see, pick }, files) {
   await see('three files')
   await tap(page.locator('.cover-form .main'))
   await page.locator('.finished .grow').waitFor(LISTENS)
-  expect((await title(page)) === 'tide' && (await page.locator('.cover-form').isHidden()), `after three files and finish there is "${await title(page)}"`)
+  // As before, any press leaves a short line.
+  await tap(page.getByRole('button', { name: 'hear your cover' }))
+  expect((await title(page)) === 'tide' && (await page.locator('.cover-form').count()) === 0, `after three files and finish there is "${await title(page)}"`)
   await see('finished at once')
 }
 

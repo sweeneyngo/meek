@@ -57,6 +57,9 @@ const pick = (lane: LaneName, isAnother: boolean): Press => {
 }
 const ALL: Press = { text: 'pick files', does: ['pick', 'files'] }
 
+/** The hosted demo has nothing to take a file with. */
+export const DEMO: Step = { big: 'this demo takes no files', about: 'meek mixes your cover on your own computer' }
+
 type Given = { tray: TrayState; songs: readonly SongSummary[]; isMaking: boolean; isNarrow: boolean }
 
 const HEARD: Record<string, string> = { original: 'the original', 'off-vocal': 'the off-vocal', you: 'you', singer: 'the original singer' }

@@ -642,6 +642,21 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
     let none = "the verse has no reverb, and the chorus does. yours has none there either";
     assert!(three.iter().any(|say| say.text == none), "{three:?}");
 
+    // With music left over, a little reverb seems far longer than it is. The verse gets an ordinary one, and that stays a guess.
+    let faint = within(&minus(&reverb(&dry, 5.0, -26.0, 1, -4.0), &dry), false);
+    let drowned = mix(&wet(1.2, -18.0, -9.0), &faint);
+    let mut rig = named(&drowned, &dry, &starts, "Verse");
+    let sections = rig.reference.sections;
+    let bleed = -38.0;
+    rig.reference = profile(&track(&drowned, true), &track(&inst, false), bleed, Some(vec![bleed; 24]), None).expect("reference");
+    rig.reference.sections = sections;
+    let (chain, guess) = rig.careful(&Chain::usual()).expect("a match");
+    let [verse, chorus] = ["Verse", "Chorus"].map(|part| Settings::from(chain.within(Some(part))).room.expect("a reverb"));
+    assert!(
+        guess == Some(Guess::Files) && verse.decay <= 2.0 && verse.send < chorus.send - 5.0,
+        "{guess:?} {verse:?} {chorus:?}"
+    );
+
     // Nothing is said of a reverb that you switch off, or of what you have set yourself.
     let own = |part: &str, knob: &str, by: f64| Own {
         part: part.into(),
@@ -669,10 +684,17 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
     let doubled = Audio([left.clone(), left.iter().map(|x| -x).collect()]);
     let alike = |x: &Audio, send| reverb(x, 1.4, send, 1, -4.0);
     let room = mix(&within(&dry, false), &reverb(&within(&dry, true), 0.8, -14.0, 3, -4.0));
+    let chorus = mix(&within(&dry, true), &doubled);
+    let both = mix(
+        &reverb(&within(&dry, false), 1.0, -19.0, 1, -4.0),
+        &reverb(&chorus, 1.0, -15.0, 1, -4.0),
+    );
     for (what, original, take, starts) in [
         ("doubles in the chorus", &alike(&mix(&dry, &doubled), -12.0), &dry, starts),
         ("you sing the chorus in a room", &alike(&dry, -20.0), &room, starts),
         ("hardly wetter", &wet(1.5, -15.0, -12.0), &dry, starts),
+        // A reverb as wide as the doubles would ring on after every line.
+        ("doubles, and a little wetter", &both, &dry, starts),
         // Lines of the verse would get the chorus's reverb.
         ("cut in the wrong place", &much, &dry, [0.0, before(2), before(5), before(9), 60.0]),
         ("cut a line too early", &much, &dry, [0.0, before(2), before(6), before(9), 60.0]),

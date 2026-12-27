@@ -184,6 +184,10 @@ crates/core/src/parts.rs	which == Parts::Heard && unit	false && unit	finished: a
 crates/core/src/by_part.rs	all.into_iter().filter(|(chain, _)| self.differs_as(chain)).collect()	all	finished: a chorus that begins in the wrong place puts its reverb on the verse
 crates/core/src/by_part.rs	let is_narrow = now[0] < -2.0 * TOO_WIDE;	let is_narrow = false;	finished: a reverb under the chorus's own echo is heard by how wide the voice is
 crates/core/src/by_part.rs	now < best.0 && !goes_astray(&before, &after)	now < best.0	finished: a line of the verse behind an early border gets the chorus's reverb
+crates/core/src/by_part.rs	is.louder - was.louder.max(0.0) > RINGS_ON	false	finished: a reverb as wide as the chorus's doubles rings on after every line	lib::by_part::tests::a_part_goes_astray_by_its_lines_or_by_its_tail
+crates/core/src/by_part.rs	is.wide() > was.wide() + FURTHER.max(nearer)	false	finished: every line of a part ends further off, each by a little	lib::by_part::tests::a_part_goes_astray_by_its_lines_or_by_its_tail
+crates/core/src/by_part.rs	room.send <= USUAL.send && room.decay > LENGTHS[1]	false	finished: a little reverb under the rest of the music gets far too long	finish::a_wet_chorus_is_as_wet_in_the_finished_song
+crates/core/src/by_part.rs	guess.or(of_song)	guess	finished: a guess isn't said to be one where the parts have their own	finish::a_wet_chorus_is_as_wet_in_the_finished_song
 crates/core/src/by_part.rs	was - NEARER, one	was, one	finished: a chorus that is hardly wetter gets a reverb of its own
 crates/core/src/by_part.rs	* more.signum() < CLEAR {	* more.signum() < -99.0 {	finished: a room that you sing the chorus in is taken for the original's
 crates/core/src/by_part.rs	* more.signum() >= CLEAR	* more.signum() >= -99.0	finished: a part is said to be drier than one that is as dry

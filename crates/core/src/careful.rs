@@ -27,7 +27,7 @@ pub enum Guess {
 const CLEAR: f64 = 20.0;
 /// Most reverbs on a voice are this long, in seconds. One that drowns in the music and that reads longer or shorter was misread more
 /// often than not.
-const LENGTHS: [f64; 2] = [1.0, 2.0];
+pub(crate) const LENGTHS: [f64; 2] = [1.0, 2.0];
 /// A reverb falls in a straight line, in dB. A rest that gets this far under the line had a breath or a word in it, and that was read
 /// as a long reverb. Right readings came to 13 at most, wrong ones to 17 and more.
 const SOONER: f64 = 15.0;

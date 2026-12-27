@@ -4,7 +4,7 @@
 use rayon::prelude::*;
 use serde_json::Map;
 
-use crate::careful::{By, Guess, TOO_WIDE};
+use crate::careful::{By, Guess, LENGTHS, TOO_WIDE};
 use crate::chain::{Block, Chain, Does};
 use crate::features::widths;
 use crate::mixer::{Rig, Room};
@@ -16,12 +16,17 @@ use crate::stats::median;
 /// How much nearer to the original the song has to read, in dB, see `off`. Those with alike parts came to 2.3, and nearly all others
 /// to over 4.
 const NEARER: f64 = 3.0;
-/// A part may read further from the original by this much, in dB, or by what the song gains if that is more: two lines say little.
+/// The lines of a part may get further from how wide the original's are by this much, in dB, or by what the song gains if that is more:
+/// two lines say little.
 const FURTHER: f64 = 2.0;
 /// No line may get further than this from how wide the original's is, in dB. One that does is in a part that it doesn't sound like, or
 /// its part never rests, and then nobody can tell how loud its reverb is. Good songs came to 4.0, and those that ended worse to 4.8
 /// and more.
 const ASTRAY: f64 = 4.4;
+/// The tail of a part may not get louder than the original's by more than this, in dB, unless it was. How wide a voice is says how much
+/// reverb it has, but doubles make it wide too, and a reverb that is as wide as they are rings on after every line. Good songs came to
+/// 4.6, and those with too much for their doubles to 7.0 and more.
+const RINGS_ON: f64 = 5.5;
 /// What is this far under the middle of a voice, nobody hears at its sides, in dB.
 const NO_SIDES: f64 = -30.0;
 /// The original's own voice has to be wider, or its rests louder, by this much, in dB, where a part gets so much more. In every song
@@ -42,9 +47,11 @@ pub(crate) struct Both {
 }
 
 /// How far a voice is from the original's in one part, in dB: by how wide it is and how loud its tail is, and by how wide each of its
-/// lines is. In every song that was tried, what brought the first two nearer brought the sound nearer too, but for a few lines.
+/// lines is. In nearly every song that was tried, what brought the first two nearer brought the sound nearer too. `louder` is the tail
+/// by itself.
 struct Off {
     both: f64,
+    louder: f64,
     lines: Vec<f64>,
 }
 
@@ -111,8 +118,10 @@ impl Rig {
             let theirs = each(&lines).map(|line| self.reference.over(&line).width);
             let wide = yours.iter().zip(&lines).filter(|(_, sung)| **sung).zip(theirs);
             let wide = wide.map(|((yours, _), theirs)| (yours.max(NO_SIDES) - theirs).abs().min(MOST));
+            let wet = self.over(&lines).too_wet(&take)?;
             Ok(Off {
-                both: sum(self.over(&lines).too_wet(&take)?),
+                both: sum(wet),
+                louder: wet[1],
                 lines: wide.collect(),
             })
         };
@@ -215,8 +224,16 @@ impl Rig {
             Ok::<_, String>((there.ordinary(&song), there.better(&song, verb.id, false)?))
         };
         let of_part = |(part, lines): &(&str, Vec<bool>)| {
-            let there = found.within(Some(part));
-            self.over(lines).better(&there, verb.id, echoes(part))
+            let (here, there) = (self.over(lines), found.within(Some(part)));
+            let better = here.better(&there, verb.id, echoes(part))?;
+            // A little reverb with music over it seems far longer than it is.
+            let is_misread = |room: Room| room.send <= USUAL.send && room.decay > LENGTHS[1];
+            if better.clone().or_else(|| room_of(&there, verb.id)).is_some_and(is_misread) {
+                if let (Some(Guess::Files), Some(room)) = here.ordinary(&there) {
+                    return Ok(Some(room));
+                }
+            }
+            Ok::<_, String>(better)
         };
         let (of_song, of_parts) = rayon::join(of_song, || own.par_iter().map(of_part).collect::<Result<Vec<_>, String>>());
         let (((guess, ordinary), better), of_parts) = (of_song?, of_parts?);
@@ -314,16 +331,17 @@ fn each(lines: &[bool]) -> impl Iterator<Item = Vec<bool>> {
     there.map(|p| (0..lines.len()).map(|q| q == p).collect())
 }
 
-/// Whether a part, or a line of it, gets much further from the original than it was. Without this, a chorus that never rests got less
-/// reverb than before, and the last line of a verse whose border is early got the chorus's.
+/// Whether a part, or a line of it, gets much further from the original than it was, or rings on much louder. Without this, a chorus
+/// that never rests got less reverb than before, the last line of a verse whose border is early got the chorus's, and doubles got
+/// a reverb as wide as they are.
 fn goes_astray(before: &[Off], after: &[Off]) -> bool {
-    let further = |of: fn(&Off) -> f64| {
-        let nearer = mean(before, of) - mean(after, of);
-        let mut parts = after.iter().zip(before).filter(|(a, _)| a.lines.len() >= LINES);
-        parts.any(|(a, b)| of(a) > of(b) + FURTHER.max(nearer))
-    };
-    let mut lines = after.iter().zip(before).flat_map(|(a, b)| a.lines.iter().zip(&b.lines));
-    further(|part| part.both) || further(Off::wide) || lines.any(|(a, b)| a - b > ASTRAY)
+    let nearer = mean(before, Off::wide) - mean(after, Off::wide);
+    let mut parts = before.iter().zip(after);
+    parts.any(|(was, is)| {
+        let further = is.lines.len() >= LINES && is.wide() > was.wide() + FURTHER.max(nearer);
+        let rings_on = is.louder - was.louder.max(0.0) > RINGS_ON;
+        further || rings_on || is.lines.iter().zip(&was.lines).any(|(is, was)| is - was > ASTRAY)
+    })
 }
 
 impl Off {
@@ -349,5 +367,41 @@ fn room_of(chain: &Chain, id: u32) -> Option<Room> {
     match &chain.block(id)?.does {
         Does::Verb(room) => Some(room.clone()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each part by how much louder its tail is, and by how far off each of its lines is.
+    fn astray(before: &[(f64, &[f64])], after: &[(f64, &[f64])]) -> bool {
+        let off = |parts: &[(f64, &[f64])]| -> Vec<Off> {
+            let part = |&(louder, lines): &(f64, &[f64])| Off {
+                both: 0.0,
+                louder,
+                lines: lines.to_vec(),
+            };
+            parts.iter().map(part).collect()
+        };
+        goes_astray(&off(before), &off(after))
+    }
+
+    #[test]
+    fn a_part_goes_astray_by_its_lines_or_by_its_tail() {
+        let verse: (f64, &[f64]) = (0.0, &[1.0; 4]);
+        let chorus = [(-9.0, &[9.0; 4][..]), verse];
+        for (what, after, is_astray) in [
+            ("all lines a little", [(0.0, &[0.0; 4][..]), (0.0, &[2.9; 4])], false),
+            ("one line much", [(0.0, &[0.0; 4]), (0.0, &[1.0, 1.0, 1.0, 5.5])], true),
+            ("all lines, and the song gains more", [(0.0, &[0.0; 4]), (0.0, &[4.0; 4])], false),
+            ("all lines, and the song hardly gains", [(0.0, &[8.0; 4]), (0.0, &[4.0; 4])], true),
+            ("a tail much louder", [(5.0, &[0.0; 4]), (6.0, &[1.0; 4])], true),
+            ("no rests", [(f64::NAN, &[0.0; 4]), (f64::NAN, &[1.0; 4])], false),
+        ] {
+            assert_eq!(astray(&chorus, &after), is_astray, "{what}");
+        }
+        let [loud, still]: [(f64, &[f64]); 2] = [(10.0, &[1.0; 4]), (12.0, &[1.0; 4])];
+        assert!(!astray(&[loud], &[still]), "it was too loud before");
     }
 }

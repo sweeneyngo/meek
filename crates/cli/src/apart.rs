@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::door::{self, Refused};
 use crate::store::Source;
+use crate::tray::{self, Tray};
 
 #[derive(Serialize, Deserialize)]
 pub enum Job {
@@ -29,6 +30,9 @@ pub enum Job {
     Finish {
         song: String,
         ask: door::Ask,
+    },
+    Listen {
+        tray: Tray,
     },
 }
 
@@ -89,6 +93,7 @@ impl Job {
                 crate::check(&song, vocal, mix, None).map(Value::from).map_err(failed)
             }
             Job::Finish { song, ask } => door::finish(&song, ask),
+            Job::Listen { tray } => serde_json::to_value(tray::listen(tray)).map_err(|e| failed(e.to_string())),
         }
     }
 }

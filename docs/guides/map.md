@@ -175,6 +175,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
 | [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
+| [tray](../../crates/cli/src/tray.rs) | holds the files of a new song before it has a name, says what each one is, and makes a song and a take of them |
 | [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
 | [door](../../crates/cli/src/door.rs) | makes the finished song that the page asks for, keeps it beside its take, and says why when it can't |
 | [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
@@ -398,6 +399,9 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 2. [sort](../../crates/core/src/sort.rs) `like` `over` `stands` what is heard for that: rests and bass, and whether one file has a singer that the other hasn't
 3. [sort](../../crates/core/src/sort.rs) `WITHOUT` `WITH` the words in a name that count where the sound leaves it open
 4. [sort](../../crates/core/src/sort.rs) `words` `question` `needs` what is said about each file, what is asked, and what is missing
+5. [tray](../../crates/cli/src/tray.rs) `LARGEST` `LONGEST` `KEPT` how large and how long a file may be, and when it goes
+
+No page asks for this yet: [tray](../../crates/cli/src/tray.rs) answers under `/api/new`.
 
 ### how a finished song ends up
 

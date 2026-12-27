@@ -5,6 +5,7 @@ mod finish;
 mod logo;
 mod serve;
 mod store;
+mod tray;
 
 use std::io::Write;
 use std::path::Path;

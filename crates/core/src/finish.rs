@@ -3,14 +3,16 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::by_part::CLEAR;
 use crate::careful::Guess;
-use crate::chain::{Chain, Does, Fader};
+use crate::chain::{Block, Chain, Does, Fader};
 use crate::compare::{Report, Row, Status};
 use crate::dsp::{Audio, HOP, SR};
 use crate::features::Profile;
 use crate::fmt::{clock, num, signed};
-use crate::mixer::Rig;
+use crate::mixer::{Rig, Take};
 use crate::music::{MOST, Music};
+use crate::parts::Odd;
 use crate::recipe::Unit;
 use crate::sound::{MS, Voice, amp, sound};
 use crate::take::{Aside, Found, hush};
@@ -157,17 +159,54 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
     let take = rig.evened(&chain, &words.gain);
     let mut gain = take.gain.clone();
     let hushed = hush(vocal, &rig.reference.spans, &mut gain);
+    let lines = rig.lines();
+    let fade = music.fade(&rig.original, &take.track.k, &lines);
+    for (gain, by) in gain.chunks_mut(HOP / MS).zip(&fade) {
+        gain.iter_mut().for_each(|gain| *gain *= amp(*by) as f32);
+    }
+    let voice = Voice {
+        vocal,
+        places: &rig.places(&chain),
+        gain: &gain,
+    };
+    let mut sings = gain.clone();
+    if file.leaks {
+        // Music from headphones is no voice. It would hold the song's own down in the rests.
+        rig.only_sung(&mut sings);
+    }
+    let sung: Vec<[usize; 3]> = lines.into_iter().filter(|(_, sung)| *sung).map(|(line, _)| line).collect();
+    let made = || {
+        let voice = sound(&[voice], inst.len());
+        let mut level = music.under(vocal, &sings, &sung);
+        let spare = music.moves.as_ref().filter(|moves| moves.dip < 0.0).map(|_| voice.clone());
+        let mut done = crate::last::finish(voice, inst, &level, goal);
+        if let (Some(voice), Some(less)) = (spare, music.pressed(vocal, &sings, &sung, &done.gain)) {
+            level = less.under(vocal, &sings, &sung);
+            done = crate::last::finish(voice, inst, &level, goal);
+        }
+        (done, level)
+    };
+    // What there is to say needs no sound, so nobody waits for it.
+    let read = || {
+        // What is said at the end is of the song as it is, with its words evened out.
+        let after = || {
+            let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;
+            let off = still_off(rig, &chain, &take, &after, guess.is_some())?;
+            Ok::<_, String>((after, off))
+        };
+        rayon::join(|| rig.whole(&Chain::usual()), after)
+    };
+    let ((done, level), (bare, after)) = rayon::join(made, read);
     let mut all = about(file, inst.len());
-    all.extend(cant_save(&rig.whole(&Chain::usual())?, file, inst.len(), hushed));
+    all.extend(cant_save(&bare?, file, inst.len(), hushed));
     all.extend(words.told.map(|at| {
         let at = clock(at);
         let text = format!("some words were much louder or quieter than their line. they are evened out, most at {at}");
         say(About::Place, text, Some(&format!("go {at}")))
     }));
     all.extend(flat(file));
-    all.extend(guess.map(|guess| guessed(guess, &rig.reference)));
-    // What is said at the end is of the song as it is, with its words evened out.
-    let after = rig.judge(&chain, &take, &rig.measure(&take)?)?;
+    all.extend(guess.map(|guess| guessed(guess, rig, &chain)));
+    let (after, off) = after?;
     // Where meek was to set no EQ, nobody asked what one would leave.
     let fit = after.tone.fit.as_ref().filter(|_| !chain.open(Unit::Eq).is_empty());
     let tone = fit.and_then(|fit| fit.says.as_ref());
@@ -177,6 +216,7 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         let text = "the off-vocal hardly fits the original, so its level is a guess";
         all.push(say(About::Guess, text, None));
     }
+    all.extend(own_in_parts(rig, &chain));
     if let Some(moves) = music.moves.as_ref().filter(|moves| moves.dip < 0.0) {
         let by = num(-moves.dip, 0);
         let text = if moves.dip <= -MOST {
@@ -186,34 +226,10 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         };
         all.push(say(About::Fine, text, None));
     }
-    let lines = rig.lines();
-    let fade = music.fade(&rig.original, &take.track.k, &lines);
     if !fade.is_empty() {
         all.push(say(About::Fine, "the original fades out at the end. yours does too", None));
     }
-    for (gain, by) in gain.chunks_mut(HOP / MS).zip(&fade) {
-        gain.iter_mut().for_each(|gain| *gain *= amp(*by) as f32);
-    }
 
-    let voice = Voice {
-        vocal,
-        chain: &chain,
-        gain: &gain,
-    };
-    let mut sings = gain.clone();
-    if file.leaks {
-        // Music from headphones is no voice. It would hold the song's own down in the rests.
-        rig.only_sung(&mut sings);
-    }
-    let sung: Vec<[usize; 3]> = lines.into_iter().filter(|(_, sung)| *sung).map(|(line, _)| line).collect();
-    let voice = sound(&[voice], inst.len());
-    let mut level = music.under(vocal, &sings, &sung);
-    let spare = music.moves.as_ref().filter(|moves| moves.dip < 0.0).map(|_| voice.clone());
-    let mut done = crate::last::finish(voice, inst, &level, goal);
-    if let (Some(voice), Some(less)) = (spare, music.pressed(vocal, &sings, &sung, &done.gain)) {
-        level = less.under(vocal, &sings, &sung);
-        done = crate::last::finish(voice, inst, &level, goal);
-    }
     let music: Vec<f32> = level.iter().step_by(SR / 10 / MS).map(|g| 20.0 * g.log10()).collect();
     let most = done.gain.iter().copied().fold(1.0, f32::min);
     let mut says = all.clone();
@@ -231,8 +247,8 @@ pub fn finish_as(found: Match, wanted: Wanted) -> Result<Done, String> {
         },
         says: bare(says),
         all: bare(all),
-        live: only_in_the_file(&music, &words, hushed, !fade.is_empty()),
-        off: still_off(&after, rig.louder(&take.track), guess.is_some()),
+        live: only_in_the_file(rig, &chain, &music, &words, hushed, !fade.is_empty()),
+        off,
         is_guess: guess.is_some(),
         leaves_tone,
         limited: (20.0 * f64::from(most).log10()).abs(),
@@ -380,12 +396,22 @@ fn flat(file: &Found) -> Option<Line> {
 }
 
 /// Why the reverb is a guess.
-fn guessed(guess: Guess, original: &Profile) -> Line {
+fn guessed(guess: Guess, rig: &Rig, chain: &Chain) -> Line {
+    let by_part = |unit: Unit| {
+        let blocks = chain.sends.iter().filter(|b| b.does.unit() == unit);
+        blocks.flat_map(|b| &b.own).any(|own| !own.auto.is_empty())
+    };
     let text = match guess {
         Guess::Files => {
-            let found = unheard(original).map_or_else(String::new, |found| found.full() + " ");
+            let found = unheard(&rig.reference).map_or_else(String::new, |found| found.full() + " ");
+            let reverb = if by_part(Unit::Room) {
+                "meek tells how much reverb a part has by how wide the voice is there. how long it is stays a guess"
+            } else {
+                "your voice gets an ordinary reverb"
+            };
+            let echo = if by_part(Unit::Delay) { "" } else { ", and it may miss an echo" };
             // Only other files would help, so there is nothing to open.
-            let text = format!("{found}your voice gets an ordinary reverb, and it may miss an echo");
+            let text = format!("{found}{reverb}{echo}");
             return say(About::Guess, text, None);
         }
         Guess::Rests(n) => {
@@ -394,9 +420,8 @@ fn guessed(guess: Guess, original: &Profile) -> Line {
                 1 => "rests only once".into(),
                 n => format!("rests only {n} times"),
             };
-            format!(
-                "the original {times} for long enough to hear its reverb well, so yours may be a little off, and an echo may be missing"
-            )
+            let echo = if by_part(Unit::Delay) { "" } else { ", and an echo may be missing" };
+            format!("the original {times} for long enough to hear its reverb well, so yours may be a little off{echo}")
         }
         Guess::Drowned => "the original's reverb is hardly louder than what is left of its music, so how long it is is a guess".into(),
         Guess::Misread => "something else sounds in the original's rests, such as a breath, so how long its reverb is is a guess".into(),
@@ -450,9 +475,152 @@ fn cant_save(report: &Report, file: &Found, length: usize, hushed: bool) -> Vec<
     lines
 }
 
-/// A page plays the blocks by themselves, so it lacks what is done to the whole song.
-fn only_in_the_file(music: &[f32], words: &Words, hushed: bool, fades: bool) -> String {
+/// What to call a part in a sentence. One that nobody has given a name has a letter, and where it begins says more.
+fn called(part: &str, song: &Profile) -> String {
+    let start = song.sections.iter().find(|s| s.2 == part).map_or(0.0, |s| s.0);
+    let name = part.to_lowercase();
+    match part.as_bytes() {
+        [b'A'..=b'Z'] => format!("part {part} ({})", clock(start)),
+        _ if part.chars().any(|c| c.is_ascii_digit()) || name.starts_with("the ") => name,
+        _ => format!("the {name}"),
+    }
+}
+
+/// What the reverb or the echo of a part is beside that of another one.
+#[derive(Clone, Copy, PartialEq)]
+enum Beside {
+    More,
+    Less,
+    /// Only this part has one.
+    Alone,
+    /// Only the other one has.
+    Without,
+}
+
+impl Beside {
+    /// None if they are nearly as loud. `differs_as` doesn't ask the original about those either.
+    fn of(there: &Block, other: &Block) -> Option<Beside> {
+        match (there.works(), other.works()) {
+            (false, false) => return None,
+            (true, false) => return Some(Beside::Alone),
+            (false, true) => return Some(Beside::Without),
+            _ => {}
+        }
+        let amount = |b: &Block| b.does.knobs().get(b.does.main())?.as_f64();
+        let more = amount(there)? - amount(other)?;
+        (more.abs() >= CLEAR).then_some(if more > 0.0 { Beside::More } else { Beside::Less })
+    }
+
+    fn sign(self) -> f64 {
+        if matches!(self, Beside::More | Beside::Alone) { 1.0 } else { -1.0 }
+    }
+
+    /// `others` are the parts that these are held against, or none for all that are left.
+    fn text(self, unit: Unit, parts: &[String], others: &[String]) -> String {
+        let (kind, one) = if unit == Unit::Room {
+            ("reverb", "a reverb")
+        } else {
+            ("echo", "an echo")
+        };
+        let has = |many: bool| if many { "have" } else { "has" };
+        let (names, have) = (listed(parts), has(parts.len() > 1));
+        let rest = match others.len() {
+            0 => "the rest".into(),
+            1..=3 => listed(others),
+            many => format!("{many} other parts"),
+        };
+        let many = others.len() > 1;
+        match self {
+            Beside::More => format!("{names} {have} more {kind} than {rest}. yours does too"),
+            Beside::Less => format!("{names} {have} less {kind} than {rest}. yours does too"),
+            Beside::Alone => format!("{names} {have} {one}, and {rest} {} none. yours does too", has(many)),
+            Beside::Without => {
+                let does = if many { "do" } else { "does" };
+                format!("{names} {have} no {kind}, and {rest} {does}. yours has none there either")
+            }
+        }
+    }
+}
+
+/// One line for all the parts that a match gave the same kind of difference. It only says what the original by itself shows too, and
+/// names the parts that it is about, unless it is all of them.
+fn own_in_parts(rig: &Rig, chain: &Chain) -> Vec<Line> {
+    let song = &rig.reference;
+    let parts: Vec<&str> = rig.parts().into_iter().flatten().collect();
+    let mut lines = Vec::new();
+    for block in &chain.sends {
+        let unit = block.does.unit();
+        let set: Vec<Block> = parts
+            .iter()
+            .filter_map(|part| chain.within(Some(part)).block(block.id).cloned())
+            .collect();
+        let is_meeks = |part: &str| {
+            block
+                .own_in(part)
+                .is_some_and(|own| own.auto.iter().any(|knob| knob == block.does.main()))
+        };
+        let mut told: Vec<(Beside, Vec<usize>, Vec<usize>)> = Vec::new();
+        for (p, part) in parts.iter().enumerate().filter(|(_, part)| is_meeks(part)) {
+            let beside = |is: Beside| {
+                let others = (0..parts.len()).filter(|q| *q != p && Beside::of(&set[p], &set[*q]) == Some(is));
+                let others: Vec<usize> = others.filter(|q| rig.has_more(unit, is.sign(), [part, parts[*q]])).collect();
+                (is, others)
+            };
+            // One line is enough for a part.
+            let all = [Beside::Without, Beside::Less, Beside::More, Beside::Alone].map(beside);
+            let Some((is, others)) = all.into_iter().max_by_key(|(_, others)| others.len()) else {
+                continue;
+            };
+            if others.is_empty() {
+                continue;
+            }
+            match told.iter_mut().find(|(said, _, beside)| *said == is && *beside == others) {
+                Some((_, those, _)) => those.push(p),
+                None => told.push((is, vec![p], others)),
+            }
+        }
+        // What one line says of two parts, the other way round, is no second line.
+        for i in (0..told.len()).rev() {
+            let (_, those, others) = &told[i];
+            let is_said = |p: &usize, q: &usize| told.iter().enumerate().any(|(j, x)| j != i && x.1.contains(q) && x.2.contains(p));
+            if those.iter().all(|p| others.iter().all(|q| is_said(p, q))) {
+                told.remove(i);
+            }
+        }
+        lines.extend(told.into_iter().map(|(is, those, others)| {
+            let names = |all: &[usize]| -> Vec<String> { all.iter().map(|p| called(parts[*p], song)).collect() };
+            let is_all = those.len() + others.len() == parts.len();
+            let text = is.text(unit, &names(&those), &if is_all { Vec::new() } else { names(&others) });
+            let first = song.sections.iter().find(|s| those.iter().any(|p| parts[*p] == s.2));
+            say(About::Fine, text, first.map(|s| format!("go {}", clock(s.0))).as_deref())
+        }));
+    }
+    lines
+}
+
+/// These with an "and" before the last.
+fn listed<X: AsRef<str>>(all: &[X]) -> String {
+    let all: Vec<&str> = all.iter().map(AsRef::as_ref).collect();
+    match all.split_last() {
+        Some((last, [])) => (*last).into(),
+        Some((last, others)) => format!("{} and {last}", others.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// A page plays the blocks by themselves and all through the song in one way, so it lacks what is done to the whole song, and what a
+/// part has of its own.
+fn only_in_the_file(rig: &Rig, chain: &Chain, music: &[f32], words: &Words, hushed: bool, fades: bool) -> String {
     let mut lacks = vec!["the limiter"];
+    let song = chain.within(None);
+    let differs = |part: &str| {
+        let there = chain.within(Some(part));
+        let mut blocks = there.blocks().zip(song.blocks());
+        blocks.any(|(there, song)| there != song && (there.works() || song.works()))
+    };
+    if rig.reference.sections.iter().any(|s| differs(&s.2)) {
+        lacks.push("what a part has of its own");
+    }
     if words.gain.iter().any(|by| by.abs() >= f64::from(SAME)) {
         lacks.push("your words evened out");
     }
@@ -465,13 +633,7 @@ fn only_in_the_file(music: &[f32], words: &Words, hushed: bool, fades: bool) -> 
     if fades {
         lacks.push("the fade at the end");
     }
-    let last = lacks.pop().unwrap_or_default();
-    let all = if lacks.is_empty() {
-        last.into()
-    } else {
-        format!("{} and {last}", lacks.join(", "))
-    };
-    format!("turn a knob and you hear it without {all}, until you finish again")
+    format!("turn a knob and you hear it without {}, until you finish again", listed(&lacks))
 }
 
 /// A reading in the words of the page.
@@ -490,29 +652,56 @@ fn word(key: &str) -> &str {
     }
 }
 
-/// What is still not as in the original once the chain is set. A reverb that is a guess has nothing to be held against.
-fn still_off(report: &Report, louder: f64, is_guess: bool) -> Vec<String> {
+/// What is still not as in the original once the chain is set, for a `take` of the voice through it. A reverb that is a guess has
+/// nothing to be held against. Where a part has a reverb or an echo of its own, it and the rest are read by themselves: together they
+/// would be neither.
+fn still_off(rig: &Rig, chain: &Chain, take: &Take, report: &Report, is_guess: bool) -> Result<Vec<String>, String> {
+    let louder = rig.louder(&take.track);
     let known = |key: &str| !is_guess || !(key.starts_with("tail") || key == "delay");
     let by = |key: &str, diff: f64| {
         let unit = if key == "tail_rt60" { "s" } else { "dB" };
         let digits = if key == "tail_rt60" { 2 } else { 1 };
         format!("{} {} {unit}", word(key), signed(diff, digits))
     };
+    let own = |part: Option<&str>| part.is_some_and(|part| chain.sends.iter().any(|b| b.own.iter().any(|own| own.part == part)));
+    let parts: Vec<Option<&str>> = rig.parts().into_iter().filter(|part| own(*part)).collect();
+    let mut rest = vec![false; rig.count_of_lines()];
+    for part in rig.parts().into_iter().filter(|part| !own(*part)) {
+        rest.iter_mut().zip(rig.lines_in(part)).for_each(|(all, line)| *all |= line);
+    }
     let mut lines = Vec::new();
     if louder.abs() >= OFF {
         lines.push(format!("level {} dB at a usual moment", signed(louder, 1)));
     }
-    let rows = report.dynamics.iter().chain(&report.space).filter(|r| r.status == Status::Fix);
-    lines.extend(rows.filter(|r| known(r.key)).map(|r| by(r.key, r.diff)));
+    let fix = |rows: &[Row]| -> Vec<String> {
+        let rows = rows.iter().filter(|r| r.status == Status::Fix && known(r.key));
+        rows.map(|r| by(r.key, r.diff)).collect()
+    };
+    let space = |lines: &[bool]| -> Result<Vec<String>, String> {
+        let there = rig.over(lines);
+        Ok(fix(&there.compare(chain, &there.read(take)?)?.space))
+    };
+    lines.extend(fix(&report.dynamics));
+    if parts.is_empty() || !rest.contains(&true) {
+        lines.extend(fix(&report.space));
+    } else {
+        lines.extend(space(&rest)?);
+    }
     if report.delay.status == Status::Fix && known("delay") {
         lines.push("delay".into());
     }
     if report.tone.fit.as_ref().is_some_and(|fit| !fit.bands.is_empty()) {
         lines.push("tone".into());
     }
-    let parts = report.sections.iter().filter(|s| s.status == Status::Fix);
-    lines.extend(parts.map(|s| format!("{} at {}: level {} dB", s.name, clock(s.start), signed(s.diff, 1))));
-    lines.extend(report.odd.iter().filter(|odd| known(odd.key)).map(|odd| {
+    let sections = report.sections.iter().filter(|s| s.status == Status::Fix);
+    lines.extend(sections.map(|s| format!("{} at {}: level {} dB", s.name, clock(s.start), signed(s.diff, 1))));
+    for part in parts.iter().copied().flatten() {
+        let all = space(&rig.lines_in(Some(part)))?;
+        lines.extend(all.into_iter().map(|what| format!("only in {part}: {what}")));
+    }
+    let is_read = |odd: &&Odd| report.space.iter().any(|row| row.key == odd.key) && parts.contains(&Some(odd.part.as_str()));
+    let odd = report.odd.iter().filter(|odd| known(odd.key) && !is_read(odd));
+    lines.extend(odd.map(|odd| {
         // A tone and a delay have more to them than one number.
         let what = if matches!(odd.key, "tone" | "delay") {
             odd.key.into()
@@ -521,5 +710,5 @@ fn still_off(report: &Report, louder: f64, is_guess: bool) -> Vec<String> {
         };
         format!("only in {}: {what}", odd.part)
     }));
-    lines
+    Ok(lines)
 }

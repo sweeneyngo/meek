@@ -1269,7 +1269,9 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
 
     // What you have set stays, and there is one song at a time.
     let mine = json!({ "blocks": [5], "moves": false, "keeps": [2] });
-    let how = json!({ "chain": chain, "yours": { "level": 6.0 }, "mine": mine });
+    let mut with_mine = json!(chain);
+    with_mine["sends"][0]["own"] = json!([{ "part": "A", "set": { "send": -15.0 } }]);
+    let how = json!({ "chain": with_mine, "yours": { "level": 6.0 }, "mine": mine });
     let began = Instant::now();
     let louder = std::thread::scope(|s| {
         let louder = s.spawn(|| finished(&server, "one", take, how).json());
@@ -1285,6 +1287,7 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
         louder.join().expect("a song")
     });
     assert_eq!((&louder["chain"]["fader"]["set"]["level"], &louder["mine"]), (&json!(6.0), &mine));
+    assert_eq!(louder["chain"]["sends"][0]["own"], with_mine["sends"][0]["own"]);
     assert_eq!(louder["file"], "one take 1 finished 2.wav");
     assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));
     // Without room for another one, the one before is still whole.

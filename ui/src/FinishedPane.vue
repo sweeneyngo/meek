@@ -54,6 +54,9 @@ function see(line: string) {
     <div v-else-if="made" class="finished">
       <p>{{ name }}. {{ lengthOf(made) }}, {{ made.loud }}.</p>
       <p v-if="!fits">You have changed something since. Finish it once more: what you set stays.</p>
+      <template v-if="!fits">
+        <p v-for="{ name: block, parts: there } in finishing.evened.value" :key="block">What you turned in {{ block }} now counts in {{ there }} too, as you hear it. With undo, meek’s own is back there.</p>
+      </template>
       <div class="row">
         <Button v-if="!isNarrow" class="play" :text="isPlaying ? 'stop' : 'play'" @click="play" />
         <Button class="wide" :text="finishing.text.value" :kind="finishing.isSaved.value ? 'plain' : 'main'" :is-waiting="finishing.isWorking.value" @click="line.act(finishing.word.value)" />
@@ -74,7 +77,7 @@ function see(line: string) {
         </ul>
       </template>
       <template v-if="made.says.length > 0">
-        <h2>What meek can’t change</h2>
+        <h2>{{ fits ? 'What meek can’t change' : 'What meek said of the song before' }}</h2>
         <ul>
           <li v-for="{ text, line: leads } in made.says" :key="text">
             <span>{{ text }}</span>

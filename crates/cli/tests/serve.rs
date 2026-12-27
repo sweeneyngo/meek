@@ -288,6 +288,7 @@ fn the_page_gets_what_it_needs_to_change_your_vocal() {
     }
 
     let again = server.post("/api/songs/T/reference", "{}").json();
+    assert!(again["check"].is_null(), "a new original must not keep the old check");
     assert_eq!(again["rig"], false, "a new original must not keep the old check's rig");
     assert_eq!(again["audio"]["vocal"]["available"], false);
 }

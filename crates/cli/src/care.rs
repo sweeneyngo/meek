@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use meek_core::mixer::Rig;
-use meek_core::sections::{detect, parse};
+use meek_core::sections::{Section, detect, parse};
 use serde_json::Value;
 
 use crate::store;
@@ -81,8 +81,9 @@ fn is_leftover(dir: &Path) -> bool {
         && fs::read_dir(dir).is_ok_and(|all| {
             // Anything else may be a song that lost its saved original and can be mended, or the songs of an older
             // version's nested names. Those are not to be moved.
-            all.flatten()
-                .all(|e| e.file_name() == "files" || e.file_name().to_string_lossy().starts_with('.'))
+            // The original's voice comes before its numbers, so by itself it is left of an adding that was ended.
+            let is_left = |name: &str| ["files", "voice.wav"].contains(&name) || name.starts_with('.');
+            all.flatten().all(|e| is_left(&e.file_name().to_string_lossy()))
         })
 }
 
@@ -230,6 +231,11 @@ pub fn set_parts(name: &str, marks: &str) -> Result<(), Refused> {
     } else {
         parse(marks, &inst).map_err(|e| (400, e))?
     };
+    put_parts(name, sections)
+}
+
+/// Writes them down with the song.
+pub fn put_parts(name: &str, sections: Vec<Section>) -> Result<(), Refused> {
     let path = store::song_file(name, "reference.json").map_err(|e| (400, e))?;
     let mut saved: Value = serde_json::from_slice(&fs::read(&path).map_err(failed)?).map_err(failed)?;
     saved["profile"]["sections"] = serde_json::to_value(&sections).map_err(failed)?;

@@ -294,9 +294,11 @@ impl Original {
     /// Keeps it as `song`, and says what it is like.
     fn keep(&self, song: &str) -> Result<String, String> {
         let p = &self.profile;
-        store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
         let voice = store::song_file(song, "voice.wav")?;
+        std::fs::create_dir_all(store::song_dir(song)?).map_err(|e| store::cant_save(&voice, e))?;
+        // Before the numbers, which make it a song: a meek that is ended in between must not leave one without its voice.
         store::replace(&voice, |tmp| encoded(&voice, tmp, &self.voice, "pcm_f32le"))?;
+        store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
         store::write(&store::song_file(song, "notes.bin")?, Notes::of(&self.voice).to_bytes())?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(

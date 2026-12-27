@@ -2,7 +2,7 @@
 //! become a song and a take.
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -86,7 +86,8 @@ fn is_older(path: &Path, than: Duration) -> bool {
 /// Throws away what nobody has touched for a day, and what an ended meek left half-written. The person has the files themselves.
 pub fn empty() {
     if is_older(&list(), KEPT) {
-        let _ = fs::remove_dir_all(folder());
+        let _ = gone(Tray::load());
+        let _ = fs::remove_dir(folder());
     }
     let here = Tray::load();
     for file in fs::read_dir(folder()).into_iter().flatten().flatten() {
@@ -112,18 +113,16 @@ impl Tray {
         store::write(&list(), text).map_err(bad(500))
     }
 
-    fn drop(&mut self, n: usize) {
+    /// Takes a file off the list, and says where it lies: it may only go once the list is saved without it.
+    #[must_use]
+    fn drop(&mut self, n: usize) -> Option<PathBuf> {
         // Whatever was said around a file that goes was said about other files than there are now.
         if self.files.iter().any(|one| one.n == n && one.said.is_some()) {
             self.tell_again();
         }
-        self.files.retain(|one| {
-            if one.n == n {
-                let _ = fs::remove_file(folder().join(&one.file));
-            }
-            one.n != n
-        });
         self.pairs.retain(|(a, b, _)| *a != n && *b != n);
+        let at = self.files.iter().position(|one| one.n == n)?;
+        Some(folder().join(self.files.remove(at).file))
     }
 
     /// Forgets what you said, so that meek tells by itself.
@@ -292,7 +291,7 @@ pub fn put(n: &str, query: &str, length: Option<usize>, body: &mut dyn Read) -> 
 
     let _guard = work();
     let mut tray = Tray::load();
-    tray.drop(n);
+    let old = tray.drop(n);
     tray.files.push(Waiting {
         n,
         name,
@@ -304,6 +303,7 @@ pub fn put(n: &str, query: &str, length: Option<usize>, body: &mut dyn Read) -> 
     tray.files.sort_by_key(|one| one.n);
     // Written down before it is heard, so that a meek that is ended meanwhile knows whose file it is.
     tray.save()?;
+    old.map(fs::remove_file);
     heard(tray)?.told()
 }
 
@@ -433,22 +433,28 @@ pub fn take_out(n: &str) -> Answer {
     if !tray.files.iter().any(|one| one.n == n) {
         return Err(none_there(n));
     }
-    tray.drop(n);
+    let old = tray.drop(n);
     tray.save()?;
+    old.map(fs::remove_file);
     tray.told()
 }
 
 pub fn clear() -> Answer {
     let _guard = work();
-    gone()?;
+    gone(Tray::load())?;
     Tray::default().told()
 }
 
-fn gone() -> Result<(), (u16, String)> {
-    match fs::remove_dir_all(folder()) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err((500, e.to_string())),
-        _ => Ok(()),
+/// Empties the tray, and leaves a file that is still on its way in.
+fn gone(tray: Tray) -> Result<(), (u16, String)> {
+    match fs::remove_file(list()) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err((500, e.to_string())),
+        _ => {}
     }
+    for one in tray.files {
+        let _ = fs::remove_file(folder().join(one.file));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -497,25 +503,62 @@ pub fn make(body: &mut dyn Read) -> Answer {
     }
 
     // The same two files again are one more take of their song, whatever it is called by now.
+    let own = [("full", Some(full)), ("inst", Some(inst)), ("stem", at(Is::Singer))];
+    let own: Vec<Own> = own.into_iter().filter_map(|(role, i)| Some((role, files[i?]))).collect();
+    let laid = tray.pair(files[inst].n, files[full].n).laid();
     let song = match song_of(files[full], files[inst]) {
-        Some(known) => known,
+        Some(known) => {
+            more_of(&known, &own, vocal.is_some(), ask.sections, laid)?;
+            known
+        }
         None => {
             let name = ask.name.unwrap_or_else(|| song_name(&files[full].name)).trim().to_string();
-            let own = [("full", Some(full)), ("inst", Some(inst)), ("stem", at(Is::Singer))];
-            let own: Vec<Own> = own.into_iter().filter_map(|(role, i)| Some((role, files[i?]))).collect();
-            let laid = tray.pair(files[inst].n, files[full].n).laid();
             add(&name, &own, ask.sections, laid)?;
             name
         }
     };
     if let Some(vocal) = vocal.map(|i| files[i])
+        && !is_take(&song, vocal)
         && let Err((status, why)) = add_take(&song, vocal)
     {
         // The song is there all the same, and these files are its next take once another vocal has come.
         return Ok(json_reply(status, &json!({ "error": why, "n": vocal.n, "song": song })));
     }
-    gone()?;
+    gone(tray)?;
     detail(&song)
+}
+
+/// Whether a meek that was ended before the tray was empty has made a take of this file already, since it came.
+fn is_take(song: &str, vocal: &Waiting) -> bool {
+    let written = |path: &Path| fs::metadata(path).and_then(|about| about.modified()).ok();
+    let (from, check) = (folder().join(&vocal.file), store::song_file(song, "check.json"));
+    let is_later = check.is_ok_and(|check| written(&check) > written(&from));
+    let last = store::load_check(song).ok().flatten().filter(|_| is_later);
+    last.is_some_and(|last| same_bytes(&from, Path::new(&last.input)).unwrap_or(false))
+}
+
+/// Gives a song that is there already what these files and words add to it.
+fn more_of(song: &str, own: &[Own], has_vocal: bool, sections: Option<String>, laid: Laid) -> Result<(), (u16, String)> {
+    let stored = store::load_stored(song).map_err(bad(422))?;
+    let sections = sections.filter(|s| !s.trim().is_empty());
+    if stored.meta.stem.is_none() && own.iter().any(|(role, _)| *role == "stem") {
+        // Measuring the original again takes away what was made with it, so it waits for the take that makes it anew.
+        if !has_vocal {
+            return Err((
+                409,
+                format!("'{song}' is here already, without the original singer's voice. add yours, and it gets both"),
+            ));
+        }
+        let measured = measure(song, own, sections.clone(), laid);
+        own.iter().try_for_each(|(role, _)| tidy(song, role, None))?;
+        measured?;
+        if sections.is_none() {
+            care::put_parts(song, stored.profile.sections)?;
+        }
+    } else if let Some(sections) = sections {
+        care::set_parts(song, &sections)?;
+    }
+    Ok(())
 }
 
 /// A file, and what it is to its song: one of `ROLES` in serve.rs.
@@ -528,23 +571,25 @@ fn add(name: &str, own: &[Own], sections: Option<String>, laid: Laid) -> Result<
     fs::create_dir_all(store::home().join("songs"))
         .and_then(|()| fs::create_dir(&dir))
         .map_err(|e| (500, e.to_string()))?;
-    let measure = || {
-        own.iter().try_for_each(|(role, one)| keep(name, role, one).map(drop))?;
-        let job = Job::Reference {
-            song: name.into(),
-            full: path_of(name, "full")?,
-            inst: path_of(name, "inst")?,
-            stem: path_of(name, "stem").ok(),
-            marks: sections.filter(|s| !s.trim().is_empty()),
-            laid: Some(laid),
-        };
-        match job.run().map_err(bad(500))? {
-            Ok(Ok(_)) => Ok(()),
-            Ok(Err(why)) => Err((422, in_their_words(name, own, why.why()))),
-            Err(_) => Err((500, "meek broke off while it listened to these files. try it again".into())),
-        }
+    measure(name, own, sections, laid).inspect_err(|_| drop(fs::remove_dir_all(&dir)))
+}
+
+/// Puts these files among the song's own and measures it from them.
+fn measure(name: &str, own: &[Own], sections: Option<String>, laid: Laid) -> Result<(), (u16, String)> {
+    own.iter().try_for_each(|(role, one)| keep(name, role, one).map(drop))?;
+    let job = Job::Reference {
+        song: name.into(),
+        full: path_of(name, "full")?,
+        inst: path_of(name, "inst")?,
+        stem: path_of(name, "stem").ok(),
+        marks: sections.filter(|s| !s.trim().is_empty()),
+        laid: Some(laid),
     };
-    measure().inspect_err(|_| drop(fs::remove_dir_all(&dir)))
+    match job.run().map_err(bad(500))? {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(why)) => Err((422, in_their_words(name, own, why.why()))),
+        Err(_) => Err((500, "meek broke off while it listened to these files. try it again".into())),
+    }
 }
 
 fn add_take(song: &str, vocal: &Waiting) -> Result<(), (u16, String)> {

@@ -16,6 +16,12 @@ use crate::space::FLOOR;
 const NEARER: f64 = 3.0;
 /// A part may read further from the original by this much, in dB, or by what the song gains if that is more: two lines say little.
 const FURTHER: f64 = 2.0;
+/// No line may get further than this from how wide the original's is, in dB. One that does is in a part that it doesn't sound like, or
+/// its part never rests, and then nobody can tell how loud its reverb is. Good songs came to 4.0, and those that ended worse to 4.8
+/// and more.
+const ASTRAY: f64 = 4.4;
+/// What is this far under the middle of a voice, nobody hears at its sides, in dB.
+const NO_SIDES: f64 = -30.0;
 /// The original's own voice has to be wider, or its rests louder, by this much, in dB, where a part gets so much more. In every song
 /// that was tried it was by 4 or more.
 const CLEAR: f64 = 3.0;
@@ -25,6 +31,13 @@ const STRANGE: usize = 4;
 const MOST: f64 = 20.0;
 
 type Match = (Chain, Option<Guess>);
+
+/// How far a voice is from the original's in one part, in dB: by how wide it is and how loud its tail is, and by how wide each of its
+/// lines is. In every song that was tried, what brought the first two nearer brought the sound nearer too, but for a few lines.
+struct Off {
+    both: f64,
+    lines: Vec<f64>,
+}
 
 impl Rig {
     /// A match as `matched` finds it, but for a reverb that it can't be sure of. The reason, if it is a guess. Where the original's
@@ -40,26 +53,35 @@ impl Rig {
             return Ok(one);
         }
         let before = self.off(&one.0)?;
-        let was = mean(&before);
+        let was = mean(&before, |part| part.both);
+        // Files that hide a reverb hide it however the parts are set.
+        let of_song = one.1;
         let mut best = (was - NEARER, one);
-        for found in by_part {
-            let after = self.off(&found.0)?;
-            let most = FURTHER.max(was - mean(&after));
-            let further = after.iter().zip(&before).any(|(a, b)| a.0 >= LINES && a.1 > b.1 + most);
-            if !further && mean(&after) < best.0 {
-                best = (mean(&after), found);
+        for (chain, guess) in by_part {
+            let after = self.off(&chain)?;
+            let now = mean(&after, |part| part.both);
+            if now < best.0 && !goes_astray(&before, &after) {
+                best = (now, (chain, guess.or(of_song)));
             }
         }
         Ok(best.1)
     }
 
-    /// How far a voice behind `chain` is from the original's in each part, by how wide it is and how loud its tail is, in dB, and how
-    /// many lines the part has. In every song that was tried, what brought both nearer brought the sound nearer too.
-    fn off(&self, chain: &Chain) -> Result<Vec<(usize, f64)>, String> {
+    /// How far a voice behind `chain` is from the original's in each part.
+    fn off(&self, chain: &Chain) -> Result<Vec<Off>, String> {
         let take = self.play(chain);
+        let yours = self.measure(&take)?;
         let of = |part| {
             let lines = self.lines_in(part);
-            Ok((count(&lines), sum(self.over(&lines).too_wet(&take)?)))
+            let wide = |line: Vec<bool>| {
+                (yours.over(&line).width.max(NO_SIDES) - self.reference.over(&line).width)
+                    .abs()
+                    .min(MOST)
+            };
+            Ok(Off {
+                both: sum(self.over(&lines).too_wet(&take)?),
+                lines: each(&lines).map(wide).collect(),
+            })
         };
         self.parts().into_par_iter().map(of).collect()
     }
@@ -112,12 +134,11 @@ impl Rig {
                 return false;
             }
             // A line that is as those of the rest is on the wrong side of a border.
-            let is_strange = |p: &usize| {
-                let one: Vec<bool> = (0..lines.len()).map(|q| q == *p).collect();
-                let one = read(&one, *unit);
+            let is_strange = |line: &Vec<bool>| {
+                let one = read(line, *unit);
                 (one - others).abs() < (one - here).abs()
             };
-            let strange = (0..lines.len()).filter(|p| lines[*p]).filter(is_strange).count();
+            let strange = each(&lines).filter(is_strange).count();
             *unit != Unit::Room || STRANGE * strange < count(&lines)
         };
         rest.contains(&true) && !own.is_empty() && own.iter().all(is_so)
@@ -154,7 +175,7 @@ impl Rig {
         let (((guess, ordinary), better), of_parts) = (of_song?, of_parts?);
 
         // All the others are found once more beside a reverb that has moved.
-        let beside = |room: Option<Room>| -> Result<Match, String> {
+        let beside = |room: Option<Room>| -> Result<Chain, String> {
             let song = match room {
                 Some(room) if room.send <= FAINTEST => verb.does.at_rest(),
                 Some(room) => Does::Verb(room),
@@ -183,18 +204,16 @@ impl Rig {
             rooms.push(set);
             let locked = rooms.iter().map(|b| Block { lock: true, ..b.clone() });
             let again = self.settled_once(&locked.fold(found.clone(), Chain::with), Parts::Heard)?;
-            Ok((self.held(rooms.into_iter().fold(again, Chain::with)), guess))
+            Ok(self.held(rooms.into_iter().fold(again, Chain::with)))
         };
         let has_moved = better.is_some() || of_parts.iter().any(Option::is_some);
         let as_found = || {
-            if has_moved {
-                beside(better)
-            } else {
-                Ok((self.held(found.clone()), guess))
-            }
+            if has_moved { beside(better) } else { Ok(self.held(found.clone())) }
         };
         let (first, second) = rayon::join(as_found, || ordinary.map(|room| beside(Some(room))).transpose());
-        Ok(std::iter::once(first?).chain(second?).collect())
+        // Bad files are why a voice gets an ordinary reverb, and only the second has one.
+        let first = (first?, guess.filter(|guess| *guess != Guess::Files));
+        Ok(std::iter::once(first).chain(second?.map(|chain| (chain, guess))).collect())
     }
 
     /// A reverb for these lines that brings the voice nearer to the original than the one in `found`, if there is one. What you do in
@@ -242,15 +261,41 @@ fn count(lines: &[bool]) -> usize {
     lines.iter().filter(|line| **line).count()
 }
 
+/// Each of these lines by itself.
+fn each(lines: &[bool]) -> impl Iterator<Item = Vec<bool>> {
+    let there = (0..lines.len()).filter(|p| lines[*p]);
+    there.map(|p| (0..lines.len()).map(|q| q == p).collect())
+}
+
+/// Whether a part, or a line of it, gets much further from the original than it was. Without this, a chorus that never rests got less
+/// reverb than before, and the last line of a verse whose border is early got the chorus's.
+fn goes_astray(before: &[Off], after: &[Off]) -> bool {
+    let further = |of: fn(&Off) -> f64| {
+        let nearer = mean(before, of) - mean(after, of);
+        let mut parts = after.iter().zip(before).filter(|(a, _)| a.lines.len() >= LINES);
+        parts.any(|(a, b)| of(a) > of(b) + FURTHER.max(nearer))
+    };
+    let mut lines = after.iter().zip(before).flat_map(|(a, b)| a.lines.iter().zip(&b.lines));
+    further(|part| part.both) || further(Off::wide) || lines.any(|(a, b)| a - b > ASTRAY)
+}
+
+impl Off {
+    /// How far its lines are off by how wide they are.
+    fn wide(&self) -> f64 {
+        let known: Vec<f64> = self.lines.iter().copied().filter(|x| x.is_finite()).collect();
+        known.iter().sum::<f64>() / known.len().max(1) as f64
+    }
+}
+
 /// By how much a voice is off in both of what `too_wet` reads.
 fn sum(off: [f64; 2]) -> f64 {
     off.iter().filter(|x| x.is_finite()).map(|x| x.abs().min(MOST)).sum()
 }
 
-/// The same for a song, line for line.
-fn mean(parts: &[(usize, f64)]) -> f64 {
-    let lines: usize = parts.iter().map(|(lines, _)| lines).sum();
-    parts.iter().map(|(lines, off)| *lines as f64 * off).sum::<f64>() / lines.max(1) as f64
+/// What `of` says of each part, for the song, line for line.
+fn mean(parts: &[Off], of: fn(&Off) -> f64) -> f64 {
+    let lines: usize = parts.iter().map(|part| part.lines.len()).sum();
+    parts.iter().map(|part| part.lines.len() as f64 * of(part)).sum::<f64>() / lines.max(1) as f64
 }
 
 fn room_of(chain: &Chain, id: u32) -> Option<Room> {

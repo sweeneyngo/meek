@@ -494,8 +494,8 @@ fn what_you_set_stays_and_the_rest_is_found() {
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
 }
 
-/// A chorus that is wetter in the original, or that has an echo, is so in the finished song too, and the verse isn't. A singer who has
-/// doubles there gets nothing, and neither does a block that you have set.
+/// A chorus that is wetter in the original, or that has an echo, is so in the finished song too, and the verse isn't. Where only the singer changes, or a part would get further off, all parts stay alike, and so does a
+/// block that you have set.
 #[test]
 fn a_wet_chorus_is_as_wet_in_the_finished_song() {
     let (inst, tone, lines) = synth_song(60.0, 7);
@@ -517,9 +517,9 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         };
         Audio(x.0.each_ref().map(gate))
     };
-    let named = |original: &Audio, yours: &Audio, starts: &[f64]| {
+    let named = |original: &Audio, yours: &Audio, starts: &[f64], third: &str| {
         let mut rig = rig(original, yours, &inst);
-        let names = ["Verse", "Chorus"].into_iter().cycle();
+        let names = ["Verse", "Chorus", third, "Chorus"];
         let parts = starts
             .windows(2)
             .zip(names)
@@ -528,10 +528,10 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         rig
     };
     // Only the voice, and so quiet that no limiter touches it.
-    let made_with = |original: &Audio, chain: Chain, starts: &[f64]| -> Done {
+    let made_with = |original: &Audio, take: &Audio, chain: Chain, starts: &[f64], third: &str| -> Done {
         meek_core::finish::finish(Wanted {
-            rig: &named(original, &dry, starts),
-            vocal: &dry,
+            rig: &named(original, take, starts, third),
+            vocal: take,
             inst: &Audio::zeros(inst.len()),
             music: &Music::at(0.0),
             goal: -40.0,
@@ -544,7 +544,7 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         })
         .expect("a song")
     };
-    let made = |original: &Audio, chain: Chain| made_with(original, chain, &starts);
+    let made = |original: &Audio, chain: Chain| made_with(original, &dry, chain, &starts, "Verse");
     let wet = |decay, verse, chorus| {
         let room = |x, send| reverb(&x, decay, send, 1, -4.0);
         mix(&room(within(&dry, false), verse), &room(within(&dry, true), chorus))
@@ -559,7 +559,7 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         let done = made(original, Chain::usual());
         let mut song = done.song;
         song.0.iter_mut().for_each(|side| side.resize(inst.len(), 0.0));
-        let heard = named(original, &song, &starts);
+        let heard = named(original, &song, &starts, "Verse");
         for part in ["Verse", "Chorus"] {
             let report = heard
                 .within(part)
@@ -592,19 +592,16 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         );
     }
 
-    let mut chain = Chain::usual();
-    let mine = Own {
-        part: "Chorus".into(),
+    let own = |part: &str, knob: &str, by: f64| Own {
+        part: part.into(),
         on: None,
-        set: serde_json::json!({ "send": -30.0 }).as_object().expect("knobs").clone(),
+        set: [(knob.into(), by.into())].into_iter().collect(),
         auto: Vec::new(),
     };
-    chain.sends[0].own = vec![mine];
-    assert_eq!(
-        made(&much, chain.clone()).chain.sends[0].own,
-        chain.sends[0].own,
-        "you have set how much"
-    );
+    let mut chain = Chain::usual();
+    chain.sends[0].own = vec![own("Chorus", "send", -6.0)];
+    let set = made(&much, chain.clone());
+    assert_eq!(set.chain.sends[0].own, chain.sends[0].own, "you have set how much");
     chain.sends[0].lock = true;
     assert_eq!(made(&much, chain.clone()).chain.sends[0], chain.sends[0], "a locked block");
 
@@ -613,11 +610,22 @@ fn a_wet_chorus_is_as_wet_in_the_finished_song() {
         .map(|side| [vec![0.0; 23 * MS], side[..side.len() - 23 * MS].to_vec()].concat());
     let [left, _] = scale(&Audio(twice), -6.0).0;
     let doubled = Audio([left.clone(), left.iter().map(|x| -x).collect()]);
-    let doubled = made(&reverb(&mix(&dry, &doubled), 1.4, -12.0, 1, -4.0), Chain::usual());
-    // Parts that were cut in the wrong place would get the chorus's reverb onto lines of the verse.
-    let moved = made_with(&much, Chain::usual(), &[0.0, before(2), before(5), before(9), 60.0]);
-    for done in [doubled, moved] {
-        assert!(!done.chain.has_own() && !done.live.contains("a part"), "{:?}", done.chain.sends);
+    let alike = |x: &Audio, send| reverb(x, 1.4, send, 1, -4.0);
+    let room = mix(&within(&dry, false), &reverb(&within(&dry, true), 0.8, -14.0, 3, -4.0));
+    for (what, original, take, starts) in [
+        ("doubles in the chorus", &alike(&mix(&dry, &doubled), -12.0), &dry, starts),
+        ("you sing the chorus in a room", &alike(&dry, -20.0), &room, starts),
+        ("hardly wetter", &wet(1.5, -15.0, -12.0), &dry, starts),
+        // Lines of the verse would get the chorus's reverb.
+        ("cut in the wrong place", &much, &dry, [0.0, before(2), before(5), before(9), 60.0]),
+        ("cut a line too early", &much, &dry, [0.0, before(2), before(6), before(9), 60.0]),
+    ] {
+        let done = made_with(original, take, Chain::usual(), &starts, "Verse");
+        assert!(
+            !done.chain.has_own() && !done.live.contains("a part"),
+            "{what}: {:?}",
+            done.chain.sends
+        );
     }
 }
 

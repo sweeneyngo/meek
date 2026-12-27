@@ -162,6 +162,9 @@ crates/core/src/by_part.rs	|| one.1 == Some(Guess::Misread) {	|| true {	finished
 crates/core/src/parts.rs	which == Parts::Heard && unit	false && unit	finished: a chorus that is a little wetter is told by its width and its tail together
 crates/core/src/by_part.rs	all.into_iter().filter(|(chain, _)| self.differs_as(chain)).collect()	all	finished: a chorus that begins in the wrong place puts its reverb on the verse
 crates/core/src/by_part.rs	let is_narrow = now[0] < -2.0 * TOO_WIDE;	let is_narrow = false;	finished: a reverb under the chorus's own echo is heard by how wide the voice is
+crates/core/src/by_part.rs	now < best.0 && !goes_astray(&before, &after)	now < best.0	finished: a line of the verse behind an early border gets the chorus's reverb
+crates/core/src/by_part.rs	was - NEARER, one	was, one	finished: a chorus that is hardly wetter gets a reverb of its own
+crates/core/src/by_part.rs	* more.signum() < CLEAR {	* more.signum() < -99.0 {	finished: a room that you sing the chorus in is taken for the original's
 crates/core/src/last.rs	(0..held.len()).map(|j| mean(&held[j.saturating_sub(AHEAD)..=j])).collect()	held.iter().map(|&g| mean(&[g])).collect()	finished: the limiter goes down before a peak	finish::a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling
 crates/core/src/last.rs	!strains(gain) && gated(heard, middle) <= goal	gated(heard, middle) <= goal	finished: a song with too little room ends quieter	finish::a_finished_song_is_as_loud_as_the_original_without_a_peak_over_the_ceiling
 crates/core/src/music.rs	2.0 * db(gain)	0.0 * gain	finished: the off-vocal is as loud as it is in the song

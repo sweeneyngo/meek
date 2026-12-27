@@ -47,7 +47,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 - Put everything on `bg`. Use `low` only for a header inside a list, such as the top of a suggestion.
 - Draw frames and title bars in `bar`, with `on-bar` for the text on them. Draw quiet lines in `line`.
 - Set values in `ink`. Set labels, units and choices not in use in `dim`.
-- Give one thing on the screen a `you` ground: `finish`, which then says `save`, or `take all` in review. Where meek can't finish songs, as in the demo, it is `match`. The only others are the small buttons in the readings that add a missing block.
+- Give one thing on the screen a `you` ground: `finish`, which then says `save`, or `take all` in review. Once the song is saved nothing has it, until you turn something. Where meek can't finish songs, as in the demo, it is `match`. The only others are the small buttons in the readings that add a missing block.
 - There is no color for errors or success. A refused command starts with `!`. A finished match turns the score from `you` to `ink`.
 - Keep every pair of text and ground at 4.5:1 or more, in every theme. [Themes](themes.md) has the checks.
 

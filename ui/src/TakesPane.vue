@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { OFF } from './line'
 import Rows from './parts/Rows.vue'
-import type { Takes } from './takes'
+import { type Looked, type Takes, when } from './takes'
 
 const props = defineProps<{ takes: Takes }>()
 const emit = defineEmits<{ act: [verb: string, value: string] }>()
@@ -10,15 +10,18 @@ const emit = defineEmits<{ act: [verb: string, value: string] }>()
 /** The one that is open. */
 const shown = computed(() => props.takes.shown.value)
 
-/** `14:02` for one from today and `25 dec` for an older one, by your own clock: a row in `review` has little room. */
-const when = (time: string) => {
-  const at = new Date(time)
-  const isToday = at.toDateString() === new Date().toDateString()
-  return at.toLocaleString('en-GB', isToday ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }).toLowerCase().replaceAll(' ', '\u00a0')
+/** One without a number has its time for a name, and needs it no second time. */
+const titleOf = ({ no, name }: Pick<Looked, 'no' | 'name'>) => (no === undefined ? name : `take ${name}`)
+/** A row in `review` has little room, so its time stays in one piece. */
+const about = ({ no, time, since }: Looked) => [since, no === undefined ? '' : when(time).replaceAll(' ', '\u00a0')].filter(Boolean).join(', ')
+const rows = computed(() => props.takes.list.value.toReversed().map((one) => ({ name: titleOf(one), about: about(one), value: `${one.off} off` })))
+/** What a column of the table is called. */
+const column = (name: string) => {
+  const one = props.takes.list.value.find((take) => take.name === name)
+  return one ? titleOf(one) : name
 }
-const rows = computed(() => props.takes.list.value.toReversed().map(({ n, time, off, since }) => ({ name: `take ${n}`, about: [since, when(time)].filter(Boolean).join(', '), value: `${off} off` })))
 /** A press on the open one closes it. */
-const pick = (name: string) => emit('act', 'take', name === `take ${shown.value?.n}` ? OFF : name.replace('take ', ''))
+const pick = (title: string) => emit('act', 'take', shown.value && title === titleOf(shown.value) ? OFF : title.replace('take ', ''))
 </script>
 
 <template>
@@ -27,14 +30,14 @@ const pick = (name: string) => emit('act', 'take', name === `take ${shown.value?
     <template v-else>
       <!-- After a match the readings beside it count what your blocks make of it. -->
       <p class="said">as dropped, before your blocks</p>
-      <Rows label="takes" :items="rows" :model-value="shown && `take ${shown.n}`" @pick="pick">
-        <p v-if="shown?.rows.length === 0" class="said">nothing off in take {{ shown.n }}</p>
-        <table v-else-if="shown" :aria-label="`what is off in take ${shown.n}`">
+      <Rows label="takes" :items="rows" :model-value="shown && titleOf(shown)" @pick="pick">
+        <p v-if="shown?.rows.length === 0" class="said">nothing off in {{ shown.no === undefined ? 'this one' : titleOf(shown) }}</p>
+        <table v-else-if="shown" :aria-label="`what is off in ${titleOf(shown)}`">
           <thead>
             <tr>
               <th scope="col">off</th>
-              <th scope="col">take {{ shown.n }}</th>
-              <th v-if="shown.before !== null" scope="col">take {{ shown.before }}</th>
+              <th scope="col">{{ titleOf(shown) }}</th>
+              <th v-if="shown.before !== null" scope="col">{{ column(shown.before) }}</th>
             </tr>
           </thead>
           <tbody>

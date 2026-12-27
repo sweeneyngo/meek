@@ -914,6 +914,15 @@ fn the_wrong_files_are_noticed() {
     let off = compress(&inst, rms(&inst, 0.0, 30.0) - 6.0, 8.0);
     assert_eq!([wrong(&song, &inst), wrong(&pressed, &scale(&off, -6.0))], [None; 2]);
     assert_eq!(wrong(&inst, &song), Some(Wrong::Swapped));
+    // One file picked twice, also as a louder copy with some noise. A quiet singer who only comes in for two seconds is still a singer.
+    let copy = mix(&scale(&song, 3.0), &shaped_noise(&mut Rng::new(8), 30.0, 0.0, 0.002));
+    let twins = [wrong(&song, &song), wrong(&copy, &song), wrong(&inst, &inst)];
+    assert_eq!(twins, [Some(Wrong::Twins); 3]);
+    let mut rare = scale(&vocal, -6.0);
+    for side in &mut rare.0 {
+        side.iter_mut().skip(10 * SR).for_each(|x| *x = 0.0);
+    }
+    assert_eq!(wrong(&mix(&inst, &rare), &inst), None);
     assert_eq!(
         [wrong(&song, &other), wrong(&song, &vocal)].map(|x| x == Some(Wrong::Strangers)),
         [true, false]

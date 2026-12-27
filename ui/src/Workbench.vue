@@ -13,6 +13,7 @@ import { createFinishing } from './finishing'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { IN_DAW, LAYOUT_NAMES, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
+import { keptLeft } from './left'
 import { createLine } from './line'
 import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
@@ -66,7 +67,7 @@ const session = createSession(api, { load })
 const songMoved = followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
-const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), isMaking: () => finishing.isWorking.value, demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), isMaking: () => finishing.isWaiting.value, demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const takes = createTakes(song)
@@ -108,7 +109,7 @@ function tell(text: string) {
   phone.ask()
   line.said.value = { text, isWrong: false }
 }
-const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
+const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, retell: session.retell, left: keptLeft(), refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
 
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
@@ -143,12 +144,12 @@ const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
 const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
 const against = computed(() => (ready.value ? readings(ready.value.rack.counted.value) : []))
 const matching = computed(() => ready.value?.rack.matching.value ?? null)
-/** The two things to press for a song with a vocal, and which of them has your color: the one you go on with. While something lies over the blocks that has its own. Whatever it says, it stays the same button, and so keeps the keyboard. */
+/** The two things to press for a song with a vocal, and which of them has your color: the one you go on with. Once the song is saved, neither has. While something lies over the blocks that has its own. Whatever it says, it stays the same button, and so keeps the keyboard. */
 const buttons = computed(() => {
-  const { isThere: canFinish, first, word, isWorking } = finishing
+  const { isThere: canFinish, first, word, text, isSaved, isWaiting } = finishing
   const kindOf = (one: 'finish' | 'match'): 'main' | 'plain' => (first.value === one && !(canFinish.value && adding.shown.value) ? 'main' : 'plain')
   const match = { id: 'match', verb: 'match', first: first.value === 'match', bind: { text: matching.value ? 'stop' : 'match', kind: kindOf('match') } }
-  const finish = { id: 'finish', verb: word.value, first: first.value === 'finish', bind: { text: word.value, kind: kindOf('finish'), isWaiting: isWorking.value } }
+  const finish = { id: 'finish', verb: word.value, first: first.value === 'finish', bind: { text: text.value, kind: isSaved.value ? ('plain' as const) : kindOf('finish'), isWaiting: isWaiting.value } }
   return canFinish.value ? [match, finish] : [match]
 })
 /** Why a vocal that is there can't be mixed. */
@@ -300,8 +301,8 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       </template>
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value">
-      <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song.name" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.n" :parts="parts" :voices="voices" :head="head" :is-narrow="isNarrow" :is-playing="playing" @seek="goTo" @close="isNarrow ? phone.close() : adding.close()" />
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value" :is-unsaved="finishing.isUnsaved.value">
+      <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song.name" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.no" :parts="parts" :voices="voices" :head="head" :is-narrow="isNarrow" :is-playing="playing" @seek="goTo" @close="isNarrow ? phone.close() : adding.close()" />
     </AddPane>
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">

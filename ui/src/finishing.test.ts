@@ -1,69 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Refused } from './api'
-import { fromSettings, toCore } from './chain'
-import type { Desk } from './desk'
 import { installAudio } from './fake-audio'
 import { GOAL, harness, settle } from './fake-brain'
+import { LIVE, OWN, bench, file, taken } from './fake-finish'
 import { page } from './fake-page'
-import { type Deferred, deferred, song } from './fixtures'
-import type { Glide } from './glide'
+import { deferred, song } from './fixtures'
 import { KNOBS } from './knobs'
 import { isSame } from './rack'
-import type { CoreBlock, Finished, Song, Unit, Wanted } from './types'
+import type { Song } from './types'
 import { createUndo } from './undo'
 
 beforeEach(() => void installAudio(60))
 afterEach(() => void vi.unstubAllGlobals())
-const GOES = toCore(fromSettings(GOAL))
-/** What meek makes of what it is asked: its own knobs, or `other moves`, but for a block that is locked and what of the fader is yours. */
-const OWN = [{ part: 'Chorus', set: { send: -8 }, auto: ['send'] }]
-function answerTo({ chain, yours }: Wanted, id: string): Finished {
-  const found = (b: CoreBlock) => (id === 'own' && b.kind === 'verb' ? { ...b, own: OWN } : b)
-  const set = (b: CoreBlock) => (b.lock ? b : found(([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
-  const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
-  return { id, seconds: 72.9, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader } }
-}
-
-/** A take, by the time it was checked. */
-const taken = (time: string, name = 'night-train') => ({ kind: 'song' as const, song: song(name, { finished: null, check: { time, input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 } }) })
-
-/** The page with a take on it, and a meek that answers when the test says so. */
-async function bench(glide?: Glide) {
-  const rack = await harness().rack(glide)
-  const undo = createUndo({ now: rack.now, go: rack.go, isSame })
-  const here = page(taken('v2'), ['night-train', 'kite'], 'night-train', { kind: 'ready', rack, undo })
-  const [asked, answers, heard]: [Wanted[], Deferred<Finished>[], string[]] = [[], [], []]
-  here.meek.api.finish = (_, wanted) => {
-    asked.push(wanted)
-    const next = deferred<Finished>()
-    answers.push(next)
-    return next.promise
-  }
-  // A file with `big` in it is more than there is room for.
-  here.meek.api.finished = async (_, id) => new Blob([id])
-  vi.stubGlobal('OfflineAudioContext', class {
-    async decodeAudioData(bytes: ArrayBuffer) {
-      const name = new TextDecoder().decode(bytes)
-      if (name === 'big') throw new RangeError('no room')
-      return { name }
-    }
-  })
-  vi.spyOn(here.sound, 'finished').mockImplementation((file) => void heard.push(JSON.stringify(file)))
-  async function answer(id: string, at = answers.length - 1) {
-    const wanted = asked[at]
-    if (wanted) answers[at]?.resolve(answerTo(wanted, id))
-    await settle()
-    await settle()
-    return here.line.said.value.text
-  }
-  const turn = (unit: Unit, change: (d: Desk) => Desk) => {
-    undo.begin()
-    rack.turn(change(rack.desk.value), unit)
-  }
-  return { ...here, rack, asked, answers, answer, turn, /** What `you` is now. */ you: () => heard.at(-1), fader: () => rack.desk.value.level }
-}
-const file = (name: string) => JSON.stringify({ name })
-const LIVE = 'null'
 
 it('`you` is the file until a knob turns, `save` hands out that one, and what you set stays', async () => {
   const { type, line, asked, answer, turn, you, rack, finishing, saved, went, fader, view } = await bench()
@@ -78,7 +26,7 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect(await answer('finished')).toBe('finish  1:12, as loud as the original, 1 thing stays')
   expect([you(), went.value, finishing.word.value]).toEqual([file('finished'), ['finished'], 'save'])
   expect([fader(), rack.desk.value.room.send, rack.desk.value.riding, rack.desk.value.comp.threshold]).toEqual([6, -16, true, -24])
-  expect([type('save'), saved.value]).toEqual(['save  night-train take 2 finished.wav', ['night-train take 2 finished.wav']])
+  expect([type('save'), saved.value]).toEqual(['save  in your downloads now: night-train take 2 finished.wav', ['night-train take 2 finished.wav']])
   expect(finishing.apart.value.map(({ name, word }) => `${name} ${word}`), 'what you set is still off, and said').toEqual(['verb too dry', 'fader too loud'])
 
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
@@ -90,7 +38,7 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect([you(), went.value.length, rack.desk.value.comp.ratio], 'the pane opens by itself once').toEqual([file('finished 2'), 1, 2])
   expect(line.record.value.filter(({ text }) => text === 'finish').length).toBe(3)
   view.value = taken('v2', 'day-train')
-  expect(type('save'), 'renamed since').toBe('save  day-train take 2 finished 2.wav')
+  expect(type('save'), 'renamed since').toBe('save  in your downloads now: day-train take 2 finished 2.wav')
 })
 
 it('an answer that is late changes nothing, and says why', async () => {
@@ -132,7 +80,7 @@ it('an answer that is late changes nothing, and says why', async () => {
 })
 
 it('says why there is no song, and what is left where it can’t be played', async () => {
-  const { type, answer, answers, asked, finishing, view, you, line, went, turn } = await bench()
+  const { type, answer, answers, asked, finishing, view, you, line, went, turn, meek } = await bench()
   type('finish')
   answers[0]?.reject(new Refused('music in your vocal', { says: [{ text: 'render it alone', line: 'vocal' }] }))
   await settle()
@@ -140,7 +88,7 @@ it('says why there is no song, and what is left where it can’t be played', asy
   type('finish anyway')
   await answer('big')
   // There was no room to play it, and it can be saved all the same.
-  expect([finishing.title.value, went.value.length, you(), type('save')]).toEqual(['finished', 2, undefined, 'save  night-train take 2 big.wav'])
+  expect([finishing.title.value, went.value.length, you(), type('save')]).toEqual(['finished', 2, undefined, 'save  in your downloads now: night-train take 2 big.wav'])
   turn('comp', (d) => KNOBS.ratio.set(d, 2, 0))
   type('finish')
   expect(asked.map(({ anyway }) => anyway), 'you have said so of this take').toEqual([false, true, true])
@@ -153,6 +101,16 @@ it('says why there is no song, and what is left where it can’t be played', asy
   view.value = taken('v3')
   type('finish')
   expect(asked.at(-1)?.anyway, 'and not of the next one').toBe(false)
+
+  // Of a song from an older meek it is only known now that its files are wrong, and the page asks for that.
+  const old = taken('v5')
+  const wrong = { kind: 'swapped', why: 'the voice is in the off-vocal' } as const
+  view.value = { ...old, song: { ...old.song, music: null } }
+  meek.api.song = async () => ({ ...old.song, wrong })
+  type('finish')
+  answers.at(-1)?.reject(new Refused(wrong.why, { says: [{ text: '', line: 'swap' }] }))
+  await settle()
+  expect(view.value).toMatchObject({ song: { wrong } })
 
   const mix = taken('v4')
   view.value = { ...mix, song: { ...mix.song, check: { ...mix.song.check, time: 'v4', input: '', source: 'mix', lag_ms: 0, corr: 1 } } }
@@ -174,11 +132,9 @@ it('says so when you come back to a song whose blocks start again, and the demo 
   expect(await goTo(taken('v2')), 'nothing was set').toBe('song')
   type('comp ratio 2')
   expect([await goTo(taken('v1', 'kite')), await goTo(taken('v2'))]).toEqual(['song', 'song night-train  its blocks start again'])
-  const made = taken('v2')
-  expect(await goTo({ ...made, song: { ...made.song, finished: { id: '1' } } })).toBe('song night-train  its blocks start again. finish makes a new song')
 
   const rack = await harness().rack()
-  const demo = page(made, ['demo'], 'demo', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }), demo: 'only in your own meek' })
+  const demo = page(taken('v2'), ['demo'], 'demo', { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }), demo: 'only in your own meek' })
   expect([demo.finishing.first.value, demo.type('finish')]).toEqual(['match', '! finish: only in your own meek'])
 })
 
@@ -209,6 +165,11 @@ it('what you keep stays, also what you never touched, and what a part has of its
   const { type, asked, answer, rack, finishing, turn } = await bench()
   turn('level', (d) => KNOBS.level.set(d, 3, 0))
   expect([type('keep comp'), type('keep fader'), finishing.isFree.value]).toEqual(['keep comp', 'keep fader', false])
+
+  const next = await bench()
+  next.type('finish')
+  await next.answer('finished')
+  expect([next.finishing.isFree.value, next.type('save').startsWith('save  in'), next.finishing.isFree.value], 'a song that was never saved would be gone').toEqual([false, true, true])
   type('finish')
   const sent = () => asked.at(-1)
   expect([sent()?.chain.steps.map(({ lock }) => lock), sent()?.yours]).toEqual([[false, true], { level: 3, moves: [] }])

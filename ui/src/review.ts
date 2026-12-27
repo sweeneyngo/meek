@@ -2,7 +2,7 @@
 import { type Ref, computed, shallowRef, watch } from 'vue'
 import { BLOCKS, type Change, changesIn, forYou, leaves } from './blocks'
 import { type Rack, type Setup, isSame } from './rack'
-import type { Opened } from './racks'
+import type { Opened, Undo } from './racks'
 import { readings } from './readings'
 import type { Report, Unit } from './types'
 
@@ -20,9 +20,11 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
   /** Nothing until meek has worked it out for the first time. */
   const found = shallowRef<readonly Advice[] | null>(null)
   /** The blocks you keep as they are, and how that was. Turned after that, a block is up for review again. */
-  const mine = shallowRef<ReadonlyMap<Unit, Setup>>(new Map())
+  const mine = shallowRef<{ of: Undo | null; blocks: ReadonlyMap<Unit, Setup> }>({ of: null, blocks: new Map() })
+  /** What you keep goes with the way back, which stays when the same take is opened anew. */
+  const undo = () => (opened.value.kind === 'ready' ? opened.value.undo : null)
   const isKept = (unit: Unit) => {
-    const [now, was] = [rack.value?.now(), mine.value.get(unit)]
+    const [now, was] = [rack.value?.now(), mine.value.of === undo() ? mine.value.blocks.get(unit) : undefined]
     return now !== undefined && was !== undefined && isSame(was, now, [unit])
   }
 
@@ -45,11 +47,6 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
   }
 
   watch(rack, () => (found.value = null))
-  // What you keep goes with the way back, which stays when the same take is opened anew.
-  watch(
-    () => (opened.value.kind === 'ready' ? opened.value.undo : null),
-    () => (mine.value = new Map()),
-  )
   /** The words are new each time meek has listened again. A match is left to end first. */
   watch(() => (isShown.value && rack.value?.matching.value === null ? rack.value.words.value : null), (words) => (words ? void work() : void (asked += 1)), { immediate: true })
 
@@ -59,7 +56,7 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
   const held = computed<ReadonlySet<Unit>>(() => new Set((rack.value?.units ?? []).filter(isKept)))
   function keep(unit: Unit) {
     const now = rack.value?.now()
-    if (now) mine.value = new Map([...mine.value, [unit, now]])
+    if (now) mine.value = { of: undo(), blocks: new Map([...(mine.value.of === undo() ? mine.value.blocks : []), [unit, now]]) }
   }
   /** What there is to say about a block beside the cards, by its name. */
   function about(of: (now: Rack, unit: Unit) => string | undefined) {

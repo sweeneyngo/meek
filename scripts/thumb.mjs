@@ -329,7 +329,8 @@ async function addSong({ page, expect, see, pick }, files) {
 
 /** Press finish, press save, and the song is there under its own name. A knob after that is not in it, and finish is back. */
 async function finishAndSave({ page, expect, see }) {
-  const button = page.locator('.top .main')
+  // Once the song is saved it has no color any more.
+  const button = page.locator('.top').getByRole('button', { name: /^(finish|save|save again)$/ })
   await tap(button)
   await page.locator('.finished .wide').waitFor({ timeout: 60000 })
   // What came of it is longer than the last line of a phone, and a press beside the pane leaves a short one.
@@ -338,7 +339,7 @@ async function finishAndSave({ page, expect, see }) {
   const [file] = await Promise.all([page.waitForEvent('download'), tap(page.locator('.finished .wide'))])
   expect(/^night-train take \d+ finished\.wav$/.test(file.suggestedFilename()) && (await file.failure()) === null, `save hands out "${file.suggestedFilename()}"`)
   await tap(word(page, 'comp'))
-  expect((await button.innerText()) === 'save', `with a finished song the button says "${await button.innerText()}"`)
+  expect((await button.innerText()) === 'save again', `with a saved song the button says "${await button.innerText()}"`)
   await tap(page.locator('.in-hand').getByRole('button', { name: /more$/ }))
   expect((await button.innerText()) === 'finish', `after a knob the button says "${await button.innerText()}"`)
   await tap(page.locator('.top button.name'))

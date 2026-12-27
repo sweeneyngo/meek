@@ -63,7 +63,9 @@ function see({ pane, name, wrong, isBusy, isThere }: News) {
     return
   }
   props.line.act('song', name)
-  if (isUnfinished || pane === 'new') props.adding.open('vocal')
+  // A new song may have come without a vocal.
+  const isUnsung = pane === 'new' && (songs.value.find((one) => one.name === name)?.checked ?? null) === null
+  if (isUnfinished || isUnsung) props.adding.open('vocal')
   else props.adding.close()
 }
 

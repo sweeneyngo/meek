@@ -71,11 +71,11 @@ function working({ tray, isMaking }: Given): Step | null {
 
 /** One file has to be another one. The others stay. */
 function mending({ tray }: Given): Step | null {
-  const { wrong, files, says } = tray.now.value
+  const { wrong, files, says, missing } = tray.now.value
   const others = files.length === 3 ? 'the other two stay' : 'what fits stays'
   if (wrong === 'swapped') return { big: 'these two look swapped', about: 'one press turns them round', next: { text: 'swap', does: ['swap'] } }
   if (wrong !== null) return { big: says, about: others, next: pick('off-vocal', true) }
-  if (typeof tray.at('you')?.wrong === 'string') return { big: 'your voice has to be alone', about: others, next: pick('you', true) }
+  if (tray.isMixed.value) return { big: missing.length > 0 ? 'your voice has to be alone' : says, about: others, next: pick('you', true) }
   // The one that is missing is there, and can't be used.
   const bad = tray.lanes.value.find((lane) => lane.wrong !== undefined)
   return bad ? { big: says, about: others, next: pick(bad.name, true) } : null

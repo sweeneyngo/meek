@@ -16,6 +16,7 @@ type Given = {
   songs: Readonly<Ref<readonly Pick<SongSummary, 'name'>[]>>
 }
 
+const MIXED = 'the music is in it too. use the recording of your voice alone'
 const NOTHING: Tray = { id: '', files: [], says: 'all three are missing', ask: null, missing: [...LANES], wrong: null, name: null, taken: null, known: null, fps: 20, lag: null }
 /** So many files can wait at once. */
 const MOST = [1, 2, 3, 4]
@@ -34,6 +35,8 @@ function createPlaces(now: Readonly<Ref<Tray>>, failed: Readonly<Ref<Failure | n
   /** What is wrong with a file that stands in a lane. */
   function whyNot(file: TrayFile): string | undefined {
     if (failed.value?.n === file.n) return failed.value.why
+    // Also if you have said so yourself.
+    if (file.is === 'cover') return MIXED
     return file.wrong ?? (file.is === null ? file.says : null) ?? undefined
   }
   const lanes = computed(() =>
@@ -47,12 +50,14 @@ function createPlaces(now: Readonly<Ref<Tray>>, failed: Readonly<Ref<Failure | n
     const seen = [...lanes.value.map(({ file }) => file?.n), at('singer')?.n, ...(now.value.ask?.choices ?? []).map(({ n }) => n)]
     return now.value.files.filter(({ n }) => !seen.includes(n))
   })
+  /** Something else is in the file that is given as your voice. */
+  const isMixed = computed(() => at('you')?.is === 'cover' || typeof at('you')?.wrong === 'string')
   /** Which lane's file has to be another one, or isn't meant. */
   const doubt = computed<LaneName | null>(() => {
     if (now.value.wrong !== null) return 'off-vocal'
-    return typeof at('you')?.wrong === 'string' ? 'you' : null
+    return isMixed.value ? 'you' : null
   })
-  return { at, strays, isUseless, lanes, others, doubt }
+  return { at, strays, isUseless, lanes, others, isMixed, doubt }
 }
 
 /** What the new song is called: what you typed, or as its original's file is. */

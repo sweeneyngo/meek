@@ -298,15 +298,20 @@ export async function lookAround(here, { width }) {
   }
 }
 
-/** Adds a song and a vocal to a meek that has none. */
+/** The demo song's files under the names that somebody's own would have. */
+const named = (files, song) =>
+  [['vocal', 'Voice Memo 14'], ['original', song], ['inst', `${song} (Off Vocal)`]].map(([file, name]) => ({ name: `${name}.mp3`, mimeType: 'audio/mpeg', buffer: readFileSync(join(files, `${file}.mp3`)) }))
+/** What has your color in the form for a new song. */
+const isNext = (page, text) => page.waitForFunction((text) => document.querySelector('.cover-form .main')?.textContent === text, text, LISTENS)
+
+/** Adds a song to a meek that has none, and its vocal another day. */
 async function addSong({ page, expect, see, pick }, files) {
   await see('nothing yet')
-  const pickers = page.locator('.new-song input[type="file"]')
-  await pickers.nth(0).setInputFiles(join(files, 'original.mp3'))
-  await pickers.nth(1).setInputFiles(join(files, 'inst.mp3'))
-  await page.getByLabel('name', { exact: true }).fill('night-train')
+  const [, original, inst] = named(files, 'night-train')
+  await page.locator('.cover-form input[type="file"]').setInputFiles([inst, original])
+  await isNext(page, 'pick your voice')
   await see('a new song')
-  await tap(page.getByRole('button', { name: 'listen to it' }))
+  await tap(page.getByRole('button', { name: 'sing later' }))
   await page.locator('.your-vocal').waitFor({ timeout: 120000 })
   await page.waitForFunction(() => document.title.startsWith('night-train'))
   expect((await title(page)) === 'vocal' && (await page.locator('.path button:disabled').count()) === 5, `after a new song there is "${await title(page)}", and its blocks don't wait for a vocal`)
@@ -358,15 +363,47 @@ async function finishAndSave({ page, expect, see }) {
   expect(await page.evaluate(() => document.activeElement === document.querySelector('.top .main')), 'finish loses the keyboard when it turns into save')
 }
 
+/** The next song in three presses: all files in one window, and finish. */
+async function coverAtOnce({ page, expect, see, pick }, files) {
+  await tap(word(page, 'mix'))
+  await pick('songs')
+  await tap(page.getByRole('button', { name: 'new song' }))
+  await page.locator('.cover-form input[type="file"]').setInputFiles(named(files, 'tide'))
+  await isNext(page, 'finish')
+  await see('three files')
+  await tap(page.locator('.cover-form .main'))
+  await page.locator('.finished .grow').waitFor(LISTENS)
+  expect((await title(page)) === 'tide' && (await page.locator('.cover-form').isHidden()), `after three files and finish there is "${await title(page)}"`)
+  await see('finished at once')
+}
+
+/** What a meek says of files that wait, going by their names. */
+function sorted(held) {
+  const isOf = { you: /memo/i, 'off-vocal': /off/i, original: /^((?!memo|off).)*$/i }
+  const files = [...held].map(([n, file]) => ({ n, file, is: Object.keys(isOf).find((is) => isOf[is].test(file)), by: 'sound', says: 'by its name', wrong: null, seconds: 72, outline: Array.from({ length: 1440 }, (_, i) => (i % 90 < 60 ? -8 : -40)) }))
+  const missing = Object.keys(isOf).filter((is) => files.every((one) => one.is !== is))
+  return { id: '1', files, says: missing.length ? 'more is missing' : 'all three are here', ask: null, missing, wrong: null, name: files.find(({ is }) => is === 'original')?.file.replace('.mp3', '') ?? null, taken: null, known: null, fps: 20, lag: 0 }
+}
+
 /** A meek with no songs that hears the demo song in whatever it gets. Finished, a song has the blocks it came with. */
 async function pretend(page, files) {
   const song = { ...JSON.parse(readFileSync(join(files, 'song.json'), 'utf8')), name: 'night-train', finished: null }
   const unsung = { ...song, envelope: { ...song.envelope, yours: null }, audio: { ...song.audio, vocal: { available: false, offset: 0 } }, check: null, report: null, history: [], rig: false }
   let now = null
+  const held = new Map()
+  /** The files of a new song, and the song that is made of them. */
+  function tray(request, n) {
+    const { pathname, searchParams } = new URL(request.url())
+    if (request.method() === 'PUT') held.set(Number(n), searchParams.get('name'))
+    if (request.method() !== 'POST' || !pathname.endsWith('/new')) return sorted(held)
+    now = { ...(sorted(held).missing.length ? unsung : song), name: request.postDataJSON().name }
+    held.clear()
+    return now
+  }
   await page.route('**/api/**', (route) => {
-    const [, , , , what, which] = new URL(route.request().url()).pathname.split('/')
-    if (what === 'reference') now = unsung
-    if (what === 'check') now = song
+    const [, , kind, n, what, which] = new URL(route.request().url()).pathname.split('/')
+    if (kind === 'new') return route.fulfill({ json: tray(route.request(), n) })
+    if (what === 'check') now = { ...song, name: now.name }
     if (what === 'audio') return route.fulfill({ path: join(files, `${which}.mp3`) })
     if (what === 'rig') return route.fulfill({ path: join(files, 'rig.bin') })
     if (what === 'files') return route.fulfill({ json: { bytes: 1 } })
@@ -388,7 +425,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await takeSteps(here, [addSong], files)
   await walkByThumb(here, size)
   // A meek that can't finish songs yet has no such button.
-  if ((await here.page.locator('.top .main').innerText()) !== 'match') await takeSteps(here, [finishAndSave])
+  if ((await here.page.locator('.top .main').innerText()) !== 'match') {
+    await takeSteps(here, [finishAndSave])
+    await takeSteps(here, [coverAtOnce], files)
+  }
   const wrong = await here.leave()
   await site.close()
   console.log(wrong.length ? wrong.join('\n') : 'from an empty meek to a saved song, and nothing broke')

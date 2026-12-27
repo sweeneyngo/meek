@@ -49,7 +49,7 @@ const anyway = computed(() => {
   if (tray.stands(true) !== undefined || tray.doubt.value === null) return undefined
   return { lane: tray.doubt.value, text: now.value.wrong === null ? ANYWAY.you : ANYWAY[now.value.wrong] }
 })
-const isMix = computed(() => typeof tray.at('you')?.wrong === 'string')
+const isMix = tray.isMixed
 
 const leave = ({ n, file }: TrayFile) => props.line.give('leave', file, () => ({ done: came(tray, 'leave', tray.leave(n)) }))
 const answer = (n: number, is: Is) => props.line.give(VERBS[is], now.value.files.find((one) => one.n === n)?.file ?? '', () => ({ done: came(tray, VERBS[is], tray.say(n, is)) }))
@@ -176,6 +176,10 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
   gap: var(--space-8);
   overflow-wrap: anywhere;
 }
+/* In a low window two lanes can have a lot to say. */
+.broad {
+  overflow-y: auto;
+}
 .first {
   flex: none;
 }
@@ -191,7 +195,7 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
 }
 .over {
   outline: var(--edge) dashed var(--ink);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 .big {
   font-size: 1.5em;
@@ -309,10 +313,10 @@ li,
   padding: 0;
 }
 .by-thumb .names {
-  flex-direction: column;
+  flex-flow: column nowrap;
   padding: var(--space-8) 0 0;
 }
-.by-thumb .names label {
+.by-thumb .names > * {
   flex: none;
 }
 .by-thumb ul {

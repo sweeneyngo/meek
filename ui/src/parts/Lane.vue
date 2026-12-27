@@ -143,12 +143,13 @@ dd {
   gap: var(--space-8);
   margin-top: auto;
 }
+/* The words say how high the lane is, and what stands beside them fills that. Of the notes, what has no room scrolls. */
 .lane canvas {
   flex: 1;
   width: 0;
-  height: 100%;
+  height: 0;
+  min-height: 100%;
 }
-/* The words beside them say how high the lane is, and what has no room scrolls. */
 .notes {
   flex: 1;
   min-width: 0;
@@ -201,7 +202,6 @@ dd {
 .narrow canvas {
   flex: 1 1 0;
   width: 100%;
-  height: 0;
   min-height: 48px;
 }
 .narrow .notes {

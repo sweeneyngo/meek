@@ -75,6 +75,23 @@ On the page, `color` stands over `type`: side by side, both would be half empty 
 | `color` | themes, and a color picker |
 | `type` | pairs of faces, dither and dot size |
 
+## A new song
+
+One form for somebody's first song and for the next hundred. It has the whole screen.
+
+| Where | What |
+|---|---|
+| Top | one large line that says where you are, a small one, and the one thing to press in your color: `pick files`, the file that is missing, or `finish`. Beside it, plain, `mix` for the blocks without a finished song, and `sing later` while only your voice is missing. `name and parts` is behind a word |
+| Three lanes | `original`, `off-vocal` and `you`. Without a file, a lane says in plain words what belongs there, over the outline of a made-up song. With one, it has your name for the file, what meek takes it for and why, `change`, and the file's own outline, which appears from its start to its end |
+| Help | `where to get one` and `a good recording` take the place of the outline. The first is open by itself beside an off-vocal that doesn't fit |
+
+- Files can be dropped anywhere and in any order. One file on a lane is meant for that lane, unless its sound clearly says otherwise. Three at once are another song.
+- Each is heard as it lands. What nobody can tell yet stands at the top, and so does a question, with the files' names as its answers.
+- A wrong file is named in its own lane, and the others stay. Going on with it is in that lane too, plain.
+- The same two files as before are the next take of their song. A name that is taken gets a number, and the field for it is open.
+- With songs in the list, the form has a cross, and `songs` in the header. A song that is there gets other files in the form from before, one row for each.
+- The demo takes no files, and says so in one line where the form would be.
+
 ## The finished song
 
 What came out has the whole screen, and the blocks are one press away.
@@ -93,7 +110,7 @@ What came out has the whole screen, and the blocks are one press away.
 ## The bars
 
 - The header and the bar under it have only what you do with a song: which one, `play`, whose voice you hear, `songs`, `vocal`, `match` and `finish`. How meek looks and is laid out is behind `look`.
-- With no song yet, the lower bar isn't there, and the last line only shows `/`.
+- The form for a new song has no bars, and the last line only shows `/`. With no song yet, the header says what meek is for.
 - The finished song has no bars. The header has `songs`, `new song` and `look`, and what played in it is on the page.
 - When something moves out of a bar, say once in the last line where it went, to those who had used it.
 

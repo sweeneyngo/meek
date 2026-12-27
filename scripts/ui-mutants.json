@@ -42,6 +42,42 @@
     "new": ""
   },
   {
+    "name": "of several files that are dropped, every one is taken",
+    "file": "ui/src/CoverPane.vue",
+    "old": "done: tray.land(files).then(",
+    "new": "done: tray.land(files.slice(0, 1)).then("
+  },
+  {
+    "name": "a wrong file is named in its own lane",
+    "file": "ui/src/tray.ts",
+    "old": "return file.wrong ?? (file.is === null ? file.says : null) ?? undefined",
+    "new": "return undefined"
+  },
+  {
+    "name": "a file that you pick for a lane stays there",
+    "file": "ui/src/tray.ts",
+    "old": "if (isPicked || heard.by !== 'sound')",
+    "new": "if (heard.by !== 'sound')"
+  },
+  {
+    "name": "the form stays until the finished song is there",
+    "file": "ui/src/making.ts",
+    "old": "    isMaking.value = true\n",
+    "new": ""
+  },
+  {
+    "name": "whoever leaves while a new song is made stays where they are",
+    "file": "ui/src/making.ts",
+    "old": "    if (!isForm.value) {\n      tell({ pane: 'new', name })\n      return false\n    }\n",
+    "new": ""
+  },
+  {
+    "name": "files that look wrong are only finished if you say so",
+    "file": "ui/src/tray.ts",
+    "old": "!anyway && places.doubt.value ?",
+    "new": "anyway && places.doubt.value ?"
+  },
+  {
     "name": "a vocal with the music in it is named at its check",
     "file": "ui/src/AddPane.vue",
     "old": "(song.value?.finished ? undefined : song.value?.check?.wrong)",

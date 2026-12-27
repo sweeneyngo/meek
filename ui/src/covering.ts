@@ -24,9 +24,8 @@ export function finishNew(page: Form, anyway: boolean): Answer {
   async function finish() {
     if ((await blocksOf(page, anyway)) === null) {
       const why = adding.tray.failed.value?.why
-      // Without a word of its own, the page says where the song is.
       adding.settle(null, why !== undefined)
-      return why === undefined ? null : `finish  ${why}`
+      return why === undefined ? 'finish  dropped, you left it meanwhile. the song is in your list' : `finish  ${why}`
     }
     const said = await finishing.finish(anyway)?.done
     adding.settle(null)

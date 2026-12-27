@@ -2,14 +2,16 @@
 
 <img src="pictures/layout-bench.png" alt="The bench layout. The chain of blocks runs along the top. Below it one compressor is open with its knobs, beside the readings against the original. The song runs along the bottom.">
 
-meek matches a cover vocal to the original's vocal. The screen should feel like equipment that is already running: dark, dense, every number in view, and nothing to read before you can start turning things. People who mix are the audience, so use their terms and their units.
+meek matches a cover vocal to the original's vocal. The screen should feel like equipment that is already running: dark, dense, every number in view, and nothing to read before you can start turning things.
+
+It has two readers. Whoever has never mixed goes from three files to a finished song, and reads a plain word first, with the mixer's number in grey behind it. Whoever mixes works at the blocks, so there it is their terms and their units. Nobody has to say which one they are: the blocks are one press from the finished song, and `new song` is the same form for both.
 
 > [!NOTE]
 > [meek's page](https://ifuxyl.dev/meek/) has this look, on a phone too, but not yet everything that is drawn here. The drawings are from a prototype: it runs on a made-up song and makes no sound.
 
 | Page | What is in it |
 |---|---|
-| [Components](components.md) | 45 parts, each with a picture and how to use it |
+| [Components](components.md) | 46 parts, each with a picture and how to use it |
 | [Layouts](layouts.md) | six screens to start from, the phone, and what gives way when room runs out |
 | [Themes](themes.md) | 18 sets of five colors, and what a new one has to pass |
 | [Faces](faces.md) | 12 pairs of typefaces, and what a new one has to pass |
@@ -47,7 +49,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 - Put everything on `bg`. Use `low` only for a header inside a list, such as the top of a suggestion.
 - Draw frames and title bars in `bar`, with `on-bar` for the text on them. Draw quiet lines in `line`.
 - Set values in `ink`. Set labels, units and choices not in use in `dim`.
-- Give one thing on the screen a `you` ground: `finish`, which then says `save`, or `take all` in review. Once the song is saved nothing has it, until you turn something. When there is no song, it is the one press that puts the files right. Where meek can't finish songs, as in the demo, it is `match`. The only others are the small buttons in the readings that add a missing block.
+- Give one thing on the screen a `you` ground: `finish`, which then says `save`, or `take all` in review. Once the song is saved nothing has it, until you turn something. When there is no song, it is the one press that puts the files right. In the form for a new song it is the file that is missing, then `finish`. A question about a file has several answers, and none of them has it. Where meek can't finish songs, as in the demo, it is `match`. The only others are the small buttons in the readings that add a missing block.
 - There is no color for errors or success. A refused command starts with `!`. A finished match turns the score from `you` to `ink`.
 - Keep every pair of text and ground at 4.5:1 or more, in every theme. [Themes](themes.md) has the checks.
 
@@ -88,6 +90,7 @@ meek matches a cover vocal to the original's vocal. The screen should feel like 
 | Keyboard focus | 2px `ink` outline, 1px away. Around the outline, if it is chosen too |
 | Chosen | `ink` ground with `bg` text, or a 2px `ink` outline |
 | Off | Frame and picture in `line`, name in `ink`, empty square |
+| No file yet, or a wrong one | The title bar on `bg` with `ink`, as on a block that is off |
 | Locked | `錠` beside the name, no target marks |
 | Being dragged | 35 % strength where it was, and the place it would land in `you` |
 | Close enough | `ink` where it was `you` |

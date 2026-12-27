@@ -40,13 +40,13 @@ it('a finished song is still there when it is opened again: as you left it, to p
   if (kept.finished) kept.finished.saved = true
 
   /** Away, and back with the blocks as they are at first. */
-  async function openAgain() {
+  async function openAgain(now = kept) {
     opened.value = { kind: 'none' }
     view.value = taken('v1', 'kite')
     view.value = { kind: 'loading' }
     await settle()
     line.said.value = { text: 'song', isWrong: false }
-    view.value = { kind: 'song', song: kept }
+    view.value = { kind: 'song', song: now }
     const rack = await harness().rack()
     opened.value = { kind: 'ready', rack, undo: createUndo({ now: rack.now, go: rack.go, isSame }) }
     return rack
@@ -77,6 +77,12 @@ it('a finished song is still there when it is opened again: as you left it, to p
   expect([isSame(again.now(), again.start), you(), finishing.text.value], 'the take as you dropped it').toEqual([true, LIVE, 'finish'])
   type('redo')
   expect([you(), left.size]).toEqual([file('finished 2'), 0])
+
+  // A newer song that was made while the page went has what you had turned, so nothing is gone.
+  type('comp ratio 7')
+  await openAgain({ ...kept, ...(kept.finished && { finished: { ...kept.finished, id: 'finished 2b' } }) })
+  await settle()
+  expect(line.said.value.text).toBe('song')
 
   // An older file that is slow doesn't take the place of what was finished meanwhile.
   const slow = deferred<Blob>()

@@ -36,7 +36,7 @@ export type Given = {
   retell: (song: Song) => void
   /** Opens a song from the start, because there is more to it than the page has. */
   reopen: (name: string) => void
-  /** The takes you left with something turned, also before the page was loaded. */
+  /** The takes you left with something turned, also before the page was loaded, each with the finished song it had then. */
   left: Set<string>
   refreshList: () => Promise<void>
   /** Whether you are typing, which a pane that opens by itself would end. */
@@ -133,18 +133,20 @@ export type Kept = ReturnType<typeof createKept>
 
 /** What you turn is gone once you open another song, or load the page anew. A finished song comes back as it was made, and any other take starts again. Back on it, the last line says what is lost, and only if something is. */
 function tellOnReturn({ view, tell, left }: Given, { song, take, rack, back }: Kept, isThere: Readonly<Ref<boolean>>) {
+  /** With a newer song nothing is lost: it was made from what you had turned while the page went. */
+  const here = () => `${take.value}|${song.value?.finished?.id ?? ''}`
   watch(
     () => (rack.value ? !isSame(heardOf(rack.value.now()), heardOf(back.value ?? rack.value.start)) : null),
     (isTurned) => {
       if (take.value === undefined || isTurned === null) return
-      if (isTurned) left.add(take.value)
-      else left.delete(take.value)
+      if (isTurned) left.add(here())
+      else left.delete(here())
     },
     { flush: 'sync' },
   )
   watch(view, (now, was) => {
     if (was.kind === 'song' || song.value === null || !isThere.value) return
-    if (!left.has(take.value ?? '')) return
+    if (!left.has(here())) return
     const { name, finished } = song.value
     tell(`song ${name}  ${finished ? 'as you finished it. what you turned after that is gone' : 'its blocks start again'}`)
   })

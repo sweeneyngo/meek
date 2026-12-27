@@ -1338,6 +1338,12 @@
     "new": "rack.value.start"
   },
   {
+    "name": "what a newer song was made from is not said to be gone",
+    "file": "ui/src/finishing.ts",
+    "old": "${take.value}|${song.value?.finished?.id ?? ''}",
+    "new": "${take.value}"
+  },
+  {
     "name": "a finished song is still there when it is opened again",
     "file": "ui/src/finishing.ts",
     "old": "  openAgain(given, kept)\n",

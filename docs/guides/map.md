@@ -195,6 +195,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [dsp](../../crates/core/src/dsp.rs) | spectra, taking one recording out of another, finding a shift |
 | [features](../../crates/core/src/features.rs) | finds the sung lines, and measures a voice in them |
 | [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
+| [gaps](../../crates/core/src/gaps.rs) | reverb and delay, heard in every gap between the words of a whole song |
+| [heard](../../crates/core/src/heard.rs) | whom to believe about a reverb or a delay: the rests, the gaps or nobody |
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
 | [parts](../../crates/core/src/parts.rs) | what is off in only one part of the song, and which parts get a reverb or an echo of their own |
@@ -230,7 +232,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 7. [align](../../crates/core/src/align.rs) `separate` lays them on top of each other
 8. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
 9. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
-10. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
+10. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests, and [gaps](../../crates/core/src/gaps.rs) `hear` between the words
 11. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
 12. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
 
@@ -332,7 +334,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 1. [compare](../../crates/core/src/compare.rs) `tol` each reading's room for error
 2. [compare](../../crates/core/src/compare.rs) `SECTION_MIN` `RIDE_MIN` the same for a part and for a line
-3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades
+3. [compare](../../crates/core/src/compare.rs) `delay` `DELAY_LEVEL_TOL` the same for an echo: its time, its level and how fast it fades. `of_reverb` `SENT_TOL` `LASTS_TOL` for a reverb that is heard between the words
 4. [compare](../../crates/core/src/compare.rs) `gone` how much has to be missing before meek asks for a cut
 5. [recipe](../../crates/core/src/recipe.rs) `UNEVEN` `RIDE_MIN` when meek starts to compress, or to move the volume. Keep these in step with compare.
 6. [judging](../../ui/src/kinds/judging.ts) `near` what still counts as Close

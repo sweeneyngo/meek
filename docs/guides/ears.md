@@ -87,7 +87,7 @@ How far the voice spreads to the sides while someone sings.
 
 ## After a line
 
-These need lines with at least 0.8 s of rest after them.
+These need lines with at least 0.8 s of rest after them. Where there are none, or music hides them, meek hears the reverb, its decay and the delay [between the words](#what-else-it-hears).
 
 ### reverb
 
@@ -145,6 +145,12 @@ The end of a line coming back.
 - **In the code:** `delay`
 
 ## What else it hears
+
+**Between the words.** In a whole song a voice drops by 12 dB and more hundreds of times, and what is left then can't be less than what a reverb or an echo still rings. So meek tries reverbs of 26 lengths and 31 levels and echoes from 90 to 720 ms, works out what each would leave after every drop, and keeps what explains the most of them. A breath or a soft end is louder than that and costs nothing. It takes 2 s of drops, and the two halves of the song have to agree on the length. An echo has to be clear if the rests don't have it too: if it isn't, `meek check` says how far apart its repeats may be, and leaves it to your ears. If the rests and the gaps are more than 1.35 times apart in length, meek believes the rests only from 6 of them on, and else says neither.
+
+Yours is read the same way, and one is only called different if meek is sure of both. How loud a reverb is counts against the dry voice then, and 4 dB is close enough. So is 35 % in length, or 0.3 s if that is more. The tone and the width of a reverb come from the rests alone. A song that an older meek measured has none of this until you measure the original again.
+
+In 110 whole songs that were made up from known effects and mostly real singers, reverb and echo together are right in 66, and wrong in 13. By the rests alone those were 51 and 13. A voice that comes alone gains next to nothing.
 
 **Your own voice.** No two singers have the same tone, and nobody can hear in one song which part of a difference is the voice, the microphone or the mix. So meek mends a part of it and says what it leaves. The EQ's block has a word for each case:
 

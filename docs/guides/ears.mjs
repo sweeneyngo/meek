@@ -99,7 +99,7 @@ function saidFor({ judge, tips }, key) {
 }
 
 /* ---------- numbers that the words repeat ---------- */
-const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE, PARTS, TONE] = ['compare', 'features', 'space', 'sections', 'recipe', 'parts', 'tone'].map(
+const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE, PARTS, TONE, GAPS, WHO] = ['compare', 'features', 'space', 'sections', 'recipe', 'parts', 'tone', 'gaps', 'heard'].map(
   (name) => `crates/core/src/${name}.rs`,
 )
 const re = String.raw
@@ -166,6 +166,12 @@ const REPEATED = [
   ['they are # dB narrower than the voice', SPACE, 'const ECHO_NARROWER: f64 = #'],
   ['the repeats fall by less than # dB each', COMPARE, 'const ECHO_FALL: f64 = #'],
   ['or they fall by less than # dB each', COMPARE, 'const MUSIC_FALL: f64 = #'],
+  ['a voice drops by # dB and more', GAPS, 'const DROP: f64 = #'],
+  ['of # lengths and # levels', GAPS, re`const LENGTHS: usize = #[\s\S]*?const LEVELS: usize = #`],
+  ['more than # times apart in length', WHO, 'const NEAR: f64 = #'],
+  ['only from # of them on', WHO, 'const MANY: usize = #'],
+  ['and # dB is close enough. So is', COMPARE, 'const SENT_TOL: f64 = #'],
+  ['So is #p % in length', COMPARE, 'const LASTS_TOL: f64 = #'],
   ['off by # times what is close enough', PARTS, 'const CLEARLY: f64 = #'],
   ['or by # dB over the lows, the middle or the highs of its tone', TONE, 'pub const VOICES: f64 = #'],
   ['Cuts are picked at least # s apart', SECTIONS, 'const MIN_SECTION: f64 = #'],

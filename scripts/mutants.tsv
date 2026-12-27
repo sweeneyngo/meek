@@ -20,9 +20,13 @@ crates/core/src/space.rs	const ECHO_CORR: f64 = 0.35;	const ECHO_CORR: f64 = 0.0
 crates/core/src/compare.rs	const TAIL_ROOM: f64 = 12.0;	const TAIL_ROOM: f64 = 6.0;	tone and delay need tail room over the bleed	behaviour::bleedy_reference_withholds_decay_tone_and_delay
 crates/core/src/compare.rs	sides(s.tail_early, s.tail_width) >= s.tail_floor + REVERB_ROOM	s.tail_early >= s.tail_floor + REVERB_ROOM	a narrow reverb is not read by the sides of the music left over	behaviour::bleedy_reference_withholds_decay_tone_and_delay
 crates/core/src/compare.rs	"tail_rt60" | "tail_width" => DECAY_ROOM,	"tail_rt60" => DECAY_ROOM, "tail_width" => REVERB_ROOM,	the width of a reverb needs more room than the reverb itself	behaviour::bleedy_reference_withholds_decay_tone_and_delay
-crates/core/src/compare.rs	(None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS	(None, _) if r.rests < ECHO_RESTS	a delay that no clean rest could show is not called missing	behaviour::a_delay_is_only_judged_where_the_rests_show_one
+crates/core/src/compare.rs	(None, _) if !heard && (rs.tail_early.is_nan() || r.rests < ECHO_RESTS)	(None, _) if !heard && r.rests < ECHO_RESTS	a delay that no clean rest could show is not called missing	behaviour::a_delay_is_only_judged_where_the_rests_show_one
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time	lib::space::tests::an_echo_is_read_at_its_own_time_and_a_quiet_onset_is_none
 crates/core/src/space.rs	tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER	false	a loud echo is not taken for a reverb	mixer::a_loud_echo_on_last_words_is_not_taken_for_a_reverb
+crates/core/src/gaps.rs	const DROP: f64 = 12.0;	const DROP: f64 = 0.0;	every frame that is softer than the last counts as the end of a word	behaviour::a_song_without_rests_is_heard_between_its_words
+crates/core/src/gaps.rs	let voice = (louder + part * more)	let voice = 0.0 * (louder + part * more)	a breath speaks against the reverb under it	behaviour::a_song_without_rests_is_heard_between_its_words
+crates/core/src/features.rs	let closely = original.is_none_or(|r| r.space.whole.is_some());	let closely = original.is_none();	yours is read by its rests only	mixer::a_reverb_is_matched_by_what_is_between_the_words
+crates/core/src/features.rs	let closely = original.is_none_or(|r| r.space.whole.is_some());	let closely = true;	a song from an older meek is read another way than it was	mixer::a_reverb_is_matched_by_what_is_between_the_words
 crates/core/src/sections.rs	const SAME: f64 = 0.3;	const SAME: f64 = 3.0;	section labels	behaviour::detects_repeated_structure
 crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last.2 == name && false =>	merge same sections	behaviour::adjacent_same_sections_merge
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change	behaviour::section_ride
@@ -47,12 +51,12 @@ crates/core/src/mixer.rs	width * width / (1.0 + width * width)	width / (1.0 + wi
 crates/core/src/mixer.rs	let tilt = self.tilt(places, gain, &T.k_band);	let tilt = self.tilt(places, gain, &[1.0; NB]);	loudness after an EQ	mixer::a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open
 crates/core/src/mixer.rs	10f64.powf((squeezed + moved) / 20.0) as f32	10f64.powf(squeezed / 20.0) as f32	the gain curve has the volume moves	finish::a_vocal_sounds_as_its_settings_read
 crates/core/src/mixer.rs	let want = if p > open { (threshold - db(p)) * slope } else { 0.0 };	let want = if threshold.is_finite() { (threshold - db(p)) * slope } else { 0.0 };	a compressor only turns down	mixer::a_longer_chain_sounds_as_it_reads_and_a_match_keeps_to_what_is_open
-crates/core/src/recipe.rs	let hidden = orig.delay.is_finite() ||	let hidden = false &&	a reverb the backing hides	mixer::a_really_applied_recipe_leaves_nothing_to_fix
+crates/core/src/recipe.rs	let hidden = echoes ||	let hidden = false &&	a reverb the backing hides	mixer::a_really_applied_recipe_leaves_nothing_to_fix
 crates/core/src/recipe.rs	let (Status::Fix, Some(orig), None) = (found.status, found.orig, found.yours) else {	let (Status::Fix, Some(orig), _) = (found.status, found.orig, found.yours) else {	no second delay	mixer::a_recipe_adds_nothing_you_already_have_too_much_of
 crates/core/src/recipe.rs	if start.is_nan() || start < UNEVEN {	if start.is_nan() {	no compressor for an even voice	mixer::a_recipe_adds_nothing_you_already_have_too_much_of
 crates/core/src/recipe.rs	for unit in [Unit::Delay, Unit::Room, Unit::Eq, Unit::Comp, Unit::Level] {	for unit in [Unit::Comp, Unit::Eq, Unit::Room, Unit::Delay, Unit::Level] {	space before the compressor	mixer::a_recipe_tells_an_echo_from_the_reverb_beside_it
 crates/core/src/recipe.rs	const PASSES: usize = 2;	const PASSES: usize = 1;	a second round, now that all are in place	mixer::a_recipe_tells_an_echo_from_the_reverb_beside_it
-crates/core/src/recipe.rs	let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);	let clear = false;	the reverb's length under an echo	mixer::a_recipe_tells_an_echo_from_the_reverb_beside_it
+crates/core/src/recipe.rs	let clear = echoes && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);	let clear = false;	the reverb's length under an echo	mixer::a_recipe_tells_an_echo_from_the_reverb_beside_it
 crates/core/src/recipe.rs	 && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);	;	a tail that the bleed drowns says nothing	mixer::a_recipe_tells_an_echo_from_the_reverb_beside_it
 crates/core/src/compare.rs	if key == "tail_rt60" && (rs.delay	if key == "tail_rt6" && (rs.delay	no decay advice under echoes	mixer::a_recipe_tells_an_echo_from_the_reverb_beside_it
 crates/core/src/recipe.rs	const DEEPEST_DIP: f64 = 9.0;	const DEEPEST_DIP: f64 = 90.0;	loud words aren't squashed	mixer::a_recipe_never_squashes_the_loud_words_to_reach_the_quiet_ones
@@ -100,7 +104,7 @@ crates/core/src/space.rs	unsure.min(away)	away	a guess by how far off the level 
 crates/core/src/space.rs	if bands(lo, hi).any(drowned) {	if false {	a tone with a band that the music may hide is not read	lib::space::tests::a_reverbs_tone_is_not_read_where_the_music_may_drown_one_band_of_it
 crates/core/src/space.rs	 && bleed_bands[b] > NO_BLEED	 && true	a voice by itself has no music that could hide anything	lib::space::tests::a_reverbs_tone_is_not_read_where_the_music_may_drown_one_band_of_it
 crates/core/src/compare.rs	key != "tail_rt60" && r.get(key).is_nan() && r.bleed > NO_BLEED	false	a tone that the music may hide says so	behaviour::bleedy_reference_withholds_decay_tone_and_delay
-crates/core/src/recipe.rs	if orig.tail_rt60.is_nan() {	if false {	the width says how long a reverb is whose fall is hidden	mixer::a_doubled_voice_makes_the_reverb_neither_short_nor_endless
+crates/core/src/recipe.rs	if decay.is_nan() {	if false {	the width says how long a reverb is whose fall is hidden	mixer::a_doubled_voice_makes_the_reverb_neither_short_nor_endless
 crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).min(LONGEST_GUESS)	a doubled voice does not make the reverb short	mixer::a_doubled_voice_makes_the_reverb_neither_short_nor_endless
 crates/core/src/recipe.rs	longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS)	longer(room.decay, wider).max(USUAL.decay)	a doubled voice of yours does not make the reverb endless	mixer::a_doubled_voice_makes_the_reverb_neither_short_nor_endless
 crates/core/src/mixer.rs	left: self.voice.left.clone(),	left: Default::default(),	the page knows how much music is left in your voice	mixer::the_page_hears_the_reverb_in_a_whole_mix_as_the_check_does

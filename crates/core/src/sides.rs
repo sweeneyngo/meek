@@ -33,7 +33,8 @@ const LEAST: f64 = 0.01;
 
 /// More of the middle than this at the sides at once, in dB, is a doubled voice, or one that isn't in the middle.
 const OWN: f64 = -15.0;
-/// By how much an echo has to explain the sides better: by itself, if the rests have it too or both halves say the same time, if the
+/// By how much an echo has to explain the sides better: by itself, if the rests have it too or both halves say the same time and the
+/// rests don't hear another one that is true, if the
 /// voice is doubled, and so little that it only may be one. How loud it has to be, and how much it has to fall, in dB. And how near
 /// the times of the two halves have to be, as a ratio.
 const ECHO_GAIN: f64 = 0.1;
@@ -485,8 +486,11 @@ fn judged(first: &Turn, second: &Turn, echo: &Search, without: Option<&(Turn, Tu
     let agree = apart(echo.parts) <= ECHO_HALVES && !lifted;
     // Nobody sets an echo more closely than this.
     let to = |x: f64, parts: f64| (x * parts).round() / parts;
+    // The rests hear an echo and the sides hear none, so it is in the middle, or there is none at all: the reverb is told better
+    // without a true one, and worse without a false one.
+    let is_true = without.is_some_and(|(x, _)| x.cost < first.cost);
     let same = rests.is_some_and(|x| (echo.time - x.time).abs() <= 0.05 * x.time);
-    if is_like && (echo.gain >= ECHO_GAIN || echo.gain >= ECHO_AGREED && (same || agree)) {
+    if is_like && (echo.gain >= ECHO_GAIN || echo.gain >= ECHO_AGREED && (same || agree && !is_true)) {
         let (time, level, fall) = (to(echo.time, 1000.0), to(echo.level, 10.0), to(echo.fall, 10.0));
         return Sides {
             echo: Some(Repeat { time, level, fall }),
@@ -496,9 +500,6 @@ fn judged(first: &Turn, second: &Turn, echo: &Search, without: Option<&(Turn, Tu
     if is_like && agree && echo.gain >= ECHO_MAYBE {
         return nothing;
     }
-    // The rests hear an echo and the sides have none, so it is in the middle, or there is none at all: the reverb is told better
-    // without a true one, and worse without a false one.
-    let is_true = without.is_some_and(|(x, _)| x.cost < first.cost);
     let no_echo = without.is_some() && !is_true && second.cost <= MISFIT;
     let (first, second) = without.filter(|_| is_true).map_or((first, second), |(a, b)| (a, b));
     let clear = second.middle.is_some_and(|(_, count)| count >= CLEAR);
@@ -517,5 +518,44 @@ fn judged(first: &Turn, second: &Turn, echo: &Search, without: Option<&(Turn, Tu
         level: level.filter(|_| is_sure),
         no_echo,
         ..nothing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In the demo song the rests hear an echo of 370 ms in the middle, and the sides a faint one of 351 ms that isn't there. The sides
+    /// make much more sense without the first one, so it is true, and a faint other one doesn't take its place.
+    #[test]
+    fn a_faint_echo_at_the_sides_is_not_believed_over_a_true_one_in_the_middle() {
+        let turn = |cost: f64| Turn {
+            rt60: 1.5,
+            parts: [1.5; 2],
+            cost,
+            send: -5.0,
+            direct: -28.0,
+            middle: Some((1.3, 393)),
+            floor: Vec::new(),
+        };
+        let faint = Search {
+            time: 0.351,
+            level: -15.7,
+            fall: -99.0,
+            gain: 0.042,
+            gains: [0.041, 0.043],
+            parts: [0.35; 2],
+        };
+        let rests = |time: f64| {
+            let (level, fall) = (-10.4, -8.0);
+            Some(Repeat { time, level, fall })
+        };
+        let heard = |cost: f64, time: f64| {
+            let without = (turn(cost), turn(1.4));
+            judged(&turn(0.709), &turn(1.519), &faint, Some(&without), rests(time)).echo
+        };
+        assert_eq!(heard(0.487, 0.37), None);
+        assert!(heard(0.9, 0.37).is_some(), "the one in the rests makes no sense of the sides");
+        assert!(heard(0.487, 0.355).is_some(), "it is the same one");
     }
 }

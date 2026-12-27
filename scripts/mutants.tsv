@@ -23,7 +23,7 @@ crates/core/src/compare.rs	"tail_rt60" | "tail_width" => DECAY_ROOM,	"tail_rt60"
 crates/core/src/compare.rs	(None, _) if !heard && (rs.tail_early.is_nan() || r.rests < ECHO_RESTS)	(None, _) if !heard && r.rests < ECHO_RESTS	a delay that no clean rest could show is not called missing	behaviour::a_delay_is_only_judged_where_the_rests_show_one
 crates/core/src/space.rs	let lag = lags[best];	let lag = lags[best] + 5;	delay time	lib::space::tests::an_echo_is_read_at_its_own_time_and_a_quiet_onset_is_none
 crates/core/src/space.rs	tail_early > FLOOR + 0.5 && tail_width < width - ECHO_NARROWER	false	a loud echo is not taken for a reverb	mixer::a_loud_echo_on_last_words_is_not_taken_for_a_reverb
-crates/core/src/gaps.rs	const DROP: f64 = 12.0;	const DROP: f64 = 0.0;	every frame that is softer than the last counts as the end of a word	behaviour::a_song_without_rests_is_heard_between_its_words
+crates/core/src/gaps.rs	const DROP: f64 = 12.0;	const DROP: f64 = 0.0;	every frame that is softer than the last counts as the end of a word	behaviour::a_delay_is_only_judged_where_the_rests_show_one
 crates/core/src/gaps.rs	let voice = (louder + part * more)	let voice = 0.0 * (louder + part * more)	a breath speaks against the reverb under it	behaviour::a_song_without_rests_is_heard_between_its_words
 crates/core/src/features.rs	let closely = original.is_none_or(|r| r.space.whole.is_some());	let closely = original.is_none();	yours is read by its rests only	mixer::a_reverb_is_matched_by_what_is_between_the_words
 crates/core/src/features.rs	let closely = original.is_none_or(|r| r.space.whole.is_some());	let closely = true;	a song from an older meek is read another way than it was	mixer::a_reverb_is_matched_by_what_is_between_the_words

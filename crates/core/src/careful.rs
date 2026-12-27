@@ -43,8 +43,9 @@ const SOONER: f64 = 15.0;
 /// A voice this much wider than the original's has too loud a reverb, in dB.
 const TOO_WIDE: f64 = 3.0;
 
-/// A reverb this near to the right level, in dB, stays as it was found.
+/// A reverb this near to the right level, in dB, and to the right length, in octaves, stays as it was found.
 const NEARLY: f64 = 2.0;
+const NEARLY_AS_LONG: f64 = 0.2;
 
 /// What a reverb is brought to the original's by.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -72,6 +73,13 @@ const MISSING: f64 = 30.0;
 /// Whether music hides the original's reverb, so that its rests say nothing.
 fn hides(guess: Option<Guess>) -> bool {
     matches!(guess, Some(Guess::Files | Guess::Drowned))
+}
+
+impl Room {
+    /// Whether nobody would hear which of the two it is, by how loud and how long they are.
+    fn is_nearly(&self, other: &Room) -> bool {
+        (self.send - other.send).abs() <= NEARLY && (self.decay / other.decay).log2().abs() <= NEARLY_AS_LONG
+    }
 }
 
 impl Rig {
@@ -218,7 +226,7 @@ impl Rig {
             }
         };
         match self.sent_like(&bare, id, start, sure, &Map::new()) {
-            Some(room) => (!works || (room.send - set.send).abs() > NEARLY).then_some(room),
+            Some(room) => (!works || !room.is_nearly(set)).then_some(room),
             None => works.then_some(silent),
         }
     }

@@ -48,6 +48,23 @@ describe('going to a song', () => {
     expect([asked, loaded], 'each is asked for once, and none of them stops').toEqual([['Night train', 'スノハレ'], [null, 'Night train', null, 'スノハレ']])
   })
 
+  it('asks again for one that has another vocal by now', async () => {
+    const { session, asked, goTo } = page()
+    await session.open('Night train')
+    const listed = (checked: string) => (session.songs.value = [{ name: 'Night train', phrases: 1, checked, level: null, fixes: null }])
+    listed('v0')
+    await goTo('Night train')
+    expect(asked.length, 'the list has the same one').toBe(1)
+    listed('v1')
+    await goTo('Night train')
+    expect(asked.length).toBe(2)
+    // Checked in a terminal after the page read its list, it is the list that is behind.
+    listed('older')
+    await session.open('Night train')
+    await goTo('Night train')
+    expect(asked.length, 'what you set in it would be gone').toBe(3)
+  })
+
   it('waits for one that is still on its way', async () => {
     const { session, asked, goTo } = page()
     void session.open('Night train')
@@ -68,6 +85,24 @@ describe('going to a song', () => {
     expect(await goTo('Night train'), 'and without').toEqual(['song', 'Night train', addressOf('Night train')])
     expect(asked).toEqual(['Night train', 'スノハレ', 'スノハレ', 'Night train', 'Night train'])
   })
+})
+
+it('without an address, the song that was open last is there again', async () => {
+  const { session } = page()
+  const [kept, went]: [Map<string, string>, string[]] = [new Map(), []]
+  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) })
+  vi.stubGlobal('history', { state: null, replaceState: (_state: null, _title: string, to: string) => void went.push(to) })
+  const { follow } = createAddress(session)
+  const listed = (...names: string[]) => (session.songs.value = names.map((name) => ({ name, phrases: 1, checked: null, level: null, fixes: null })))
+  listed('harbour', 'moth')
+  vi.stubGlobal('location', { pathname: '/', hash: addressOf('moth') })
+  follow()
+  vi.stubGlobal('location', { pathname: '/', hash: '' })
+  follow()
+  // It may be gone by then.
+  listed('harbour')
+  follow()
+  expect(went).toEqual([addressOf('moth'), addressOf('harbour')])
 })
 
 it('an older step of the history that names a song that moved opens it where it is now', async () => {

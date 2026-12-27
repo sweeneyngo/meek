@@ -8,9 +8,12 @@ import { BLOCKS } from './blocks'
 import { createCare } from './care'
 import { commandsOf } from './commands'
 import { createDawPage } from './daw-page'
+import FinishedPane from './FinishedPane.vue'
+import { createFinishing } from './finishing'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { IN_DAW, LAYOUT_NAMES, type LittlePane, type PaneName, createLayouts, stacked } from './layouts'
+import { keptLeft } from './left'
 import { createLine } from './line'
 import MixerPane from './MixerPane.vue'
 import { openOnPage } from './open-page'
@@ -64,7 +67,7 @@ const session = createSession(api, { load })
 const songMoved = followAddress(session)
 const { songs, selected, view } = session
 const adding = createAdding({ api, session, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
-const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), demo: readOnly ? DEMO_ONLY : undefined })
+const care = createCare({ api, session, adding, sound, listen: listenAgain, moved: songMoved, goTo: (name) => goToSong(name, session), isMaking: () => finishing.isWaiting.value, demo: readOnly ? DEMO_ONLY : undefined })
 const notes = computed(() => Object.fromEntries(adding.damaged.value.map(({ name }) => [name, 'damaged'])))
 const song = computed(() => (view.value.kind === 'song' ? view.value.song : null))
 const takes = createTakes(song)
@@ -73,7 +76,7 @@ const ready = computed(() => (rackOf.value.kind === 'ready' ? rackOf.value : nul
 const hasBlocks = computed(() => ready.value !== null || rackOf.value.kind === 'opening')
 const wrongNow = computed(() => (view.value.kind === 'failed' ? view.value.message : (sound.error.value ?? ready.value?.rack.error.value ?? (song.value && moved(song.value)) ?? (ready.value && outdated(ready.value.rack.played.value.report)))))
 /** What the server said no to was asked for last, so it comes first. */
-const oops = computed(() => care.wrong.value || wrongNow.value)
+const oops = computed(() => care.wrong.value || finishing.wrong.value || wrongNow.value)
 
 const length = computed(() => song.value?.duration ?? 1)
 const head = computed(() => time.value / length.value)
@@ -95,10 +98,23 @@ const layouts = createLayouts(isNarrow)
 const isThere = (name: PaneName | LittlePane) => layouts.panes.value.includes(name)
 const review = createReview(rackOf, computed(() => isThere('suggestions') && !adding.shown.value))
 
+/** The same take, which meek has listened to once more. What you have set and the way back stay. */
+function heardAgain(now: Song) {
+  session.retell(now)
+  void sound.renew(now)
+  listenAgain(now)
+}
+/** Nobody has asked for it, so a phone shows all of it, like an answer. */
+function tell(text: string) {
+  phone.ask()
+  line.said.value = { text, isWrong: false }
+}
+const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, retell: session.retell, left: keptLeft(), refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
+
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */
 const line = createLine(
-  commandsOf({ adding, care, takes, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
+  commandsOf({ adding, care, takes, finishing, songs, selected, view, sound, look, parts, daw, layouts, review, opened: rackOf, goTo: (name) => goToSong(name, session) }),
   care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
@@ -128,13 +144,21 @@ const letUp = (e: PointerEvent) => editor.value?.hold.up(e)
 const lost = (e: PointerEvent) => editor.value?.hold.lost(e)
 const against = computed(() => (ready.value ? readings(ready.value.rack.counted.value) : []))
 const matching = computed(() => ready.value?.rack.matching.value ?? null)
+/** The two things to press for a song with a vocal, and which of them has your color: the one you go on with. Once the song is saved, neither has. While something lies over the blocks that has its own. Whatever it says, it stays the same button, and so keeps the keyboard. */
+const buttons = computed(() => {
+  const { isThere: canFinish, first, word, text, isSaved, isWaiting } = finishing
+  const kindOf = (one: 'finish' | 'match'): 'main' | 'plain' => (first.value === one && !(canFinish.value && adding.shown.value) ? 'main' : 'plain')
+  const match = { id: 'match', verb: 'match', first: first.value === 'match', bind: { text: matching.value ? 'stop' : 'match', kind: kindOf('match') } }
+  const finish = { id: 'finish', verb: word.value, first: first.value === 'finish', bind: { text: text.value, kind: isSaved.value ? ('plain' as const) : kindOf('finish'), isWaiting: isWaiting.value } }
+  return canFinish.value ? [match, finish] : [match]
+})
 /** Why a vocal that is there can't be mixed. */
 const stale = computed(() => {
   if (rackOf.value.kind === 'failed') return 'Your vocal can’t be opened.'
   return rackOf.value.kind === 'none' && song.value?.check ? 'An older meek listened to this vocal.' : null
 })
 const GUIDE = 'https://github.com/sweeneyngo/meek#readme'
-const phone = createPhone({ isNarrow, view, selected, layouts, adding, opened: rackOf, line, about: readOnly ? () => location.assign(GUIDE) : null })
+const phone = createPhone({ isNarrow, view, selected, layouts, adding, opened: rackOf, finishing, line, about: readOnly ? () => location.assign(GUIDE) : null })
 const { at: place, isListed, room, isAnswer } = phone
 /** Why a phone shows no chain, and what to do about it. */
 const missing = computed(() => {
@@ -239,7 +263,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <Top v-if="isNarrow" v-bind="phone.top.value" v-model:open="isListed" @pick="phone.ask" @flip="act('bypass', openName)" @close="phone.close">
       <template v-if="ready && !adding.shown.value">
         <span class="off" :class="{ some: off > 0 }">{{ off }} off</span>
-        <Button :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+        <Button v-for="one in buttons.filter(({ first }) => first)" :key="one.id" v-bind="one.bind" @click="act(one.verb)" />
       </template>
     </Top>
     <header v-if="!isNarrow">
@@ -270,11 +294,16 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
       <template v-else>
         <Button class="aside" text="songs" @click="act('songs')" />
         <Button text="vocal" @click="act('vocal')" />
+        <Button v-if="finishing.hasPane.value" text="finished" @click="act('finished')" />
       </template>
-      <Button v-if="hasBlocks && (matching || !adding.shown.value)" class="match" :text="matching ? 'stop' : 'match'" kind="main" @click="act('match')" />
+      <template v-if="hasBlocks && (matching || !adding.shown.value || adding.shown.value === 'finished')">
+        <Button v-for="{ id, verb, bind } in buttons" :key="id" class="match" v-bind="bind" @click="act(verb)" />
+      </template>
     </div>
     <p v-if="oops" class="oops" role="alert">! {{ oops }}</p>
-    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" />
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value" :is-unsaved="finishing.isUnsaved.value">
+      <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song.name" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.no" :parts="parts" :voices="voices" :head="head" :is-narrow="isNarrow" :is-playing="playing" @seek="goTo" @close="isNarrow ? phone.close() : adding.close()" />
+    </AddPane>
     <main v-if="song && !isNarrow" v-show="!adding.shown.value" :class="{ bare: isBare }">
       <Layout :rows="rows" @pull="layouts.pull">
         <template #default="{ pane }">
@@ -287,6 +316,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
             <Pipe v-else-if="pane === 'pipe'" :items="chain" label="Your blocks" :model-value="openName" @update:model-value="(name) => act(name)" />
             <div v-else-if="pane === 'block'" class="open" v-bind="editor?.hold.heard">
               <p v-if="editor?.forYou.value" class="for-you" role="status">{{ editor.forYou.value }}</p>
+              <p v-if="editor?.leaves.value" class="for-you leaves" role="status">{{ editor.leaves.value }}</p>
               <Editor v-if="editor" v-bind="editor.block.value" />
               <!-- A narrow block has no room for what its name can do. -->
               <Button class="narrow" :text="matching?.only === ready?.rack.open.value ? 'stop' : `match ${openName}`" @click="act('match', openName)" />
@@ -412,6 +442,10 @@ main {
   flex: none;
   padding: var(--space-6) var(--space-10) 0;
   color: var(--you);
+}
+/* Nothing here is for anyone to do. */
+.leaves {
+  color: var(--dim);
 }
 /* One square for each block, white for the open one and empty for one that is off. */
 .squares {

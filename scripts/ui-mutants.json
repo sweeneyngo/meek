@@ -6,6 +6,48 @@
     "new": "at"
   },
   {
+    "name": "wrong files are said on their own row when they are added",
+    "file": "ui/src/adding.ts",
+    "old": "song.wrong ? { kind: 'wrong', wrong: song.wrong } : { kind: 'idle' }",
+    "new": "{ kind: 'idle' }"
+  },
+  {
+    "name": "a song with wrong files keeps the one that isn't picked",
+    "file": "ui/src/adding.ts",
+    "old": "keeps ? { sent: sent.map(([slot]) => slot) } : {}",
+    "new": "{}"
+  },
+  {
+    "name": "a song whose files are wrong is the one that a vocal goes to",
+    "file": "ui/src/adding.ts",
+    "old": "    if (isHere) show(to)\n",
+    "new": ""
+  },
+  {
+    "name": "swapped files can be turned round by whoever went on with them",
+    "file": "ui/src/adding.ts",
+    "old": "view.value.song.swapped === true",
+    "new": "view.value.song.swapped === undefined"
+  },
+  {
+    "name": "swap says that the vocal has to be dropped again",
+    "file": "ui/src/adding.ts",
+    "old": "${isLost ? ",
+    "new": "${!had ? "
+  },
+  {
+    "name": "swap waits until meek has listened",
+    "file": "ui/src/adding.ts",
+    "old": "    if (busy(phase.value)) return `wait until meek has listened to ${reading.value}`\n",
+    "new": ""
+  },
+  {
+    "name": "a vocal with the music in it is named at its check",
+    "file": "ui/src/AddPane.vue",
+    "old": "(song.value?.finished ? undefined : song.value?.check?.wrong)",
+    "new": "undefined"
+  },
+  {
     "name": "a file dropped beside the rows waits to be checked",
     "file": "ui/src/AddPane.vue",
     "old": "    props.adding.hold(file)\n    return",
@@ -20,8 +62,8 @@
   {
     "name": "what is wrong with a file is said where it was dropped",
     "file": "ui/src/parts/NewSong.vue",
-    "old": "(failed.value?.file === slot ? failed.value.message : missing.value[slot])",
-    "new": "(failed.value ? failed.value.message : missing.value[slot])"
+    "old": "if (failed.value?.file === slot) return",
+    "new": "if (failed.value) return"
   },
   {
     "name": "picking a song stops the old one",
@@ -152,8 +194,8 @@
   {
     "name": "the level goes by what you hear",
     "file": "ui/src/rack.ts",
-    "old": "told.value = { ...each(word), level: judge(mine.report, 'level') }",
-    "new": "told.value = each(word)"
+    "old": "verdicts.value = { ...each(word), level: judge(mine.report, 'level') }",
+    "new": "verdicts.value = each(word)"
   },
   {
     "name": "what is right without a unit can be off later",
@@ -266,7 +308,7 @@
   {
     "name": "the furthest part of your tone",
     "file": "ui/src/kinds/eq.ts",
-    "old": "(Math.abs(b.mean) > Math.abs(a.mean) ? b : a)",
+    "old": "(most(b) > most(a) ? b : a)",
     "new": "(b.mean > a.mean ? b : a)"
   },
   {
@@ -306,10 +348,10 @@
     "new": "=> Math.abs(b.gain) >= 0.05"
   },
   {
-    "name": "lows that are still there are a match",
-    "file": "ui/src/rack.ts",
-    "old": "live.value.has('eq') ? { ...told.value, eq: withCuts(told.value.eq, toSettings(chain.value).eq, setIn(marks.value, 'eq')) } : told.value",
-    "new": "told.value"
+    "name": "what meek leaves of a tone is not called a match",
+    "file": "ui/src/kinds/eq.ts",
+    "old": "(fit.left ? SET : MATCH)",
+    "new": "MATCH"
   },
   {
     "name": "a match takes the band you pressed out of hand",
@@ -318,16 +360,28 @@
     "new": "    change(to, unit, true)\n"
   },
   {
-    "name": "an EQ without cuts goes by its bands too",
+    "name": "a tone that is off as far as voices are has no word for it",
     "file": "ui/src/kinds/eq.ts",
-    "old": "  if (!asked.some(({ kind }) => cuts(kind))) return v\n",
+    "old": "Math.abs(mean) >= VOICES",
+    "new": "Math.abs(mean) >= 0"
+  },
+  {
+    "name": "two bands that stand out are named before a treble that is missing",
+    "file": "ui/src/kinds/eq.ts",
+    "old": "=> mean * mean * bands",
+    "new": "=> mean * mean * Math.min(bands, 1)"
+  },
+  {
+    "name": "what meek leaves is shown in the EQ's picture",
+    "file": "ui/src/parts/curves.ts",
+    "old": "    paintLeft(screen, seen, tones)\n",
     "new": ""
   },
   {
-    "name": "beside a cut the word goes by the numbers that are left",
+    "name": "a cut that is missing is never close",
     "file": "ui/src/kinds/eq.ts",
-    "old": ": fromMeeks(bands, asked, song.word)",
-    "new": ": song.word"
+    "old": "lacking(fit) !== undefined || ",
+    "new": ""
   },
   {
     "name": "a cut goes nowhere but to meek's own cut",
@@ -1082,7 +1136,7 @@
   {
     "name": "the song that is open is left alone",
     "file": "ui/src/address.ts",
-    "old": "  if (name === selected.value && view.value.kind !== 'failed') return\n",
+    "old": "  if (name === selected.value && view.value.kind !== 'failed' && !isBehind(session)) return\n",
     "new": ""
   },
   {
@@ -1242,6 +1296,12 @@
     "new": ""
   },
   {
+    "name": "the page opens on the song that was open last",
+    "file": "ui/src/address.ts",
+    "old": "songs.value.find((one) => one.name === last) ?? ",
+    "new": ""
+  },
+  {
     "name": "a take that is no longer there is not another one that starts the same",
     "file": "ui/src/takes.ts",
     "old": "      whole: true,\n",
@@ -1264,5 +1324,113 @@
     "file": "ui/src/line.ts",
     "old": "  if (value !== null && first.command.whole === true) return rowOfName(first, value)\n",
     "new": ""
+  },
+  {
+    "name": "the finished song is only heard while it fits the knobs",
+    "file": "ui/src/finishing.ts",
+    "old": "made.value.visit === visit.value && isSame(heardOf(rack.value.now()), heardOf(made.value.setup))",
+    "new": "made.value.visit === visit.value"
+  },
+  {
+    "name": "an answer for other knobs is dropped",
+    "file": "ui/src/finishing.ts",
+    "old": "    return isSame(now, setup) && same([sorted(now.yours), sorted(review.held.value)], [sorted(setup.yours), sorted(held)])",
+    "new": "    return true"
+  },
+  {
+    "name": "your voice alone is not in the finished song",
+    "file": "ui/src/graph.ts",
+    "old": "const isHeard = isIn && !alone",
+    "new": "const isHeard = isIn"
+  },
+  {
+    "name": "one more take asks first when a block is yours",
+    "file": "ui/src/AddPane.vue",
+    "old": "const isNext = () => props.isFree && ",
+    "new": "const isNext = () => "
+  },
+  {
+    "name": "what is yours or switched off makes a new take wait",
+    "file": "ui/src/finishing.ts",
+    "old": "(rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))",
+    "new": "isThere.value"
+  },
+  {
+    "name": "a finished song that was never saved makes a new take wait",
+    "file": "ui/src/finishing.ts",
+    "old": "!isUnsaved.value && (rack",
+    "new": "(rack"
+  },
+  {
+    "name": "what you keep goes out locked",
+    "file": "ui/src/wanted.ts",
+    "old": "(yours.has(b.unit) || held.has(b.unit))",
+    "new": "yours.has(b.unit)"
+  },
+  {
+    "name": "a take that was listened to once more is fetched anew",
+    "file": "ui/src/finishing.ts",
+    "old": "        if (open.check?.looked === false ||",
+    "new": "        if (open.check === undefined ||"
+  },
+  {
+    "name": "an answer is looked at again once its file is here",
+    "file": "ui/src/finishing.ts",
+    "old": "    return now && isStill(from) && asked.value === from ? arrive(",
+    "new": "    return now ? arrive("
+  },
+  {
+    "name": "the demo makes no song",
+    "file": "ui/src/finishing.ts",
+    "old": "demo === undefined && (song.value",
+    "new": "(song.value"
+  },
+  {
+    "name": "what you turned after a finished song is only said to be gone if there was any",
+    "file": "ui/src/finishing.ts",
+    "old": "back.value ?? rack.value.start",
+    "new": "rack.value.start"
+  },
+  {
+    "name": "what a newer song was made from is not said to be gone",
+    "file": "ui/src/finishing.ts",
+    "old": "${take.value}|${song.value?.finished?.id ?? ''}",
+    "new": "${take.value}"
+  },
+  {
+    "name": "a finished song is still there when it is opened again",
+    "file": "ui/src/finishing.ts",
+    "old": "  openAgain(given, kept)\n",
+    "new": ""
+  },
+  {
+    "name": "a saved song that meek didn't hear of is told again",
+    "file": "ui/src/saving.ts",
+    "old": "() => void untold.add(now.id)",
+    "new": "() => undefined"
+  },
+  {
+    "name": "an older finished song that is slow takes no newer one's place",
+    "file": "ui/src/reopening.ts",
+    "old": "    if (made.value) return\n",
+    "new": ""
+  },
+  {
+    "name": "what was yours in a finished song is yours again",
+    "file": "ui/src/wanted.ts",
+    "old": "mine ?? locksIn(answered)",
+    "new": "locksIn(answered)"
+  },
+  {
+    "name": "a take that became no song has no number",
+    "file": "ui/src/takes.ts",
+    "old": "numbered?.indexOf(time) ?? n - 1",
+    "new": "n - 1"
+  },
+  {
+    "name": "a list that is older than the open song doesn't load it anew",
+    "file": "ui/src/session.ts",
+    "old": "{ ...one, checked: song.check?.time ?? null } : one",
+    "new": "one : one"
   }
 ]

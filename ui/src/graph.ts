@@ -13,6 +13,8 @@ export type Graph = {
   set: (s: Settings) => void
   curve: (gain: AudioBuffer) => void
   room: (impulse: AudioBuffer) => void
+  /** The finished song takes the place of your vocal and the music, or with nothing they are back. `mix` comes after it. */
+  finished: (file: AudioBuffer | null) => void
   mix: (ear: 'original' | 'you', alone: boolean) => void
   stop: () => void
 }
@@ -183,6 +185,27 @@ function hideSeams(gain: AudioParam, first: number, every: number) {
   }
 }
 
+/** The finished song in the place of what is `live`. It runs along while it isn't heard, so that a knob that is turned back has it again at the same moment. */
+function standIn(glide: ReturnType<typeof glider>, live: GainNode, out: GainNode, start: (buffer: AudioBuffer) => AudioBufferSourceNode) {
+  let file: { buffer: AudioBuffer; source: AudioBufferSourceNode } | null = null
+  let isIn = false
+  return {
+    finished(buffer: AudioBuffer | null) {
+      isIn = buffer !== null
+      if (!buffer || file?.buffer === buffer) return
+      // The one before it is of other knobs, so nobody hears that any more.
+      file?.source.stop()
+      file = { buffer, source: start(buffer) }
+    },
+    /** Your voice alone is not in the file. */
+    swap(mine: boolean, alone: boolean) {
+      const isHeard = isIn && !alone
+      glide(live.gain, isHeard ? 0 : 1)
+      glide(out.gain, mine && isHeard ? 1 : 0)
+    },
+  }
+}
+
 /** Every track running together, so that switching between them never loses the place. */
 export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from: number; loop: Loop | null }): Graph {
   const when = c.currentTime + LEAD
@@ -204,8 +227,10 @@ export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from
   master.gain.linearRampToValueAtTime(HEADROOM, when + FADE)
   const whole = chained(new GainNode(c), master)
   if (loop) hideSeams(whole.gain, when + loop[1] - from, loop[1] - loop[0])
-  const bus = () => chained(new GainNode(c, { gain: 0 }), whole)
-  const [original, voice, inst, you] = [bus(), bus(), bus(), bus()]
+  const bus = (to = whole) => chained(new GainNode(c, { gain: 0 }), to)
+  /** Your vocal and the music, which the finished song takes the place of. */
+  const live = chained(new GainNode(c), whole)
+  const [original, voice, inst, you, done] = [bus(), bus(), bus(live), bus(live), bus()]
   const { input, set, curve, room } = chain(c, you, run)
 
   if (tracks.original) run(tracks.original, original)
@@ -213,18 +238,21 @@ export function wire(c: BaseAudioContext, tracks: Tracks, { from, loop }: { from
   if (tracks.inst) run(tracks.inst, inst)
   if (tracks.vocal) run(tracks.vocal, input)
   const glide = glider(c)
+  const { finished, swap } = standIn(glide, live, done, (buffer) => run(buffer, done))
 
   return {
     when,
     set,
     curve,
     room,
+    finished,
     mix: (ear, alone) => {
       const mine = ear === 'you'
       glide(original.gain, mine || alone ? 0 : 1)
       glide(voice.gain, !mine && alone ? 1 : 0)
       glide(inst.gain, mine && !alone ? 1 : 0)
       glide(you.gain, mine ? 1 : 0)
+      swap(mine, alone)
     },
     stop: () => {
       const t = c.currentTime

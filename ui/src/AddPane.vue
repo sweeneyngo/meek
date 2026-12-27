@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import type { AddingState, News } from './adding'
+import { type AddingState, type News, WAYS } from './adding'
 import type { Care } from './care'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
@@ -13,7 +13,16 @@ import SongCare from './SongCare.vue'
 import type { Takes } from './takes'
 import TakesPane from './TakesPane.vue'
 
-const props = defineProps<{ adding: AddingState; care: Care; takes: Takes; line: Pick<Line, 'act' | 'give' | 'typed'> }>()
+const props = defineProps<{
+  adding: AddingState
+  care: Care
+  takes: Takes
+  line: Pick<Line, 'act' | 'give' | 'typed'>
+  /** Nothing that you have set would be lost with a new take. */
+  isFree?: boolean
+  /** A new take would take the place of a finished song that was never saved. */
+  isUnsaved?: boolean
+}>()
 
 const shown = computed(() => props.adding.shown.value)
 const songs = computed(() => props.adding.songs.value)
@@ -24,8 +33,12 @@ const isEmpty = computed(() => props.adding.view.value.kind === 'empty')
 const isClosable = computed(() => !(isEmpty.value && shown.value === 'new'))
 /** Its last check can't be read. A song that can't be read at all says so where it would be. */
 const warning = computed(() => (song.value?.damaged ? wrongWith(song.value.damaged) : null))
-/** What its original's files keep from meek. */
-const unheard = computed(() => song.value?.unheard?.full)
+/** What is wrong with a file of the open song. Its two files come first: a vocal held against the wrong ones says little. Once there is a finished song, you have gone on with your vocal. */
+const doubt = computed(() => song.value?.wrong ?? (song.value?.finished ? undefined : song.value?.check?.wrong) ?? undefined)
+/** The songs that you can put right without all of their files. */
+const mends = computed(() => songs.value.filter(({ wrong }) => wrong).map(({ name }) => name))
+/** What its original's files keep from meek. With the wrong ones, that says nothing. */
+const unheard = computed(() => (song.value?.wrong ? undefined : song.value?.unheard?.full))
 /** The open song when it can't be read, to add it again. */
 const lost = computed(() => (props.adding.view.value.kind === 'failed' ? props.adding.damaged.value.find(({ name, damaged }) => name === props.adding.selected.value && damaged?.what === 'song')?.name : undefined))
 
@@ -34,8 +47,12 @@ function open(name: string) {
   props.adding.close()
 }
 
-/** To what a line of news is about: the form, or that song's vocal, or its blocks once they are there. */
-function see({ pane, name, wrong, isBusy }: News) {
+/** To what a line of news is about: the form, or that song's vocal, or its blocks once they are there. A song that is there says itself what is wrong with its files. */
+function see({ pane, name, wrong, isBusy, isThere }: News) {
+  if (isThere) {
+    open(name)
+    return
+  }
   const isUnfinished = isBusy === true || wrong !== undefined
   if (pane === 'new' && isUnfinished) {
     props.adding.open('new')
@@ -95,7 +112,9 @@ function forNewSong(count: number) {
   const what = atWork()
   props.adding.note.value = what === null ? `Drop ${count > 1 ? 'each' : 'it'} on its own row.` : still(what)
 }
-/** Held, not checked: you may have to say first that it is your whole mix, and it may replace a check. */
+/** On the blocks or the finished song, one more take of your vocal is what comes next, and there is nothing to ask. */
+const isNext = () => props.isFree && (shown.value === null || shown.value === 'finished') && song.value?.check?.source === 'vocal' && props.adding.source.value === 'vocal'
+/** Held, not checked: you may have to say first that it is your whole mix, and it may replace what you have set. */
 function forVocal(file: File, count: number) {
   // Without a song, the command says why not.
   if (!song.value) {
@@ -104,6 +123,7 @@ function forVocal(file: File, count: number) {
   }
   const what = count > 1 ? null : atWork()
   if (count === 1 && what === null) {
+    if (isNext()) return vocal(file)
     props.line.act('vocal', file.name)
     props.adding.hold(file)
     return
@@ -148,7 +168,15 @@ onBeforeUnmount(() => {
     <p v-if="adding.note.value" class="wrong" role="alert">! {{ adding.note.value }}</p>
     <p v-for="one in adding.news.value" :key="`${one.pane} ${one.name} ${one.isBusy}`" :class="{ wrong: one.wrong }" :role="one.wrong ? 'alert' : 'status'">{{ one.wrong ? `! ${one.text}` : one.text }} <Button text="see it" @click="see(one)" /></p>
     <p v-if="warning && shown !== 'songs'" class="wrong" role="alert">! {{ warning }}</p>
-    <p v-if="unheard && shown !== 'songs' && shown !== 'new'" role="status">
+    <template v-if="doubt && (!shown || shown === 'vocal')">
+      <p class="wrong" role="alert">! {{ doubt.why }}</p>
+      <p v-if="doubt.hint" class="hint">{{ doubt.hint }}</p>
+      <div v-if="song?.wrong || shown !== 'vocal'" class="ways">
+        <Button :text="WAYS[doubt.kind].text" @click="line.act(...WAYS[doubt.kind].does(song?.name ?? ''))" />
+        <Button v-if="song?.wrong" text="go on anyway" @click="adding.goOn()" />
+      </div>
+    </template>
+    <p v-if="unheard && (!shown || shown === 'vocal')" role="status">
       {{ unheard }}
       <template v-if="adding.demo === undefined && song">You don't have to.{{ song.check ? ' Adding it again clears your last check.' : '' }} <Button text="add it again" @click="line.act('new', `song ${song.name}`)" /></template>
     </p>
@@ -159,17 +187,19 @@ onBeforeUnmount(() => {
     </Pane>
     <!-- It stays while you look elsewhere, with the files you picked. -->
     <Pane v-if="adding.demo === undefined" v-show="shown === 'new'" title="new song" :is-closable="isClosable" @close="adding.close()">
-      <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" />
+      <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :mends="mends" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" @swap="line.act('swap')" @anyway="adding.goOn()" />
       <!-- With no song there is no list of them, and this is all there is to see. -->
       <SongCare v-if="songs.length === 0 && care.bin.value.deleted.length > 0" :care="care" :line="line" />
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <!-- The demo takes no file. It has its one check to look at. -->
-      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
+      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :is-unsaved="isUnsaved" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else-if="!song" role="status">loading</p>
       <!-- Also with no last check: measuring the original again clears that one and keeps these. -->
       <TakesPane v-if="takes.list.value.length > 0" :takes="takes" @act="line.act" />
     </Pane>
+    <!-- The finished song, which the page draws. -->
+    <slot v-if="shown === 'finished'" />
   </div>
 </template>
 
@@ -200,6 +230,11 @@ onBeforeUnmount(() => {
 }
 .wrong {
   color: var(--you);
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
 /* Drawn as high as any button, with room for a thumb around it. */
 @media (hover: none), (max-width: 560px) {

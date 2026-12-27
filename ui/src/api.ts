@@ -1,17 +1,21 @@
 import { fileExt } from './format'
-import type { AudioName, Bin, Damaged, Song, SongSummary, Source } from './types'
+import type { AudioName, Bin, Damaged, Doubt, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read. */
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, `says` why no song was made of the files, and `kind` which of them are wrong. */
 export class Refused extends Error {
   readonly file: Role | undefined
   readonly damaged: Damaged | undefined
+  readonly says: readonly Say[] | undefined
+  readonly kind: Doubt['kind'] | undefined
 
-  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null } = {}) {
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[]; kind?: Doubt['kind'] } = {}) {
     super(message)
     this.file = about.file ?? undefined
     this.damaged = about.damaged ?? undefined
+    this.says = about.says
+    this.kind = about.kind
   }
 }
 
@@ -25,15 +29,16 @@ export async function ask(path: string, init?: RequestInit): Promise<Response> {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** An answer that is no refusal. Of one that is, only what it says is left. */
+async function answered(path: string, init?: RequestInit): Promise<Response> {
   const res = await ask(path, init)
+  if (res.ok) return res
   const body: unknown = await res.json().catch(() => null)
-  if (!res.ok) {
-    const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged }
-    throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
-  }
-  return body as T
+  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[]; kind?: Doubt['kind'] }
+  throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
 }
+
+const call = async <T>(path: string, init?: RequestInit) => (await (await answered(path, init)).json().catch(() => null)) as T
 
 async function bytes(path: string): Promise<ArrayBuffer> {
   const res = await ask(path)
@@ -47,6 +52,17 @@ const post = (body: object): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+/** A song of four minutes takes about two seconds, and may have to wait until meek has listened to another one. After this long, in ms, nothing will come. */
+const LONGEST = 120000
+
+/** The finished song as a file. It is read once, to play it and to save it. It is gone when another window has finished one meanwhile, and the server says what to do then. */
+async function finished(name: string, id: string): Promise<Blob> {
+  const res = await answered(`/api/songs/${enc(name)}/finished?id=${enc(id)}`, { signal: AbortSignal.timeout(LONGEST) })
+  const file = await res.blob().catch(() => null)
+  if (!file) throw new Error('The finished song didn’t get here. Press finish once more.')
+  return file
+}
+
 const local = {
   songs: () => call<{ songs: SongSummary[]; house: number } & Partial<Bin>>('/api/songs'),
   song: (name: string) => call<Song>(`/api/songs/${enc(name)}`),
@@ -56,13 +72,19 @@ const local = {
       if (e instanceof Refused || !(e instanceof Error)) throw e
       throw new Error(`${e.message} Drop the file again.`, { cause: e })
     }),
-  reference: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/reference`, post({ sections })),
+  /** With `sent`, the song keeps its other files and its vocal, and with `swap` it has its two the other way round. */
+  reference: (name: string, how: { sections: string; sent?: readonly Role[]; swap?: boolean }) => call<Song>(`/api/songs/${enc(name)}/reference`, post(how)),
+  /** Goes on with a song's files, whatever meek thinks of them. */
+  anyway: (name: string) => call<Song>(`/api/songs/${enc(name)}/anyway`, { method: 'POST' }),
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
   rename: (name: string, to: string) => call<{ name: string }>(`/api/songs/${enc(name)}/name`, post({ to })),
   parts: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/parts`, post({ sections })),
   remove: (name: string) => call<{ name: string }>(`/api/songs/${enc(name)}`, { method: 'DELETE' }),
   restore: (name: string, at?: number) => call<{ name: string }>(`/api/deleted/${enc(name)}/restore`, post({ at })),
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
+  finish: (name: string, wanted: Wanted) => call<Finished>(`/api/songs/${enc(name)}/finish`, { ...post(wanted), signal: AbortSignal.timeout(LONGEST) }),
+  finished,
+  saved: (name: string, { take, id }: { take: string; id: string }) => call<{ name: string }>(`/api/songs/${enc(name)}/saved`, post({ take, id })),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
@@ -71,15 +93,27 @@ const demoFile = (name: string) => `${import.meta.env.BASE_URL}demo/${name}`
 const refuse = () => Promise.reject<never>(new Error(DEMO_ONLY))
 
 const demo: typeof local = {
-  songs: () => call(demoFile('songs.json')),
-  song: () => call(demoFile('song.json')),
+  // It can finish none, so it doesn't say that one isn't.
+  songs: async () => {
+    const all = await call<Awaited<ReturnType<typeof local.songs>>>(demoFile('songs.json'))
+    return { ...all, songs: all.songs.map((one) => ({ ...one, source: null })) }
+  },
+  // Its one take never became a song, and is still the first.
+  song: async () => {
+    const { numbered: _, ...song } = await call<Song>(demoFile('song.json'))
+    return song
+  },
   upload: refuse,
   reference: refuse,
+  anyway: refuse,
   check: refuse,
   rename: refuse,
   parts: refuse,
   remove: refuse,
   restore: refuse,
+  finish: refuse,
+  finished: refuse,
+  saved: refuse,
   rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }

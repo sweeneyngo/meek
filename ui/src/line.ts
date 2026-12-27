@@ -40,8 +40,8 @@ export type Command = {
   try?: (name: string) => () => void
   /** What has to be done first, for as long as this can't work. */
   needs?: () => string | undefined
-  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. When that takes a while, the line says the command until then, and goes on saying it if there is nothing to tell. */
-  run: (value: string) => string | { done: string | Promise<string | null> } | void
+  /** Does it. When it can't, it answers with what works instead. `done` is what came of it, for the line to say instead of the command. When that takes a while, the line says the command or `meanwhile` until then, and goes on saying it if there is nothing to tell. `isNews` is for what you have to hear even after you have done something else. */
+  run: (value: string) => string | { done: string | Promise<string | null>; meanwhile?: string; isNews?: boolean } | void
   keys?: readonly Key[]
 }
 
@@ -217,9 +217,9 @@ function createRunner(commands: readonly Command[], begin: Begin) {
       return
     }
     const done = answer?.done
-    said.value = { text: typeof done === 'string' ? done : command, isWrong: false }
+    said.value = { text: typeof done === 'string' ? done : (answer?.meanwhile ?? command), isWrong: false }
     const mine = turn
-    if (typeof done === 'object') void done.then((text) => text !== null && mine === turn && (said.value = { text, isWrong: false }))
+    if (typeof done === 'object') void done.then((text) => text !== null && (mine === turn || answer?.isNews === true) && (said.value = { text, isWrong: false }))
   }
   const find = (verb: string) => commands.find((one) => one.verb === verb)
 

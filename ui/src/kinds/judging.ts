@@ -3,6 +3,8 @@ import type { Report, Row } from '../types'
 import type { Verdict } from './kind'
 
 export const MATCH: Verdict = { status: 'ok', word: 'Match' }
+/** As far as meek goes, though it still differs. What is left may be the voice, so it is nothing to do. */
+export const SET: Verdict = { status: 'ok', word: 'Set' }
 export const EAR: Verdict = { status: 'unknown', word: 'By ear' }
 export const FLOOR = -59.5
 

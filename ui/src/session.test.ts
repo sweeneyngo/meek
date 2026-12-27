@@ -92,7 +92,7 @@ describe('session', () => {
     vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('reset')))
     await expect(server.upload('A', 'yours', file)).rejects.toThrow("meek doesn't answer. Is it still running? Drop the file again.")
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'no', file: 'inst' }), { status: 422 }))
-    await expect(server.reference('A', '')).rejects.toMatchObject({ file: 'inst' })
+    await expect(server.reference('A', { sections: '' })).rejects.toMatchObject({ file: 'inst' })
   })
 
   it('runs one check per song at a time', async () => {

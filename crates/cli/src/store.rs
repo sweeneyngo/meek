@@ -4,12 +4,16 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use meek_core::compare::House;
+use meek_core::chain::Chain;
+use meek_core::compare::{Band, House};
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
 use meek_core::files::Wrong;
+use meek_core::mixer::Rig;
+use meek_core::music::Music;
 use meek_core::stats::{db, mean32, nanmedian};
 use meek_core::take::Found;
+use meek_core::tone::Mixed;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
@@ -22,18 +26,38 @@ pub struct Meta {
     pub stem: Option<String>,
     pub lag_ms: f64,
     pub onset_corr: f64,
-    /// How loud the original is, in LUFS, and how much louder the off-vocal is in it than in its own file, in dB. A song that an
-    /// older meek measured has neither.
+    /// How loud the original is, in LUFS, and how loud the off-vocal is in it. A song that an older meek measured has neither, or
+    /// only `sits`: the level in dB, read through the original's voice, and up to 3 dB off. It is still written down, so that an older
+    /// meek can finish a song of this one too.
     pub loudness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sits: Option<f64>,
+    /// None too if that was read before meek looked where the music moves.
+    #[serde(default, deserialize_with = "moving")]
+    pub music: Option<Music>,
     /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
     pub wrong: Option<Option<Wrong>>,
+    /// Somebody has said that they go on with these two all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anyway: bool,
+}
+
+impl Meta {
+    /// What is wrong with the two files, unless somebody has said that they go on with them.
+    pub fn doubted(&self) -> Option<Wrong> {
+        self.wrong.flatten().filter(|_| !self.anyway)
+    }
 }
 
 /// What is written down as nothing was looked for, and what isn't there wasn't.
 fn looked<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Option<Wrong>>, D::Error> {
     Option::deserialize(from).map(Some)
+}
+
+fn moving<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Music>, D::Error> {
+    let music = Option::<Value>::deserialize(from)?.filter(|music| music.get("moves").is_some());
+    Ok(music.and_then(|music| serde_json::from_value(music).ok()))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +81,9 @@ pub struct Check {
     /// What its file told before it was moved. Nobody looked for an older meek's check.
     #[serde(default)]
     pub found: Found,
+    /// What it says about EQs to the checks after it. An older meek's has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mixed: Option<Mixed>,
 }
 
 /// A moment of an envelope is another one if it is further off than this, in dB. An envelope is kept to a tenth.
@@ -67,9 +94,33 @@ const FADED: usize = ENVELOPE_FPS / 2;
 impl Check {
     /// Whether `k` is the loudness of the voice that was checked, frame by frame.
     pub fn is_of(&self, k: &[f32]) -> bool {
+        self.is_like(k, |_| true)
+    }
+
+    /// The same for the numbers of it, in which its pauses are silent, see `take::Pauses`. Its picture still has what lies in them.
+    pub fn is_in(&self, rig: &Rig) -> bool {
+        self.is_like(&rig.play(&Chain::usual()).track.k, |frames| !frames.contains(&0.0))
+    }
+
+    fn is_like(&self, k: &[f32], counts: impl Fn(&[f32]) -> bool) -> bool {
         let heard = envelope(k);
-        let others = heard.iter().zip(&self.envelope).filter(|(a, b)| (*a - *b).abs() > ANOTHER);
+        let both = heard.iter().zip(&self.envelope).zip(k.chunks(FPS as usize / ENVELOPE_FPS));
+        let others = both.filter(|((a, b), frames)| counts(frames) && (*a - *b).abs() > ANOTHER);
         heard.len() == self.envelope.len() && others.count() <= FADED
+    }
+
+    /// meek's own EQ, if this vocal was rendered with meek's settings.
+    pub fn has(&self) -> Option<&[Band]> {
+        self.mixed.as_ref()?.has.as_deref()
+    }
+
+    /// Whether it can be set beside others: not if it was made over other lines of the original, or against another off-vocal.
+    /// That happens when other files are measured under the same name.
+    pub fn is_beside(&self, original: &Profile, inst: &Track) -> bool {
+        let mut both = self.profile.phrases.iter().zip(&original.phrases);
+        self.inst.is_none_or(|made_with| made_with == stamp(&inst.k))
+            && self.profile.phrases.len() == original.phrases.len()
+            && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
     }
 }
 
@@ -196,7 +247,7 @@ fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
 }
 
 /// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
-/// the song) and `rig.bin` (what trying settings on yours needs).
+/// the song), `rig.bin` (what trying settings on yours needs) and `notes.bin` (the notes the original sings).
 pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
     Ok(song_dir(name)?.join(file))
 }
@@ -231,6 +282,9 @@ pub fn stamp(k: &[f32]) -> u64 {
 
 /// No more files than this are read to find the takes that can be shown.
 const READ: usize = 48;
+
+/// A render is held against this many checks before it to find meek's own EQ in it.
+const BEFORE: usize = 12;
 
 /// The last check is looked for in this many takes. Two checks at the same moment can leave it in one before the newest.
 const NEWEST: usize = 4;
@@ -281,9 +335,18 @@ pub fn takes(name: &str) -> impl Iterator<Item = (u32, Check)> {
     })
 }
 
-/// Adds a take and says where. Another meek may be adding one at the same moment, so the number is claimed with an
-/// empty file first, and one that is there is never written over.
-fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
+/// The voices of a song's last checks and what each says about EQs, for a new check to be held against.
+pub fn before(name: &str, original: &Profile, inst: &Track) -> Vec<(Profile, Mixed)> {
+    let beside = takes(name).filter(|(_, check)| check.is_beside(original, inst));
+    beside
+        .filter_map(|(_, check)| Some((check.profile, check.mixed?)))
+        .take(BEFORE)
+        .collect()
+}
+
+/// The file of the next take, still empty. Another meek may be adding one at the same moment, so this claims the number, and a
+/// take that is there is never written over.
+fn next_take(dir: &Path) -> Result<PathBuf, String> {
     let takes = dir.join("takes");
     fs::create_dir_all(&takes).map_err(|e| cant_save(&takes, e))?;
     let file = |n: u32| takes.join(format!("{n}.json"));
@@ -295,15 +358,7 @@ fn add_take(dir: &Path, text: &str) -> Result<PathBuf, String> {
     loop {
         let path = file(n);
         match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => {
-                return match write(&path, text) {
-                    Ok(()) => Ok(path),
-                    Err(e) => {
-                        let _ = fs::remove_file(&path);
-                        Err(e)
-                    }
-                };
-            }
+            Ok(_) => return Ok(path),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => n = after(n)?,
             Err(e) => return Err(cant_save(&path, e)),
         }
@@ -318,7 +373,9 @@ fn keep_last(dir: &Path) -> Result<(), String> {
     let newest: Vec<_> = kept(takes, all).take(NEWEST).collect();
     if let Some(mut last) = loose(dir, &newest) {
         last.inst = last.inst.or_else(|| stamp_here(dir));
-        add_take(dir, &serde_json::to_string(&last).map_err(io)?)?;
+        let text = serde_json::to_string(&last).map_err(io)?;
+        let take = next_take(dir)?;
+        write(&take, text).inspect_err(|_| drop(fs::remove_file(&take)))?;
     }
     Ok(())
 }
@@ -336,9 +393,13 @@ fn io(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Makes room for a song, if there is none of that name.
+pub fn new_folder(name: &str) -> Result<(), String> {
+    fs::create_dir_all(song_dir(name)?).map_err(io)
+}
+
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
     let dir = song_dir(name)?;
-    fs::create_dir_all(&dir).map_err(io)?;
     keep_last(&dir)?;
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
     let mut bytes = MAGIC.to_vec();
@@ -358,7 +419,7 @@ pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, 
         sync(tracks).map_err(io)?;
         replace(&dir.join("reference.json"), |reference| {
             fs::write(reference, stored).map_err(io)?;
-            for stale in ["check.json", "rig.bin", "vocal.wav"] {
+            for stale in ["notes.bin", "check.json", "rig.bin", "vocal.wav"] {
                 let _ = fs::remove_file(dir.join(stale));
             }
             unfinished(&dir);
@@ -373,19 +434,99 @@ const LEFT_BEHIND: Duration = Duration::from_secs(600);
 /// A finished song, and what is said about it.
 pub const FINISHED: [&str; 2] = ["finished.wav", "finished.json"];
 
-/// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
-/// beside each other, wherever this stops. Without room for both, the one before stays.
-pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
-    let [sound, words] = FINISHED.map(|file| song_file(name, file));
-    let (sound, words) = (sound?, words?);
-    // What a meek left behind that was ended in the middle of its work. It is as large as a song, and nobody would ever look for it.
-    for file in fs::read_dir(song_dir(name)?).into_iter().flatten().flatten() {
-        let written = file.metadata().and_then(|about| about.modified()).ok();
-        let is_old = written.and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago > LEFT_BEHIND);
-        if is_old && file.file_name().to_string_lossy().starts_with(".tmp-") {
-            let _ = fs::remove_file(file.path());
+/// Throws away what a meek left behind that was ended in the middle of its work: a sound is as large as a song, and nobody would ever
+/// look for it. A take that got a number and no words is of no use either.
+fn tidy(dir: &Path) {
+    for (folder, is_takes) in [(dir.to_path_buf(), false), (dir.join("takes"), true)] {
+        for file in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let Ok(about) = file.metadata() else { continue };
+            let written = about.modified().ok().and_then(|at| at.elapsed().ok());
+            let is_left = file.file_name().to_string_lossy().starts_with(".tmp-") || (is_takes && about.len() == 0);
+            if is_left && written.is_some_and(|ago| ago > LEFT_BEHIND) {
+                let _ = fs::remove_file(file.path());
+            }
         }
     }
+}
+
+/// A take that became a song. Its place among them is the number a person knows it by, so one that was refused or replaced has none.
+/// `saved` is the song of it that was handed out last.
+#[derive(Serialize, Deserialize)]
+pub struct Made {
+    pub take: String,
+    #[serde(default)]
+    pub saved: Option<String>,
+}
+
+const MADE: &str = "made.json";
+
+/// The takes of a song that became one, in that order. It is written whole, so one that can't be read is one nobody has written.
+pub fn made(name: &str) -> Vec<Made> {
+    song_dir(name).map_or_else(|_| Vec::new(), |dir| made_in(&dir))
+}
+
+/// What is written down, and the take of the finished song there is: an older meek, or one that was ended right after it made that
+/// song, has not written that one down.
+fn made_in(dir: &Path) -> Vec<Made> {
+    let mut made = written(dir);
+    if let Some([take, _]) = now_finished(dir).filter(|[take, _]| made.iter().all(|one| one.take != *take)) {
+        made.push(Made { take, saved: None });
+    }
+    made
+}
+
+fn written(dir: &Path) -> Vec<Made> {
+    let text = fs::read(dir.join(MADE)).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// The take and the id of the finished song there is.
+fn now_finished(dir: &Path) -> Option<[String; 2]> {
+    let words: Value = serde_json::from_slice(&fs::read(dir.join(FINISHED[1])).ok()?).ok()?;
+    Some([words["take"].as_str()?.into(), words["id"].as_str()?.into()])
+}
+
+/// The number of a take, or the one it gets once it is a song.
+pub fn number(made: &[Made], take: &str) -> usize {
+    1 + made.iter().position(|one| one.take == take).unwrap_or(made.len())
+}
+
+/// Writes down the take of the finished song, which has its number for good then. That is asked for once there is one, and again before
+/// it goes.
+fn count(dir: &Path) {
+    let made = made_in(dir);
+    if made.len() > written(dir).len() {
+        let _ = keep_made(dir, &made);
+    }
+}
+
+fn keep_made(dir: &Path, made: &[Made]) -> Result<(), String> {
+    write(&dir.join(MADE), serde_json::to_string(made).map_err(io)?)
+}
+
+/// Writes down that the page has handed out a song of this take. False if no song was made of it.
+pub fn saved(name: &str, take: &str, id: &str) -> Result<bool, String> {
+    let dir = song_dir(name)?;
+    let mut made = made_in(&dir);
+    let Some(one) = made.iter_mut().find(|one| one.take == take) else {
+        return Ok(false);
+    };
+    // Another window may still hand out an older song of this take. The one there is now stays saved.
+    let now = now_finished(&dir).map(|[_, id]| id);
+    if one.saved.is_none() || one.saved != now {
+        one.saved = Some(id.into());
+    }
+    keep_made(&dir, &made).map(|()| true)
+}
+
+/// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
+/// beside each other, wherever this stops. Without room for both, the one before stays. Ended between the two, there is none, and
+/// `finish` makes it again.
+pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
+    let [sound, words] = FINISHED.map(|file| song_file(name, file));
+    let (sound, words, dir) = (sound?, words?, song_dir(name)?);
+    tidy(&dir);
+    count(&dir);
     replace(&words, |tmp| {
         fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
         replace(&sound, |tmp| {
@@ -395,11 +536,14 @@ pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) ->
                 _ => Ok(()),
             }
         })
-    })
+    })?;
+    count(&dir);
+    Ok(())
 }
 
-/// A finished song goes with the take it was made from.
+/// A finished song goes with the take it was made from, which keeps its number.
 fn unfinished(dir: &Path) {
+    count(dir);
     for file in FINISHED.iter().rev() {
         let _ = fs::remove_file(dir.join(file));
     }
@@ -422,8 +566,15 @@ pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), Strin
 pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
     let now = serde_json::to_value(now).map_err(io)?;
     note(name, |meta| {
-        ["loudness", "sits", "wrong"].iter().for_each(|key| meta[*key] = now[*key].clone())
+        ["loudness", "sits", "music", "wrong"]
+            .iter()
+            .for_each(|key| meta[*key] = now[*key].clone())
     })
+}
+
+/// Writes down that somebody goes on with a song's files, whatever meek thinks of them.
+pub fn go_on(name: &str) -> Result<(), String> {
+    note(name, |meta| meta["anyway"] = true.into())
 }
 
 /// Changes what is written down about a song's files, and leaves all the rest as it is.
@@ -512,8 +663,8 @@ pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {
     Ok((stored, track, ref_k))
 }
 
-/// Each measured song, with its original's numbers or what is wrong with it.
-pub type Song = (String, Result<Profile, String>);
+/// Each measured song, with what is kept of its original or what is wrong with it.
+pub type Song = (String, Result<Stored, String>);
 
 pub fn all_songs() -> Vec<Song> {
     let Ok(entries) = fs::read_dir(home().join("songs")) else {
@@ -524,14 +675,14 @@ pub fn all_songs() -> Vec<Song> {
         .filter(|e| e.path().join("reference.json").exists())
         .filter_map(|e| e.file_name().into_string().ok())
         .map(|name| {
-            let profile = load_stored(&name).and_then(|stored| {
+            let stored = load_stored(&name).and_then(|stored| {
                 fs::File::open(song_dir(&name)?.join("tracks.bin"))
                     .map_err(io)
                     .and_then(|mut f| layout(&mut f))
                     .map_err(|why| damaged(&name, "tracks.bin", why))?;
-                Ok(stored.profile)
+                Ok(stored)
             });
-            (name, profile)
+            (name, stored)
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -540,7 +691,7 @@ pub fn all_songs() -> Vec<Song> {
 
 /// The median of the healthy originals.
 pub fn house() -> (Option<House>, usize) {
-    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, p)| p.ok()).collect();
+    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, s)| Some(s.ok()?.profile)).collect();
     if refs.len() < 2 {
         return (None, refs.len());
     }
@@ -575,11 +726,14 @@ pub fn utc_now() -> String {
 const CHECKED: [&str; 2] = ["vocal.wav", "rig.bin"];
 
 /// Keeps a check with its sound and its pack, which `fill` writes: it is told where they are to be, and where to write them. All of it
-/// is written before any of it takes the place of the last check, so one that fails leaves that one whole.
+/// is written before any of it takes the place of the last check, so one that fails leaves that one whole. The words of the last check
+/// go first then, and the new ones come last, so that they are never beside the sound of another take. Ended right between, the song
+/// has no vocal until it is dropped again.
 pub fn save_check(name: &str, check: &Check, fill: impl FnOnce([&Path; 2], [&Path; 2]) -> Result<(), String>) -> Result<(), String> {
     let dir = song_dir(name)?;
     let [sound, pack] = CHECKED.map(|file| dir.join(file));
     let last = dir.join("check.json");
+    tidy(&dir);
     keep_last(&dir)?;
     let text = serde_json::to_string(check).map_err(io)?;
     // A take that was listened to once more stays the take it is.
@@ -592,15 +746,20 @@ pub fn save_check(name: &str, check: &Check, fill: impl FnOnce([&Path; 2], [&Pat
                 fs::write(last_tmp, &text).map_err(|e| cant_save(&last, e))?;
                 let all = [(sound_tmp, &sound), (pack_tmp, &pack), (last_tmp, &last)];
                 all.iter().try_for_each(|(tmp, path)| sync(tmp).map_err(|e| cant_save(path, e)))?;
-                let take = match &again {
-                    Some(take) => write(take, &text).map(|()| None)?,
-                    None => Some(add_take(&dir, &text)?),
+                // A folder that takes no more is found out while the last check is still whole.
+                let take = again.clone().map_or_else(|| next_take(&dir), Ok)?;
+                let gone = match fs::remove_file(&last) {
+                    Err(e) if e.kind() != ErrorKind::NotFound => Err(cant_save(&last, e)),
+                    _ => Ok(()),
                 };
-                let moved = all
-                    .iter()
-                    .try_for_each(|(tmp, path)| fs::rename(tmp, path).map_err(|e| cant_save(path, e)));
+                let moved = gone.and_then(|()| {
+                    all.iter()
+                        .try_for_each(|(tmp, path)| fs::rename(tmp, path).map_err(|e| cant_save(path, e)))
+                });
                 // The person is told that this check failed, so it can't stand among the takes.
-                moved.inspect_err(|_| drop(take.map(fs::remove_file)))
+                moved.inspect_err(|_| drop(again.is_none().then(|| fs::remove_file(&take))))?;
+                // Ended before this, the last check is in no take, and is made one before the next.
+                write(&take, &text)
             })
         })
     })?;

@@ -55,6 +55,21 @@ it('says for each check what was off, by how much, and whether that came closer'
   expect(said(takes)).toEqual(['1 off, the first'])
 })
 
+it('gives a number only to a take that became a song, and calls any other by its time', () => {
+  const at = (n: number, time: string) => ({ ...take(n, report({ level: n })), time })
+  const old = '2026-01-05T10:00:10Z'
+  const checks = [at(4, old), at(5, '2026-01-05T10:00:40Z'), at(6, '2026-01-06T10:00:00Z'), at(7, '2026-01-07T10:00:00Z')]
+  const p = page({ kind: 'song', song: song('Night train', { takes: checks, numbered: ['2026-01-01T10:00:00Z', '2026-01-06T10:00:00Z'] }) })
+  const names = () => p.takes.list.value.map(({ name }) => name)
+  const [first = ''] = names()
+  expect(first).toMatch(/^\d+ jan \d\d:00$/)
+  // Two within a minute are still two, and each can be typed.
+  expect(names().slice(1, 3)).toEqual([`${first} (2)`, '2'])
+  expect(said(p.takes).slice(1)).toEqual(['1 off, as many as before', '1 off, as many as before', '1 off, as many as take 2'])
+  p.type(`take ${first} (2)`)
+  expect([p.takes.shown.value?.n, p.takes.shown.value?.before, p.type('take 5').startsWith(`! take: there is take ${first}, `)]).toEqual([5, first, true])
+})
+
 it('opens an earlier check by its number and closes what is in its way, but never your vocal', async () => {
   installAudio(60)
   const rack = await harness().rack()

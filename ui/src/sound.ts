@@ -25,9 +25,12 @@ export function moved(song: Song): string | null {
   return gone ? lost(gone) : null
 }
 
+/** The sound of a file. It takes the bytes along, so whoever needs them again keeps a copy. */
+export const decoded = (bytes: ArrayBuffer) => new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes)
+
 async function fetchTrack(song: Song, name: AudioName): Promise<AudioBuffer> {
   const res = await ask(api.audio(song, name))
-  const read = async () => new OfflineAudioContext(2, 1, RATE).decodeAudioData(await res.arrayBuffer())
+  const read = async () => decoded(await res.arrayBuffer())
   const file = res.ok ? await read().catch(() => null) : null
   if (!file) throw new Error(lost(name))
   return lineUp(file, song.audio[name].offset, song.duration)
@@ -55,6 +58,8 @@ export function createSound() {
   let settings: Settings = BYPASS
   let curve: AudioBuffer | null = null
   let room: AudioBuffer | null = null
+  /** The finished song, for as long as it is what your blocks are set to. */
+  let done: AudioBuffer | null = null
   let frame = 0
 
   const now = () => (context ? position(from + Math.max(0, context.currentTime - started), loop.value) : time.value)
@@ -86,7 +91,7 @@ export function createSound() {
     if (curve) graph.curve(curve)
     if (room) graph.room(room)
     graph.set(settings)
-    graph.mix(ear.value, alone.value)
+    mix()
     tick()
   }
 
@@ -142,6 +147,7 @@ export function createSound() {
     settings = BYPASS
     curve = null
     room = null
+    done = null
     loop.value = null
     error.value = null
     time.value = 0
@@ -164,7 +170,28 @@ export function createSound() {
   /** The same song told anew, under another name or with other parts. */
   function retell(next: Song) {
     if (state.value === 'ready') song = next
-    else load(next)
+    else {
+      const kept = done
+      load(next)
+      done = kept
+    }
+  }
+
+  /** The same take, whose sound is new because meek has listened to it once more. The old one plays until the new one is here. */
+  async function renew(next: Song) {
+    const isHere = state.value === 'ready'
+    retell(next)
+    if (!isHere) return
+    try {
+      const vocal = await fetchTrack(next, 'vocal')
+      if (song !== next) return
+      tracks.vocal = vocal
+      if (!graph) return
+      time.value = now()
+      start()
+    } catch (e) {
+      if (song === next) fail(e)
+    }
   }
 
   function fail(e: unknown) {
@@ -173,7 +200,14 @@ export function createSound() {
   }
 
   function mix() {
+    graph?.finished(done)
     graph?.mix(ear.value, alone.value)
+  }
+
+  /** The finished song takes the place of your vocal and the music, or with nothing they are back. The song plays on. */
+  function finished(file: AudioBuffer | null) {
+    done = file
+    mix()
   }
 
   /** The original's voice alone is only fetched once someone asks for it. */
@@ -205,11 +239,13 @@ export function createSound() {
     loading: computed(() => state.value === 'loading'),
     load,
     retell,
+    renew,
     play,
     pause,
     seek,
     repeat,
     solo,
+    finished,
     hear: (which: Ear) => {
       ear.value = which
       mix()

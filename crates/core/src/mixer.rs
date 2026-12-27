@@ -3,19 +3,23 @@
 //! follow a knob while it turns.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::f64::consts::PI;
 use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
 use crate::chain::{Block, Chain, Does};
-use crate::compare::{Band, Report, analyse, counted, delay, response};
+use crate::compare::{Band, Heard, Report, counted, delay, report, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
 use crate::parts::Echoing;
 use crate::places::{Places, stretches};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
-use crate::stats::{db, nanmedian};
+use crate::stats::{db, mean32, nanmedian, percentile};
+use crate::take::OVER_MUSIC;
+use crate::tone::Once;
+use crate::words::Words;
 
 const MS: usize = SR / 1000;
 const PER_FRAME: usize = HOP / MS;
@@ -277,6 +281,16 @@ pub struct Checked {
     pub corr: f64,
 }
 
+/// The same in a rig's bytes, with meek's own EQ if there is one. That has a name because an older meek passes over names it
+/// doesn't know, and so still opens the rig.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    #[serde(flatten)]
+    checked: Checked,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has: Option<Vec<Band>>,
+}
+
 /// A vocal, the backing it sings over, and the original it should match, ready to try settings on. What is the same for every
 /// part of the song is shared, so a rig that listens to one part is a small thing.
 #[derive(Clone)]
@@ -293,6 +307,10 @@ pub struct Rig {
     /// Which of the original's phrases your voice sings too, and which of those count.
     sung: Vec<bool>,
     counts: Vec<bool>,
+    /// meek's own EQ, if the vocal was rendered with meek's settings.
+    has: Option<Vec<Band>>,
+    /// What there is to say about the tone, once somebody has asked. Another rig for the same lines shares it.
+    once: Arc<OnceLock<Once>>,
     /// The part of the song that it listens to, if not to all of it.
     pub(crate) part: Option<String>,
     /// The frames that a compressor is set by: not those of a part that has no line here. None for all of them.
@@ -343,6 +361,8 @@ impl Rig {
         Rig {
             sung: Vec::new(),
             counts: Vec::new(),
+            has: None,
+            once: Arc::default(),
             part: None,
             ears: None,
             echoing: OnceLock::new(),
@@ -444,6 +464,8 @@ impl Rig {
             sung: lines.to_vec(),
             counts: lines.to_vec(),
             ears: Some(ears),
+            // Other lines have another tone.
+            once: OnceLock::new().into(),
             ..self.clone()
         }
     }
@@ -458,7 +480,11 @@ impl Rig {
 
     /// Everything but the audio, so a page can go on where the measuring stopped.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
-        let about = serde_json::to_vec(&(&self.reference, &self.checked)).map_err(|e| e.to_string())?;
+        let kept = Kept {
+            checked: self.checked.clone(),
+            has: self.has.clone(),
+        };
+        let about = serde_json::to_vec(&(&self.reference, kept)).map_err(|e| e.to_string())?;
         let mut out = MAGIC.to_vec();
         out.extend((about.len() as u32).to_le_bytes());
         out.extend(about);
@@ -476,7 +502,7 @@ impl Rig {
         let older = bytes.starts_with(OLDER);
         let mut rest = bytes.strip_prefix(if older { OLDER } else { MAGIC }).ok_or("not a meek rig")?;
         let about = size(&mut rest).and_then(|n| bite(&mut rest, n)).ok_or("the rig is cut short")?;
-        let (reference, checked): (Profile, Checked) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
+        let (reference, kept): (Profile, Kept) = serde_json::from_slice(about).map_err(|e| e.to_string())?;
         let mut next = || take(&mut rest).ok_or("the rig is cut short");
         let rows = |flat: Vec<f32>| flat.chunks_exact(NB).map(|c| std::array::from_fn(|b| c[b])).collect();
         let mut voice = Track {
@@ -497,7 +523,7 @@ impl Rig {
         if !older {
             voice.left = [next()?, next()?];
         }
-        Ok(Rig::of([voice, inst], power, original, reference, checked))
+        Ok(Rig::of([voice, inst], power, original, reference, kept.checked).with_eq(kept.has))
     }
 
     pub fn frames(&self) -> usize {
@@ -509,9 +535,22 @@ impl Rig {
         Places::of(chain, &self.reference, self.frames())
     }
 
-    /// Each frame's power through `gain`, over its power without it, both seen through `weight`.
+    /// Leaves nothing of `gain`, which has a value for every millisecond, where music from headphones is all there is in the pauses
+    /// of the voice, see `take::Pauses`. A line of your own in there is a voice like any other.
+    pub(crate) fn only_sung(&self, gain: &mut [f32]) {
+        let level: Vec<f64> = self.power.chunks(PER_FRAME).map(|p| db(mean32(p))).collect();
+        let least = percentile(&level, 95.0) - OVER_MUSIC;
+        for ((gain, k), level) in gain.chunks_mut(PER_FRAME).zip(&self.voice.k).zip(level) {
+            if *k == 0.0 && level < least {
+                gain.fill(0.0);
+            }
+        }
+    }
+
+    /// Each frame's power through `gain`, over its power without it, both seen through `weight`. What sounds in a pause has no bands,
+    /// see `take::Pauses`, and there it is as the whole voice would be in that place.
     fn tilt(&self, places: &Places, gain: &[[f64; NB]], weight: &[f64; NB]) -> Vec<f64> {
-        places.each(|place, t| {
+        let both = |place: usize, t: usize| {
             let (row, gain) = (&self.voice.bands[t], &gain[place]);
             let (mut with, mut without) = (0.0, 0.0);
             for b in 0..NB {
@@ -519,7 +558,21 @@ impl Rig {
                 with += p * gain[b];
                 without += p;
             }
+            [with, without]
+        };
+        let usual: Vec<OnceCell<f64>> = vec![OnceCell::new(); gain.len()];
+        let in_all = |place: usize| {
+            let all = (0..self.frames()).map(|t| both(place, t));
+            let [with, without] = all.fold([0.0; 2], |sum, one| [sum[0] + one[0], sum[1] + one[1]]);
             if without > 0.0 { with / without } else { 1.0 }
+        };
+        places.each(|place, t| {
+            let [with, without] = both(place, t);
+            if without > 0.0 {
+                with / without
+            } else {
+                *usual[place].get_or_init(|| in_all(place))
+            }
         })
     }
 
@@ -580,10 +633,11 @@ impl Rig {
             .collect()
     }
 
-    fn ride(&self, places: &Places, line: &Line) -> Ride {
+    fn ride(&self, places: &Places, line: &Line, words: &[f64]) -> Ride {
         let (level, _) = places.chains[0].level();
         let kept: Vec<f64> = line.cut.iter().map(|&g| if g < 0.0 { power(f64::from(g)) } else { 1.0 }).collect();
-        let moves = self.moves(places);
+        let mut moves = self.moves(places);
+        moves.iter_mut().zip(words).for_each(|(all, word)| *all += word);
         let squeezed = |t: usize| {
             let (mut with, mut without) = (0.0, 0.0);
             for (i, w) in self.window.iter().enumerate() {
@@ -658,10 +712,14 @@ impl Rig {
     }
 
     pub fn play<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Take {
-        let chain: Cow<Chain> = chain.into();
-        let (places, n) = (&self.places(&chain), self.frames());
+        self.evened(&chain.into(), &[])
+    }
+
+    /// The same with `words` as more volume moves, in dB by the frame, see `words::Words`.
+    pub fn evened(&self, chain: &Chain, words: &[f64]) -> Take {
+        let (places, n) = (&self.places(chain), self.frames());
         let line = self.line(places, None);
-        let (ride, beside) = (self.ride(places, &line), self.beside(places, &line.eq));
+        let (ride, beside) = (self.ride(places, &line, words), self.beside(places, &line.eq));
         let eq = line.eq;
         let mut bands = vec![[0f32; NB]; n];
         for b in 0..NB {
@@ -731,14 +789,61 @@ impl Rig {
         })
     }
 
+    /// The original's phrases, and whether your voice sings them.
+    pub(crate) fn lines(&self) -> Vec<([usize; 3], bool)> {
+        self.reference.spans.iter().copied().zip(self.sung.iter().copied()).collect()
+    }
+
     /// The phrases your voice sings that count.
     fn voiced(&self) -> Vec<[usize; 3]> {
         let all = self.reference.spans.iter().zip(&self.counts);
         all.filter(|(_, sung)| **sung).map(|(span, _)| *span).collect()
     }
 
-    pub fn compare(&self, yours: &Profile) -> Report {
-        let mut report = analyse(&self.reference, yours, None, 0, self.checked.lag_ms, self.checked.corr);
+    /// The same vocal, which `has` meek's own EQ in it already. See `tone::known`.
+    #[must_use]
+    pub fn with_eq(mut self, has: Option<Vec<Band>>) -> Rig {
+        self.has = has;
+        self
+    }
+
+    pub(crate) fn has(&self) -> Option<&[Band]> {
+        self.has.as_deref()
+    }
+
+    /// What there is to say about the tone. It takes the untouched vocal line by line, so it is only worked out once.
+    pub(crate) fn once(&self) -> Result<&Once, String> {
+        if let Some(once) = self.once.get() {
+            return Ok(once);
+        }
+        let untouched = self.measure(&self.play(&Settings::default()))?;
+        let yours = untouched.over(&self.counts);
+        let once = Once::of(&self.reference, &yours, &self.counts, self.has());
+        Ok(self.once.get_or_init(|| once))
+    }
+
+    /// What the EQs of a chain do to the lines that the tone goes by, a third of an octave at a time. A part can have an EQ of its
+    /// own, so each line has a say.
+    pub(crate) fn eqs(&self, chain: &Chain) -> Result<[f64; NB], String> {
+        if !chain.has_own() {
+            return Ok(chain.eqs());
+        }
+        let lines = &self.once()?.lines;
+        let all = lines.iter().filter(|line| **line).count().max(1) as f64;
+        let mut out = [0.0; NB];
+        for part in self.parts() {
+            let here = lines.iter().zip(self.lines_in(part)).filter(|(line, here)| **line && *here).count() as f64;
+            let does = chain.within(part).eqs();
+            out.iter_mut().zip(does).for_each(|(sum, x)| *sum += x * here / all);
+        }
+        Ok(out)
+    }
+
+    /// The report on what `chain` made of the vocal.
+    pub fn compare(&self, chain: &Chain, yours: &Profile) -> Result<Report, String> {
+        let (once, done) = (self.once()?, self.eqs(chain)?);
+        let checked = (self.checked.lag_ms, self.checked.corr);
+        let mut report = report(&self.reference, yours, Heard::Rig { once, done }, (None, 0), checked);
         if let Some(part) = &self.part {
             // The lines of the other parts aren't missing here.
             let song = &self.reference;
@@ -746,13 +851,13 @@ impl Rig {
             report.missing.retain(mine);
             report.total = report.phrases.len() + report.missing.len();
         }
-        report
+        Ok(report)
     }
 
     /// What there is to say about `yours`, which is a `take` of this voice through `chain`. While the chain echoes in only some of
     /// the lines, those say what is off about its echo: over all of them it would seem to have none.
     pub fn judge(&self, chain: &Chain, take: &Take, yours: &Profile) -> Result<Report, String> {
-        let mut report = self.compare(yours);
+        let mut report = self.compare(chain, yours)?;
         if chain.has_own() {
             let echoes = |part: Option<&str>| !chain.within(part).echoes().is_empty();
             let mut lines = vec![false; self.counts.len()];
@@ -775,14 +880,19 @@ impl Rig {
 
     /// A report without what only one part has: no setting changes that, and it takes the longest.
     pub(crate) fn whole(&self, chain: &Chain) -> Result<Report, String> {
-        Ok(self.compare(&self.read(&self.play(chain))?))
+        self.compare(chain, &self.read(&self.play(chain))?)
     }
 
     /// The loudness alone, for those who ask nothing else.
     fn loud(&self, chain: &Chain) -> Vec<f32> {
         let places = &self.places(chain);
         let line = self.line(places, None);
-        self.loudness(places, &line.eq, &self.beside(places, &line.eq), &self.ride(places, &line))
+        self.loudness(places, &line.eq, &self.beside(places, &line.eq), &self.ride(places, &line, &[]))
+    }
+
+    /// What evens out the words that you sing, once they went through `chain`.
+    pub(crate) fn words(&self, chain: &Chain) -> Words {
+        Words::of(&self.original, &self.loud(chain), &self.lines())
     }
 
     pub(crate) fn evenness(&self, chain: &Chain) -> f64 {

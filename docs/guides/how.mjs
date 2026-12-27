@@ -38,6 +38,8 @@ function readingsOf({ dynamics, space, delay }) {
       yours: none ? null : round(orig + diff, 1),
       off: none ? null : diff / tol,
       ok: status === 'ok',
+      // Presence and esses ask for nothing while the tone differs: that may be the voice.
+      left: status === 'ok' && Math.abs(diff) >= tol,
     }
   })
   const [from, to] = [delay.orig.ms, delay.yours?.ms ?? null]

@@ -4,9 +4,11 @@ import type { Adding, AddingState } from './adding'
 import { BLOCKS } from './blocks'
 import { UNITS } from './desk'
 import { IN_DAW, type Layouts, type LittlePane, isLittle, isMixed } from './layouts'
+import type { Finishing } from './finishing'
 import type { Line } from './line'
 import type { BlockAction } from './parts/BlockInfo.vue'
 import type { PathItem } from './parts/Path.vue'
+import type { Rack } from './rack'
 import type { Opened } from './racks'
 import type { View } from './session'
 import { HOME, createTrail } from './trail'
@@ -20,8 +22,8 @@ export const MIX = new Map<string, LittlePane>([['chain', 'chain'], ['readings',
 const isMix = (at: At) => [...MIX.values()].some((one) => one === at)
 
 /** These lie over the rest. They have a cross, and going on from one closes it. */
-const OVER: Partial<Record<At, string>> = { song: 'song', look: 'look', songs: 'songs', new: 'new song' }
-const isAt = (spot: string): spot is At => isLittle(spot) || ['songs', 'new', 'vocal'].includes(spot)
+const OVER: Partial<Record<At, string>> = { song: 'song', look: 'look', songs: 'songs', new: 'new song', finished: 'finished' }
+const isAt = (spot: string): spot is At => isLittle(spot) || ['songs', 'new', 'vocal', 'finished'].includes(spot)
 const isAdding = (spot: string): spot is Adding => isAt(spot) && !isLittle(spot)
 
 const unitOf = (spot: string): Unit | undefined => UNITS.find((one) => BLOCKS[one].name === spot)
@@ -34,26 +36,27 @@ type Given = {
   layouts: Layouts
   adding: Pick<AddingState, 'shown' | 'open' | 'close'>
   opened: Readonly<Ref<Opened>>
+  finishing: Pick<Finishing, 'hasPane' | 'title' | 'isThere' | 'isComing' | 'first' | 'word' | 'text'>
   line: Pick<Line, 'typed' | 'said' | 'open' | 'close' | 'act'>
   /** Where to read what meek is, for someone who only has the demo. */
   about: (() => void) | null
 }
 
 /** Where you are, and the way back. A block is a place by its name. */
-function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen: Ref<boolean>, shut: () => void) {
+function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Given, isOpen: Ref<boolean>, shut: () => void) {
   const rack = () => (opened.value.kind === 'ready' ? opened.value.rack : null)
   const at = computed<At>(() => adding.shown.value ?? (rack() === null && isMixed(layouts.little.value) ? HOME : layouts.little.value))
-  /** A block or the readings of a song that still opens. Until it has them, its chain says what meek is at. */
+  /** A block, the readings or the finished song of a song that still opens. Until it has them, its chain says what meek is at. */
   const awaited = ref<string | null>(null)
-  const isOpening = () => view.value.kind === 'loading' || opened.value.kind === 'opening'
+  const isOpening = () => view.value.kind === 'loading' || opened.value.kind === 'opening' || finishing.isComing.value
   const spot = computed(() => {
     const open = rack()?.open.value
     if (adding.shown.value === null && awaited.value !== null) return awaited.value
     return at.value === 'block' && open ? BLOCKS[open].name : at.value
   })
 
-  /** While a song opens, nobody knows yet which blocks it has, so they count. */
-  const isThere = (one: string) => !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening())
+  /** While a song opens, nobody knows yet which blocks it has and whether it was finished, so they count. */
+  const isThere = (one: string) => (one === 'finished' ? finishing.hasPane.value || isOpening() : !isOfSong(one) || (rack()?.units.some((unit) => isMixed(one) || unit === unitOf(one)) ?? isOpening()))
   /** Opens a block, or a pane by its name. */
   function show(to: string) {
     const unit = unitOf(to)
@@ -61,12 +64,14 @@ function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen
     if (unit) return 'block'
     return isLittle(to) ? to : HOME
   }
+  /** Whether it is only there once its song is. */
+  const isAhead = (to: string, isNext: boolean) => (to === 'finished' ? isNext || isOpening() : isOfSong(to) && (isNext || rack() === null))
   function goTo(to: string, isNext: boolean) {
-    if (isAdding(to)) {
+    const waits = isAhead(to, isNext)
+    if (isAdding(to) && isThere(to) && !waits) {
       adding.open(to)
       return
     }
-    const waits = isOfSong(to) && (isNext || rack() === null)
     layouts.goTo(waits ? HOME : show(to))
     awaited.value = waits ? to : null
   }
@@ -79,10 +84,13 @@ function createPlaces({ isNarrow, view, layouts, adding, opened }: Given, isOpen
     },
     { flush: 'sync' },
   )
-  watch([opened, view], () => {
-    if (awaited.value === null || isOpening()) return
-    if (rack() !== null && isThere(awaited.value)) layouts.open.value = show(awaited.value)
+  watch([opened, view, finishing.isComing], () => {
+    const to = awaited.value
+    if (to === null || isOpening()) return
     awaited.value = null
+    if (rack() === null || !isThere(to)) return
+    if (isAdding(to)) adding.open(to)
+    else layouts.open.value = show(to)
   })
   watch(adding.shown, (now) => isNarrow.value && now === 'vocal' && (layouts.open.value = HOME), { flush: 'sync' })
   // The blocks of another take are other blocks.
@@ -132,15 +140,31 @@ function useWindow() {
 }
 
 /** What can be done with what is on the screen, the main thing first. It ends with what the last line is for, which a low screen has no room for. */
-function listOf({ opened, line: { act, open }, about }: Given, at: At): BlockAction[] {
+function listOf({ opened, line: { act, open }, about, finishing }: Given, at: At): BlockAction[] {
   const does = (name: string, verb: string, value?: string): BlockAction => ({ name, onPick: () => act(verb, value) })
   const rack = opened.value.kind === 'ready' ? opened.value.rack : null
-  const own = () => {
-    if (rack === null || at !== 'block') return [does('songs', 'songs'), does('look', 'show', 'look'), ...(about ? [{ name: 'get meek', onPick: about }] : [])]
-    const { name } = BLOCKS[rack.open.value]
-    return [{ ...does(rack.matching.value?.only === rack.open.value ? 'stop' : `match ${name}`, 'match', name), isMain: true }]
+  /** Beside the title there is room for one of the two. */
+  function other({ matching }: Rack): BlockAction[] {
+    if (!finishing.isThere.value) return []
+    const [{ value: word }, { value: text }] = [finishing.word, finishing.text]
+    return [{ ...(finishing.first.value === 'match' ? does(text, word) : does(matching.value ? 'stop' : 'match', 'match')), isMain: true }]
   }
-  return [...own(), ...(rack ? [does('undo', 'undo'), does('redo', 'redo'), does('reset', 'reset')] : []), { name: 'type a command', onPick: () => open() }]
+  function ofBlock(now: Rack): BlockAction[] {
+    const { name } = BLOCKS[now.open.value]
+    const isOwn = now.matching.value?.only === now.open.value
+    // Two that say stop would do the same.
+    const all = other(now).filter((one) => !isOwn || one.name !== 'stop').map((one) => ({ ...one, isMain: false }))
+    return [{ ...does(isOwn ? 'stop' : `match ${name}`, 'match', name), isMain: true }, ...all]
+  }
+  const ofSong = () => [
+    ...(rack ? other(rack) : []),
+    ...(finishing.hasPane.value ? [does('finished', 'finished')] : []),
+    does('songs', 'songs'),
+    does('look', 'show', 'look'),
+    ...(about ? [{ name: 'get meek', onPick: about }] : []),
+  ]
+  const own = rack && at === 'block' ? ofBlock(rack) : ofSong()
+  return [...own, ...(rack ? [does('undo', 'undo'), does('redo', 'redo'), does('reset', 'reset')] : []), { name: 'type a command', onPick: () => open() }]
 }
 
 export function createPhone(given: Given) {
@@ -155,6 +179,7 @@ export function createPhone(given: Given) {
   const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
   const unit = computed(() => (at.value === 'block' && rack.value ? rack.value.open.value : null))
   const title = computed(() => {
+    if (at.value === 'finished') return given.finishing.title.value
     if (unit.value) return BLOCKS[unit.value].name
     return OVER[at.value] ?? (at.value === 'vocal' ? 'vocal' : (selected.value ?? 'meek'))
   })

@@ -13,16 +13,19 @@ use std::thread;
 
 use clap::{Args, Parser, Subcommand};
 use meek_core::align::{align_to, place, separate};
-use meek_core::compare::{analyse, render};
+use meek_core::compare::{analyse_with, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
 use meek_core::files::wrong;
 use meek_core::fmt::{num, signed};
-use meek_core::last::{loudness, sits};
+use meek_core::last::loudness;
 use meek_core::mixer::{Checked, Rig};
+use meek_core::music::Music;
+use meek_core::notes::Notes;
 use meek_core::plot::timeline;
 use meek_core::sections::parse;
-use meek_core::take::Found;
+use meek_core::take::{Found, Pauses};
+use meek_core::tone::known;
 use meek_core::unheard::unheard;
 
 #[derive(Parser)]
@@ -81,9 +84,12 @@ enum Cmd {
         /// write the song here (default: '<song> finished.wav' beside your vocal)
         #[arg(long)]
         out: Option<String>,
-        /// leave the tone of your voice as it is. The eq copies some of the other singer's own voice, not only their mix
+        /// leave the tone of your voice as it is. The eq goes a part of the way to the original's, and some of that is the other singer's own voice
         #[arg(long)]
         no_eq: bool,
+        /// leave every word as loud as you sang it. Without this, words that jump out of their line go back towards it
+        #[arg(long)]
+        no_words: bool,
         /// make the song even if a file looks like the wrong one
         #[arg(long)]
         anyway: bool,
@@ -237,11 +243,14 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None)?;
+    let aligned = shift(&song_file, lag, inst.len())?;
+    let wrong = wrong(&aligned, &inst);
+    // With another song's off-vocal there may be no line to hear, and that is the reason to give.
+    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
     if let Some(marks) = marks {
         profile.sections = parse(marks, &it)?;
     }
-    let aligned = shift(&song_file, lag, inst.len())?;
+    let music = Music::read(&aligned, &vocal, &inst, bleed_db);
     let meta = store::Meta {
         full: absolute(full),
         inst: absolute(inst_path),
@@ -249,8 +258,10 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
         loudness: Some(loudness(&song_file)),
-        sits: Some(sits(&aligned, &vocal, &inst)),
-        wrong: Some(wrong(&aligned, &inst)),
+        sits: Some(music.sung),
+        music: Some(music),
+        wrong: Some(wrong),
+        anyway: false,
     };
     Ok(Original {
         meta,
@@ -266,9 +277,17 @@ impl Original {
     /// Keeps it as `song`, and says what it is like.
     fn keep(&self, song: &str) -> Result<String, String> {
         let p = &self.profile;
-        store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
-        let voice = store::song_file(song, "voice.wav")?;
-        store::replace(&voice, |tmp| encoded(&voice, tmp, &self.voice, "pcm_f32le"))?;
+        let [voice, notes] = ["voice.wav", "notes.bin"].map(|file| store::song_file(song, file));
+        let (voice, notes, heard) = (voice?, notes?, Notes::of(&self.voice).to_bytes());
+        // The last check goes with the reference before, so on a full disk that has to be found out first.
+        store::new_folder(song)?;
+        store::replace(&voice, |voice_tmp| {
+            encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;
+            store::replace(&notes, |notes_tmp| {
+                std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
+                store::save_reference(song, &self.meta, p, &self.it, &self.loud)
+            })
+        })?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
             "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
@@ -296,6 +315,8 @@ struct Placed {
     /// Whether it looks rendered from the start of the song.
     from_start: bool,
     found: Found,
+    /// Where nothing of it counts. A whole mix has none: what is left of its music is known already.
+    pauses: Pauses,
 }
 
 /// Finds where in the song a vocal belongs, by the original's loudness. One that is no more than `leave` samples from there
@@ -315,6 +336,7 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
         sure: found.sure,
         from_start: found.from_start,
         found: Found::default(),
+        pauses: Pauses::default(),
     })
 }
 
@@ -341,6 +363,7 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             sure: true,
             from_start: true,
             found: Found::default(),
+            pauses: Pauses::default(),
         };
         (placed, mix, store::Source::Mix)
     } else {
@@ -351,7 +374,13 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
             let inst = s.spawn(|| inst.is_file().then(|| load(&stored.meta.inst).ok()).flatten());
             (finish::recording(vocal), inst.join().unwrap_or(None))
         });
-        let placed = finish::taken_in(raw?, ref_k, inst.as_ref().map(|inst| (inst, it)))?;
+        let placed = finish::taken_in(
+            raw?,
+            &stored.profile,
+            ref_k,
+            inst.as_ref().map(|inst| (inst, it)),
+            finish::notes_of(song).as_ref(),
+        )?;
         (placed, vocal, store::Source::Vocal)
     };
     if let Some(path) = save_vocal {
@@ -369,14 +398,14 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
 /// the same take.
 pub(crate) fn listen_again(song: &str, was: &store::Check, inst: &Audio) -> Result<(), String> {
     let known = store::load_reference(song)?;
-    let (_, it, ref_k) = &known;
+    let (stored, it, ref_k) = &known;
     let raw = finish::recording(&was.input)?;
     let lag = (was.lag_ms * SR as f64 / 1000.0).round() as isize;
     let there = shift(&raw.take, lag, HOP * (ref_k.len() - 1))?;
     if !was.is_of(&track(&there, false).k) {
         return Err(format!("{} is another file now", was.input));
     }
-    let placed = finish::taken_in(raw, ref_k, Some((inst, it)))?;
+    let placed = finish::taken_in(raw, &stored.profile, ref_k, Some((inst, it)), finish::notes_of(song).as_ref())?;
     held(song, known, placed, &was.input, was.source, was.time.clone()).map(drop)
 }
 
@@ -392,20 +421,26 @@ fn held(
 ) -> Result<Heard, String> {
     let Placed {
         vocal,
-        track: vt,
+        track: mut vt,
         bleed_db,
         bleed_bands,
         lag,
         corr,
         sure,
         found,
+        pauses,
         ..
     } = placed;
+    // The picture of it still has all that you did.
+    let envelope = store::envelope(&vt.k);
+    pauses.silence(&mut vt);
     let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
-    let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
+    let before = store::before(song, &stored.profile, &it);
+    let has = known(&stored.profile, &prof, before.iter().map(|(then, mixed)| (then, mixed)));
+    let data = analyse_with(&stored.profile, &prof, has.as_deref(), house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }
@@ -425,18 +460,20 @@ fn held(
         lag_ms,
         corr,
     };
+    let inst = store::stamp(&it.k);
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked).with_eq(has);
     let made = store::Check {
         time,
         input: absolute(path),
         source,
         lag_ms,
         corr,
-        envelope: store::envelope(&vt.k),
+        envelope,
         profile: prof,
-        inst: Some(store::stamp(&it.k)),
+        inst: Some(inst),
         found,
+        mixed: rig.mixed().ok(),
     };
-    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked);
     store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
         encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
         std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))
@@ -465,9 +502,9 @@ fn baseline() -> Result<String, String> {
         "",
         SCALARS.iter().map(|k| format!("{k:>12}")).collect::<Vec<_>>().join(" ")
     )];
-    for (name, prof) in store::all_songs() {
-        let prof = match prof {
-            Ok(prof) => prof,
+    for (name, stored) in store::all_songs() {
+        let prof = match stored {
+            Ok(stored) => stored.profile,
             Err(why) => {
                 lines.push(why);
                 continue;
@@ -506,6 +543,7 @@ fn main() -> ExitCode {
             inst,
             out,
             no_eq,
+            no_words,
             anyway,
         } => finish::finish(&finish::Asked {
             song: &store::there(&song).unwrap_or(song),
@@ -513,6 +551,7 @@ fn main() -> ExitCode {
             vocal: &vocal,
             out: out.as_deref(),
             eq: !no_eq,
+            words: !no_words,
             anyway,
         }),
         Cmd::Baseline => baseline(),

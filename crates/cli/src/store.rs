@@ -38,6 +38,16 @@ pub struct Meta {
     /// What is wrong with the two files, if anything. An older meek kept nothing about it, and that is not to say that they are fine.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "looked")]
     pub wrong: Option<Option<Wrong>>,
+    /// Somebody has said that they go on with these two all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anyway: bool,
+}
+
+impl Meta {
+    /// What is wrong with the two files, unless somebody has said that they go on with them.
+    pub fn doubted(&self) -> Option<Wrong> {
+        self.wrong.flatten().filter(|_| !self.anyway)
+    }
 }
 
 /// What is written down as nothing was looked for, and what isn't there wasn't.
@@ -383,9 +393,13 @@ fn io(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Makes room for a song, if there is none of that name.
+pub fn new_folder(name: &str) -> Result<(), String> {
+    fs::create_dir_all(song_dir(name)?).map_err(io)
+}
+
 pub fn save_reference(name: &str, meta: &Meta, profile: &Profile, inst: &Track, ref_k: &[f32]) -> Result<(), String> {
     let dir = song_dir(name)?;
-    fs::create_dir_all(&dir).map_err(io)?;
     keep_last(&dir)?;
     let stored = serde_json::to_string_pretty(&serde_json::json!({ "meta": meta, "profile": profile })).map_err(io)?;
     let mut bytes = MAGIC.to_vec();
@@ -435,13 +449,84 @@ fn tidy(dir: &Path) {
     }
 }
 
+/// A take that became a song. Its place among them is the number a person knows it by, so one that was refused or replaced has none.
+/// `saved` is the song of it that was handed out last.
+#[derive(Serialize, Deserialize)]
+pub struct Made {
+    pub take: String,
+    #[serde(default)]
+    pub saved: Option<String>,
+}
+
+const MADE: &str = "made.json";
+
+/// The takes of a song that became one, in that order. It is written whole, so one that can't be read is one nobody has written.
+pub fn made(name: &str) -> Vec<Made> {
+    song_dir(name).map_or_else(|_| Vec::new(), |dir| made_in(&dir))
+}
+
+/// What is written down, and the take of the finished song there is: an older meek, or one that was ended right after it made that
+/// song, has not written that one down.
+fn made_in(dir: &Path) -> Vec<Made> {
+    let mut made = written(dir);
+    if let Some([take, _]) = now_finished(dir).filter(|[take, _]| made.iter().all(|one| one.take != *take)) {
+        made.push(Made { take, saved: None });
+    }
+    made
+}
+
+fn written(dir: &Path) -> Vec<Made> {
+    let text = fs::read(dir.join(MADE)).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// The take and the id of the finished song there is.
+fn now_finished(dir: &Path) -> Option<[String; 2]> {
+    let words: Value = serde_json::from_slice(&fs::read(dir.join(FINISHED[1])).ok()?).ok()?;
+    Some([words["take"].as_str()?.into(), words["id"].as_str()?.into()])
+}
+
+/// The number of a take, or the one it gets once it is a song.
+pub fn number(made: &[Made], take: &str) -> usize {
+    1 + made.iter().position(|one| one.take == take).unwrap_or(made.len())
+}
+
+/// Writes down the take of the finished song, which has its number for good then. That is asked for once there is one, and again before
+/// it goes.
+fn count(dir: &Path) {
+    let made = made_in(dir);
+    if made.len() > written(dir).len() {
+        let _ = keep_made(dir, &made);
+    }
+}
+
+fn keep_made(dir: &Path, made: &[Made]) -> Result<(), String> {
+    write(&dir.join(MADE), serde_json::to_string(made).map_err(io)?)
+}
+
+/// Writes down that the page has handed out a song of this take. False if no song was made of it.
+pub fn saved(name: &str, take: &str, id: &str) -> Result<bool, String> {
+    let dir = song_dir(name)?;
+    let mut made = made_in(&dir);
+    let Some(one) = made.iter_mut().find(|one| one.take == take) else {
+        return Ok(false);
+    };
+    // Another window may still hand out an older song of this take. The one there is now stays saved.
+    let now = now_finished(&dir).map(|[_, id]| id);
+    if one.saved.is_none() || one.saved != now {
+        one.saved = Some(id.into());
+    }
+    keep_made(&dir, &made).map(|()| true)
+}
+
 /// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
 /// beside each other, wherever this stops. Without room for both, the one before stays. Ended between the two, there is none, and
 /// `finish` makes it again.
 pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
     let [sound, words] = FINISHED.map(|file| song_file(name, file));
-    let (sound, words) = (sound?, words?);
-    tidy(&song_dir(name)?);
+    let (sound, words, dir) = (sound?, words?, song_dir(name)?);
+    tidy(&dir);
+    count(&dir);
     replace(&words, |tmp| {
         fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
         replace(&sound, |tmp| {
@@ -451,11 +536,14 @@ pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) ->
                 _ => Ok(()),
             }
         })
-    })
+    })?;
+    count(&dir);
+    Ok(())
 }
 
-/// A finished song goes with the take it was made from.
+/// A finished song goes with the take it was made from, which keeps its number.
 fn unfinished(dir: &Path) {
+    count(dir);
     for file in FINISHED.iter().rev() {
         let _ = fs::remove_file(dir.join(file));
     }
@@ -482,6 +570,11 @@ pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
             .iter()
             .for_each(|key| meta[*key] = now[*key].clone())
     })
+}
+
+/// Writes down that somebody goes on with a song's files, whatever meek thinks of them.
+pub fn go_on(name: &str) -> Result<(), String> {
+    note(name, |meta| meta["anyway"] = true.into())
 }
 
 /// Changes what is written down about a song's files, and leaves all the rest as it is.
@@ -570,8 +663,8 @@ pub fn load_reference(name: &str) -> Result<(Stored, Track, Vec<f32>), String> {
     Ok((stored, track, ref_k))
 }
 
-/// Each measured song, with its original's numbers or what is wrong with it.
-pub type Song = (String, Result<Profile, String>);
+/// Each measured song, with what is kept of its original or what is wrong with it.
+pub type Song = (String, Result<Stored, String>);
 
 pub fn all_songs() -> Vec<Song> {
     let Ok(entries) = fs::read_dir(home().join("songs")) else {
@@ -582,14 +675,14 @@ pub fn all_songs() -> Vec<Song> {
         .filter(|e| e.path().join("reference.json").exists())
         .filter_map(|e| e.file_name().into_string().ok())
         .map(|name| {
-            let profile = load_stored(&name).and_then(|stored| {
+            let stored = load_stored(&name).and_then(|stored| {
                 fs::File::open(song_dir(&name)?.join("tracks.bin"))
                     .map_err(io)
                     .and_then(|mut f| layout(&mut f))
                     .map_err(|why| damaged(&name, "tracks.bin", why))?;
-                Ok(stored.profile)
+                Ok(stored)
             });
-            (name, profile)
+            (name, stored)
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -598,7 +691,7 @@ pub fn all_songs() -> Vec<Song> {
 
 /// The median of the healthy originals.
 pub fn house() -> (Option<House>, usize) {
-    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, p)| p.ok()).collect();
+    let refs: Vec<Profile> = all_songs().into_iter().filter_map(|(_, s)| Some(s.ok()?.profile)).collect();
     if refs.len() < 2 {
         return (None, refs.len());
     }

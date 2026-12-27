@@ -243,11 +243,13 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
-    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None)?;
+    let aligned = shift(&song_file, lag, inst.len())?;
+    let wrong = wrong(&aligned, &inst);
+    // With another song's off-vocal there may be no line to hear, and that is the reason to give.
+    let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
     if let Some(marks) = marks {
         profile.sections = parse(marks, &it)?;
     }
-    let aligned = shift(&song_file, lag, inst.len())?;
     let music = Music::read(&aligned, &vocal, &inst, bleed_db);
     let meta = store::Meta {
         full: absolute(full),
@@ -258,7 +260,8 @@ fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<
         loudness: Some(loudness(&song_file)),
         sits: Some(music.sung),
         music: Some(music),
-        wrong: Some(wrong(&aligned, &inst)),
+        wrong: Some(wrong),
+        anyway: false,
     };
     Ok(Original {
         meta,
@@ -274,10 +277,17 @@ impl Original {
     /// Keeps it as `song`, and says what it is like.
     fn keep(&self, song: &str) -> Result<String, String> {
         let p = &self.profile;
-        store::save_reference(song, &self.meta, p, &self.it, &self.loud)?;
-        let voice = store::song_file(song, "voice.wav")?;
-        store::replace(&voice, |tmp| encoded(&voice, tmp, &self.voice, "pcm_f32le"))?;
-        store::write(&store::song_file(song, "notes.bin")?, Notes::of(&self.voice).to_bytes())?;
+        let [voice, notes] = ["voice.wav", "notes.bin"].map(|file| store::song_file(song, file));
+        let (voice, notes, heard) = (voice?, notes?, Notes::of(&self.voice).to_bytes());
+        // The last check goes with the reference before, so on a full disk that has to be found out first.
+        store::new_folder(song)?;
+        store::replace(&voice, |voice_tmp| {
+            encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;
+            store::replace(&notes, |notes_tmp| {
+                std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
+                store::save_reference(song, &self.meta, p, &self.it, &self.loud)
+            })
+        })?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
             "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
@@ -492,9 +502,9 @@ fn baseline() -> Result<String, String> {
         "",
         SCALARS.iter().map(|k| format!("{k:>12}")).collect::<Vec<_>>().join(" ")
     )];
-    for (name, prof) in store::all_songs() {
-        let prof = match prof {
-            Ok(prof) => prof,
+    for (name, stored) in store::all_songs() {
+        let prof = match stored {
+            Ok(stored) => stored.profile,
             Err(why) => {
                 lines.push(why);
                 continue;

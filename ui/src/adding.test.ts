@@ -1,122 +1,18 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import AddPane from './AddPane.vue'
-import paneText from './AddPane.vue?raw'
 import { addingCommands, createAdding } from './adding'
-import { Refused, type Role } from './api'
-import { draws, mounted } from './fake-dom'
+import { Refused } from './api'
+import { drag, drawPane, fakeMeek, file, heard, paneOn } from './fake-adding'
+import { mounted } from './fake-dom'
 import { page as drawnPage } from './fake-page'
-import { type Deferred, deferred, report, song as blank, tick } from './fixtures'
-import { type Command, createLine } from './line'
-import Button from './parts/Button.vue'
-import buttonText from './parts/Button.vue?raw'
-import FileDrop from './parts/FileDrop.vue'
-import fileDropText from './parts/FileDrop.vue?raw'
-import NewSong from './parts/NewSong.vue'
-import newSongText from './parts/NewSong.vue?raw'
-import Pane from './parts/Pane.vue'
-import frameText from './parts/Pane.vue?raw'
-import Rows from './parts/Rows.vue'
-import rowsText from './parts/Rows.vue?raw'
-import SongList from './parts/SongList.vue'
-import listText from './parts/SongList.vue?raw'
-import Words from './parts/Words.vue'
-import wordsText from './parts/Words.vue?raw'
-import YourVocal from './parts/YourVocal.vue'
-import yourVocalText from './parts/YourVocal.vue?raw'
-import { createSession } from './session'
+import { song as blank, report, tick } from './fixtures'
+import { createLine } from './line'
 import { createTakes } from './takes'
-import TakesPane from './TakesPane.vue'
-import takesText from './TakesPane.vue?raw'
-import type { Damaged, Song, SongSummary, Source } from './types'
+import type { Song, Source } from './types'
 
-/** What the page hears from the window. `first` is what it hears before the part that is dropped on. */
-const heard: Record<string, (e: object) => void> = {}
-
-beforeAll(() => {
-  draws([AddPane, paneText], [Pane, frameText], [NewSong, newSongText], [SongList, listText], [FileDrop, fileDropText], [Button, buttonText], [YourVocal, yourVocalText], [Words, wordsText], [TakesPane, takesText], [Rows, rowsText])
-  vi.stubGlobal('window', { addEventListener: (name: string, hears: (e: object) => void, first?: boolean) => (heard[first ? `${name} first` : name] = hears), removeEventListener: () => {} })
-})
+beforeAll(drawPane)
 afterAll(() => void vi.unstubAllGlobals())
-
-const file = (name: string) => new File(['x'], name)
-/** Something from outside, dragged over the page or dropped on it. */
-async function drag(name: 'dragover' | 'drop', ...files: File[]) {
-  const prevented = vi.fn()
-  const e = { dataTransfer: { types: ['Files'], files }, defaultPrevented: false, preventDefault: prevented }
-  heard[`${name} first`]?.(e)
-  heard[name]?.(e)
-  await tick()
-  return prevented.mock.calls.length > 0
-}
-
-/** A meek with these songs. It writes down what it is asked, and answers a measurement when the test says so. */
-function fakeMeek(songs: Record<string, Partial<Song>>) {
-  const calls: string[] = []
-  const later: Record<'reference' | 'check', Deferred<Song> | undefined> = { reference: undefined, check: undefined }
-  const summary = ([name, { damaged }]: [string, Partial<Song>]): SongSummary => ({ name, phrases: 0, checked: null, level: null, fixes: null, damaged: damaged ?? null })
-  const server = {
-    songs: async () => ({ songs: Object.entries(songs).map(summary), house: 0 }),
-    song: async (name: string) => {
-      const damaged: Damaged | null | undefined = songs[name]?.damaged
-      if (damaged?.what === 'song') throw new Refused('cut off', { damaged })
-      return blank(name, songs[name])
-    },
-    upload: async (_: string, role: Role) => {
-      calls.push(`upload ${role}`)
-      return { bytes: 1 }
-    },
-    reference: (name: string, sections: string) => {
-      calls.push(`reference ${name} ${sections}`.trim())
-      later.reference = deferred<Song>()
-      return later.reference.promise
-    },
-    check: (name: string, source: Source) => {
-      calls.push(`check ${name} ${source}`)
-      later.check = deferred<Song>()
-      return later.check.promise
-    },
-  }
-  /** The measurement that waits is done, and the song is what it says from now on. */
-  async function done(which: 'reference' | 'check', name: string, song: Partial<Song> = {}) {
-    songs[name] = song
-    later[which]?.resolve(blank(name, song))
-    await tick()
-    await tick()
-  }
-  return { server, calls, later, done }
-}
-
-/** The pane on a page with that meek, with a song open or none. */
-async function paneOn({ server }: ReturnType<typeof fakeMeek>, first: string | null = null) {
-  const session = createSession(server, { load: () => {} })
-  const adding = createAdding({ api: server, session, goTo: (name) => void session.open(name) })
-  await session.refreshList()
-  await session.open(first)
-  const song: Command = { verb: 'song', takes: '<name>', about: '', run: (name) => void session.open(name) }
-  const line = createLine([song, ...addingCommands({ view: session.view, adding })])
-  const takes = createTakes(computed(() => (session.view.value.kind === 'song' ? session.view.value.song : null)))
-  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, takes, line, isFree: false })
-  /** What a command or a press does is on the screen a moment later. */
-  async function act(verb: string, value = '') {
-    line.act(verb, value)
-    await tick()
-  }
-  async function press(says: string) {
-    await page.press(says)
-    await tick()
-  }
-  async function listen(...files: string[]) {
-    for (const [i, name] of files.entries()) await page.pick(i, name)
-    await page.fire(page.tagged('form')[0], 'onSubmit')
-    await tick()
-  }
-  const escape = async () => {
-    heard['keydown']?.({ key: 'Escape', defaultPrevented: false })
-    await tick()
-  }
-  return { ...page, adding, session, line, act, press, listen, escape }
-}
 
 it('a song is added and a vocal checked without leaving the page, and what is refused is said on its own row', async () => {
   const songs: Record<string, Partial<Song>> = {}
@@ -162,6 +58,73 @@ it('a song is added and a vocal checked without leaving the page, and what is re
   expect(meek.calls).toEqual(['upload yours', 'check night-train mix'])
   await meek.done('check', 'night-train')
   expect([page.adding.shown.value, page.text()]).toEqual([null, ''])
+})
+
+it('wrong files are named where they were added, and one press puts them right or goes on', async () => {
+  const swapped = { kind: 'swapped', why: 'the voice is in the off-vocal', hint: 'the original has the singer' } as const
+  const strangers = { kind: 'strangers', why: 'not the music of this original', hint: 'the original stays' } as const
+  const songs: Record<string, Partial<Song>> = { one: {} }
+  const meek = fakeMeek(songs)
+  const page = await paneOn(meek, 'one')
+  await page.act('new', 'song two')
+  await page.type(1, '0:00 intro')
+  await page.listen('off.wav', 'song.wav')
+  await page.act('swap')
+  expect(page.line.said.value.text).toBe('swap: wait until meek has listened to two')
+  meek.calls.length = 0
+  await meek.done('reference', 'two', { check: null, wrong: swapped, swapped: true })
+  // On its own row, with the files still there. It is the open song by now, so a vocal goes to it.
+  expect(page.saidIn(swapped.why)).toEqual([false, true, false])
+  expect([page.saidIn('off.wav')[0], page.adding.shown.value, page.session.selected.value, page.text().includes('listen to it')]).toEqual([true, 'new', 'two', false])
+  await page.press('swap')
+  await meek.done('reference', 'two', { check: null })
+  // Nothing is sent again, and your vocal is next.
+  expect(meek.calls.splice(0)).toEqual(['reference two 0:00 intro swapped'])
+  expect([page.session.selected.value, page.adding.shown.value, page.line.said.value.text]).toEqual(['two', 'vocal', 'swap  the files of two are the right way round now'])
+
+  // Whoever has gone elsewhere is told, and the song itself says what is wrong and what to do.
+  await page.act('new', 'song three')
+  await page.listen('a.wav', 'b.wav')
+  await page.escape()
+  meek.calls.length = 0
+  await meek.done('reference', 'three', { check: null, wrong: strangers })
+  expect(page.text()).toBe('! three: not the music of this original see it')
+  await page.press('see it')
+  expect(page.text()).toBe('! not the music of this original the original stays pick another off-vocal go on anyway')
+  await page.act('swap')
+  expect(page.line.said.value).toMatchObject({ isWrong: true })
+  // The original stays, also tomorrow, when the form has forgotten both.
+  await page.act('new', 'song four')
+  await page.press('listen to it')
+  await page.fire(page.tagged('form')[0], 'onSubmit')
+  expect(page.saidIn('first.')).toEqual([true, true, false])
+  await page.act('new', 'song three')
+  expect([page.saidIn('the one there is')[0], page.saidIn('from the same release')[1]]).toEqual([true, true])
+  await page.pick(1, 'right.wav')
+  await page.listen()
+  expect(meek.calls.splice(0)).toEqual(['upload inst', 'reference three  with only inst'])
+  await meek.done('reference', 'three', { check: null, wrong: strangers })
+  await page.press('go on anyway')
+  await tick()
+  expect([meek.calls, page.adding.shown.value, page.text().includes(strangers.why)]).toEqual([['anyway three'], 'vocal', false])
+
+  // A vocal says it at its check, until you have finished a song with it.
+  const mixed = { time: 'v1', input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1, wrong: { kind: 'mixed', why: 'the music is in your vocal' } } as const
+  await page.escape()
+  songs['four'] = { check: mixed }
+  await page.act('song', 'four')
+  expect(page.text()).toBe('! the music is in your vocal drop another vocal')
+  songs['five'] = { check: mixed, finished: { id: 'x', seconds: 1, file: '', loud: '', live: '', chain: { steps: [], sends: [], fader: { id: 5, on: true, lock: false, kind: 'fader', set: { level: 0, moves: [] } } }, says: [] } }
+  await page.act('song', 'five')
+  expect(page.text()).toBe('')
+
+  // Whoever went on with swapped files can still turn them round. The vocal goes with that only if its file is gone, and that is said.
+  const { wrong: _, ...take } = mixed
+  songs['six'] = { check: take, swapped: true }
+  await page.act('song', 'six')
+  await page.act('swap')
+  await meek.done('reference', 'six', { check: null })
+  expect([meek.calls.at(-1), page.line.said.value.text]).toEqual(['reference six  swapped', 'swap  the files of six are the right way round now. drop your vocal again'])
 })
 
 it('what meek is at and how it came out are said wherever you have gone, and take you nowhere', async () => {
@@ -218,8 +181,9 @@ it('one more take of your vocal is listened to at once, unless that would lose w
   const last = (source: Source) => ({ check: { time: 'v0', input: 'x.wav', source, lag_ms: 0, corr: 1 } })
   const meek = fakeMeek({ one: last('vocal'), old: last('mix') })
   const page = await paneOn(meek, 'one')
+  page.props['isUnsaved'] = true
   await drag('drop', file('take-02.wav'))
-  expect([meek.calls, page.text().includes('listen to it')], 'a block is yours').toEqual([[], true])
+  expect([meek.calls, page.text().includes('listen to it'), page.text().includes('which isn’t saved yet')], 'a song or a block of yours would be gone').toEqual([[], true, true])
   // The place for a vocal is where you say what it is, so there it waits too.
   page.props['isFree'] = true
   await drag('drop', file('take-02.wav'))

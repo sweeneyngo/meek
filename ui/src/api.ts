@@ -1,19 +1,21 @@
 import { fileExt } from './format'
-import type { AudioName, Bin, Damaged, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
+import type { AudioName, Bin, Damaged, Doubt, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, and `says` why no song was made of the files. */
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, `says` why no song was made of the files, and `kind` which of them are wrong. */
 export class Refused extends Error {
   readonly file: Role | undefined
   readonly damaged: Damaged | undefined
   readonly says: readonly Say[] | undefined
+  readonly kind: Doubt['kind'] | undefined
 
-  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[] } = {}) {
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[]; kind?: Doubt['kind'] } = {}) {
     super(message)
     this.file = about.file ?? undefined
     this.damaged = about.damaged ?? undefined
     this.says = about.says
+    this.kind = about.kind
   }
 }
 
@@ -32,7 +34,7 @@ async function answered(path: string, init?: RequestInit): Promise<Response> {
   const res = await ask(path, init)
   if (res.ok) return res
   const body: unknown = await res.json().catch(() => null)
-  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[] }
+  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[]; kind?: Doubt['kind'] }
   throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
 }
 
@@ -70,7 +72,10 @@ const local = {
       if (e instanceof Refused || !(e instanceof Error)) throw e
       throw new Error(`${e.message} Drop the file again.`, { cause: e })
     }),
-  reference: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/reference`, post({ sections })),
+  /** With `sent`, the song keeps its other files and its vocal, and with `swap` it has its two the other way round. */
+  reference: (name: string, how: { sections: string; sent?: readonly Role[]; swap?: boolean }) => call<Song>(`/api/songs/${enc(name)}/reference`, post(how)),
+  /** Goes on with a song's files, whatever meek thinks of them. */
+  anyway: (name: string) => call<Song>(`/api/songs/${enc(name)}/anyway`, { method: 'POST' }),
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
   rename: (name: string, to: string) => call<{ name: string }>(`/api/songs/${enc(name)}/name`, post({ to })),
   parts: (name: string, sections: string) => call<Song>(`/api/songs/${enc(name)}/parts`, post({ sections })),
@@ -79,6 +84,7 @@ const local = {
   rig: (song: Song) => bytes(`/api/songs/${enc(song.name)}/rig`),
   finish: (name: string, wanted: Wanted) => call<Finished>(`/api/songs/${enc(name)}/finish`, { ...post(wanted), signal: AbortSignal.timeout(LONGEST) }),
   finished,
+  saved: (name: string, { take, id }: { take: string; id: string }) => call<{ name: string }>(`/api/songs/${enc(name)}/saved`, post({ take, id })),
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
@@ -87,10 +93,19 @@ const demoFile = (name: string) => `${import.meta.env.BASE_URL}demo/${name}`
 const refuse = () => Promise.reject<never>(new Error(DEMO_ONLY))
 
 const demo: typeof local = {
-  songs: () => call(demoFile('songs.json')),
-  song: () => call(demoFile('song.json')),
+  // It can finish none, so it doesn't say that one isn't.
+  songs: async () => {
+    const all = await call<Awaited<ReturnType<typeof local.songs>>>(demoFile('songs.json'))
+    return { ...all, songs: all.songs.map((one) => ({ ...one, source: null })) }
+  },
+  // Its one take never became a song, and is still the first.
+  song: async () => {
+    const { numbered: _, ...song } = await call<Song>(demoFile('song.json'))
+    return song
+  },
   upload: refuse,
   reference: refuse,
+  anyway: refuse,
   check: refuse,
   rename: refuse,
   parts: refuse,
@@ -98,6 +113,7 @@ const demo: typeof local = {
   restore: refuse,
   finish: refuse,
   finished: refuse,
+  saved: refuse,
   rig: () => bytes(demoFile('rig.bin')),
   audio: (_song, which) => demoFile(`${which}.mp3`),
 }

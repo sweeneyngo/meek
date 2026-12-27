@@ -44,8 +44,10 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [playing](../../ui/src/playing.ts) | the commands for the song and for what you hear |
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
-| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, and the commands for them |
+| [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, what puts wrong files right, and the commands for them |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
+| [saving](../../ui/src/saving.ts) | hands the finished song to the browser, and tells meek that you have it |
+| [reopening](../../ui/src/reopening.ts) | opens a finished song as it was left: its blocks, its file to play and to save, and one step back to your take |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
 | [takes](../../ui/src/takes.ts) | the checks there have been of a song: what was off in each, whether that came closer, and the command to look at one |
 | [phone](../../ui/src/phone.ts) | the page on a narrow screen: where you are, how you get to every other place, and what can be done there |
@@ -75,9 +77,9 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
 | [FileDrop](../../ui/src/parts/FileDrop.vue) | a place to drop or pick one file, which says what is wrong with it |
-| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts |
+| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts, and which file is the wrong one |
 | [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
-| [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged |
+| [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged or has wrong files |
 | [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
 | [Band](../../ui/src/parts/Band.vue) | one band of an EQ: its kind and its three numbers |
 | [BlockInfo](../../ui/src/parts/BlockInfo.vue) | what a block is, and what you can do with it |
@@ -121,6 +123,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
 | [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
+| [wanted](../../ui/src/wanted.ts) | your blocks on their way to a finished song and back: which are yours, which you keep, and how the song left them |
+| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | what can be typed for a block, what changed in one, and what only you can put right |
@@ -236,6 +240,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
 
+Whether the two files belong together is worked out in step 6 (`wrong` in files.rs). The answer to step 5 says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again. If the two are swapped or the same recording, the finished song still says so (`gone_on`), and `swap` still works.
+
 ### drop your vocal
 
 1. [YourVocal](../../ui/src/parts/YourVocal.vue) `pick` only your vocal, or your whole mix
@@ -253,6 +259,8 @@ If you drop the singer's own track too, `align_to` lines it up, and there is not
 13. [rack](../../ui/src/rack.ts) `openRack` asks for a recipe and sets the marks
 
 From your whole mix, the off-vocal is taken out first, the way it is when you add a song.
+
+If the vocal has the music in it, or fits the song nowhere, the answer says so (`doubt_of_take` in door.rs), and the line stands over the blocks until you drop another one or finish it anyway.
 
 ### turn a knob
 
@@ -295,7 +303,7 @@ From your whole mix, the off-vocal is taken out first, the way it is when you ad
 
 1. [Workbench](../../ui/src/Workbench.vue) `act` the button, which says `save` once there is a song
 2. [line](../../ui/src/line.ts) `act` runs it as a command. A match that runs ends first
-3. [finishing](../../ui/src/finishing.ts) `finish` `wantedOf` your blocks and those you keep go out locked, so meek only sets the others
+3. [finishing](../../ui/src/finishing.ts) `finish` and [wanted](../../ui/src/wanted.ts) `wantedOf` your blocks and those you keep go out locked, so meek only sets the others
 4. [api](../../ui/src/api.ts) `finish` asks for the song
 5. [serve](../../crates/cli/src/serve.rs) `finish` one at a time, and [apart](../../crates/cli/src/apart.rs) `run` in a second meek
 6. [door](../../crates/cli/src/door.rs) `asked_for` `look_right` the same take as on the page, and files that are what they are given as
@@ -307,9 +315,11 @@ From your whole mix, the off-vocal is taken out first, the way it is when you ad
 12. [sound](../../ui/src/sound.ts) `finished` `you` is the file, until a knob turns
 13. [graph](../../ui/src/graph.ts) `standIn` the file takes the place of your vocal and the music, at the same moment
 14. [FinishedPane](../../ui/src/FinishedPane.vue) `made` `save`, and what meek can’t change
-15. [finishing](../../ui/src/finishing.ts) `download` hands the same file to the browser
+15. [saving](../../ui/src/saving.ts) `download` hands the same file to the browser, and tells meek so, for the list of songs
 
 A take that an older meek heard is listened to once more on the way (`listen_again` in main.rs). Then the page has its sound and its numbers anew (`hear` in finishing.ts).
+
+Opened again, also after a reload, the song is still there: `openAgain` in reopening.ts sets the blocks as they were and fetches the file.
 
 ## Where to change
 
@@ -419,6 +429,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [mixer](../../crates/core/src/mixer.rs) `MAGIC` `to_bytes` `from_bytes` the pack the page opens. The same goes for its mark, but not for one more name in `Kept`: an older meek passes over that.
 5. [serve](../../crates/cli/src/serve.rs) `upload` `tidy` the files you dropped, and when they go
 6. [store](../../crates/cli/src/store.rs) `save_finished` `unfinished` the song that the page finished last, and when it goes
+7. [store](../../crates/cli/src/store.rs) `Made` `number` which takes became a song, which is their number, and which of them were saved
 
 Songs measured by an older meek have to keep opening, or say what to do instead.
 

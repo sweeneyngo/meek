@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use meek_core::compare::{House, Report, Status, analyse};
+use meek_core::compare::{House, Report, Status, analyse_with};
 use meek_core::dsp::FPS;
 use meek_core::features::{Profile, Track};
 use meek_core::unheard::unheard;
@@ -169,16 +169,17 @@ fn fixes(rep: &Report) -> usize {
     let rows = rep.dynamics.iter().chain(&rep.space).map(|r| r.status);
     let sections = rep.sections.iter().map(|s| s.status);
     rows.chain(sections).chain([rep.delay.status]).filter(|s| *s == Status::Fix).count()
-        + rep.tone.fit.as_ref().map_or(0, |f| f.bands.len())
+        // One EQ is one thing to set, however many bands it has. What it leaves of the tone is nothing to do.
+        + usize::from(rep.tone.fit.as_ref().is_some_and(|f| !f.bands.is_empty()))
         + rep.rides.len()
 }
 
 /// The report on a check, or what is damaged. Saved numbers that don't fit together can panic the analysis, and
 /// the original held against itself tells whose numbers those are.
 fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
-    let held = |yours: &Profile, lag_ms, corr| std::panic::catch_unwind(|| analyse(original, yours, house, n, lag_ms, corr));
-    held(&check.profile, check.lag_ms, check.corr).map_err(|_| {
-        if held(original, 0.0, 1.0).is_ok() {
+    let held = |yours: &Profile, has, lag_ms, corr| std::panic::catch_unwind(|| analyse_with(original, yours, has, house, n, lag_ms, corr));
+    held(&check.profile, check.has(), check.lag_ms, check.corr).map_err(|_| {
+        if held(original, None, 0.0, 1.0).is_ok() {
             let why = format!("'{name}' has a damaged last check: its saved numbers don't fit together. Check your mix again.");
             damaged("check", why)
         } else {
@@ -190,17 +191,10 @@ fn report(name: &str, original: &Profile, check: &store::Check, house: Option<&H
 /// This many of a song's last checks are held against its original for the page.
 const TAKES: usize = 12;
 
-/// The last checks, oldest first, to see whether each came closer. One made over other lines of the original, or against
-/// another off-vocal, can't be set beside the rest. That happens when other files are measured under the same name.
+/// The last checks, oldest first, to see whether each came closer.
 fn takes(name: &str, original: &Profile, inst: &Track, house: Option<&House>, n: usize) -> Vec<Value> {
-    let stamp = store::stamp(&inst.k);
-    let same_music = |check: &store::Check| check.inst.is_none_or(|made_with| made_with == stamp);
-    let same_lines = |check: &store::Check| {
-        let mut both = check.profile.phrases.iter().zip(&original.phrases);
-        check.profile.phrases.len() == original.phrases.len() && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
-    };
     let mut last: Vec<Value> = store::takes(name)
-        .filter(|(_, check)| same_music(check) && same_lines(check))
+        .filter(|(_, check)| check.is_beside(original, inst))
         .filter_map(|(no, check)| {
             let report = report(name, original, &check, house, n).ok()?;
             Some(json!({ "n": no, "time": check.time, "report": report }))

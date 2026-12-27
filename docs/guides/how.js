@@ -136,10 +136,10 @@ function readingRow(i) {
   ]
   seen.forEach((cell) => cell.setAttribute('aria-hidden', 'true'))
   const row = el('li', { class: 'mk-reading' }, spoken, seen)
-  function show({ yours, off, ok }) {
+  function show({ yours, off, ok, left }) {
     row.classList.toggle('is-ok', ok)
     value.textContent = text(yours)
-    spoken.textContent = `${name}: yours ${text(yours)}, the original ${text(original)} ${unit}, ${ok ? 'close enough' : 'off'}`
+    spoken.textContent = `${name}: yours ${text(yours)}, the original ${text(original)} ${unit}, ${left ? 'left as it is' : ok ? 'close enough' : 'off'}`
     const lean = 50 * (off === null ? -1 : clamp(off / NOTCHES, -1, 1))
     bar.style.left = `${50 + Math.min(0, lean)}%`
     bar.style.width = `max(2px, ${Math.abs(lean)}%)`
@@ -249,9 +249,15 @@ const setUnits = () =>
     'Set one unit at a time, twice over',
     matching(),
     facts(
-      ['one notch', 'on a bar is close enough. Press a line to see and hear your vocal at that point.'],
+      [
+        'one notch',
+        'on a bar is close enough. While the tone differs, meek asks for nothing about presence and esses, because that is the tone too. Press a line to see and hear your vocal at that point.',
+      ],
       ['space first', 'Echoes and reverb fill the gaps between words. Otherwise the compressor would be asked to.'],
-      ['twice', 'because each unit moves the others’ readings: see what the first five upset.'],
+      [
+        'twice',
+        'because each unit moves the others’ readings: see what the first five upset. Only the EQ goes by your vocal as it came, so its second turn changes nothing.',
+      ],
       [
         'no rendering',
         'meek knows what each setting does to its readings, so it can follow a knob while you turn it. Only the last line’s readings come from real sound.',

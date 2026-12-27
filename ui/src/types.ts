@@ -38,7 +38,22 @@ export type SectionRow = {
 export type Odd = { part: string; key: string; label: string; diff: Num; advice: string; fit?: Fit; delay?: Delay }
 
 export type Band = { kind: 'bell' | 'low shelf' | 'high shelf' | 'low cut' | 'high cut'; freq: number; gain: number; bw: number }
-export type Fit = { top_hz: number; before: number; after: number; bands: Band[]; by_band: [number, number][] }
+/** A stretch from low to high, and how far yours is over the original there. Without `from` or `to` it has no such end. */
+export type Gap = { from: Num; to: Num; db: number }
+/**
+ * `bands` is what is still missing. `off` is where the take, as it was sung, is further off than voices are, and `left` where the
+ * tone still differs once the bands are on. `says` has both in words. An older meek says none of the three.
+ */
+export type Fit = {
+  top_hz: number
+  before: number
+  after: number
+  bands: Band[]
+  by_band: [number, number][]
+  off?: Gap | null
+  left?: Gap | null
+  says?: string | null
+}
 export type Tone = { pitched: boolean; floor_hz: number; fit: Fit | null }
 export type Voice = { orig: [Num, Num, Num]; yours: [Num, Num, Num]; semis: Num; highpass: Num; sub_bass: Num }
 export type Ride = { start: number; end: number; db: number }

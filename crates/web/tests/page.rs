@@ -183,7 +183,7 @@ fn the_page_gets_meeks_own_answers() {
     let there = rig.within("Verse").expect("a verse");
     assert_eq!(
         verse.0["report"],
-        as_text(&there.compare(&there.read(&rig.play(&any)).expect("read")))
+        as_text(&there.compare(&any, &there.read(&rig.play(&any)).expect("read")).expect("report"))
     );
     assert_ne!(verse.0["report"], whole.0["report"]);
     assert_eq!(verse.1, whole.1);

@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Barrier;
 use std::time::{Duration, Instant};
 
-use common::{Rng, SONG, compress, delay, eq, mix, reverb, scale, shaped_noise, synth_song};
+use common::{Rng, SONG, compress, delay, eq, mix, reverb, scale, shaped_noise, synth_song, synth_song_moved};
 use meek_core::chain::Chain;
 use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
@@ -1380,7 +1380,10 @@ fn taken_for(tray: &Value) -> Vec<Value> {
 #[test]
 fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     let dir = scratch("new");
-    let (t, _) = sung(&dir);
+    let (t, tone) = sung(&dir);
+    // Yours is another voice than the original's: nobody sings a line twice in the very same pitch.
+    let (_, yours, _) = synth_song_moved(40.0, 7, 0.2);
+    wav(&t.vocal, &mix(&yours, &shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003)));
     let home = dir.join("home");
     let mut server = Server::start(&home);
     let make = |server: &Server, tray: &Value, how: Value| {
@@ -1448,13 +1451,35 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     // The same two files again, whatever they are called, are its next take.
     dropped(&server, 1, "a.wav", &t.inst);
     dropped(&server, 2, "b.wav", &t.vocal);
-    let again = dropped(&server, 3, "c.wav", &t.full);
+    dropped(&server, 3, "c.wav", &t.full);
+    let singer = dir.join("singer.wav");
+    wav(&singer, &tone);
+    // What else you give is not dropped without a word: the singer alone, and the parts.
+    dropped(&server, 4, "d.wav", &singer);
+    let again = server.post("/api/new/4", r#"{"is":"singer"}"#).json()["id"].clone();
+    let again = json!({ "id": again, "known": server.get("/api/new").json()["known"] });
     assert_eq!(again["known"], "Night Train");
-    let again = make(&server, &again, json!({ "name": "Another" })).json();
-    assert_eq!(
-        (&again["name"], again["takes"].as_array().map(Vec::len)),
-        (&"Night Train".into(), Some(2))
-    );
+    // A meek that is stopped here has the files and the take, and a second press makes no other one.
+    let (new, aside) = (home.join("new"), dir.join("aside"));
+    std::fs::create_dir(&aside).expect("a folder");
+    let all = |from: &Path, to: &Path| {
+        for file in std::fs::read_dir(from).expect("a folder").flatten() {
+            std::fs::hard_link(file.path(), to.join(file.file_name())).expect("a link");
+        }
+    };
+    all(&new, &aside);
+    for press in ["the first", "the second"] {
+        let reply = make(&server, &again, json!({ "name": "Another", "sections": "0:00 one, 0:20 two" }));
+        assert_eq!(reply.status, 200, "{press}: {}", error(&reply));
+        let song = reply.json();
+        let takes = std::fs::read_dir(home.join("songs/Night Train/takes")).expect("takes");
+        assert_eq!((&song["name"], takes.count()), (&"Night Train".into(), 2), "{press}");
+        assert_eq!(song["sections"][1][2], "two");
+        assert!(kept(&home)["meta"]["stem"].is_string());
+        if press == "the first" {
+            all(&aside, &new);
+        }
+    }
 
     // Another song of that name is not written over it. Without a vocal it waits in the list for one.
     let (full, inst) = (dir.join("full2.wav"), dir.join("inst2.wav"));
@@ -1468,8 +1493,31 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     );
     assert_eq!(make(&server, &third, json!({})).status, 409);
     assert_eq!(make(&server, &third, json!({ "name": "../out" })).status, 400);
+    // A meek that was ended while it added a song of this name has left the voice, and no song. And what is on its way in stays.
+    let half = home.join("songs/Tomorrow");
+    std::fs::create_dir_all(&half).expect("a folder");
+    std::fs::write(half.join("voice.wav"), "half").expect("a voice");
+    let sound = std::fs::read(&t.vocal).expect("a vocal");
+    let mut slow = TcpStream::connect(("127.0.0.1", server.port)).expect("connect");
+    let head = format!(
+        "PUT /api/new/3?name=slow.wav HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        server.port,
+        sound.len()
+    );
+    slow.write_all(head.as_bytes()).expect("write");
+    slow.write_all(&sound[..sound.len() / 2]).expect("write");
+    let is_coming = || std::fs::read_dir(&new).expect("new").flatten().count() == 4;
+    (0..200)
+        .take_while(|_| !is_coming())
+        .for_each(|_| std::thread::sleep(Duration::from_millis(10)));
+    assert!(is_coming(), "two files, the list and the one on its way");
     let alone = make(&server, &third, json!({ "name": "Tomorrow" }));
     assert_eq!((alone.status, &alone.json()["check"]), (200, &Value::Null), "{}", error(&alone));
+    slow.write_all(&sound[sound.len() / 2..]).expect("write");
+    let mut reply = String::new();
+    slow.read_to_string(&mut reply).expect("a reply");
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    assert_eq!(taken_for(&server.get("/api/new").json()), ["you"]);
     let songs = server.get("/api/songs").json();
     assert_eq!(songs["songs"].as_array().map(Vec::len), Some(2));
     assert_eq!(listed(&songs, "Tomorrow")["checked"], Value::Null);

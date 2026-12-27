@@ -1,5 +1,8 @@
 mod common;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use common::{SONG, eq, mix, reverb, scale, synth_song};
 use meek_core::compare::{Band, Kind};
 use meek_core::dsp::{Audio, SR};
@@ -9,10 +12,10 @@ use meek_core::sort::{By, Heard, Is, Pair, Piece, Sorted, sort};
 
 type File = (char, Audio, Track, Heard);
 
-/// What files there are, each heard once, and each two of them laid on each other once.
+/// What files there are, each heard once, and each two of them laid on each other once, either way round.
 struct Files {
     all: Vec<File>,
-    pairs: Vec<Vec<Pair>>,
+    pairs: RefCell<HashMap<(usize, usize), Pair>>,
 }
 
 impl Files {
@@ -22,15 +25,16 @@ impl Files {
             let heard = Heard::of(&track);
             (what, sound, track, heard)
         };
-        let all: Vec<File> = all.into_iter().map(hear).collect();
-        let mut pairs = vec![vec![Pair::default(); all.len()]; all.len()];
-        for j in 0..all.len() {
-            for i in 0..j {
-                pairs[i][j] = Pair::of((&all[i].1, &all[i].2), &all[j].1);
-                pairs[j][i] = pairs[i][j].turned();
-            }
+        Files {
+            all: all.into_iter().map(hear).collect(),
+            pairs: RefCell::default(),
         }
-        Files { all, pairs }
+    }
+
+    fn pair(&self, i: usize, j: usize) -> Pair {
+        let (one, other) = (&self.all[i], &self.all[j]);
+        let mut pairs = self.pairs.borrow_mut();
+        *pairs.entry((i, j)).or_insert_with(|| Pair::of((&one.1, &one.2), &other.1))
     }
 
     fn at(&self, what: char) -> usize {
@@ -50,10 +54,10 @@ impl Files {
                 said: said.iter().find(|s| s.0 == *what).map(|s| s.1),
             })
             .collect();
-        let first = sort(&pieces, |i, j| self.pairs[files[i]][files[j]]);
+        let first = sort(&pieces, |i, j| self.pair(files[i], files[j]));
         for order in orders(files.len()) {
             let turned: Vec<Piece> = order.iter().map(|&i| pieces[i]).collect();
-            let other = sort(&turned, |i, j| self.pairs[files[order[i]]][files[order[j]]]);
+            let other = sort(&turned, |i, j| self.pair(files[order[i]], files[order[j]]));
             for (at, &i) in order.iter().enumerate() {
                 assert_eq!(other.files[at], first.files[i], "file {i} of {set} in the order {order:?}");
             }
@@ -77,7 +81,8 @@ fn places(sorted: &Sorted) -> Vec<Option<Is>> {
 }
 
 /// Made-up songs: the `o`riginal, its off-vocal as `m`usic, `y`ou, your finished `c`over, the original's `s`inger alone, and a `k`araoke
-/// that somebody else has played.
+/// that somebody else has played. Then a `p`iece of the original, and one that ends with the singer alone, `a`, whose off-vocal is
+/// silent for as long, `q`.
 #[test]
 fn files_in_any_order_get_their_places_and_what_nobody_can_tell_is_asked() {
     let (_, you, _) = synth_song(40.0, 12);
@@ -93,7 +98,15 @@ fn files_in_any_order_get_their_places_and_what_nobody_can_tell_is_asked() {
         bw: 1.0,
     }];
     let cover = mix(&SONG.inst, &scale(&eq(&you, &bright), 10.0));
+    let piece = Audio(original.0.clone().map(|side| side[..15 * SR].to_vec()));
+    let quiet = Audio(SONG.inst.0.clone().map(|mut side| {
+        side[35 * SR..].fill(0.0);
+        side
+    }));
     let all = [
+        ('p', piece),
+        ('a', mix(&quiet, &scale(&SONG.vocal, 8.0))),
+        ('q', quiet),
         ('o', original),
         ('m', scale(&SONG.inst, -4.0)),
         ('y', scale(&you, -9.0)),
@@ -113,10 +126,18 @@ fn files_in_any_order_get_their_places_and_what_nobody_can_tell_is_asked() {
     let says = ["the singer is in this one", "the same music, without the singer", "a voice alone"];
     assert_eq!(usual.files.iter().map(|file| file.says).collect::<Vec<_>>(), says);
     assert_eq!((usual.ask, usual.missing, usual.wrong), (None, vec![], None));
-    let laid = files.pairs[files.at('m')][files.at('o')].laid();
+    let laid = files.pair(files.at('m'), files.at('o')).laid();
     assert_eq!((laid.lag, laid.wrong), (-(late as isize), None), "what adding the song would find");
 
     assert_eq!(places(&files.sorted("omsy", &[], &[])), [o, m, s, y]);
+    assert_eq!(places(&files.sorted("aqy", &[], &[])), [o, m, y]);
+    // No song is made of a piece where the whole of it is there.
+    let whole = files.sorted("omyp", &[], &[]);
+    assert_eq!((places(&whole), whole.ask), (vec![o, m, y, None], None));
+    assert_eq!(whole.files[3].says, "a piece of another file");
+    // Other music is not your voice.
+    let other = files.sorted("omk", &[], &[]);
+    assert_eq!((places(&other), other.missing), (vec![o, m, None], vec![Is::You]));
     // Your voice is in your cover, so nobody has to be asked. Without it there are two singers over the same music.
     assert_eq!(places(&files.sorted("omcy", &[], &[])), [o, m, c, y]);
     assert_eq!(places(&files.sorted("ocy", &[], &[])), [o, c, y]);
@@ -130,7 +151,7 @@ fn files_in_any_order_get_their_places_and_what_nobody_can_tell_is_asked() {
 
     // Of another band's music only the names tell, and without them somebody has to.
     let strangers = files.sorted("oky", &[], &[]);
-    assert_eq!(strangers.ask.map(|ask| ask.text), Some("which one has the singer in it?"));
+    assert_eq!(strangers.ask.map(|ask| ask.text), Some("which one is the original?"));
     let named = files.sorted("oky", &[('k', "Night Train (Karaoke).mp3")], &[]);
     assert_eq!((places(&named), named.wrong), (vec![o, m, y], Some(Wrong::Strangers)));
     assert_eq!(named.files[1].by, Some(By::Name));

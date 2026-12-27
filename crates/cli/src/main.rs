@@ -302,12 +302,11 @@ impl Original {
         let (voice, notes, heard) = (voice?, notes?, Notes::of(&self.voice).to_bytes());
         // The last check goes with the reference before, so on a full disk that has to be found out first.
         store::new_folder(song)?;
-        store::replace(&voice, |voice_tmp| {
-            encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;
-            store::replace(&notes, |notes_tmp| {
-                std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
-                store::save_reference(song, &self.meta, p, &self.it, &self.loud)
-            })
+        store::replace(&notes, |notes_tmp| {
+            std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
+            // Before the numbers, which make it a song: a meek that is ended in between must not leave one without its voice.
+            store::replace(&voice, |voice_tmp| encoded(&voice, voice_tmp, &self.voice, "pcm_f32le"))?;
+            store::save_reference(song, &self.meta, p, &self.it, &self.loud)
         })?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(

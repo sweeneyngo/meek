@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::compare::{Band, Kind};
+use crate::dsp::NB;
 use crate::mixer::{Comp, Repeats, Room, SILENT, Settings};
 use crate::recipe::{UNITS, Unit};
+use crate::tone::does;
 
 /// `moves` are volume automation: start and end in seconds, and dB. Where two overlap, the later one counts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -213,6 +215,16 @@ impl Chain {
 
     pub fn block(&self, id: u32) -> Option<&Block> {
         self.blocks().find(|b| b.id == id)
+    }
+
+    /// What all EQs that work do together, a third of an octave at a time.
+    pub(crate) fn eqs(&self) -> [f64; NB] {
+        let working = self.steps.iter().filter(|b| b.works());
+        let bands = working.filter_map(|b| match &b.does {
+            Does::Eq { bands } => Some(bands.as_slice()),
+            _ => None,
+        });
+        does(&bands.flatten().cloned().collect::<Vec<_>>())
     }
 
     /// The chain as it is in one part, or in the song for none. Nothing in it has values of its own any more.

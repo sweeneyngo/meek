@@ -17,6 +17,7 @@ use meek_core::notes::Notes;
 use meek_core::sound::{Voice, sound};
 use meek_core::stats::db;
 use meek_core::take::{Aside, Found, Pauses, centred, clipped, faded, flat_topped, hush};
+use meek_core::tone::known;
 use meek_core::words::Words;
 
 const MS: usize = SR / 1000;
@@ -372,7 +373,8 @@ fn a_word_held_longer_stays_as_quiet_as_its_line() {
     );
 }
 
-/// What you have set stays, everything beside it is found, and the page can open what is wrong.
+/// What you have set stays, everything beside it is found, and the page can open what is wrong. What an EQ leaves of the tone is
+/// only said where meek set it.
 #[test]
 fn what_you_set_stays_and_the_rest_is_found() {
     let (inst, tone, phrases) = synth_song(40.0, 7);
@@ -382,7 +384,14 @@ fn what_you_set_stays_and_the_rest_is_found() {
         let line = (a * SR as f64) as usize..(b * SR as f64) as usize;
         side[line].iter_mut().for_each(|x| *x *= 0.4);
     }
-    let rig = rig(&soft, &tone, &inst);
+    let shelf = Band {
+        kind: Kind::HighShelf,
+        freq: 4000.0,
+        gain: -10.0,
+        bw: 1.0,
+    };
+    let dull = eq(&tone, std::slice::from_ref(&shelf));
+    let (dark, rig) = (rig(&soft, &dull, &inst), rig(&soft, &tone, &inst));
     let looked = Found {
         looked: true,
         clipped: vec![1.0],
@@ -398,14 +407,17 @@ fn what_you_set_stays_and_the_rest_is_found() {
         stays: Vec::new(),
         fades: None,
     });
-    let music = Music { moves, ..Music::at(-3.0) };
+    let music = Music {
+        moves,
+        is_guess: true,
+        ..Music::at(-3.0)
+    };
     // Whoever sets the level here sang in a room with a fan.
     let noisy = mix(&tone, &shaped_noise(&mut Rng::new(3), 40.0, 0.0, 0.003));
-    let made = |chain: &Chain, yours: Yours, file: &Found| -> Done {
-        let vocal = if yours.level.is_some() { &noisy } else { &tone };
+    let made_of = |rig: &Rig, vocal: &Audio, chain: &Chain, yours: Yours, file: &Found| -> Done {
         let (chain, goal) = (chain.clone(), loudness(&mix(&soft, &inst)));
         meek_core::finish::finish(Wanted {
-            rig: &rig,
+            rig,
             vocal,
             inst: &inst,
             music: &music,
@@ -415,6 +427,10 @@ fn what_you_set_stays_and_the_rest_is_found() {
             file,
         })
         .expect("a song")
+    };
+    let made = |chain: &Chain, yours: Yours, file: &Found| {
+        let vocal = if yours.level.is_some() { &noisy } else { &tone };
+        made_of(&rig, vocal, chain, yours, file)
     };
     let mut chain = Chain::usual();
     chain.steps[0].on = false;
@@ -490,6 +506,24 @@ fn what_you_set_stays_and_the_rest_is_found() {
     assert!(louder.says.iter().any(|say| say.text == off), "{:?}", louder.says);
     let unknown = older.says.iter().find(|say| say.text.contains("older meek"));
     assert!(unknown.is_some_and(|say| say.line.as_deref() == Some("vocal")), "{:?}", older.says);
+
+    let of_tone = |rig: &Rig, vocal: &Audio, chain: &Chain| {
+        let done = made_of(rig, vocal, chain, Yours::default(), &looked);
+        let lines = [&done.says, &done.all].map(|all| all.iter().filter(|say| say.line.as_deref() == Some("eq")).count());
+        assert!(done.all.iter().all(|say| done.says.contains(say)), "{:?}", done.says);
+        // It comes before a guess, or a song with much to say about it would leave it out.
+        let at = |what: &str| done.says.iter().position(|say| say.text.contains(what));
+        assert!(at("your tone") < at("is a guess"), "{:?}", done.says);
+        (lines, done.leaves_tone)
+    };
+    let mut by_hand = Chain::usual();
+    assert_eq!(of_tone(&dark, &dull, &by_hand), ([1, 1], true), "what meek's own EQ leaves");
+    assert_eq!(of_tone(&rig, &tone, &by_hand), ([0, 0], false), "a tone that is the original's");
+    by_hand.steps[0].lock = true;
+    by_hand.steps[0].does = Does::Eq {
+        bands: vec![Band { gain: 3.0, ..shelf }],
+    };
+    assert_eq!(of_tone(&dark, &dull, &by_hand), ([0, 0], false), "an EQ that is yours");
 }
 
 /// A word that only you shout goes back to its line. One that the original shouts too stays, and so does one that you turned up.
@@ -546,6 +580,9 @@ fn a_word_that_jumps_out_goes_back_to_its_line() {
     }
     let told = |done: &Done| done.all.iter().any(|say| say.text.contains("they are evened out, most at 0:"));
     assert!(told(&even) && !told(&sung), "{:?}", even.all);
+    // What is still off is read from the song as it is. The shouts were what buried the other words.
+    let buried = [&even, &sung].map(|done| done.off.iter().any(|line| line.starts_with("presence")));
+    assert_eq!(buried, [false, true], "{:?}, and as you sang it {:?}", even.off, sung.off);
 
     // A word that you turn up on purpose goes up, whether the others are evened out or not.
     let (a, _) = phrases[3];
@@ -576,6 +613,52 @@ fn a_word_that_jumps_out_goes_back_to_its_line() {
         louder.gain.iter().all(|by| by.abs() < 0.3),
         "{:?} dB in a word that is 2 dB louder",
         louder.gain[780]
+    );
+}
+
+/// Words that you shout are brighter than the rest, so with those evened out a finished song is darker than its settings alone make
+/// it. It is still known as meek's own, and isn't asked for the same EQ again.
+#[test]
+fn the_voice_in_a_finished_song_is_known() {
+    let (inst, tone, phrases) = synth_song(40.0, 7);
+    let inst = scale(&inst, -50.0);
+    let shelf = |gain| Band {
+        kind: Kind::HighShelf,
+        freq: 3000.0,
+        gain,
+        bw: 1.0,
+    };
+    let (mut yours, shouted) = (eq(&tone, &[shelf(-20.0)]), scale(&eq(&tone, &[shelf(-4.0)]), 12.0));
+    for (side, loud) in yours.0.iter_mut().zip(&shouted.0) {
+        for &(start, _) in &phrases {
+            let word = at(start + 1.0)..at(start + 1.4);
+            side[word.clone()].copy_from_slice(&loud[word]);
+        }
+    }
+    let rig = rig(&tone, &yours, &inst);
+    let done = meek_core::finish::finish(Wanted {
+        rig: &rig,
+        vocal: &yours,
+        inst: &inst,
+        music: &Music::at(0.0),
+        goal: loudness(&tone) - 6.0,
+        chain: Chain::usual(),
+        yours: Yours::default(),
+        file: &Found::default(),
+    })
+    .expect("a song");
+    let it = track(&inst, false);
+    let read = |x: &Audio| profile(&track(x, true), &it, -120.0, None, Some(&rig.reference)).expect("a voice");
+    let (take, mixed) = (read(&yours), rig.mixed().expect("mixed"));
+    let mut song = done.song;
+    song.0.iter_mut().for_each(|side| side.truncate(yours.len()));
+    let song = read(&song);
+    assert!(!mixed.asks.is_empty());
+    assert_eq!(
+        known(&rig.reference, &song, [(&take, &mixed)]),
+        Some(mixed.asks.clone()),
+        "{:?}",
+        mixed.asks
     );
 }
 

@@ -412,7 +412,7 @@ impl<'a> Table<'a> {
             })
             .sum();
         let singer_of_nothing = places.contains(&Some(Is::Singer)) && !places.contains(&Some(Is::Original));
-        let mut cost = alone + if singer_of_nothing { 10 } else { 0 };
+        let mut cost = alone + if singer_of_nothing { 10 } else { 0 } + if self.is_their_music(places) { 3 } else { 0 };
         for (i, a) in places.iter().enumerate() {
             for (j, b) in places.iter().enumerate() {
                 if i != j {
@@ -421,6 +421,18 @@ impl<'a> Table<'a> {
             }
         }
         cost
+    }
+
+    /// Whether the singer alone is rather the off-vocal here: it is in the song and never falls silent as a voice does, what has the
+    /// place of the off-vocal is other music, and nothing is your voice, which that may be in a noisy room. What you say counts more.
+    fn is_their_music(&self, places: &[Option<Is>]) -> bool {
+        let at = |is: Is| places.iter().position(|place| *place == Some(is));
+        let Some(((song, singer), music)) = at(Is::Original).zip(at(Is::Singer)).zip(at(Is::OffVocal)) else {
+            return false;
+        };
+        let is_said = [singer, music].into_iter().any(|file| self.pieces[file].said.is_some());
+        let is_other = self.pairs[song][singer].is_kin() && !self.pairs[song][music].is_kin();
+        !is_said && is_other && at(Is::You).is_none() && self.pieces[singer].heard.never_rests()
     }
 
     /// The same for two files. Each two places have one line, whichever comes first.

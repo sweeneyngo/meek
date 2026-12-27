@@ -1082,7 +1082,7 @@
   {
     "name": "the song that is open is left alone",
     "file": "ui/src/address.ts",
-    "old": "  if (name === selected.value && view.value.kind !== 'failed') return\n",
+    "old": "  if (name === selected.value && view.value.kind !== 'failed' && !isBehind(session)) return\n",
     "new": ""
   },
   {
@@ -1264,5 +1264,71 @@
     "file": "ui/src/line.ts",
     "old": "  if (value !== null && first.command.whole === true) return rowOfName(first, value)\n",
     "new": ""
+  },
+  {
+    "name": "the finished song is only heard while it fits the knobs",
+    "file": "ui/src/finishing.ts",
+    "old": "made.value.visit === visit.value && isSame(heardOf(rack.value.now()), heardOf(made.value.setup))",
+    "new": "made.value.visit === visit.value"
+  },
+  {
+    "name": "an answer for other knobs is dropped",
+    "file": "ui/src/finishing.ts",
+    "old": "    return isSame(now, setup) && same([sorted(now.yours), sorted(review.held.value)], [sorted(setup.yours), sorted(held)])",
+    "new": "    return true"
+  },
+  {
+    "name": "your voice alone is not in the finished song",
+    "file": "ui/src/graph.ts",
+    "old": "const isHeard = isIn && !alone",
+    "new": "const isHeard = isIn"
+  },
+  {
+    "name": "one more take asks first when a block is yours",
+    "file": "ui/src/AddPane.vue",
+    "old": "const isNext = () => props.isFree && ",
+    "new": "const isNext = () => "
+  },
+  {
+    "name": "what is yours or switched off makes a new take wait",
+    "file": "ui/src/finishing.ts",
+    "old": "isThere.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))",
+    "new": "isThere.value"
+  },
+  {
+    "name": "what you keep goes out locked",
+    "file": "ui/src/finishing.ts",
+    "old": "(yours.has(b.unit) || held.has(b.unit))",
+    "new": "yours.has(b.unit)"
+  },
+  {
+    "name": "a take that was listened to once more is fetched anew",
+    "file": "ui/src/finishing.ts",
+    "old": "        if (open.check?.looked === false) void",
+    "new": "        if (open.check === undefined) void"
+  },
+  {
+    "name": "an answer is looked at again once its file is here",
+    "file": "ui/src/finishing.ts",
+    "old": "    return now && isStill(from) && asked.value === from ? arrive(",
+    "new": "    return now ? arrive("
+  },
+  {
+    "name": "the demo makes no song",
+    "file": "ui/src/finishing.ts",
+    "old": "demo === undefined && (song.value",
+    "new": "(song.value"
+  },
+  {
+    "name": "a finished song that is gone from the page is said",
+    "file": "ui/src/finishing.ts",
+    "old": "    if (finished) tell(",
+    "new": "    if (!finished && wasSet) tell("
+  },
+  {
+    "name": "a list that is older than the open song doesn't load it anew",
+    "file": "ui/src/session.ts",
+    "old": "{ ...one, checked: song.check?.time ?? null } : one",
+    "new": "one : one"
   }
 ]

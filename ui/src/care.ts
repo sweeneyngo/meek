@@ -19,6 +19,8 @@ type Given = {
   /** A song has another name now, or is gone: the address must not lead to the old one. */
   moved: (from: string, to: string | null) => void
   goTo: (name: string) => void
+  /** Whether meek is making the open song. The page asks for its file by the name it has now. */
+  isMaking: () => boolean
   /** The hosted demo has no songs to look after. */
   demo?: string | undefined
 }
@@ -210,7 +212,8 @@ export function createCare(given: Given) {
   function rename(to: string) {
     const from = openName.value
     if (from === undefined) return 'open a song first'
-    return wrongName(to) ?? atWork(from) ?? attempt('rename', `${from} to ${to}`, () => changes.rename(from, to))
+    const making = given.isMaking() ? 'wait until the song is made' : undefined
+    return wrongName(to) ?? atWork(from) ?? making ?? attempt('rename', `${from} to ${to}`, () => changes.rename(from, to))
   }
 
   function parts(typed: string) {

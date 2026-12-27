@@ -187,9 +187,10 @@ A band across the screen with one word and the score, for the moment a match is 
 
 A word you press.
 
-- `main` has a `you` ground: the one thing this screen is for, which is `match`, or `take all` in review. `chosen` has an `ink` ground and is for play and stop. `plain` has a border. `bare` has nothing and sits among others like it.
+- `main` has a `you` ground: the one thing this screen is for, which is `finish` and then `save`, or `take all` in review. Where meek can't finish songs, as in the demo, it is `match`. `chosen` has an `ink` ground and is for play and stop. `plain` has a border. `bare` has nothing and sits among others like it.
 - Label it with one or two words, a verb first, lower case, that are also a command.
 - `wide` keeps the width when the word changes, as from `match` to `stop`.
+- While what it does is on its way, it is `plain` and `dim`, keeps the focus and takes no press.
 
 ### Words
 

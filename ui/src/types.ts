@@ -91,7 +91,8 @@ export type Source = 'vocal' | 'mix'
 export type AudioName = 'original' | 'inst' | 'vocal' | 'voice'
 export type AudioInfo = { available: boolean; offset: number }
 export type Section = [number, number, string, Num]
-export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num }
+/** `looked` is false for a whole mix, and for a take that an older meek heard. The first `finish` of that one listens to it once more. */
+export type CheckInfo = { time: string; input: string; source: Source; lag_ms: number; corr: Num; looked?: boolean }
 
 /** What the server can't read: the whole song, or only its last check. `why` names the file. */
 export type Damaged = { what: 'song' | 'check'; why: string }
@@ -114,7 +115,20 @@ export type Song = {
   takes?: Take[]
   damaged?: Damaged | null
   unheard?: Unheard | null
+  /** The song that was finished from this take, or null. Only a meek that can finish songs says either of these two. */
+  finished?: unknown
+  /** How much louder the off-vocal is in the original than in its own file, in dB. Null until a song that an older meek measured is finished. */
+  music?: number[] | null
 }
+
+/** A line about a finished song, and what to type to see what it is about. */
+export type Say = { text: string; line?: string | null }
+/** What of the fader is yours. The server leaves that alone, and finds the rest. */
+export type YourFader = { level?: number; moves?: Move[] }
+/** What the server finishes a song from. `take` is the time of the check that the page shows. */
+export type Wanted = { take: string; chain: CoreChain; yours: YourFader; anyway: boolean }
+/** A finished song, but for its sound. `file` is what to call it, `loud` how it holds up to the original, and `live` what only the file has. */
+export type Finished = { id: string; seconds: number; file: string; loud: string; live: string; chain: CoreChain; says: Say[] }
 
 /** The deleted songs, each with the days it has left, and where they are. */
 export type Bin = { deleted: { name: string; days: number; at?: number }[]; folder: string }

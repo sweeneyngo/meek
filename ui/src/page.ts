@@ -4,6 +4,7 @@ import type { Adding, addingCommands } from './adding'
 import type { Care } from './care'
 import type { Takes } from './takes'
 import type { DawPage } from './daw-page'
+import type { Finishing } from './finishing'
 import type { Layouts } from './layouts'
 import { type Choice, type Command, listed } from './line'
 import type { keptLook } from './parts/kept'
@@ -21,6 +22,7 @@ export type Page = Pick<Session, 'songs' | 'selected' | 'view'> & {
   /** Renaming, deleting and the rest of looking after songs. */
   care: Care
   takes: Takes
+  finishing: Finishing
   daw: DawPage
   layouts: Layouts
   review: Pick<Review, 'keep'>

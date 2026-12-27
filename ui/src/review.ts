@@ -55,6 +55,8 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
 
   const advice = computed(() => found.value?.filter(({ unit }) => rack.value?.fits(unit) === true && !isKept(unit)) ?? null)
   const names = computed(() => (rack.value?.units ?? []).filter((unit) => rack.value?.fits(unit) === true && isKept(unit)).map((unit) => BLOCKS[unit].name))
+  /** Everything you keep, also what a match would leave alone. */
+  const held = computed<ReadonlySet<Unit>>(() => new Set((rack.value?.units ?? []).filter(isKept)))
   function keep(unit: Unit) {
     const now = rack.value?.now()
     if (now) mine.value = new Map([...mine.value, [unit, now]])
@@ -69,6 +71,6 @@ export function createReview(opened: Readonly<Ref<Opened>>, isShown: Readonly<Re
   })
   /** The one block that is being set. */
   const taking = computed(() => rack.value?.matching.value?.only)
-  return { advice, yours, kept: names, keep, taking }
+  return { advice, yours, kept: names, held, keep, taking }
 }
 export type Review = ReturnType<typeof createReview>

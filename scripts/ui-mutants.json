@@ -128,8 +128,8 @@
   {
     "name": "only one of the two is heard",
     "file": "ui/src/graph.ts",
-    "old": "glide(original.gain, theirs * music)",
-    "new": "glide(original.gain, music)"
+    "old": "glide(inst.gain, mine * music)",
+    "new": "glide(inst.gain, music)"
   },
   {
     "name": "echoes repeat by the feedback",

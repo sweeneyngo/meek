@@ -109,7 +109,7 @@ function tell(text: string) {
   phone.ask()
   line.said.value = { text, isWrong: false }
 }
-const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, retell: session.retell, reopen: (name) => void session.open(name), left: keptLeft(), refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
+const finishing = createFinishing({ api, view, opened: rackOf, adding, review, sound, heardAgain, retell: session.retell, left: keptLeft(), refreshList: session.refreshList, isTyping: () => line.typed.value !== null, tell, demo: readOnly ? DEMO_ONLY : undefined })
 
 const daw = createDawPage()
 /** Whatever can be pressed here is a command, and so is every key. */

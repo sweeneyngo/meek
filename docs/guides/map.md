@@ -239,7 +239,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
 
-Whether the two files belong together is worked out in step 6 (`wrong` in files.rs). The answer to step 5 says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again.
+Whether the two files belong together is worked out in step 6 (`wrong` in files.rs). The answer to step 5 says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again. If the two are swapped or the same recording, the finished song still says so (`gone_on`), and `swap` still works.
 
 ### drop your vocal
 

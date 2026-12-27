@@ -96,14 +96,8 @@ it('a finished song is still there when it is opened again: as you left it, to p
   expect(you()).toBe(file('finished 3'))
   type('comp ratio 3')
 
-  // It may have been made anew while the page was loaded. Then that one is opened.
+  // Its file may be gone. How it was made is still known.
   meek.api.finished = () => Promise.reject(new Refused('gone'))
-  meek.api.song = async () => ({ ...kept, ...(kept.finished && { finished: { ...kept.finished, id: 'finished 4' } }) })
-  await openAgain()
-  await settle()
-  expect([here.reopened.value, line.said.value.text.includes('opened')]).toEqual([['night-train'], false])
-  // Or its file is gone. How it was made is still known.
-  meek.api.song = async () => kept
   const bare = await openAgain()
   await settle()
   expect([line.said.value.text, isSame(bare.now(), was), you(), finishing.text.value]).toEqual(['song night-train  its finished song can’t be opened. finish makes it again', true, LIVE, 'finish'])

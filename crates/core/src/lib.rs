@@ -20,5 +20,6 @@ pub mod sound;
 pub mod space;
 pub mod stats;
 pub mod take;
+pub mod tone;
 pub mod unheard;
 pub mod words;

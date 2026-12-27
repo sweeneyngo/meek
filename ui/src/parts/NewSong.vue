@@ -22,10 +22,10 @@ export const part: Part = {
   about: 'The files of a new song, its name, and its parts if you want to name them.',
   start: "newsong night-train\nnewsong night-train ! inst: The off-vocal can't be read. Is it a sound file?\nnewsong night-train ! swapped: the voice is in the off-vocal and not in the original",
   read(rest) {
-    const said = /^(?<name>.*?)(?:(?:^|\s+)!\s+(?:(?<file>full|inst|stem|swapped|strangers):\s*)?(?<message>.+))?$/.exec(rest)?.groups
+    const said = /^(?<name>.*?)(?:(?:^|\s+)!\s+(?:(?<file>full|inst|stem|swapped|strangers|twins):\s*)?(?<message>.+))?$/.exec(rest)?.groups
     if (!said || rest === '') return 'newsong night-train'
     const { name, file, message } = said
-    if (file === 'swapped' || file === 'strangers') return { name, phase: { kind: 'wrong', wrong: { kind: file, why: message } } }
+    if (file === 'swapped' || file === 'strangers' || file === 'twins') return { name, phase: { kind: 'wrong', wrong: { kind: file, why: message } } }
     return { name, phase: message === undefined ? { kind: 'idle' } : { kind: 'failed', message, file } }
   },
   isWide: true,
@@ -107,6 +107,13 @@ function wrongAt(slot: Slot): string | undefined {
 const MENDS: Partial<Record<Slot, string>> = { full: 'the one there is', inst: 'from the same release' }
 const hintAt = (slot: Slot) => (isMended.value ? MENDS[slot] : undefined)
 
+/** What comes of going on with wrong files. */
+const ANYWAY: Partial<Record<Doubt['kind'], string>> = {
+  strangers: 'If you sang over this one, go on: meek then guesses how the singer was mixed.',
+  swapped: 'Go on only if meek is wrong. If it isn’t, the other singer is in your song too.',
+  twins: 'Go on only if meek is wrong. If it isn’t, it has no singer to set yours by.',
+}
+
 /** On a low screen, the row that something is wrong with may be away from the button that was pressed. */
 const rows = useTemplateRef('rows')
 watch([failed, doubt], async () => {
@@ -158,7 +165,7 @@ function listen() {
           <Button v-if="doubt.kind === 'swapped'" text="swap" @click="emit('swap')" />
           <Button text="go on anyway" @click="emit('anyway')" />
         </div>
-        <p v-if="doubt.kind === 'strangers'" class="about">If you sang over this one, go on: meek then guesses how the singer was mixed.</p>
+        <p class="about">{{ ANYWAY[doubt.kind] }}</p>
       </template>
     </div>
     <label>

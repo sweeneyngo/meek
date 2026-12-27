@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use meek_core::compare::{House, Report, Status, analyse};
+use meek_core::compare::{House, Report, Status, analyse_with};
 use meek_core::dsp::FPS;
 use meek_core::features::{Profile, Track};
 use meek_core::files::Wrong;
@@ -192,9 +192,9 @@ pub(crate) fn off_in(rep: &Report) -> usize {
 /// The report on a check, or what is damaged. Saved numbers that don't fit together can panic the analysis, and
 /// the original held against itself tells whose numbers those are.
 fn report(name: &str, original: &Profile, check: &Check, house: Option<&House>, n: usize) -> Result<Report, Value> {
-    let held = |yours: &Profile, lag_ms, corr| std::panic::catch_unwind(|| analyse(original, yours, house, n, lag_ms, corr));
-    held(&check.profile, check.lag_ms, check.corr).map_err(|_| {
-        if held(original, 0.0, 1.0).is_ok() {
+    let held = |yours: &Profile, has, lag_ms, corr| std::panic::catch_unwind(|| analyse_with(original, yours, has, house, n, lag_ms, corr));
+    held(&check.profile, check.has(), check.lag_ms, check.corr).map_err(|_| {
+        if held(original, None, 0.0, 1.0).is_ok() {
             let why = format!("'{name}' has a damaged last check: its saved numbers don't fit together. Check your mix again.");
             damaged("check", why)
         } else {
@@ -206,17 +206,10 @@ fn report(name: &str, original: &Profile, check: &Check, house: Option<&House>, 
 /// This many of a song's last checks are held against its original for the page.
 const TAKES: usize = 12;
 
-/// The last checks, oldest first, to see whether each came closer. One made over other lines of the original, or against
-/// another off-vocal, can't be set beside the rest. That happens when other files are measured under the same name.
+/// The last checks, oldest first, to see whether each came closer.
 fn takes(name: &str, original: &Profile, inst: &Track, house: Option<&House>, n: usize) -> Vec<Value> {
-    let stamp = store::stamp(&inst.k);
-    let same_music = |check: &Check| check.inst.is_none_or(|made_with| made_with == stamp);
-    let same_lines = |check: &Check| {
-        let mut both = check.profile.phrases.iter().zip(&original.phrases);
-        check.profile.phrases.len() == original.phrases.len() && both.all(|(a, b)| (a[0] - b[0]).abs() < 0.01)
-    };
     let mut last: Vec<Value> = store::takes(name)
-        .filter(|(_, check)| same_music(check) && same_lines(check))
+        .filter(|(_, check)| check.is_beside(original, inst))
         .filter_map(|(no, check)| {
             let report = report(name, original, &check, house, n).ok()?;
             Some(json!({ "n": no, "time": check.time, "report": report }))
@@ -370,6 +363,8 @@ fn detail(name: &str) -> Answer {
         "damaged": wrong,
         // Not for a song that an older meek measured, until it is finished once.
         "wrong": door::doubt_of_song(meta),
+        // Still so for whoever goes on with them, and can still be put right.
+        "swapped": meta.wrong.flatten() == Some(Wrong::Swapped),
         "unheard": unheard_in(&stored.profile),
     }))
 }
@@ -541,9 +536,6 @@ fn path_of(name: &str, role: &str) -> Result<String, (u16, String)> {
         .ok_or((400, format!("upload the {role} file first")))
 }
 
-/// What to look for in place of another song's off-vocal.
-const SAME_RELEASE: &str = "pick the off-vocal of the same song and the same release";
-
 /// Says what the page calls an upload where an error has the name it is kept under, and which upload that is,
 /// so that the page can say it where the file was dropped.
 fn in_words(name: &str) -> impl Fn(String) -> Reply {
@@ -556,13 +548,11 @@ fn in_words(name: &str) -> impl Fn(String) -> Reply {
             .zip(ROLES)
             .find(|(file, _)| file.as_ref().is_some_and(|f| e.contains(f.as_str())));
         // What is wrong with the two files together is said at the off-vocal, as when they can be measured.
-        let is_both = [Wrong::Strangers, Wrong::Swapped].iter().any(|wrong| e == wrong.text());
-        let role = about.map(|(_, role)| role).or(is_both.then_some("inst"));
-        let e = if e == Wrong::Strangers.text() {
-            format!("{e}. {SAME_RELEASE}")
-        } else {
-            e
-        };
+        let both = [Wrong::Strangers, Wrong::Swapped, Wrong::Twins]
+            .into_iter()
+            .find(|wrong| e == wrong.text());
+        let role = about.map(|(_, role)| role).or(both.map(|_| "inst"));
+        let e = both.map_or(e, |wrong| format!("{}. {}", wrong.text(), door::look_for(wrong)));
         json_reply(
             422,
             &json!({ "error": known.fold(e, |e, (file, word)| e.replace(file, word)), "file": role }),
@@ -613,7 +603,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         let mut meta = store::load_stored(name).map_err(bad(422))?.meta;
         if req.swap {
             // Another window has put them right already, and once more would undo that.
-            if meta.doubted() != Some(Wrong::Swapped) {
+            if meta.wrong.flatten() != Some(Wrong::Swapped) {
                 return detail(name);
             }
             std::mem::swap(&mut meta.full, &mut meta.inst);
@@ -675,12 +665,35 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
     detail(name)
 }
 
+/// The song that is being finished now.
+static MAKING: Mutex<Option<String>> = Mutex::new(None);
+
+fn making() -> MutexGuard<'static, Option<String>> {
+    MAKING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whoever opens a song while it is being finished gets it with that one, and not with the one before, which is gone a moment later.
+fn opened(name: &str) -> Answer {
+    let is_made = making().as_deref() == Some(name);
+    if is_made {
+        drop(work());
+    }
+    detail(name)
+}
+
 fn finish(name: &str, body: &mut dyn Read) -> Answer {
     let ask: door::Ask = read_json(body)?;
     let _guard = work();
+    *making() = Some(name.into());
+    let made = finish_now(name, ask);
+    *making() = None;
+    made
+}
+
+fn finish_now(name: &str, ask: door::Ask) -> Answer {
     match (Job::Finish { song: name.into(), ask }).run().map_err(bad(500))? {
         Ok(Ok(song)) => ok_json(&song),
-        Ok(Err(Refused::Wrong { why, says })) => Ok(json_reply(422, &json!({ "error": why, "says": says }))),
+        Ok(Err(Refused::Wrong { kind, why, says })) => Ok(json_reply(422, &json!({ "error": why, "kind": kind, "says": says }))),
         Ok(Err(Refused::Cant(status, why))) => Err((status, why)),
         Err(_) => Err((
             500,
@@ -775,7 +788,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
     let range = header(req, "Range").map(str::to_string);
     match (&method, parts.as_slice()) {
         (Method::Get, ["api", "songs"]) => songs(),
-        (Method::Get, ["api", "songs", name]) => detail(&song_name(name)?),
+        (Method::Get, ["api", "songs", name]) => opened(&song_name(name)?),
         (Method::Get, ["api", "songs", name, "audio", which]) => audio(&song_name(name)?, which, range.as_deref()),
         (Method::Get, ["api", "songs", name, "finished"]) => finished(&song_name(name)?, query, range.as_deref()),
         (Method::Get, ["api", "songs", name, "rig"]) => file(&made(&song_name(name)?, "rig.bin")?, None),

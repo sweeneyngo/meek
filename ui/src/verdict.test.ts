@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { report } from './fixtures'
-import type { Band, Odd, Report, Unit } from './types'
-import { inRender, inSong, judge, redo, tips, withCuts } from './verdict'
+import type { Band, Fit, Odd, Report, Unit } from './types'
+import { inRender, inSong, judge, redo, tips } from './verdict'
 
 const word = (unit: Unit, r: Report) => judge(r, unit).word
-const heard = (by_band: [number, number][]) =>
-  report({}, { tone: { pitched: true, floor_hz: 300, fit: { top_hz: 16000, before: 3, after: 1, bands: [{ kind: 'bell', freq: 1000, gain: 1, bw: 1 }], by_band } } })
+const band = (kind: Band['kind'], freq = 1000, gain = 0): Band => ({ kind, freq, gain, bw: 1 })
+/** One band is missing, unless it says otherwise. */
+const heard = (by_band: [number, number][], change: Partial<Fit> = {}) =>
+  report({}, { tone: { pitched: true, floor_hz: 300, fit: { top_hz: 16000, before: 3, after: 1, bands: [band('bell', 1000, 1)], by_band, ...change } } })
 
 describe('verdict', () => {
   it('has nothing to say about a match', () => {
@@ -13,11 +15,34 @@ describe('verdict', () => {
   })
 
   it('names the part of your tone that is furthest off', () => {
-    expect(word('eq', heard([[500, 1], [2000, 0], [8000, -5]]))).toBe('Dull')
-    expect(word('eq', heard([[500, 1], [2000, 0], [8000, 5]]))).toBe('Harsh')
-    expect(word('eq', heard([[500, 1], [2000, 4], [8000, -2]]))).toBe('Honky')
-    expect(word('eq', heard([[500, 6], [2000, 4], [8000, -2]]))).toBe('Muddy')
+    expect(word('eq', heard([[500, 1], [2000, 0], [8000, -7]]))).toBe('Dull')
+    expect(word('eq', heard([[500, 1], [2000, 0], [8000, 7]]))).toBe('Harsh')
+    expect(word('eq', heard([[500, 1], [2000, 7], [8000, -2]]))).toBe('Honky')
+    expect(word('eq', heard([[500, 8], [2000, 7], [8000, -2]]))).toBe('Muddy')
     expect(word('eq', heard([[500, -6]]))).toBe('Thin')
+    // A voice sung high has two bands down there. They stand out the most where the treble is missing, and nothing is wrong with them.
+    const high: [number, number][] = [630, 794].map((hz) => [hz, 9])
+    expect(word('eq', heard([...high, ...[5040, 6350, 8000, 10080].map((hz): [number, number] => [hz, -8])]))).toBe('Dull')
+  })
+
+  it('calls a tone off only where voices don’t differ that much, and never asks for what meek leaves', () => {
+    const gap = (db: number) => ({ from: 4000, to: null, db })
+    const says = (by: number, change: Partial<Fit> = {}) => {
+      const { status, word: is, near } = judge(heard([[500, 0], [8000, by]], change), 'eq')
+      return [is, status, near]
+    }
+    expect(says(-5), 'two voices do that, but there is an EQ to set').toEqual(['Close', 'fix', true])
+    expect(says(-5, { off: gap(-8) }), 'half of it is set by hand').toEqual(['Dull', 'fix', false])
+    expect(says(9), 'by hand, far past the original').toEqual(['Harsh', 'fix', false])
+    // A cut may leave no number behind, and is never close.
+    expect(says(-1, { bands: [band('high cut'), band('low cut')] })).toEqual(['Harsh', 'fix', false])
+    expect(says(-1, { bands: [band('low cut')] })).toEqual(['Muddy', 'fix', false])
+    expect([says(-3, { bands: [], left: gap(-3) }), says(-1, { bands: [], off: gap(-8) }), says(-1, { bands: [], off: null, left: null })]).toEqual([
+      ['Set', 'ok', undefined],
+      // By hand or with a cut, nothing is left of it.
+      ['Match', 'ok', undefined],
+      ['Match', 'ok', undefined],
+    ])
   })
 
   it('says which way a reading is off', () => {
@@ -49,8 +74,6 @@ describe('verdict', () => {
     expect([near('room', report({ tail_early: 5 })), near('room', report({ tail_early: 5, tail_rt60: 7 }))]).toEqual([true, false])
     const jump = (db: number) => report({ level: 1.5 }, { rides: [{ start: 1, end: 2, db }] })
     expect([near('level', jump(2.5)), near('level', jump(-4))]).toEqual([true, false])
-    const tone = (gain: number) => report({}, { tone: { ...report().tone, fit: { top_hz: 16000, before: 3, after: 1, bands: [{ kind: 'bell', freq: 1000, gain, bw: 1 }], by_band: [] } } })
-    expect([near('eq', tone(-2)), near('eq', tone(-5))]).toEqual([true, false])
   })
 
   it('names the amount of reverb before how it sounds, and says by how much it is over', () => {
@@ -103,12 +126,6 @@ describe('verdict', () => {
     const echo = { ms: 400, note: '1/4', level: -16, feedback: -6 }
     const only = { ...odd('Verse', 'delay', 0), delay: { orig: null, yours: echo, status: 'fix' as const, advice: '' } }
     expect(asks('delay', only), 'the original only has one in its chorus').toContain('the original has no delay, and yours has. If that isn\'t on purpose, switch yours off there')
-    const band = (kind: Band['kind'], freq = 1000, gain = 0): Band => ({ kind, freq, gain, bw: 1 })
-    const lows = withCuts(judge(report({}, { odd: [{ ...odd('Verse', 'tone', -12), fit }] }), 'eq'), [band('high cut')], [band('high cut'), band('low cut')])
-    expect([lows.word, lows.song?.word], 'and still names it where the song lacks a low cut').toEqual(['Not in the Verse', 'Muddy'])
-    const dull = { status: 'fix' as const, word: 'Dull', near: true }
-    expect(withCuts(dull, [band('low shelf', 300, 12)], [band('high shelf', 5000, 5)]), 'where meek wants no cut, core has the word').toBe(dull)
-    expect(withCuts(dull, [band('high cut')], [band('high cut'), band('low cut')]).near, 'without a cut that meek wants, nothing is close').toBe(false)
     expect(['Pre-Chorus', 'The Drop', 'サビ', 'A', 'Verse 1'].map((name) => said(report({}, { odd: [odd(name, 'width', 9)] }))[0])).toEqual([
       'Not in the Pre-Chorus',
       'Not in The Drop',

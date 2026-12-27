@@ -197,8 +197,8 @@ it('what is heard after each step is what core says, with the others around it',
   await step('bypass echo', back)
   // Volume moves that are off still follow the rest.
   await step('fader moves off', { ...back, moves: [] })
-  const even = { ...back, comp: { ...comp, ...back.comp, ratio: 10 }, moves: [] }
-  await step('comp ratio 10', even)
+  const even = { ...back, comp: { ...comp, ...back.comp, ratio: 2 }, moves: [] }
+  await step('comp ratio 2', even)
   const rides = { ...even, moves: (await answer('level', even)).moves }
   expect(rides.moves, 'which makes a difference here').not.toEqual(back.moves)
   await step('fader moves on', rides)

@@ -16,7 +16,7 @@ export function answerTo({ chain, yours, mine }: Wanted, id: string): Finished {
   const found = (b: CoreBlock) => (id === 'own' && b.kind === 'verb' ? { ...b, own: OWN } : b)
   const set = (b: CoreBlock) => (b.lock || !b.on ? b : found( ([...GOES.steps, ...GOES.sends].find((one) => one.id === b.id) ?? b)))
   const fader: CoreBlock = { id: 5, on: true, lock: false, kind: 'fader', set: { level: yours.level ?? 4, moves: yours.moves ?? (id === 'other moves' ? [[20, 24, -2]] : GOAL.moves) } }
-  return { id, seconds: 72.9, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader }, mine }
+  return { id, seconds: 72.9, file: `night-train take 2 ${id}.wav`, loud: 'as loud as the original', live: '', says: [{ text: 'that is a guess', line: 'verb' }], chain: { steps: chain.steps.map(set), sends: chain.sends.map(set), fader }, mine, saved: false }
 }
 
 /** A take, by the time it was checked. */

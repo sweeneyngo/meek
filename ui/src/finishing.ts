@@ -12,10 +12,11 @@ import { type Page, firstForBlocks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Opened } from './racks'
 import { fetched, openAgain } from './reopening'
+import { createSaving } from './saving'
 import type { View } from './session'
 import type { Sound } from './sound'
 import type { Review } from './review'
-import type { Finished, Say, Song, Unit } from './types'
+import type { Doubt, Finished, Say, Song, Unit } from './types'
 import { type Left, setBy, wantedOf } from './wanted'
 
 /** The one thing to press for a song with a vocal, which has your color. With `match` here it has that again, everywhere, and `finish` stands plain beside it. */
@@ -33,7 +34,7 @@ export type Given = {
   heardAgain: (song: Song) => void
   /** There is more to say about the open song. Nothing starts anew. */
   retell: (song: Song) => void
-  /** The takes you left with something turned, also before the page was loaded. */
+  /** The takes you left with something turned, also before the page was loaded, each with the finished song it had then. */
   left: Set<string>
   refreshList: () => Promise<void>
   /** Whether you are typing, which a pane that opens by itself would end. */
@@ -50,16 +51,6 @@ type From = Left & { song: string; take: string; visit: number }
 /** A song that was made. `setup` is what the blocks were set to by it. Without `sound`, there was no room to play it. */
 export type Made = Omit<Finished, 'chain' | 'mine'> & From & { blob: Blob; sound: AudioBuffer | null }
 
-/** The file goes where the browser puts downloads. It may ask first, or be told no, and never says so. */
-function download(file: Blob, name: string) {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(file)
-  link.download = name
-  link.click()
-  // Whoever is asked where it goes takes a while to answer.
-  setTimeout(() => URL.revokeObjectURL(link.href), 600000)
-}
-
 /** How long a song is. A second that has only begun doesn't count, as in the command. */
 export const lengthOf = ({ seconds }: Pick<Made, 'seconds'>) => clock(Math.floor(seconds))
 
@@ -68,9 +59,6 @@ function summed({ seconds, loud, says }: Pick<Made, 'seconds' | 'loud' | 'says'>
   const stays = says.length === 1 ? '1 thing stays' : `${says.length} things stay`
   return [lengthOf({ seconds }), loud.split(':', 1)[0], ...(says.length > 0 ? [stays] : [])].join(', ')
 }
-
-/** What to save it as: a song that was renamed since has its new name. */
-const calledNow = ({ file, song }: Made, name = song) => (file.startsWith(song) ? name + file.slice(song.length) : file)
 
 /** The same setup, but for the knobs of what is off: nobody hears those. */
 function heardOf(setup: Setup): Setup {
@@ -116,7 +104,7 @@ function createKept({ view, opened, review, sound }: Given) {
   const asked: ShallowRef<From | null> = shallowRef(null)
   const made = shallowRef<Made | null>(null)
   /** Why there is none. */
-  const refused = shallowRef<{ why: string; says: readonly Say[] } | null>(null)
+  const refused = shallowRef<{ kind: Doubt['kind']; why: string; says: readonly Say[] } | null>(null)
 
   /** Whether the song would still be of this take and these knobs. A match that has begun is about to turn them. */
   function isStill({ visit: of, setup, held }: From): boolean {
@@ -143,18 +131,20 @@ export type Kept = ReturnType<typeof createKept>
 
 /** What you turn is gone once you open another song, or load the page anew. A finished song comes back as it was made, and any other take starts again. Back on it, the last line says what is lost, and only if something is. */
 function tellOnReturn({ view, tell, left }: Given, { song, take, rack, back }: Kept, isThere: Readonly<Ref<boolean>>) {
+  /** With a newer song nothing is lost: it was made from what you had turned while the page went. */
+  const here = () => `${take.value}|${song.value?.finished?.id ?? ''}`
   watch(
     () => (rack.value ? !isSame(heardOf(rack.value.now()), heardOf(back.value ?? rack.value.start)) : null),
     (isTurned) => {
       if (take.value === undefined || isTurned === null) return
-      if (isTurned) left.add(take.value)
-      else left.delete(take.value)
+      if (isTurned) left.add(here())
+      else left.delete(here())
     },
     { flush: 'sync' },
   )
   watch(view, (now, was) => {
     if (was.kind === 'song' || song.value === null || !isThere.value) return
-    if (!left.has(take.value ?? '')) return
+    if (!left.has(here())) return
     const { name, finished } = song.value
     tell(`song ${name}  ${finished ? 'as you finished it. what you turned after that is gone' : 'its blocks start again'}`)
   })
@@ -222,7 +212,8 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
     if (asked.value !== from || !isStill(from)) return dropped(from)
     const why = e instanceof Error ? e.message : String(e)
     if (e instanceof Refused && e.says) {
-      refused.value = { why, says: e.says }
+      // An older meek only says where another file is dropped.
+      refused.value = { kind: e.kind ?? (e.says.some(({ line }) => line?.startsWith('new')) ? 'strangers' : 'mixed'), why, says: e.says }
       show(false)
       return `finish  ${why}`
     }
@@ -249,32 +240,15 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
   return { wrong, isAnyway, start }
 }
 
-/** Hands the file out, and what the one button says before and after that. */
-function createSaving({ api, refreshList, hand = download }: Given, { song, made, fits, isComing }: Kept) {
-  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
-  /** What the one button does. */
-  const word = computed(() => (fits.value || isComing.value ? 'save' : 'finish'))
-  /** Whether it has been handed out, so that nothing is left to do. */
-  const isSaved = computed(() => (isComing.value ? song.value?.finished : made.value)?.saved === true && word.value === 'save')
-  function save() {
-    const now = made.value
-    if (now) hand(now.blob, file.value)
-    if (now && now.saved !== true) {
-      made.value = { ...now, saved: true }
-      // Only the page knows, and the list of songs says it, also tomorrow. An older meek has no use for it.
-      void api.saved(song.value?.name ?? now.song, now).then(refreshList).catch(() => undefined)
-    }
-    return { done: `save  in your downloads now: ${file.value}` }
-  }
-  return { file, isSaved, word, /** And what it says. */ text: computed(() => (isSaved.value ? 'save again' : word.value)), save }
-}
-
 export function createFinishing(given: Given) {
   const { adding, review, isTyping, demo } = given
   const kept = createKept(given)
   const { song, take, rack, made, refused, isWorking, isComing, fits } = kept
   /** Whether this meek can finish songs. An older one, and the demo, go on with `match`. */
   const isThere = computed(() => demo === undefined && (song.value?.finished !== undefined || song.value?.music !== undefined))
+
+  /** Whether the finished song was never saved. A new take takes its place. */
+  const isUnsaved = computed(() => (made.value ?? song.value?.finished)?.saved === false)
 
   /** The pane opens by itself for the first song of a take, and whenever there is none. Not while you are busy with something else. */
   let hasOpened = false
@@ -318,8 +292,9 @@ export function createFinishing(given: Given) {
     /** What has your color. */
     first: computed(() => (isThere.value ? FIRST : 'match')),
     ...createSaving(given, kept),
-    /** Whether a new take can be listened to at once: nothing that you have set would be lost. */
-    isFree: computed(() => isThere.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))),
+    isUnsaved,
+    /** Whether a new take can be listened to at once: no finished song and nothing that you have set would be lost. */
+    isFree: computed(() => isThere.value && !isUnsaved.value && (rack.value === null || (!isSet(rack.value) && review.held.value.size === 0))),
     /** Whether the pane has something to say: about a song, or why there is none. */
     hasPane: computed(() => made.value !== null || refused.value !== null),
     title: computed(() => (refused.value ? 'not finished' : 'finished')),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import type { AddingState, News } from './adding'
+import { type AddingState, type News, WAYS } from './adding'
 import type { Care } from './care'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
@@ -20,6 +20,8 @@ const props = defineProps<{
   line: Pick<Line, 'act' | 'give' | 'typed'>
   /** Nothing that you have set would be lost with a new take. */
   isFree?: boolean
+  /** A new take would take the place of a finished song that was never saved. */
+  isUnsaved?: boolean
 }>()
 
 const shown = computed(() => props.adding.shown.value)
@@ -170,9 +172,7 @@ onBeforeUnmount(() => {
       <p class="wrong" role="alert">! {{ doubt.why }}</p>
       <p v-if="doubt.hint" class="hint">{{ doubt.hint }}</p>
       <div v-if="song?.wrong || shown !== 'vocal'" class="ways">
-        <Button v-if="doubt.kind === 'swapped'" text="swap" @click="line.act('swap')" />
-        <Button v-else-if="doubt.kind === 'strangers'" text="pick another off-vocal" @click="line.act('new', `song ${song?.name}`)" />
-        <Button v-else text="drop another vocal" @click="line.act('vocal')" />
+        <Button :text="WAYS[doubt.kind].text" @click="line.act(...WAYS[doubt.kind].does(song?.name ?? ''))" />
         <Button v-if="song?.wrong" text="go on anyway" @click="adding.goOn()" />
       </div>
     </template>
@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
     </Pane>
     <Pane v-if="shown === 'vocal'" title="vocal" :is-closable="isClosable" @close="adding.close()">
       <!-- The demo takes no file. It has its one check to look at. -->
-      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
+      <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :is-unsaved="isUnsaved" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else-if="!song" role="status">loading</p>
       <!-- Also with no last check: measuring the original again clears that one and keeps these. -->
       <TakesPane v-if="takes.list.value.length > 0" :takes="takes" @act="line.act" />

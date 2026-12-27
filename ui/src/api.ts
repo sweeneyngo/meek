@@ -65,7 +65,7 @@ const local = {
   songs: () => call<{ songs: SongSummary[]; house: number } & Partial<Bin>>('/api/songs'),
   song: (name: string) => call<Song>(`/api/songs/${enc(name)}`),
   upload: (name: string, role: Role, file: File) =>
-    call<{ bytes: number }>(`/api/songs/${enc(name)}/files/${role}?ext=${fileExt(file.name)}`, { method: 'PUT', body: file }).catch((e: unknown) => {
+    call<{ bytes: number }>(`/api/songs/${enc(name)}/files/${role}?ext=${fileExt(file.name)}&name=${enc(file.name)}`, { method: 'PUT', body: file }).catch((e: unknown) => {
       // An upload that breaks off gets no answer, so the server's own words for it never arrive.
       if (e instanceof Refused || !(e instanceof Error)) throw e
       throw new Error(`${e.message} Drop the file again.`, { cause: e })

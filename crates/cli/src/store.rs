@@ -234,6 +234,35 @@ pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
     Ok(song_dir(name)?.join(file))
 }
 
+/// What the person calls the files of a song, by the names that meek keeps them under. It lies beside them, and is only ever shown.
+fn names(name: &str) -> Result<(PathBuf, Map<String, Value>), String> {
+    let path = song_file(name, "files")?.join("names.json");
+    let all = fs::read(&path).ok().and_then(|text| serde_json::from_slice(&text).ok());
+    Ok((path, all.unwrap_or_default()))
+}
+
+/// Notes what a file that has just come is called, and forgets those that are gone.
+pub fn call(name: &str, kept: &Path, own: &str) -> Result<(), String> {
+    let (path, mut all) = names(name)?;
+    all.retain(|file, _| path.with_file_name(file).is_file());
+    if let Some(file) = kept.file_name().and_then(|file| file.to_str()) {
+        all.insert(file.into(), own.into());
+    }
+    write(&path, Value::from(all).to_string())
+}
+
+/// What the person calls the file that a song was measured from. Of one that an older meek took in, nobody knows.
+pub fn called(name: &str, path: &str) -> Option<String> {
+    let kept = Path::new(path).file_name()?.to_str()?;
+    let folder = |path: &Path| fs::canonicalize(path.parent()?).ok();
+    let (list, all) = names(name).ok()?;
+    // A file that the command was given stays where it is, under its own name.
+    if folder(Path::new(path)) != folder(&list) {
+        return Some(kept.into());
+    }
+    all.get(kept)?.as_str().map(String::from)
+}
+
 pub const ENVELOPE_FPS: usize = 20;
 
 pub fn envelope(k: &[f32]) -> Vec<f32> {

@@ -343,6 +343,13 @@ fn detail(name: &str) -> Answer {
             "fps": ENVELOPE_FPS,
             "orig": store::envelope(&ref_k),
             "yours": check.as_ref().map(|c| &c.envelope),
+            "inst": store::envelope(&inst.k),
+        },
+        // What the person calls the files it is made from.
+        "files": {
+            "original": store::called(name, &meta.full),
+            "inst": store::called(name, &meta.inst),
+            "vocal": check.as_ref().and_then(|c| store::called(name, &c.input)),
         },
         "audio": {
             "original": { "available": exists(&meta.full), "offset": -meta.lag_ms / 1000.0 },
@@ -490,6 +497,11 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
     })
     .map_err(|e| (if broke_off { 400 } else { 500 }, e))?;
     tidy(name, role, Some(&path))?;
+    // An older page doesn't say what the file is called.
+    if let Some(own) = query.split('&').find_map(|kv| kv.strip_prefix("name=")).and_then(decode) {
+        let own: String = own.chars().filter(|c| !c.is_control()).take(200).collect();
+        store::call(name, &path, &own).map_err(bad(500))?;
+    }
     ok_json(&json!({ "role": role, "bytes": size }))
 }
 

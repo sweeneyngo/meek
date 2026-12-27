@@ -205,7 +205,8 @@ fn the_page_measures_an_original_and_checks_a_render() {
     let server = Server::start(&dir.join("home"));
 
     assert_eq!(server.get("/api/songs").json()["songs"], Value::Array(Vec::new()));
-    assert_eq!(server.put_file("/api/songs/Test%20song/files/full?ext=wav", &full).status, 200);
+    let named = "/api/songs/Test%20song/files/full?ext=wav&name=..%2FNight%20Train%20(1).wav";
+    assert_eq!(server.put_file(named, &full).status, 200);
     assert_eq!(server.put_file("/api/songs/Test%20song/files/inst?ext=wav", &inst).status, 200);
     let made = server.post("/api/songs/Test%20song/reference", r#"{"sections":"0:00 Verse, 0:20 Chorus"}"#);
     assert_eq!(made.status, 200, "{}", String::from_utf8_lossy(&made.body));
@@ -213,6 +214,12 @@ fn the_page_measures_an_original_and_checks_a_render() {
     assert_eq!(song["report"], Value::Null);
     assert_eq!(song["sections"][1][2], "Chorus");
     assert!(song["phrases"].as_array().is_some_and(|p| p.len() >= 5));
+    // Its own name is only shown, and never the name of a file. Of one that came without, nobody knows it.
+    assert_eq!(
+        song["files"],
+        json!({ "original": "../Night Train (1).wav", "inst": null, "vocal": null })
+    );
+    assert!(dir.join("home/songs/Test song/files/full.1.wav").is_file());
 
     assert_eq!(server.put_file("/api/songs/Test%20song/files/yours?ext=wav", &yours).status, 200);
     let checked = server.post("/api/songs/Test%20song/check", r#"{"source":"vocal"}"#);

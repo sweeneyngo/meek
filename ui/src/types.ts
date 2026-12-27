@@ -109,7 +109,10 @@ export type Song = {
   tempo: Num
   sections: Section[]
   phrases: [number, number, number][]
-  envelope: { fps: number; orig: number[]; yours: number[] | null }
+  /** How loud each is, in dB. An older meek doesn't say it of the off-vocal. */
+  envelope: { fps: number; orig: number[]; yours: number[] | null; inst?: number[] }
+  /** What you call the files it is made from. Of one that an older meek took in, nobody knows. */
+  files?: { original: string | null; inst: string | null; vocal: string | null }
   audio: Record<AudioName, AudioInfo>
   rig: boolean
   check: CheckInfo | null

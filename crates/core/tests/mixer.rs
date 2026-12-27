@@ -1223,6 +1223,21 @@ fn another_singer_keeps_a_voice_of_their_own() {
     );
 }
 
+/// Where a take has next to nothing, an EQ that turns that up doesn't make a voice of it. Else more would be missing after a match than
+/// before.
+#[test]
+fn a_band_that_only_an_eq_brings_up_is_not_compared() {
+    let c = case(13, release, |x| eq(x, &[band(Kind::HighShelf, 7000.0, -60.0)]));
+    let bands = |eq: Vec<Band>| {
+        let report = c.rig.report(&Settings { eq, ..Settings::default() }).expect("report");
+        let by_band = report.tone.fit.expect("a tone").by_band;
+        by_band.iter().map(|band| band[0]).collect::<Vec<_>>()
+    };
+    let there = bands(Vec::new());
+    assert!(there.last().is_some_and(|top| *top < 12_000.0), "{there:?}");
+    assert_eq!(bands(vec![band(Kind::HighShelf, 7000.0, 50.0)]), there);
+}
+
 /// A dark reverb as loud as the voice moves the tone. That is not the singer's doing, and nobody is told that it may be.
 #[test]
 fn what_other_blocks_do_to_the_tone_is_not_called_the_voice() {

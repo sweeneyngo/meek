@@ -151,6 +151,7 @@ crates/core/src/tone.rs	const NEARER: f64 = 0.5;	const NEARER: f64 = 0.0;	a rend
 crates/core/src/tone.rs	const NEARER: f64 = 0.5;	const NEARER: f64 = 9.0;	a brighter take than the last one is not a render of that	behaviour::a_brighter_take_is_not_taken_for_a_render
 crates/core/src/tone.rs	if mixed.asks.is_empty() { both() } else { mixed.has.clone() }	mixed.has.clone()	a render of a take that needed no EQ is not asked for one	behaviour::a_brighter_take_is_not_taken_for_a_render
 crates/core/src/tone.rs	(far(&mixed.song), both()),	(f64::INFINITY, both()),	the voice in a finished song is not asked for its EQ twice	finish::the_voice_in_a_finished_song_is_known
+crates/core/src/tone.rs	now[b] && self.aim.both[b]	now[b]	a band that only an EQ brings up is not compared	mixer::a_band_that_only_an_eq_brings_up_is_not_compared
 crates/core/src/tone.rs	gap.db * gap.db * *bands as f64	gap.db * gap.db	two bands that stand out are not named before a treble that is missing	behaviour::what_is_said_of_a_tone_fits_where_it_is_off
 crates/core/src/tone.rs	.clamp(-MOST, MOST)	.clamp(-99.0, 99.0)	an EQ does not go after treble that is not there	behaviour::what_is_said_of_a_tone_fits_where_it_is_off
 crates/core/src/tone.rs	!self.aim.own.is_empty() || tone	true || tone	buried words are asked for where the tone is right	behaviour::what_is_said_of_a_tone_fits_where_it_is_off

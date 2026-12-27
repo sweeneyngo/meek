@@ -166,7 +166,9 @@ impl Fit {
 
 /// Where an EQ should end up, from the take as it was recorded.
 struct Aim {
-    /// The bands that are compared, and are still there after the cuts.
+    /// The bands in which the take has something to compare.
+    both: [bool; NB],
+    /// Those of them that are still there after the cuts.
     on: [bool; NB],
     floor_hz: f64,
     /// What yours lacks, the same beside the cuts, and that without what only a few bands say.
@@ -225,6 +227,7 @@ impl Aim {
         };
         let off = Gap::to_name(over, VOICES);
         let mut aim = Aim {
+            both,
             on,
             floor_hz,
             whole,
@@ -323,7 +326,9 @@ impl Once {
     /// The tone of two voices side by side as they are now, and the bands that are still missing.
     pub(crate) fn tone(&self, r: &Profile, u: &Profile, done: &Bands) -> Tone {
         let (pitched, floor_hz) = floor_of(r, u);
-        let on = compared(r, u);
+        // Noise that an EQ turns up is no voice. If such a band began to count, more would be left than was off before.
+        let now = compared(r, u);
+        let on = std::array::from_fn(|b| now[b] && self.aim.both[b]);
         let kept: Vec<usize> = (0..NB).filter(|&b| on[b]).collect();
         let fit = (!kept.is_empty()).then(|| {
             let bands = self.asks(done);

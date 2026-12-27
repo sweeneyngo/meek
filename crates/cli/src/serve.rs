@@ -597,9 +597,32 @@ fn run_check(name: &str, body: &mut dyn Read) -> Answer {
     detail(name)
 }
 
+/// The song that is being finished now.
+static MAKING: Mutex<Option<String>> = Mutex::new(None);
+
+fn making() -> MutexGuard<'static, Option<String>> {
+    MAKING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whoever opens a song while it is being finished gets it with that one, and not with the one before, which is gone a moment later.
+fn opened(name: &str) -> Answer {
+    let is_made = making().as_deref() == Some(name);
+    if is_made {
+        drop(work());
+    }
+    detail(name)
+}
+
 fn finish(name: &str, body: &mut dyn Read) -> Answer {
     let ask: door::Ask = read_json(body)?;
     let _guard = work();
+    *making() = Some(name.into());
+    let made = finish_now(name, ask);
+    *making() = None;
+    made
+}
+
+fn finish_now(name: &str, ask: door::Ask) -> Answer {
     match (Job::Finish { song: name.into(), ask }).run().map_err(bad(500))? {
         Ok(Ok(song)) => ok_json(&song),
         Ok(Err(Refused::Wrong { why, says })) => Ok(json_reply(422, &json!({ "error": why, "says": says }))),
@@ -697,7 +720,7 @@ fn route(req: &mut Request, port: u16) -> Answer {
     let range = header(req, "Range").map(str::to_string);
     match (&method, parts.as_slice()) {
         (Method::Get, ["api", "songs"]) => songs(),
-        (Method::Get, ["api", "songs", name]) => detail(&song_name(name)?),
+        (Method::Get, ["api", "songs", name]) => opened(&song_name(name)?),
         (Method::Get, ["api", "songs", name, "audio", which]) => audio(&song_name(name)?, which, range.as_deref()),
         (Method::Get, ["api", "songs", name, "finished"]) => finished(&song_name(name)?, query, range.as_deref()),
         (Method::Get, ["api", "songs", name, "rig"]) => file(&made(&song_name(name)?, "rig.bin")?, None),

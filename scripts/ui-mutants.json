@@ -1362,12 +1362,6 @@
     "new": ""
   },
   {
-    "name": "a song that was made while the page was loaded is opened in place of the older one",
-    "file": "ui/src/reopening.ts",
-    "old": "newer && newer.id !== about.id",
-    "new": "newer === undefined"
-  },
-  {
     "name": "what was yours in a finished song is yours again",
     "file": "ui/src/wanted.ts",
     "old": "mine ?? locksIn(answered)",

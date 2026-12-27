@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Barrier;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{Rng, SONG, compress, delay, eq, mix, reverb, scale, shaped_noise, synth_song};
 use meek_core::chain::Chain;
@@ -1241,7 +1241,20 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
     // What you have set stays, and there is one song at a time.
     let mine = json!({ "blocks": [5], "moves": false, "keeps": [2] });
     let how = json!({ "chain": chain, "yours": { "level": 6.0 }, "mine": mine });
-    let louder = finished(&server, "one", take, how).json();
+    let began = Instant::now();
+    let louder = std::thread::scope(|s| {
+        let louder = s.spawn(|| finished(&server, "one", take, how).json());
+        let mut before = Duration::ZERO;
+        while !louder.is_finished() {
+            let open = server.get("/api/songs/one").json();
+            if open["finished"] == made {
+                before = began.elapsed();
+            }
+        }
+        // A page that is loaded meanwhile waits for the new song, and gets no old one that is gone a moment later.
+        assert!(before < began.elapsed() / 2, "{before:?} of {:?}", began.elapsed());
+        louder.join().expect("a song")
+    });
     assert_eq!((&louder["chain"]["fader"]["set"]["level"], &louder["mine"]), (&json!(6.0), &mine));
     assert_eq!(louder["file"], "one take 1 finished 2.wav");
     assert_eq!((sound(&made).status, sound(&louder).status), (404, 200));

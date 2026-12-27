@@ -34,8 +34,6 @@ export type Given = {
   heardAgain: (song: Song) => void
   /** There is more to say about the open song. Nothing starts anew. */
   retell: (song: Song) => void
-  /** Opens a song from the start, because there is more to it than the page has. */
-  reopen: (name: string) => void
   /** The takes you left with something turned, also before the page was loaded, each with the finished song it had then. */
   left: Set<string>
   refreshList: () => Promise<void>

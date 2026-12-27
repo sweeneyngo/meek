@@ -230,3 +230,4 @@ crates/cli/src/door.rs	file.len() >= least	file.len() > 0	finished: a song that 
 crates/cli/src/store.rs	made.iter().all(|one| one.take != *take)	false	finished: a song that an older meek made is never saved	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
 crates/cli/src/store.rs	    count(dir);	    let _ = dir;	finished: the number of a take goes with its song	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
 crates/cli/src/store.rs	if one.saved.is_none() || one.saved != now {	if true {	finished: a song that was saved counts as new once another window saves an older one	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take
+crates/cli/src/serve.rs	    if is_made {	    if false {	finished: a page that is loaded while meek makes a song gets the one before	serve::the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take

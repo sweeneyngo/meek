@@ -4,6 +4,7 @@
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
+use meek_core::sort::Laid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -18,6 +19,7 @@ pub enum Job {
         inst: String,
         stem: Option<String>,
         marks: Option<String>,
+        laid: Option<Laid>,
     },
     Check {
         song: String,
@@ -75,7 +77,8 @@ impl Job {
                 inst,
                 stem,
                 marks,
-            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, marks.as_deref())
+                laid,
+            } => crate::reference(&song, &full, &inst, stem.as_deref(), None, marks.as_deref(), laid)
                 .map(Value::from)
                 .map_err(failed),
             Job::Check { song, input, source } => {

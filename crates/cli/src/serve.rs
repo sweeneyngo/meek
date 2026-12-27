@@ -536,6 +536,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         inst,
         stem,
         marks,
+        laid: None,
     };
     match job.run().map_err(bad(500))? {
         Ok(Ok(_)) => {}

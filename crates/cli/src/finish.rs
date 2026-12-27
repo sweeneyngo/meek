@@ -47,7 +47,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
     let (known, take) = thread::scope(|s| {
         let take = s.spawn(|| recording(vocal));
         let known = match new {
-            Some((full, inst)) => measured(full, inst, None, None, None).map(Box::new).map(Song::New),
+            Some((full, inst)) => measured(full, inst, None, None, None, None).map(Box::new).map(Song::New),
             None => kept(song, files),
         };
         (known, take.join().unwrap_or_else(|_| Err("the vocal can't be read".into())))

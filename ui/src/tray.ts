@@ -1,7 +1,8 @@
 /** The files of a new song: each is sent and heard as it lands, meek says what it takes it for, and a song is made of them. */
 import { type Ref, computed, ref, shallowRef } from 'vue'
 import { Refused, type api as realApi } from './api'
-import { SONG_NAME, songThere } from './format'
+import { NAME_RULE, SONG_NAME, songThere } from './format'
+import { createLanding } from './landing'
 import type { Command } from './line'
 import type { Is, Song, SongSummary, Tray, TrayFile } from './types'
 
@@ -11,18 +12,15 @@ export type LaneName = (typeof LANES)[number]
 /** What you can say that a file is. */
 export type Place = LaneName | 'singer'
 
-type Given = {
-  api: Pick<typeof realApi, 'tray' | 'hold' | 'say' | 'leave' | 'empty' | 'make'>
+export type Given = {
+  api: Pick<typeof realApi, 'tray' | 'again' | 'hold' | 'say' | 'leave' | 'empty' | 'make'>
   songs: Readonly<Ref<readonly Pick<SongSummary, 'name'>[]>>
 }
 
 const MIXED = 'the music is in it too. use the recording of your voice alone'
 const NOTHING: Tray = { id: '', files: [], says: 'all three are missing', ask: null, missing: [...LANES], wrong: null, name: null, taken: null, known: null, fps: 20, lag: null }
-/** So many files can wait at once. */
-const MOST = [1, 2, 3, 4]
-
 /** Your cover with the music in it stands where your voice alone should. */
-const isFor = (is: Is | null, place: Place) => is === place || (place === 'you' && is === 'cover')
+export const isFor = (is: Is | null, place: Place) => is === place || (place === 'you' && is === 'cover')
 
 /** What each file is taken for, and what is left to do about them. */
 function createPlaces(now: Readonly<Ref<Tray>>, failed: Readonly<Ref<Failure | null>>) {
@@ -55,6 +53,7 @@ function createPlaces(now: Readonly<Ref<Tray>>, failed: Readonly<Ref<Failure | n
   /** Which lane's file has to be another one, or isn't meant. */
   const doubt = computed<LaneName | null>(() => {
     if (now.value.wrong !== null) return 'off-vocal'
+    if (typeof at('original')?.wrong === 'string') return 'original'
     return isMixed.value ? 'you' : null
   })
   return { at, strays, isUseless, lanes, others, isMixed, doubt }
@@ -62,8 +61,11 @@ function createPlaces(now: Readonly<Ref<Tray>>, failed: Readonly<Ref<Failure | n
 
 /** What the new song is called: what you typed, or as its original's file is. */
 function createNaming(now: Readonly<Ref<Tray>>, songs: Given['songs']) {
-  /** What stands in the field. */
-  const name = ref('')
+  /** What stands in the fields for its name and its parts, and whether they are open. */
+  const [name, sections, isNamed] = [ref(''), ref(''), ref(false)]
+  /** It was typed for files that are still to come, so it stays when those that are there go. */
+  let isAhead = false
+  const typed = computed(() => name.value.trim())
   const names = () => songs.value.map((one) => one.name)
   /** The first name of these that no song has. */
   function free(from: string): string {
@@ -72,20 +74,34 @@ function createNaming(now: Readonly<Ref<Tray>>, songs: Given['songs']) {
       if (songThere(names(), next) === undefined) return next
     }
   }
+  /** The song that was made of the same two files. With another name typed, this is a song of its own. */
+  const known = computed(() => {
+    const there = now.value.known
+    return there !== null && (typed.value === '' || songThere([there], typed.value) !== undefined) ? there : null
+  })
   /** Another song is called as this one would be, so it gets a number until you say otherwise. */
-  const isTaken = computed(() => now.value.known === null && name.value.trim() === '' && now.value.taken !== null)
+  const isTaken = computed(() => known.value === null && typed.value === '' && now.value.taken !== null)
   const title = computed(() => {
-    const { known, name: found } = now.value
+    const { name: found } = now.value
     const own = isTaken.value && found !== null ? free(found) : found
-    return known ?? (name.value.trim() || (own ?? ''))
+    return known.value ?? (typed.value || (own ?? ''))
   })
   const wrongName = computed(() => {
-    if (now.value.known !== null || title.value === '') return undefined
+    if (known.value !== null || title.value === '') return undefined
     const there = songThere(names(), title.value)
-    if (there !== undefined) return `you already have a song called ${there}: pick another name`
-    return SONG_NAME.test(title.value) ? undefined : "a name has letters, digits, spaces and - _ . ( ) ' ! &"
+    if (there !== undefined) return `you already have a song called ${there}. pick another name, or type new song ${there} to give it other files`
+    return SONG_NAME.test(title.value) ? undefined : NAME_RULE
   })
-  return { name, title, isTaken, wrongName }
+  function call(as: string) {
+    name.value = as
+    isAhead = true
+  }
+  /** What was typed goes with the files it was typed for, or the next song would be called so. */
+  function forget(isNext = false) {
+    if (!(isNext && isAhead)) [name.value, sections.value, isNamed.value] = ['', '', false]
+    isAhead = false
+  }
+  return { name, sections, isNamed, known, title, isTaken, wrongName, call, forget }
 }
 
 /** Why something didn't work, and which file that is about. */
@@ -116,78 +132,30 @@ function createQueue() {
   return { busy, failed, next }
 }
 
-type Queue = ReturnType<typeof createQueue>
-type Places = ReturnType<typeof createPlaces>
-
-/** Files on their way in, and what else changes which files there are. */
-function createLanding(api: Given['api'], now: Ref<Tray>, { failed, next }: Queue, { at, strays, isUseless }: Places) {
-  /** The files themselves, for as long as the page is open. */
-  const held = new Map<number, File>()
-  const take = async (asked: Promise<Tray>) => void (now.value = await asked)
-
-  /** Where the next file goes: into its lane, or in the place of one that is of no use. Those that came with it stay, so that you read what is wrong with them. */
-  function placeFor(batch: ReadonlySet<number>, to?: Place): number | undefined {
-    const [there, old] = [to && at(to), strays.value.find((one) => isUseless(one) && !batch.has(one.n))]
-    return there?.n ?? old?.n ?? MOST.find((n) => now.value.files.every((one) => one.n !== n))
-  }
-  /** What you say counts. A file that is dropped on a lane may still be moved by its sound, because the lanes are nearly all of the page. */
-  async function hear(file: File, batch: Set<number>, { to, isPicked }: { to?: Place | undefined; isPicked: boolean }) {
-    const n = placeFor(batch, to)
-    if (n === undefined) throw new Error('meek sorts four files at most. change one of them, or leave one out')
-    batch.add(n)
-    held.set(n, file)
-    await take(api.hold(n, file))
-    const heard = now.value.files.find((one) => one.n === n)
-    if (to === undefined || !heard || heard.wrong !== null || isFor(heard.is, to)) return
-    if (isPicked || heard.by !== 'sound') await take(api.say(n, to))
-  }
-  /** Sends the files and has them heard, one after another. */
-  function land(files: readonly File[], to?: Place, isPicked = false): Promise<unknown> {
-    failed.value = null
-    const batch = new Set<number>()
-    // Three at once are another song.
-    if (files.length >= LANES.length && now.value.files.length > 0) void next(() => take(api.empty()))
-    return Promise.all(files.map((file) => next(() => hear(file, batch, { to, isPicked }), { kind: 'hearing', file: file.name, to })))
-  }
-  /** Something else about the files that are there. */
-  function change(asked: () => Promise<Tray>): Promise<void | null> {
-    failed.value = null
-    return next(() => take(asked()))
-  }
-  const say = (n: number, is: Is) => change(() => api.say(n, is))
-  /** The second time leads back to what meek had told by itself, if you have only said it by swapping. */
-  function swap(): Promise<void | null> {
-    failed.value = null
-    return next(async () => {
-      const { n, by } = at('original') ?? {}
-      if (n === undefined) return
-      if (by === 'you') await take(api.say(n, null))
-      if (at('original')?.n === n) await take(api.say(n, 'off-vocal'))
-    })
-  }
-  return { held, take, land, look: () => change(api.tray), say, swap, leave: (n: number) => change(() => api.leave(n)) }
-}
+export type Queue = ReturnType<typeof createQueue>
+export type Places = ReturnType<typeof createPlaces>
 
 export function createTray({ api, songs }: Given) {
   const now = shallowRef(NOTHING)
   const queue = createQueue()
   const { busy, failed, next } = queue
-  const sections = ref('')
-  /** Opens the browser's window to pick files, for one place or for all. Only the page can do that. */
-  const picker = shallowRef<(to?: Place) => void>(() => undefined)
+  /** Opens the browser's window to pick files, for one place or for all, and `isNew` if the form was not open before. Only the page can do that. */
+  const picker = shallowRef<(to?: Place, isNew?: boolean) => void>(() => undefined)
   const places = createPlaces(now, failed)
-  const naming = createNaming(now, songs)
-  const { held, take, ...landing } = createLanding(api, now, queue, places)
+  const { call, forget, ...naming } = createNaming(now, songs)
+  const { title, sections, known, wrongName } = naming
+  const { held, ...landing } = createLanding({ api, now, queue, places, forget })
 
-  /** The song, or null if there is none. Then the files are still here, and one of them may say why. */
-  function make(anyway: boolean): Promise<Song | null> {
+  /** The song, or null if there is none. Then the files are still here, and one of them may say why. With `isUnsung` it gets no take of what is there for one. */
+  function make({ anyway = false, isUnsung = false }: { anyway?: boolean; isUnsung?: boolean } = {}): Promise<Song | null> {
     failed.value = null
     const work = async () => {
       try {
-        return await api.make({ id: now.value.id, name: naming.title.value, sections: sections.value, anyway })
+        return await api.make({ id: now.value.id, name: title.value, sections: sections.value, anyway, own: known.value === null, unsung: isUnsung })
       } catch (e) {
-        if (e instanceof Refused) await take(api.tray())
-        throw e
+        if (!(e instanceof Refused)) throw e
+        now.value = await api.tray()
+        throw now.value.files.length > 0 ? e : new Error('another window has made a song of these files, or emptied the form')
       }
     }
     return next(work, { kind: 'making' })
@@ -195,8 +163,7 @@ export function createTray({ api, songs }: Given) {
   /** The song has all of it by now, and the next one starts with nothing. */
   function clear() {
     held.clear()
-    naming.name.value = ''
-    sections.value = ''
+    forget()
     now.value = NOTHING
   }
   /** Why no song can be made of the files yet. */
@@ -205,9 +172,9 @@ export function createTray({ api, songs }: Given) {
     if (busy.value) return busy.value.kind === 'making' ? 'meek is making your song' : 'wait until meek has listened'
     if (ask) return ask.text
     if (missing.length > 0) return says
-    return !anyway && places.doubt.value ? `${says}. put that right, or type finish anyway` : naming.wrongName.value
+    return !anyway && places.doubt.value ? `${says}. put that right, or type finish anyway` : wrongName.value
   }
-  return { now, busy, failed, sections, picker, ...places, ...naming, ...landing, fileAt: (n: number) => held.get(n), make, clear, stands }
+  return { now, busy, failed, picker, ...places, ...naming, ...landing, call, fileAt: (n: number) => held.get(n), make, clear, stands }
 }
 export type TrayState = ReturnType<typeof createTray>
 
@@ -222,6 +189,13 @@ export async function came({ now, failed }: TrayState, verb: string, done: Promi
   const place = placeOf(verb)
   const why = failed.value?.why ?? now.value.files.find(({ is }) => place !== undefined && isFor(is, place))?.wrong
   return typeof why === 'string' ? `${verb}  ${why}` : null
+}
+/** The same for a file that was dropped on a lane, which may have come out in another one. */
+export async function landed(tray: TrayState, verb: string, name: string, done: Promise<unknown>): Promise<string | null> {
+  const why = await came(tray, verb, done)
+  const file = tray.now.value.files.find((one) => one.file === name)
+  if (why !== null || !file || (file.is !== null && VERBS[file.is] === verb)) return why
+  return file.is === null ? `pick files  ${tray.now.value.says}` : `${VERBS[file.is]} ${name}`
 }
 
 /** `original`, `off-vocal` and the others, with a file that waits already or with none. */

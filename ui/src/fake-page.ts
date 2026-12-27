@@ -54,7 +54,7 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
   /** Whether the form for a new song is open. */
   const isForm = ref(false)
-  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref(''), noSwap: computed(() => 'not now'), swap: async () => null, isForm: computed(() => isForm.value), isMaking: ref(false), tray: createTray({ api: { tray: unasked, hold: unasked, say: unasked, leave: unasked, empty: unasked, make: unasked }, songs }), make: async () => null, checkNew: async () => undefined, settle: nothing }
+  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, goBack: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref(''), noSwap: computed(() => 'not now'), swap: async () => null, isForm: computed(() => isForm.value), isMaking: computed(() => false), doing: shallowRef(null), tray: createTray({ api: { tray: unasked, again: unasked, hold: unasked, say: unasked, leave: unasked, empty: unasked, make: unasked }, songs }), make: async () => null, resume: async () => null, checkNew: async () => undefined, settle: nothing }
   const bin = ref<Bin>({ deleted: [], folder: 'deleted' })
   const meek = meekOf()
   const care = createCare({
@@ -88,5 +88,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, blocksOf, opened }
+  return { commands, line, type, isForm, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, blocksOf, opened }
 }

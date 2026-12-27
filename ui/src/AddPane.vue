@@ -23,6 +23,8 @@ const props = defineProps<{
   isFree?: boolean
   /** A new take would take the place of a finished song that was never saved. */
   isUnsaved?: boolean
+  /** You have set or kept something, which a new take starts without. */
+  isTouched?: boolean
   isNarrow?: boolean
 }>()
 
@@ -50,7 +52,9 @@ const isUnsung = (name: string) => songs.value.some((one) => one.name === name &
 
 function open(name: string) {
   props.line.act('song', name)
-  props.adding.close()
+  // The one that is open stays as it was before you looked at the list.
+  if (name === props.adding.selected.value) props.adding.goBack()
+  else props.adding.close()
 }
 
 /** To what a line of news is about: the form, or that song's vocal, or its blocks once they are there. A song that is there says itself what is wrong with its files. */
@@ -101,26 +105,33 @@ function drop(e: DragEvent) {
   e.preventDefault()
   take([...(e.dataTransfer?.files ?? [])])
 }
+/** On the page of a finished song nobody has asked for the blocks, so the next take goes the way of the first. */
+function forAnother(files: File[]) {
+  props.line.act('another', 'take')
+  void nextTick(() => cover.value?.land(files, 'you'))
+}
 function take(files: File[]) {
   const [file] = files
   if (!file) return
-  // The demo says there why it can't.
-  if (lost.value !== undefined) props.line.act('new', `song ${lost.value}`)
-  else if (props.adding.demo !== undefined || isForNew(files.length)) props.line.act('new', 'song')
+  const isElsewhere = !isForm.value
+  if (shown.value === 'finished' && files.length === 1) return forAnother(files)
+  if (isForNew(files.length)) props.line.act('new', `song ${lost.value ?? ''}`.trim())
   // The form may only just have been opened.
-  if (isForm.value) void nextTick(() => cover.value?.land(files))
+  if (isForm.value) void nextTick(() => cover.value?.land(files, undefined, { isNew: isElsewhere }))
   else if (shown.value === 'new') forNewSong(files.length)
   else forVocal(file)
 }
 /** One file is one more take of the open song, and several are a new song, or its next take if they are the same two again. */
-const isForNew = (count: number) => shown.value !== 'new' && (shown.value === 'songs' || isEmpty.value || count > 1)
+const isForNew = (count: number) =>
+  // The demo says there why it can't.
+  lost.value !== undefined || props.adding.demo !== undefined || (shown.value !== 'new' && (shown.value === 'songs' || isEmpty.value || count > 1))
 /** Which of a song's files this one is to replace, only you know. */
 function forNewSong(count: number) {
   const what = atWork()
   props.adding.note.value = what === null ? `Drop ${count > 1 ? 'each' : 'it'} on its own row.` : still(what)
 }
-/** On the blocks or the finished song, one more take of your vocal is what comes next, and there is nothing to ask. */
-const isNext = () => props.isFree && (shown.value === null || shown.value === 'finished') && song.value?.check?.source === 'vocal' && props.adding.source.value === 'vocal'
+/** On the blocks, one more take of your vocal is what comes next, and there is nothing to ask. */
+const isNext = () => props.isFree && shown.value === null && song.value?.check?.source === 'vocal' && props.adding.source.value === 'vocal'
 /** Held, not checked: you may have to say first that it is your whole mix, and it may replace what you have set. */
 function forVocal(file: File) {
   // Without a song, the command says why not.
@@ -141,7 +152,7 @@ function forVocal(file: File) {
 
 /** Escape closes what is open, unless it was for the line or a list. */
 function escape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !e.defaultPrevented && props.line.typed.value === null && shown.value) props.adding.close()
+  if (e.key === 'Escape' && !e.defaultPrevented && props.line.typed.value === null && shown.value) props.adding.goBack()
 }
 
 /** The focus goes to what was opened, and on a phone that starts at its top again. The line gives the focus back to where it was first, so this comes after. */
@@ -188,18 +199,18 @@ onBeforeUnmount(() => {
       <template v-if="adding.demo === undefined && song">You don't have to.{{ song.check ? ' Adding it again clears your last check.' : '' }} <Button text="add it again" @click="line.act('new', `song ${song.name}`)" /></template>
     </p>
     <p v-if="lost !== undefined && !shown && adding.demo === undefined"><Button text="add it again" @click="line.act('new', `song ${lost}`)" /></p>
-    <Pane v-if="shown === 'songs'" title="songs" is-closable @close="adding.close()">
+    <Pane v-if="shown === 'songs'" title="songs" is-closable @close="adding.goBack()">
       <SongList :items="songs" :model-value="adding.selected.value ?? undefined" @pick="open" @add="line.act('new', 'song')" />
       <SongCare v-if="adding.demo === undefined" :care="care" :line="line" />
     </Pane>
-    <CoverPane v-if="isForm" ref="cover" :adding="adding" :line="line" :is-narrow="isNarrow === true" />
+    <CoverPane v-if="isForm" ref="cover" :adding="adding" :line="line" :is-narrow="isNarrow === true" :is-touched="isTouched" />
     <!-- With no song there is no list that has the deleted ones, and here is all there is to see. -->
     <SongCare v-if="isForm && adding.demo === undefined && songs.length === 0 && care.bin.value.deleted.length > 0" :care="care" :line="line" />
     <!-- A song that is there gets other files. It stays while you look elsewhere, with the files you picked. -->
-    <Pane v-if="adding.demo === undefined" v-show="shown === 'new' && !isForm" :title="`the files of ${adding.name.value}`" is-closable @close="adding.close()">
+    <Pane v-if="adding.demo === undefined" v-show="shown === 'new' && !isForm" :title="`the files of ${adding.name.value}`" is-closable @close="adding.goBack()">
       <NewSong :key="adding.added.value" :name="adding.name.value" :existing="names" :mends="mends" :phase="adding.phase.value" @update:name="(to: string) => (adding.name.value = to)" @listen="adding.listen" @swap="line.act('swap')" @anyway="adding.goOn()" />
     </Pane>
-    <Pane v-if="shown === 'vocal'" title="vocal" is-closable @close="adding.close()">
+    <Pane v-if="shown === 'vocal'" title="vocal" is-closable @close="adding.goBack()">
       <!-- The demo takes no file. It has its one check to look at. -->
       <YourVocal v-if="song && adding.demo === undefined" :song="song.name" :model-value="adding.source.value" :phase="adding.vocal.value" :file="adding.file.value?.name" :replaces="song.check !== null" :is-unsaved="isUnsaved" :waits="adding.file.value !== undefined" @update:model-value="(to) => to && (adding.source.value = to)" @pick="vocal" @listen="adding.start()" />
       <p v-else-if="!song" role="status">loading</p>

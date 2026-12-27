@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use meek_core::dsp::{Audio, SR};
 use meek_core::features::{Track, track};
-use meek_core::sort::{Heard, Is, Laid, MOST, Pair, Piece, Sorted, sort};
+use meek_core::sort::{By, Heard, Is, Laid, MOST, Pair, Piece, Sorted, sort};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -153,7 +153,16 @@ impl Tray {
                 Some((one, piece))
             })
             .unzip();
-        let sorted = sort(&pieces, |i, j| self.pair(files[i].n, files[j].n));
+        let mut sorted = sort(&pieces, |i, j| self.pair(files[i].n, files[j].n));
+        let at = |is: Is| sorted.files.iter().position(|placed| placed.is == Some(is));
+        // What was wrong with the two files of a song that is there was asked when they came.
+        if let Some((full, inst)) = at(Is::Original).zip(at(Is::OffVocal))
+            && (sorted.wrong.is_some() || sorted.files[full].wrong.is_some())
+            && let Some(known) = song_of(files[full], files[inst])
+            && store::load_stored(&known).is_ok_and(|stored| stored.meta.doubted().is_none())
+        {
+            sorted.accept();
+        }
         (files, sorted)
     }
 
@@ -175,12 +184,14 @@ impl Tray {
             .iter()
             .map(|one| {
                 let placed = files.iter().position(|file| file.n == one.n).map(|i| &sorted.files[i]);
+                let is_known =
+                    known.is_some() && placed.is_some_and(|p| p.by == Some(By::You) && matches!(p.is, Some(Is::Original | Is::OffVocal)));
                 json!({
                     "n": one.n,
                     "file": one.name,
                     "is": placed.and_then(|p| p.is),
                     "by": placed.and_then(|p| p.by),
-                    "says": placed.map(|p| p.says),
+                    "says": placed.map(|p| if is_known { "it is in your songs already" } else { p.says }),
                     "wrong": one.cant.as_deref().or(placed.and_then(|p| p.wrong)),
                     "seconds": one.heard.as_ref().map(|known| known.seconds),
                     "outline": one.heard.as_ref().map(|known| &known.outline),
@@ -265,12 +276,50 @@ fn place(n: &str) -> Result<usize, (u16, String)> {
     place.ok_or_else(|| (404, format!("meek sorts {MOST} files at most, from 1 to {MOST}")))
 }
 
-/// What waits now, for a page that was loaded again.
+/// What waits now, for a page that was loaded again. It waits too, until a song that is being made of them is there.
 pub fn shown() -> Answer {
     let _guard = work();
     empty();
     // A meek that was ended while it listened has left some that nobody has heard.
     heard(Tray::load())?.told()
+}
+
+#[derive(Deserialize)]
+struct Again {
+    song: String,
+}
+
+/// Takes in the original and the off-vocal of a song that is there, so that only another take is missing. Whatever waited before goes.
+pub fn again(body: &mut dyn Read) -> Answer {
+    let Again { song } = read_json(body)?;
+    let _guard = work();
+    let meta = store::load_stored(&song).map_err(bad(422))?.meta;
+    let own = [(meta.full, Is::Original), (meta.inst, Is::OffVocal)];
+    if !own.iter().all(|(path, _)| Path::new(path).is_file()) {
+        return Err((409, format!("the files of '{song}' aren't where they were. drop all three again")));
+    }
+    gone(Tray::load())?;
+    fs::create_dir_all(folder()).map_err(|e| (500, e.to_string()))?;
+    let mut tray = Tray::default();
+    for (i, (path, is)) in own.iter().enumerate() {
+        let from = Path::new(path);
+        let ext = from.extension().unwrap_or_default().to_string_lossy();
+        let file = format!("{}-{}.{ext}", i + 1, now());
+        let to = folder().join(&file);
+        fs::hard_link(from, &to)
+            .or_else(|_| fs::copy(from, &to).map(drop))
+            .map_err(|e| (500, e.to_string()))?;
+        tray.files.push(Waiting {
+            n: i + 1,
+            name: store::called(&song, path).unwrap_or_else(|| format!("{song}.{ext}")),
+            file,
+            said: Some(*is),
+            heard: None,
+            cant: None,
+        });
+    }
+    tray.save()?;
+    heard(tray)?.told()
 }
 
 /// Takes a file in, instead of the one that had its place, and listens to it.
@@ -467,6 +516,12 @@ struct Make {
     /// Even of files that look wrong.
     #[serde(default)]
     anyway: bool,
+    /// A song of its own, also if another one has the same two files.
+    #[serde(default)]
+    own: bool,
+    /// Without a take, whatever is there for one: a whole mix is held against the song afterwards.
+    #[serde(default)]
+    unsung: bool,
 }
 
 /// Makes a song of the files, and a take if there is a vocal. They stay until both are there, so that a wrong one can be changed.
@@ -493,9 +548,9 @@ pub fn make(body: &mut dyn Read) -> Answer {
     let Some((full, inst)) = at(Is::Original).zip(at(Is::OffVocal)) else {
         return Err((409, sorted.says));
     };
-    let vocal = at(Is::You);
+    let vocal = at(Is::You).filter(|_| !ask.unsung);
     if !ask.anyway {
-        for i in [Some(inst), vocal].into_iter().flatten() {
+        for i in [Some(full), Some(inst), vocal].into_iter().flatten() {
             if let Some(why) = sorted.files[i].wrong {
                 return refused(files[i].n, why);
             }
@@ -506,7 +561,7 @@ pub fn make(body: &mut dyn Read) -> Answer {
     let own = [("full", Some(full)), ("inst", Some(inst)), ("stem", at(Is::Singer))];
     let own: Vec<Own> = own.into_iter().filter_map(|(role, i)| Some((role, files[i?]))).collect();
     let laid = tray.pair(files[inst].n, files[full].n).laid();
-    let song = match song_of(files[full], files[inst]) {
+    let song = match song_of(files[full], files[inst]).filter(|_| !ask.own) {
         Some(known) => {
             more_of(&known, &own, vocal.is_some(), ask.sections, laid)?;
             known

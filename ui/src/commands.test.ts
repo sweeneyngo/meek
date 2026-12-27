@@ -166,6 +166,13 @@ describe('without a song', () => {
     expect(says(lost, 'Night train'), 'only the song in the address isn’t there').toEqual(add)
     expect(says(lost, null), 'the list of songs never came').toEqual(['! play: reload this page', '! song: reload this page'])
   })
+
+  it('has a form with nothing behind it that is played or turned, only colors', () => {
+    const { type, isForm, sound, layouts } = page()
+    isForm.value = true
+    expect(['play', 'hear original', 'match', 'comp ratio 3', 'layout focus', 'undo'].filter((text) => !type(text).endsWith(': close the new song first'))).toEqual([])
+    expect([sound.playing.value, type('layout look'), layouts.name.value]).toEqual([false, 'layout look', 'look'])
+  })
 })
 
 describe('a look', () => {

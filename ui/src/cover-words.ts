@@ -1,5 +1,6 @@
 /** What the form for a new song says: which files it needs, how each came out, and the one thing to press next. */
 import type { Notes } from './parts/Lane.vue'
+import { LOST } from './session'
 import { LANES, type LaneName, type TrayState } from './tray'
 import type { SongSummary } from './types'
 
@@ -33,13 +34,6 @@ export const ASKS: Record<LaneName, { about: string; more: string; notes?: Notes
   },
 }
 
-/** What comes of going on with a file that looks wrong. */
-export const ANYWAY = {
-  strangers: 'did you sing over this one? meek can still make the cover on it, and guesses how the singer was mixed',
-  swapped: 'only if meek is wrong. if it isn’t, the other singer is in your song too',
-  twins: 'only if meek is wrong. if it isn’t, there is no singer to set yours by',
-  you: 'meek can still make the cover. what else is in this file is then in your song twice',
-}
 /** What can be done with a voice that has the music in it. */
 export const MIXED = 'is it your whole mix? meek can’t finish that, but says how it compares'
 
@@ -47,8 +41,8 @@ const FILES: Record<LaneName, string> = { original: 'original', 'off-vocal': 'of
 
 /** Something to press, and the command that is. */
 export type Press = { text: string; does: readonly [verb: string, value?: string] }
-/** Where you are: a large line, a small one, and what can be pressed. The first is the one to press next, and has your color. */
-export type Step = { big: string; about?: string; isWrong?: boolean; next?: Press; others?: readonly Press[] }
+/** Where you are: a large line, a small one, and what can be pressed. With `isLoss`, the small one is about something that will be gone. The first is the one to press next, and has your color. */
+export type Step = { big: string; about?: string; isWrong?: boolean; isLoss?: boolean; next?: Press; others?: readonly Press[] }
 
 const pick = (lane: LaneName, isAnother: boolean): Press => {
   const verb = lane === 'you' ? 'vocal' : lane
@@ -60,7 +54,7 @@ const ALL: Press = { text: 'pick files', does: ['pick', 'files'] }
 /** The hosted demo has nothing to take a file with. */
 export const DEMO: Step = { big: 'this demo takes no files', about: 'meek mixes your cover on your own computer' }
 
-type Given = { tray: TrayState; songs: readonly SongSummary[]; isMaking: boolean; isNarrow: boolean }
+type Given = { tray: TrayState; songs: readonly SongSummary[]; isMaking: boolean; isNarrow: boolean; isTouched: boolean; selected: string | null }
 
 const HEARD: Record<string, string> = { original: 'the original', 'off-vocal': 'the off-vocal', you: 'you', singer: 'the original singer' }
 
@@ -90,20 +84,37 @@ function waiting({ tray, isNarrow }: Given): Step | null {
   if (missing.length === 0) return null
   if (files.length === 0) return { big: `${isNarrow ? 'pick' : 'drop'} all three, in any order`, about: 'or one by one', next: ALL }
   const only = missing.length === 1 ? LANES.find((lane) => lane === missing[0]) : undefined
-  if (only === undefined) return { big: says, about: 'in any order', next: ALL }
-  const later: Pick<Step, 'about' | 'others'> = { about: 'or keep the song and sing another day', others: [{ text: 'sing later', does: ['sing', 'later'] }] }
-  return { big: says, next: pick(only, false), ...(only === 'you' && later) }
+  if (only === undefined) return { ...counted(tray), next: ALL }
+  return { big: says, next: pick(only, false), ...(only === 'you' && unsung(tray)) }
+}
+/** Without your voice there is still a song to keep, if it isn't there already. */
+function unsung({ known }: TrayState): Pick<Step, 'about' | 'others'> {
+  if (known.value !== null) return { about: `for one more take of ${known.value}` }
+  return { about: 'or keep the song and sing another day', others: [{ text: 'sing later', does: ['sing', 'later'] }] }
+}
+/** How many are still to come, and which. A file that nobody can place yet is one of them. */
+function counted({ now, strays }: TrayState): Pick<Step, 'big' | 'about'> {
+  const { missing } = now.value
+  const count = missing.length - strays.value.filter(({ wrong }) => wrong === null).length
+  const names = missing.map((one) => HEARD[one] ?? one)
+  const which = missing.length === LANES.length ? 'in any order' : names.join(count === missing.length ? ' and ' : ' or ')
+  return { big: count === 1 ? 'one more file is missing' : 'two more files are missing', about: which.replace(/\byou$/, 'your voice') }
 }
 
+/** The next take of a song that is there, and what of the last one it takes the place of. */
+function oneMore({ songs, isTouched, selected }: Given, known: string): Step {
+  const isUnsaved = songs.find(({ name }) => name === known)?.finished?.saved === false
+  const lost = [...(isUnsaved ? [LOST.song] : []), ...(isTouched && known === selected ? [LOST.blocks] : [])]
+  return { big: `one more take of ${known}`, about: lost.join('. ') || 'the same two files, so it goes with that song', isLoss: lost.length > 0 }
+}
 /** All three are here. */
-function ready({ tray, songs }: Given): Step {
-  const { known, taken } = tray.now.value
+function ready(given: Given): Step {
+  const { tray, songs } = given
+  const { known: there, taken } = tray.now.value
   const next: Press = { text: 'finish', does: ['finish'] }
   const others: Press[] = songs.length > 0 ? [{ text: 'mix', does: ['mix'] }] : []
-  if (known !== null) {
-    const isUnsaved = songs.find(({ name }) => name === known)?.finished?.saved === false
-    return { big: `one more take of ${known}`, about: isUnsaved ? 'the finished one isn’t saved yet, and this one takes its place' : 'the same two files, so it goes with that song', next, others }
-  }
+  if (tray.known.value !== null) return { ...oneMore(given, tray.known.value), next, others }
+  if (there !== null) return { big: 'all three are here', about: `a song of its own, with the same two files as ${there}`, next, others }
   if (tray.isTaken.value) return { big: `you already have a song called ${taken}`, about: `so this one is ${tray.title.value}, or type another name`, next, others }
   return { big: 'all three are here', about: 'meek mixes you as the original singer was mixed', next, others }
 }

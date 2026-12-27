@@ -37,11 +37,14 @@ const refused = computed(() => props.finishing.refused.value)
 const fits = computed(() => props.finishing.fits.value || props.finishing.isComing.value)
 
 /* ---------- what it is, and the one thing to press ---------- */
+/** The form with this song's files, which only waits for your voice. */
+const again = () => props.line.act('another', 'take')
 /** What puts it right, and which of the files it is about. */
 const way = computed(() => {
   const kind = refused.value?.kind ?? 'nowhere'
   const { text, does } = WAYS[kind]
-  return { text, file: kind === 'mixed' || kind === 'nowhere' ? 'vocal' : 'inst', press: () => props.line.act(...does(props.song.name)) }
+  if (kind === 'mixed' || kind === 'nowhere') return { text, file: 'vocal', press: again }
+  return { text, file: 'inst', press: () => props.line.act(...does(props.song.name)) }
 })
 const told = computed(() => {
   const now = about.value
@@ -145,13 +148,13 @@ function see(line: string) {
         <Button v-if="rest > 0" :text="isMore ? 'less' : `${rest} more`" :aria-expanded="isMore" @click="isMore = !isMore" />
         <p v-if="!refused" class="about">listen before you publish: meek can’t hear whether it is good</p>
       </div>
-      <div v-if="isNarrow && !refused" class="row"><Button text="another take" @click="line.act('vocal')" /><Button text="new song" @click="line.act('new', 'song')" /></div>
+      <div v-if="isNarrow && !refused" class="row"><Button text="another take" @click="again()" /><Button text="new song" @click="line.act('new', 'song')" /></div>
     </Pane>
     <div v-if="!isNarrow" class="files">
       <Pane v-for="{ id, title, name, paint } in files" :key="id" :title="title" is-full :class="{ off: refused && way.file === id }">
         <div class="file">
           <p v-if="name" :title="name">{{ name }}</p>
-          <Button v-if="id === 'vocal'" text="another take" @click="line.act('vocal')" />
+          <Button v-if="id === 'vocal'" text="another take" @click="again()" />
           <Picture :paint="paint" :label="`${title}${name ? `: ${name}` : ''}`" />
         </div>
       </Pane>

@@ -44,8 +44,8 @@
   {
     "name": "of several files that are dropped, every one is taken",
     "file": "ui/src/CoverPane.vue",
-    "old": "done: tray.land(files).then(",
-    "new": "done: tray.land(files.slice(0, 1)).then("
+    "old": "done: tray.land(files, how).then(",
+    "new": "done: tray.land(files.slice(0, 1), how).then("
   },
   {
     "name": "a wrong file is named in its own lane",
@@ -55,21 +55,69 @@
   },
   {
     "name": "a file that you pick for a lane stays there",
-    "file": "ui/src/tray.ts",
-    "old": "if (isPicked || heard.by !== 'sound')",
-    "new": "if (heard.by !== 'sound')"
+    "file": "ui/src/landing.ts",
+    "old": "    if (isPicked) return true\n",
+    "new": ""
   },
   {
     "name": "the form stays until the finished song is there",
     "file": "ui/src/making.ts",
-    "old": "    isMaking.value = true\n",
+    "old": "doing.value = { name: tray.title.value, anyway: how.anyway === true, isFinishing }",
     "new": ""
   },
   {
     "name": "whoever leaves while a new song is made stays where they are",
     "file": "ui/src/making.ts",
-    "old": "    if (!isForm.value) {\n      tell({ pane: 'new', name })\n      return false\n    }\n",
+    "old": "if (!isForm.value) tell({ pane: 'new', name })\n    else if (selected.value !== name) goTo(name)",
+    "new": "if (selected.value !== name) goTo(name)"
+  },
+  {
+    "name": "a dropped file of no use never takes the place of a right one",
+    "file": "ui/src/landing.ts",
+    "old": "if (isUnreadable && goes.old) await refuse(heard, goes)",
+    "new": "if (isUnreadable && goes.old) await leave(goes.old.n)"
+  },
+  {
+    "name": "the cover is made also for somebody who has left the form",
+    "file": "ui/src/covering.ts",
+    "old": "await page.finishing.finishAway(made.song, anyway)",
+    "new": "null"
+  },
+  {
+    "name": "one more take says what it takes the place of",
+    "file": "ui/src/cover-words.ts",
+    "old": "isTouched && known === selected ?",
+    "new": "false ?"
+  },
+  {
+    "name": "why a new song isn’t made stands in the form",
+    "file": "ui/src/cover-words.ts",
+    "old": "return why === undefined ? now :",
+    "new": "return now ??"
+  },
+  {
+    "name": "the name of a new song goes with its files",
+    "file": "ui/src/landing.ts",
+    "old": "if (isOther) await empty(api.empty, true)",
+    "new": "if (isOther) await take(api.empty())"
+  },
+  {
+    "name": "a cover that was being made is made after a reload",
+    "file": "ui/src/covering.ts",
+    "old": "if (made && was.isFinishing && made.song.check)",
+    "new": "if (made && was.anyway && made.song.check)"
+  },
+  {
+    "name": "the cross leads back to the finished song",
+    "file": "ui/src/adding.ts",
+    "old": "if (isThere) opened.value = 'finished'",
     "new": ""
+  },
+  {
+    "name": "nothing behind the form is played or turned",
+    "file": "ui/src/page.ts",
+    "old": "if (!adding.isForm.value) return undefined",
+    "new": "if (!adding.isForm.value || songs.value.length > 0) return undefined"
   },
   {
     "name": "files that look wrong are only finished if you say so",

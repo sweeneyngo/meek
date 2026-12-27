@@ -135,6 +135,16 @@ fn files_in_any_order_get_their_places_and_what_nobody_can_tell_is_asked() {
     let whole = files.sorted("omyp", &[], &[]);
     assert_eq!((places(&whole), whole.ask), (vec![o, m, y, None], None));
     assert_eq!(whole.files[3].says, "a piece of another file");
+    // Where a preview is all there is of the original, it is named, until somebody goes on with it.
+    let mut preview = files.sorted("pmy", &[], &[]);
+    assert_eq!(
+        (places(&preview), preview.says.as_str()),
+        (vec![o, m, y], "the original is too short")
+    );
+    let is_wrong = |sorted: &Sorted| sorted.files.iter().map(|file| file.wrong.is_some()).collect::<Vec<_>>();
+    assert_eq!(is_wrong(&preview), [true, false, false]);
+    preview.accept();
+    assert_eq!((is_wrong(&preview), preview.says.as_str()), (vec![false; 3], "all three are here"));
     // Other music is not your voice.
     let other = files.sorted("omk", &[], &[]);
     assert_eq!((places(&other), other.missing), (vec![o, m, None], vec![Is::You]));

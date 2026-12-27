@@ -162,6 +162,8 @@ const NOTHING_OVER: f64 = 0.2;
 const HARDLY: f64 = 0.005;
 /// The same song twice, one of them as an mp3, was 0.99 alike. An original and its off-vocal were at most 0.86.
 const TWIN: f64 = 0.97;
+/// An original that is shorter than this share of its off-vocal is a preview of it.
+const PIECE: f64 = 0.5;
 /// Two copies of one file are as long as each other, but for the bit that an mp3 adds, in seconds.
 const SAME_LENGTH: f64 = 1.0;
 /// Over less than this nothing can be said about two files, in frames.
@@ -605,6 +607,11 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
     let agreed = |ways: &[Places], at: usize| ways.iter().all(|w| w[at] == ways[0][at]).then(|| ways[0][at]);
     let at = |is: Is| (0..own.len()).find(|&at| agreed(&ways, at) == Some(Some(is)));
     let wrong = at(Is::Original).zip(at(Is::OffVocal)).and_then(|(o, m)| table.pairs[o][m].wrong());
+    // All of the singer is heard in the original, so a preview of it says little about the rest of the song.
+    let is_piece = at(Is::Original).zip(at(Is::OffVocal)).is_some_and(|(o, m)| {
+        let [song, music] = [o, m].map(|file| table.pieces[file].heard.seconds);
+        table.pairs[o][m].is_kin() && song < PIECE * music
+    });
     // What is wrong with a file as your voice.
     let not_alone = |file: usize| {
         let piece = &table.pieces[file];
@@ -667,6 +674,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
                         by: Some(by),
                         says: words(is, by, like),
                         wrong: match is {
+                            Is::Original => is_piece.then_some("this is only a piece of the song, and the off-vocal is all of it"),
                             Is::OffVocal => wrong.map(|wrong| match wrong {
                                 Wrong::Strangers => "this is other music than the original's",
                                 Wrong::Swapped => "the singer is in this one, and not in the original",
@@ -685,6 +693,7 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
         (None, Some(Wrong::Strangers)) => "the off-vocal doesn't fit".into(),
         (None, Some(Wrong::Swapped)) => "the original and the off-vocal look swapped".into(),
         (None, Some(Wrong::Twins)) => "the original and the off-vocal are the same recording".into(),
+        (None, None) if is_piece => "the original is too short".into(),
         (None, None) if waits && at(Is::You).is_none() => match NEEDED.len() - own.len() {
             1 => "one more file is missing".into(),
             _ => "two more files are missing".into(),
@@ -699,6 +708,18 @@ pub fn sort(pieces: &[Piece], pair: impl Fn(usize, usize) -> Pair) -> Sorted {
         missing,
         says,
         wrong,
+    }
+}
+
+impl Sorted {
+    /// Somebody has gone on with this original and this off-vocal before, whatever is wrong with them.
+    pub fn accept(&mut self) {
+        self.wrong = None;
+        let songs = |one: &&mut Placed| matches!(one.is, Some(Is::Original | Is::OffVocal));
+        self.files.iter_mut().filter(songs).for_each(|one| one.wrong = None);
+        if self.ask.is_none() && self.files.iter().all(|one| one.wrong.is_none()) {
+            self.says = needs(&self.missing);
+        }
     }
 }
 

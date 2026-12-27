@@ -1,11 +1,10 @@
 <script lang="ts">
 import type { InFile } from './voices'
 import type { Part } from './part'
+import { LANES, type LaneName } from '../tray'
 
 /** Help with one file: rows of a few words with a line about each. */
 export type Notes = { title: string; rows: readonly (readonly [name: string, about: string])[] }
-const KINDS = ['original', 'off-vocal', 'you'] as const
-export type LaneKind = (typeof KINDS)[number]
 
 const WORKS = 'lane original: the song, with its singer'
 
@@ -14,7 +13,7 @@ export const part: Part = {
   start: `${WORKS}\nlane you Voice Memo 14.m4a: a voice alone\nlane off-vocal karaoke.mp3: ! this is other music than the original's`,
   read(rest) {
     const said = /^(?<what>\S+?)(?:\s+(?<file>[^:]+))?:\s*(?<about>.*?)(?:\s*!\s+(?<wrong>.+))?$/.exec(rest)?.groups
-    const kind = KINDS.find((one) => one === said?.['what'])
+    const kind = LANES.find((one) => one === said?.['what'])
     if (!said || !kind) return WORKS
     const { file, about, wrong } = said
     return { kind, file, about, wrong, sound: file === undefined ? undefined : ghostOf(kind) }
@@ -31,7 +30,7 @@ import Picture from './Picture.vue'
 import { fileOf, ghostOf } from './voices'
 
 const props = defineProps<{
-  kind: LaneKind
+  kind: LaneName
   /** What you call the file that is there. */
   file?: string | undefined
   /** What belongs here, or why meek takes the file for this. */

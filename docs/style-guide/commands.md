@@ -67,6 +67,9 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `singer` | the same for the original singer alone, if you have that |
 | `singer <file>` | that is this one |
 | `leave <file>` | take a file out of the form again |
+| `start over` | take all files out of that form, with the name and the parts you typed |
+| `name and parts` | what the new song is called, and where its parts begin |
+| `another take` | sing the open song once more: that form, with the two files of the song in it, so it only waits for your voice. A file dropped on the finished song does this too |
 | `sing later` | keep a new song without your voice. It waits in the list |
 | `check my mix` | in that form, if what you gave for your voice has the music in it: hold it against the original as your whole mix |
 | `swap` | the original and the off-vocal the other way round, when meek hears the singer in the wrong one. Both files are there already, and so is your vocal, so nothing is dropped again. It works after `go on anyway` too. In the form for a new song it is for the files in there |

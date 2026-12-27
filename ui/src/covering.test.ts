@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { Refused } from './api'
+import { goOn } from './covering'
 import { drag, drawPane, fakeMeek, file, paneOn } from './fake-adding'
 import { harness } from './fake-brain'
 import { tick } from './fixtures'
@@ -70,21 +72,90 @@ it('a wrong file is named in its own lane and the others stay, and what you say 
 
   // Another one for that lane takes the place of the wrong one, wherever its sound would put it.
   meek.calls.length = 0
-  page.adding.tray.picker.value = (to) => void page.adding.tray.land([file('my own.mp3')], to, true)
+  page.adding.tray.picker.value = (to) => void page.adding.tray.land([file('my own.mp3')], { to, isPicked: true })
   await page.press('pick another off-vocal')
   await settled()
-  expect(meek.calls.splice(0)).toEqual(['hold 2 my own.mp3', 'say 2 off-vocal'])
+  expect(meek.calls.splice(0), 'the old one goes once the new one is heard').toEqual(['hold 4 my own.mp3', 'say 4 off-vocal', 'leave 2'])
   await drop('karaoke 2.wav')
   await page.act('leave', 'karaoke 2.wav')
   await settled()
-  expect([meek.calls.splice(0), next(page)]).toEqual([['hold 4 karaoke 2.wav', 'leave 4'], ['finish']])
+  expect([meek.calls.splice(0), next(page)]).toEqual([['hold 2 karaoke 2.wav', 'leave 2'], ['finish']])
   expect(page.text()).toContain('mix')
 
-  // Three more are another song. Whoever leaves while it is made stays where they are.
+  // Three more are another song. Whoever leaves while it is made stays where they are, and its cover is made all the same.
   await drop('Kite.mp3', 'karaoke.wav', 'memo.m4a')
   page.line.act('finish', 'anyway')
   page.adding.close()
   await settled()
   expect([meek.calls[0], meek.calls.at(-1), page.session.selected.value]).toEqual(['empty', 'make Kite anyway', 'one'])
-  expect([page.finish.mock.calls, page.text().includes('Kite is ready')]).toEqual([[], true])
+  expect([page.finish.mock.calls, page.finishAway.mock.calls.map(([{ name }, anyway]) => [name, anyway]), page.text().includes('Kite is ready')]).toEqual([[], [['Kite', true]], true])
+})
+
+it('one file after another on the same lane loses none, and one of no use never takes the place of a right one', async () => {
+  const meek = fakeMeek({})
+  const page = await paneOn(meek)
+  const { tray } = page.adding
+  const land = async (name: string, isPicked = false) => {
+    await tray.land([file(name)], { to: 'off-vocal', isPicked })
+    await settled()
+    return tray.lanes.value.map((lane) => lane.file?.file)
+  }
+  await land('memo.m4a')
+  await land('off.wav')
+  expect([await land('Night Train.mp3'), next(page)]).toEqual([['Night Train.mp3', 'off.wav', 'memo.m4a'], ['finish']])
+  for (const [name, isPicked] of [['photo.jpg', false], ['photo.jpg', true], ['karaoke.wav', false]] as const) {
+    expect(await land(name, isPicked)).toEqual(['Night Train.mp3', 'off.wav', 'memo.m4a'])
+    expect(page.text()).toMatch(new RegExp(`! ${name}: this `))
+  }
+  expect(await land('off 2.wav')).toEqual(['Night Train.mp3', 'off 2.wav', 'memo.m4a'])
+})
+
+it('the form says what a new take takes the place of and why a song isn’t made, and nothing in it stays for the next song', async () => {
+  const meek = fakeMeek({ one: {}, two: {} })
+  const page = await paneOn(meek, 'one')
+  const row = page.session.songs.value.find(({ name }) => name === 'one')
+  if (row) row.finished = { saved: false, no: 1 }
+  await drop('one.mp3', 'same off.wav', 'memo.m4a')
+  expect(page.text()).toMatch(/one more take of one .*isn’t saved yet, and this one takes its place\. your blocks start again from this one/)
+  const { make } = meek.server
+  meek.server.make = () => Promise.reject(new Refused('there is no room on the disk'))
+  await page.act('finish')
+  await settled()
+  expect([page.line.said.value.text, next(page)]).toEqual(['finish  there is no room on the disk', ['finish']])
+  expect(page.text()).toContain('! there is no room on the disk')
+  meek.server.make = make
+
+  // Another name makes it another song, and that name goes with its files. So do three that nobody finished.
+  page.adding.tray.name.value = 'one slow'
+  await settled()
+  expect([page.adding.tray.title.value, page.adding.tray.known.value]).toEqual(['one slow', null])
+  await page.escape()
+  meek.calls.length = 0
+  await drop('Tide.mp3', 'off.wav')
+  expect([meek.calls[0], page.adding.tray.title.value, page.text().includes('only your voice is missing')]).toEqual(['empty', 'Tide', false])
+  await page.act('start', 'over')
+  await page.act('new', 'song Trial')
+  expect(page.adding.tray.title.value).toBe('Trial')
+  await page.escape()
+  await page.act('new', 'song')
+  expect(page.adding.tray.title.value).toBe('')
+})
+
+it('after a reload the cover that was being made is made, and another take only asks for your voice', async () => {
+  const meek = fakeMeek({ 'Night Train': { check: { time: 'v1', input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 } }, two: {} })
+  const page = await paneOn(meek, 'two')
+  page.opened.value = { kind: 'opening' }
+  void goOn(page.form, { name: 'Night Train', anyway: false, isFinishing: true })
+  await settled()
+  expect([page.session.selected.value, page.text().includes('making your cover')]).toEqual(['Night Train', true])
+  await blocks(page)
+  expect([page.finish.mock.calls, page.adding.shown.value]).toEqual([[[false]], null])
+
+  page.adding.open('finished')
+  await page.act('another', 'take')
+  await settled()
+  expect([next(page), page.text().includes('for one more take of Night Train')]).toEqual([['pick your voice'], true])
+  await page.escape()
+  await settled()
+  expect([page.adding.shown.value, meek.calls], 'the cross leads back, and the form keeps nothing of it').toEqual(['finished', ['again Night Train', 'empty']])
 })

@@ -17,6 +17,7 @@ export const part: Part = {
 
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef } from 'vue'
+import { SOUNDS } from '../format'
 
 const props = defineProps<{
   /** What the file is: `off-vocal`. */
@@ -79,7 +80,7 @@ function drop(e: DragEvent) {
       <p v-if="wrong" :id="id" class="wrong" role="alert">! {{ wrong }}</p>
       <button type="button" :aria-label="isMain ? undefined : `${press} the ${name}`" :aria-disabled="isBusy || undefined" :aria-describedby="wrong ? id : undefined" @click="open">{{ press }}</button>
     </div>
-    <input ref="input" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg" hidden @change="chosen" />
+    <input ref="input" type="file" :accept="SOUNDS" hidden @change="chosen" />
   </div>
 </template>
 

@@ -29,6 +29,7 @@ export const part: Part = {
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { LOST } from '../session'
 import Button from './Button.vue'
 import FileDrop from './FileDrop.vue'
 import Words from './Words.vue'
@@ -63,10 +64,10 @@ function drop(e: DragEvent) {
 
 <template>
   <div class="your-vocal" @dragover.prevent @drop.prevent="drop">
-    <p v-if="held">{{ held }} for {{ song }}<span class="about">, from the start of the song</span></p>
-    <p v-else>{{ source === 'mix' ? 'Your whole mix of' : 'Your vocal for' }} {{ song }}, rendered from the start of the song.</p>
-    <p v-if="isUnsaved">This replaces your finished song, which isn’t saved yet.</p>
-    <p v-if="replaces" class="about">Your blocks start again from this one.</p>
+    <p v-if="held">{{ held }} for {{ song }}<span v-if="source === 'mix'" class="about">, from the start of the song</span></p>
+    <p v-else>{{ source === 'mix' ? `your whole mix of ${song}, from the start of the song` : `only your voice for ${song}. it can start anywhere` }}</p>
+    <p v-if="isUnsaved">{{ LOST.song }}</p>
+    <p v-if="replaces" class="about">{{ LOST.blocks }}</p>
     <Words label="it is" :items="items.map((one) => LABELS[one])" :model-value="LABELS[source]" @update:model-value="(label) => !isBusy && (source = items.find((one) => LABELS[one] === label) ?? source)" />
     <p class="about" role="status">{{ doing }}</p>
     <Button v-if="waits && !isBusy" class="listen" text="listen to it" @click="emit('listen')" />

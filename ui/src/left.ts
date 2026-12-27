@@ -45,6 +45,31 @@ export function keptDesk(takeNow: () => string | null, page: Pick<Window, 'addEv
   }
 }
 
+const FORM = 'meek form'
+/** A song that was being made as the page went, and whether its cover was too. */
+export type Doing = { name: string; anyway: boolean; isFinishing: boolean }
+/** The form for a new song was open with files in it, or a song was being made of them. */
+export type Form = 'open' | Doing
+/** What the form was at when the page went, also the day before, and only the first time. `now` says what it is at. */
+export function keptForm(now: () => Form | null, page: Pick<Window, 'addEventListener'> = window): Form | null {
+  let was: Form | null = null
+  try {
+    was = JSON.parse(localStorage.getItem(FORM) ?? 'null')
+    localStorage.removeItem(FORM)
+  } catch {
+    // The same.
+  }
+  page.addEventListener('pagehide', () => {
+    const at = now()
+    try {
+      if (at !== null) localStorage.setItem(FORM, JSON.stringify(at))
+    } catch {
+      // The same.
+    }
+  })
+  return was
+}
+
 /** Only written down as the page goes: while it is open in another window, nothing is lost there. */
 export function keptLeft(page: Pick<Window, 'addEventListener'> = window): Set<string> {
   const left = new Set(read())

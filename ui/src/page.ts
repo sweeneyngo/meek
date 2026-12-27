@@ -18,7 +18,7 @@ type Session = ReturnType<typeof createSession>
 
 export type Page = Pick<Session, 'songs' | 'selected' | 'view'> & {
   /** What can be added, and whether a pane for that lies over the blocks. */
-  adding: Parameters<typeof addingCommands>[0]['adding'] & Pick<AddingState, 'make' | 'checkNew'> & { settle: (to: Adding | null, stays?: boolean) => void; shown: Readonly<Ref<Adding | null>>; close: () => void }
+  adding: Parameters<typeof addingCommands>[0]['adding'] & Pick<AddingState, 'make' | 'resume' | 'doing' | 'checkNew' | 'goBack' | 'settle'> & { shown: Readonly<Ref<Adding | null>>; close: () => void }
   /** Renaming, deleting and the rest of looking after songs. */
   care: Care
   takes: Takes
@@ -55,9 +55,17 @@ export function first({ songs, selected, view }: Pick<Page, 'songs' | 'selected'
   return view.value.kind === 'failed' && selected.value === null ? 'reload this page' : 'add a song with new song'
 }
 
+/** The form for a new song has all of the screen, so nobody would see or hear what is turned behind it. */
+export function inForm({ adding, songs }: Pick<Page, 'adding' | 'songs'>): string | undefined {
+  if (!adding.isForm.value) return undefined
+  return songs.value.length > 0 ? 'close the new song first' : (adding.tray.stands() ?? 'type finish first')
+}
+
 /** What to do first while there are no blocks. */
 export function firstForBlocks(page: Page): string | undefined {
   const { view, opened } = page
+  const form = inForm(page)
+  if (form !== undefined) return form
   if (view.value.kind !== 'song') return first(page)
   if (opened.value.kind === 'ready') return undefined
   if (opened.value.kind === 'opening') return 'wait until meek has listened to your vocal'

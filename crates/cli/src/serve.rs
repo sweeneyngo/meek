@@ -842,7 +842,9 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
         (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),
         (Method::Post, ["api", "deleted", name, "restore"]) => restore(name, req.as_reader()),
-        (Method::Get, ["api", "new"]) => tray::shown(),
+        // It throws away what is old and hears what is new, so it is no `GET`.
+        (Method::Post, ["api", "new", "look"]) => tray::shown(),
+        (Method::Post, ["api", "new", "again"]) => tray::again(req.as_reader()),
         (Method::Put, ["api", "new", n]) => {
             let length = req.body_length();
             tray::put(n, query, length, req.as_reader())

@@ -2,7 +2,7 @@
 import { type Ref, computed, nextTick, ref, watch } from 'vue'
 import type { Adding, AddingState } from './adding'
 import { Refused, type api as realApi } from './api'
-import { SONG_NAME, songThere, stamp } from './format'
+import { NAME_RULE, SONG_NAME, songThere, stamp } from './format'
 import { type Command, listed } from './line'
 import { type createSession, busy } from './session'
 import type { Sound } from './sound'
@@ -203,7 +203,7 @@ export function createCare(given: Given) {
   /** Why the open song can't be called this, if it can't. */
   function wrongName(to: string): string | undefined {
     if (to === '') return 'rename <name>'
-    if (!SONG_NAME.test(to)) return "use letters, digits, spaces and - _ . ( ) ' ! &"
+    if (!SONG_NAME.test(to)) return NAME_RULE
     const taken = songThere(names(), to)
     if (taken !== undefined && taken !== openName.value) return `you already have ${taken}. Pick another name`
     return to === openName.value ? `it is called ${to} already` : undefined

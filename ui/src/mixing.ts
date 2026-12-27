@@ -1,7 +1,7 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { ridden, setIn } from './chain'
-import { isReady, mixNew } from './covering'
+import { isForForm, mixNew } from './covering'
 import { UNITS, deskOf } from './desk'
 import { same } from './goal'
 import { ALL } from './kinds/all'
@@ -186,9 +186,12 @@ function match(page: Page): Command {
 const mix = (page: Page): Command => ({
   verb: 'mix',
   about: 'how it is mixed: every block',
-  needs: () => (page.view.value.kind === 'song' || isReady(page) ? undefined : first(page)),
+  needs() {
+    if (isForForm(page)) return page.adding.tray.stands()
+    return page.view.value.kind === 'song' ? undefined : first(page)
+  },
   run() {
-    if (isReady(page)) return mixNew(page)
+    if (isForForm(page)) return mixNew(page)
     page.layouts.goTo('chain')
     if (page.adding.shown.value) page.adding.close()
     return undefined

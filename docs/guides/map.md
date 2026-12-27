@@ -128,11 +128,12 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
-| [tray](../../ui/src/tray.ts) | the files of a new song: sends them one after another, and keeps what meek takes each for |
+| [tray](../../ui/src/tray.ts) | the files of a new song: what meek takes each for, what the song is called, and what is still missing |
+| [landing](../../ui/src/landing.ts) | those files on their way in: one after another, each into its lane, and which one stays where two want the same |
 | [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [wanted](../../ui/src/wanted.ts) | your blocks on their way to a finished song and back: which are yours, which you keep, and how the song left them |
-| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload, and whether you were at the blocks before it |
+| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload, whether you were at the blocks before it, and what the form for a new song was at |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | what can be typed for a block, what changed in one, and what only you can put right |
@@ -238,7 +239,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 1. [AddPane](../../ui/src/AddPane.vue) `take` you drop its files, all at once or one by one
 2. [CoverPane](../../ui/src/CoverPane.vue) `land` writes it down as a command
-3. [tray](../../ui/src/tray.ts) `hear` one file after another
+3. [landing](../../ui/src/landing.ts) `hear` `settle` one file after another, each into its lane
 4. [api](../../ui/src/api.ts) `hold` sends it
 5. [serve](../../crates/cli/src/serve.rs) `route` only for this computer
 6. [tray](../../crates/cli/src/tray.rs) `put` `listen` has it heard, and lays it on the others
@@ -430,8 +431,6 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 3. [sort](../../crates/core/src/sort.rs) `WITHOUT` `WITH` the words in a name that count where the sound leaves it open
 4. [sort](../../crates/core/src/sort.rs) `words` `question` `needs` what is said about each file, what is asked, and what is missing
 5. [tray](../../crates/cli/src/tray.rs) `LARGEST` `LONGEST` `KEPT` how large and how long a file may be, and when it goes
-
-No page asks for this yet: [tray](../../crates/cli/src/tray.rs) answers under `/api/new`.
 
 ### how a finished song ends up
 

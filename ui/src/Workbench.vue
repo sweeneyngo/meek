@@ -7,13 +7,14 @@ import { DEMO_ONLY, GUIDE, api, readOnly } from './api'
 import { BLOCKS } from './blocks'
 import { createCare } from './care'
 import { commandsOf } from './commands'
+import { goOn } from './covering'
 import { createDawPage } from './daw-page'
 import FinishedPane from './FinishedPane.vue'
 import { createFinishing } from './finishing'
 import { clock, running, stamp } from './format'
 import { left, letGo, pointed, taken } from './keys'
 import { IN_DAW, type LittlePane, type PaneName, WORK_NAMES, createLayouts, stacked, whereItWent } from './layouts'
-import { keptDesk, keptLeft } from './left'
+import { keptDesk, keptForm, keptLeft } from './left'
 import { createLine } from './line'
 import LookPane from './LookPane.vue'
 import MixerPane from './MixerPane.vue'
@@ -123,6 +124,13 @@ const line = createLine(
   care.stepping(() => ready.value?.undo.begin() ?? (() => undefined)),
 )
 const { act, control, keys } = line
+/** What the form was at when the page was loaded anew, or closed the day before. It opens over the song, once that is known. */
+const wasForm = readOnly ? null : keptForm(adding.atForm)
+const known = watch(view, ({ kind }) => {
+  if (kind === 'loading') return
+  known()
+  void goOn({ adding, finishing, selected, opened: rackOf }, wasForm)
+}, { flush: 'sync' })
 const opened = control('song')
 const hear = control('hear')
 const music = control('music')
@@ -336,7 +344,7 @@ watch(song, (now) => (document.title = now ? `${now.name} · meek` : 'meek'))
     <div v-if="isLookAbove" class="above">
       <Pane v-for="what in ['color', 'type'] as const" :key="what" :title="what" is-full><LookPane :what="what" :line="line" /></Pane>
     </div>
-    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value" :is-unsaved="finishing.isUnsaved.value" :is-narrow="isNarrow">
+    <AddPane :adding="adding" :care="care" :takes="takes" :line="line" :is-free="finishing.isFree.value" :is-unsaved="finishing.isUnsaved.value" :is-touched="finishing.isTouched.value" :is-narrow="isNarrow">
       <FinishedPane v-if="song" :finishing="finishing" :line="line" :song="song" :take="takes.list.value.find(({ time: at }) => at === song?.check?.time)?.no" :level="level" :head="head" :ear="ear" :is-narrow="isNarrow" :is-playing="playing" :is-loading="loading" :is-alone="alone" @seek="goTo" />
     </AddPane>
     <!-- The one line that leads from the finished song to the blocks. -->

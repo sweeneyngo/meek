@@ -69,6 +69,8 @@ function wrongWith(name: string): string | null {
   if (name.includes('mix')) return 'the music is in it too'
   return name.includes('karaoke') ? OTHER : null
 }
+/** The song that has these two files already. */
+const knownIn = (names: readonly string[], songs: Record<string, Partial<Song>>, name: string | null) => (names.includes('same off.wav') && name !== null && name in songs ? name : null)
 /** What meek says of files that wait, which goes by their names here. `turned` is what somebody has said of one. */
 function fakeTray(calls: string[], songs: Record<string, Partial<Song>>) {
   let [id, files, turned]: [number, { n: number; name: string }[], Map<number, Is>] = [0, [], new Map()]
@@ -80,7 +82,7 @@ function fakeTray(calls: string[], songs: Record<string, Partial<Song>>) {
     })
     const missing = (['original', 'off-vocal', 'you'] as const).filter((one) => all.every(({ is }) => is !== one))
     const name = all.find(({ is }) => is === 'original')?.file.replace(/\.\w+$/, '') ?? null
-    return { id: String(id), files: all, says: missing.length > 0 ? `${missing.length} missing` : 'all three are here', ask: null, missing, wrong: all.some(({ wrong }) => wrong === OTHER) ? 'strangers' : null, name, taken: name !== null && name in songs ? name : null, known: null, fps: 20, lag: 0 }
+    return { id: String(id), files: all, says: missing.length > 0 ? `${missing.length} missing` : 'all three are here', ask: null, missing, wrong: all.some(({ wrong }) => wrong === OTHER) ? 'strangers' : null, name, taken: name !== null && name in songs ? name : null, known: knownIn(all.map(({ file: one }) => one), songs, name), fps: 20, lag: 0 }
   }
   const after = async (what: string, change: () => void) => {
     calls.push(what)
@@ -94,9 +96,11 @@ function fakeTray(calls: string[], songs: Record<string, Partial<Song>>) {
     say: (n: number, is: Is | null) => after(`say ${n} ${is ?? 'nothing'}`, () => (is === null ? turned.clear() : turned.set(n, is))),
     leave: (n: number) => after(`leave ${n}`, () => (files = files.filter((one) => one.n !== n))),
     empty: () => after('empty', () => (files = [])),
-    async make({ name, sections, anyway }: { name: string; sections: string; anyway: boolean }) {
-      calls.push(`make ${name}${sections === '' ? '' : ` ${sections}`}${anyway ? ' anyway' : ''}`)
-      const hasVocal = told().missing.length === 0
+    again: (song: string) => after(`again ${song}`, () => (files = [{ n: 1, name: `${song}.mp3` }, { n: 2, name: 'same off.wav' }])),
+    async make({ name, sections, anyway, unsung }: { name: string; sections: string; anyway: boolean; unsung: boolean }) {
+      calls.push(`make ${name}${sections === '' ? '' : ` ${sections}`}${anyway ? ' anyway' : ''}${unsung ? ' unsung' : ''}`)
+      if (told().wrong !== null && !anyway) throw new Refused(OTHER, { n: 2 })
+      const hasVocal = told().missing.length === 0 && !unsung
       files = []
       songs[name] = hasVocal ? { check: { time: 'v1', input: 'x.wav', source: 'vocal', lag_ms: 0, corr: 1 } } : { check: null }
       return blank(name, songs[name])
@@ -160,11 +164,12 @@ export async function paneOn({ server }: ReturnType<typeof fakeMeek>, first: str
   const song: Command = { verb: 'song', takes: '<name>', about: '', run: (name) => void session.open(name) }
   const opened = shallowRef<Opened>({ kind: 'failed' })
   const finish = vi.fn((anyway: boolean) => ({ done: `finish  ${anyway ? 'anyway' : 'done'}` }))
-  const form: Form = { adding, opened, finishing: { finish } }
+  const finishAway = vi.fn(async ({ name: made }: Song, _isAnyway: boolean) => `finish  ${made} is finished, and in your songs`)
+  const form: Form = { adding, opened, selected: session.selected, finishing: { finish, finishAway } }
   const cover: Command = { verb: 'finish', takes: 'anyway', alone: '', about: '', run: (value) => finishNew(form, value === 'anyway') }
-  const line = createLine([song, cover, ...addingCommands({ view: session.view, adding }), ...coverCommands(form)])
+  const line = createLine([song, cover, ...addingCommands({ view: session.view, adding }), ...coverCommands({ adding, view: session.view, layouts: { isNarrow: ref(false) } })])
   const takes = createTakes(computed(() => (session.view.value.kind === 'song' ? session.view.value.song : null)))
-  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, takes, line, isFree: false })
+  const page = mounted(AddPane, { adding, care: { bin: ref({ deleted: [], folder: '' }) }, takes, line, isFree: false, isTouched: true })
   /** What a command or a press does is on the screen a moment later. */
   async function act(verb: string, value = '') {
     line.act(verb, value)
@@ -179,5 +184,5 @@ export async function paneOn({ server }: ReturnType<typeof fakeMeek>, first: str
     await page.fire(page.tagged('form')[0], 'onSubmit')
     await tick()
   }
-  return { ...page, adding, session, opened, finish, line, act, press, listen, escape }
+  return { ...page, form, adding, session, opened, finish, finishAway, line, act, press, listen, escape }
 }

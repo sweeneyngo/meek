@@ -53,6 +53,10 @@ export function fileExt(name: string): string {
   return /^[a-z0-9]{1,5}$/.test(ext) ? ext : 'wav'
 }
 
+/** What a browser's window for files offers. Without the videos, a karaoke that is one would be grey there, and on a phone there is no other way in. */
+export const SOUNDS = 'audio/*,video/*,.wav,.flac,.mp3,.m4a,.ogg,.opus,.mp4,.mov,.webm,.mkv'
+
+export const NAME_RULE = "use letters, digits, spaces and - _ . ( ) ' ! &"
 export const SONG_NAME = /^(?!\.)[\p{L}\p{N} \-_.()'!&]{1,64}$/u
 
 /** What to call a song, going by its file. */

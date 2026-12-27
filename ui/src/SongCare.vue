@@ -39,6 +39,7 @@ const no = computed(() => (to.value.trim() === name.value || to.value.trim() ===
         </label>
         <Button type="submit" text="save parts" />
       </form>
+      <p class="files"><span>its original or its off-vocal</span> <Button text="other files" @click="line.give('new', `song ${name}`)" /></p>
       <p class="delete"><Button :text="`delete ${name}`" @click="line.give('delete', name)" /></p>
     </template>
     <ul v-if="bin.deleted.length > 0" aria-label="deleted songs">
@@ -91,6 +92,12 @@ input::placeholder,
 }
 .wrong {
   color: var(--you);
+}
+.files {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
 }
 ul {
   display: flex;

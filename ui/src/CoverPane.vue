@@ -1,18 +1,22 @@
 <script setup lang="ts">
 /** A new song, from nothing to `finish`: three lanes that say which files they need, what meek took each for, and one thing to press at a time. */
-import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue'
 import type { AddingState } from './adding'
 import { GUIDE } from './api'
-import { ANYWAY, ASKS, DEMO, MIXED, type Press, stepOf } from './cover-words'
+import { ASKS, DEMO, MIXED, type Press, stepOf } from './cover-words'
 import type { Line } from './line'
 import Button from './parts/Button.vue'
 import Lane from './parts/Lane.vue'
 import Pane from './parts/Pane.vue'
-import { type InFile, singerIn } from './parts/voices'
-import { type LaneName, type Place, VERBS, came } from './tray'
+import { SOUNDS } from './format'
+import { ANYWAY } from './session'
+import Picture from './parts/Picture.vue'
+import { type InFile, fileOf, singerIn } from './parts/voices'
+import type { Came } from './landing'
+import { type LaneName, type Place, VERBS, came, landed } from './tray'
 import type { Is, TrayFile } from './types'
 
-const props = defineProps<{ adding: AddingState; line: Pick<Line, 'act' | 'give'>; isNarrow: boolean }>()
+const props = defineProps<{ adding: AddingState; line: Pick<Line, 'act' | 'give'>; isNarrow: boolean; isTouched?: boolean }>()
 const { tray, isMaking } = props.adding
 const now = tray.now
 
@@ -21,13 +25,15 @@ const isEmpty = computed(() => now.value.files.length === 0)
 /** The hosted demo shows which files meek needs, and takes none. */
 const isDemo = props.adding.demo !== undefined
 const getMeek = () => location.assign(GUIDE)
-const step = computed(() => isDemo ? DEMO : stepOf({ tray, songs: props.adding.songs.value, isMaking: isMaking.value, isNarrow: props.isNarrow }))
+const step = computed(() => isDemo ? DEMO : stepOf({ tray, songs: props.adding.songs.value, isMaking: isMaking.value, isNarrow: props.isNarrow, isTouched: props.isTouched, selected: props.adding.selected.value }))
 const title = computed(() => tray.title.value || 'your cover')
 const does = ({ does: [verb, value] }: Press) => props.line.act(verb, value)
 
 /* ---------- the files ---------- */
 /** While meek listens to the next one, it may still tell what these are. */
 const others = computed(() => tray.others.value.filter(({ wrong }) => wrong !== null || !tray.busy.value))
+/** Nobody knows yet whose sound this is, so it has no color. */
+const unknown = ({ outline }: TrayFile) => fileOf({ music: outline ?? [], color: 'original' })
 /** The singer stands out of the original once its off-vocal is there to tell the two apart. */
 function soundOf(name: LaneName, { outline }: TrayFile): InFile | undefined {
   if (outline === null) return undefined
@@ -41,8 +47,9 @@ const lanes = computed(() =>
     const { about, more, notes } = ASKS[name]
     if (!file) return { name, about, more, notes, isOff: true }
     const isOk = wrong === undefined
-    // Once the file is right, nobody needs help with it.
-    return { name, file, wrong, sound: soundOf(name, file), isOff: !isOk, isHelp: !isOk, about: isOk ? (file.says ?? undefined) : undefined, notes: isOk || file.is === null ? undefined : notes }
+    // Once the file is right, nobody needs help with it, nor where two only have to change places.
+    const hasHelp = !isOk && file.is !== null && (name !== 'off-vocal' || now.value.wrong === 'strangers')
+    return { name, file, wrong, sound: soundOf(name, file), isOff: !isOk, isHelp: hasHelp, about: isOk ? tray.wordsOf(file) : undefined, notes: hasHelp ? notes : undefined }
   }),
 )
 const singer = computed(() => tray.at('singer'))
@@ -51,7 +58,8 @@ const canSwap = computed(() => tray.at('original') !== undefined && now.value.wr
 /** What is to be read before you go on with files that look wrong, and which lane that stands in. */
 const anyway = computed(() => {
   if (tray.stands(true) !== undefined || tray.doubt.value === null) return undefined
-  return { lane: tray.doubt.value, text: now.value.wrong === null ? ANYWAY.you : ANYWAY[now.value.wrong] }
+  const own = tray.doubt.value === 'original' ? ANYWAY.piece : ANYWAY.you
+  return { lane: tray.doubt.value, text: now.value.wrong === null ? own : ANYWAY[now.value.wrong] }
 })
 const isMix = tray.isMixed
 
@@ -59,23 +67,27 @@ const leave = ({ n, file }: TrayFile) => props.line.give('leave', file, () => ({
 const answer = (n: number, is: Is) => props.line.give(VERBS[is], now.value.files.find((one) => one.n === n)?.file ?? '', () => ({ done: came(tray, VERBS[is], tray.say(n, is)) }))
 
 /** Files that were dropped or picked, and what the last line says of them. For one place it is that command with the file, as it can be typed. */
-function land(files: readonly File[], to?: Place, isPicked = false) {
+function land(files: readonly File[], to?: Place, how: Omit<Came, 'to'> = {}) {
   const [file] = files
-  if (!file || isMaking.value || isDemo) return
-  if (to !== undefined && files.length === 1) {
-    props.line.give(VERBS[to], file.name, () => ({ done: came(tray, VERBS[to], tray.land(files, to, isPicked)) }))
+  if (!file || isDemo) return
+  if (props.adding.doing.value) {
+    props.line.give('pick', 'files', () => 'wait until meek has made your cover')
     return
   }
-  props.line.give('pick', 'files', () => ({ done: tray.land(files).then(() => `pick files  ${tray.failed.value?.why ?? now.value.says}`), meanwhile: 'pick files  listening' }))
+  if (to !== undefined && files.length === 1) {
+    props.line.give(VERBS[to], file.name, () => ({ done: landed(tray, VERBS[to], file.name, tray.land(files, { ...how, to })) }))
+    return
+  }
+  props.line.give('pick', 'files', () => ({ done: tray.land(files, how).then(() => `pick files  ${tray.failed.value?.why ?? now.value.says}`), meanwhile: 'pick files  listening' }))
 }
 defineExpose({ land })
 
 /* ---------- the browser's own window ---------- */
 const input = useTemplateRef<HTMLInputElement>('input')
-let pickedFor: Place | undefined
-function openWindow(to?: Place) {
+let picking: Omit<Came, 'isPicked'> = {}
+function openWindow(to?: Place, isNew = false) {
   if (!input.value) return
-  pickedFor = to
+  picking = { to, isNew }
   input.value.multiple = to === undefined
   input.value.click()
 }
@@ -83,7 +95,7 @@ function openWindow(to?: Place) {
 function picked() {
   const files = [...(input.value?.files ?? [])]
   if (input.value) input.value.value = ''
-  land(files, pickedFor, true)
+  land(files, picking.to, { isNew: picking.isNew === true, isPicked: true })
 }
 onMounted(() => (tray.picker.value = openWindow))
 onBeforeUnmount(() => (tray.picker.value = () => undefined))
@@ -112,32 +124,35 @@ function drop(e: DragEvent, name: LaneName) {
 
 /* ---------- its name and its parts ---------- */
 const id = useId()
-const isNamed = ref(false)
-watch(isEmpty, () => (isNamed.value = false))
-/** Where the name is taken, it has to be seen. */
-const showsName = computed(() => isNamed.value || tray.isTaken.value || tray.wrongName.value !== undefined)
+/** Where the name is taken, it has to be seen, and so has one that was typed: it may have been meant for other files. */
+const showsName = computed(() => tray.isNamed.value || tray.name.value.trim() !== '' || tray.sections.value.trim() !== '' || tray.isTaken.value || tray.wrongName.value !== undefined)
 /** A phone has room for it once nothing is missing. */
-const canName = computed(() => tray.title.value !== '' && (!props.isNarrow || now.value.missing.length === 0 || tray.isTaken.value) && now.value.known === null && now.value.ask === null && !isMaking.value)
+const canName = computed(() => tray.title.value !== '' && (!props.isNarrow || now.value.missing.length === 0 || tray.isTaken.value) && now.value.ask === null && !isMaking.value)
 /** What stands in the field is what the song will be called. Emptied, it is called as its file again. */
+/** Whoever has used meek before may have files here from another day. Somebody new only needs it where they are stuck. */
+const canStartOver = computed(() => !isEmpty.value && !isMaking.value && !tray.busy.value && (!isFirst.value || others.value.length > 0 || now.value.ask !== null))
 const name = computed({ get: () => tray.name.value || tray.title.value, set: (to) => (tray.name.value = to) })
 </script>
 
 <template>
   <div class="cover-form" :class="[isNarrow ? 'by-thumb' : 'broad', { over: over === 'all' }]" @dragover="onPage" @dragleave="leaves" @drop="over = null">
-    <input ref="input" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg" aria-label="files of a new song" multiple hidden @change="picked" />
+    <input ref="input" type="file" :accept="SOUNDS" aria-label="files of a new song" multiple hidden @change="picked" />
     <p v-if="isNarrow && isFirst && isEmpty">your cover, mixed like the original</p>
-    <Pane :title="title" is-full :is-bare="isNarrow" :is-closable="!isFirst" class="first" :class="{ off: isEmpty }" @close="adding.close()">
+    <Pane :title="title" is-full :is-bare="isNarrow" :is-closable="!isFirst" class="first" :class="{ off: isEmpty }" @close="adding.goBack()">
       <div class="cover">
         <div class="tells" :class="{ alone: !step.next && !now.ask && !isDemo }">
           <p class="big" role="status">{{ step.big }}</p>
-          <p v-if="step.about" :class="step.isWrong ? 'wrong' : 'about'">{{ step.isWrong ? `! ${step.about}` : step.about }}</p>
+          <p v-if="step.about" :class="{ wrong: step.isWrong, about: !step.isWrong && !step.isLoss }">{{ step.isWrong ? `! ${step.about}` : step.about }}</p>
         </div>
         <div class="row">
           <template v-if="now.ask && !tray.busy.value"><Button v-for="one in now.ask.choices" :key="`${one.n} ${one.is}`" class="answer" :text="one.text" @click="answer(one.n, one.is)" /></template>
           <Button v-if="isDemo" class="grow" text="get meek" kind="main" @click="getMeek" />
           <Button v-if="step.next" class="grow" :text="step.next.text" kind="main" @click="does(step.next)" />
           <Button v-for="one in step.others" :key="one.text" :text="one.text" @click="does(one)" />
-          <Button v-if="canName && !showsName" class="quiet" text="name and parts ▼" kind="bare" @click="isNamed = true" />
+          <span class="quiet">
+            <Button v-if="canStartOver" text="start over" kind="bare" @click="line.act('start', 'over')" />
+            <Button v-if="canName && !showsName" text="name and parts ▼" kind="bare" @click="line.act('name', 'and parts')" />
+          </span>
         </div>
       </div>
       <form v-if="canName && showsName" class="names" aria-label="name and parts" novalidate @submit.prevent>
@@ -147,7 +162,7 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
       </form>
       <!-- Files that nothing can be said of yet, or that are of no use. -->
       <ul v-if="others.length > 0">
-        <li v-for="one in others" :key="one.n"><span :class="{ wrong: one.wrong }">{{ one.wrong ? '! ' : '' }}{{ one.file }}: <span :class="{ about: !one.wrong }">{{ one.wrong ?? one.says }}</span></span><Button text="leave it out" :aria-label="`leave out ${one.file}`" @click="leave(one)" /></li>
+        <li v-for="one in others" :key="one.n"><span :class="{ wrong: one.wrong }">{{ one.wrong ? '! ' : '' }}{{ one.file }}: <span :class="{ about: !one.wrong }">{{ one.wrong ?? one.says }}</span></span><Picture v-if="one.outline" :paint="unknown(one)" :label="`${one.file}, as it sounds`" /><Button text="leave it out" :aria-label="`leave out ${one.file}`" @click="leave(one)" /></li>
       </ul>
     </Pane>
 
@@ -249,7 +264,11 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
   text-overflow: ellipsis;
 }
 .quiet {
+  display: flex;
+  gap: var(--space-8);
   margin-left: auto;
+}
+.quiet > button {
   color: var(--dim);
 }
 .names {
@@ -297,6 +316,13 @@ li,
   gap: var(--space-12);
 }
 
+/* What nobody can place yet is drawn all the same, so that you see that it came. */
+li canvas {
+  flex: 1;
+  width: 0;
+  height: 40px;
+}
+
 /* On a phone the words stand over the picture, and all of it scrolls. */
 .by-thumb {
   flex: 1 0 auto;
@@ -315,6 +341,8 @@ li,
 }
 .by-thumb .quiet {
   margin-left: 0;
+}
+.by-thumb .quiet > button {
   padding: 0;
 }
 .by-thumb .names {
@@ -330,6 +358,17 @@ li,
 .by-thumb li,
 .by-thumb .with {
   justify-content: space-between;
+}
+.by-thumb li {
+  flex-wrap: wrap;
+}
+.by-thumb li > span {
+  flex: 1 1 0;
+}
+.by-thumb li canvas {
+  flex: 1 0 100%;
+  order: 1;
+  height: 48px;
 }
 .by-thumb .file {
   flex: 1 0 auto;

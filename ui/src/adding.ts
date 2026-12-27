@@ -2,7 +2,7 @@ import { type Ref, computed, ref, watch } from 'vue'
 import { Refused, type Role, type api as realApi } from './api'
 import { songThere } from './format'
 import type { Command } from './line'
-import { createMaking, swapping } from './making'
+import { createForm, swapping } from './making'
 import type { NewSongPhase, Slot } from './parts/NewSong.vue'
 import { type CheckPhase, busy, type createSession, wrongWith } from './session'
 import { createTray, fileFor } from './tray'
@@ -20,8 +20,8 @@ export const WAYS: Record<Doubt['kind'], { text: string; does: (song: string) =>
   swapped: { text: 'swap', does: () => ['swap'] },
   strangers: { text: 'pick another off-vocal', does: (song) => ['new', `song ${song}`] },
   twins: { text: 'pick the right one', does: (song) => ['new', `song ${song}`] },
-  mixed: { text: 'drop another vocal', does: () => ['vocal'] },
-  nowhere: { text: 'drop another vocal', does: () => ['vocal'] },
+  mixed: { text: 'pick another vocal', does: () => ['vocal'] },
+  nowhere: { text: 'pick another vocal', does: () => ['vocal'] },
 }
 
 type Session = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view' | 'checks' | 'refreshList' | 'apply' | 'retell' | 'runCheck'>
@@ -239,6 +239,31 @@ function createSongs(given: Given, place: Place) {
   return { ...newSong, ...createMending(given, place, newSong, made), news, tell }
 }
 
+/** What is open, and where a cross leads from there. */
+function createWay({ opened, shown, opens, note }: Pick<Place, 'opened' | 'shown'> & { opens: Ref<number>; note: Ref<string> }) {
+  /** Whether the finished song was there before. */
+  let isBack = false
+  function open(what: Adding) {
+    note.value = ''
+    isBack = what !== 'finished' && (isBack || shown.value === 'finished')
+    opened.value = what
+    opens.value += 1
+  }
+  /** Out of all of it, to the blocks. */
+  function close() {
+    note.value = ''
+    opened.value = null
+    isBack = false
+  }
+  /** What a cross does: back to the finished song, if you came from there. */
+  function goBack() {
+    const isThere = isBack
+    close()
+    if (isThere) opened.value = 'finished'
+  }
+  return { open, close, goBack, forget: () => void (isBack = false) }
+}
+
 /** Adding a song and a vocal: what is open, and where meek is with each. */
 export function createAdding({ api, session, goTo, demo }: Given) {
   const { songs, selected, view, refreshList } = session
@@ -265,6 +290,7 @@ export function createAdding({ api, session, goTo, demo }: Given) {
     if (opened.value === 'vocal' && kind !== 'song' && kind !== 'loading') return null
     return opened.value ?? (kind === 'empty' && demo === undefined ? 'new' : null)
   })
+  const way = createWay({ opened, shown, opens, note })
   const isForm = computed(() => shown.value === 'new' && !isAgain.value)
   const damaged = computed(() => songs.value.filter((one) => one.damaged))
 
@@ -272,14 +298,13 @@ export function createAdding({ api, session, goTo, demo }: Given) {
   const place = { opened, shown, isForm, name, added }
   const { news, tell, ...newSong } = createSongs(all, place)
   const tray = createTray({ api, songs })
-  const { isMaking, make, checkMix, settle } = createMaking(all, place, { tray, tell })
-  // Files may wait there from before the page was loaded anew.
-  watch(isForm, (now) => now && demo === undefined && tray.now.value.id === '' && void tray.look(), { immediate: true })
+  const { checkNew, ...form } = createForm(all, place, { tray, tell })
   watch(selected, (to) => {
     note.value = ''
+    way.forget()
     // The form says what is wrong with the files of the song that has just come.
     const isInForm = opened.value === 'new' && newSong.phase.value.kind === 'wrong' && newSong.reading.value === to
-    if (opened.value !== 'vocal' && !isInForm && !isMaking.value) opened.value = null
+    if (opened.value !== 'vocal' && !isInForm && !form.isMaking.value) opened.value = null
   })
   const vocals = createVocals(session, (to, how) => {
     if (how?.kind === 'failed') tell({ pane: 'vocal', name: to, wrong: how.message })
@@ -294,24 +319,17 @@ export function createAdding({ api, session, goTo, demo }: Given) {
     const names = songs.value.map((one) => one.name)
     const there = names.find((one) => tidy(one) === tidy(as)) ?? songThere(names, as)
     isAgain.value = there !== undefined
-    if (there === undefined) tray.name.value = as === '' ? tray.name.value : as
+    if (there === undefined && as !== '') tray.call(as)
     // While one is being read, it stays.
-    else if (!busy(newSong.phase.value)) name.value = there
+    if (there !== undefined && !busy(newSong.phase.value)) name.value = there
   }
   function open(what: Adding, as?: string) {
     if (as !== undefined) called(as)
     // Another window or a terminal may have been at them since.
     if (what === 'songs') void refreshList().catch(() => undefined)
-    note.value = ''
-    opened.value = what
-    opens.value += 1
+    way.open(what)
   }
-  function close() {
-    note.value = ''
-    opened.value = null
-  }
-
-  return { demo, songs, selected, view, shown, isForm, isMaking, tray, make, settle, checkNew: () => checkMix(vocals), name, added, opens, note, damaged, news, open, close, ...newSong, ...swapping(tray, { isForm, demo }, newSong), ...vocals }
+  return { demo, songs, selected, view, shown, isForm, tray, ...form, checkNew: () => checkNew(vocals), name, added, opens, note, damaged, news, open, close: way.close, goBack: way.goBack, ...newSong, ...swapping(tray, { isForm, demo }, newSong), ...vocals }
 }
 
 export type AddingState = ReturnType<typeof createAdding>

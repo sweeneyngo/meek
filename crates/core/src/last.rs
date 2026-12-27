@@ -2,9 +2,9 @@
 
 use rayon::prelude::*;
 
-use crate::dsp::{Audio, EAR, Filter, SR, par_chunks};
+use crate::dsp::{Audio, EAR, Filter, par_chunks};
 use crate::sound::{MS, amp};
-use crate::stats::{db, median, percentile};
+use crate::stats::db;
 
 /// The highest a finished song goes, between its samples too, in dB. What makes an mp3 of it needs the room.
 const CEILING: f64 = -1.0;
@@ -160,15 +160,20 @@ fn driven(heard: &[f64], peaks: &[f32], goal: f64) -> (f64, Vec<f32>) {
     with(low)
 }
 
-/// Adds the music, `sits` dB from how loud its file is, to a voice that is at its place in the song, and brings both to `goal`,
-/// in LUFS.
-pub fn finish(voice: Audio, music: &Audio, sits: f64, goal: f64) -> Finished {
+/// Adds the music to a voice that is at its place in the song, and brings both to `goal`, in LUFS. `level` is what the music is
+/// turned by at the start of every millisecond, and its last value holds until the end.
+pub fn finish(voice: Audio, music: &Audio, level: &[f32], goal: f64) -> Finished {
     let mut song = voice;
-    let turned = amp(sits) as f32;
+    let at = |j: usize| level.get(j).or(level.last()).copied().unwrap_or(1.0);
     let length = song.len().max(music.len());
     song.0.par_iter_mut().zip(&music.0).for_each(|(side, music)| {
         side.resize(length, 0.0);
-        side.iter_mut().zip(music).for_each(|(s, m)| *s += m * turned);
+        for (j, (side, music)) in side.chunks_mut(MS).zip(music.chunks(MS)).enumerate() {
+            let (from, to) = (at(j), at(j + 1));
+            for (i, (s, m)) in side.iter_mut().zip(music).enumerate() {
+                *s += m * (from + (to - from) * i as f32 / MS as f32);
+            }
+        }
     });
     let (drive, gain) = driven(&heard(&song), &peaks(&song), goal);
     song.0.par_iter_mut().for_each(|side| {
@@ -185,34 +190,4 @@ pub fn finish(voice: Audio, music: &Audio, sits: f64, goal: f64) -> Finished {
         song,
         gain,
     }
-}
-
-/// How long the stretches are over which the off-vocal is looked for in the song, in samples.
-const STRETCH: usize = SR / 10;
-/// A voice this far under its loud moments isn't singing, in dB.
-const UNSUNG: f64 = 20.0;
-
-/// How much louder the off-vocal is inside the full song than in its own file, in dB, while the original sings. The two are
-/// seldom alike: a song that was pressed loud turns its music down under the voice, and an off-vocal may come from elsewhere.
-/// `voice` is what is left of `full` without `music`, and all three start together.
-pub fn sits(full: &Audio, voice: &Audio, music: &Audio) -> f64 {
-    let length = full.len().min(voice.len()).min(music.len());
-    let stretch = |n: usize| {
-        let (mut sung, mut both, mut own) = (0.0, 0.0, 0.0);
-        for ((f, v), m) in full.0.iter().zip(&voice.0).zip(&music.0) {
-            for s in n * STRETCH..(n + 1) * STRETCH {
-                let [f, v, m] = [f[s], v[s], m[s]].map(f64::from);
-                sung += v * v;
-                both += (f - v) * m;
-                own += m * m;
-            }
-        }
-        (db(sung / STRETCH as f64), both / own)
-    };
-    let all: Vec<(f64, f64)> = (0..length / STRETCH).into_par_iter().map(stretch).collect();
-    let least = percentile(&all.iter().map(|s| s.0).collect::<Vec<_>>(), 95.0) - UNSUNG;
-    // Where the off-vocal is silent, nothing says how loud it is.
-    let gains = all.iter().filter(|(sung, gain)| *sung > least && gain.is_finite());
-    let gain = median(&gains.map(|s| s.1).collect::<Vec<_>>());
-    if gain > 0.0 { 2.0 * db(gain) } else { 0.0 }
 }

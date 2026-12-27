@@ -3,6 +3,7 @@ import { careCommands } from './care'
 import { dawCommands } from './daw-page'
 import { layoutCommands } from './layouts'
 import type { Command } from './line'
+import { finishCommands } from './finishing'
 import { mixing } from './mixing'
 import { type FromList, type Page, choices, first, firstForBlocks, picks } from './page'
 import { DOTS } from './parts/kept'
@@ -38,10 +39,11 @@ function looks({ tried, ...kept }: Page['look']): Command[] {
 }
 
 /** What the server said no to is old news once you do something else. */
-const movingOn = ({ care }: Page, command: Command): Command => ({
+const movingOn = ({ care, finishing }: Page, command: Command): Command => ({
   ...command,
   run(value) {
     care.wrong.value = ''
+    finishing.wrong.value = ''
     return command.run(value)
   },
 })
@@ -51,7 +53,7 @@ const all = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
   ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))),
-  ...looks(page.look), ...addingCommands(page), ...careCommands(page), ...takeCommands(page),
+  ...looks(page.look), ...addingCommands(page), ...careCommands(page), ...takeCommands(page), ...finishCommands(page),
 ]
 
 export const commandsOf = (page: Page): Command[] => all(page).map((command) => movingOn(page, command))

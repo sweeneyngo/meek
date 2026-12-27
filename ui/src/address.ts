@@ -63,9 +63,16 @@ export function followAddress(session: Session) {
   return moved
 }
 
-/** Goes to a song. The one that is open stays as it is. One that failed is asked for again, also when its address is there already and doesn't change. */
-export function goToSong(name: string, { selected, view, open }: Pick<ReturnType<typeof createSession>, 'selected' | 'view' | 'open'>) {
-  if (name === selected.value && view.value.kind !== 'failed') return
+/** Whether the open song has another vocal by now than the one on the page, as far as the list knows. */
+function isBehind({ songs, selected, view }: Pick<Session, 'songs' | 'selected' | 'view'>): boolean {
+  const listed = songs.value.find((one) => one.name === selected.value)
+  return view.value.kind === 'song' && listed !== undefined && listed.checked !== (view.value.song.check?.time ?? null)
+}
+
+/** Goes to a song. The one that is open stays as it is. One that failed or that has another vocal by now is asked for again, also when its address is there already and doesn't change. */
+export function goToSong(name: string, session: Pick<Session, 'songs' | 'selected' | 'view' | 'open'>) {
+  const { selected, view, open } = session
+  if (name === selected.value && view.value.kind !== 'failed' && !isBehind(session)) return
   if (location.hash === addressOf(name)) void open(name)
   else location.hash = addressOf(name)
 }

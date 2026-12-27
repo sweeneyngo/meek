@@ -1,6 +1,8 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
+import { ridden, setIn } from './chain'
 import { UNITS, deskOf } from './desk'
+import { same } from './goal'
 import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
 import { type Page, firstForBlocks, picks } from './page'
@@ -56,6 +58,8 @@ function block(unit: Unit, page: Page): Command {
       if (value !== '') return set(value)
       ready()?.rack.show(unit)
       page.layouts.goTo('block')
+      // What meek says about the finished song leads to a block, which stands behind that.
+      if (page.adding.shown.value === 'finished') page.adding.close()
     },
     keys: [
       { key: '[', name: '[', text: 'block before', isOn: () => isNext(-1) },
@@ -93,6 +97,13 @@ function reset(page: Page): Command {
   }
 }
 
+/** What is different from one setup to another. It says so too when a fader only has other volume moves. */
+export function changed(a: Setup, b: Setup, units: readonly Unit[] = UNITS): string[] {
+  const [was, is] = [setIn(a.chain, 'level'), setIn(b.chain, 'level')]
+  const isMoved = units.includes('level') && was.riding && is.riding && !same(ridden(was), ridden(is))
+  return [...changesFrom(a, b, units), ...(isMoved ? [`${BLOCKS.level.name} moves`] : [])]
+}
+
 /** One step on the open rack, and what it has changed. Nothing when there was none to take. */
 function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
   if (page.opened.value.kind !== 'ready') return undefined
@@ -100,7 +111,7 @@ function step(page: Page, verb: 'undo' | 'redo'): { done: string } | undefined {
   const before = rack.now()
   if (verb === 'undo' && rack.matching.value && isSame(undo.start(), before)) return stopped(rack, verb)
   if (!undo[verb]()) return undefined
-  return { done: [verb, listed(changesFrom(before, rack.now()))].filter(Boolean).join('  ') }
+  return { done: [verb, listed(changed(before, rack.now()))].filter(Boolean).join('  ') }
 }
 
 /** One step back or on again. Right after a song was deleted, `undo` brings that back first. */
@@ -194,7 +205,7 @@ export function mixing(page: Page): Command[] {
     {
       verb: 'keep',
       takes: '<block>',
-      about: 'leave it as it is, and stop suggesting anything for it until you turn it',
+      about: 'stop suggesting anything for it until you turn it, and have finish leave it',
       needs: () => firstForBlocks(page),
       choices: () => units().map((unit) => ({ name: BLOCKS[unit].name, about: '' })),
       run(name) {

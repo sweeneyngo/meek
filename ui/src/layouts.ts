@@ -169,9 +169,10 @@ export function createLayouts(isNarrow: Readonly<Ref<boolean>>) {
   /** Opens the look, or goes back to the layout before it. Answers whether it is open now. */
   const turnLook = () => (isLook.value = !isLook.value)
 
-  /** What isn't on the screen takes the place of another pane, and two that both are change places. */
+  /** What isn't on the screen takes the place of another pane, and two that both are change places. The look keeps its themes: only where you say whose place it is does something else come there. */
   function show(what: PaneName, instead?: PaneName) {
     open.value = what
+    if (instead === undefined && !panes.value.includes(what)) isLook.value = false
     const there = panes.value
     if (there.includes(what) && instead === undefined) return
     const out = instead ?? NAMES.find((one) => there.includes(one))

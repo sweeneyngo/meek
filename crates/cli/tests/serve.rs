@@ -1493,10 +1493,7 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     );
     assert_eq!(make(&server, &third, json!({})).status, 409);
     assert_eq!(make(&server, &third, json!({ "name": "../out" })).status, 400);
-    // A meek that was ended while it added a song of this name has left the voice, and no song. And what is on its way in stays.
-    let half = home.join("songs/Tomorrow");
-    std::fs::create_dir_all(&half).expect("a folder");
-    std::fs::write(half.join("voice.wav"), "half").expect("a voice");
+    // What is on its way in while the song is made stays.
     let sound = std::fs::read(&t.vocal).expect("a vocal");
     let mut slow = TcpStream::connect(("127.0.0.1", server.port)).expect("connect");
     let head = format!(
@@ -1518,6 +1515,14 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     slow.read_to_string(&mut reply).expect("a reply");
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
     assert_eq!(taken_for(&server.get("/api/new").json()), ["you"]);
+    server.send("DELETE", "/api/new", &[], b"");
+    // A meek that was ended while it saved the song has left it without its voice, and the same two files bring that.
+    let voice = home.join("songs/Tomorrow/voice.wav");
+    std::fs::remove_file(&voice).expect("the voice");
+    dropped(&server, 1, "a.wav", &full);
+    let same = dropped(&server, 2, "b.wav", &inst);
+    assert_eq!((&same["known"], make(&server, &same, json!({})).status), (&"Tomorrow".into(), 200));
+    assert!(voice.is_file());
     let songs = server.get("/api/songs").json();
     assert_eq!(songs["songs"].as_array().map(Vec::len), Some(2));
     assert_eq!(listed(&songs, "Tomorrow")["checked"], Value::Null);

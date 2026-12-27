@@ -17,7 +17,7 @@ use meek_core::align::{Aligned, align_to, place, separate, separate_at};
 use meek_core::compare::{analyse_with, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
-use meek_core::files::wrong;
+use meek_core::files::{Wrong, wrong};
 use meek_core::fmt::{num, signed};
 use meek_core::last::loudness;
 use meek_core::mixer::{Checked, Rig};
@@ -265,7 +265,9 @@ fn measured(
         save(path, &vocal)?;
     }
     let aligned = shift(&song_file, lag, inst.len())?;
-    let wrong = laid.map_or_else(|| wrong(&aligned, &inst), |laid| laid.wrong);
+    let looks = wrong(&aligned, &inst);
+    // Laying the two on each other has told more already, but for whether anybody sings there at all.
+    let wrong = laid.map_or(looks, |laid| laid.wrong.or(looks.filter(|wrong| *wrong == Wrong::Twins)));
     // With another song's off-vocal there may be no line to hear, and that is the reason to give.
     let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
     if let Some(marks) = marks {
@@ -302,11 +304,12 @@ impl Original {
         let (voice, notes, heard) = (voice?, notes?, Notes::of(&self.voice).to_bytes());
         // The last check goes with the reference before, so on a full disk that has to be found out first.
         store::new_folder(song)?;
-        store::replace(&notes, |notes_tmp| {
-            std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
-            // Before the numbers, which make it a song: a meek that is ended in between must not leave one without its voice.
-            store::replace(&voice, |voice_tmp| encoded(&voice, voice_tmp, &self.voice, "pcm_f32le"))?;
-            store::save_reference(song, &self.meta, p, &self.it, &self.loud)
+        store::replace(&voice, |voice_tmp| {
+            encoded(&voice, voice_tmp, &self.voice, "pcm_f32le")?;
+            store::replace(&notes, |notes_tmp| {
+                std::fs::write(notes_tmp, heard).map_err(|e| store::cant_save(&notes, e))?;
+                store::save_reference(song, &self.meta, p, &self.it, &self.loud)
+            })
         })?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(

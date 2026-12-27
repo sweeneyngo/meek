@@ -196,6 +196,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [features](../../crates/core/src/features.rs) | finds the sung lines, and measures a voice in them |
 | [space](../../crates/core/src/space.rs) | reverb and delay, heard in the rests |
 | [gaps](../../crates/core/src/gaps.rs) | reverb and delay, heard in every gap between the words of a whole song |
+| [sides](../../crates/core/src/sides.rs) | reverb and delay, heard at the sides of the voice all through the song |
 | [heard](../../crates/core/src/heard.rs) | whom to believe about a reverb or a delay: the rests, the gaps or nobody |
 | [sections](../../crates/core/src/sections.rs) | verse, chorus, verse |
 | [compare](../../crates/core/src/compare.rs) | yours against the original, in numbers and words |
@@ -232,7 +233,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 7. [align](../../crates/core/src/align.rs) `separate` lays them on top of each other
 8. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
 9. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
-10. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests, and [gaps](../../crates/core/src/gaps.rs) `hear` between the words
+10. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests, [gaps](../../crates/core/src/gaps.rs) `hear` between the words, and [sides](../../crates/core/src/sides.rs) `hear` beside the voice
 11. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
 12. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
 

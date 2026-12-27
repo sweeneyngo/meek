@@ -27,6 +27,8 @@ crates/core/src/gaps.rs	const DROP: f64 = 12.0;	const DROP: f64 = 0.0;	every fra
 crates/core/src/gaps.rs	let voice = (louder + part * more)	let voice = 0.0 * (louder + part * more)	a breath speaks against the reverb under it	behaviour::a_song_without_rests_is_heard_between_its_words
 crates/core/src/features.rs	let closely = original.is_none_or(|r| r.space.whole.is_some());	let closely = original.is_none();	yours is read by its rests only	mixer::a_reverb_is_matched_by_what_is_between_the_words
 crates/core/src/features.rs	let closely = original.is_none_or(|r| r.space.whole.is_some());	let closely = true;	a song from an older meek is read another way than it was	mixer::a_reverb_is_matched_by_what_is_between_the_words
+crates/core/src/sides.rs	if is_like && (echo.gain >= ECHO_GAIN	if false && (echo.gain >= ECHO_GAIN	nobody hears an echo that is only at the sides	behaviour::a_space_is_heard_at_the_sides_of_the_voice
+crates/core/src/sides.rs	let is_true = without.is_some_and(|(x, _)| x.cost < first.cost);	let is_true = false;	an echo in the middle feeds the reverb at the sides	behaviour::a_space_is_heard_at_the_sides_of_the_voice
 crates/core/src/sections.rs	const SAME: f64 = 0.3;	const SAME: f64 = 3.0;	section labels	behaviour::detects_repeated_structure
 crates/core/src/sections.rs	Some(last) if &last.2 == name =>	Some(last) if &last.2 == name && false =>	merge same sections	behaviour::adjacent_same_sections_merge
 crates/core/src/compare.rs	.collect::<Vec<_>>()) - level_d;	.collect::<Vec<_>>());	section after level change	behaviour::section_ride

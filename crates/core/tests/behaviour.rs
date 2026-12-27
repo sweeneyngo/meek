@@ -7,6 +7,7 @@ use meek_core::align::separate;
 use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analyse_with, fit_eq, render};
 use meek_core::dsp::{Audio, BINS, Framer, HOP, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
+use meek_core::gaps::Repeat;
 use meek_core::mixer::{Checked, Rig, Settings};
 use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
@@ -585,6 +586,29 @@ fn a_delay_on_sung_rhythm_is_still_an_echo() {
     assert!((found - 0.4).abs() < 0.015, "delay {found}");
 }
 
+/// The rests say nothing here, because there are none. The gaps between the words say what space there is, and that there is none.
+#[test]
+fn a_song_without_rests_is_heard_between_its_words() {
+    let s = &*SONG;
+    let sung = close_words(1, 0.03);
+    let read = |x: &Audio| {
+        let p = measure(x, &s.it);
+        assert!(p.rests == 0 && p.space.tail_early.is_nan(), "{} rests", p.rests);
+        p.space.whole.expect("what the gaps say")
+    };
+    let wet = read(&reverb(&sung, 1.2, -10.0, 1, 0.0));
+    let near = (wet.rt60 / 1.2 - 1.0).abs() < 0.25 && (wet.send + 10.0).abs() <= 3.0;
+    assert!(near && wet.sure && !wet.none && wet.echo.is_none(), "{wet:?}");
+    let echoes = read(&delay(&sung, 0.3, -14.0, -8.0));
+    let same = |x: &Repeat| (x.time - 0.3).abs() < 0.011 && (x.level + 14.0).abs() < 4.0;
+    assert!(echoes.repeats().as_ref().is_some_and(same), "{echoes:?}");
+    // Words that end softly, and a breath before each of them. Both are louder than nothing, and neither is a reverb.
+    let soft = close_words(1, 0.25);
+    let breaths = shift(&scale(&breath(&soft), -8.0), -(SR as isize) / 5, soft.len()).expect("early");
+    let dry = read(&mix(&soft, &breaths));
+    assert!(dry.sure && dry.none && dry.echo.is_none(), "{dry:?}");
+}
+
 /// Advice has one band of each kind per frequency, and boosts nothing above `top_hz`.
 fn assert_usable(bands: &[Band], top_hz: f64) {
     for (i, b) in bands.iter().enumerate() {
@@ -731,6 +755,8 @@ fn eq_puts_no_shelf_past_the_last_band_it_compares() {
 fn bleedy_reference_withholds_decay_tone_and_delay() {
     let s = &*SONG;
     let mut reference = measure(&reverb(&s.vocal, 1.0, -12.0, 1, 0.0), &s.it);
+    // The rests by themselves: the gaps between the words would say how long it is.
+    reference.space.whole = None;
     reference.space.tail_floor = reference.space.tail_early - 10.0;
     let (_, text) = check_against(&reverb(&s.vocal, 2.0, -12.0, 1, 0.0), &reference);
     assert!(row(&text, "Reverb decay").contains("too bleedy"));
@@ -958,7 +984,11 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
         let rows = |r: &Report| r.dynamics.iter().chain(&r.space).cloned().collect::<Vec<_>>();
         for (x, y) in rows(a).iter().zip(&rows(b)) {
             let near = x.status == y.status && (x.diff - y.diff).abs() < off * x.tol;
-            assert!(near, "{what}, {}: {:.2} and {:.2}, {}", x.key, x.diff, y.diff, y.advice);
+            assert!(
+                near,
+                "{what}, {}: {:.2}, {}, and {:.2}, {}",
+                x.key, x.diff, x.advice, y.diff, y.advice
+            );
         }
         let bands = |r: &Report| r.tone.fit.as_ref().expect("a tone").bands.clone();
         // A shelf from 5 kHz and a wide bell at 16 kHz are nearly the same once they are this small, so it goes by what they do.

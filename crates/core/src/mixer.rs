@@ -13,6 +13,8 @@ use crate::chain::{Block, Chain, Does};
 use crate::compare::{Band, Heard, Report, counted, delay, report, response};
 use crate::dsp::{Audio, FPS, HOP, N, NB, SR, T};
 use crate::features::{Profile, Track, evenness, measure, offset, smooth_db, sung};
+use crate::gaps::{Repeat, Whole};
+use crate::heard::Behind;
 use crate::parts::Echoing;
 use crate::places::{Places, stretches};
 use crate::space::{ECHO_RESTS, Echoes, Rest, gaps, reverb};
@@ -222,6 +224,7 @@ pub struct Take {
     pub gain: Vec<f32>,
     /// One for each compressor, in their order.
     pub meters: Vec<Meter>,
+    pub(crate) behind: Behind,
 }
 
 /// The loudest a compressor hears in each frame, and the most it takes off, in dB. One that does nothing hears just the same.
@@ -289,6 +292,8 @@ struct Kept {
     checked: Checked,
     #[serde(skip_serializing_if = "Option::is_none")]
     has: Option<Vec<Band>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gaps: Option<Whole>,
 }
 
 /// A vocal, the backing it sings over, and the original it should match, ready to try settings on. What is the same for every
@@ -309,6 +314,8 @@ pub struct Rig {
     counts: Vec<bool>,
     /// meek's own EQ, if the vocal was rendered with meek's settings.
     has: Option<Vec<Band>>,
+    /// What the gaps between the words say about the vocal as it was dropped.
+    gaps: Option<Whole>,
     /// What there is to say about the tone, once somebody has asked. Another rig for the same lines shares it.
     once: Arc<OnceLock<Once>>,
     /// The part of the song that it listens to, if not to all of it.
@@ -362,6 +369,7 @@ impl Rig {
             sung: Vec::new(),
             counts: Vec::new(),
             has: None,
+            gaps: None,
             once: Arc::default(),
             part: None,
             ears: None,
@@ -452,6 +460,8 @@ impl Rig {
             let space = &mut reference.space;
             (space.delay, space.delay_level, space.delay_feedback) = (time, level, feedback);
         }
+        // The gaps speak for the song as a whole, and these lines may have a space of their own.
+        reference.space.whole = None;
         let here = |name: &str| (0..lines.len()).any(|p| lines[p] && song.part_of(p) == Some(name));
         let away: Vec<String> = song.sections.iter().map(|s| s.2.clone()).filter(|name| !here(name)).collect();
         let mut ears = vec![true; self.frames()];
@@ -483,6 +493,7 @@ impl Rig {
         let kept = Kept {
             checked: self.checked.clone(),
             has: self.has.clone(),
+            gaps: self.gaps.clone(),
         };
         let about = serde_json::to_vec(&(&self.reference, kept)).map_err(|e| e.to_string())?;
         let mut out = MAGIC.to_vec();
@@ -523,7 +534,8 @@ impl Rig {
         if !older {
             voice.left = [next()?, next()?];
         }
-        Ok(Rig::of([voice, inst], power, original, reference, kept.checked).with_eq(kept.has))
+        let rig = Rig::of([voice, inst], power, original, reference, kept.checked);
+        Ok(rig.with_eq(kept.has).with_gaps(kept.gaps))
     }
 
     pub fn frames(&self) -> usize {
@@ -699,16 +711,34 @@ impl Rig {
         out
     }
 
-    fn loudness(&self, places: &Places, eq: &[[f64; NB]], beside: &[Beside], ride: &Ride) -> Vec<f32> {
+    /// The loudness of all that a chain makes of the voice, and what of it is behind the voice.
+    fn loudness(&self, places: &Places, eq: &[[f64; NB]], beside: &[Beside], ride: &Ride) -> (Vec<f32>, Behind) {
         let through = |gain: &[[f64; NB]]| -> Vec<f64> {
             let tilt = self.tilt(places, gain, &T.k_band);
             (0..self.frames())
                 .map(|t| f64::from(self.voice.k[t]) * ride.frames[t] * tilt[t])
                 .collect()
         };
-        let wet = into_each(beside, through);
-        let all = self.sum(places, beside, through(eq), |i, _, t| wet[i][t]);
-        all.iter().map(|&x| x as f32).collect()
+        let (wet, dry) = (into_each(beside, through), through(eq));
+        // A reverb gives back as much energy as it is sent.
+        let voice = dry.iter().sum::<f64>().max(1e-12);
+        let verbs = beside.iter().zip(&wet).filter_map(|(one, wet)| match one {
+            Beside::Verb(verb) => Some((verb.sent.iter().zip(wet).map(|(a, b)| a * b).sum::<f64>() / voice, verb.room.decay)),
+            Beside::Echoes(..) => None,
+        });
+        let verbs: Vec<(f64, f64)> = verbs.collect();
+        let echoes = places.chains[0].echoes();
+        let behind = Behind {
+            energy: verbs.iter().map(|x| x.0).sum(),
+            decay: verbs.iter().max_by(|a, b| a.0.total_cmp(&b.0)).map_or(f64::NAN, |x| x.1),
+            echo: echoes.iter().max_by(|a, b| a.level.total_cmp(&b.level)).map(|x| Repeat {
+                time: x.ms / 1000.0,
+                level: x.level,
+                fall: x.feedback,
+            }),
+        };
+        let all = self.sum(places, beside, dry, |i, _, t| wet[i][t]);
+        (all.iter().map(|&x| x as f32).collect(), behind)
     }
 
     pub fn play<'a>(&self, chain: impl Into<Cow<'a, Chain>>) -> Take {
@@ -758,10 +788,12 @@ impl Rig {
                 reduction: (0..n).map(deepest).collect(),
             }
         };
+        let (k, behind) = self.loudness(places, &eq, &beside, &ride);
         Take {
             meters: line.stages.iter().map(meter).collect(),
+            behind,
             track: Track {
-                k: self.loudness(places, &eq, &beside, &ride),
+                k,
                 bands,
                 mid: across(&self.voice.mid, &|side| 1.0 - side),
                 side: across(&self.voice.side, &|side| side),
@@ -781,7 +813,8 @@ impl Rig {
     pub fn read(&self, take: &Take) -> Result<Profile, String> {
         let c = &self.checked;
         let original = (&self.reference, self.counts.clone());
-        let read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(original))?;
+        let mut read = measure(&take.track, &self.inst, c.bleed, Some(c.bleed_bands.clone()), Some(original))?;
+        read.space.whole = self.gaps.as_ref().map(|own| own.with(&take.behind));
         // Which lines count is up to the report, as it is in a check.
         Ok(Profile {
             sung: self.sung.clone(),
@@ -805,6 +838,24 @@ impl Rig {
     pub fn with_eq(mut self, has: Option<Vec<Band>>) -> Rig {
         self.has = has;
         self
+    }
+
+    /// The same vocal, with what its gaps say. Without them, only its rests tell what space it has.
+    #[must_use]
+    pub fn with_gaps(mut self, gaps: Option<Whole>) -> Rig {
+        self.gaps = gaps;
+        self
+    }
+
+    /// How loud the reverbs of a chain are against the dry voice, in dB, as the gaps would hear it.
+    pub(crate) fn sent(&self, chain: &Chain) -> f64 {
+        db(self.loud(chain).1.energy)
+    }
+
+    /// The energy of the reverb that the vocal itself has, against the dry voice, as far as the gaps are sure of it.
+    pub(crate) fn own_reverb(&self) -> f64 {
+        let sure = self.gaps.as_ref().filter(|x| x.sure && !x.none);
+        sure.map_or(0.0, |x| power(x.send))
     }
 
     pub(crate) fn has(&self) -> Option<&[Band]> {
@@ -884,7 +935,7 @@ impl Rig {
     }
 
     /// The loudness alone, for those who ask nothing else.
-    fn loud(&self, chain: &Chain) -> Vec<f32> {
+    fn loud(&self, chain: &Chain) -> (Vec<f32>, Behind) {
         let places = &self.places(chain);
         let line = self.line(places, None);
         self.loudness(places, &line.eq, &self.beside(places, &line.eq), &self.ride(places, &line, &[]))
@@ -892,11 +943,11 @@ impl Rig {
 
     /// What evens out the words that you sing, once they went through `chain`.
     pub(crate) fn words(&self, chain: &Chain) -> Words {
-        Words::of(&self.original, &self.loud(chain), &self.lines())
+        Words::of(&self.original, &self.loud(chain).0, &self.lines())
     }
 
     pub(crate) fn evenness(&self, chain: &Chain) -> f64 {
-        evenness(&smooth_db(&self.loud(chain)), &self.voiced())
+        evenness(&smooth_db(&self.loud(chain).0), &self.voiced())
     }
 
     /// The deepest some compressors go together on loud words: the 98th percentile, in dB.
@@ -957,7 +1008,7 @@ impl Rig {
     /// one at the time that sounds strongest: from one setting to the next, that can jump to twice the echo's own.
     pub(crate) fn echo_at(&self, chain: &Chain, ms: f64) -> [f64; 2] {
         let track = Track {
-            k: self.loud(chain),
+            k: self.loud(chain).0,
             ..Track::default()
         };
         let heard = Echoes::of(&track);

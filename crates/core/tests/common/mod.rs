@@ -273,6 +273,27 @@ pub fn rhythm(seed: u64, step: f64, len: f64) -> Audio {
     Audio([x.clone(), x])
 }
 
+/// Words 0.3 to 0.6 s apart for 40 s, with no rest among them that is long enough to listen in. When they are sung is the same for every
+/// `singer`, and how high and how loud is not. `ends` is how long a word takes to fade by 60 dB, in seconds.
+pub fn close_words(singer: u64, ends: f64) -> Audio {
+    let (mut when, mut how) = (Rng::new(77), Rng::new(singer));
+    let mut x = vec![0f32; 40 * SR];
+    let mut at = 1.0;
+    while at < 39.4 {
+        let (long, rest) = (when.uniform(0.25, 0.6), when.uniform(0.3, 0.6));
+        let (f0, gain) = (how.uniform(180.0, 330.0), how.uniform(0.5, 1.0));
+        let start = (at * SR as f64) as usize;
+        for (s, v) in x[start..].iter_mut().enumerate().take(((long + ends) * SR as f64) as usize) {
+            let t = s as f64 / SR as f64;
+            let fades = 10f64.powf(-3.0 * (t - long).max(0.0) / ends);
+            let tone: f64 = (1..20).map(|h| (2.0 * PI * f64::from(h) * f0 * t).sin() / f64::from(h)).sum();
+            *v += (0.08 * gain * (t / 0.02).min(1.0) * fades * tone) as f32;
+        }
+        at += long + rest;
+    }
+    Audio([x.clone(), x])
+}
+
 /// Four chords going round every 2 s, and a voice an octave over each chord's root, in lines of 2.5 s with 1.5 s between
 /// them. So much of the voice is in step with the music that it bends a gain fitted over all of the song.
 pub fn looped(seconds: usize) -> (Audio, Audio) {

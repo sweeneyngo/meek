@@ -2,6 +2,7 @@
 
 use crate::compare::{DECAY_ROOM, Status, analyse, repeats_fill};
 use crate::features::{NO_BLEED, Profile};
+use crate::heard::Heard;
 use crate::space::FLOOR;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +61,10 @@ pub fn unheard(original: &Profile) -> Option<Unheard> {
         } else {
             Unheard::Reverb
         });
+    }
+    // The gaps between the words may say how long it is where the rests don't.
+    if matches!(p.heard(), Some(Heard { length: Some(_), .. })) {
+        return None;
     }
     // An echo hides the length too, and a narrow reverb its width, so their rows can't say why.
     (p.space.tail_early < p.space.tail_floor + DECAY_ROOM).then_some(Unheard::LengthAndWidth)

@@ -7,6 +7,8 @@ pub mod features;
 pub mod files;
 pub mod finish;
 pub mod fmt;
+pub mod gaps;
+pub mod heard;
 pub mod last;
 pub mod mixer;
 pub mod music;

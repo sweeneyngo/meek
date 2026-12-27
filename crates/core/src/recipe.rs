@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::chain::{Block, Chain, Does, Fader, Own};
-use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Phrase, Report, Status, repeats_fill, response, sides, sides_clear};
+use crate::compare::{Band, DECAY_ROOM, DELAY_TIME_TOL, Phrase, Report, SENT, Status, repeats_fill, response, sides, sides_clear};
 use crate::dsp::{NB, T};
+use crate::gaps::Repeat;
+use crate::heard::By;
 use crate::mixer::{Comp, Repeats, Rig, Room, SILENT, Settings, high_cut, low_cut};
 use crate::parts::{Named, named, still_odd};
 use crate::space::{ECHO_RESTS, FLOOR, Space};
@@ -536,22 +538,36 @@ impl Rig {
     /// too wide needs less of a longer reverb. That has an end, because either voice may just be doubled.
     /// What is `held` in a part stays as it is.
     fn solve_room(&self, bare: &Chain, id: u32, held: &Map<String, Value>) -> Result<Option<Room>, String> {
+        let (who, whole) = (self.reference.heard(), &self.reference.space.whole);
+        // How long it is, where the gaps between the original's words say so. The rests know nothing better then.
+        let length = who.and_then(|who| who.length);
+        let lasts = self.reference.lasts().filter(|_| length == Some(By::Gaps));
+        let by_gaps = who.is_some_and(|who| who.level == Some(By::Gaps));
         let report = self.whole(bare)?;
+        if let Some(whole) = whole.as_ref().filter(|_| by_gaps || report.space.iter().any(|r| r.label == SENT)) {
+            let own = (length == Some(By::Rests)).then_some(self.reference.space.tail_rt60);
+            let decay = lasts.or(own).unwrap_or(USUAL.decay);
+            let room = hold(Room { decay, ..USUAL }, held);
+            let sent = (!whole.none).then(|| self.sent_like(bare, id, room, whole.send, held));
+            return Ok(sent.flatten());
+        }
         let is = |key, status| report.space.iter().any(|r| r.key == key && r.status == status);
         let orig = &self.reference.space;
-        let hidden = orig.delay.is_finite() || is("tail_early", Status::Unknown);
+        let echoes = self.reference.repeats().is_some();
+        let hidden = echoes || is("tail_early", Status::Unknown);
         if !is(if hidden { "width" } else { "tail_early" }, Status::Fix) {
             return Ok(None);
         }
         let mut room = hold(USUAL, held);
-        if !hidden && orig.tail_rt60.is_finite() {
-            room.decay = orig.tail_rt60;
+        let decay = lasts.unwrap_or(orig.tail_rt60);
+        if !hidden && decay.is_finite() {
+            room.decay = decay;
             room = hold(room, held);
         }
         // Repeats stay where the voice is, so under a delay all that is wide in a rest is the reverb. It gets no longer than it takes
         // to make the sides as loud as the original's. How wide the rests are must not decide that: too loud an echo makes them
         // narrower, and no reverb is long enough to make up for it.
-        let clear = orig.delay.is_finite() && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);
+        let clear = echoes && orig.tail_early >= orig.tail_floor + DECAY_ROOM && sides_clear(orig);
         let most = if hidden { LOUDEST_GUESS } else { LOUDEST };
         let alone = self.play(bare).track;
         let dry = self.tails(&alone)[0] <= FLOOR + 0.5;
@@ -565,7 +581,7 @@ impl Rig {
                 self.reference.width - self.read(&self.play(&with))?.width
             } else {
                 let take = self.play(&with);
-                if orig.tail_rt60.is_nan() {
+                if decay.is_nan() {
                     let wider = self.read(&take)?.width - self.reference.width;
                     room.decay = longer(room.decay, wider).clamp(USUAL.decay, LONGEST_GUESS);
                 }
@@ -575,6 +591,7 @@ impl Rig {
                 }
                 let now = self.tails(&track);
                 room = nearer(room, orig, now);
+                room.decay = lasts.unwrap_or(room.decay);
                 orig.tail_early - now[0]
             };
             room = hold(room, held);
@@ -585,6 +602,18 @@ impl Rig {
             return Ok(None);
         }
         Ok(Some(hold(rounded(&room), held)))
+    }
+
+    /// `room` as loud as the original's against the dry voice, as its gaps say: `send` in dB, with what your vocal has itself. The loudness
+    /// says how much that is, so nothing has to be tried.
+    fn sent_like(&self, bare: &Chain, id: u32, mut room: Room, send: f64, held: &Map<String, Value>) -> Option<Room> {
+        let missing = 10f64.powf(send / 10.0) - self.own_reverb();
+        if missing <= 0.0 {
+            return None;
+        }
+        let more = db(missing) - self.sent(&bare.set(id, &Does::Verb(room.clone())));
+        room.send = (room.send + if more.is_finite() { more } else { 0.0 }).clamp(SILENT, LOUDEST);
+        (room.send >= FAINTEST || self.part.is_some()).then(|| hold(rounded(&room), held))
     }
 
     /// The song's reverb for a part where the music hides how the original's fades, turned down until its tail is as loud as what is
@@ -612,7 +641,8 @@ impl Rig {
     fn solve_delay(&self, bare: &Chain, id: u32, held: &Map<String, Value>) -> Result<Option<Repeats>, String> {
         // What yours has is asked without the chain's echoes. And in hardly any rests nobody can tell the reverb that meek set
         // from an echo of yours, so there it is left out too.
-        let few = self.hardly_begun();
+        // Nor can they where the gaps have the say: as much rings after your lines then as after the original's.
+        let few = self.hardly_begun() || self.reference.heard().is_some();
         let own = bare.switched(false, |b| match b.does.unit() {
             Unit::Delay => true,
             Unit::Room => few,
@@ -623,7 +653,13 @@ impl Rig {
             return Ok(None);
         };
         let or = |x: f64, or: f64| if x.is_finite() { x } else { or };
-        let (level, feedback) = (or(orig.level, -14.0), or(orig.feedback, -8.0).min(-1.0));
+        // Where the rests have it too, they say more closely how it falls. Where only the gaps do, they say how loud it is against the
+        // voice, as a delay does, so there is nothing to try.
+        let near = |x: &Repeat| (1000.0 * x.time / orig.ms - 1.0).abs() <= DELAY_TIME_TOL;
+        let in_the_rests = self.reference.clearly_in_the_rests().filter(near);
+        let as_read = self.reference.heard().is_some() && in_the_rests.is_none();
+        let [level, fall] = in_the_rests.map_or([orig.level, orig.feedback], |x| [x.level, x.fall]);
+        let (level, feedback) = (or(level, -14.0), or(fall, -8.0).min(-1.0));
         let mut d = Repeats {
             ms: orig.ms,
             level,
@@ -649,7 +685,11 @@ impl Rig {
         // so yours has nothing there to fit. Then the delay is taken as it was read. So it is beside echoes of other times,
         // which would only blur what the rests say about this one.
         let blurred = !alone && there.is_empty();
-        let tries = if blurred || self.rests().len() < ECHO_RESTS { 0 } else { 5 };
+        let tries = if blurred || as_read || self.rests().len() < ECHO_RESTS {
+            0
+        } else {
+            5
+        };
         // Under a long reverb or in short rests the reading hardly follows the echo, which would then be turned down without end.
         let [faintest, loudest] = if alone {
             [(level - ECHO_ROOM).clamp(FAINTEST_ECHO, 0.0), 0.0]

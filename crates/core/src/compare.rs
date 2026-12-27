@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::dsp::{NB, SR, T, biquad_power};
 use crate::features::{NO_BLEED, Profile, SCALARS};
 use crate::fmt::{g3, num, signed, stamp};
+use crate::gaps::{Repeat, Whole};
+use crate::heard::{By, Heard as Who, MANY};
 use crate::parts::{Odd, odd};
 use crate::sections::Section;
 use crate::space::{ECHO_RESTS, FLOOR, Space, echoing, note_name};
@@ -35,6 +37,19 @@ const SHELVES: [(Kind, &[f64]); 2] = [
     (Kind::HighShelf, &[3000.0, 5000.0, 8000.0, 10000.0]),
 ];
 const BELL_WIDTHS: [f64; 3] = [0.5, 1.0, 2.0];
+
+/// How far off a reverb may be that the gaps between the words are heard by: its level in dB, and its length as a share, but never
+/// less than what counts in the rests. Two renders of the same reverb come to this in 2 of 26 songs.
+const SENT_TOL: f64 = 4.0;
+const LASTS_TOL: f64 = 0.35;
+/// A reverb this far under the dry voice, in dB, is as good as none.
+const UNHEARD: f64 = -30.0;
+/// An echo whose repeats fall by this much and more, in dB, has only one.
+const ONCE: f64 = -15.0;
+/// An echo is clear in a song when it explains each of its drops this much better than a reverb alone, on average.
+const CLEAR_LEAD: f64 = 0.2;
+/// How far off that fall may be where the gaps read it, in dB: they only know it in steps of 3.
+const HEARD_FALL_TOL: f64 = 3.5;
 
 fn tol(key: &str) -> f64 {
     match key {
@@ -539,13 +554,13 @@ pub struct Echo {
 }
 
 impl Echo {
-    fn of(s: &Space, tempo: f64) -> Option<Echo> {
-        s.delay.is_finite().then(|| Echo {
-            ms: 1000.0 * s.delay,
-            note: note_name(s.delay, tempo),
-            level: s.delay_level,
-            feedback: s.delay_feedback,
-        })
+    fn of(x: &Repeat, tempo: f64) -> Echo {
+        Echo {
+            ms: 1000.0 * x.time,
+            note: note_name(x.time, tempo),
+            level: x.level,
+            feedback: x.fall,
+        }
     }
 
     fn describe(&self) -> String {
@@ -594,25 +609,90 @@ impl Delay {
     }
 }
 
+/// Whether what repeats in the rests may be the music that is left over in them.
+pub(crate) fn is_music(p: &Profile) -> bool {
+    let s = &p.space;
+    // Either may have no number: the tail without a clean rest, and the fall where the rests are too short for two repeats.
+    let crowded = s.tail_early.is_nan() || s.tail_early < s.tail_floor + REVERB_ROOM;
+    let falls = s.delay_feedback <= -ECHO_FALL;
+    p.bleed > NO_BLEED && (s.delay_feedback > -MUSIC_FALL || (crowded && !falls))
+}
+
+/// The original's echo beside yours. Yours counts as the same one if either way hears it at that time. But how loud it is and how it
+/// falls is only held against what was read the same way, and where both ways hear both, the one counts that finds them nearer.
+fn echoes_beside(r: &Profile, u: &Profile) -> [Option<Repeat>; 2] {
+    let Some(orig) = r.repeats() else {
+        // Your rests alone may seem to echo, and that isn't enough to call yours different.
+        let alone = u.heard().is_some_and(|who| who.echo == Some(By::Rests));
+        return [None, u.repeats().filter(|_| !alone)];
+    };
+    let same = |x: Option<Repeat>| x.filter(|x| x.is_at(&orig));
+    let by_gaps = [r, u].map(|p| same(p.space.whole.as_ref().and_then(Whole::repeats)));
+    let by_rests = [same(r.clearly_in_the_rests()), same(u.in_the_rests())];
+    let apart = |[orig, yours]: [Repeat; 2]| {
+        let [level, fall] = [yours.level - orig.level, yours.fall.max(ONCE) - orig.fall.max(ONCE)].map(f64::abs);
+        (level / DELAY_LEVEL_TOL).max(fall / HEARD_FALL_TOL)
+    };
+    let both = [by_gaps, by_rests].map(|[orig, yours]| orig.zip(yours).map(|(orig, yours)| [orig, yours]));
+    let nearest = both.into_iter().flatten().min_by(|a, b| apart(*a).total_cmp(&apart(*b)));
+    let (level, fall) = (f64::NAN, f64::NAN);
+    let there = || by_gaps[1].or(by_rests[1]).map(|x| Repeat { level, fall, ..x });
+    nearest.map_or_else(|| [Some(orig), there().or_else(|| u.repeats())], |both| both.map(Some))
+}
+
+/// Whether yours may have the original's echo though nobody hears it: the original's own was hardly heard, and as much rings after
+/// your lines as after the original's.
+fn may_echo(r: &Profile, u: &Profile) -> bool {
+    let by_gaps = r.space.whole.as_ref().filter(|x| x.repeats().is_some());
+    if by_gaps.map_or(r.rests >= MANY, |x| x.lead >= CLEAR_LEAD * x.drops as f64) {
+        return false;
+    }
+    if u.space.whole.as_ref().is_some_and(|x| x.sure && x.none) {
+        return false;
+    }
+    if r.heard().is_some_and(|who| who.level == Some(By::Rests)) {
+        return sent_apart(r.space.tail_early, u.space.tail_early) > -tol("tail_early");
+    }
+    let both = r.space.whole.as_ref().zip(u.space.whole.as_ref());
+    both.is_some_and(|(r, u)| !r.none && !u.none && u.send >= r.send - SENT_TOL)
+}
+
 pub(crate) fn delay(r: &Profile, u: &Profile) -> Delay {
     let (rs, us) = (&r.space, &u.space);
-    let (orig, yours) = (Echo::of(rs, r.tempo), Echo::of(us, r.tempo));
-    // Either may have no number: the tail without a clean rest, and the fall where the rests are too short for two repeats.
-    let crowded = rs.tail_early.is_nan() || rs.tail_early < rs.tail_floor + REVERB_ROOM;
-    let falls = rs.delay_feedback <= -ECHO_FALL;
-    let music = r.bleed > NO_BLEED && (rs.delay_feedback > -MUSIC_FALL || (crowded && !falls));
+    let who = r.heard();
+    let heard = who.is_some();
+    let [theirs, mine] = if heard {
+        echoes_beside(r, u)
+    } else {
+        [r, u].map(Profile::in_the_rests)
+    };
+    let [orig, yours] = [theirs, mine].map(|x| x.map(|x| Echo::of(&x, r.tempo)));
+    let music = !heard && is_music(r);
     let dry = us.tail_early <= FLOOR + 0.5;
     let mut off = None;
     let (status, advice) = match (&orig, &yours) {
-        (None, _) if repeats_fill(r) => (
+        (None, _) if who.is_some_and(|who| who.echo.is_none()) => {
+            let time = r
+                .space
+                .whole
+                .as_ref()
+                .and_then(|x| x.repeats())
+                .map_or(f64::NAN, |x| 1000.0 * x.time);
+            let maybe = format!(
+                "the original may have an echo every {} ms, too faint to be sure; set the delay by ear",
+                num(time, 0)
+            );
+            (Status::Unknown, maybe)
+        }
+        (None, _) if !heard && repeats_fill(r) => (
             Status::Unknown,
             "an echo seems to fill the original's rests, but its time can't be read; set the delay by ear".into(),
         ),
-        (None, _) if rs.tail_early.is_nan() || r.rests < ECHO_RESTS => (
+        (None, _) if !heard && (rs.tail_early.is_nan() || r.rests < ECHO_RESTS) => (
             Status::Unknown,
             "can't measure (too few clean phrase gaps); set the delay by ear".into(),
         ),
-        (None, _) if rs.tail_early < rs.tail_floor + TAIL_ROOM => (
+        (None, _) if !heard && rs.tail_early < rs.tail_floor + TAIL_ROOM => (
             Status::Unknown,
             format!("the original's tail is within {TAIL_ROOM:.0} dB of the bleed, too close to hear echoes in; set the delay by ear"),
         ),
@@ -626,21 +706,27 @@ pub(crate) fn delay(r: &Profile, u: &Profile) -> Delay {
             "what repeats in the original's rests may be the music left over; set the delay by ear".into(),
         ),
         // Only some of the lines are sung, and yours has a tail in too few rests to tell what it is.
-        (Some(_), None) if u.sung.contains(&false) && u.rests < ECHO_RESTS && !dry => (
+        (Some(_), None) if u.sung.contains(&false) && u.rests < ECHO_RESTS && !dry && u.heard().is_none() => (
             Status::Unknown,
             "can't measure yours (too few lines sung before a rest); set the delay by ear".into(),
+        ),
+        (Some(_), None) if heard && may_echo(r, u) => (
+            Status::Unknown,
+            "the original echoes, and nobody can tell whether yours does: as much rings after your lines; set the delay by ear".into(),
         ),
         (Some(o), None) => (
             Status::Fix,
             format!("the original echoes {}; yours has none: add a delay send", o.describe()),
         ),
-        (Some(_), Some(_)) => {
+        (Some(o), Some(y)) => {
             let mut fixes = Vec::new();
-            let time_gap = us.delay / rs.delay - 1.0;
+            // The gaps are heard in steps of 10 ms, which is more than that of a short echo.
+            let same = heard && theirs.zip(mine).is_some_and(|(theirs, mine)| mine.is_at(&theirs));
+            let time_gap = if same { 0.0 } else { y.ms / o.ms - 1.0 };
             if time_gap.abs() > DELAY_TIME_TOL {
-                fixes.push(format!("set time to {} ms", num(1000.0 * rs.delay, 0)));
+                fixes.push(format!("set time to {} ms", num(o.ms, 0)));
             }
-            let level_gap = us.delay_level - rs.delay_level;
+            let level_gap = y.level - o.level;
             if level_gap.abs() >= DELAY_LEVEL_TOL {
                 fixes.push(format!(
                     "{} the delay send ~{} dB",
@@ -648,8 +734,16 @@ pub(crate) fn delay(r: &Profile, u: &Profile) -> Delay {
                     num(level_gap.abs(), 0)
                 ));
             }
-            let fb_gap = us.delay_feedback - rs.delay_feedback;
-            if fb_gap.abs() >= DELAY_FEEDBACK_TOL {
+            let least = if heard { ONCE } else { f64::NEG_INFINITY };
+            // A few rests say too little about how an echo falls, once there is something else to go by.
+            let limit = match who {
+                Some(Who { echo: Some(By::Rests), .. }) if r.rests < MANY => f64::INFINITY,
+                Some(_) => HEARD_FALL_TOL,
+                None => DELAY_FEEDBACK_TOL,
+            };
+            let fall = |x: &Echo| if x.feedback < least { least } else { x.feedback };
+            let fb_gap = fall(y) - fall(o);
+            if fb_gap.abs() >= limit {
                 fixes.push(format!("{} feedback", if fb_gap > 0.0 { "less" } else { "more" }));
             }
             if fixes.is_empty() {
@@ -859,6 +953,139 @@ pub(crate) fn measured(
     }
 }
 
+/// How much louder one reverb is than another, in dB. Nobody hears one that is under `UNHEARD`.
+fn sent_apart(orig: f64, yours: f64) -> f64 {
+    yours.max(UNHEARD) - orig.max(UNHEARD)
+}
+
+fn lasts_tol(orig: f64, yours: f64) -> f64 {
+    let share = if yours > orig { LASTS_TOL } else { LASTS_TOL / (1.0 + LASTS_TOL) };
+    (share * orig).max(tol("tail_rt60"))
+}
+
+/// What the level of a reverb is called that the gaps say.
+pub(crate) const SENT: &str = "Reverb level vs the dry voice (dB)";
+
+/// A row about the reverb, by whoever hears it best in the original: the rests, or the gaps between the words. Yours is read the same
+/// way, and called another one only if both are sure.
+fn of_reverb(key: &'static str, label: &'static str, r: &Profile, u: &Profile) -> Row {
+    let row = measured(key, label, [r.get(key), u.get(key)], None, (r, u));
+    let Some(who) = r.heard() else { return row };
+    let unknown = |row: Row, advice: &str| Row {
+        status: Status::Unknown,
+        advice: advice.into(),
+        ..row
+    };
+    let (orig, yours) = (r.sent(), u.sent());
+    let sure = |p: &Profile| p.space.whole.as_ref().is_some_and(|x| x.sure);
+    // By how much the reverbs differ, if the gaps are sure of both.
+    let apart = orig.zip(yours).filter(|_| sure(r) && sure(u)).map(|(r, u)| sent_apart(r, u));
+    // A singer who lets the ends of words fade can sound like a reverb in the rests, where nobody can tell the two apart. While lines
+    // are missing, the gaps of yours are of only some of the song.
+    let fades = who.level == Some(By::Rests)
+        && !u.sung.contains(&false)
+        && r.repeats().or(u.repeats()).is_none()
+        && sent_apart(r.space.tail_early, u.space.tail_early).abs() < tol("tail_early")
+        && apart.is_some_and(|x| x.abs() >= 2.0 * SENT_TOL);
+    let level = if fades { Some(By::Gaps) } else { who.level };
+    let dry = level == Some(By::Gaps) && orig == Some(FLOOR);
+    match (key, level, who.length) {
+        // Neither has a reverb that could be long, dark or wide.
+        _ if key != "tail_early" && dry && yours == Some(FLOOR) => Row {
+            status: Status::Ok,
+            advice: "ok (both dry)".into(),
+            ..row
+        },
+        ("tail_early", Some(By::Gaps), _) => {
+            let (orig, yours) = (orig.unwrap_or(f64::NAN), yours.unwrap_or(f64::NAN));
+            let more = sent_apart(orig, yours);
+            let row = Row {
+                label: SENT,
+                orig,
+                yours,
+                diff: yours - orig,
+                tol: SENT_TOL,
+                ..row
+            };
+            let (status, advice) = if yours.is_nan() {
+                return unknown(row, "can't tell how much reverb yours has; set it by ear");
+            } else if more.abs() < SENT_TOL {
+                (Status::Ok, if dry { "ok (both dry)".into() } else { "ok".into() })
+            } else if yours <= FLOOR {
+                (
+                    Status::Fix,
+                    format!("yours is dry: add reverb ~{} dB under the voice", num(-orig, 0)),
+                )
+            } else if dry {
+                (Status::Fix, "the original is dry: take the reverb off".into())
+            } else {
+                advise(key, more, orig, 1.0, Why::Fine)
+            };
+            Row { status, advice, ..row }
+        }
+        ("tail_rt60", Some(level), Some(By::Gaps)) if level == By::Gaps || r.space.tail_early > FLOOR => {
+            let (orig, yours) = (r.lasts().unwrap_or(f64::NAN), u.lasts().unwrap_or(f64::NAN));
+            let tol = lasts_tol(orig, yours);
+            let row = Row {
+                orig,
+                yours,
+                diff: yours - orig,
+                tol,
+                ..row
+            };
+            if u.sent() == Some(FLOOR) {
+                return unknown(row, "n/a until there's a tail");
+            }
+            if yours.is_nan() {
+                return unknown(row, "can't tell how long yours is; set it by ear");
+            }
+            let (status, advice) = if row.diff.abs() < tol {
+                (Status::Ok, "ok".into())
+            } else {
+                advise(key, row.diff, orig, 1.0, Why::Fine)
+            };
+            Row { status, advice, ..row }
+        }
+        ("tail_early", None, _) if row.status != Status::Unknown => {
+            unknown(row, "an echo may be what rings after the original's lines; set the reverb by ear")
+        }
+        ("tail_rt60", _, None) if row.status != Status::Unknown && !dry && r.space.tail_early > FLOOR => {
+            let echoes = r.space.whole.as_ref().is_some_and(|x| x.echo.is_some());
+            let why = if echoes {
+                "can't measure (an echo may hide how the reverb fades)"
+            } else {
+                "the original's rests and the gaps between its words say different lengths; set it by ear"
+            };
+            unknown(row, why)
+        }
+        // What rings after a line is mostly the echo then, and how much of it depends on how the line ends.
+        ("tail_early", ..) if row.status == Status::Fix && r.repeats().is_some() && yours != Some(FLOOR) => match apart {
+            Some(apart) if apart.abs() < SENT_TOL => Row {
+                status: Status::Ok,
+                advice: "ok".into(),
+                ..row
+            },
+            Some(_) => row,
+            None => unknown(row, "can't tell how much of it is the echo; set the reverb by ear"),
+        },
+        // What rings that softly after a line is as good as nothing, however much softer the other is. Unless the gaps know better.
+        ("tail_early", ..)
+            if row.status == Status::Fix
+                && row.yours > FLOOR
+                && !u.sung.contains(&false)
+                && sent_apart(row.orig, row.yours).abs() < row.tol
+                && apart.is_none_or(|x| x.abs() < SENT_TOL) =>
+        {
+            Row {
+                status: Status::Ok,
+                advice: "ok".into(),
+                ..row
+            }
+        }
+        _ => row,
+    }
+}
+
 /// Which lines count, given how far yours are from the original's and which of them you sing.
 pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
     let there = |p: usize| sung.get(p).is_none_or(|&sung| sung);
@@ -950,6 +1177,12 @@ pub(crate) fn report(
         ..measured(key, label, [orig, yours], diff, (r, u))
     };
     let stored = |key: &'static str, label: &'static str, diff: Option<f64>| row(key, label, r.get(key), u.get(key), diff);
+    let reverb = |key: &'static str, label: &'static str| {
+        let row = of_reverb(key, label, r, u);
+        // The songs before this one were read in their rests.
+        let house = if row.label == label { hv(key) } else { f64::NAN };
+        Row { house, ..row }
+    };
     let beside = |key: &'static str, label: &'static str| {
         let (orig, yours) = (rt.get(key), ut.get(key));
         excused(row(key, label, orig, yours, Some(yours - orig - level_t)), differs)
@@ -974,11 +1207,11 @@ pub(crate) fn report(
         beside("sib_peak", "Esses 5-10k vs inst p99, level-matched"),
     ];
     let space = vec![
-        stored("tail_early", "Reverb level 0.1-0.3 s after phrase (dB)", None),
-        stored("tail_rt60", "Reverb decay, RT60 (s)", None),
-        stored("tail_highs", "Reverb tone: highs vs mids (dB)", None),
-        stored("tail_lows", "Reverb tone: lows vs mids (dB)", None),
-        stored("tail_width", "Reverb tail width, side/mid (dB)", None),
+        reverb("tail_early", "Reverb level 0.1-0.3 s after phrase (dB)"),
+        reverb("tail_rt60", "Reverb decay, RT60 (s)"),
+        reverb("tail_highs", "Reverb tone: highs vs mids (dB)"),
+        reverb("tail_lows", "Reverb tone: lows vs mids (dB)"),
+        reverb("tail_width", "Reverb tail width, side/mid (dB)"),
         stored("width", "Vocal width while singing, side/mid (dB)", None),
     ];
     let (lo, hi) = median_interval(&diffs);

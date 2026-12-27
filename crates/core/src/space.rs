@@ -3,6 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::compare::DELAY_TIME_TOL;
 use crate::dsp::{FPS, NB, T};
 use crate::features::{NO_BLEED, Track, smooth_db};
+use crate::gaps::Whole;
 use crate::stats::{argmax, clip, correlation, db, mean, mean32, median, nanmean, nanmedian, peak, pymax, smooth};
 
 pub const FLOOR: f64 = -60.0;
@@ -55,6 +56,9 @@ pub struct Space {
     pub delay_level: f64,
     #[serde(deserialize_with = "nan_f64")]
     pub delay_feedback: f64,
+    /// What the gaps between the words say, where the rests above may say nothing. Older versions didn't listen there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Whole>,
 }
 
 impl Space {
@@ -71,6 +75,7 @@ impl Space {
             delay,
             delay_level,
             delay_feedback,
+            whole: None,
         }
     }
 }

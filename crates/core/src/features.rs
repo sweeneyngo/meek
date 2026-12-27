@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::dsp::{Audio, FPS, Framer, NB, Pitcher, T, n_frames, par_chunks};
+use crate::gaps::hear;
 use crate::sections::{Section, detect};
 use crate::space::{ECHO_RESTS, Echoes, FLOOR, Space, Tails, echo, echo_over, gaps, tails, tempo};
 use crate::stats::{clip, db, mean32, median, percentile, pymax, runs, smooth};
@@ -417,12 +418,22 @@ fn band_range(lo: f64, hi: f64) -> Vec<usize> {
 /// A voice as the report wants it. Yours is read beside the `original`: in its lines, and its echo at the original's time first.
 pub fn profile(v: &Track, i: &Track, bleed_db: f64, bleed_bands: Option<Vec<f64>>, original: Option<&Profile>) -> Result<Profile, String> {
     let beside = original.map(|r| (r, sung(v, i, &r.spans, bleed_db)));
-    let vocal = measure(v, i, bleed_db, bleed_bands, beside)?.with_lines(v, i);
+    let mut vocal = measure(v, i, bleed_db, bleed_bands, beside)?;
     let phrases: Vec<[f64; 2]> = vocal.phrases.iter().map(|p| [p[0], p[1]]).collect();
+    let first = vocal.spans[0][0];
+    // Yours is only listened to as closely as the original was, or a right render would differ from it.
+    let closely = original.is_none_or(|r| r.space.whole.is_some());
+    let known = original.map_or(f64::NAN, Profile::echo_time);
+    // Beside all the rest, which one core is busy with.
+    let (whole, (tempo, sections)) = rayon::join(
+        || closely.then(|| hear(v, i, first, bleed_db, known)),
+        || (tempo(&i.k), detect(i, &phrases)),
+    );
+    vocal.space.whole = whole;
     Ok(Profile {
-        tempo: tempo(&i.k),
-        sections: detect(i, &phrases),
-        ..vocal
+        tempo,
+        sections,
+        ..vocal.with_lines(v, i)
     })
 }
 
@@ -436,7 +447,7 @@ pub fn measure(
     original: Option<(&Profile, Vec<bool>)>,
 ) -> Result<Profile, String> {
     let bleed_bands = bleed_bands.unwrap_or_else(|| vec![NO_BLEED; NB]);
-    let known = original.as_ref().map_or(f64::NAN, |(r, _)| r.space.delay);
+    let known = original.as_ref().map_or(f64::NAN, |(r, _)| r.echo_time());
     let (spans, sung) = original.map(|(r, sung)| (r.spans.clone(), sung)).unwrap_or_else(|| {
         let own = phrases(v, i, bleed_db);
         let all = vec![true; own.len()];
@@ -542,10 +553,13 @@ impl Profile {
         if self.lines.len() != counts.len() || !counts.contains(&true) || self.sung == counts {
             return Cow::Borrowed(self);
         }
+        let mut some = self.some(counts);
+        // The gaps are read over all of the song at once, and what is behind the voice is there in any of its lines.
+        some.space.whole = self.space.whole.clone().map(|whole| self.whole_beside(whole, &some.space));
         Cow::Owned(Profile {
             lines: self.lines.clone(),
             cut: self.cut,
-            ..self.some(counts)
+            ..some
         })
     }
 

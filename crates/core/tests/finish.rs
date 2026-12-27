@@ -150,7 +150,9 @@ fn a_reverb_that_is_hard_to_read_is_never_far_off() {
 
     // Where music is left over, a loud reverb is only answered with an ordinary one. Another that is open doesn't add the rest.
     let mut rig = rig(&reverb(&dry, 1.4, -4.0, 1, -4.0), &dry, &inst);
+    // The gaps between the words don't say anything here.
     rig.reference.bleed = -30.0;
+    rig.reference.space.whole = None;
     rig.reference.space.tail_floor = rig.reference.space.tail_early - 10.0;
     let mut two = Chain::usual();
     let first = two.sends[0].clone();

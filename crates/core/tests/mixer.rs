@@ -147,7 +147,9 @@ fn against(it: Track, reference: Profile, original: Vec<f32>, vocal: Audio) -> C
         lag_ms: 0.0,
         corr: 1.0,
     };
-    let rig = Rig::new(&vocal, track(&vocal, true), it.clone(), original, reference.clone(), checked);
+    let voice = track(&vocal, true);
+    let gaps = profile(&voice, &it, -120.0, None, Some(&reference)).expect("yours").space.whole;
+    let rig = Rig::new(&vocal, voice, it.clone(), original, reference.clone(), checked).with_gaps(gaps);
     Case { it, reference, vocal, rig }
 }
 
@@ -1558,6 +1560,53 @@ fn a_recipe_tells_an_echo_from_the_reverb_beside_it() {
     });
 }
 
+/// Without a rest to listen in, the gaps between the words say what reverb the original has. Another singer's render with that reverb is a
+/// match, one twice as long isn't, and a match sets it, by its settings and in the song that comes out.
+#[test]
+fn a_reverb_is_matched_by_what_is_between_the_words() {
+    let (inst, _, _) = synth_song(40.0, 33);
+    let voice = |singer: u64| close_words(singer, 0.05);
+    let c = stem_case(&inst, &reverb(&voice(1), 1.2, -10.0, 1, 0.0), voice(2));
+    let said = |r: &Report| {
+        let row = |key: &str| r.space.iter().find(|x| x.key == key).expect("a row").status;
+        [row("tail_early"), row("tail_rt60"), r.delay.status]
+    };
+    let render = |decay: f64| analyse(&c.reference, &c.read(&reverb(&c.vocal, decay, -10.0, 5, 0.0)), None, 0, 0.0, 1.0);
+    let (right, long) = (render(1.2), render(2.4));
+    assert_eq!(said(&right), [Status::Ok; 3], "{:?} {:?}", right.space, right.delay);
+    assert_eq!(said(&long)[1..], [Status::Fix, Status::Ok], "{:?} {:?}", long.space, long.delay);
+
+    let recipe = c.rig.targets().expect("targets");
+    let room = recipe.room.clone().expect("a reverb");
+    let near = (room.decay / 1.2 - 1.0).abs() < 0.25 && (room.send + 10.0).abs() < 3.0;
+    assert!(near && recipe.delay.is_none(), "{recipe:?}");
+    for (what, report) in [("settings", c.rig.report(&recipe).expect("report")), ("song", c.check(&recipe))] {
+        assert_eq!(
+            said(&report),
+            [Status::Ok; 3],
+            "by its {what}: {:?} {:?}",
+            report.space,
+            report.delay
+        );
+    }
+
+    // An older meek didn't listen there. Its songs stay as they are, and so does what is said about yours.
+    let mut kept = serde_json::to_value(&c.reference).expect("saved");
+    assert!(kept.as_object_mut().and_then(|p| p.remove("whole")).is_some());
+    let older: Profile = serde_json::from_value(kept).expect("opened");
+    let older = against(c.it.clone(), older, c.rig.original.clone(), c.vocal.clone());
+    assert!(
+        older.read(&older.vocal).space.whole.is_none() && older.rig.report(&recipe).expect("report").space[0].status == Status::Unknown
+    );
+    let bytes = older.rig.to_bytes().expect("bytes");
+    assert!(
+        !bytes.windows(8).any(|x| x == b"\"whole\":" || x == b"\"gaps\":{"),
+        "the pack has what nobody heard then"
+    );
+    let targets = older.rig.targets().expect("targets");
+    assert_eq!(targets.room.map(|room| room.decay), Some(1.5), "nothing says how long it is");
+}
+
 /// The fall of this original's reverb can't be read, so the voice's width says how long it is. But a doubled voice is wide
 /// by itself. The original's must not make the reverb short, and yours must not make it endless.
 #[test]
@@ -1565,7 +1614,11 @@ fn a_doubled_voice_makes_the_reverb_neither_short_nor_endless() {
     let doubled = |x: &Audio| Audio([x.0[0].clone(), [vec![0.0; SR / 80], x.0[1][..x.len() - SR / 80].to_vec()].concat()]);
     let theirs = case(22, |x| doubled(&bright(x)), Audio::clone);
     let yours = case(22, bright, doubled);
-    for (c, decay) in [(theirs, 1.5), (yours, 3.0)] {
+    for (mut c, decay) in [(theirs, 1.5), (yours, 3.0)] {
+        // The gaps between the words are nearer to the 2.4 s that it has. Without them the width is all there is to go by.
+        let heard = c.rig.targets().expect("targets").room.expect("a reverb");
+        assert!((heard.decay / 2.4 - 1.0).abs() < 0.25, "{heard:?}");
+        c.rig.reference.space.whole = None;
         let space = &c.reference.space;
         assert!(space.tail_rt60.is_nan() && space.tail_early > space.tail_floor + 6.0, "{space:?}");
         let room = c.rig.targets().expect("targets").room.expect("a reverb");

@@ -243,7 +243,10 @@ pub(crate) fn all_but_odd(r: &Profile, odd: &[Odd], counts: &[bool]) -> Vec<bool
 /// the song, without the parts that share what it has. It counts as off if it still is without any one of its lines, so a part
 /// of one line never does, and neither does anything if only one line is left to hold it against.
 pub fn odd(r: &Profile, u: &Profile, counts: &[bool]) -> Vec<Odd> {
-    let keys: Vec<&'static str> = ROWS.iter().map(|x| x.0).chain(["tone", "delay"]).collect();
+    // An echo that only the gaps of the whole song hear can't be looked for in the rests of a part.
+    let unheard = r.heard().is_some() && r.repeats().is_some() != r.in_the_rests().is_some();
+    let last = if unheard { &["tone"][..] } else { &["tone", "delay"] };
+    let keys: Vec<&'static str> = ROWS.iter().map(|x| x.0).chain(last.iter().copied()).collect();
     odd_in(r, u, counts, &keys)
 }
 
@@ -345,7 +348,7 @@ impl Echoing {
             let lines = rig.lines_in(part);
             let (there, rests) = (song.over(&lines), gaps(&song.spans, &lines, rig.frames()));
             let enough = enough_rests(there.space.tail_early, there.space.tail_width, there.width);
-            let found = echo(&track, &rests, enough, song.space.delay);
+            let found = echo(&track, &rests, enough, song.echo_time());
             (part.map(String::from), found, rests.len() >= ECHO_RESTS)
         };
         let parts: Vec<_> = rig.parts().into_iter().map(read).collect();
@@ -371,7 +374,7 @@ impl Echoing {
         Echoing {
             parts,
             own,
-            song: song.space.delay.is_finite(),
+            song: song.repeats().is_some(),
         }
     }
 

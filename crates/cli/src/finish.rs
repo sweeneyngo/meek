@@ -65,6 +65,12 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         is_the_take(vocal, &placed.found)?;
     }
     let found = placed.found.clone();
+    let again = stored.profile.space.whole.is_none().then(|| {
+        let [name, full, off] = [song, &stored.meta.full, &stored.meta.inst].map(quoted);
+        format!(
+            "an older meek measured this song. measure it again to hear its reverb better: meek reference {name} --full {full} --inst {off}"
+        )
+    });
     let heard = held(song, (stored, it, ref_k), placed, vocal, store::Source::Vocal, store::utc_now())?;
 
     eprintln!("matching you to the original");
@@ -93,7 +99,7 @@ pub(crate) fn finish(asked: &Asked) -> Result<String, String> {
         Some(out) => saved([PathBuf::from(out)], &done.song)?.ok_or_else(|| taken(out))?,
         None => saved(beside(song, vocal), &done.song)?.ok_or("there is no name left for the song")?,
     };
-    Ok(said(&path, &done, goal))
+    Ok(said(&path, &done, goal, again))
 }
 
 /// Whether there is anything to work with, and room for what comes out. Asked before all the work.
@@ -368,7 +374,7 @@ fn is_the_take(vocal: &str, found: &Found) -> Result<(), String> {
     Err(format!("{why} {way_on}"))
 }
 
-fn said(path: &Path, done: &Done, goal: f64) -> String {
+fn said(path: &Path, done: &Done, goal: f64, again: Option<String>) -> String {
     let off = &done.off;
     let mut lines = vec![
         path.display().to_string(),
@@ -405,6 +411,7 @@ fn said(path: &Path, done: &Done, goal: f64) -> String {
             lines.push(format!("  and {} more", off.len() - LINES));
         }
     }
+    lines.extend(again);
     lines.push("listen to it before you publish it: meek measures, and can't hear whether it is good".into());
     lines.join("\n")
 }

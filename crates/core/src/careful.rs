@@ -4,6 +4,7 @@
 use crate::chain::{Block, Chain, Does};
 use crate::dsp::FPS;
 use crate::features::Track;
+use crate::heard::By as Who;
 use crate::mixer::{Rig, Room};
 use crate::recipe::{FAINTEST, LOUDEST, USUAL, Unit, nearer, rounded};
 use crate::space::{ECHO_RESTS, FLOOR, Rest};
@@ -112,8 +113,19 @@ impl Rig {
         let Some((id, Does::Verb(set))) = verb.map(|b| (b.id, &b.does)) else {
             return (None, None);
         };
+        // Where the gaps between the words are sure of it, `matched` has set just that.
+        let who = self.reference.heard();
+        if who.is_some_and(|who| who.level == Some(Who::Gaps)) {
+            return (None, None);
+        }
+        let known = who.and_then(|who| who.length);
+        let lasts = match known {
+            Some(Who::Gaps) => self.reference.lasts().unwrap_or(f64::NAN),
+            _ => orig.tail_rt60,
+        };
         let rests = self.rests().len();
         let guess = match unheard(&self.reference) {
+            _ if known.is_some() => None,
             Some(_) => Some(Guess::Files),
             None if orig.tail_early <= FLOOR => None,
             None if rests < ECHO_RESTS => Some(Guess::Rests(rests)),
@@ -122,12 +134,12 @@ impl Rig {
         };
         // An echo fills the rests, and `matched` goes by other signs then. So it does where nothing at all is heard in them.
         let nothing = matches!(unheard(&self.reference), Some(Unheard::Reverb | Unheard::ReverbAndDelay));
-        if orig.delay.is_finite() || nothing || orig.tail_early.is_nan() || orig.tail_early <= FLOOR {
+        if self.reference.repeats().is_some() || nothing || orig.tail_early.is_nan() || orig.tail_early <= FLOOR {
             return (guess, None);
         }
         // A reverb is wider than the voice it comes from. Rests that aren't are full of an echo that nobody could make out, and the
         // long narrow reverb that `matched` finds is the nearest thing to it.
-        let misread = self.falls_sooner(orig.tail_rt60);
+        let misread = known.is_none() && self.falls_sooner(orig.tail_rt60);
         if guess != Some(Guess::Files) && orig.tail_width <= self.reference.width && !misread {
             return (guess, None);
         }
@@ -138,10 +150,10 @@ impl Rig {
         }
         let works = found.block(id).is_some_and(Block::works);
         let [least, most] = LENGTHS;
-        let length = if works { set.decay } else { orig.tail_rt60 };
+        let length = if works { set.decay } else { lasts };
         let guess = guess.or(misread.then_some(Guess::Misread));
         let drowned = guess == Some(Guess::Drowned);
-        let unusual = (drowned || orig.tail_rt60.is_nan()) && !(least..=most).contains(&length);
+        let unusual = (drowned || lasts.is_nan()) && !(least..=most).contains(&length);
         let odd = misread || guess.is_some() && (unusual || self.wider(found) > TOO_WIDE);
         // Noise, a room or notes held longer hide what a reverb adds to yours. It is there all the same.
         let yours = self.tails(&self.play(&bare).track)[0];
@@ -150,14 +162,14 @@ impl Rig {
         if !odd && !hidden {
             return (guess, None);
         }
-        let sure = !misread && !drowned && orig.tail_rt60.is_finite();
+        let sure = !misread && !drowned && lasts.is_finite();
         let by = match (louder, sure) {
             (true, _) => By::Width,
-            (false, true) => By::Everything,
-            (false, false) => By::Rests,
+            (false, true) if known != Some(Who::Gaps) => By::Everything,
+            _ => By::Rests,
         };
         let start = Room {
-            decay: if sure { orig.tail_rt60 } else { USUAL.decay },
+            decay: if sure { lasts } else { USUAL.decay },
             ..USUAL
         };
         (guess, Some(self.like_the_original(&bare, id, start, by, LOUDEST)))

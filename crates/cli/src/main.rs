@@ -451,7 +451,10 @@ fn held(
         corr,
     };
     let inst = store::stamp(&it.k);
-    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked).with_eq(has);
+    let gaps = prof.space.whole.clone();
+    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked)
+        .with_eq(has)
+        .with_gaps(gaps);
     let made = store::Check {
         time,
         input: absolute(path),

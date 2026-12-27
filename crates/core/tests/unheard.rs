@@ -22,10 +22,15 @@ fn files_are_only_blamed_for_what_better_ones_would_show() {
     let clean = original(&wet, 0.0);
     assert_eq!(unheard(&clean), None);
     // As much noise as a poor mp3 leaves behind.
-    assert_eq!(unheard(&original(&wet, 0.01)), Some(Unheard::ReverbAndDelay));
+    let mut poor = original(&wet, 0.01);
+    // The gaps between the words still say that there is no delay. The rests by themselves don't.
+    assert_eq!(unheard(&poor), Some(Unheard::Reverb));
+    poor.space.whole = None;
+    assert_eq!(unheard(&poor), Some(Unheard::ReverbAndDelay));
 
     // Music left over, with room over it for how much reverb there is and no more, as from one mp3.
     let mut thin = clean.clone();
+    thin.space.whole = None;
     thin.bleed = -30.0;
     thin.space.tail_floor = thin.space.tail_early - 10.0;
     assert_eq!(unheard(&thin), Some(Unheard::LengthAndWidth));

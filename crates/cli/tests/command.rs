@@ -122,6 +122,7 @@ fn a_vocal_becomes_a_finished_song() {
     assert!(words.contains(&missing), "no '{missing}' in: {words}");
     assert!(!words.contains("half tones"), "this one is in the right key: {words}");
     assert!(!words.contains("moved"), "20 ms late is how it was sung: {words}");
+    assert!(!words.contains("older meek"), "it was measured just now: {words}");
     let song = load(Path::new(&dir.join("song finished.wav")));
     assert!(song.len() >= off.len(), "all of the off-vocal is there");
     let (is, should) = (loudness(&song), loudness(&full));
@@ -169,9 +170,13 @@ fn a_vocal_becomes_a_finished_song() {
     // What was read before meek looked where the music moves doesn't count, or such a song would never move.
     let music = meta["music"].as_object_mut().expect("the level of its music");
     assert!(music.remove("moves").is_some() && music.insert("sung".into(), 0.0.into()).is_some());
+    // Nor did it listen between the words. Whoever finishes such a song is told how to hear its reverb better.
+    assert!(older["profile"].as_object_mut().and_then(|p| p.remove("whole")).is_some());
     std::fs::write(&kept, older.to_string()).expect("an older song");
     std::fs::remove_file(dir.join("full.wav")).expect("no original");
-    said(&finish(&["again", "--vocal", "take:1.wav"]));
+    let words = said(&finish(&["again", "--vocal", "take:1.wav"]));
+    let how = "measure it again to hear its reverb better: meek reference 'again' --full '";
+    assert!(words.contains(how), "no '{how}' in: {words}");
     let older = load(Path::new(&dir.join("again finished 2.wav")));
     let apart = between(&again, &older);
     assert!(apart < level(&song) - 20.0, "{apart} dB from what it was");

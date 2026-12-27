@@ -81,15 +81,20 @@ One form for somebody's first song and for the next hundred. It has the whole sc
 
 | Where | What |
 |---|---|
-| Top | one large line that says where you are, a small one, and the one thing to press in your color: `pick files`, the file that is missing, or `finish`. Beside it, plain, `mix` for the blocks without a finished song, and `sing later` while only your voice is missing. `name and parts` is behind a word |
+| Top | one large line that says where you are, a small one, and the one thing to press in your color: `pick files`, the file that is missing, or `finish`. Beside it, plain, `mix` for the blocks without a finished song, and `sing later` while only your voice is missing. At the right end, small, are `name and parts` and `start over`, which takes all files out again. A name that you typed stays in view |
 | Three lanes | `original`, `off-vocal` and `you`. Without a file, a lane says in plain words what belongs there, over the outline of a made-up song. With one, it has your name for the file, what meek takes it for and why, `change`, and the file's own outline, which appears from its start to its end |
 | Help | `where to get one` and `a good recording` take the place of the outline. The first is open by itself beside an off-vocal that doesn't fit |
 
-- Files can be dropped anywhere and in any order. One file on a lane is meant for that lane, unless its sound clearly says otherwise. Three at once are another song.
-- Each is heard as it lands. What nobody can tell yet stands at the top, and so does a question, with the files' names as its answers.
+- Files can be dropped anywhere and in any order. What a file sounds like and is called counts more than the lane it fell on, because the lanes are nearly all of the page. One that you pick for a lane stays there.
+- A file is heard before it takes the place of another. If it is of no use, the one that was there stays, and the top says why the new one went.
+- Three at once are another song. So is whatever is dropped on the blocks or the finished song while three files wait here.
+- Each is heard as it lands. What nobody can tell yet stands at the top with its outline, and so does a question, with the files' names as its answers.
 - A wrong file is named in its own lane, and the others stay. Going on with it is in that lane too, plain.
-- The same two files as before are the next take of their song. A name that is taken gets a number, and the field for it is open.
-- With songs in the list, the form has a cross, and `songs` in the header. A song that is there gets other files in the form from before, one row for each.
+- The same two files as before are the next take of their song, and the form says what that takes the place of. With another name typed, they are a song of their own. A name that is taken gets a number, and the field for it is open.
+- With songs in the list, the form has a cross, and `songs` in the header. The cross leads back to where you came from. Nothing behind the form plays or turns.
+- `another take` is this form with the two files of the open song in it.
+- After a reload, or the next day, it is open again if it was open with files in it. A cover that was being made is made. Whoever leaves meanwhile gets it too.
+- A song that is there gets other files in the form from before, one row for each: `other files`, under the list of songs.
 - The demo takes no files. It says so at the top of the form, with `get meek`, over the lanes that show what meek needs.
 
 ## The finished song
@@ -101,7 +106,7 @@ What came out has the whole screen, and the blocks are one press away.
 | Top | what it is and how long, `play`, and `save` in your color. Once it is saved, nothing has that |
 | Middle | the whole song, the original above and you below. Beside each half stands who that is, with `hear it`: the original, your cover, and you before. All three run along, so a press changes what you hear at the same moment. They are as loud as each other, because the louder one always seems better |
 | Under it | what meek can’t change, the worst first: two lines, or one on a phone. The rest is behind `3 more`, and at its end, in `dim`, what the blocks play otherwise than the file. The last line asks you to listen |
-| Files | the three files it was made from, each by the name you gave it, and `another take`. A phone has no room for their names and has only the button |
+| Files | the three files it was made from, each by the name you gave it, and `another take`, which opens [the form](#a-new-song) with this song's files in it. A file dropped on this page goes there too. A phone has no room for their names and has only the button |
 | Last | `how it is mixed`, and the chain as a line of text. Every word leads to its block, and `mix` to all of them |
 
 - It opens after the first `finish` of a take, and whenever a finished song is opened again. Whoever has gone on to the blocks stays there, also after the next `finish` and after a reload.

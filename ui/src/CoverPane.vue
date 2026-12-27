@@ -54,7 +54,7 @@ const lanes = computed(() =>
 )
 const singer = computed(() => tray.at('singer'))
 /** `swap` stands once, and while it is the thing to press that is on top. */
-const canSwap = computed(() => tray.at('original') !== undefined && now.value.wrong === null)
+const canSwap = computed(() => tray.at('original') !== undefined && now.value.wrong === null && now.value.known === null)
 /** What is to be read before you go on with files that look wrong, and which lane that stands in. */
 const anyway = computed(() => {
   if (tray.stands(true) !== undefined || tray.doubt.value === null) return undefined
@@ -265,7 +265,7 @@ const name = computed({ get: () => tray.name.value || tray.title.value, set: (to
 }
 .quiet {
   display: flex;
-  gap: var(--space-8);
+  gap: var(--space-16);
   margin-left: auto;
 }
 .quiet > button {
@@ -341,6 +341,10 @@ li canvas {
 }
 .by-thumb .quiet {
   margin-left: 0;
+}
+/* Two of them would leave the button in your color no room. */
+.by-thumb .quiet:has(> :nth-child(2)) {
+  flex: 1 0 100%;
 }
 .by-thumb .quiet > button {
   padding: 0;

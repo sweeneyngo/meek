@@ -116,7 +116,7 @@ it('the form says what a new take takes the place of and why a song isn’t made
   const row = page.session.songs.value.find(({ name }) => name === 'one')
   if (row) row.finished = { saved: false, no: 1 }
   await drop('one.mp3', 'same off.wav', 'memo.m4a')
-  expect(page.text()).toMatch(/one more take of one .*isn’t saved yet, and this one takes its place\. your blocks start again from this one/)
+  expect(page.text()).toMatch(/one more take of one .*not saved yet\. your blocks start again from this one/)
   const { make } = meek.server
   meek.server.make = () => Promise.reject(new Refused('there is no room on the disk'))
   await page.act('finish')

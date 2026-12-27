@@ -183,7 +183,7 @@ it('one more take of your vocal is listened to at once, unless that would lose w
   const page = await paneOn(meek, 'one')
   page.props['isUnsaved'] = true
   await drag('drop', file('take-02.wav'))
-  expect([meek.calls, page.text().includes('listen to it'), page.text().includes('the finished one isn’t saved yet')], 'a song or a block of yours would be gone').toEqual([[], true, true])
+  expect([meek.calls, page.text().includes('listen to it'), page.text().includes('this replaces the finished one, not saved yet')], 'a song or a block of yours would be gone').toEqual([[], true, true])
   // The place for a vocal is where you say what it is, so there it waits too.
   page.props['isFree'] = true
   await drag('drop', file('take-02.wav'))

@@ -97,7 +97,7 @@ fn decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn song_name(s: &str) -> Result<String, (u16, String)> {
+pub fn song_name(s: &str) -> Result<String, (u16, String)> {
     let dir = store::song_dir(s).map_err(bad(400))?;
     // A nested name of an older version has no folder of its own to be found under.
     let found = (dir.file_name() == Path::new(s).file_name()).then(|| store::there(s)).flatten();

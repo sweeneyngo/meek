@@ -29,7 +29,8 @@ All three start from the same files and end with the same song.
 
 - meek listens to the files before the song is made, and to your voice twice. That is a third of a second for a song of 1:12, and two thirds for one of four minutes.
 - What you call your files can matter: without the off-vocal beside it, a karaoke is only known by its name.
-- There are two forms now. A song that is there still gets other files in the one from before, because there you know which file you want to change.
+- There are two forms now. A song that is there still gets other files in the one from before, because there you know which file you want to change. Another take goes through the new one.
+- For another take, meek listens to the song's two files once more. That is about half a second.
 - On a phone the three lanes are higher than the screen as soon as one of them has more to say, so the form scrolls.
 
 ## Not yet

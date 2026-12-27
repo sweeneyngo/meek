@@ -30,7 +30,7 @@ export const ANYWAY: Record<Doubt['kind'] | 'piece' | 'you', string> = {
 }
 /** What a new take takes the place of. */
 export const LOST = {
-  song: 'the finished one isn’t saved yet, and this one takes its place',
+  song: 'this replaces the finished one, not saved yet',
   blocks: 'your blocks start again from this one',
 }
 

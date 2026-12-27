@@ -58,7 +58,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
 | `song <name>` | open another song. A finished one is there again as you finished it, and `undo` leads back to your take. What you turned after that, or without a finished song, isn’t kept, and the line says so when you are back |
 | `songs` | the songs there are, which of them are finished and saved, which one is damaged, and a new one |
-| `new song <name>` | the form for a new song. Its files can be dropped in any order, and meek says what it takes each for. Without a name, the song is called as its original's file is. With the name of a song there is, that one gets other files, each on a row of its own |
+| `new song <name>` | the form for a new song. Its files can be dropped in any order, and meek says what it takes each for. Without a name, the song is called as its original's file is. With the name of a song there is, that one gets other files, each on a row of its own. `other files` under the list of songs does that too |
 | `pick files` | all files of a new song in one window, in any order. What a drop of several files writes too |
 | `original` | in that form: pick the song with its singer |
 | `original <file>` | say of a file that is there already that this one is it |
@@ -67,7 +67,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `singer` | the same for the original singer alone, if you have that |
 | `singer <file>` | that is this one |
 | `leave <file>` | take a file out of the form again |
-| `start over` | take all files out of that form, with the name and the parts you typed |
+| `start over` | take all files out of that form, and forget the name and the parts you typed |
 | `name and parts` | what the new song is called, and where its parts begin |
 | `another take` | sing the open song once more: that form, with the two files of the song in it, so it only waits for your voice. A file dropped on the finished song does this too |
 | `sing later` | keep a new song without your voice. It waits in the list |

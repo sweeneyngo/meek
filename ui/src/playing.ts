@@ -71,9 +71,9 @@ export function playing(page: Page): Command[] {
 }
 
 function hear(page: Page): Command {
-  const { sound, finishing } = page
+  const { sound, finishing, songs, selected, view } = page
   /** Also while its file is on the way. If the word came with it, those beside it would move. */
-  const isFinished = () => finishing.about.value !== null
+  const isFinished = () => finishing.about.value !== null || (view.value.kind === 'loading' && Boolean(songs.value.find(({ name }) => name === selected.value)?.finished))
   const ears = () => (isFinished() ? [...EARS, ...BEFORE] : EARS)
   return {
     verb: 'hear',

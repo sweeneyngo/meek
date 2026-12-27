@@ -16,7 +16,9 @@ use serde_json::json;
 
 use crate::apart::{Broke, Job};
 use crate::care;
-use crate::serve::{Answer, bad, detail, json_reply, misshapen, next_name, ok_json, own_name, path_of, read_json, receive, tidy, work};
+use crate::serve::{
+    self, Answer, bad, detail, json_reply, misshapen, next_name, ok_json, own_name, path_of, read_json, receive, tidy, work,
+};
 use crate::store::{self, Source};
 
 /// No file may be larger than this, in bytes. Ten minutes of the largest kind of WAV are half of it.
@@ -291,7 +293,8 @@ struct Again {
 
 /// Takes in the original and the off-vocal of a song that is there, so that only another take is missing. Whatever waited before goes.
 pub fn again(body: &mut dyn Read) -> Answer {
-    let Again { song } = read_json(body)?;
+    let ask: Again = read_json(body)?;
+    let song = serve::song_name(&ask.song)?;
     let _guard = work();
     let meta = store::load_stored(&song).map_err(bad(422))?.meta;
     let own = [(meta.full, Is::Original), (meta.inst, Is::OffVocal)];

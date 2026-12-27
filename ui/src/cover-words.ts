@@ -92,13 +92,13 @@ function unsung({ known }: TrayState): Pick<Step, 'about' | 'others'> {
   if (known.value !== null) return { about: `for one more take of ${known.value}` }
   return { about: 'or keep the song and sing another day', others: [{ text: 'sing later', does: ['sing', 'later'] }] }
 }
-/** How many are still to come, and which. A file that nobody can place yet is one of them. */
+/** How many are still to come, and which. One that nobody can place yet is one of them. */
 function counted({ now, strays }: TrayState): Pick<Step, 'big' | 'about'> {
-  const { missing } = now.value
-  const count = missing.length - strays.value.filter(({ wrong }) => wrong === null).length
-  const names = missing.map((one) => HEARD[one] ?? one)
-  const which = missing.length === LANES.length ? 'in any order' : names.join(count === missing.length ? ' and ' : ' or ')
-  return { big: count === 1 ? 'one more file is missing' : 'two more files are missing', about: which.replace(/\byou$/, 'your voice') }
+  const { missing, says } = now.value
+  if (missing.length === LANES.length) return { big: says, about: 'in any order' }
+  const isEither = strays.value.some(({ wrong }) => wrong === null)
+  const which = missing.map((one) => (one === 'you' ? 'your voice' : (HEARD[one] ?? one))).join(isEither ? ' or ' : ' and ')
+  return { big: isEither ? 'one more file is missing' : 'two more files are missing', about: which }
 }
 
 /** The next take of a song that is there, and what of the last one it takes the place of. */

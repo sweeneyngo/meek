@@ -6,6 +6,7 @@ use serde_json::Map;
 
 use crate::careful::{By, Guess, TOO_WIDE};
 use crate::chain::{Block, Chain, Does};
+use crate::features::widths;
 use crate::mixer::{Rig, Room};
 use crate::parts::Parts;
 use crate::recipe::{FAINTEST, LINES, LOUDEST, USUAL, Unit, owned};
@@ -71,17 +72,15 @@ impl Rig {
     /// How far a voice behind `chain` is from the original's in each part.
     fn off(&self, chain: &Chain) -> Result<Vec<Off>, String> {
         let take = self.play(chain);
-        let yours = self.measure(&take)?;
+        let yours = widths(&take.track, &self.reference.spans);
         let of = |part| {
             let lines = self.lines_in(part);
-            let wide = |line: Vec<bool>| {
-                (yours.over(&line).width.max(NO_SIDES) - self.reference.over(&line).width)
-                    .abs()
-                    .min(MOST)
-            };
+            let theirs = each(&lines).map(|line| self.reference.over(&line).width);
+            let wide = yours.iter().zip(&lines).filter(|(_, sung)| **sung).zip(theirs);
+            let wide = wide.map(|((yours, _), theirs)| (yours.max(NO_SIDES) - theirs).abs().min(MOST));
             Ok(Off {
                 both: sum(self.over(&lines).too_wet(&take)?),
-                lines: each(&lines).map(wide).collect(),
+                lines: wide.collect(),
             })
         };
         self.parts().into_par_iter().map(of).collect()

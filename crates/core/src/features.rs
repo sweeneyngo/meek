@@ -311,6 +311,18 @@ fn cut_of(inside: &[f64]) -> f64 {
     percentile(inside, 95.0) - 20.0
 }
 
+/// How wide each line of a voice is by itself, as a profile over that line alone would have it, without all else that is in one.
+pub(crate) fn widths(v: &Track, spans: &[[usize; 3]]) -> Vec<f64> {
+    let lv = smooth_db(&v.k);
+    let one = |&[a, b, _]: &[usize; 3]| {
+        let line = a.min(lv.len())..b.min(lv.len());
+        let cut = cut_of(&lv[line.clone()]);
+        let sum = |x: &[f32]| line.clone().filter(|&t| lv[t] > cut).map(|t| f64::from(x[t])).sum::<f64>();
+        pymax(db(sum(&v.side)) - db(sum(&v.mid)), FLOOR)
+    };
+    spans.iter().map(one).collect()
+}
+
 /// The power in some frames: per band the voice's and the music's, then the loudness of both, what may be left of the music,
 /// and the voice's middle and sides.
 const SUMS: usize = 2 * NB + 5;

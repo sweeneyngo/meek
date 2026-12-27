@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
+use crate::Parts;
 use crate::apart::{Broke, Job};
 use crate::care;
 use crate::door::{self, Refused};
@@ -655,7 +656,7 @@ fn run_reference(name: &str, body: &mut dyn Read) -> Answer {
         full: files.full,
         inst: files.inst,
         stem: files.stem,
-        marks,
+        parts: marks.map(Parts::Marked),
         laid: None,
     };
     match job.run().map_err(bad(500))? {

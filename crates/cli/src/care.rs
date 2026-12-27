@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use meek_core::mixer::Rig;
-use meek_core::sections::{Section, detect, parse};
+use meek_core::sections::{detect, parse};
 use serde_json::Value;
 
 use crate::store;
@@ -230,11 +230,6 @@ pub fn set_parts(name: &str, marks: &str) -> Result<(), Refused> {
     } else {
         parse(marks, &inst).map_err(|e| (400, e))?
     };
-    put_parts(name, sections)
-}
-
-/// Writes them down with the song.
-pub fn put_parts(name: &str, sections: Vec<Section>) -> Result<(), Refused> {
     let path = store::song_file(name, "reference.json").map_err(|e| (400, e))?;
     let mut saved: Value = serde_json::from_slice(&fs::read(&path).map_err(failed)?).map_err(failed)?;
     saved["profile"]["sections"] = serde_json::to_value(&sections).map_err(failed)?;

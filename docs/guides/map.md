@@ -52,6 +52,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [covering](../../ui/src/covering.ts) | one press from that form to the finished cover or to the blocks, and what can be typed for its files |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
 | [opening](../../ui/src/opening.ts) | when the finished song opens by itself, and when you are left where you are |
+| [away](../../ui/src/away.ts) | has the finished song made of a new take whose form you have left |
 | [saving](../../ui/src/saving.ts) | hands the finished song to the browser, and tells meek that you have it |
 | [reopening](../../ui/src/reopening.ts) | opens a finished song as it was left: its blocks, its file to play and to save, and one step back to your take |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
@@ -427,7 +428,7 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 
 ### which file is what
 
-1. [sort](../../crates/core/src/sort.rs) `cost` `between` `is_hollow` what has to be true of an original, an off-vocal and a voice, and how much it counts against a file
+1. [sort](../../crates/core/src/sort.rs) `cost` `between` `is_hollow` `is_their_music` what has to be true of an original, an off-vocal and a voice, and how much it counts against a file
 2. [sort](../../crates/core/src/sort.rs) `like` `over` `stands` `has_all` what is heard for that: rests and bass, whether one file has a singer that the other hasn't, and whether it is only a piece of it
 3. [sort](../../crates/core/src/sort.rs) `WITHOUT` `WITH` the words in a name that count where the sound leaves it open
 4. [sort](../../crates/core/src/sort.rs) `words` `question` `needs` what is said about each file, what is asked, and what is missing

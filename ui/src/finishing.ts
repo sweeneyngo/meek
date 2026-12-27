@@ -2,8 +2,9 @@
 import { type Ref, type ShallowRef, computed, ref, shallowRef, toRaw, watch } from 'vue'
 import type { Adding, AddingState } from './adding'
 import { Refused, type api as realApi } from './api'
+import { finishingAway } from './away'
 import { BLOCKS } from './blocks'
-import { FIVE, blockIn, evenedIn } from './chain'
+import { blockIn, evenedIn } from './chain'
 import { finishNew } from './covering'
 import { same } from './goal'
 import { clock } from './format'
@@ -256,20 +257,6 @@ function createMaking({ api, opened, review, heardAgain, retell, refreshList }: 
   }
   return { wrong, isAnyway, start }
 }
-
-/** Makes the song of a new take that nobody looks at, with every block as it comes. */
-const finishingAway = ({ api, refreshList }: Pick<Given, 'api' | 'refreshList'>) =>
-  async function finishAway({ name, check }: Song, anyway: boolean): Promise<string | null> {
-    if (!check) return null
-    const asItComes: Left = { setup: { chain: FIVE, live: new Set(), yours: new Set() }, held: new Set() }
-    try {
-      await api.finish(name, { take: check.time, ...wantedOf(asItComes), anyway })
-    } catch (e) {
-      return `finish  ${name}: ${e instanceof Error ? e.message : String(e)}`
-    }
-    await refreshList().catch(() => undefined)
-    return `finish  ${name} is finished, and in your songs`
-  }
 
 export function createFinishing(given: Given) {
   const { adding, review, demo } = given

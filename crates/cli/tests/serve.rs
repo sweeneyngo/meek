@@ -1508,6 +1508,9 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
         "{}",
         error(&own)
     );
+    let next = server.post("/api/new/again", r#"{"song":"Slow"}"#).json();
+    assert_eq!(next["known"], "Slow", "and it has a next take too");
+    server.send("DELETE", "/api/new", &[], b"");
 
     // Another song of that name is not written over it. Without a vocal it waits in the list for one.
     let (full, inst) = (dir.join("full2.wav"), dir.join("inst2.wav"));
@@ -1544,12 +1547,29 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
     assert_eq!(taken_for(&looked(&server)), ["you"]);
     server.send("DELETE", "/api/new", &[], b"");
-    // A meek that was ended while it saved the song has left it without its voice, and the same two files bring that.
-    let voice = home.join("songs/Tomorrow/voice.wav");
-    std::fs::remove_file(&voice).expect("the voice");
+    // The singer alone waits for your take, because what was made of the song goes when it is measured again.
+    let parts = server.post("/api/songs/Tomorrow/parts", r#"{"sections":"0:00 one, 0:20 two"}"#);
+    assert_eq!(parts.status, 200, "{}", error(&parts));
+    let [voice, tracks, about] = ["voice.wav", "tracks.bin", "reference.json"].map(|file| home.join("songs/Tomorrow").join(file));
+    let before = std::fs::read(&about).expect("saved");
     dropped(&server, 1, "a.wav", &full);
-    let same = dropped(&server, 2, "b.wav", &inst);
-    assert_eq!((&same["known"], make(&server, &same, json!({})).status), (&"Tomorrow".into(), 200));
+    dropped(&server, 2, "b.wav", &inst);
+    dropped(&server, 3, "c.wav", &singer);
+    let with = server.post("/api/new/3", r#"{"is":"singer"}"#).json();
+    assert_eq!((&with["known"], make(&server, &with, json!({})).status), (&"Tomorrow".into(), 409));
+    assert_eq!(std::fs::read(&about).expect("saved"), before);
+    // A meek that is ended while it saves the song leaves some of its files behind, as this one does that can't write them all. The
+    // voice from before is not among them, and the same two files make it whole, with the parts it had.
+    let same = server.send("DELETE", "/api/new/3", &[], b"").json();
+    std::fs::remove_file(&tracks).expect("the numbers");
+    std::fs::create_dir(&tracks).expect("a folder in their place");
+    assert_ne!(make(&server, &same, json!({})).status, 200);
+    assert!(std::fs::read(&about).expect("saved") != before && !voice.exists());
+    std::fs::remove_dir(&tracks).expect("the folder");
+    let same = looked(&server);
+    let whole = make(&server, &same, json!({}));
+    assert_eq!((&same["known"], whole.status), (&"Tomorrow".into(), 200), "{}", error(&whole));
+    assert_eq!(whole.json()["sections"][1][2], "two");
     assert!(voice.is_file());
     let songs = server.get("/api/songs").json();
     assert_eq!(songs["songs"].as_array().map(Vec::len), Some(3));

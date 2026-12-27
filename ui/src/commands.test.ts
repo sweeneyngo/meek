@@ -158,7 +158,7 @@ describe('without a song', () => {
     const lost: View = { kind: 'failed', message: 'nobody answers' }
     const views: View[] = [{ kind: 'loading' }, { kind: 'empty' }, lost]
     for (const view of views) {
-      for (const { verb } of page(view, []).commands) expect(page(view, []).type(`${verb} nothing like it`), `${verb}, ${view.kind}`).toMatch(/^! \w+: \w/)
+      for (const { verb } of page(view, []).commands) expect(page(view, []).type(`${verb} nothing like it`), `${verb}, ${view.kind}`).toMatch(/^! [\w-]+: \w/)
     }
     const says = (view: View, opened: string | null) => ['play', 'song Night train'].map((text) => page(view, [], opened).type(text))
     const add = ['! play: add a song with new song', '! song: add a song with new song']

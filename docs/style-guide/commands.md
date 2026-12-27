@@ -37,7 +37,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `save` | save the finished song. It goes where your browser puts downloads. After that the button has no color, because nothing is left to do |
 | `match` | fit every unlocked block to the original |
 | `match <block>` | fit just that block |
-| `mix` | how it is mixed: the blocks, from whatever lies over them, such as the finished song |
+| `mix` | how it is mixed: the blocks, from whatever lies over them, such as the finished song. In the form for a new song, once all three files are there, it makes the song and goes to its blocks, and `finish` waits there |
 | `<block>` | open it |
 | `<block> <setting>` | set it. A setting is its name and the value: `comp.1 ratio 3`, `verb pre-delay 1/64` |
 | `add <block>` | put a block at the end, or: add comp after eq |
@@ -58,9 +58,16 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `repeat <part>` | a part of the song over and over: verse, chorus.2. Or off, and the song goes on |
 | `song <name>` | open another song. A finished one is there again as you finished it, and `undo` leads back to your take. What you turned after that, or without a finished song, isn’t kept, and the line says so when you are back |
 | `songs` | the songs there are, which of them are finished and saved, which one is damaged, and a new one |
-| `new song <name>` | add a song: its original, its off-vocal, and the singer's own track if you have it |
-| `swap` | the original and the off-vocal the other way round, when meek hears the singer in the wrong one. Both files are there already, and so is your vocal, so nothing is dropped again. It works after `go on anyway` too |
-| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off, or never saved the finished song |
+| `new song <name>` | the form for a new song. Its files can be dropped in any order, and meek says what it takes each for. Without a name, the song is called as its original's file is. With the name of a song there is, that one gets other files, each on a row of its own |
+| `pick files` | all files of a new song in one window, in any order. What a drop of several files writes too |
+| `original <file>` | in that form: pick the song with its singer. With the name of a file that is there already, it says that this one is it |
+| `off-vocal <file>` | the same for the music without the singer, and `vocal` does it for you |
+| `singer <file>` | the same for the original singer alone, if you have that |
+| `leave <file>` | take a file out of the form again |
+| `sing later` | keep a new song without your voice. It waits in the list |
+| `check my mix` | in that form, if what you gave for your voice has the music in it: hold it against the original as your whole mix |
+| `swap` | the original and the off-vocal the other way round, when meek hears the singer in the wrong one. Both files are there already, and so is your vocal, so nothing is dropped again. It works after `go on anyway` too. In the form for a new song it is for the files in there |
+| `vocal` | drop or pick your vocal or your whole mix. A file dropped on the page goes there too, and waits for `listen to it`. Several at once are a new song, or its next take if two of them are the same as before. Where meek can finish songs, one more take of only your vocal doesn’t wait, unless you have set a block yourself or switched one off, or never saved the finished song |
 | `vocal <file>` | what a drop writes. Typed, it asks you to pick that file |
 | `hear <what>` | original, you or dry. And `before`, once a song is finished: your take as it came, on the off-vocal, and as loud as the finished song |
 | `show <pane>` | a pane, such as `in your DAW`: your settings as a mixer. If it isn't on the screen, it takes the place of the close up, or else of what you read. `show console for close up` says whose place it takes, and two that are both there change places |

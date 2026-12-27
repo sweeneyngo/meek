@@ -1,21 +1,23 @@
 import { fileExt } from './format'
-import type { AudioName, Bin, Damaged, Doubt, Finished, Say, Song, SongSummary, Source, Wanted } from './types'
+import type { AudioName, Bin, Damaged, Doubt, Finished, Is, Say, Song, SongSummary, Source, Tray, Wanted } from './types'
 
 export type Role = 'full' | 'inst' | 'stem' | 'yours'
 
-/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, `says` why no song was made of the files, and `kind` which of them are wrong. */
+/** What the server said no to. `file` is the upload it is about, `damaged` what it can't read, `says` why no song was made of the files, `kind` which of them are wrong, and `n` the place of a file that waits for its song. */
 export class Refused extends Error {
   readonly file: Role | undefined
   readonly damaged: Damaged | undefined
   readonly says: readonly Say[] | undefined
   readonly kind: Doubt['kind'] | undefined
+  readonly n: number | undefined
 
-  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[]; kind?: Doubt['kind'] } = {}) {
+  constructor(message: string, about: { file?: Role | null; damaged?: Damaged | null; says?: readonly Say[]; kind?: Doubt['kind']; n?: number } = {}) {
     super(message)
     this.file = about.file ?? undefined
     this.damaged = about.damaged ?? undefined
     this.says = about.says
     this.kind = about.kind
+    this.n = about.n
   }
 }
 
@@ -34,7 +36,7 @@ async function answered(path: string, init?: RequestInit): Promise<Response> {
   const res = await ask(path, init)
   if (res.ok) return res
   const body: unknown = await res.json().catch(() => null)
-  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[]; kind?: Doubt['kind'] }
+  const said = (body !== null && typeof body === 'object' ? body : {}) as { error?: unknown; file?: Role | null; damaged?: Damaged; says?: Say[]; kind?: Doubt['kind']; n?: number }
   throw new Refused(said.error === undefined ? `${res.status} ${res.statusText}` : String(said.error), said)
 }
 
@@ -74,6 +76,15 @@ const local = {
     }),
   /** With `sent`, the song keeps its other files and its vocal, and with `swap` it has its two the other way round. */
   reference: (name: string, how: { sections: string; sent?: readonly Role[]; swap?: boolean }) => call<Song>(`/api/songs/${enc(name)}/reference`, post(how)),
+  /** The files of a new song that wait for it, each at a place from 1 to 4. */
+  tray: () => call<Tray>('/api/new'),
+  hold: (n: number, file: File) => call<Tray>(`/api/new/${n}?name=${enc(file.name)}`, { method: 'PUT', body: file }),
+  /** What you say one of them is. The one that had that place gets the place of this one. With nothing, meek tells all of them by itself again. */
+  say: (n: number, is: Is | null) => call<Tray>(`/api/new/${n}`, post({ is })),
+  leave: (n: number) => call<Tray>(`/api/new/${n}`, { method: 'DELETE' }),
+  empty: () => call<Tray>('/api/new', { method: 'DELETE' }),
+  /** Makes the song of them, and a take if your voice is there. */
+  make: (how: { id: string; name: string; sections: string; anyway: boolean }) => call<Song>('/api/new', post(how)),
   /** Goes on with a song's files, whatever meek thinks of them. */
   anyway: (name: string) => call<Song>(`/api/songs/${enc(name)}/anyway`, { method: 'POST' }),
   check: (name: string, source: Source) => call<Song>(`/api/songs/${enc(name)}/check`, post({ source })),
@@ -88,6 +99,8 @@ const local = {
   audio: (song: Song, which: AudioName) => `/api/songs/${enc(song.name)}/audio/${which}?v=${enc(song.check?.time ?? '')}`,
 }
 
+/** What meek is, and how to get it. */
+export const GUIDE = 'https://github.com/sweeneyngo/meek#readme'
 export const DEMO_ONLY = 'The demo is read-only. Run meek on your computer to measure your own songs.'
 const demoFile = (name: string) => `${import.meta.env.BASE_URL}demo/${name}`
 const refuse = () => Promise.reject<never>(new Error(DEMO_ONLY))
@@ -105,6 +118,12 @@ const demo: typeof local = {
   },
   upload: refuse,
   reference: refuse,
+  tray: refuse,
+  hold: refuse,
+  say: refuse,
+  leave: refuse,
+  empty: refuse,
+  make: refuse,
   anyway: refuse,
   check: refuse,
   rename: refuse,

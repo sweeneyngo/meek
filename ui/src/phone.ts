@@ -34,7 +34,7 @@ type Given = {
   view: Readonly<Ref<View>>
   selected: Readonly<Ref<string | null>>
   layouts: Layouts
-  adding: Pick<AddingState, 'shown' | 'open' | 'close'>
+  adding: Pick<AddingState, 'shown' | 'open' | 'close' | 'isForm' | 'tray' | 'name'>
   opened: Readonly<Ref<Opened>>
   finishing: Pick<Finishing, 'hasPane' | 'isThere' | 'isComing' | 'first' | 'word' | 'text'>
   line: Pick<Line, 'typed' | 'said' | 'open' | 'close' | 'act'>
@@ -180,8 +180,15 @@ export function createPhone(given: Given) {
   const { at, isGoing, close } = createPlaces(given, isOpen, shut)
   const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
   const unit = computed(() => (at.value === 'block' && rack.value ? rack.value.open.value : null))
+  /** A new song is called as its file is, as soon as that is there. */
+  function titleOfNew() {
+    const { isForm, tray, name } = given.adding
+    if (!isForm.value) return name.value
+    return tray.title.value || (view.value.kind === 'empty' ? 'meek' : 'new song')
+  }
   const title = computed(() => {
     if (unit.value) return BLOCKS[unit.value].name
+    if (at.value === 'new') return titleOfNew()
     return OVER[at.value] ?? (at.value === 'vocal' ? 'vocal' : (selected.value ?? 'meek'))
   })
 

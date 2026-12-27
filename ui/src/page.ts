@@ -1,6 +1,6 @@
 /** What the commands of the page are given, and what they share. */
 import type { Ref } from 'vue'
-import type { Adding, addingCommands } from './adding'
+import type { Adding, AddingState, addingCommands } from './adding'
 import type { Care } from './care'
 import type { Takes } from './takes'
 import type { DawPage } from './daw-page'
@@ -18,7 +18,7 @@ type Session = ReturnType<typeof createSession>
 
 export type Page = Pick<Session, 'songs' | 'selected' | 'view'> & {
   /** What can be added, and whether a pane for that lies over the blocks. */
-  adding: Parameters<typeof addingCommands>[0]['adding'] & { shown: Readonly<Ref<Adding | null>>; close: () => void }
+  adding: Parameters<typeof addingCommands>[0]['adding'] & Pick<AddingState, 'make' | 'checkNew'> & { settle: (to: Adding | null, stays?: boolean) => void; shown: Readonly<Ref<Adding | null>>; close: () => void }
   /** Renaming, deleting and the rest of looking after songs. */
   care: Care
   takes: Takes

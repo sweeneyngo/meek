@@ -4,6 +4,7 @@ import type { Adding, AddingState } from './adding'
 import { Refused, type api as realApi } from './api'
 import { BLOCKS } from './blocks'
 import { blockIn } from './chain'
+import { finishNew } from './covering'
 import { same } from './goal'
 import { clock } from './format'
 import type { Command } from './line'
@@ -27,7 +28,7 @@ export type Given = {
   api: Pick<typeof realApi, 'finish' | 'finished' | 'saved' | 'song'>
   view: Readonly<Ref<View>>
   opened: Readonly<Ref<Opened>>
-  adding: Pick<AddingState, 'open' | 'close'> & { shown: Readonly<Ref<Adding | null>> }
+  adding: Pick<AddingState, 'open' | 'close' | 'isMaking'> & { shown: Readonly<Ref<Adding | null>> }
   /** What you keep as it is. */
   review: Pick<Review, 'held' | 'keep'>
   sound: Pick<Sound, 'finished' | 'hear' | 'solo' | 'ear' | 'playing'>
@@ -320,7 +321,9 @@ export function finishCommands(page: Page): Command[] {
     return firstForBlocks(page) ?? (finishing.isThere.value ? undefined : 'this meek is too old for it. get the newest one')
   }
   /** What stands in the way of a new song. */
-  const needsFirst = () => needs() ?? (view.value.kind === 'song' && view.value.song.check?.source === 'mix' ? 'drop your vocal alone' : undefined)
+  const needsVocal = () => needs() ?? (view.value.kind === 'song' && view.value.song.check?.source === 'mix' ? 'drop your vocal alone' : undefined)
+  /** The form for a new song says by itself what is missing in it. */
+  const needsFirst = () => (adding.isForm.value ? finishing.demo : needsVocal())
   /** Why there is no song to save or to read about. */
   const needsSong = () => {
     if (finishing.isComing.value) return 'wait until your song is here'
@@ -337,13 +340,16 @@ export function finishCommands(page: Page): Command[] {
       ahead(value) {
         const now = rack()
         // What the page refuses by itself leaves everything as it is.
-        if (!now?.matching.value || !isKnown(value) || needsFirst() !== undefined) return
+        if (adding.isForm.value || !now?.matching.value || !isKnown(value) || needsFirst() !== undefined) return
         // A match ends here, whatever meek answers. A block that turns gets there first, so that no knob is left halfway.
         now.finish()
         now.stop()
       },
       needs: needsFirst,
-      run: (value) => (isKnown(value) ? finishing.finish(value === 'anyway') : 'nothing or anyway comes after it'),
+      run(value) {
+        if (!isKnown(value)) return 'nothing or anyway comes after it'
+        return adding.isForm.value ? finishNew(page, value === 'anyway') : finishing.finish(value === 'anyway')
+      },
     },
     {
       verb: 'finished',

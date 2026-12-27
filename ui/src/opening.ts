@@ -6,7 +6,8 @@ import type { Given, Kept } from './finishing'
 export function createOpening({ adding, sound, isBusy, wasAtBlocks, demo }: Given, { song, about, refused }: Kept) {
   let hasOpened = false
   const isOpen = () => adding.shown.value === 'finished'
-  const isFree = () => adding.shown.value === null && !isBusy()
+  /** The form for a new song makes way for the song it was filled in for. */
+  const isFree = () => (adding.shown.value === null || adding.isMaking.value) && !isBusy()
   /** It is what there is to hear now, unless something plays. */
   function hearIt() {
     if (sound.playing.value) return

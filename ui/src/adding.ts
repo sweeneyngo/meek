@@ -2,14 +2,16 @@ import { type Ref, computed, ref, watch } from 'vue'
 import { Refused, type Role, type api as realApi } from './api'
 import { songThere } from './format'
 import type { Command } from './line'
+import { createMaking, swapping } from './making'
 import type { NewSongPhase, Slot } from './parts/NewSong.vue'
 import { type CheckPhase, busy, type createSession, wrongWith } from './session'
+import { createTray, fileFor } from './tray'
 import type { Doubt, Song, Source } from './types'
 
 /** What can be open in the song's place. The finished song has it too: it comes of what was added. */
 export type Adding = 'songs' | 'new' | 'vocal' | 'finished'
-/** How a new song or a vocal came out, for whoever was looking elsewhere. With `isThere`, the song is there and only its files are wrong. */
-type End = { pane: 'new' | 'vocal'; name: string; wrong?: string | undefined; isThere?: boolean }
+/** How a new song or a vocal came out, for whoever was looking elsewhere. `new` is where a song that is there gets other files, and `form` is for a new one. With `isThere`, the song is there and only its files are wrong. */
+export type End = { pane: 'new' | 'form' | 'vocal'; name: string; wrong?: string | undefined; isThere?: boolean }
 /** A line about what meek is at, or what came of it. */
 export type News = End & { text: string; isBusy?: boolean }
 
@@ -23,8 +25,8 @@ export const WAYS: Record<Doubt['kind'], { text: string; does: (song: string) =>
 }
 
 type Session = Pick<ReturnType<typeof createSession>, 'songs' | 'selected' | 'view' | 'checks' | 'refreshList' | 'apply' | 'retell' | 'runCheck'>
-type Given = {
-  api: Pick<typeof realApi, 'upload' | 'reference' | 'anyway'>
+export type Given = {
+  api: Pick<typeof realApi, 'upload' | 'reference' | 'anyway'> & Parameters<typeof createTray>[0]['api']
   session: Session
   goTo: (song: string) => void
   /** The hosted demo has no server to add anything to. */
@@ -123,22 +125,22 @@ function createVocals({ selected, view, checks, runCheck }: Session, ended: (nam
 
 /** What an end says, after the name of what it is about. */
 function told({ pane, name, wrong }: End): string {
-  const what = pane === 'new' ? name : `your vocal for ${name}`
+  const what = pane === 'vocal' ? `your vocal for ${name}` : name
   if (wrong !== undefined) return `${what}: ${wrong}`
-  return pane === 'new' ? `${name} is ready` : `${what} is checked`
+  return pane === 'vocal' ? `${what} is checked` : `${name} is ready`
 }
 
 /** What meek is at and what came of it, wherever you are. An end is said until you have seen it. */
-function createNews({ selected, checks }: Session, shown: Ref<Adding | null>, newSong: Pick<ReturnType<typeof createNewSong>, 'phase' | 'reading'>) {
+function createNews({ selected, checks }: Session, { shown, isForm }: Pick<Place, 'shown' | 'isForm'>, newSong: Pick<ReturnType<typeof createNewSong>, 'phase' | 'reading'>) {
   const ends = ref<End[]>([])
   /** Whether it is on the screen, so that there is no need to say it. */
   function isSeen({ pane, name, wrong, isThere }: End): boolean {
-    const isOnSong = selected.value === name && shown.value !== 'songs' && shown.value !== 'new'
-    if (wrong === undefined) return isOnSong
+    if (shown.value === 'new') return wrong !== undefined && pane === (isForm.value ? 'form' : 'new')
+    const isOnSong = selected.value === name && shown.value !== 'songs'
     // The song says itself what is wrong with its files.
-    return (isThere === true && isOnSong) || (shown.value === pane && (pane === 'new' || selected.value === name))
+    return isOnSong && (wrong === undefined || isThere === true || shown.value === pane)
   }
-  watch([selected, shown, ends], () => {
+  watch([selected, shown, isForm, ends], () => {
     const left = ends.value.filter((end) => !isSeen(end))
     if (left.length < ends.value.length) ends.value = left
   })
@@ -147,7 +149,7 @@ function createNews({ selected, checks }: Session, shown: Ref<Adding | null>, ne
       .filter(([name, how]) => busy(how) && !(shown.value === 'vocal' && selected.value === name))
       .map(([name]) => ({ pane: 'vocal', name, text: `listening to your vocal for ${name}`, isBusy: true }))
     const name = newSong.reading.value
-    if (busy(newSong.phase.value) && shown.value !== 'new') working.push({ pane: 'new', name, text: `listening to ${name}`, isBusy: true })
+    if (busy(newSong.phase.value) && (shown.value !== 'new' || isForm.value)) working.push({ pane: 'new', name, text: `listening to ${name}`, isBusy: true })
     return [...working, ...ends.value.map((end) => ({ ...end, text: told(end) }))]
   })
   const tell = (end: End) => (ends.value = [...ends.value.filter((one) => one.pane !== end.pane || one.name !== end.name), end])
@@ -155,14 +157,14 @@ function createNews({ selected, checks }: Session, shown: Ref<Adding | null>, ne
 }
 
 /** What of the pane a new song needs. */
-type Place = { opened: Ref<Adding | null>; shown: Readonly<Ref<Adding | null>>; name: Ref<string>; added: Ref<number> }
+export type Place = { opened: Ref<Adding | null>; shown: Readonly<Ref<Adding | null>>; isForm: Readonly<Ref<boolean>>; name: Ref<string>; added: Ref<number> }
 type NewSong = ReturnType<typeof createNewSong>
 
 /** One press puts the two files of a song right, or goes on with them. */
-function createMending({ api, session: { view }, demo }: Given, { shown }: Place, { phase, reading, turnRound, fail }: NewSong, made: (song: Song, isSame: boolean) => Promise<void>) {
+function createMending({ api, session: { view }, demo }: Given, { shown, isForm }: Place, { phase, reading, turnRound, fail }: NewSong, made: (song: Song, isSame: boolean) => Promise<void>) {
   /** The song whose files are wrong: the one in the form, or else the open one. */
   const doubted = computed<{ name: string; wrong: Doubt } | null>(() => {
-    if (shown.value === 'new') return phase.value.kind === 'wrong' ? { name: reading.value, wrong: phase.value.wrong } : null
+    if (shown.value === 'new' && !isForm.value) return phase.value.kind === 'wrong' ? { name: reading.value, wrong: phase.value.wrong } : null
     const song = view.value.kind === 'song' ? view.value.song : null
     return song?.wrong ? { name: song.name, wrong: song.wrong } : null
   })
@@ -209,7 +211,7 @@ function createMending({ api, session: { view }, demo }: Given, { shown }: Place
 function createSongs(given: Given, place: Place) {
   const { session, goTo } = given
   const { selected, refreshList, apply, retell } = session
-  const { opened, shown, name, added } = place
+  const { opened, shown, isForm, name, added } = place
 
   /** The song is there. With `isSame` it only says something else about itself, and nothing starts anew. */
   async function made(song: Song, isSame = false) {
@@ -223,7 +225,7 @@ function createSongs(given: Given, place: Place) {
     // With wrong files the form stays as it is. It is the open song all the same: a vocal that is dropped now belongs to it.
     if (isHere) show(to)
   }
-  const isInForm = (to: string) => shown.value === 'new' && songThere([to], name.value) !== undefined
+  const isInForm = (to: string) => shown.value === 'new' && !isForm.value && songThere([to], name.value) !== undefined
   const show = (to: string) => void (selected.value !== to && goTo(to))
   /** Its vocal comes next, if it has none. */
   function goOnWith(song: Song) {
@@ -233,7 +235,7 @@ function createSongs(given: Given, place: Place) {
     show(song.name)
   }
   const newSong = createNewSong(given.api, made, (to, wrong) => tell({ pane: 'new', name: to, wrong }))
-  const { news, tell } = createNews(session, shown, newSong)
+  const { news, tell } = createNews(session, place, newSong)
   return { ...newSong, ...createMending(given, place, newSong, made), news, tell }
 }
 
@@ -243,8 +245,10 @@ export function createAdding({ api, session, goTo, demo }: Given) {
   const opened = ref<Adding | null>(null)
   /** Counts the times something was opened, for the focus to follow. */
   const opens = ref(0)
-  /** What a new song is called in its form. */
+  /** The song that gets other files. */
   const name = ref('')
+  /** Whether it is about a song that is there. A new one has a form of its own. */
+  const isAgain = ref(false)
   /** Counts the songs that were added, so that the next one starts empty. */
   const added = ref(0)
   /** What is wrong with a file that was dropped and can't be used. */
@@ -261,14 +265,21 @@ export function createAdding({ api, session, goTo, demo }: Given) {
     if (opened.value === 'vocal' && kind !== 'song' && kind !== 'loading') return null
     return opened.value ?? (kind === 'empty' && demo === undefined ? 'new' : null)
   })
+  const isForm = computed(() => shown.value === 'new' && !isAgain.value)
   const damaged = computed(() => songs.value.filter((one) => one.damaged))
 
-  const { news, tell, ...newSong } = createSongs({ api, session, goTo, demo }, { opened, shown, name, added })
+  const all = { api, session, goTo, demo }
+  const place = { opened, shown, isForm, name, added }
+  const { news, tell, ...newSong } = createSongs(all, place)
+  const tray = createTray({ api, songs })
+  const { isMaking, make, checkMix, settle } = createMaking(all, place, { tray, tell })
+  // Files may wait there from before the page was loaded anew.
+  watch(isForm, (now) => now && demo === undefined && tray.now.value.id === '' && void tray.look(), { immediate: true })
   watch(selected, (to) => {
     note.value = ''
     // The form says what is wrong with the files of the song that has just come.
     const isInForm = opened.value === 'new' && newSong.phase.value.kind === 'wrong' && newSong.reading.value === to
-    if (opened.value !== 'vocal' && !isInForm) opened.value = null
+    if (opened.value !== 'vocal' && !isInForm && !isMaking.value) opened.value = null
   })
   const vocals = createVocals(session, (to, how) => {
     if (how?.kind === 'failed') tell({ pane: 'vocal', name: to, wrong: how.message })
@@ -278,12 +289,17 @@ export function createAdding({ api, session, goTo, demo }: Given) {
     tell({ pane: 'vocal', name: to })
   })
 
-  function open(what: Adding, as = '') {
-    // Without a name, and while one is being read, the form stays as it is.
-    if (as !== '' && !busy(newSong.phase.value)) {
-      const names = songs.value.map((one) => one.name)
-      name.value = names.find((one) => tidy(one) === tidy(as)) ?? songThere(names, as) ?? as
-    }
+  /** `as` is the name of a new song, or of one that gets other files. With nothing in it, it is a new one, and without it everything stays as it is. */
+  function called(as: string) {
+    const names = songs.value.map((one) => one.name)
+    const there = names.find((one) => tidy(one) === tidy(as)) ?? songThere(names, as)
+    isAgain.value = there !== undefined
+    if (there === undefined) tray.name.value = as === '' ? tray.name.value : as
+    // While one is being read, it stays.
+    else if (!busy(newSong.phase.value)) name.value = there
+  }
+  function open(what: Adding, as?: string) {
+    if (as !== undefined) called(as)
     // Another window or a terminal may have been at them since.
     if (what === 'songs') void refreshList().catch(() => undefined)
     note.value = ''
@@ -295,16 +311,16 @@ export function createAdding({ api, session, goTo, demo }: Given) {
     opened.value = null
   }
 
-  return { demo, songs, selected, view, shown, name, added, opens, note, damaged, news, open, close, ...newSong, ...vocals }
+  return { demo, songs, selected, view, shown, isForm, isMaking, tray, make, settle, checkNew: () => checkMix(vocals), name, added, opens, note, damaged, news, open, close, ...newSong, ...swapping(tray, { isForm, demo }, newSong), ...vocals }
 }
 
 export type AddingState = ReturnType<typeof createAdding>
 
-/** What the last line can do about adding. */
-export function addingCommands({ view, adding }: { view: Session['view']; adding: Pick<AddingState, 'demo' | 'open' | 'noSwap' | 'swap'> }): Command[] {
-  const { demo, open, noSwap, swap } = adding
+/** What the last line can do about adding. What it can do with the files of a new song is in covering.ts. */
+export function addingCommands({ view, adding }: { view: Session['view']; adding: Pick<AddingState, 'demo' | 'open' | 'noSwap' | 'swap' | 'isForm' | 'tray'> }): Command[] {
+  const { demo, open, noSwap, swap, isForm } = adding
   const needsSong = () => {
-    if (demo !== undefined || view.value.kind === 'song') return demo
+    if (demo !== undefined || isForm.value || view.value.kind === 'song') return demo
     return view.value.kind === 'loading' ? 'wait for the song to load' : 'open a song, or add one with new song'
   }
   return [
@@ -312,15 +328,14 @@ export function addingCommands({ view, adding }: { view: Session['view']; adding
     {
       verb: 'new',
       takes: 'song <name>',
-      about: 'add a song',
-      needs: () => demo,
+      about: 'add a song: its files, in any order',
       run(value) {
         const said = /^song(?: (.*))?$/i.exec(value)
         if (!said) return 'song <name>'
-        open('new', said[1])
+        open('new', said[1] ?? '')
       },
     },
     { verb: 'swap', about: 'the original and the off-vocal the other way round', needs: () => noSwap.value, run: () => ({ done: swap(), meanwhile: 'swap  listening to it', isNews: true }) },
-    { verb: 'vocal', takes: '<file>', alone: 'drop or pick your vocal', about: 'a file to drop or pick', needs: needsSong, run: () => open('vocal') },
+    { verb: 'vocal', takes: '<file>', alone: 'drop or pick your vocal', about: 'a file to drop or pick', needs: needsSong, run: (value) => (isForm.value ? fileFor(adding.tray, 'vocal', value) : open('vocal')) },
   ]
 }

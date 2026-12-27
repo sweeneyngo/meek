@@ -1,5 +1,6 @@
 import { addingCommands } from './adding'
 import { careCommands } from './care'
+import { coverCommands } from './covering'
 import { dawCommands } from './daw-page'
 import { layoutCommands, lookCommand } from './layouts'
 import type { Command } from './line'
@@ -63,7 +64,7 @@ const all = (page: Page): Command[] => [
   ...playing(page), ...hearing(page),
   ...mixing(page), ...dawCommands(page.daw),
   ...layoutCommands(page.layouts, () => firstForBlocks(page), () => (page.view.value.kind === 'song' ? undefined : first(page))).map((one) => leading(page, one)),
-  lookCommand(page.layouts), ...looks(page.look), ...addingCommands(page), ...careCommands(page), ...takeCommands(page), ...finishCommands(page),
+  lookCommand(page.layouts), ...looks(page.look), ...addingCommands(page), ...coverCommands(page), ...careCommands(page), ...takeCommands(page), ...finishCommands(page),
 ]
 
 export const commandsOf = (page: Page): Command[] => all(page).map((command) => movingOn(page, command))

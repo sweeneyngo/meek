@@ -36,6 +36,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [SongCare](../../ui/src/SongCare.vue) | under the list of songs: the open one’s name and parts, delete, and what was deleted |
 | [PhonePane](../../ui/src/PhonePane.vue) | on a narrow screen: the one pane that is open |
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
+| [CoverPane](../../ui/src/CoverPane.vue) | the form for a new song: three lanes for its files, and one thing to press at a time |
 | [FinishedPane](../../ui/src/FinishedPane.vue) | the finished song on the whole screen: play it, save it, hear it beside the original and your take as it came, and what meek can’t change. Or why there is none |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
 | [LookPane](../../ui/src/LookPane.vue) | every theme and pair of typefaces as tiles, the weave and the size of the dots |
@@ -46,6 +47,9 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, what puts wrong files right, and the commands for them |
+| [cover-words](../../ui/src/cover-words.ts) | what the form for a new song says, and what is the next thing to press |
+| [making](../../ui/src/making.ts) | has a song made of the files in that form, and opens it |
+| [covering](../../ui/src/covering.ts) | one press from that form to the finished cover or to the blocks, and what can be typed for its files |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
 | [opening](../../ui/src/opening.ts) | when the finished song opens by itself, and when you are left where you are |
 | [saving](../../ui/src/saving.ts) | hands the finished song to the browser, and tells meek that you have it |
@@ -79,7 +83,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
 | [FileDrop](../../ui/src/parts/FileDrop.vue) | a place to drop or pick one file, which says what is wrong with it |
-| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts, and which file is the wrong one |
+| [Lane](../../ui/src/parts/Lane.vue) | one file of a new song: what belongs there, or what meek takes it for and why, beside its outline |
+| [NewSong](../../ui/src/parts/NewSong.vue) | other files for a song there is, its name and its parts, and which file is the wrong one |
 | [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
 | [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged or has wrong files |
 | [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
@@ -100,7 +105,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
 | [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
-| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
+| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, a part of it up close, or what is in a file |
 | [stamps](../../ui/src/parts/stamps.ts) | each block as it stands on the screen, with a small picture of what it does |
 | [drawn-blocks](../../ui/src/parts/drawn-blocks.ts) | blocks for the parts page, from a typed line |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
@@ -123,6 +128,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
+| [tray](../../ui/src/tray.ts) | the files of a new song: sends them one after another, and keeps what meek takes each for |
 | [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [wanted](../../ui/src/wanted.ts) | your blocks on their way to a finished song and back: which are yours, which you keep, and how the song left them |
@@ -230,22 +236,27 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 ### add a song
 
-1. [NewSong](../../ui/src/parts/NewSong.vue) `pick` you drop the original and its off-vocal
-2. [AddPane](../../ui/src/AddPane.vue) `NewSong` hands them on once you press `listen to it`
-3. [adding](../../ui/src/adding.ts) `listen` one file after another
-4. [api](../../ui/src/api.ts) `upload` `reference` sends the files, then asks for a measurement
-5. [serve](../../crates/cli/src/serve.rs) `run_reference` one at a time, and only for this computer
-6. [main](../../crates/cli/src/main.rs) `reference` reads the files with ffmpeg
-7. [align](../../crates/core/src/align.rs) `separate` lays them on top of each other
-8. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
-9. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
-10. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
-11. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
-12. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
+1. [AddPane](../../ui/src/AddPane.vue) `take` you drop its files, all at once or one by one
+2. [CoverPane](../../ui/src/CoverPane.vue) `land` writes it down as a command
+3. [tray](../../ui/src/tray.ts) `hear` one file after another
+4. [api](../../ui/src/api.ts) `hold` sends it
+5. [serve](../../crates/cli/src/serve.rs) `route` only for this computer
+6. [tray](../../crates/cli/src/tray.rs) `put` `listen` has it heard, and lays it on the others
+7. [sort](../../crates/core/src/sort.rs) `sort` says which is the original, its off-vocal and your voice, or asks
+8. [cover-words](../../ui/src/cover-words.ts) `stepOf` puts that in words, with one thing to press next
+9. [covering](../../ui/src/covering.ts) `finishNew` you press `finish`
+10. [making](../../ui/src/making.ts) `make` asks for the song and opens it
+11. [tray](../../crates/cli/src/tray.rs) `make` a song of two files, and a take of your voice
+12. [main](../../crates/cli/src/main.rs) `reference` reads the files with ffmpeg
+13. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
+14. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
+15. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
+16. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
+17. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
 
-If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
+Then your take is heard, as below, and the song is finished, as after that. If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
 
-Whether the two files belong together is worked out in step 6 (`wrong` in files.rs). The answer to step 5 says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again. If the two are swapped or the same recording, the finished song still says so (`gone_on`), and `swap` still works.
+A song that is there gets other files in [NewSong](../../ui/src/parts/NewSong.vue), each on a row of its own. They go by `listen` in adding.ts to `run_reference` in serve.rs. Whether the two belong together is then worked out in `reference` (`wrong` in files.rs). The answer says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again. If the two are swapped or the same recording, the finished song still says so (`gone_on`), and `swap` still works.
 
 ### drop your vocal
 

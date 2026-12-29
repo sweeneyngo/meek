@@ -177,6 +177,23 @@ fn vocal_observations() {
     assert!(decision.room_db.is_none() && decision.echo_db.is_none());
     tail.0[1] = tail.0[0].clone();
     assert!(review(&tail, false).observations.is_empty());
+    // The same dry decay has substantial side energy when panned, even
+    // though the quieter channel contains no independent tail.
+    for (channel, gain) in [(0, 0.25), (1, 0.25), (0, 0.), (1, 0.)] {
+        let mut panned = tail.clone();
+        for sample in &mut panned.0[channel] {
+            *sample *= gain;
+        }
+        let r = review(&panned, false);
+        assert!(!r.plan.phrases.is_empty());
+        assert!(
+            !r.observations.iter().any(|n| n.kind == "possible_ambience"),
+            "channel {channel}, gain {gain}: {:?}",
+            r.observations
+        );
+        let decision = meek_core::prepare::ambience(&panned, &signal(0.08), &r.plan, &r.observations, 120.);
+        assert_ne!(decision.reason, "check_existing_tail");
+    }
 }
 #[test]
 fn clean_and_scaled() {

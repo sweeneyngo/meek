@@ -1,0 +1,94 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const pair = require('./compare.cjs')
+
+// An asymmetric float WAV with no leading metadata and known sample values.
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aa monitor '))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = name => path.join(root,name)
+  function tone(name, seconds, level, rate = 48000) {
+    const frames = seconds * rate
+    const b = Buffer.alloc(44 + frames * 8)
+    b.write('RIFF')
+    b.writeUInt32LE(b.length-8,4)
+    b.write('WAVEfmt ',8)
+    b.writeUInt32LE(16,16)
+    b.writeUInt16LE(3,20)
+    b.writeUInt16LE(2,22)
+    b.writeUInt32LE(rate,24)
+    b.writeUInt32LE(rate*8,28)
+    b.writeUInt16LE(8,32)
+    b.writeUInt16LE(32,34)
+    b.write('data',36)
+    b.writeUInt32LE(frames*8,40)
+    for (let i=0;i<frames;i++) {
+      b.writeFloatLE(level*Math.sin(2*Math.PI*457*i/rate),44+8*i)
+      b.writeFloatLE(level*0.7*Math.cos(2*Math.PI*263*i/rate),48+8*i)
+    }
+    fs.writeFileSync(file(name),b)
+    return b
+  }
+  return { file, tone }
+}
+
+function samples(wav) {
+  for (let i=12;i+8<=wav.length;) {
+    const size = wav.readUInt32LE(i+4)
+    if (wav.toString('ascii',i,i+4)==='data') return wav.subarray(i+8,i+8+size)
+    i += 8+size+size%2
+  }
+  assert.fail('Missing WAV data')
+}
+
+test('blind matched takes preserve sample placement, shorter tails and both originals', t => {
+  const { file, tone } = fixture(t)
+  const inputs = [file('private dry.wav'),file('private mix.wav')]
+  const originals = [tone('private dry.wav',2,0.1),tone('private mix.wav',3,0.4)]
+  const start = 24013, end = 120013
+  const args = [...inputs,file('trial'),String(start),String(end)]
+  const result = pair(args)
+  const log = fs.readFileSync(file('trial/monitor.json'),'utf8')
+  assert.deepEqual(JSON.parse(log),result)
+  assert(!log.includes('private'))
+  assert.equal(result.start_frame,start)
+  assert.equal(result.end_frame_exclusive,end)
+  const reveal = JSON.parse(fs.readFileSync(file('trial/reveal.json'),'utf8'))
+  assert.deepEqual([reveal.A_input,reveal.B_input].sort(),[1,2])
+  assert(result.residual_lu<=0.2 && Math.abs(result.A.lufs-result.B.lufs)<=0.200001)
+  for (const letter of ['A','B']) {
+    const index = reveal[letter+'_input']-1
+    const read = samples(fs.readFileSync(file('trial/'+letter+'.wav')))
+    const expected = Buffer.alloc((end-start)*8)
+    samples(originals[index]).copy(expected,0,start*8,end*8)
+    assert(read.equals(expected), 'Trims must not be printed into the WAVs')
+    assert(result[letter].true_peak_dbtp<0)
+    if (index===1) assert(result[letter].trim_db < -10)
+    else assert.equal(result[letter].trim_db,0)
+    assert(fs.readFileSync(inputs[index]).equals(originals[index]))
+  }
+  const lua = fs.readFileSync(file('trial/Compare.lua'),'utf8')
+  assert(lua.includes('local frames=96000'))
+  assert(lua.includes('local trims={'+result.A.trim_db+','+result.B.trim_db+'}'))
+  assert(!lua.includes('private'))
+  assert.throws(() => pair(args),{code:'EEXIST'})
+  assert.equal(fs.readFileSync(file('trial/monitor.json'),'utf8'),log)
+})
+
+test('silent passages, wrong rates and out-of-range selections never publish a trial', t => {
+  const { file, tone } = fixture(t)
+  tone('ref.wav',2,0.1)
+  tone('silent.wav',2,0)
+  tone('wrong.wav',2,0.2,44100)
+  const compare = (name,start,end) => pair([file('ref.wav'),file(name),file('invalid'),start,end])
+  assert.throws(() => compare('wrong.wav','0','48000'),/48 kHz/)
+  assert.throws(() => compare('ref.wav','0','48000.5'),/passage/)
+  assert.throws(() => compare('ref.wav','0','96001'),/outside source/)
+  assert.throws(() => compare('silent.wav','0','96000'),/silent or ungated/)
+  for (const name of ['monitor.json','Compare.lua','reveal.json']) {
+    assert(!fs.existsSync(file('invalid/'+name)))
+  }
+})

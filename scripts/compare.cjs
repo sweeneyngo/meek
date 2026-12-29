@@ -1,0 +1,75 @@
+// Build an anonymous pair of unprocessed excerpts. Apply attenuation in REAPER only.
+const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+const assert = require('node:assert/strict')
+const { randomInt } = require('node:crypto')
+
+function ffmpeg(args) {
+  const job = spawnSync('ffmpeg',['-nostdin','-hide_banner','-nostats','-n',...args],
+    { windowsHide:true, timeout:120000, encoding:'utf8' })
+  if (job.error) throw job.error
+  if (job.status !== 0) throw Error(job.stderr)
+  return job.stderr
+}
+
+function measure(file, db) {
+  const log = ffmpeg(['-i',file,'-af','volume='+db+'dB,ebur128=peak=true:framelog=verbose','-f','null','-'])
+  const loudness = Number(log.match(/I:\s+([-\d.]+) LUFS/)?.[1])
+  const peak = Number(log.match(/Peak:\s+([-\d.]+) dBFS/)?.[1])
+  assert(Number.isFinite(loudness) && loudness > -69.9 && Number.isFinite(peak),
+    'Skip this silent or ungated passage')
+  return { loudness, peak }
+}
+
+function pair([first,second,out,from,to,...extra]) {
+  assert(first && second && out && from && to && !extra.length,
+    'Supply two aligned stereo 48 kHz WAVs, a new folder, start and exclusive end frames')
+  const start = Number(from), end = Number(to)
+  assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
+    end-start>=48000 && end-start<=48000*300, 'Choose a passage of 1 to 300 seconds')
+  const inputs = [first,second].map(file => path.resolve(file))
+  const frames = inputs.map(input => {
+    const r = spawnSync('ffprobe',['-v','error','-show_streams','-of','json',input],
+      { encoding:'utf8', windowsHide:true, timeout:30000 })
+    assert.equal(r.status,0,'Cannot inspect input')
+    const {streams} = JSON.parse(r.stdout)
+    const s = streams[0]
+    assert(streams.length===1 && s.channels===2 && s.sample_rate==='48000' && s.time_base==='1/48000' &&
+      s.codec_name==='pcm_f32le' && Number.isSafeInteger(s.duration_ts),'Use stereo 48 kHz float WAV prints')
+    return s.duration_ts
+  })
+  assert(end<=Math.max(...frames) && start<Math.min(...frames),'Passage outside source')
+  fs.mkdirSync(out)
+  const dest = name => path.resolve(out,name)
+  const save = (name,data) => fs.writeFileSync(dest(name),data,{flag:'wx'})
+  const order = randomInt(2) ? [1,0] : [0,1]
+  const clips = order.map((index,i) => {
+    const wav = dest(i?'B.wav':'A.wav')
+    ffmpeg(['-xerror','-i',inputs[index],'-af','atrim=start_sample='+start+':end_sample='+end+
+      ',asetpts=PTS-STARTPTS,apad=whole_len='+(end-start),'-map_metadata','-1','-c:a','pcm_f32le',wav])
+    return { wav, ...measure(wav,0) }
+  })
+  // Attenuate only. Lower the common target when either clip needs true-peak headroom.
+  const target = Math.min(...clips.map(c => c.loudness-Math.max(0,c.peak+1)))
+  const levels = clips.map(c => {
+    const db = Math.min(0,Number((target-c.loudness).toFixed(2)))
+    const matched = measure(c.wav,db)
+    assert(matched.peak<0,'Insufficient monitoring headroom')
+    return { trim_db:db, lufs:matched.loudness, true_peak_dbtp:matched.peak }
+  })
+  const residual = Math.abs(levels[0].lufs-levels[1].lufs)
+  assert(residual<=0.200001,'Residual exceeds 0.2 LU')
+  const result = { start_frame:start, end_frame_exclusive:end, rate:48000,
+    residual_lu:Number(residual.toFixed(2)), A:levels[0], B:levels[1] }
+  save('reveal.json',JSON.stringify({ A_input:order[0]+1, B_input:order[1]+1 })+'\n')
+  const header = 'local frames='+ (end-start)+'\nlocal trims={'+levels.map(c=>c.trim_db).join(',')+'}\n'
+  save('Compare.lua',header+fs.readFileSync(path.join(__dirname,'compare.lua'),'utf8'))
+  save('monitor.json',JSON.stringify(result,null,2)+'\n')
+  return result
+}
+module.exports = pair
+if (require.main === module) {
+  try { console.log(JSON.stringify(pair(process.argv.slice(2)))) }
+  catch (e) { console.error(e.message); process.exitCode=1 }
+}

@@ -58,7 +58,9 @@ To check [blind playback](prepare-ab.md#record-decisions-before-looking-up-the-o
 node scripts/paired.cjs check ../session-log verse chorus control
 ```
 
-The helper checks each three-take comparison against both sheets' sample ranges and reports `listening` separately. A value of `null` means no folders were supplied. Neither `pending` nor `ready` reveals the keys. Matching ranges cannot establish source identity, session order or audible benefit. Check those separately. Exclude generated signals, familiar material and prior exposure from claims about unseen songs.
+The helper checks each three-take comparison against both sheets' sample ranges and reports `listening` separately. A value of `null` means no folders were supplied. Neither `pending` nor `ready` reveals the keys. Exclude generated signals, familiar material and prior exposure from claims about unseen songs.
+
+Use the same three full prints in the same input order for every passage. The helper compares local fingerprints of the ordered files before opening any keys. If an older comparison lacks this evidence, regenerate all three comparisons in new folders and rate them again. Keep the original ratings separate. Timing checks without comparison folders still work.
 
 ## Summarize several recordings
 
@@ -74,6 +76,7 @@ The command reads only the two worksheets per folder. The report omits paths, co
 - After duplicates, the command excludes incomparable and incomplete pairs, generated or familiar material, then prior exposure. Only complete, comparable pairs marked `reserved` with no prior AA exposure contribute. These are self-reported labels.
 - Each entry in `changes` describes the assisted value minus the manual value **within each recording**. It gives the median and range of those differences and counts how many went down, stayed the same or went up. Clocks are in seconds. With no eligible pair the median and limits stay null. CLI elapsed time has no manual counterpart and appears separately.
 - `early_repairs` counts each problem at most once per recording per run, across the first three fixes. Each category’s four occurrence counts sum to `eligible`, including runs with zero repairs. A kept repair means the mixer kept an edit they made. Check `runs_over_three_repairs` for runs where later repairs have no categories.
+- Within each category, `manual` and `assisted` split the recordings that had that problem into `kept_only`, `undone_only` and `mixed`. If a mixer kept a fader adjustment and undid another balance edit, that recording counts once under `mixed`. Both `manual_kept` and `assisted_kept` include mixed results for their respective runs. Inspect those cases before choosing a priority. The separate `reversed_edits` total covers the whole run and cannot identify which category changed.
 - `most_repeated_kept_assisted` lists all tied categories that appeared as a kept edit on the most assisted recordings, with at least two recordings required. Review those passages before deciding what to investigate. A missing category may have appeared later in the session.
 
 Working manually first gives the mixer practice on the song. The same mixer may also appear across multiple trials. A shorter clock cannot establish a better mix. The summary leaves `listening` null and never opens a playback key. Report the [listening decisions](prepare-ab.md#record-decisions-before-looking-up-the-order), control damage and retained AA settings separately.
@@ -89,7 +92,7 @@ node scripts/paired.cjs review ../log-a a/verse a/chorus a/control ../log-b b/ve
 ```
 
 - Include the same recordings as in the timing summary. The same exclusions apply. An `empty` result means no pair qualified. Excluded pairs contribute no listening data.
-- The command checks each eligible comparison against both worksheets. It rejects reused trials, changed playback files, missing takes and repeated ranges within a recording. Verify the recording and input order yourself. Matching timestamps alone cannot establish either.
+- The command checks each eligible comparison against both worksheets. It rejects reused trials, changed playback files, missing takes and repeated ranges within a recording. It also rejects the same ordered prints under two eligible recording codes, even with fresh trials. Verify the recording and the neutral, manual and AA roles yourself. A consistently wrong order or a new export of the same recording can escape the fingerprint check.
 - A missing choice or damage flag in any eligible passage leaves the entire result `pending`. No order key is opened. Use `check` on the individual groups to locate incomplete ratings.
 - Once all eligible ratings are complete, the command reads the saved keys locally. `reviewed` reports counts overall and separately for verses, choruses and protected lines. Notes, recording codes, paths, letter assignments and individual scorecards stay out of the report.
 

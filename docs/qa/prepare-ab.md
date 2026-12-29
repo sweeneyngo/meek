@@ -22,6 +22,10 @@ For a three-way comparison, finish the [manual baseline](prepare-baseline.md) be
 node scripts/compare.cjs neutral/mix.wav manual/mix.wav prepared/mix.wav chorus 1440000 2400000
 ```
 
+For the [paired listening summary](prepare-baseline.md#count-listening-outcomes), use the same three complete prints in that order for every passage of one recording. Each new three-way folder records one private fingerprint in `monitor.json` covering all three files in command order. Renaming or copying the files preserves it. Re-exporting, changing metadata or swapping different inputs can change it, even if the selected samples sound identical. Keep the originals unchanged while preparing all passages.
+
+The fingerprint checks consistency across passages. You still need to confirm which recording and mix each input represents. Repeating the same mistake in every command can pass this check. Older folders without a fingerprint can still be reviewed individually with `listen.cjs`.
+
 Choose 1 to 300 seconds starting inside every file and ending within the longest one. The helper copies untrimmed samples for the selected passage, pads shorter tails with silence and randomly assigns A and B, plus C when present. It estimates integrated loudness and true peak with FFmpeg's ebur128 filter. It only attenuates, lowering the common target if needed for 1 dB of monitoring headroom. It measures every trimmed signal again. The residual is the difference between the loudest and quietest take. The trims apply to REAPER take volume only. Listening directly to the WAVs skips the trims.
 
 Require a successful exit and a new `monitor.json`. It logs both boundaries, per-take attenuation, loudness, true peak and the residual in LU. Skip silent or ungated excerpts and residuals above 0.2 LU. Failed runs can leave partial files. Retry in a fresh directory.

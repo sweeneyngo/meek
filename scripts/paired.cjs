@@ -29,12 +29,16 @@ function template(run) {
   }
 }
 
-function checkRanges(ranges,trials) {
+function checkPassages(ranges,trials,sourceSets) {
   for (const [i,k] of passages.entries()) {
     const p=trials[i]
     valid(p.takes===3 && ranges.every(r=>r[k][0]===p.start_frame &&
       r[k][1]===p.end_frame_exclusive),'Check three-way comparison and range for '+k)
   }
+  valid(sourceSets?.length===3 && sourceSets.every(text),
+    'Missing source evidence. Regenerate all three comparisons from the same ordered prints and rate them again')
+  valid(new Set(sourceSets).size===1,'Use the same three input prints in the same order for all passages')
+  return sourceSets[0]
 }
 
 function pair(dir,folders=[]) {
@@ -126,8 +130,7 @@ function pair(dir,folders=[]) {
   let listening=null
   if (folders.length) {
     valid(folders.length===3,'Supply verse, chorus and protected comparison folders together')
-    const review=require('./listen.cjs').review(folders)
-    checkRanges(ranges,review.passages)
+    const review=require('./listen.cjs').review(folders,false,(trials,sets)=>checkPassages(ranges,trials,sets))
     listening=review.status
   }
   const status = conflicts.length ? 'incomparable' : missing.length ? 'incomplete' : 'paired'
@@ -184,8 +187,17 @@ function summarize(dirs) {
       same:values.filter(x=>x===0).length,more:values.filter(x=>x>0).length}
   }
   const early_repairs={}
+  function outcomes() {
+    return {kept_only:0,undone_only:0,mixed:0}
+  }
+  function record(counts,fixes) {
+    if (!fixes.length) return
+    if (fixes.every(f=>f.kept)) counts.kept_only++
+    else if (fixes.some(f=>f.kept)) counts.mixed++
+    else counts.undone_only++
+  }
   for (const problem of problems) {
-    const counts={manual_only:0,both:0,assisted_only:0,neither:0,manual_kept:0,assisted_kept:0}
+    const counts={manual_only:0,both:0,assisted_only:0,neither:0,manual:outcomes(),assisted:outcomes()}
     for (const {manual,assisted} of reports) {
       const matches=run=>run.first_repairs.filter(f=>f.problem===problem)
       const m=matches(manual), a=matches(assisted)
@@ -193,9 +205,11 @@ function summarize(dirs) {
       else if (m.length) counts.manual_only++
       else if (a.length) counts.assisted_only++
       else counts.neither++
-      if (m.some(f=>f.kept)) counts.manual_kept++
-      if (a.some(f=>f.kept)) counts.assisted_kept++
+      record(counts.manual,m)
+      record(counts.assisted,a)
     }
+    counts.manual_kept=counts.manual.kept_only+counts.manual.mixed
+    counts.assisted_kept=counts.assisted.kept_only+counts.assisted.mixed
     early_repairs[problem]=counts
   }
   const most=Math.max(...problems.map(p=>early_repairs[p].assisted_kept))
@@ -217,6 +231,7 @@ function summarize(dirs) {
     limitations:[
       'Timing changes are assisted minus manual. Manual-first practice may affect them.',
       'Repeated repairs cover only the first three per run. A kept repair is a mixer edit.',
+      'Kept counts include mixed outcomes. Check each category before prioritizing a change.',
       'These worksheets cannot establish a listening preference or verify retained AA settings.'
     ]
   }
@@ -231,7 +246,7 @@ function reviewPairs(args) {
     submitted:dirs.length,eligible:included.length,excluded,input_roles,
     status:included.length?'pending':'empty',overall:null,by_passage:null,
     limitations:[
-      'Assumes input 1 neutral, 2 manual, 3 AA. Matching frame ranges cannot verify recording identity or input order.',
+      'Assumes input 1 neutral, 2 manual, 3 AA. Consistent prints cannot verify those roles or link a recording to its worksheet.',
       'Counts describe rated passages. Each recording contributes three related passages.'
     ]
   }
@@ -240,10 +255,13 @@ function reviewPairs(args) {
   const {review}=require('./listen.cjs')
   // Validate the entire cohort before reading any key, including duplicate
   // comparisons across recordings. Overlap is allowed, identical ranges are not.
-  function validate(trials) {
+  function validate(trials,sourceSets) {
+    const seen=new Set()
     for (const [i,{ranges}] of included.entries()) {
-      const group=trials.slice(3*i,3*i+3)
-      checkRanges(ranges,group)
+      const group=items=>items?.slice(3*i,3*i+3)
+      const source=checkPassages(ranges,group(trials),group(sourceSets))
+      valid(!seen.has(source),'The same input prints appear under multiple recording codes')
+      seen.add(source)
     }
   }
   const opened=review(folders,true,validate)

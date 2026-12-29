@@ -104,7 +104,10 @@ test('a third take shares the same clock, loudness target and anonymous order', 
   const read = name => fs.readFileSync(file('three/'+name),'utf8')
   const key = JSON.parse(read('reveal.json'))
   assert.deepEqual([key.A_input,key.B_input,key.C_input].sort(),[1,2,3])
-  assert.deepEqual(JSON.parse(read('monitor.json')),result)
+  const {source_set,...summary} = JSON.parse(read('monitor.json'))
+  assert.match(source_set,/^[0-9a-f]{64}$/)
+  assert.deepEqual(summary,result)
+  for (const name of ['rating.json','reveal.json','Compare.lua']) assert(!read(name).includes(source_set))
   assert.equal(result.start_frame,start)
   assert.equal(result.end_frame_exclusive,end)
   const loudness = []
@@ -125,6 +128,29 @@ test('a third take shares the same clock, loudness target and anonymous order', 
   assert(range<=0.200001 && result.residual_lu===Number(range.toFixed(2)))
   assert(read('Compare.lua').includes('local trims={'+trims.join(',')+'}'))
   for (const name of ['Compare.lua','reveal.json','monitor.json']) assert(!read(name).includes('private'))
+})
+
+test('three-way identity follows the complete ordered prints across folders and passages', t => {
+  const {file,tone} = fixture(t)
+  const names = ['one.wav','two.wav','three.wav']
+  for (const [i,name] of names.entries()) tone(name,3,0.1*(i+1))
+  const [a,b,c] = names.map(file)
+  const copy = file('renamed.wav')
+  fs.copyFileSync(b,copy)
+  function identity(dir,inputs,start=0) {
+    const summary = trial([...inputs,file(dir),String(start),String(start+48000)])
+    const {source_set} = JSON.parse(fs.readFileSync(file(dir+'/monitor.json'),'utf8'))
+    assert(!JSON.stringify(summary).includes(source_set))
+    return source_set
+  }
+  const original = identity('verse',[a,b,c])
+  assert.equal(identity('chorus',[a,copy,c],48000),original)
+  assert.notEqual(identity('swapped',[b,a,c]),original)
+  // Changing one sample outside this passage must still identify a new print.
+  const changed = fs.readFileSync(copy)
+  changed.writeFloatLE(0,changed.length-4)
+  fs.writeFileSync(copy,changed)
+  assert.notEqual(identity('changed',[a,copy,c]),original)
 })
 
 test('an ineligible third take prevents playback instead of falling back to a pair', t => {

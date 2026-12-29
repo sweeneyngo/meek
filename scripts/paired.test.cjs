@@ -224,11 +224,39 @@ test('early problems and kept repairs count recordings once and never expose not
   const result=main(['summarize',...dirs])
   assert.equal(result.eligible,4)
   assert.deepEqual(result.early_repairs.balance,{
-    manual_only:1,both:1,assisted_only:1,neither:1,manual_kept:1,assisted_kept:1})
+    manual_only:1,both:1,assisted_only:1,neither:1,manual_kept:1,assisted_kept:1,
+    manual:{kept_only:0,undone_only:1,mixed:1},assisted:{kept_only:1,undone_only:1,mixed:0}})
   assert.equal(result.early_repairs.phrase.neither,4)
+  assert.deepEqual(result.early_repairs.phrase.assisted,{kept_only:0,undone_only:0,mixed:0})
   assert.deepEqual(result.changes.repairs,{median:.5,minimum:-3,maximum:1,fewer:1,same:1,more:2})
   assert.equal(result.changes.reversed_edits.median,-.5)
   assert.doesNotMatch(JSON.stringify(result),/private-|aa-paired-|7\.76/)
+})
+
+test('a later undo in a repeated category stays visible even when kept counts tie',t=>{
+  function summary(undone) {
+    const dirs=[1,2].map(i=>summaryPair(t,'private-'+i,(m,a)=>{
+      a.seconds.active_edit=10
+      a.repairs=3
+      a.reversed_edits=1
+      a.first_repairs=['balance','tone',undone].map((problem,j)=>({
+        elapsed:j+1,passage:'verse',problem,before:0,after:1,unit:'dB',why:'private-reason',kept:j<2
+      }))
+    }))
+    return main(['summarize',...dirs])
+  }
+  const balance=summary('balance'), tone=summary('tone')
+  assert.deepEqual(balance.changes,tone.changes)
+  for (const [result,undone] of [[balance,'balance'],[tone,'tone']]) {
+    assert.deepEqual(result.most_repeated_kept_assisted,['balance','tone'])
+    assert.doesNotMatch(JSON.stringify(result),/private-/)
+    for (const problem of ['balance','tone']) {
+      const {assisted,assisted_kept}=result.early_repairs[problem]
+      assert.equal(assisted_kept,2)
+      const mixed=problem===undone?2:0
+      assert.deepEqual(assisted,{kept_only:2-mixed,undone_only:0,mixed})
+    }
+  }
 })
 
 test('all tied recurring categories survive, with a clear denominator and no listening verdict',t=>{
@@ -272,10 +300,11 @@ test('summary reads only worksheets and refuses malformed private input as a who
 
 // Generated receipts only. Exercise real trial fingerprints with deterministic
 // take orders and tiny stand-ins for playback files, without rendering audio.
-function trialFolder(dir,start,order,preferred,damage='') {
+function trialFolder(dir,start,order,preferred,damage='',source=dir) {
   const folder=fs.mkdtempSync(path.join(dir,'private-trial-'))
   const labels=[...'ABC'].slice(0,order.length)
   const monitor={rate:48000,start_frame:start,end_frame_exclusive:start+480000,residual_lu:0}
+  if (source!==null && labels.length===3) monitor.source_set=require('node:crypto').createHash('sha256').update(source).digest('hex')
   const key={}
   fs.writeFileSync(path.join(folder,'Compare.lua'),'-- private-script')
   for (const [i,label] of labels.entries()) {
@@ -375,6 +404,29 @@ test('timing and listening allow overlapping passages but reject duplicate works
     assert.throws(()=>main(['summarize',dir]),/Duplicate passage range/)
     assert.throws(()=>main(['review',dir,...duplicated]),/Duplicate passage range/)
   }
+})
+
+test('paired listening requires consistent source sets before reading any order key',t=>{
+  const first=reviewPair(t,'private-first'), second=reviewPair(t,'private-second')
+  const [dir,v,c,p]=first
+  const folders=source=>[0,480000,960000].map(start=>trialFolder(dir,start,[1,2,3],'tie','',source))
+  const legacy=folders(null), reordered=folders('private-reordered'), other=folders(second[0])
+  const read=fs.readFileSync
+  let reveals=0
+  t.mock.method(fs,'readFileSync',function(name,...args) {
+    if (typeof name==='string' && path.basename(name)==='reveal.json') reveals++
+    return read.call(this,name,...args)
+  })
+  for (const [group,error] of [[legacy,/Regenerate/],[[v,c,legacy[2]],/Regenerate/],
+    [[v,reordered[1],p],/same order/],[[v,other[1],p],/same order/]]) {
+    assert.throws(()=>check(dir,group),error)
+    assert.throws(()=>main(['review',...second,dir,...group]),error)
+  }
+  // New comparison IDs cannot turn a second use of the same prints into a new recording.
+  assert.throws(()=>main(['review',...first,second[0],...folders(dir)]),/multiple recording codes/)
+  assert.equal(check(dir).listening,null)
+  assert.equal(main(['summarize',dir,second[0]]).eligible,2)
+  assert.equal(reveals,0)
 })
 
 test('review rejects replayed trials, mismatched ranges, wrong take counts and broken keys',t=>{

@@ -15,6 +15,7 @@ local function remember_slots(t)
     remember(t,"fx_"..i,guid)
   end
 end
+local started=false
 local function import()
   local _,path=r.EnumProjects(-1,"")
   check(path=="" and r.CountTracks(0)==0 and r.IsProjectDirty(0)==0,"Use a fresh empty project")
@@ -30,6 +31,8 @@ local function import()
     end
     check(found,"Cannot confirm pre-FX action 40408. Use English REAPER or prepare --neutral.")
   end
+  check(r.GetPlayState()==0,"Stop playback before import")
+  started=true
   r.GetSetProjectInfo(0,"PROJECT_SRATE",48000,true)
   r.GetSetProjectInfo(0,"PROJECT_SRATE_USE",1,true)
   for i,role in ipairs({"Vocal","Instrumental"}) do
@@ -82,4 +85,21 @@ local function import()
   check(r.file_exists(project),"Cannot save project")
 end
 local ok,err=pcall(import)
-if not ok then r.ShowMessageBox(err,"Meek | Import stopped",0) end
+if not ok then
+  -- Only a synchronous import into a verified empty project may touch tracks.
+  if started then
+    local safe=true
+    for i=0,r.CountTracks(0)-1 do
+      local t=r.GetTrack(0,i)
+      r.SetMediaTrackInfo_Value(t,"B_MUTE",1)
+      if r.GetMediaTrackInfo_Value(t,"B_MUTE")~=1 then safe=false end
+      for k=0,r.TrackFX_GetCount(t)-1 do
+        r.TrackFX_SetEnabled(t,k,false)
+        if r.TrackFX_GetEnabled(t,k) then safe=false end
+      end
+    end
+    err=tostring(err).."\n"..(safe and "Imported tracks muted and effects bypassed." or "Could not confirm bypass. Do not play this project.")
+      .." Discard this tab without saving. Correct the problem and import into a new empty tab."
+  end
+  r.ShowMessageBox(err,"Meek | Import stopped",0)
+end

@@ -135,3 +135,7 @@ Omit the effect flags for faders and pre-FX rides alone. Choose `--neutral` for 
 Only use a print directory that contains a passing `verified.json`. The three WAVs start at zero and run five seconds beyond the longest item. The vocal includes its returns. Never feed it through the active chain again. The helper checks host controls, timing, summation and sample peaks, and rejects vocal signal above 0.00001 in the final second. It does no mastering or loudness matching.
 
 Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.
+
+### If the importer stops
+
+Stop playback and start with an empty, unsaved project. If setup fails after import begins, AA attempts to mute the imported tracks and bypass all effects. Read the error before closing the tab. Discard a partial import without saving. Check the indicated plugin or parameter, then retry in a new empty tab. For a gain-only session use Open Meek.lua. Always start a new processing chain with the dry vocal. A wet print already contains the vocal processing and returns.

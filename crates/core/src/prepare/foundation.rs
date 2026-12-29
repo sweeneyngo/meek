@@ -127,15 +127,20 @@ pub(super) fn suggest(
             if responsive {
                 drive.push(i, level, &p.rides);
             }
-            if low_mid(v, i) >= 0.25 {
+            let vocal = low_mid(v, i);
+            if vocal >= 0.25 {
                 let backing = low_mid(b, i);
-                if backing >= 0.1 {
+                // Fractions alone are unchanged if a backing passage fades
+                // almost to silence. Compare weighted band power at planned
+                // faders, before inserts and rides. Keep quiet frames paired.
+                let shared = backing >= 0.1
+                    && db(backing * f64::from(b.k[i])) + p.instrumental_db >= db(vocal * f64::from(v.k[i])) + p.vocal_db - 30.;
+                if shared {
                     overlap += 1;
                 }
-                // Keep the existing aggregate decision. Only full, paired
-                // frames can anchor a listening comparison.
+                // Only full, paired frames can anchor a listening comparison.
                 if (i + 1) * HOP <= bed_end {
-                    if backing >= 0.1 {
+                    if shared {
                         busy.push(i);
                     } else if backing <= 0.05 {
                         clear.push(i);

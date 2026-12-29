@@ -159,6 +159,40 @@ fn retained_edit_context_is_independent_of_fader_position() {
         result
     };
     check(&base, "matched", "matched", "matched", "matched");
+    for role in ["vocal", "instrumental"] {
+        for flag in [json!(false), json!(null), json!(1)] {
+            let mut s = base.clone();
+            s[role]["static_fader"] = flag;
+            let result: Value = serde_json::from_str(&read(&s, &[])).unwrap();
+            assert_eq!(result[role], "unknown");
+            assert!(result["fader_balance"].is_null());
+        }
+    }
+    for point in [json!([0, 0, 6]), json!([0, 0, 0, 0]), json!([end, 0, 0])] {
+        let mut s = base.clone();
+        s["vocal"]["points"][0] = point;
+        assert_eq!(
+            check(&s, "unknown", "matched", "matched", "matched")["rides"][0]["status"],
+            "unknown"
+        );
+    }
+    // Use decimal readings as emitted by Snapshot.lua. The plan is +2.14 dB
+    // at the fader and -3 dB on the plateau. Exactly 0.01 dB is an edit.
+    for (fader, plateau, delta, status, envelope) in [
+        (2.149, -2.991, 0.009, "kept", "matched"),
+        (2.131, -3.009, -0.009, "kept", "matched"),
+        (2.15, -2.99, 0.010, "adjusted", "changed"),
+        (2.13, -3.01, -0.010, "adjusted", "changed"),
+    ] {
+        let mut s = base.clone();
+        s["vocal"]["db"] = json!(fader);
+        s["vocal"]["points"][2][1] = json!(plateau);
+        let result: Value = serde_json::from_str(&read(&s, &[])).unwrap();
+        assert_eq!(result["fader_balance"]["delta_db"], delta);
+        assert_eq!(result["vocal"], status, "fader {fader}");
+        assert_eq!(result["rides"][0]["status"], status, "plateau {plateau}");
+        assert_eq!(result["edit_context"]["vocal_pre_fx"], envelope, "plateau {plateau}");
+    }
     let mut s = base.clone();
     s["vocal"]["points"].as_array_mut().unwrap().push(json!([end + 4800, -2, 0]));
     assert_eq!(check(&s, "changed", "matched", "matched", "matched")["rides"][0]["status"], "kept");
@@ -171,7 +205,15 @@ fn retained_edit_context_is_independent_of_fader_position() {
     check(&s, "changed", "matched", "matched", "matched");
     let mut s = base.clone();
     s["vocal"]["active"] = json!(false);
-    check(&s, "changed", "matched", "matched", "matched");
+    assert_eq!(
+        check(&s, "changed", "matched", "matched", "matched")["rides"][0]["status"],
+        "bypassed"
+    );
+    s["vocal"]["points"] = json!([[0, 0, 0]]);
+    assert_eq!(
+        check(&s, "changed", "matched", "matched", "matched")["rides"][0]["status"],
+        "removed"
+    );
     let mut s = base.clone();
     s["vocal"]["points"][0][1] = json!(1);
     s["instrumental"]["points"] = json!([[0, -2, 0]]);

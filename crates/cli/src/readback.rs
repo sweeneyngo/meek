@@ -119,7 +119,7 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         let measured = actual.and_then(|fx| fx["send_db"].as_f64());
         let routed = actual.and_then(|fx| fx["routed"].as_bool());
         complete &= measured.is_some() && routed == Some(true);
-        adjusted |= measured.is_some_and(|v| (v - planned).abs() >= 0.01);
+        adjusted |= measured.is_some_and(|v| !super::same_db(v, planned));
         json!({"routed":routed,"planned_send_db":planned,"measured_send_db":measured})
     });
     let mut result = json!({"track":track,"slot":slot,"role":role,"effect":effect,"controls":controls,"routing":routing});
@@ -218,12 +218,17 @@ pub(super) fn text(result: &Value) -> Vec<String> {
         }
         let route = &fx["routing"];
         if route.is_object() {
-            let state = if route["routed"] == true { "confirmed" } else { "unavailable" };
+            let routed = route["routed"] == true;
+            let verified = routed && route["measured_send_db"].is_number() && matches!(name("status"), "confirmed" | "adjusted");
+            let state = if verified { "confirmed" } else { "unavailable" };
             lines.push(format!(
-                "  Post-fader wet return | routing {state} | planned send {} | snapshot {}",
+                "  Post-fader send | routing {state} | planned send {} | snapshot {}",
                 display(&route["planned_send_db"], "dB"),
                 display(&route["measured_send_db"], "dB")
             ));
+            if routed && name("status") == "bypassed" {
+                lines.push("  Check the send. The bypassed return effect may double the dry vocal.".into());
+            }
         }
     }
     lines
@@ -343,9 +348,46 @@ mod tests {
         assert_eq!(stages[2]["routing"]["measured_send_db"], -30.);
         let lines = text(&fx).join("\n");
         assert!(lines.contains("Threshold | planned -20 dB | snapshot -18 dB"));
-        assert!(lines.contains("planned send -34 dB | snapshot -30 dB"));
+        assert!(lines.contains("Post-fader send | routing confirmed | planned send -34 dB | snapshot -30 dB"));
         s["native"][2]["routed"] = json!(false);
         assert_eq!(check(&s)["stages"][2]["status"], "unavailable");
+    }
+
+    #[test]
+    fn a_routed_send_alone_cannot_confirm_a_bypassed_or_incomplete_return() {
+        let (dir, m, original) = fixture();
+        let check = |s: &Value| compare(dir.path(), &m, s);
+        let clean = text(&check(&original)).join("\n");
+        assert!(clean.contains("Post-fader send | routing confirmed | planned send -24 dB | snapshot -24 dB"));
+        assert!(!clean.contains("double the dry vocal"));
+        for key in ["bypass", "enabled", "send_db"] {
+            let mut s = original.clone();
+            if key == "bypass" {
+                s["native"][1]["enabled"] = json!(false);
+            } else {
+                s["native"][1].as_object_mut().unwrap().remove(key);
+            }
+            let fx = check(&s);
+            let room = &fx["stages"][1];
+            assert_eq!(room["status"], if key == "bypass" { "bypassed" } else { "unavailable" });
+            assert_eq!(room["routing"]["routed"], true);
+            assert_eq!(room["routing"]["measured_send_db"].as_f64(), s["native"][1]["send_db"].as_f64());
+            let lines = text(&fx).join("\n");
+            assert!(lines.contains("Post-fader send | routing unavailable | planned send -24 dB"));
+            assert_eq!(lines.contains("double the dry vocal"), key == "bypass");
+        }
+    }
+
+    #[test]
+    fn send_changes_at_one_hundredth_db_count_in_both_directions() {
+        let (dir, m, mut s) = fixture();
+        for sign in [-1., 1.] {
+            for (change, status) in [(0.009, "confirmed"), (0.01, "adjusted")] {
+                s["native"][2]["send_db"] = json!(-34. + sign * change);
+                let fx = compare(dir.path(), &m, &s);
+                assert_eq!(fx["stages"][2]["status"], status);
+            }
+        }
     }
 
     #[test]

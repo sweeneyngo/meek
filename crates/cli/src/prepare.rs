@@ -677,6 +677,13 @@ pub fn retained(bundle: &Path, snapshot: &Path, text: bool) -> std::result::Resu
     compare(bundle, snapshot, text).map_err(|e| e.to_string())
 }
 
+// The tolerance is strict. Decimal readings such as 2.15 and 2.14 can
+// subtract to slightly less than 0.01 after conversion to binary.
+fn same_db(a: f64, b: f64) -> bool {
+    let rounding = 4. * f64::EPSILON * a.abs().max(b.abs()).max(1.);
+    (a - b).abs() < 0.01 - rounding
+}
+
 // Fader positions only. Subtract before rounding so an equal trim cancels.
 // Older snapshots cannot distinguish a static fader from Volume automation.
 fn fader_balance(p: &MixPlan, s: &Value) -> Option<[f64; 3]> {
@@ -737,8 +744,9 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     }
     let fader = |key: &str, expected: f64| match s[key]["db"].as_f64() {
         None => "unknown",
-        Some(x) if (x - expected).abs() < 0.01 => "kept",
-        Some(x) if x.abs() < 0.01 => "removed",
+        Some(x) if !(-150.0..=24.0).contains(&x) || s[key].get("static_fader").is_some_and(|flag| flag != true) => "unknown",
+        Some(x) if same_db(x, expected) => "kept",
+        Some(x) if same_db(x, 0.) => "removed",
         _ => "adjusted",
     };
     let v = &s["vocal"];
@@ -769,26 +777,25 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
     }
     let mut rides = vec![];
+    let points = edit_context::points(v);
     for r in &p.rides {
         let expected = edit_context::corners(r);
-        let status = match v["points"].as_array() {
+        let status = match points.as_deref() {
             None => "unknown",
             Some(_) if !v["active"].is_boolean() => "unknown",
-            Some(points) if points.is_empty() => "removed",
-            Some(_) if v["active"] == false => "bypassed",
-            Some(points) if points.iter().any(|pt| !pt[0].is_u64() || !pt[1].is_number() || !pt[2].is_u64()) => "unknown",
             Some(points) => {
-                let inside: Vec<_> = points
-                    .iter()
-                    .filter(|pt| pt[0].as_u64().is_some_and(|x| (r.start..=r.end).contains(&(x as usize))))
-                    .collect();
+                let first = points.partition_point(|pt| pt.0 < r.start);
+                let last = points.partition_point(|pt| pt.0 <= r.end);
+                let inside = &points[first..last];
                 if inside.is_empty() {
                     "removed"
+                } else if v["active"] == false {
+                    "bypassed"
                 } else if inside.len() == 4
                     && inside
                         .iter()
                         .zip(expected)
-                        .all(|(pt, (t, g))| pt[0] == t && pt[1].as_f64().is_some_and(|x| (x - g).abs() < 0.01) && pt[2] == 0)
+                        .all(|(pt, (t, g))| pt.0 == t && same_db(pt.1, g) && pt.2 == 0)
                 {
                     "kept"
                 } else {

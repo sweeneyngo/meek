@@ -64,6 +64,36 @@ fn pitch(power: &[f32], total: f64, pitcher: &mut Pitcher) -> Option<f64> {
     Some(hz)
 }
 
+// A strong upper line can bias autocorrelation. Reconsider a harmonic veto
+// only when the first three partials agree within one bin at the target
+// frequency and all three put the line safely between harmonics.
+fn near_harmonic(power: &[f32], hz: f64, f0: f64) -> bool {
+    let order = (hz / f0).round();
+    let tolerance = 2. * BIN + 0.01 * hz;
+    let close = |f: f64| (hz - (hz / f).round() * f).abs() <= tolerance;
+    if !close(f0) {
+        return false;
+    }
+    if order <= 3. {
+        return true;
+    }
+    let mut low = f64::INFINITY;
+    let mut high = 0.0_f64;
+    for n in [1., 2., 3.] {
+        let k = (f0 * n / BIN).round() as usize;
+        let Some(j) = (k - 1..=k + 1).find(|&j| power[j] > power[j - 1] && power[j] >= power[j + 1]) else {
+            return true;
+        };
+        let estimate = frequency(power, j) / n;
+        if !(100.0..=900.).contains(&estimate) || close(estimate) {
+            return true;
+        }
+        low = low.min(estimate);
+        high = high.max(estimate);
+    }
+    (high - low) * order > BIN
+}
+
 // A second, quieter singer may supply the same overtone on several notes.
 // Veto this cue when a fundamental and second partial also explain the line.
 // The extra pitch is ambiguous, so leave it out of the report.
@@ -167,11 +197,8 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
                 if !(1000.0..=upper).contains(&hz) {
                     return None;
                 }
-                if let Some(f) = f0 {
-                    let harmonic = (hz / f).round() * f;
-                    if (hz - harmonic).abs() <= 2. * BIN + 0.01 * hz || possible_harmony(&power, total, hz) {
-                        return None;
-                    }
+                if f0.is_some_and(|f| near_harmonic(&power, hz, f) || possible_harmony(&power, total, hz)) {
+                    return None;
                 }
                 Some((hz, share))
             })

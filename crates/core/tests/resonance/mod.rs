@@ -18,6 +18,7 @@ enum Sound {
     Vowel,
     MovingHarmonic,
     MovingLine,
+    StrongLine,
     OneLowerPeak,
     Harmony,
     Sweep,
@@ -63,6 +64,7 @@ fn inspect(sound: Sound, pitches: [f64; 3], hz: f64, gain: f64, neutral: bool) -
                 // Only the first note has a peak at hz/5. None of its other
                 // components can support the corresponding second partial.
                 Sound::OneLowerPeak if n == 0 => 0.1 * (TAU * (hz / 5.) * time).sin() + 0.15 * line,
+                Sound::StrongLine => 0.18 * (TAU * hz * t).sin(),
                 Sound::MovingLine => {
                     // Both outer notes are close to the middle, but nearly two bins apart.
                     let offset = [0.9, 0., -0.9][n] * BIN;
@@ -188,5 +190,27 @@ fn shared_overtones_of_a_quieter_harmony_do_not_identify_a_whistle() {
     for gain in [1., 0.1] {
         let review = inspect(Sound::Harmony, pitches, LINE, gain, false);
         assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
+    }
+}
+
+#[test]
+fn a_strong_upper_line_must_not_pull_the_pitch_estimate_onto_itself() {
+    for (hz, orders) in [
+        (2343.75, [11., 7., 5.]),
+        (2841., [14., 9., 6.]),
+        (3470., [17., 11., 7.]),
+        (3901., [19., 12., 8.]),
+    ] {
+        // A fixed tone halfway between partials on every note.
+        let pitches = orders.map(|n| hz / (n + 0.5));
+        let review = inspect(Sound::StrongLine, pitches, hz, 1., false);
+        let cue = review.observations.iter().find(|o| o.kind == "stationary_peak");
+        assert!(cue.is_some_and(|o| (o.value - hz).abs() < 1.), "{hz} Hz");
+        // The same line becomes a genuine high harmonic on all three notes.
+        for offset in [0., 0.05] {
+            let pitches = orders.map(|n| hz / (n + offset));
+            let review = inspect(Sound::StrongLine, pitches, hz, 1., false);
+            assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
+        }
     }
 }

@@ -1,16 +1,64 @@
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{MixPlan, Source, plan},
+    prepare::{MixPlan, Source, analyze, plan},
 };
 fn signal(gain: f64) -> Audio {
+    tone(gain, 300.)
+}
+fn tone(gain: f64, hz: f64) -> Audio {
     let mut x = Audio::zeros(SR * 3);
     for i in SR / 2..SR * 3 {
-        let y = (gain * (std::f64::consts::TAU * 300. * i as f64 / SR as f64).sin()) as f32;
+        let y = (gain * (std::f64::consts::TAU * hz * i as f64 / SR as f64).sin()) as f32;
         for ch in &mut x.0 {
             ch[i] = y
         }
     }
     x
+}
+#[test]
+fn placement_evidence() {
+    let voice = tone(0.08, 1000.);
+    let inspect = |v: &Audio, b: &Audio, neutral| {
+        let src = Source {
+            rate: SR,
+            frames: v.len(),
+            channels: 2,
+        };
+        let bed = Source {
+            frames: b.len(),
+            ..src.clone()
+        };
+        analyze(v, b, src, bed, neutral).unwrap()
+    };
+    let similar = tone(0.08, 1020.);
+    let (p, notes) = inspect(&voice, &similar, false);
+    assert_eq!(notes[0].kind, "possible_masking");
+    assert!(notes[0].shared_percent > 90. && notes[0].vocal_minus_bed_db.abs() < 1.);
+    assert!(notes[0].start.abs_diff(SR / 2) < SR / 25);
+    assert!(notes.iter().all(|n| n.end <= voice.len() && n.start < n.end));
+    assert_eq!(p.vocal_db, 0.);
+    assert!(p.rides.is_empty());
+    let quiet = tone(0.04, 1000.);
+    let (_, notes) = inspect(&quiet, &similar, false);
+    assert_eq!(notes[0].kind, "low_vocal");
+    assert!((notes[0].vocal_minus_bed_db + 6.).abs() < 0.5);
+    let separate = tone(0.08, 500.);
+    let mut lift = voice.clone();
+    for ch in &mut lift.0 {
+        for sample in &mut ch[SR..2 * SR] {
+            *sample *= 2.;
+        }
+    }
+    assert!(inspect(&lift, &separate, false).1.is_empty());
+    assert!(inspect(&voice, &separate, false).1.is_empty());
+    assert!(inspect(&voice, &similar, true).1.is_empty());
+    assert!(inspect(&voice, &Audio::zeros(SR), false).1.is_empty());
+    assert!(inspect(&voice, &tone(0.8, 1000.), false).1.is_empty());
+    let mut short = similar;
+    for ch in &mut short.0 {
+        ch.truncate(SR * 3 / 4);
+    }
+    assert!(inspect(&voice, &short, false).1.is_empty());
 }
 fn measure(v: &Audio, b: &Audio) -> MixPlan {
     let src = Source {

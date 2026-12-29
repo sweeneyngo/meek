@@ -25,7 +25,7 @@ local function check_fx(t,chain)
   end
 end
 
-local trial=trial_db~=nil or trial_section~=nil
+local trial=trial_db~=nil or trial_section~=nil or trial_send~=nil
 local delta_run=delta_frames~=nil
 local space=entry=="Space" and (#sends==1 or #sends==2)
 
@@ -233,6 +233,10 @@ end
 
 local function check()
   assert(trial_db==nil or trial_section==nil,"Only one trial is allowed")
+  if trial_send~=nil then
+    assert(trial_db==nil and trial_section==nil,"Only one trial is allowed")
+    assert(space and (trial_send==1 or trial_send==2) and trial_send<=#sends)
+  end
   if delta_run then
     assert(not trial and space and delta_frames%1==0)
     assert(delta_frames==math.ceil(math.max(table.unpack(lengths))*48000)+5*48000)
@@ -257,7 +261,12 @@ local function check()
     local v=r.GetTrack(0,0)
     near(r.GetMediaTrackInfo_Value(v,"D_VOL"),10^(gain[1]/20))
     local verify
-    if trial_section then
+    if trial_send then
+      assert(r.GetPlayState()==0)
+      verify_project(false)
+      sends[trial_send]=sends[trial_send]-3
+      assert(r.SetTrackSendInfo_Value(v,0,trial_send-1,"D_VOL",10^(sends[trial_send]/20)))
+    elseif trial_section then
       verify=section_trial(v)
     else
       assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(trial_db/20)))
@@ -265,7 +274,7 @@ local function check()
     r.Main_SaveProjectEx(0,target,8)
     assert(r.file_exists(target))
     r.Main_openProject("noprompt:"..target)
-    if verify then verify() else gain[1]=trial_db end
+    if verify then verify() elseif trial_db then gain[1]=trial_db end
   end
   local vocal,env=verify_project(false)
   if delta_run then

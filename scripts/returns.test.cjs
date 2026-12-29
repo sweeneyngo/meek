@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
-const { writeDifference, checkWetChange } = require('./trial.cjs')
+const { writeDifference, checkWetChange, checkSendSamples } = require('./trial.cjs')
 
 const section = {start:4,end:8193}
 const length = 8200*8 // one full block plus a partial block
@@ -25,6 +25,24 @@ function fixture(t) {
   }
   return {print,out:path.join(root,'difference.wav')}
 }
+
+test('a 3 dB send cut changes only the selected return through its final stereo frame',t=>{
+  const {print} = fixture(t)
+  const gain = 10**(-3/20)
+  const muted = print([4,.25,-.25])
+  const before = print([4,.5,-.5],[8199,0,.125])
+  const trial = (error,tail)=>print([4,.25+.25*gain+error,-.25-.25*gain-error],[8199,0,tail])
+  const after = trial(4e-6,.125*gain+2e-6)
+  const result = checkSendSamples(before,after,muted)
+  assert(Math.abs(result.change_peak-(.25*(1-gain)-4e-6))<1e-7)
+  assert(Math.abs(result.peak_error-4e-6)<1e-7)
+  assert(Math.abs(result.mono_peak_error-1e-6)<1e-7)
+  assert.throws(()=>checkSendSamples(before,trial(.01,.125*gain),muted))
+  assert.throws(()=>checkSendSamples(before,trial(0,.125),muted))
+  assert.throws(()=>checkSendSamples(before,before,before),/measurable/)
+  assert.throws(()=>checkSendSamples(before,after,{...muted,length:length-8}))
+  assert.throws(()=>checkSendSamples(before,after,print([4,.25,-.25],[8199,NaN,0])))
+})
 
 test('signed direct change is a new stereo float WAV including the last frame',t=>{
   const {print,out} = fixture(t)

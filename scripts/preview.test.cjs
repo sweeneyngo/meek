@@ -286,3 +286,31 @@ test('check stereo PCM through each reopened ramp, the plateau and both boundari
     assert.throws(()=>checkSectionSamples(original,original,section,curve),/No measurable/)
   }
 })
+
+test('send trials require exactly one existing post-fader return and preserve the other settings',()=>{
+  const {preview,sendTrial,checkSendTrial} = require('./preview.cjs')
+  const room = {effect:'ReaVerbate',send_db:-21}, echo = {effect:'ReaDelay',send_db:-28}
+  const space = {entry:'Open Space.lua',source:'Vocal',mode:'post_fader',wet_only:true,returns:[room,echo]}
+  const send = sendTrial({...report,space},'room')
+  assert.deepEqual(send,{role:'room',index:1,effect:'ReaVerbate',db:-21,target:-24})
+  assert.equal(sendTrial({...report,space},'echo').index,2)
+  for (const bad of [null,{...space,returns:[room]},{...space,wet_only:false},{...space,returns:[echo,room]}])
+    assert.throws(()=>sendTrial({...report,space:bad},'echo'))
+  for (const flags of [[],['--space','--neutral'],['--space','--trial-send=echo'],
+    ['--space','--trial-section=1'],['--space','--trial-vocal-db=-1']])
+    assert.throws(()=>preview(['--trial-send=room',...flags]),/trial/)
+  assert.throws(()=>preview(['--space','--trial-send=delay']),/trial/)
+  const before = {vocal:{db:1},native:[{...room,routed:true},echo]}
+  const after = {...before,native:[{...room,routed:true,send_db:-24},echo]}
+  const fx = {stages:[{effect:room.effect,role:'room',routing:{routed:true,planned_send_db:-21,measured_send_db:-21}}]}
+  const revised = checkSendTrial(before,after,fx,send)
+  assert.equal(revised.stages[0].routing.measured_send_db,-24)
+  assert.equal(fx.stages[0].routing.measured_send_db,-21)
+  for (const bad of [before,{...after,vocal:{db:0}},{...after,native:[after.native[0],{...echo,send_db:-31}]}])
+    assert.throws(()=>checkSendTrial(before,bad,fx,send))
+  for (const [part,mask] of [['without-room','0110'],['without-echo','0101']]) {
+    const copy = renderCopy(template(4),part,'copy',{entry:'Space',tracks:4,frames:288000},receipt)
+    assert.equal([...copy.matchAll(/MUTESOLO (\d)/g)].map(m=>m[1]).join(''),mask)
+  }
+  assert.throws(()=>renderCopy(template(3),'without-echo','copy',{entry:'Space',tracks:3,frames:288000},receipt))
+})

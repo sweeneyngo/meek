@@ -50,11 +50,11 @@ function eachBlock(files,check) {
   }
 }
 
-function checkSamples(before,after,gain) {
+function checkSamples(before,after,gain,message='Trial backing changed') {
   let error = 0
   eachBlock([before,after],([a,b],i,n)=>{
     if (gain===1) {
-      assert(a.subarray(0,n).equals(b.subarray(0,n)),'Trial backing changed')
+      assert(a.subarray(0,n).equals(b.subarray(0,n)),message)
       return
     }
     for (let j=0;j<n;j+=4) {
@@ -179,6 +179,30 @@ function checkWetChange(before,after,expected,{start,end}) {
   return {peak_error,tail_peak,tail_frames}
 }
 
+// Subtract the muted print to isolate only the selected return, including its tail.
+function checkSendSamples(before,after,muted) {
+  const step = 10**(-3/20)-1
+  let peak_error=0, mono_peak_error=0, change_peak=0, changed=false
+  eachBlock([before,after,muted],([a,b,m],offset,n)=>{
+    let left = 0
+    for (let j=0;j<n;j+=4) {
+      const x = a.readFloatLE(j)
+      const change = b.readFloatLE(j)-x
+      const expected = (x-m.readFloatLE(j))*step
+      const error = change-expected
+      assert(Number.isFinite(error),'Invalid send sample')
+      peak_error = Math.max(peak_error,Math.abs(error))
+      if (j%8===0) left=error
+      else mono_peak_error = Math.max(mono_peak_error,Math.abs((left+error)/2))
+      change_peak = Math.max(change_peak,Math.abs(change))
+      if (Math.abs(change)>tolerance && Math.abs(expected)>tolerance) changed=true
+    }
+    assert(peak_error<=tolerance && mono_peak_error<=tolerance,'Unexpected send change')
+  })
+  assert(changed,'No measurable send change')
+  return {peak_error,mono_peak_error,change_peak}
+}
+
 function truePeak(file) {
   const meter = spawnSync('ffmpeg',['-nostdin','-nostats','-hide_banner','-xerror','-i',file,
     '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],
@@ -190,4 +214,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, truePeak }

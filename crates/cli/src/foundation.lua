@@ -51,7 +51,8 @@ local function configure(t,stages)
       assert(tonumber(display(0))==0 and display(1)=="-inf","Return must be wet only")
       if fx=="ReaDelay" then
         assert(r.TrackFX_GetNumParams(t,k)==15 and display(2)=="ON" and display(5)=="-inf","Use one enabled tap without feedback")
-        assert(tonumber(display(10))==0 and tonumber(display(11))==0 and tonumber(display(9))==1,"Check delay tap")
+        assert(tonumber(display(10))==0 and tonumber(display(11))==0 and tonumber(display(9))==1
+          and tonumber(display(8))==24,"Check delay tap")
       end
     end
     local wet=({ReaComp=22,ReaEQ=17,ReaVerbate=9,ReaDelay=13})[fx]

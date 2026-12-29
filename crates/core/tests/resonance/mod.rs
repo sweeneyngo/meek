@@ -1,0 +1,141 @@
+use meek_core::{
+    dsp::{Audio, SR},
+    prepare::{Review, Source, review_inputs},
+};
+use std::f64::consts::TAU;
+
+const NOTE: usize = 3 * SR / 5;
+const REST: usize = SR / 4;
+const CELL: usize = NOTE + REST;
+const PITCHES: [f64; 3] = [187.5, 312.5, 426.];
+const LINE: f64 = 2343.75;
+const BIN: f64 = 48000. / 2048.;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sound {
+    Fixed,
+    Clean,
+    Vowel,
+    MovingHarmonic,
+    Sweep,
+    TwoNotes,
+    Interference,
+    Backing,
+}
+
+fn inspect(sound: Sound, pitches: [f64; 3], hz: f64, gain: f64, neutral: bool) -> Review {
+    let src = Source {
+        frames: REST + 3 * CELL,
+        rate: SR,
+        channels: 2,
+    };
+    let mut voice = Audio::zeros(src.frames);
+    let mut bed = Audio::zeros(src.frames);
+    let mut seed = 163_u32;
+    for i in 0..src.frames {
+        let time = i as f64 / SR as f64;
+        let line = (TAU * hz * time).sin();
+        let mut backing = 0.04 * (TAU * 800. * time).sin();
+        if sound == Sound::Backing {
+            backing += 0.02 * line;
+        }
+        let mut vocal = if sound == Sound::Interference { 0.15 * line } else { 0. };
+        let k = i.saturating_sub(REST);
+        let (n, j) = (k / CELL, k % CELL);
+        if i >= REST && j < NOTE {
+            let t = j as f64 / SR as f64;
+            let fade = j.min(NOTE - j).min(SR / 100) as f64 / (SR / 100) as f64;
+            // Integrate a 180–480 Hz linear sweep rather than stepping the pitch.
+            let cycles = if sound == Sound::Sweep {
+                180. * t + 250. * t * t
+            } else {
+                pitches[n] * t
+            };
+            let phase = TAU * cycles;
+            let tone = phase.sin() + 0.5 * (2. * phase).sin() + 0.3 * (3. * phase).sin() + 0.2 * (4. * phase).sin();
+            let extra = match sound {
+                Sound::Clean | Sound::Interference => 0.,
+                Sound::TwoNotes if n == 2 => 0.,
+                Sound::MovingHarmonic => 0.2 * (8. * phase).sin(),
+                Sound::Vowel => {
+                    // A broad, fixed formant emphasizes different harmonics as pitch changes.
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let noise = 0.02 * (f64::from(seed) / f64::from(u32::MAX) - 0.5);
+                    noise
+                        + (5..=18)
+                            .map(|h| {
+                                let offset = (f64::from(h) * pitches[n] - 2350.) / 200.;
+                                0.2 * (-0.5 * offset * offset).exp() * (f64::from(h) * phase).sin()
+                            })
+                            .sum::<f64>()
+                }
+                // Make the middle note the strongest example, with the same line on all three.
+                _ => line * if n == 1 { 0.19 } else { 0.15 },
+            };
+            vocal += fade * (tone + extra);
+        }
+        for channel in &mut voice.0 {
+            channel[i] = (gain * 0.08 * vocal) as f32;
+        }
+        for channel in &mut bed.0 {
+            channel[i] = (gain * backing) as f32;
+        }
+    }
+    review_inputs(&voice, &bed, src.clone(), src, neutral).unwrap()
+}
+
+#[test]
+fn stationary_peak_is_one_tentative_listening_interval_across_levels_and_bin_offsets() {
+    // The detuned line is half a bin higher. Keep it midway between harmonics 12 and 13.
+    for (pitches, hz, gain) in [
+        (PITCHES, LINE, 1.),
+        (PITCHES, LINE, 0.1),
+        ([188.4375, 312.5, 426.], LINE + BIN / 2., 1.),
+    ] {
+        let review = inspect(Sound::Fixed, pitches, hz, gain, false);
+        let peaks: Vec<_> = review.observations.iter().filter(|o| o.kind == "stationary_peak").collect();
+        assert_eq!(peaks.len(), 1, "{hz} Hz at gain {gain}: {:?}", review.observations);
+        let peak = peaks[0];
+        assert_eq!((peak.confidence, peak.metric), ("tentative", "frequency_hz"));
+        assert!((peak.value - hz).abs() <= BIN);
+        assert_eq!(peak.support.len(), 3);
+        assert_eq!((peak.start, peak.end), (peak.support[0].start, peak.support[0].end));
+        for (i, sample) in peak.support.iter().enumerate() {
+            assert!(sample.end >= sample.start + SR / 5);
+            assert!((sample.frequency_hz - hz).abs() <= BIN);
+            assert!(
+                peak.support[..i]
+                    .iter()
+                    .all(|prior| (prior.pitch_hz / sample.pitch_hz).log2().abs() >= 0.25)
+            );
+        }
+        let middle = REST + CELL;
+        assert!(peak.start + SR / 5 <= peak.end);
+        assert!(peak.start + SR / 40 >= middle && peak.end <= middle + NOTE + SR / 40, "{peak:?}");
+        assert!(review.plan.rides.is_empty());
+    }
+    assert!(inspect(Sound::Fixed, PITCHES, LINE, 1., true).observations.is_empty());
+}
+
+#[test]
+fn changing_harmonics_broad_vowels_and_ambiguous_lines_are_not_stationary_peak_evidence() {
+    for (sound, pitches, hz) in [
+        (Sound::Clean, PITCHES, LINE),
+        (Sound::Vowel, PITCHES, LINE),
+        (Sound::MovingHarmonic, PITCHES, LINE),
+        // A stationary frequency can be the 12th, 9th and 6th harmonic on successive notes.
+        (Sound::Fixed, [225., 300., 450.], 2700.),
+        (Sound::Sweep, PITCHES, LINE),
+        (Sound::Fixed, [187.5; 3], LINE),
+        (Sound::TwoNotes, PITCHES, LINE),
+        (Sound::Interference, PITCHES, LINE),
+        (Sound::Backing, PITCHES, LINE),
+    ] {
+        let review = inspect(sound, pitches, hz, 1., false);
+        assert!(
+            review.observations.iter().all(|o| o.kind != "stationary_peak"),
+            "{sound:?} {pitches:?}: {:?}",
+            review.observations
+        );
+    }
+}

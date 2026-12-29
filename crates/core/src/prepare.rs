@@ -11,6 +11,8 @@ mod compression;
 mod deess;
 mod foundation;
 pub use foundation::{Foundation, Response};
+mod resonance;
+pub use resonance::PeakSupport;
 mod review;
 mod sections;
 pub use review::Observation;
@@ -428,12 +430,16 @@ pub fn review_with_inserts(
     p.actions = p.action_index();
     p.validate()?;
     let notes = placement(&p.phrases, &vt, &bt, gate);
-    let observations = review::listen(&vt, &voice, &p, gate, limit);
+    let mut observations = review::listen(&vt, &voice, &p, gate, limit);
     let foundation = if reliable {
         foundation::suggest(v, &vt, &bt, &p, gate, &observations, responsive)
     } else {
         None
     };
+    if let Some(cue) = resonance::listen(v, b, &vt, &p, &voice, gate, limit) {
+        observations.push(cue);
+        observations.sort_by_key(|n| n.start);
+    }
     Ok(Review {
         foundation,
         plan: p,

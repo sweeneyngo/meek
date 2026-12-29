@@ -342,3 +342,37 @@ mod portable;
 mod generated;
 #[path = "../../core/tests/common/prepare.rs"]
 mod shared_prepare;
+
+#[test]
+fn recurring_whistle_has_three_audition_times_and_no_processing_action() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let pitch = r"if(lt(t\,1)\,211\,if(lt(t\,2)\,339\,if(lt(t\,3)\,267\,445)))";
+    let mut terms = (1..=12).map(|n| format!("sin(2*PI*{n}*{pitch}*t)/{n}")).collect::<Vec<_>>();
+    terms.push("0.15*sin(2*PI*1170*t)".into());
+    fixture(d, "voice.wav", &format!("aevalsrc=0.08*({}):s=48000:d=4", terms.join("+")));
+    fixture(d, "instrumental.wav", "aevalsrc=0.075*sin(2*PI*811*t):s=48000:d=4");
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "instrumental.wav"]);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("stationary peak (tentative)") && text.contains(" Hz. Listen for a whistle"),
+        "{text}"
+    );
+    assert_eq!(text.matches("Hz pitch)").count(), 3);
+    let report: Value = serde_json::from_slice(&cmd.arg("--json").output().unwrap().stdout).unwrap();
+    let peak = report["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["kind"] == "stationary_peak")
+        .unwrap();
+    assert!((peak["value"].as_f64().unwrap() - 1170.).abs() < 1.);
+    assert_eq!(peak["metric"], "frequency_hz");
+    assert_eq!(peak["support"].as_array().unwrap().len(), 3);
+    assert!(!report["plan"].to_string().contains("stationary_peak"));
+    assert!(report["foundation"].is_null());
+}

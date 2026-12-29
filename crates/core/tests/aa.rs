@@ -363,6 +363,7 @@ fn responsive_inserts_distinguish_section_lifts_from_repeated_peaks() {
 
 mod controls;
 mod recovery;
+mod resonance;
 
 // Four identical two-second cells. All transitions are at zero crossings.
 fn review_ride_cell(level: impl Fn(usize) -> f64) -> meek_core::prepare::Review {

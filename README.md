@@ -6,6 +6,8 @@
 
 Add `--foundation` for a [separate vocal FX audition](docs/guides/prepare.md#try-the-native-vocal-chain) using only bundled ReaEQ and ReaComp on Windows. AA can skip individual stages or the entire chain.
 
+For separate post-fader room and echo returns, use [`--space`](docs/guides/prepare.md#audition-room-and-echo). Include `--bpm 140` for a fixed eighth-note tap at 140 BPM or omit tempo for 120 ms.
+
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 
 [Read the six-stage roadmap](docs/decisions/aa.md)

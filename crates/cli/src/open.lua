@@ -1,13 +1,13 @@
 -- Run once in an empty project. The .rpp is the entry point after the first save.
 local r=reaper
 local dir=select(2,r.get_action_context()):match("^(.*[/\\])")
-local project=dir..(foundation and "Foundation.rpp" or "Meek.rpp")
+local project=dir..(space and "Space.rpp" or foundation and "Foundation.rpp" or "Meek.rpp")
 local function check(ok,why) if not ok then error(why,0) end return ok end
 local function amp(db) return 10^(db/20) end
 local function import()
   local _,path=r.EnumProjects(-1,"")
   check(path=="" and r.CountTracks(0)==0 and r.IsProjectDirty(0)==0,"Use a fresh empty project")
-  check(not r.file_exists(project),"Open the existing Meek.rpp instead")
+  check(not r.file_exists(project),"Open the existing project instead: "..project)
   for _,name in ipairs(names) do check(r.file_exists(dir..name),"Missing "..name) end
   if #points>0 then
     local section=r.SectionFromUniqueID(0)
@@ -57,6 +57,7 @@ local function import()
     check(r.CountEnvelopePoints(env)==#points,"Unexpected point count")
   end
   if foundation then foundation(r.GetTrack(0,0)) end
+  if space then space(r.GetTrack(0,0)) end
   r.UpdateArrange()
   r.Main_SaveProjectEx(0,project,8)
   check(r.file_exists(project),"Cannot save project")

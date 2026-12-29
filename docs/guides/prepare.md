@@ -24,6 +24,19 @@ The trial requires a reliable balance and at least 300 paired active 10 ms frame
 
 Both compressors leave auto makeup off. Render the same passage twice, match listening levels, check peaks and toggle each stage separately. The gain plan does not predict processed peaks. Keep an effect only if it helps the words in context.
 
+## Audition room and echo
+
+Run `meek prepare --vocal dry.wav --inst backing.wav --out trial --space --bpm 140`. Replace 140 with a known whole-number tempo between 40 and 240. Without `--bpm`, AA uses one short 120 ms tap. It does not detect tempo or change the project grid. With a tempo the tap is 30,000 divided by BPM in milliseconds, rounded to 0.1 ms. It stays fixed through tempo changes.
+
+This includes the Foundation analysis. Run **Open Space.lua** in its own empty English Windows REAPER project and reopen **Space.rpp** after saving. The separate Foundation and balance importers remain available when applicable. Insufficient paired activity or an uncertain global balance suppresses Space. If no insert qualifies but the activity check passes, Space adds returns to the balance alone. The flag conflicts with `--neutral`.
+
+Both stereo sends follow the vocal fader and carry audio only. Both returns have unity faders and plugin dry output off. The backing feeds neither. These conservative settings are audition choices, not learned targets.
+
+- **Vocal Room** receives −18 dB into ReaVerbate. Pre-delay is 25 ms, room size 35, dampening 65, width 1 and filters 200–7500 Hz. Lower the send if words blur together.
+- **Vocal Echo** receives −24 dB into one ReaDelay tap. Feedback is off and the filters target 250–5500 Hz. Listen for a repeat colliding with the next word.
+
+**Mute the return tracks to compare.** Bypassing a wet-only plugin can let dry vocal through in parallel. Start with both muted, unmute Room, then Echo, then compare both together at matched loudness. Leave time for the last repeat and room decay when rendering. Recheck peaks. The routing is listed under `space` in report.json. Snapshot comparisons still cover vocal and instrumental gain only.
+
 ## Review your edits
 
 Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for the original JSON output.

@@ -71,3 +71,54 @@ pub(super) fn script(stages: &[Stage]) -> String {
     out.push_str(include_str!("foundation.lua"));
     out
 }
+
+#[derive(Serialize)]
+pub(super) struct Return {
+    effect: &'static str,
+    send_db: f64,
+    summary: String,
+    controls: Vec<Control>,
+}
+
+pub(super) fn returns(ms: f64) -> [Return; 2] {
+    [
+        Return {
+            effect: "ReaVerbate",
+            send_db: -18.,
+            summary: "25 ms pre-delay, room 35, damping 65, 200-7500 Hz".into(),
+            controls: vec![
+                control(2, "Room size", 35., "%"),
+                control(3, "Dampening", 65., "%"),
+                control(4, "Width", 1., ""),
+                control(5, "Delay", 25., "ms"),
+                control(6, "Lowpass", 7500., "Hz"),
+                control(7, "Hipass", 200., "Hz"),
+            ],
+        },
+        Return {
+            effect: "ReaDelay",
+            send_db: -24.,
+            summary: format!("{ms} ms, single tap, 250-5500 Hz"),
+            controls: vec![
+                control(3, "1: Length (time)", ms, "ms"),
+                control(4, "1: Length (musical)", 0., ""),
+                control(6, "1: Lowpass", 5500., "Hz"),
+                control(7, "1: Hipass", 250., "Hz"),
+            ],
+        },
+    ]
+}
+
+pub(super) fn space_script(ms: f64) -> String {
+    let mut out = String::from("local returns={\n");
+    for route in returns(ms) {
+        out.push_str(&format!("{{'{}',{},{{", route.effect, route.send_db));
+        for c in route.controls {
+            out.push_str(&format!("{{{},'{}',{}}},", c.index, c.label, c.value));
+        }
+        out.push_str("}},\n");
+    }
+    out.push_str("}\n");
+    out.push_str(include_str!("space.lua"));
+    out
+}

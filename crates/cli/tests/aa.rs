@@ -242,13 +242,42 @@ fn foundation_is_separate_and_evidence_gated() {
             .status
             .success()
     );
+    assert!(!d.join("fx/Open Space.lua").exists());
+    let timed = args(d).args(["timed", "--space", "--bpm", "140"]).output().unwrap();
+    assert!(timed.status.success());
+    let timed: Value = serde_json::from_slice(&timed.stdout).unwrap();
+    assert_eq!(timed["foundation"], *f);
+    assert_eq!(timed["plan"], report["plan"]);
+    assert_eq!(timed["space"]["mode"], "post_fader");
+    assert_eq!(timed["space"]["wet_only"], true);
+    let returns = &timed["space"]["returns"];
+    assert_eq!(returns[0]["effect"], "ReaVerbate");
+    assert_eq!(returns[0]["send_db"], -18.);
+    assert_eq!(returns[1]["effect"], "ReaDelay");
+    assert_eq!(returns[1]["send_db"], -24.);
+    assert_eq!(returns[1]["controls"][0]["value"], 214.3);
+    assert!(d.join("timed/Open Space.lua").exists());
+    let short = args(d).args(["short", "--space"]).output().unwrap();
+    let short: Value = serde_json::from_slice(&short.stdout).unwrap();
+    assert_eq!(short["space"]["returns"][1]["controls"][0]["value"], 120.);
+    for flags in [
+        vec!["--bpm", "140"],
+        vec!["--space", "--neutral"],
+        vec!["--space", "--bpm", "0"],
+        vec!["--space", "--bpm", "241"],
+    ] {
+        assert!(!args(d).arg("bad").args(flags).output().unwrap().status.success());
+        assert!(!d.join("bad").exists());
+    }
     let silent = tempfile::tempdir().unwrap();
     let d = silent.path();
     fixture(d, "聲 音.wav", "anullsrc=r=48000:cl=mono:d=5");
     fixture(d, "bed.flac", "aevalsrc=0.09*sin(2*PI*380*t):s=48000:d=5");
-    let skip = args(d).args(["skip", "--foundation"]).output().unwrap();
+    let skip = args(d).args(["skip", "--space"]).output().unwrap();
     assert!(skip.status.success());
     let r: Value = serde_json::from_slice(&skip.stdout).unwrap();
     assert_eq!(r["foundation"]["status"], "insufficient_evidence");
     assert!(!d.join("skip/Open Foundation.lua").exists());
+    assert!(r["space"]["entry"].is_null());
+    assert!(!d.join("skip/Open Space.lua").exists());
 }

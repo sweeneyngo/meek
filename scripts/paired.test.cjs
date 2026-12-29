@@ -130,3 +130,142 @@ test('errors never include worksheet values or local paths',t=>{
   assert.equal(JSON.parse(bad.stdout).ok,false)
   assert.doesNotMatch(bad.stdout+bad.stderr,/private-/)
 })
+
+// Synthetic values exercise the eligibility rules. No recording or listening files.
+function summaryPair(t,key,edit=()=>{}) {
+  const {dir,manual,assisted,run}=fixture(t)
+  for (const x of [manual,assisted]) {
+    x.recording=key
+    x.material='reserved'
+  }
+  edit(manual,assisted)
+  run()
+  return dir
+}
+
+test('summary takes medians of paired changes and keeps overlapping clocks separate',t=>{
+  const dirs=[[100,5,10,12],[10,30,2,10],[40,40,0,0]].map(([m,a,w,v],i)=>
+    summaryPair(t,'private-time-'+i,(manual,assisted)=>{
+      Object.assign(manual.seconds,{active_setup:5,active_edit:m-5,setup_wait:w})
+      Object.assign(assisted.seconds,{active_setup:3,active_edit:a-3,edit_wait:v,
+        cli_elapsed:200,import_elapsed:60,file_prep:8,interruptions:7,export:9})
+    }))
+  const result=main(['summarize',...dirs])
+  assert.equal(result.submitted,3)
+  assert.equal(result.eligible,3)
+  const c=result.changes
+  // The difference of the two unpaired medians would be -10.
+  assert.deepEqual(c.active,{median:0,minimum:-95,maximum:20,fewer:1,same:1,more:1})
+  assert.deepEqual(c.wait,{median:2,minimum:0,maximum:8,fewer:0,same:1,more:2})
+  assert.deepEqual([c.active_setup.median,c.active_edit.median,c.setup_wait.median,c.edit_wait.median],
+    [-2,2,-2,10])
+  assert.deepEqual([c.import_elapsed.median,c.file_prep.median,c.interruptions.median,c.export.median],
+    [60,8,7,9])
+  assert(!Object.hasOwn(c,'cli_elapsed'))
+  assert.deepEqual(main(['summarize',...dirs.reverse()]),result)
+})
+
+test('duplicates precede eligibility checks even across mixers, exposure and missing clocks',t=>{
+  const dirs=[
+    summaryPair(t,'private-repeat'),
+    summaryPair(t,'  PRIVATE-REPEAT ',(m,a)=>{
+      m.mixer=a.mixer='private-different'
+      m.prior_aa_exposure=a.prior_aa_exposure=true
+      a.seconds.edit_wait=null
+    }),
+    summaryPair(t,'private-ok')
+  ]
+  const result=main(['summarize',...dirs])
+  assert.equal(result.submitted,3)
+  assert.equal(result.eligible,1)
+  assert.equal(result.excluded.duplicate,2)
+  assert.equal(result.excluded.incomplete+result.excluded.prior_exposure,0)
+  assert.equal(result.changes.active.same,1)
+  assert.deepEqual(main(['summarize',...dirs.reverse()]),result)
+})
+
+test('excluded pairs cannot turn missing evidence into a measured tie',t=>{
+  const dirs=[
+    summaryPair(t,'private-missing',(m,a)=>{a.seconds.active_edit=null}),
+    summaryPair(t,'private-conflict',(m,a)=>{a.manual_saved_first=false}),
+    ...['generated','familiar','reserved'].map(material=>summaryPair(t,'private-'+material,(m,a)=>{
+      m.material=a.material=material
+      m.prior_aa_exposure=a.prior_aa_exposure=true
+    }))
+  ]
+  const result=main(['summarize',...dirs])
+  assert.equal(result.submitted,5)
+  assert.equal(result.eligible,0)
+  assert.deepEqual(result.excluded,{duplicate:0,incomplete:1,incomparable:1,generated:1,familiar:1,prior_exposure:1})
+  for(const change of Object.values(result.changes)) {
+    assert.deepEqual(change,{median:null,minimum:null,maximum:null,fewer:0,same:0,more:0})
+  }
+  assert(!JSON.stringify(result).includes('private-'))
+})
+
+test('early problems and kept repairs count recordings once and never expose notes',t=>{
+  function balance(x,kept) {
+    x.seconds.active_edit=10
+    x.repairs=kept.length
+    x.reversed_edits=kept.filter(k=>!k).length
+    x.first_repairs=kept.map((k,i)=>({elapsed:i+1,passage:'verse',problem:'balance',
+      before:'private-before',after:'private-after',unit:'private-unit',why:'private-why',kept:k}))
+  }
+  const dirs=[
+    summaryPair(t,'private-manual',m=>balance(m,[false,true,true])),
+    summaryPair(t,'private-both',(m,a)=>{balance(m,[false]);balance(a,[true,true])}),
+    summaryPair(t,'private-assisted',(m,a)=>balance(a,[false])),
+    summaryPair(t,'private-neither'),
+    summaryPair(t,'private-exposed',(m,a)=>{
+      m.prior_aa_exposure=a.prior_aa_exposure=true
+      balance(a,[true])
+    })
+  ]
+  const result=main(['summarize',...dirs])
+  assert.equal(result.eligible,4)
+  assert.deepEqual(result.early_repairs.balance,{
+    manual_only:1,both:1,assisted_only:1,neither:1,manual_kept:1,assisted_kept:1})
+  assert.equal(result.early_repairs.phrase.neither,4)
+  assert.deepEqual(result.changes.repairs,{median:.5,minimum:-3,maximum:1,fewer:1,same:1,more:2})
+  assert.equal(result.changes.reversed_edits.median,-.5)
+  assert.doesNotMatch(JSON.stringify(result),/private-|aa-paired-|7\.76/)
+})
+
+test('all tied recurring categories survive, with a clear denominator and no listening verdict',t=>{
+  const dirs=[0,1,2].map(i=>summaryPair(t,'private-example-'+i,(m,a)=>{
+    a.seconds.cli_elapsed=i+1
+    a.still_needs_work=i===1
+    if (i===2) return
+    a.seconds.active_edit=6
+    a.repairs=i===0?4:3
+    a.first_repairs=['tone','balance','space'].map((problem,j)=>({
+      elapsed:j+1,passage:'global',problem,before:1,after:2,unit:'private-dB',why:'private-note',kept:j<2
+    }))
+  }))
+  const summary=main(['summarize',...dirs])
+  assert.equal(summary.listening,null)
+  assert.deepEqual(summary.runs_over_three_repairs,{manual:0,assisted:1})
+  assert.deepEqual(summary.assisted_cli_seconds,{median:2,minimum:1,maximum:3})
+  assert.deepEqual(summary.most_repeated_kept_assisted,['balance','tone'])
+  assert.equal(summary.early_repairs.space.assisted_kept,0)
+  assert.deepEqual(summary.still_needs_work,{manual:0,assisted:1,assisted_only:1})
+  assert.deepEqual(main(['summarize',dirs[0]]).most_repeated_kept_assisted,[])
+})
+
+test('summary reads only worksheets and refuses malformed private input as a whole',t=>{
+  const dir=summaryPair(t,'private-key')
+  assert.throws(()=>main(['summarize']))
+  assert.throws(()=>main(['summarize',dir,' ']))
+  const {spawnSync}=require('node:child_process')
+  const invoke=()=>spawnSync(process.execPath,[path.join(__dirname,'paired.cjs'),'summarize',dir],
+    {encoding:'utf8',windowsHide:true,timeout:10000})
+  fs.writeFileSync(path.join(dir,'reveal.json'),'private-order')
+  const valid=invoke()
+  assert.equal(valid.status,0)
+  assert.equal(JSON.parse(valid.stdout).eligible,1)
+  fs.writeFileSync(path.join(dir,'manual.json'),'{ "private-invalid": ')
+  const invalid=invoke()
+  assert.equal(invalid.status,1)
+  assert.equal(JSON.parse(invalid.stdout).ok,false)
+  assert.doesNotMatch(valid.stdout+valid.stderr+invalid.stdout+invalid.stderr,/private-|aa-paired-/)
+})

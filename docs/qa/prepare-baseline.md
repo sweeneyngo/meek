@@ -60,6 +60,24 @@ node scripts/paired.cjs check ../session-log verse chorus control
 
 The helper checks each three-take comparison against both sheets' sample ranges and reports `listening` separately. A value of `null` means no folders were supplied. Neither `pending` nor `ready` reveals the keys. Matching ranges cannot establish source identity, session order or audible benefit. Check those separately. Exclude generated signals, familiar material and prior exposure from claims about unseen songs.
 
+## Summarize several recordings
+
+After checking each pair, pass all worksheet folders from the same evaluation together. Keep one recording code across versions and operators.
+
+```sh
+node scripts/paired.cjs summarize ../log-a ../log-b ../log-c
+```
+
+The command reads only the two worksheets per folder. The report omits paths, codes, notes and individual edits. A malformed worksheet stops the summary. A valid incomplete sheet contributes to the exclusion count.
+
+- Check `submitted`, `eligible` and `excluded` first. A recording code in multiple folders excludes all those folders, even if one run was incomplete. The check ignores capitalization and surrounding spaces. Different aliases for one song can still cause double counting.
+- After duplicates, the command excludes incomparable and incomplete pairs, generated or familiar material, then prior exposure. Only complete, comparable pairs marked `reserved` with no prior AA exposure contribute. These are self-reported labels.
+- Each entry in `changes` describes the assisted value minus the manual value **within each recording**. It gives the median and range of those differences and counts how many went down, stayed the same or went up. Clocks are in seconds. With no eligible pair the median and limits stay null. CLI elapsed time has no manual counterpart and appears separately.
+- `early_repairs` counts each problem at most once per recording per run, across the first three fixes. Each category’s four occurrence counts sum to `eligible`, including runs with zero repairs. A kept repair means the mixer kept an edit they made. Check `runs_over_three_repairs` for runs where later repairs have no categories.
+- `most_repeated_kept_assisted` lists all tied categories that appeared as a kept edit on the most assisted recordings, with at least two recordings required. Review those passages before deciding what to investigate. A missing category may have appeared later in the session.
+
+Working manually first gives the mixer practice on the song. The same mixer may also appear across multiple trials. A shorter clock cannot establish a better mix. The summary leaves `listening` null and never opens a playback key. Report the [listening decisions](prepare-ab.md#record-decisions-before-looking-up-the-order), control damage and retained AA settings separately.
+
 ## Decision
 
 Rank static gain, phrase gain, compression and tone by repeated audible benefit, effort and whether they disturbed the control. Mark an untried effect untested. Do not infer a preference from loudness alone. Record sample count and uncertainty. A single take can guide the first prototype but cannot validate a universal preset.

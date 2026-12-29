@@ -29,7 +29,7 @@ function template(run) {
   }
 }
 
-function check(dir,folders=[]) {
+function pair(dir,folders=[]) {
   const missing=[], conflicts=[]
   function read(run) {
     const file=path.join(dir,run+'.json')
@@ -121,13 +121,89 @@ function check(dir,folders=[]) {
     for (const k of ['active','wait','repairs','reversed_edits']) delta[k]=difference(manual[k],assisted[k])
     delta.seconds=Object.fromEntries(clocks.map(k=>[k,difference(manual.seconds[k],assisted.seconds[k])]))
   }
-  return {status,missing,conflicts,material:m.material??null,prior_aa_exposure:m.prior_aa_exposure??null,
+  // Keep identifiers internal. The public single-pair report is unchanged.
+  const keys=[...new Set([m.recording,a.recording].filter(text).map(k=>k.trim().toLowerCase()))]
+  const report={status,missing,conflicts,material:m.material??null,prior_aa_exposure:m.prior_aa_exposure??null,
     manual,assisted,assisted_minus_manual:delta,listening}
+  return {keys,report}
+}
+
+function check(dir,folders=[]) {
+  return pair(dir,folders).report
+}
+
+// Calculate each change before taking the median. Preserve ties and zeros.
+function distribution(values) {
+  values.sort((a,b)=>a-b)
+  const n=values.length, i=Math.floor(n/2)
+  const median=!n ? null : n%2 ? values[i] : (values[i-1]+values[i])/2
+  return {median,minimum:values[0]??null,maximum:values.at(-1)??null}
+}
+
+function summarize(dirs) {
+  const pairs=dirs.map(dir=>pair(dir))
+  const excluded={duplicate:0,incomplete:0,incomparable:0,generated:0,familiar:0,prior_exposure:0}
+  const seen=new Map()
+  // A second use of the same song, even on an incomplete or previously
+  // exposed sheet, cannot be selected away by choosing a more favorable run.
+  for (const {keys} of pairs) for (const k of keys) seen.set(k,(seen.get(k)??0)+1)
+  const reports=[]
+  for (const {keys,report:r} of pairs) {
+    if (keys.some(k=>seen.get(k)>1)) excluded.duplicate++
+    else if (r.status!=='paired') excluded[r.status]++
+    else if (r.material!=='reserved') excluded[r.material]++
+    else if (r.prior_aa_exposure) excluded.prior_exposure++
+    else reports.push(r)
+  }
+  const changes={}
+  for (const name of ['active','wait','repairs','reversed_edits',...clocks]) {
+    const values=reports.map(({assisted_minus_manual:d})=>d[name]??d.seconds[name])
+    changes[name]={...distribution(values),fewer:values.filter(x=>x<0).length,
+      same:values.filter(x=>x===0).length,more:values.filter(x=>x>0).length}
+  }
+  const early_repairs={}
+  for (const problem of problems) {
+    const counts={manual_only:0,both:0,assisted_only:0,neither:0,manual_kept:0,assisted_kept:0}
+    for (const {manual,assisted} of reports) {
+      const matches=run=>run.first_repairs.filter(f=>f.problem===problem)
+      const m=matches(manual), a=matches(assisted)
+      if (m.length && a.length) counts.both++
+      else if (m.length) counts.manual_only++
+      else if (a.length) counts.assisted_only++
+      else counts.neither++
+      if (m.some(f=>f.kept)) counts.manual_kept++
+      if (a.some(f=>f.kept)) counts.assisted_kept++
+    }
+    early_repairs[problem]=counts
+  }
+  const most=Math.max(...problems.map(p=>early_repairs[p].assisted_kept))
+  const repeated=most<2 ? [] : problems.filter(p=>early_repairs[p].assisted_kept===most)
+  return {
+    submitted:dirs.length,eligible:reports.length,excluded,changes,
+    assisted_cli_seconds:distribution(reports.map(r=>r.assisted.seconds.cli_elapsed)),
+    early_repairs,most_repeated_kept_assisted:repeated,
+    runs_over_three_repairs:{
+      manual:reports.filter(r=>r.manual.repairs>3).length,
+      assisted:reports.filter(r=>r.assisted.repairs>3).length
+    },
+    still_needs_work:{
+      manual:reports.filter(r=>r.manual.still_needs_work).length,
+      assisted:reports.filter(r=>r.assisted.still_needs_work).length,
+      assisted_only:reports.filter(r=>r.assisted.still_needs_work&&!r.manual.still_needs_work).length
+    },
+    listening:null,
+    limitations:[
+      'Timing changes are assisted minus manual. Manual-first practice may affect them.',
+      'Repeated repairs cover only the first three per run. A kept repair is a mixer edit.',
+      'These worksheets cannot establish a listening preference or verify retained AA settings.'
+    ]
+  }
 }
 
 function main([action,dir,...extra]) {
+  if (action==='summarize' && [dir,...extra].every(text)) return summarize([dir,...extra])
   valid(dir && (action==='check' || (action==='init' && !extra.length)),
-    'Use init FOLDER or check FOLDER [VERSE CHORUS PROTECTED]')
+    'Use init FOLDER or check FOLDER [VERSE CHORUS PROTECTED] or summarize FOLDER [FOLDER ...]')
   if (action==='check') return check(dir,extra)
   fs.mkdirSync(dir,{mode:0o700})
   for (const run of ['manual','assisted']) fs.writeFileSync(path.join(dir,run+'.json'),JSON.stringify(template(run),null,2)+'\n',{flag:'wx',mode:0o600})

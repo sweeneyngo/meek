@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const pair = require('./compare.cjs')
+const trial = require('./compare.cjs')
 
 // An asymmetric float WAV with no leading metadata and known sample values.
 function fixture(t) {
@@ -50,7 +50,7 @@ test('blind matched takes preserve sample placement, shorter tails and both orig
   const originals = [tone('private dry.wav',2,0.1),tone('private mix.wav',3,0.4)]
   const start = 24013, end = 120013
   const args = [...inputs,file('trial'),String(start),String(end)]
-  const result = pair(args)
+  const result = trial(args)
   const log = fs.readFileSync(file('trial/monitor.json'),'utf8')
   assert.deepEqual(JSON.parse(log),result)
   assert(!log.includes('private'))
@@ -74,7 +74,7 @@ test('blind matched takes preserve sample placement, shorter tails and both orig
   assert(lua.includes('local frames=96000'))
   assert(lua.includes('local trims={'+result.A.trim_db+','+result.B.trim_db+'}'))
   assert(!lua.includes('private'))
-  assert.throws(() => pair(args),{code:'EEXIST'})
+  assert.throws(() => trial(args),{code:'EEXIST'})
   assert.equal(fs.readFileSync(file('trial/monitor.json'),'utf8'),log)
 })
 
@@ -83,11 +83,61 @@ test('silent passages, wrong rates and out-of-range selections never publish a t
   tone('ref.wav',2,0.1)
   tone('silent.wav',2,0)
   tone('wrong.wav',2,0.2,44100)
-  const compare = (name,start,end) => pair([file('ref.wav'),file(name),file('invalid'),start,end])
+  const compare = (name,start,end) => trial([file('ref.wav'),file(name),file('invalid'),start,end])
   assert.throws(() => compare('wrong.wav','0','48000'),/48 kHz/)
   assert.throws(() => compare('ref.wav','0','48000.5'),/passage/)
   assert.throws(() => compare('ref.wav','0','96001'),/outside source/)
   assert.throws(() => compare('silent.wav','0','96000'),/silent or ungated/)
+  for (const name of ['monitor.json','Compare.lua','reveal.json']) {
+    assert(!fs.existsSync(file('invalid/'+name)))
+  }
+})
+
+test('a third take shares the same clock, loudness target and anonymous order', t => {
+  const { file, tone } = fixture(t)
+  // The last input has the lowest level and ends first. Keep its missing tail silent.
+  const names = ['private manual.wav','private prepared.wav','private neutral.wav']
+  const inputs = names.map((name,i) => tone(name, [4,3,2][i], [0.25,0.5,0.05][i]))
+  const start=12039, end=156039
+  const result = trial([...names.map(file),file('three'),String(start),String(end)])
+  const read = name => fs.readFileSync(file('three/'+name),'utf8')
+  const key = JSON.parse(read('reveal.json'))
+  assert.deepEqual(Object.values(key).sort(),[1,2,3])
+  assert.deepEqual(JSON.parse(read('monitor.json')),result)
+  assert.equal(result.start_frame,start)
+  assert.equal(result.end_frame_exclusive,end)
+  const loudness = []
+  const trims = []
+  for (const letter of 'ABC') {
+    const i = key[letter+'_input']-1
+    const expected = Buffer.alloc((end-start)*8)
+    samples(inputs[i]).copy(expected,0,start*8,end*8)
+    assert(samples(fs.readFileSync(file('three/'+letter+'.wav'))).equals(expected), 'Excerpt samples changed')
+    assert(fs.readFileSync(file(names[i])).equals(inputs[i]))
+    const level = result[letter]
+    assert(level.true_peak_dbtp < 0)
+    assert(i===2 ? level.trim_db===0 : level.trim_db < -10)
+    loudness.push(level.lufs)
+    trims.push(level.trim_db)
+  }
+  const range=Math.max(...loudness)-Math.min(...loudness)
+  assert(range<=0.200001 && result.residual_lu===Number(range.toFixed(2)))
+  assert(read('Compare.lua').includes('local trims={'+trims.join(',')+'}'))
+  for (const name of ['Compare.lua','reveal.json','monitor.json']) assert(!read(name).includes('private'))
+})
+
+test('an ineligible third take prevents playback instead of falling back to a pair', t => {
+  const { file, tone } = fixture(t)
+  tone('ref.wav',3,0.1)
+  tone('silent.wav',2,0)
+  tone('wrong.wav',2,0.2,44100)
+  tone('short.wav',1,0.1)
+  const inputs = [file('ref.wav'),file('ref.wav')]
+  const args = [file('invalid'),'48000','96000']
+  assert.throws(() => trial([...inputs,file('wrong.wav'),...args]),/48 kHz/)
+  assert.throws(() => trial([...inputs,file('short.wav'),...args]),/outside source/)
+  assert.throws(() => trial([...inputs,...inputs,...args]),/two or three/)
+  assert.throws(() => trial([...inputs,file('silent.wav'),...args]),/silent or ungated/)
   for (const name of ['monitor.json','Compare.lua','reveal.json']) {
     assert(!fs.existsSync(file('invalid/'+name)))
   }

@@ -2,15 +2,13 @@
 const types = ['master','personal','estimate']
 const rounded = x => Math.round(x*1000)/1000 || 0
 const ascending = (a,b) => a-b
-const straddles = (a,b,x) => a<x && x<b
-
-const {quantile,passageGroups} = require('./targets.cjs')
+const {quantile,passageGroups,opposite,unstableMedian} = require('./targets.cjs')
 
 function summarize(type,songs,candidate) {
   const values=[]
   let unstable=false, weighted=0, incomplete=0
   const splits={same_passage:0,different_passages_only:0,unresolved:0}
-  const crosses=sorted=>straddles(sorted[0],sorted.at(-1),candidate)
+  const crosses=sorted=>opposite([sorted[0],sorted.at(-1)],candidate)
   for (const rows of songs.values()) {
     const repeats=rows.map(r=>r.value).sort(ascending)
     const groups=passageGroups(rows)?.map(group=>group.map(r=>r.value).sort(ascending))
@@ -33,8 +31,7 @@ function summarize(type,songs,candidate) {
   const interval=count>=4?'middle_half':count>=2?'observed':'single'
   const bounds=count>=4?[.25,.75]:[0,1]
   const range_db=count===1?null:bounds.map(p=>rounded(quantile(values,p)))
-  // Omitting the largest or smallest song bounds all leave-one-out medians.
-  if (count>=4 && straddles(quantile(values.slice(0,-1)),quantile(values.slice(1)),candidate)) unstable=true
+  if (unstableMedian(values,candidate)) unstable=true
   return {type,count,median_db:rounded(median),delta_db:candidate-median,range_db,interval,unstable,
     passage_weighted_songs:weighted,...(type==='estimate'?{splits}:{incomplete_passage_songs:incomplete})}
 }
@@ -66,7 +63,7 @@ function compare(records,candidate,source,field) {
   for (const [type,songs] of sources) if (songs.size) groups.push(summarize(type,songs,x))
   let reason=null
   if (!groups.length) reason='no_comparable_songs'
-  else if (groups.some(g=>g.delta_db<0) && groups.some(g=>g.delta_db>0)) reason='conflicting_sources'
+  else if (opposite(groups.map(g=>g.delta_db),0)) reason='conflicting_sources'
   else if (groups.some(g=>g.unstable)) reason='unstable_direction'
   else if (estimate) reason='estimates_only'
   else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason='limited_reference_evidence'

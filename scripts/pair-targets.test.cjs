@@ -76,6 +76,35 @@ test('source counts, conflicts before rounding, neutral ties and explicit filter
   assert.equal(pairTargets(masters,candidate,'personal').prominence.reason,'no_comparable_songs')
 })
 
+test('sparse personal levels can reverse a direction independently for each ratio',()=>{
+  const master=[1,2,3,4].map(i=>row('m'+i,-8,-18))
+  const candidate=row('trial',-10,-20,'personal')
+  const compare=values=>pairTargets([...master,...values.map((p,i)=>row('p'+i,p,-19,'personal'))],candidate)
+  for (const values of [[-13,-5],[-13,-9,-5]]) {
+    const {prominence,depth}=compare(values)
+    assert.equal(prominence.reason,'unstable_direction')
+    assert.equal(prominence.groups[1].unstable,true)
+    assert.equal(prominence.groups[1].interval,'observed')
+    assert.equal(depth.status,'descriptive')
+    assert.equal(compare(values.slice(0,-1)).prominence.reason,'conflicting_sources')
+  }
+  for (const stable of [[-9],[-9,-5],[-9,-8,-5]]) assert.equal(compare(stable).prominence.status,'descriptive')
+  assert.equal(pairTargets(master.slice(1),candidate).prominence.reason,'limited_reference_evidence')
+})
+
+test('decimal ties survive nested medians and leave-one-song-out checks',()=>{
+  const candidate=row('trial',-9.998)
+  const library=[1,2,3,4].flatMap(i=>[
+    row('m'+i,-8.998),
+    ...[-9.999,-9.997].map((p,k)=>({...row('p'+i,p,0,'personal'),version:5,passage:'a'+k,start:0,end:1}))
+  ])
+  const result=pairTargets(library,candidate).prominence
+  assert.equal(result.status,'descriptive')
+  assert.equal(result.groups[1].delta_db,0)
+  const tied=[-9.999,-9.997,-9.995].map((p,i)=>row('a'+i,p,0,'personal'))
+  assert.equal(pairTargets(tied,candidate).prominence.groups[0].unstable,false)
+})
+
 test('no pooling with separated sources, even for matching keys or complete sums',()=>{
   const known=row('known',-1), estimate=row('held',0,0,'estimate')
   const models=[row('other',-2,0,'estimate'),row('OTHER',1,0,'estimate')]

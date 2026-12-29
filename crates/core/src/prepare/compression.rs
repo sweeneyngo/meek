@@ -1,5 +1,5 @@
 //! Optional leveling looks at the signal after pre-FX rides and before inserts or faders.
-use super::{HOP, Ride, SR, Serialize, deess::Selection, median, rounded};
+use super::{HOP, Observation, Ride, SR, Serialize, deess::Selection, median, rounded};
 use crate::stats::percentile;
 
 #[derive(Default)]
@@ -84,7 +84,7 @@ impl Drive {
         self.untreated[second].push((start, rms_db));
     }
 
-    pub fn evaluate(mut self, deess: &Selection, bed_end: usize) -> Leveling {
+    pub fn evaluate(mut self, deess: &Selection, notes: &[Observation], bed_end: usize) -> Leveling {
         let mut result = Leveling {
             frames: self.levels.len(),
             ..Default::default()
@@ -101,9 +101,15 @@ impl Drive {
         let mut crests = vec![];
         // Leveling precedes the de-esser, so its input spread includes the
         // consonants. Only independent peaks can justify adding it.
+        // A sustained rise straddling the second boundary can look like two peaks.
+        // Keep it in the drive distribution but exclude it from crest evidence.
+        let lifts: Vec<_> = notes.iter().filter(|n| n.kind == "sustained_lift").collect();
         let mut qualifies = vec![false; self.untreated.len()];
         for (second, frames) in self.untreated.iter_mut().enumerate() {
-            frames.retain(|&(start, _)| !deess.covers(start));
+            frames.retain(|&(start, _)| {
+                let next = lifts.partition_point(|n| n.end <= start);
+                !deess.covers(start) && lifts.get(next).is_none_or(|n| n.start >= start + HOP)
+            });
             let levels: Vec<_> = frames.iter().map(|&(_, db)| db).collect();
             if levels.len() < 40 {
                 continue;

@@ -33,6 +33,16 @@ for i=0,r.CountTracks(0)-1 do
   end
 end
 
+-- REAPER can return an inactive empty envelope on a freshly imported track.
+-- Accept only that default state or an absent envelope.
+local function unused(t,name)
+  local e=r.GetTrackEnvelopeByChunkName(t,name)
+  if not e then return true end
+  if r.CountAutomationItems(e)~=0 or r.CountEnvelopePoints(e)~=0 then return false end
+  local valid,chunk=r.GetEnvelopeStateChunk(e,"",false)
+  return valid and chunk:match("\n%s*ACT%s+([01])%s")=="0"
+end
+
 local function describe(t)
   if not t then return "null" end
   local fx,points={},{}
@@ -53,8 +63,15 @@ local function describe(t)
       points[#points+1]=("[%d,%s,%d]"):format(math.floor(time*48000+0.5),number(db(gain)),shape)
     end
   end
-  return ('{"db":%s,"active":%s,"points":[%s],"fx":[%s]}'):format(
-    number(db(r.GetMediaTrackInfo_Value(t,"D_VOL"))),tostring(active),table.concat(points,","),table.concat(fx,","))
+  -- D_VOL alone cannot describe the ordinary post-FX Volume envelope.
+  -- The separate pre-FX ride points above do not move this fader.
+  local volume=r.GetMediaTrackInfo_Value(t,"D_VOL")
+  local static=r.GetPlayState()==0 and volume>0 and r.GetMediaTrackInfo_Value(t,"B_MUTE")==0
+    and r.GetMediaTrackInfo_Value(t,"I_SOLO")==0
+    and unused(t,"<VOLENV2")
+    and unused(t,"<MUTEENV")
+  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx":[%s]}'):format(
+    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),table.concat(fx,","))
 end
 
 local vocal=tracks.Vocal

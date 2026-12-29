@@ -79,11 +79,21 @@ Available stereo sends follow the vocal fader and carry audio only. Returns have
 
 ## Review your edits
 
-Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for the original JSON output.
+Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for JSON output.
 
 AA compares faders and envelope point levels within a strict 0.01 dB tolerance. It checks point positions on the 48 kHz clock and their shapes. Resetting a nonzero fader to unity removes that suggestion. A missing or ambiguous track is unknown. A snapshot from a different run fails the comparison. A changed curve can have many values, so the summary shows its planned gain and edit status. It does not infer a single replacement gain or judge the edit.
 
 New ReaEQ plans also check that Band 2 is enabled as a bell. Disabling the band alone counts as an adjustment. Bypassing the plugin or track FX reports bypassed. An unexpected layout, an extra active filter or EQ automation can make the static comparison unavailable. Older reports without `eq_band` can only confirm their listed numerical controls. See [how the EQ was tested](../qa/stock.md#measure-the-low-mid-bell).
+
+### Did the lead move relative to the backing?
+
+Stop playback and run the new bundle’s **Snapshot.lua**. Look for **Fader difference**. Lowering both tracks by 3 dB for headroom changes the individual faders while leaving the difference unchanged. If you then raise only the vocal by 0.5 dB, the change reads +0.50 dB.
+
+In JSON, `fader_balance.planned_db` and `measured_db` are the vocal fader minus the instrumental fader in the plan and snapshot respectively. `delta_db` is the measured difference minus the planned difference. The calculation precedes rounding to 0.001 dB. A positive change puts the lead fader higher relative to the backing than AA suggested.
+
+The field is null for a neutral plan, a stopped import, an older snapshot or a missing reading. Both tracks need identifiable, finite fader positions from −150 to +24 dB. Playback, mute, solo or an ordinary Volume or Mute envelope on either track can prevent that reading. A completely empty, inactive envelope is allowed. The separate pre-FX rides do not move the faders.
+
+Read this alongside the ride and effect checks. Clip gain, routing, automation and processing can all change what you hear. The number describes only two fader positions. It never changes another mix or records a preference.
 
 ## Listen for vocal placement
 

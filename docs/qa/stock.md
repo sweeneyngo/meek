@@ -74,6 +74,16 @@ On Windows REAPER 7.76 x64 the first vocal sample above 0.00001 was frame 19201 
 
 CI runs `node --test scripts/preview.test.cjs` for project transformations and refusal cases, plus the Rust print tests for signal errors. Actual REAPER runs remain local.
 
+## Check relative fader changes
+
+Use the [isolated Windows profile](../guides/prepare.md#print-a-fresh-aa-session-offscreen) with English action names and a new folder.
+
+```powershell
+node scripts/check-faders.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-faders
+```
+
+The check imports two generated tones, reopens the project and takes ten snapshots without playback. The initial difference and a shared −3 dB trim must each give zero change. Lifting the vocal by 0.5 dB must give +0.5 dB. The difference must disappear when the backing is muted or soloed and when a simulated transport reports playback. Restoring a stopped, unmuted state must recover it. A post-FX Volume envelope on the lead and a Mute envelope on the backing must each invalidate the corresponding reading. It checks [the reported positions](../guides/prepare.md#did-the-lead-move-relative-to-the-backing) only.
+
 ## Verify a single fader trial
 
 Use the [same isolated Windows profile](../guides/prepare.md#print-a-fresh-aa-session-offscreen) and a fresh folder. The generated fixture deliberately exceeds the true peak limit on a copy. Keep failed prints out of playback.

@@ -663,6 +663,22 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
 pub fn retained(bundle: &Path, snapshot: &Path, text: bool) -> std::result::Result<String, String> {
     compare(bundle, snapshot, text).map_err(|e| e.to_string())
 }
+
+// Fader positions only. Subtract before rounding so an equal trim cancels.
+// Older snapshots cannot distinguish a static fader from Volume automation.
+fn fader_balance(p: &MixPlan, s: &Value) -> Option<[f64; 3]> {
+    if p.neutral {
+        return None;
+    }
+    let level = |track: &Value| {
+        let db = track["db"].as_f64()?;
+        (track["static_fader"] == true && (-150.0..=24.0).contains(&db)).then_some(db)
+    };
+    let planned = p.vocal_db - p.instrumental_db;
+    let measured = level(&s["vocal"])? - level(&s["instrumental"])?;
+    Some([planned, measured, measured - planned].map(|db| (db * 1000.).round() / 1000.))
+}
+
 fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     let m = read(&bundle.join("manifest.json"))?;
     let s = read(snapshot)?;
@@ -702,7 +718,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
         return Ok(
             json!({"run":m["run"], "status":"import_stopped","reason":reason,"muted_and_bypassed":bypassed,
-             "vocal":"unknown","instrumental":"unknown","rides":[],"fx":"unavailable"})
+             "vocal":"unknown","instrumental":"unknown","fader_balance":null,"rides":[],"fx":"unavailable"})
             .to_string(),
         );
     }
@@ -713,6 +729,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         _ => "adjusted",
     };
     let v = &s["vocal"];
+    let balance = fader_balance(&p, &s);
     let vocal = fader("vocal", p.vocal_db);
     let instrumental = fader("instrumental", p.instrumental_db);
     let mut lines = Vec::new();
@@ -726,6 +743,13 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
                 .as_f64()
                 .map_or_else(|| "unavailable".to_string(), |x| format!("{x:+.2} dB"));
             lines.push(format!("{name} fader: {status} | planned {gain:+.2} dB | snapshot {actual}"));
+        }
+        if let Some([planned, measured, delta]) = balance {
+            lines.push(format!(
+                "Fader difference (vocal minus instrumental) | planned {planned:+.2} dB | snapshot {measured:+.2} dB | change {delta:+.2} dB"
+            ));
+        } else if !p.neutral {
+            lines.push("Fader difference unavailable. Check both tracks and their Volume automation with playback stopped.".into());
         }
         if p.rides.is_empty() {
             lines.push("No pre-FX rides planned.".into());
@@ -775,7 +799,8 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         lines.extend(readback::text(&fx));
         return Ok(lines.join("\n"));
     }
-    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"rides":rides,"fx":fx}).to_string())
+    let faders = balance.map(|[planned, measured, delta]| json!({"planned_db":planned,"measured_db":measured,"delta_db":delta}));
+    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"fader_balance":faders,"rides":rides,"fx":fx}).to_string())
 }
 
 #[cfg(test)]

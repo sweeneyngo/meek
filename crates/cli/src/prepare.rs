@@ -1,3 +1,5 @@
+#[path = "edit_context.rs"]
+mod edit_context;
 #[path = "explain.rs"]
 mod explain;
 #[path = "foundation.rs"]
@@ -718,7 +720,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
         return Ok(
             json!({"run":m["run"], "status":"import_stopped","reason":reason,"muted_and_bypassed":bypassed,
-             "vocal":"unknown","instrumental":"unknown","fader_balance":null,"rides":[],"fx":"unavailable"})
+             "vocal":"unknown","instrumental":"unknown","fader_balance":null,"edit_context":null,"rides":[],"fx":"unavailable"})
             .to_string(),
         );
     }
@@ -756,8 +758,8 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
     }
     let mut rides = vec![];
-    for r in p.rides {
-        let expected = [(r.start, 0.), (r.start + 960, r.gain_db), (r.end - 960, r.gain_db), (r.end, 0.)];
+    for r in &p.rides {
+        let expected = edit_context::corners(r);
         let status = match v["points"].as_array() {
             None => "unknown",
             Some(_) if !v["active"].is_boolean() => "unknown",
@@ -795,12 +797,14 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
     }
     let fx = readback::compare(bundle, &m, &s);
+    let context = edit_context::compare(&p.rides, &s, &fx);
     if text {
+        lines.push(edit_context::text(&context));
         lines.extend(readback::text(&fx));
         return Ok(lines.join("\n"));
     }
     let faders = balance.map(|[planned, measured, delta]| json!({"planned_db":planned,"measured_db":measured,"delta_db":delta}));
-    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"fader_balance":faders,"rides":rides,"fx":fx}).to_string())
+    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"fader_balance":faders,"edit_context":context,"rides":rides,"fx":fx}).to_string())
 }
 
 #[cfg(test)]

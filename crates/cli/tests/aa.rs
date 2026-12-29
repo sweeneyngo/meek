@@ -26,16 +26,19 @@ fn args(dir: &Path) -> Command {
     ]);
     cmd
 }
-#[test]
-fn two_files() {
-    let tmp = tempfile::tempdir().unwrap();
-    let d = tmp.path();
+fn single_ride_inputs(d: &Path) {
     fixture(
         d,
         "聲 音.wav",
         r"aevalsrc=0.08*sin(2*PI*250*t)*gt(t\,0.4)*(1+2*between(t\,1.2\,1.4)):s=44100:d=3",
     );
     fixture(d, "bed.flac", "aevalsrc=0.1*sin(2*PI*500*t)|0.1*sin(2*PI*500*t):s=48000:d=4");
+}
+#[test]
+fn two_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    single_ride_inputs(d);
     let run = |name: &str| {
         let out = args(d).arg(name).output().unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -445,6 +448,93 @@ fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
         .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav", "--json"]));
     assert_eq!(balance["plan"], trial["plan"]);
     assert!(balance["foundation"].is_null());
+}
+
+#[test]
+fn retained_edit_context_is_independent_of_fader_position() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    single_ride_inputs(d);
+    let out = args(d).arg("session").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let p = &report["plan"];
+    let [ride] = p["rides"].as_array().unwrap().as_slice() else {
+        panic!("expected one ride")
+    };
+    let start = ride["start"].as_u64().unwrap();
+    let end = ride["end"].as_u64().unwrap();
+    let gain = &ride["gain_db"];
+    let base = json!({"schema":1,"run":report["run"],"variant":"Meek","native":[],
+        "vocal":{"db":p["vocal_db"].as_f64().unwrap()+0.5,"static_fader":true,"active":true,"fx_count":0,"fx":[],
+            "points":[[0,0,0],[start,0,0],[start+960,gain,0],[end-960,gain,0],[end,0,0]]},
+        "instrumental":{"db":p["instrumental_db"],"static_fader":true,"active":true,"points":[],"fx_count":0,"fx":[]}});
+    let read = |s: &Value, flags: &[&str]| {
+        fs::write(d.join("snap.json"), s.to_string()).unwrap();
+        let out = cli()
+            .current_dir(d)
+            .args(["retained", "--bundle", "session", "--snapshot", "snap.json"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(!text.contains("private-marker"));
+        text
+    };
+    let check = |s: &Value, vocal: &str, bed: &str, chain: &str, backing: &str| {
+        let result: Value = serde_json::from_str(&read(s, &[])).unwrap();
+        assert_eq!(result["fader_balance"]["delta_db"], 0.5);
+        assert_eq!(result["fx"], "unplanned");
+        assert_eq!(
+            result["edit_context"],
+            json!({"vocal_pre_fx":vocal,"instrumental_pre_fx":bed,
+            "vocal_return_fx":chain,"instrumental_fx":backing})
+        );
+        result
+    };
+    check(&base, "matched", "matched", "matched", "matched");
+    let mut s = base.clone();
+    s["vocal"]["points"].as_array_mut().unwrap().push(json!([end + 4800, -2, 0]));
+    assert_eq!(check(&s, "changed", "matched", "matched", "matched")["rides"][0]["status"], "kept");
+    s["vocal"]["name"] = json!("private-marker");
+    let text = read(&s, &["--text"]);
+    assert!(text.lines().any(|line| line.starts_with("Other edits |")));
+    assert!(text.contains("+0.50 dB"));
+    let mut s = base.clone();
+    s["vocal"]["points"].as_array_mut().unwrap().pop();
+    check(&s, "changed", "matched", "matched", "matched");
+    let mut s = base.clone();
+    s["vocal"]["active"] = json!(false);
+    check(&s, "changed", "matched", "matched", "matched");
+    let mut s = base.clone();
+    s["vocal"]["points"][0][1] = json!(1);
+    s["instrumental"]["points"] = json!([[0, -2, 0]]);
+    check(&s, "changed", "changed", "matched", "matched");
+    let mut s = base.clone();
+    s["native"] = json!([{"track":"Vocal","slot":0,"effect":null,"matched":false,"enabled":true,"offline":false,
+        "controls":{},"send_db":null,"routed":true}]);
+    for (i, role) in ["vocal", "instrumental"].iter().copied().enumerate() {
+        s[role]["fx_count"] = json!(1);
+        s[role]["fx"] = json!([{"id":format!("{{01234567-89AB-CDEF-0123-456789ABCDE{i}}}"),"enabled":true}]);
+    }
+    let extra = check(&s, "matched", "matched", "changed", "changed");
+    assert!(!extra.to_string().contains("01234567"));
+    let mut s = base.clone();
+    for role in ["vocal", "instrumental"] {
+        s[role].as_object_mut().unwrap().remove("fx_count");
+    }
+    check(&s, "matched", "matched", "unknown", "unknown");
+    let mut s = base.clone();
+    s["vocal"]["points"][0][1] = json!("private-marker");
+    s["instrumental"]["active"] = Value::Null;
+    s["native"] = Value::Null;
+    s["instrumental"]["fx_count"] = json!("private-marker");
+    check(&s, "unknown", "unknown", "unknown", "unknown");
+    s["import_stopped"] = json!({"reason":"missing_fx","muted_and_bypassed":true});
+    let stopped: Value = serde_json::from_str(&read(&s, &[])).unwrap();
+    assert_eq!(stopped.get("edit_context"), Some(&Value::Null));
 }
 
 #[test]

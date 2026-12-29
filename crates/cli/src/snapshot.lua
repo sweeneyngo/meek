@@ -46,7 +46,8 @@ end
 local function describe(t)
   if not t then return "null" end
   local fx,points={},{}
-  for i=0,r.TrackFX_GetCount(t)-1 do
+  local count=r.TrackFX_GetCount(t)
+  for i=0,count-1 do
     local id=guid(t,i)
     if id then fx[#fx+1]=('{"id":"%s","enabled":%s}'):format(id,tostring(r.TrackFX_GetEnabled(t,i))) end
   end
@@ -70,8 +71,8 @@ local function describe(t)
     and r.GetMediaTrackInfo_Value(t,"I_SOLO")==0
     and unused(t,"<VOLENV2")
     and unused(t,"<MUTEENV")
-  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx":[%s]}'):format(
-    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),table.concat(fx,","))
+  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s]}'):format(
+    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),count,table.concat(fx,","))
 end
 
 local vocal=tracks.Vocal

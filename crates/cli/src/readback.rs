@@ -176,7 +176,7 @@ fn display(value: &Value, unit: &str) -> String {
 
 pub(super) fn text(result: &Value) -> Vec<String> {
     if result == "unplanned" {
-        return vec!["FX unplanned. Only planned gain changes are compared.".into()];
+        return vec!["No effects were planned for the balance project.".into()];
     }
     let Some(stages) = result["stages"].as_array() else {
         return vec!["FX unavailable. Check the saved report and snapshot version.".into()];
@@ -261,6 +261,39 @@ mod tests {
              "controls":{"3":120},"routed":true,"send_db":-34}
         ]});
         (dir, manifest, snapshot)
+    }
+
+    #[test]
+    fn context_distinguishes_changed_and_unverifiable_effects() {
+        let (dir, manifest, mut s) = fixture();
+        s["vocal"] = json!({"fx_count":1,"fx":[{"id":"private","enabled":true}]});
+        let context = |snapshot: &Value| {
+            let fx = compare(dir.path(), &manifest, snapshot);
+            super::super::edit_context::compare(&[], snapshot, &fx)["vocal_return_fx"].clone()
+        };
+        assert_eq!(context(&s), "matched");
+        let mut change = s.clone();
+        change["native"][2]["send_db"] = json!(-30);
+        assert_eq!(context(&change), "changed");
+        change["native"][2]["matched"] = json!(false);
+        assert_eq!(context(&change), "unknown");
+        change = s.clone();
+        change["native"][1]["enabled"] = json!(false);
+        assert_eq!(context(&change), "changed");
+        change = s.clone();
+        change["native"][1]["offline"] = json!(true);
+        assert_eq!(context(&change), "unknown");
+        change = s.clone();
+        change["native"].as_array_mut().unwrap().push(s["native"][1].clone());
+        assert_eq!(context(&change), "unknown");
+        change["native"][3]["slot"] = json!(1);
+        assert_eq!(context(&change), "changed");
+        s["variant"] = json!("Foundation");
+        assert_eq!(context(&s), "changed");
+        s["native"].as_array_mut().unwrap().truncate(1);
+        assert_eq!(context(&s), "matched");
+        s["vocal"]["fx_count"] = json!(0);
+        assert_eq!(context(&s), "unknown");
     }
 
     #[test]

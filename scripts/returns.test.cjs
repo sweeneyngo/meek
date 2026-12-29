@@ -124,3 +124,32 @@ test('invalid, silent and truncated changes fail closed',t=>{
     assert.throws(()=>checkWetChange(a,b,b,{...section,...bad}))
   }
 })
+
+test('leveling reductions use stereo energy on exact cue frames and scan the full print',t=>{
+  const {measureLeveling} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const cue = {peak:[4356,6276],recovery:[6276,8196],drop_db:8}
+  const on = print([4356,.125,0],[6275,0,-.125],[6276,.0625,0],[8195,0,-.0625])
+  const off = print([4355,.5,0],[4356,.25,0],[6275,0,-.125],[6276,.03125,0],[8195,0,-.03125],[8199,0,.75])
+  const result = measureLeveling(on,off,cue)
+  assert.equal(result.peak_difference,.75)
+  assert(Math.abs(result.peak_reduction_db-10*Math.log10(2.5))<1e-10)
+  assert(Math.abs(result.recovery_reduction_db-20*Math.log10(.5))<1e-10)
+})
+
+test('leveling requires complete audible cues, finite prints and measurable change',t=>{
+  const {measureLeveling} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const cue = {peak:[0,1920],recovery:[2400,4320],drop_db:7}
+  const on = print([0,.25,0],[2400,.125,0]), off = print([0,.5,0],[2400,.125,0])
+  assert.equal(measureLeveling(on,off,cue).recovery_reduction_db,0)
+  for (const bad of [on,print([0,.25,0]),print([2400,.125,0]),{...off,length:length-8},
+    print([0,.5,0],[2400,.125,0],[8199,NaN,0])]) {
+    assert.throws(()=>measureLeveling(on,bad,cue))
+    assert.throws(()=>measureLeveling(bad,on,cue))
+  }
+  for (const patch of [{peak:[0,1919]},{peak:[-1,1919]},{peak:[.1,1920.1]},{drop_db:NaN},
+    {recovery:[1919,3839]},{recovery:[6281,8201]}]) {
+    assert.throws(()=>measureLeveling(on,off,{...cue,...patch}))
+  }
+})

@@ -315,6 +315,60 @@ test('send trials require exactly one existing post-fader return and preserve th
   assert.throws(()=>renderCopy(template(3),'without-echo','copy',{entry:'Space',tracks:3,frames:288000},receipt))
 })
 
+test('leveling bypass requires responsive Space and a single trial',()=>{
+  const {preview} = require('./preview.cjs')
+  const trial = ['--space','--responsive','--trial-bypass=leveling']
+  // Stop at required inputs, before resolving a profile or starting the host.
+  assert.throws(()=>preview(trial),/Missing --vocal/)
+  for (const missing of ['--space','--responsive'])
+    assert.throws(()=>preview(trial.filter(arg=>arg!==missing)),/trial/)
+  for (const other of ['--neutral','--trial-bypass=leveling','--trial-send=room','--trial-section=1','--trial-vocal-db=-1'])
+    assert.throws(()=>preview([...trial,other]),/trial/)
+  assert.throws(()=>preview(['--space','--responsive','--trial-bypass=de_essing']),/trial/)
+})
+
+test('leveling bypass requires one identified insert and its measured release cue',()=>{
+  const {levelingTrial,checkLevelingTrial} = require('./preview.cjs')
+  const eq = {role:'low_mid',effect:'ReaEQ'}, comp = {role:'leveling',effect:'ReaComp'}
+  const deess = {role:'de_essing',effect:'ReaComp'}
+  const stages = [eq,comp,deess]
+  const cue = {peak:[4800,6720],recovery:[7200,9120],drop_db:6}
+  const response = {leveling_check:cue,estimated_crest_reduction_db:1.25}
+  const select = (inserts,values=response)=>levelingTrial({...report,foundation:{
+    entry:'Open Foundation.lua',stages:inserts,evidence:{response:values}}})
+  const trial = select(stages)
+  assert.deepEqual(trial,{index:1,cue,estimate:1.25})
+  assert.equal(select([comp,deess]).index,0)
+  for (const bad of [[eq,deess],[comp,comp],[{...comp,effect:'ReaEQ'}]]) assert.throws(()=>select(bad))
+  for (const bad of [null,{}, {...response,leveling_check:null},{...response,estimated_crest_reduction_db:NaN}])
+    assert.throws(()=>select(stages,bad))
+
+  const inserts = stages.map((stage,slot)=>({...stage,slot,track:'Vocal'}))
+  const chain = [...inserts,{role:'room',effect:'ReaVerbate',track:'Vocal Room',slot:0}]
+  const processing = {stages:chain.map(stage=>({...stage,status:'confirmed'}))}
+  const before = {variant:'Space',vocal:{db:1,fx:inserts.map(({slot})=>({id:'fx-'+slot,enabled:true}))},
+    native:chain.map(({slot,track,effect})=>({slot,track,effect,enabled:true,offline:false,matched:true,routed:true}))}
+  const after = structuredClone(before)
+  after.native[1].enabled = after.vocal.fx[1].enabled = false
+  const check = (a=before,b=after,p=processing)=>checkLevelingTrial(a,b,p,trial)
+  const expected = structuredClone(processing)
+  expected.stages[1].status = 'bypassed'
+  const original = structuredClone({before,after,processing})
+  assert.deepEqual(check(),expected)
+  assert.deepEqual({before,after,processing},original)
+  for (const edit of [
+    (a,b)=>{b.native[1].enabled=true}, (a,b)=>{b.vocal.fx[1].enabled=true},
+    (a,b)=>{b.native[2].enabled=b.vocal.fx[2].enabled=false}, (a,b)=>{b.vocal.db=0},
+    a=>{a.native[1].enabled=false}, a=>{a.vocal.fx[1].enabled=false},
+    (a,b)=>{a.native[1].slot=b.native[1].slot=2},
+    (a,b,p)=>{p.stages[1].status='adjusted'}, (a,b,p)=>{p.stages[1].role='de_essing'}
+  ]) {
+    const args = structuredClone([before,after,processing])
+    edit(...args)
+    assert.throws(()=>check(...args))
+  }
+})
+
 test('send notes separate the selected effect from the marked window and the full mix',()=>{
   const {sendNotes} = require('./preview.cjs')
   const base = {trial_send:'echo',original_send_db:-28,trial_send_db:-31}
@@ -330,4 +384,14 @@ test('send notes separate the selected effect from the marked window and the ful
     assert(text.includes(phrase),phrase)
   }
   assert.doesNotMatch(text,/NaN|Infinity|undefined|null/)
+})
+
+test('leveling comparisons keep both readings even at the edges of a print',()=>{
+  const {levelingWindow} = require('./preview.cjs')
+  const at = (i,n=960000)=>levelingWindow({peak:[i-3840,i-1920],recovery:[i,i+1920]},n)
+  assert.deepEqual(at(3840),[0,576000])
+  assert.deepEqual(at(480000),[192000,768000])
+  assert.deepEqual(at(958080),[384000,960000])
+  assert.deepEqual(at(48000,96000),[0,96000])
+  assert.throws(()=>at(959000))
 })

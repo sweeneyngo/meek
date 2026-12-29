@@ -5,12 +5,14 @@ local function near(x,y,tolerance)
   assert(math.abs(x-y) <= (tolerance or 0.000001),"Unexpected host value")
 end
 
+local bypassed
 local function check_fx(t,chain)
   assert(r.TrackFX_GetCount(t)==#chain)
   for n,spec in ipairs(chain) do
     local k=n-1
     local fx,controls=table.unpack(spec)
-    assert(r.TrackFX_GetEnabled(t,k) and not r.TrackFX_GetOffline(t,k))
+    local enabled=chain~=chains[1] or k~=bypassed
+    assert(r.TrackFX_GetEnabled(t,k)==enabled and not r.TrackFX_GetOffline(t,k))
     assert(select(2,r.TrackFX_GetFXName(t,k,""))=="VST: "..fx.." (Cockos)")
     for _,c in ipairs(controls) do
       local i,label,target=table.unpack(c)
@@ -25,7 +27,7 @@ local function check_fx(t,chain)
   end
 end
 
-local trial=trial_db~=nil or trial_section~=nil or trial_send~=nil
+local trial=trial_db~=nil or trial_section~=nil or trial_send~=nil or trial_bypass~=nil
 local delta_run=delta_frames~=nil
 local space=entry=="Space" and (#sends==1 or #sends==2)
 
@@ -261,7 +263,13 @@ local function check()
     local v=r.GetTrack(0,0)
     near(r.GetMediaTrackInfo_Value(v,"D_VOL"),10^(gain[1]/20))
     local verify
-    if trial_send then
+    if trial_bypass~=nil then
+      assert(not trial_send and not trial_db and not trial_section and space and r.GetPlayState()==0)
+      assert(chains[1][trial_bypass+1][1]=="ReaComp")
+      verify_project(false)
+      r.TrackFX_SetEnabled(v,trial_bypass,false)
+      bypassed=trial_bypass
+    elseif trial_send then
       assert(r.GetPlayState()==0)
       verify_project(false)
       sends[trial_send]=sends[trial_send]-3

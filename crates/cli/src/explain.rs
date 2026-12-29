@@ -77,7 +77,7 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
                 (
                     "ReaComp de-essing",
                     format!(
-                        "Check {:.3}-{:.3} s first. Wet rises to 25% in {} selected consonants and returns to zero between them. The filtered detector turns down the whole voice. Bypass if words lose clarity.",
+                        "Check {:.3}-{:.3} s first. Wet rises to 25% in {} selected consonants and returns to zero between them. The filtered detector turns down the whole voice. AA checks for separate peaks before adding leveling. Bypass if words lose clarity.",
                         first[0].as_f64().unwrap() / clock,
                         first[1].as_f64().unwrap() / clock,
                         spans.len()

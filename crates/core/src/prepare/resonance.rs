@@ -15,6 +15,17 @@ pub struct PeakSupport {
     pub frequency_hz: f64,
 }
 
+/// Centers of matching spectra on the plan clock. Gaps can include rejected
+/// harmonics, silence or a missing tone. Never turn these points into an edit.
+#[derive(Debug, Serialize)]
+pub struct ToneEvidence {
+    pub readings: usize,
+    pub first_frame: usize,
+    pub last_frame: usize,
+    pub largest_spacing_frames: usize,
+    pub audition_frame: usize,
+}
+
 struct Hit {
     pitch: f64,
     hz: f64,
@@ -242,6 +253,13 @@ fn persistent(histogram: &[Band], active: usize, frames: &[Option<Hit>], rests: 
         metric: "frequency_hz",
         value: rounded(median(&hits.iter().map(|(_, h)| h.hz).collect::<Vec<_>>())),
         cue: "Solo the vocal here. Listen for a fixed tone as the pitch changes. Check the backing for bleed before editing. This cue adds no EQ.",
+        tone_evidence: Some(ToneEvidence {
+            readings: hits.len(),
+            first_frame: hits.first()?.0,
+            last_frame: hits.last()?.0,
+            largest_spacing_frames: hits.windows(2).map(|w| w[1].0 - w[0].0).max()?,
+            audition_frame: *pos,
+        }),
         support: vec![],
     })
 }
@@ -355,6 +373,7 @@ fn stationary(frames: &[Option<Hit>], rests: &[Option<Unpitched>]) -> Option<Obs
             metric: "frequency_hz",
             value: hz,
             cue: "Listen for a whistle on all three notes with the backing muted. Leave the tone alone if it follows the voice. This cue adds no EQ.",
+            tone_evidence: None,
             support: support.into_iter().cloned().collect(),
         });
     }

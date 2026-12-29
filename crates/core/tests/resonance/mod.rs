@@ -124,6 +124,7 @@ fn stationary_peak_is_one_tentative_listening_interval_across_levels_and_bin_off
         assert_eq!(peaks.len(), 1, "{hz} Hz at gain {gain}: {:?}", review.observations);
         assert!(review.observations.iter().all(|o| o.kind != "persistent_tone"));
         let peak = peaks[0];
+        assert!(peak.tone_evidence.is_none());
         assert_eq!((peak.confidence, peak.metric), ("tentative", "frequency_hz"));
         assert!((peak.value - hz).abs() <= BIN);
         assert_eq!(peak.support.len(), 3);
@@ -219,6 +220,7 @@ fn a_strong_upper_line_must_not_pull_the_pitch_estimate_onto_itself() {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Probe {
     Independent,
+    LateCutoff,
     Clean,
     Shared,
     Held,
@@ -229,12 +231,14 @@ enum Probe {
     Faint,
 }
 
+const PERIOD: usize = 800 * SR / 1000;
+const CUTOFF: usize = 4 * PERIOD + 620 * SR / 1000;
+
 fn short_pitch_probe(case: Probe) -> Review {
     // Each 480 ms word has three 160 ms pitch plateaus. Put transitions
     // halfway between the scheduled 40 ms analysis centers.
     const STEP: usize = 160 * SR / 1000;
     const WORD: usize = 3 * STEP;
-    const PERIOD: usize = 800 * SR / 1000;
     let src = Source {
         rate: SR,
         frames: 6 * PERIOD,
@@ -264,6 +268,7 @@ fn short_pitch_probe(case: Probe) -> Review {
             let level = match case {
                 Probe::Clean | Probe::Continuous | Probe::Hum => 0.,
                 Probe::Intermittent if i >= 3 * PERIOD => 0.,
+                Probe::LateCutoff if i >= CUTOFF => 0.,
                 Probe::Faint => 0.01,
                 _ => 0.18,
             };
@@ -295,6 +300,31 @@ fn persistent_tone_is_a_listening_cue_without_three_sustained_notes() {
     assert_eq!((cue.confidence, cue.metric), ("tentative", "frequency_hz"));
     assert!((cue.value - LINE).abs() < 1.);
     assert!(cue.start < cue.end && cue.end <= marked.plan.vocal.frames);
+    assert!(cue.tone_evidence.is_some());
+}
+
+#[test]
+fn persistent_readings_stop_after_five_words_without_automating_the_span() {
+    // Identical 800 ms cycles, including the line phase. Only the sixth word is clean.
+    let marked = short_pitch_probe(Probe::LateCutoff);
+    let full = short_pitch_probe(Probe::Independent);
+    assert_eq!(marked.plan, short_pitch_probe(Probe::Clean).plan);
+    assert!(marked.plan.rides.is_empty());
+    let cue = marked.observations.iter().find(|o| o.kind == "persistent_tone").unwrap();
+    let evidence = cue.tone_evidence.as_ref().unwrap();
+    let all = full.observations.iter().find_map(|o| o.tone_evidence.as_ref()).unwrap();
+    assert_eq!(evidence.readings * 6, all.readings * 5);
+    assert!(evidence.readings >= 5);
+    assert_eq!(evidence.first_frame, all.first_frame);
+    assert_eq!(evidence.last_frame + PERIOD, all.last_frame);
+    assert!((CUTOFF - SR / 10..CUTOFF).contains(&evidence.last_frame));
+    // Adjacent analysis centers are 40 ms apart within words. The largest
+    // spacing crosses a rest, from one word's last center to the next first.
+    let across_rest = 5 * PERIOD + evidence.first_frame - evidence.last_frame;
+    assert_eq!(evidence.largest_spacing_frames, across_rest);
+    assert!((evidence.first_frame..=evidence.last_frame).contains(&evidence.audition_frame));
+    assert!((cue.start..cue.end).contains(&evidence.audition_frame));
+    assert!(cue.end - cue.start < evidence.last_frame - evidence.first_frame);
 }
 
 #[test]

@@ -440,6 +440,26 @@ fn persistent_tone_survives_the_text_limit_without_claiming_three_stable_notes()
     assert_eq!(cue["confidence"], "tentative");
     assert_eq!(cue["metric"], "frequency_hz");
     assert!(cue.get("support").is_none());
+    let points = &cue["tone_evidence"];
+    let seconds = |key: &str| points[key].as_f64().unwrap() / 48000.;
+    assert!(points["readings"].as_u64().unwrap() >= 5);
+    assert!(text.contains(&format!(
+        "Listen near {:.2} s. {} matching readings",
+        seconds("audition_frame"),
+        points["readings"]
+    )));
+    assert!(text.contains(&format!(
+        "first at {:.2} s and last at {:.2} s",
+        seconds("first_frame"),
+        seconds("last_frame")
+    )));
+    assert!(text.contains(&format!("Widest spacing {:.2} s", seconds("largest_spacing_frames"))));
+    assert!(text.contains("do not establish when the tone starts or stops"));
+    assert!(
+        observations
+            .iter()
+            .all(|o| o["kind"] == "persistent_tone" || o.get("tone_evidence").is_none())
+    );
     assert!(text.contains(&format!("persistent tone (tentative) · {hz:.1} Hz")), "{text}");
     assert!(!text.contains("Compare notes at"));
     assert!(!report["plan"].to_string().contains("persistent_tone"));

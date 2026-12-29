@@ -12,6 +12,8 @@ pub struct Observation {
     pub value: f64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub support: Vec<super::PeakSupport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tone_evidence: Option<super::ToneEvidence>,
     pub cue: &'static str,
 }
 
@@ -66,6 +68,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
             continue;
         }
         out.push(Observation {
+            tone_evidence: None,
             support: vec![],
             start: a * HOP,
             end: z * HOP,
@@ -81,6 +84,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
             continue;
         }
         out.push(Observation {
+            tone_evidence: None,
             support: vec![],
             start: a * HOP,
             end: z * HOP,
@@ -124,6 +128,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
                 _ => continue,
             };
             out.push(Observation {
+                tone_evidence: None,
                 support: vec![],
                 start: s * HOP,
                 end: e * HOP,
@@ -149,6 +154,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
         let wide = (i + 4..i + 30).filter(|&j| track.side[j] > 0.1 * track.mid[j]).count();
         if wide >= 20 && fall >= 5. && tail.iter().all(|&x| x > -85. && (8.0..=45.0).contains(&(previous - x))) {
             out.push(Observation {
+                tone_evidence: None,
                 support: vec![],
                 start: i * HOP,
                 end: (i + 30) * HOP,

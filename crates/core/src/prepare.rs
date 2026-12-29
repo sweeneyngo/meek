@@ -14,7 +14,7 @@ pub use deess::DeessRange;
 mod foundation;
 pub use foundation::{EqAudition, Foundation, Response};
 mod resonance;
-pub use resonance::PeakSupport;
+pub use resonance::{PeakSupport, ToneEvidence};
 mod review;
 mod sections;
 pub use review::Observation;

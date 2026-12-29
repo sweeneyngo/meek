@@ -146,3 +146,51 @@ test('overlap reports the stricter minimum, while weak returns only withhold dep
   assert.equal(result.depth_blocks,0)
   assert.equal(result.depth_db,null)
 })
+
+// Change the stereo placement once per block, keeping the two full-scale
+// signals orthogonal unless a cancellation control explicitly needs a copy.
+function placement(pattern,wet=false,copy=false) {
+  const {direct:x,returns:y,backing}=fixture(pattern.length*block)
+  const a=x.map((v,i)=>v*pattern[Math.floor(i/block)][i%2]/(i%2 ? .7 : 1))
+  const b=x.map((v,i)=>(copy?v:y[i])*pattern[Math.floor(i/block)][2+i%2]/(i%2 ? .7 : 1))
+  const total=a.map((v,i)=>v+b[i])
+  if (!wet) return {type:'known',vocal:a,backing:b,mix:total}
+  return {type:'known',returns:a,direct:b,vocal:total,backing,mix:total.map((v,i)=>v+backing[i])}
+}
+
+test('mono measures paired changes before taking percentiles, including opposite moves',()=>{
+  const one=Math.SQRT2, shift=10*Math.log10(2)
+  const repeat=row=>Array(4).fill(row)
+  const x=placement([...repeat([.5,.5,one,0]),...repeat([one,0,1,1]),...repeat([2,2,one,0])])
+  const result=pairs(x)
+  // Comparing separate medians would reverse this sign.
+  const mono=result.mono.prominence
+  assert.equal(mono.cancellation,null)
+  close(mono.change_db.median,shift)
+  close(mono.change_db.p10,-shift)
+  close(mono.change_db.p90,shift)
+  assert.equal(result.mono.depth,null)
+  close(pairs(placement(Array(8).fill([one,0,1,1]),true)).mono.depth.change_db.median,-shift)
+})
+
+test('a later lost return withholds only the affected mono comparison',()=>{
+  const pattern=Array(11).fill([1,1,1,1])
+  pattern[0]=[0,0,1,1] // Unpaired silence is excluded by the original stereo gate.
+  pattern[7]=[1,-.9999,1,1]
+  const m=pairs(placement(pattern,true))
+  assert.equal(m.depth_blocks,10)
+  assert.equal(m.depth_status,'available')
+  assert.deepEqual(m.mono.depth,{change_db:null,cancellation:{role:'returns',offset_ms:700}})
+  assert(Number.isFinite(m.mono.prominence.change_db.median))
+  assert.deepEqual(pairs(placement(pattern)).mono.prominence.cancellation,{role:'vocal',offset_ms:700})
+})
+
+test('opposite channels can cancel the mono sum even with identical fold losses',()=>{
+  const pattern=Array(10).fill([1,0,0,-1])
+  const mix=pairs(placement(pattern,false,true))
+  close(mix.prominence_db.median,0)
+  assert.deepEqual(mix.mono.prominence,{change_db:null,cancellation:{role:'mix',offset_ms:0}})
+  const components=pairs(placement(pattern,true,true))
+  assert.equal(components.depth_status,'available')
+  assert.deepEqual(components.mono.depth,{change_db:null,cancellation:{role:'vocal',offset_ms:0}})
+})

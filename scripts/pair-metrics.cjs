@@ -5,7 +5,8 @@ const limits = Object.freeze({
   block_ms: 100, min_paired_blocks: 5, min_overlap: 0.5,
   floor_dbfs: -60, below_peak_block_db: 30, clip: 1,
   max_sample_error: 1e-6, min_independent_power: 1e-8, min_power_fraction: 0.25,
-  interpretation: 'Stereo energy ratios only. Return/direct is a proxy for relative effects level. Additivity cannot prove separation quality.'
+  min_fold_fraction: 1e-6,
+  interpretation: 'Mono changes compare energy ratios on the same stereo-active blocks. Return/direct is a proxy for relative effects level. Additivity cannot prove separation quality.'
 })
 
 function distribution(db) {
@@ -25,6 +26,20 @@ function reject(code,details) {
   return {metrics:null,diagnostic:{code,...details}}
 }
 
+// Preserve every paired block. Losing either signal or their sum in mono
+// invalidates this comparison, without invalidating the stereo measurement.
+function foldChange(paired,roles,a,b,sum) {
+  const changes=[]
+  for (const {power,mono,offset_ms} of paired) {
+    const lost = [a,b].find(j=>mono[j] < limits.min_fold_fraction*power[j])
+    if (lost!==undefined || mono[sum] < limits.min_power_fraction*(mono[a]+mono[b])) {
+      return {change_db:null,cancellation:{role:roles[lost??sum],offset_ms}}
+    }
+    changes.push(10*Math.log10((mono[a]/power[a])/(mono[b]/power[b])))
+  }
+  return {change_db:distribution(changes),cancellation:null}
+}
+
 // Only fixed signal roles and aggregate counts may enter a diagnostic.
 function diagnose(input) {
   const { vocal, backing, direct, returns, mix, type } = input ?? {}
@@ -39,13 +54,15 @@ function diagnose(input) {
   const totals=Array(stems.length).fill(0)
   for (let offset = 0; offset < vocal.length; offset += block) {
     const end = Math.min(vocal.length,offset+block)
-    const power = Array(stems.length).fill(0)
+    const power = Array(stems.length).fill(0), mono = Array(stems.length).fill(0)
     for (let i = offset; i < end; i++) {
       for (let j = 0; j < stems.length; j++) {
         const s = stems[j][i]
         if (!Number.isFinite(s)) return reject('non_finite',{role:roles[j]})
         if (Math.abs(s) >= limits.clip) return reject('clipping',{role:roles[j]})
         power[j] += s*s
+        // Average L and R, then count both copies to match stereo energy.
+        if (i%2) mono[j] += (stems[j][i-1]+s)**2/2
       }
       cross+=vocal[i]*backing[i]
       if (wet) directCross+=direct[i]*returns[i]
@@ -58,7 +75,7 @@ function diagnose(input) {
     if (wet && v < limits.min_power_fraction*(d+r)) return reject('cancellation',{pair:'direct_returns'})
     // Verify even a partial tail but keep all scored windows equal in duration.
     if (end-offset !== block) continue
-    rows.push(power)
+    rows.push({power,mono,offset_ms:rows.length*limits.block_ms})
     for (let j = 0; j < peaks.length; j++) peaks[j] = Math.max(peaks[j],power[j])
   }
   // A scaled copy passed as both sources can sum exactly. Reject an effectively
@@ -70,21 +87,24 @@ function diagnose(input) {
   if (wet && duplicate(2,3,directCross)) return reject('proportional',{pair:'direct_returns'})
   const gates = peaks.map(p => Math.max(block*10**(limits.floor_dbfs/10),p*10**(-limits.below_peak_block_db/10)))
   // Extra direct and return evidence must never change the prominence windows.
-  const ratio = (a,b) => {
-    const active = rows.filter(row => row[a]>=gates[a] || row[b]>=gates[b])
-    const paired = active.filter(row => row[a]>=gates[a] && row[b]>=gates[b])
+  const ratio = (a,b,sum) => {
+    const active = rows.filter(({power}) => power[a]>=gates[a] || power[b]>=gates[b])
+    const paired = active.filter(({power}) => power[a]>=gates[a] && power[b]>=gates[b])
     const required = requiredBlocks(active.length)
+    const supported = paired.length >= required
     return {active:active.length, paired:paired.length, required,
-      db:paired.length >= required ? distribution(paired.map(row => 10*Math.log10(row[a]/row[b]))) : null}
+      db:supported ? distribution(paired.map(({power}) => 10*Math.log10(power[a]/power[b]))) : null,
+      mono:supported ? foldChange(paired,roles,a,b,sum) : null}
   }
-  const prominence = ratio(0,1)
+  const prominence = ratio(0,1,roles.length-1)
   if (!prominence.db) return reject('insufficient_overlap',{
     pair:'vocal_backing',block_ms:limits.block_ms,active_blocks:prominence.active,
     paired_blocks:prominence.paired,required_blocks:prominence.required
   })
-  const depth = wet ? ratio(3,2) : null
+  const depth = wet ? ratio(3,2,0) : null
   const metrics = { type, uncertain:type==='estimate', blocks:rows.length, active_blocks:prominence.active,
     paired_blocks:prominence.paired, prominence_db:prominence.db, depth_db:depth?.db ?? null,
+    mono:{prominence:prominence.mono,depth:depth?.mono ?? null},
     depth_blocks:depth?.paired ?? 0, depth_active_blocks:depth?.active ?? 0,
     depth_status:!depth ? 'missing_components' : !depth.db ? 'insufficient_overlap' : 'available', limits }
   return {metrics,diagnostic:null}

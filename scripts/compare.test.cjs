@@ -53,6 +53,7 @@ test('blind matched takes preserve sample placement, shorter tails and both orig
   const result = trial(args)
   const log = fs.readFileSync(file('trial/monitor.json'),'utf8')
   assert.deepEqual(JSON.parse(log),result)
+  assert(result.trial_id && !log.includes('_input'))
   assert(!log.includes('private'))
   assert.equal(result.start_frame,start)
   assert.equal(result.end_frame_exclusive,end)
@@ -88,7 +89,7 @@ test('silent passages, wrong rates and out-of-range selections never publish a t
   assert.throws(() => compare('ref.wav','0','48000.5'),/passage/)
   assert.throws(() => compare('ref.wav','0','96001'),/outside source/)
   assert.throws(() => compare('silent.wav','0','96000'),/silent or ungated/)
-  for (const name of ['monitor.json','Compare.lua','reveal.json']) {
+  for (const name of ['monitor.json','Compare.lua','reveal.json','rating.json']) {
     assert(!fs.existsSync(file('invalid/'+name)))
   }
 })
@@ -102,7 +103,7 @@ test('a third take shares the same clock, loudness target and anonymous order', 
   const result = trial([...names.map(file),file('three'),String(start),String(end)])
   const read = name => fs.readFileSync(file('three/'+name),'utf8')
   const key = JSON.parse(read('reveal.json'))
-  assert.deepEqual(Object.values(key).sort(),[1,2,3])
+  assert.deepEqual([key.A_input,key.B_input,key.C_input].sort(),[1,2,3])
   assert.deepEqual(JSON.parse(read('monitor.json')),result)
   assert.equal(result.start_frame,start)
   assert.equal(result.end_frame_exclusive,end)
@@ -138,7 +139,7 @@ test('an ineligible third take prevents playback instead of falling back to a pa
   assert.throws(() => trial([...inputs,file('short.wav'),...args]),/outside source/)
   assert.throws(() => trial([...inputs,...inputs,...args]),/two or three/)
   assert.throws(() => trial([...inputs,file('silent.wav'),...args]),/silent or ungated/)
-  for (const name of ['monitor.json','Compare.lua','reveal.json']) {
+  for (const name of ['monitor.json','Compare.lua','reveal.json','rating.json']) {
     assert(!fs.existsSync(file('invalid/'+name)))
   }
 })

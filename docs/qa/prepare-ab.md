@@ -28,7 +28,24 @@ Require a successful exit and a new `monitor.json`. It logs both boundaries, per
 
 1. Open a fresh, stopped, empty REAPER project with no master processing. Run the generated `trial/Compare.lua` using the Actions list. It loads all takes into a single selected item at zero and disables simultaneous take playback. It starts on A.
 2. Listen, stop and switch with **Take: Switch items to next take** (default **T**). Start again at the same cursor position. Keep monitoring gain fixed. Use a different trial folder for each passage.
-3. Before looking up the order, note the first repair you would make for each take and any new trouble with consonants, tone, depth or dynamics. Record a preferred letter, tie or unsure for each passage. Leave unplayed passages unrated. Then open `reveal.json` to map each letter to the input number, counting from one. Discard the listening tab without saving. Keep the files and listening log private.
+3. While the order is hidden, fill in that folder's `rating.json` as described below. Discard the listening tab without saving. Keep all files and notes private.
+
+### Record decisions before looking up the order
+
+Edit only `rating.json`. Leave an unplayed passage blank. For each letter, replace `damage` with `true` if you hear a new problem such as clipped consonants or a washed-out line, `false` if you checked and heard none, or `null` if you cannot decide yet. Put the first change you would make in `first_repair` as a quoted note or leave it `null`. A suggested fix is separate from an edit you actually made. Set `preferred` to a quoted letter, `"tie"` or `"unsure"` after listening. The initial `null` means no verdict.
+
+From the checkout, check all related passages together. The names below refer to the comparison folders you created. Keep the input order consistent across passages.
+
+```sh
+node scripts/listen.cjs verse chorus control
+node scripts/listen.cjs --reveal verse chorus control
+```
+
+The first command reports pending fields or `ready`. It checks the sample ranges, loudness, trims, clips and playback script without reading the order. The second reads the keys only when every supplied passage has a preference and a damage judgment for each take. Leave `reveal.json` closed until then. The tool cannot check whether someone listened or looked at a key early.
+
+Results follow the folder order. After reveal, `order` maps letters to the original command's input numbers starting at one. Compare `preferred_input` with `damaged_inputs` even on the protected line. If a revision causes damage, return to the preserved project. A tie or uncertainty gives no reason to replace it. The command never edits the projects, ratings or presets. It omits private notes and paths. If the comparison is older and lacks a rating sheet, or if the files changed, run the comparison again in a new folder and listen again.
+
+### What the tests cover
 
 The generated tests in `scripts/compare.test.cjs` check sample placement, unequal tails, silent passages, refusal to overwrite, unmodified inputs and the loudness residual. A Windows REAPER 7.76 x64 offscreen check switched A to B and back to A on a generated four-second trial with zero start offsets, one active take and unchanged source files. The trims were 0 and −0.1 dB, with 0.0 LU residual at the meter's displayed precision. A second offscreen check used three asymmetric stereo tones starting at frame 24013 and ending before frame 120013, including one padded tail. REAPER cycled A → B → C → A. Each saved state rendered only the active take. The maximum absolute sample error against the source excerpt times its take gain was below 0.000001. Loudness spread was 0.1 LU. These checks establish playback behavior. No listening preference was collected.
 

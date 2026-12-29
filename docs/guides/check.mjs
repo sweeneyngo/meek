@@ -640,6 +640,8 @@ async function glance(width) {
   await here.look('a file and a mix')
   const marks = await here.state(badMarks)
   here.expect(!marks.length, `the marks are wrong: ${marks.join(', ')}`)
+  await here.button('add a song', '#map').click()
+  await here.look('"add a song"')
   await here.button('add a unit', '#map').click()
   await here.look('"add a unit"')
   await here.page.locator('.file').first().click()

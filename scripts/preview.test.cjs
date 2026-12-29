@@ -315,17 +315,33 @@ test('send trials require exactly one existing post-fader return and preserve th
   assert.throws(()=>renderCopy(template(3),'without-echo','copy',{entry:'Space',tracks:3,frames:288000},receipt))
 })
 
-test('leveling bypass requires responsive Space and a single trial',()=>{
+test('insert bypass requires responsive Space and a single trial',()=>{
   const {preview} = require('./preview.cjs')
-  const trial = ['--space','--responsive','--trial-bypass=leveling']
   // Stop at required inputs, before resolving a profile or starting the host.
-  assert.throws(()=>preview(trial),/Missing --vocal/)
-  for (const missing of ['--space','--responsive'])
-    assert.throws(()=>preview(trial.filter(arg=>arg!==missing)),/trial/)
-  for (const other of ['--neutral','--trial-bypass=leveling','--trial-send=room','--trial-section=1','--trial-vocal-db=-1'])
-    assert.throws(()=>preview([...trial,other]),/trial/)
-  assert.throws(()=>preview(['--space','--responsive','--trial-bypass=de_essing']),/trial/)
+  for (const role of ['leveling','de_essing']) {
+    const trial = ['--space','--responsive','--trial-bypass='+role]
+    assert.throws(()=>preview(trial),/Missing --vocal/)
+    for (const missing of ['--space','--responsive'])
+      assert.throws(()=>preview(trial.filter(arg=>arg!==missing)),/trial/)
+    for (const other of ['--neutral','--trial-bypass=leveling','--trial-send=room','--trial-section=1','--trial-vocal-db=-1'])
+      assert.throws(()=>preview([...trial,other]),/trial/)
+  }
+  assert.throws(()=>preview(['--space','--responsive','--trial-bypass=room']),/trial/)
 })
+
+function bypassFixture(stages,index,envelope=null) {
+  const inserts = stages.map((stage,slot)=>({...stage,slot,track:'Vocal'}))
+  const chain = [...inserts,{role:'room',effect:'ReaVerbate',track:'Vocal Room',slot:0}]
+  const processing = {stages:chain.map(stage=>({...stage,status:'confirmed'}))}
+  const before = {variant:'Space',vocal:{db:1,fx:inserts.map(({slot})=>({id:'fx-'+slot,enabled:true}))},
+    native:chain.map(({slot,track,effect})=>({slot,track,effect,enabled:true,offline:false,matched:true,routed:true}))}
+  before.native[index].wet_envelope = envelope
+  const after = structuredClone(before)
+  after.native[index].enabled = after.vocal.fx[index].enabled = false
+  const expected = structuredClone(processing)
+  expected.stages[index].status = 'bypassed'
+  return {before,after,processing,expected}
+}
 
 test('leveling bypass requires one identified insert and its measured release cue',()=>{
   const {levelingTrial,checkLevelingTrial} = require('./preview.cjs')
@@ -343,16 +359,8 @@ test('leveling bypass requires one identified insert and its measured release cu
   for (const bad of [null,{}, {...response,leveling_check:null},{...response,estimated_crest_reduction_db:NaN}])
     assert.throws(()=>select(stages,bad))
 
-  const inserts = stages.map((stage,slot)=>({...stage,slot,track:'Vocal'}))
-  const chain = [...inserts,{role:'room',effect:'ReaVerbate',track:'Vocal Room',slot:0}]
-  const processing = {stages:chain.map(stage=>({...stage,status:'confirmed'}))}
-  const before = {variant:'Space',vocal:{db:1,fx:inserts.map(({slot})=>({id:'fx-'+slot,enabled:true}))},
-    native:chain.map(({slot,track,effect})=>({slot,track,effect,enabled:true,offline:false,matched:true,routed:true}))}
-  const after = structuredClone(before)
-  after.native[1].enabled = after.vocal.fx[1].enabled = false
+  const {before,after,processing,expected} = bypassFixture(stages,1)
   const check = (a=before,b=after,p=processing)=>checkLevelingTrial(a,b,p,trial)
-  const expected = structuredClone(processing)
-  expected.stages[1].status = 'bypassed'
   const original = structuredClone({before,after,processing})
   assert.deepEqual(check(),expected)
   assert.deepEqual({before,after,processing},original)
@@ -366,6 +374,58 @@ test('leveling bypass requires one identified insert and its measured release cu
     const args = structuredClone([before,after,processing])
     edit(...args)
     assert.throws(()=>check(...args))
+  }
+})
+
+test('de-essing bypass requires three distinct untreated spans and exact 5 ms Wet ramps',()=>{
+  const {deessTrial,checkDeessTrial} = require('./preview.cjs')
+  const spans = [[4800,7200],[14400,15840],[24000,36480]]
+  const points = ranges=>[[0,0],...ranges.flatMap(([a,b])=>[[a,0],[a+240,.25],[b-240,.25],[b,0]])]
+  const comp = {role:'leveling',effect:'ReaComp'}
+  const deess = {role:'de_essing',effect:'ReaComp',wet_points:points(spans)}
+  const stages = [comp,deess]
+  const select = (inserts,ranges=spans,rides=[])=>deessTrial({...report,plan:{...report.plan,rides},foundation:{
+    entry:'Open Foundation.lua',stages:inserts,evidence:{response:{deess_spans:ranges}}}})
+  const trial = select(stages)
+  assert.deepEqual(trial,{index:1,spans})
+  assert.equal(select([deess]).index,0)
+  for (const bad of [[comp],[deess,comp],[deess,deess],[{...deess,effect:'ReaEQ'}],[{...deess,wet_points:null}]])
+    assert.throws(()=>select(bad))
+  assert.throws(()=>select(stages,spans,[{start:33600,end:40800,gain_db:-3}]))
+  for (const ranges of [spans.slice(0,2),[...spans.slice(0,2),[47520,49440]],[spans[0],[6720,9600],spans[2]],
+    ...[[0,2400],[4800,5760],[480,13440]].map(first=>[first,...spans.slice(1)])])
+    assert.throws(()=>select([{...deess,wet_points:points(ranges)}],ranges))
+  for (const bad of [[5041,.25],[5040,.24999]]) {
+    const edited = structuredClone(deess)
+    edited.wet_points[2] = bad
+    assert.throws(()=>select([edited]))
+  }
+
+  const envelope = {active:true,points:deess.wet_points.map(([t,v])=>[t,v,0])}
+  envelope.points[2] = [5040.0005,.2499995,0]
+  const fixture = bypassFixture(stages,1,envelope)
+  const check = ({before,after,processing})=>checkDeessTrial(before,after,processing,trial)
+  const original = structuredClone(fixture)
+  assert.deepEqual(check(fixture),fixture.expected)
+  assert.deepEqual(fixture,original)
+  // Both snapshots can agree on an envelope that differs from the plan.
+  for (const wet of [null,{...envelope,active:false},{...envelope,points:envelope.points.slice(1)},
+    ...[[5040.002,.25,0],[5040,.249998,0],[5040,.25,1]].map(point=>{
+      const bad = structuredClone(envelope)
+      bad.points[2] = point
+      return bad
+    })]) {
+    assert.throws(()=>check(bypassFixture(stages,1,wet)))
+  }
+  for (const edit of [
+    f=>{f.after.native[1].enabled=true}, f=>{f.after.vocal.fx[1].enabled=true},
+    f=>{f.after.native[0].enabled=f.after.vocal.fx[0].enabled=false},
+    f=>{f.after.native[1].wet_envelope.points.pop()}, f=>{f.processing.stages[1].role='leveling'},
+    f=>{f.processing.stages[1].status='adjusted'}
+  ]) {
+    const bad = structuredClone(fixture)
+    edit(bad)
+    assert.throws(()=>check(bad))
   }
 })
 

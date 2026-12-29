@@ -250,6 +250,16 @@ Repeat the command with a new folder and append `--quiet` to turn both generated
 
 On isolated Windows REAPER 7.76 x64 the three moderate bursts measured 0.387–0.391 dB of attenuation across these runs and the two stronger bursts measured 0.605–0.609 dB. The weak burst and sustained tone showed zero attenuation. These results test preset translation and timing on generated signals. A louder copy of a weak burst should also stay unselected. See the [generated level controls](../../crates/core/tests/aa.rs).
 
+### Check de-essing with the returns active
+
+Reuse the untrimmed generated pair from the preceding check. Run this from the repository root with a new destination.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\test-sibilance\series.wav --inst .\test-sibilance\bed.wav --out .\test-consonants --space --responsive --trial-bypass=de_essing
+```
+
+Check `trial/verified.json`. Require identical backing, five direct events and zero direct `outside_peak_difference`. Check that the weak burst and sustained tone remain outside every selected interval. The full mix includes a return, so changes can continue into its decay. Compare the complete intervals including the ramps separately from the plateau measurements above. A generated signal can verify routing and timing only.
+
 ## Check post-fader room and echo
 
 Use a new directory and the isolated Windows test profile. For planning checks alone replace the profile argument with `-`.

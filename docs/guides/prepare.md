@@ -233,6 +233,20 @@ Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Co
 
 In `comparison.leveling_check`, the estimated crest reduction describes the plan. The measured reductions compare stereo energy with leveling bypassed and enabled in two 40 ms windows. Positive values mean quieter with leveling. `direct` excludes returns and `wet` includes them. Both include any other vocal inserts, so the results describe the change at the chain output. They do not read the compressor meter. If a soft sound disappears, compare a higher threshold or bypass on a copy. Keep the original for rollback.
 
+### Check a sharp consonant against bypass
+
+Use a new folder for this trial. It requires responsive Space with at least one return and a planned de-esser. If the analysis skipped de-essing, the command stops without adding an insert.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\consonants --space --responsive --trial-bypass=de_essing
+```
+
+The helper checks the 5 ms ramps to and from 25% Wet and bypasses only the de-essing ReaComp in `session/Trial.rpp`. The original is `session/Space.rpp`. Both keep the same automation, leveling and returns. Wait for `trial/verified.json` before using the result.
+
+Read `trial/listen.txt` and run `trial/listen/Compare.lua` in a new empty project tab. The helper selects the largest absolute change in direct vocal level among the treated intervals. The randomized full mixes are matched within 0.2 LU during playback. Listen through the word with its backing. Does the edge soften while the consonant stays intelligible? If a take sounds dull or lisps, mark that on the [listening card](../qa/prepare-ab.md). A tie is useful.
+
+Under `comparison.deess_check`, each event gives its start and exclusive end at 48 kHz. A positive `reduction_db` means the enabled version was quieter over that interval. The direct vocal must match bypass sample for sample everywhere else. Room and echo can carry a difference beyond the consonant, so the helper reports the largest outside difference separately for the wet vocal. A null wet reduction means at least one side of the window was silent. These measurements cannot establish which version sounds clearer.
+
 ### Try less room or echo
 
 If a pause sounds washed out, try lowering the room send. If a repeat competes with the next word, try lowering the echo instead. Use the [offscreen setup](#print-a-fresh-aa-session-offscreen) and one new output folder per attempt.

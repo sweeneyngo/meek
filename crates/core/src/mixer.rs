@@ -1,6 +1,5 @@
 //! What meek would measure if a vocal went through a mixing chain: EQs and compressors in any order, the fader,
-//! then reverb and delay sends. It is worked out from the vocal's own measurements instead of rendered audio, so a page can
-//! follow a knob while it turns.
+//! then reverb and delay sends. It is worked out from the vocal's own measurements instead of rendered audio.
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -95,7 +94,7 @@ impl Default for Repeats {
     }
 }
 
-/// meek's own five blocks, as the page has them. `moves` are the fader's.
+/// meek's own five blocks, in chain order. `moves` are the fader's.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -483,7 +482,7 @@ impl Rig {
         }
     }
 
-    /// Everything but the audio, so a page can go on where the measuring stopped.
+    /// Serialized analysis state without audio.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
         let kept = Kept {
             checked: self.checked.clone(),
@@ -980,16 +979,10 @@ impl Rig {
     }
 }
 
-/// What `of` finds in each band. A program has more than one core for that, and a page has one.
-#[cfg(not(target_arch = "wasm32"))]
+/// Compute each band in parallel.
 fn every_band<X: Send>(of: impl Fn(usize) -> X + Send + Sync) -> Vec<X> {
     use rayon::prelude::*;
     (0..NB).into_par_iter().map(of).collect()
-}
-
-#[cfg(target_arch = "wasm32")]
-fn every_band<X>(of: impl Fn(usize) -> X) -> Vec<X> {
-    (0..NB).map(of).collect()
 }
 
 /// What two compressors take off together, in dB. One that does nothing has nothing to add.

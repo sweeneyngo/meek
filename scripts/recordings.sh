@@ -1,5 +1,5 @@
 #!/bin/sh
-# Has meek read 27 real singers over a real song, and holds its numbers to the table in docs/guides/trust.md.
+# Has meek read 27 real singers over a real song, and holds its numbers to the table in tests/contracts/trust.txt.
 #   ./scripts/recordings.sh          shows the new numbers beside the old limits, and fails if one is worse
 #   ./scripts/recordings.sh set      makes the new numbers the limits
 #   ./scripts/recordings.sh fetch    only fetches the recordings

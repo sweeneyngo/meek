@@ -3,8 +3,10 @@ target/
 *.mp3
 *.flac
 *.orig
-ui/node_modules/
-ui/dist/
-ui/dist-parts/
-ui/public/demo/
-ui/src/meek.wasm
+
+# Local REAPER projects, peak caches and common AA output folders
+*.[rR][pP][pP]
+*.[rR][pP][pP]-bak
+*.reapeaks
+/cover/
+/cover-dry/

@@ -8,9 +8,9 @@ const NAME: &str = include_str!("../../../docs/logo/word.txt");
 const ABOUT: [&str; 5] = [
     "",
     concat!("meek ", env!("CARGO_PKG_VERSION")),
-    "Measure how a vocal sits on an",
-    "instrumental, against the original",
-    "release.",
+    "Prepare an editable REAPER",
+    "session from a dry vocal and",
+    "an instrumental.",
 ];
 
 pub const YOU: Style = Ansi256Color(202).on_default();

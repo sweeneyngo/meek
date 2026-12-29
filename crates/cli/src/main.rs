@@ -1,12 +1,7 @@
-mod apart;
-mod care;
-mod door;
 mod finish;
 mod logo;
 mod prepare;
-mod serve;
 mod store;
-mod tray;
 
 use std::io::Write;
 use std::path::Path;
@@ -24,7 +19,6 @@ use meek_core::last::loudness;
 use meek_core::mixer::{Checked, Rig};
 use meek_core::music::Music;
 use meek_core::notes::Notes;
-use meek_core::plot::timeline;
 use meek_core::sections::{Section, parse};
 use meek_core::sort::Laid;
 use meek_core::take::{Found, Pauses};
@@ -46,7 +40,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// AA v1: open two aligned files in an editable REAPER session
+    /// AA v1: prepare a REAPER session from two aligned files
     Prepare(prepare::Options),
     /// Compare a local REAPER snapshot with the original AA plan
     Retained {
@@ -110,14 +104,6 @@ enum Cmd {
     },
     /// table of every song's original and your latest check
     Baseline,
-    /// open the meek page in your browser: songs, playback, recipe, and checks by drag and drop
-    Serve {
-        #[arg(long, default_value_t = 7878)]
-        port: u16,
-    },
-    /// One piece of work for `serve`, which hands it over by itself
-    #[command(hide = true)]
-    Work,
 }
 
 #[derive(Args)]
@@ -440,21 +426,6 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     Ok(format!("{heading}{told}\n{rest}"))
 }
 
-/// Listens once more to a take that an older meek heard, and that nobody looked at, if its file is still the one it heard. It stays
-/// the same take.
-pub(crate) fn listen_again(song: &str, was: &store::Check, inst: &Audio) -> Result<(), String> {
-    let known = store::load_reference(song)?;
-    let (stored, it, ref_k) = &known;
-    let raw = finish::recording(&was.input)?;
-    let lag = (was.lag_ms * SR as f64 / 1000.0).round() as isize;
-    let there = shift(&raw.take, lag, HOP * (ref_k.len() - 1))?;
-    if !was.is_of(&track(&there, false).k) {
-        return Err(format!("{} is another file now", was.input));
-    }
-    let placed = finish::taken_in(raw, &stored.profile, ref_k, Some((inst, it)), finish::notes_of(song).as_ref())?;
-    held(song, known, placed, &was.input, was.source, was.time.clone(), |_| ()).map(drop)
-}
-
 /// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from, and `time` tells
 /// this take from the others. `meanwhile` can work with what was heard while it is being saved.
 fn held<X>(
@@ -499,8 +470,6 @@ fn held<X>(
         ));
     }
     let text = render(song, &data);
-    let plot = store::song_dir(song)?.join("timeline.html");
-    store::write(&plot, timeline(song, &data))?;
     let checked = Checked {
         bleed: prof.bleed,
         bleed_bands: prof.bleed_bands.clone(),
@@ -538,7 +507,6 @@ fn held<X>(
         )
     });
     saved?;
-    let text = format!("{text}\n\nTimeline chart: {}", plot.display());
     Ok((Heard { text, vocal, rig }, found))
 }
 
@@ -622,8 +590,6 @@ fn main() -> ExitCode {
             anyway,
         }),
         Cmd::Baseline => baseline(),
-        Cmd::Serve { port } => serve::run(port),
-        Cmd::Work => apart::work(),
     };
     match result {
         Ok(text) => {

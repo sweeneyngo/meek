@@ -1069,9 +1069,8 @@ fn what_you_set_in_a_part_stays() {
     assert!(moves.is_empty(), "{moves:?}");
 }
 
-/// The page counts the same blocks as off, in `ui/src/kinds`.
 #[test]
-fn a_block_rests_where_the_page_counts_it_as_off() {
+fn a_block_rests_below_the_audible_threshold() {
     let eq = |gain: f64| Does::Eq {
         bands: vec![band(Kind::Bell, 500.0, 0.0), band(Kind::HighShelf, 5000.0, gain)],
     };

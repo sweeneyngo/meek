@@ -123,7 +123,10 @@ test('paired references save only valid measurements and compare privately acros
   const estimated = {...candidate,type:'estimate'}
   assert.equal(run('compare-stems',estimated).prominence.reason,'no_comparable_songs')
   run('compare-stems',{...estimated,source:'master'},false)
-  assert.equal(run('add-stems',{...ref,id:second,type:'estimate'}).saved,true)
+  assert.equal(run('add-stems',{...ref,id:second,type:'estimate'}).version,6)
+  const unlabelled=run('inspect',{pairs:true,id:second}).record
+  assert.equal(unlabelled.version,6)
+  assert(!Object.hasOwn(unlabelled,'passage'))
   const separated = run('compare-stems',estimated)
   assert.equal(separated.uncertain,true)
   assert.equal(separated.prominence.reason,'estimates_only')
@@ -136,10 +139,10 @@ test('paired references save only valid measurements and compare privately acros
   const marked={...ref,id:third,type:'estimate',passage}
   run('add-stems',{...marked,passage:'invalid/key'},false)
   run('compare-stems',{...estimated,passage},false)
-  assert.equal(run('add-stems',marked).version,4)
+  assert.equal(run('add-stems',marked).version,6)
   const labelled=run('inspect',{pairs:true,id:third}).record
   assert.equal(labelled.passage,passage)
-  assert.equal(labelled.version,4)
+  assert.equal(labelled.version,6)
   const loud=fixture('four',300,1,.065)
   const other={...loud,song:ref.song,id:'secret-id-four',type:'estimate',passage:passage.toUpperCase()}
   assert.equal(run('add-stems',other).saved,true)
@@ -147,13 +150,30 @@ test('paired references save only valid measurements and compare privately acros
   const mixed=stats().groups[0]
   assert.equal(mixed.passage_weighted_songs,0)
   assert.deepEqual(mixed.splits,{same_passage:0,different_passages_only:0,unresolved:1})
+  const entry=path.join(store,'ref-'+third+'.json')
+  // Legacy estimates remain available for local administration only.
+  const old3={...unlabelled,version:3}, old4={...labelled,version:4}
+  fs.writeFileSync(path.join(store,'ref-'+second+'.json'),JSON.stringify(old3))
+  fs.writeFileSync(entry,JSON.stringify(old4))
+  const filtered=run('compare-stems',estimated)
+  for (const metric of [filtered.prominence,filtered.depth]) {
+    assert.equal(metric.excluded.unchecked_estimates,2)
+    assert.equal(metric.count,1)
+    assert.equal(metric.reason,'estimates_only')
+  }
+  close(filtered.prominence.groups[0].median_db,2)
+  const admin=run('list',{pairs:true}).records
+  for (const old of [old3,old4]) {
+    assert.deepEqual(admin.find(r=>r.id===old.id),old)
+    assert.deepEqual(run('inspect',{pairs:true,id:old.id}).record,old)
+  }
   assert.equal(run('remove',{pairs:true,id:second}).removed,true)
+  fs.writeFileSync(entry,JSON.stringify(labelled))
   const split=stats()
   assert.equal(split.reason,'unstable_direction')
   assert.equal(split.groups[0].passage_weighted_songs,1)
   assert.deepEqual(split.groups[0].splits,{same_passage:1,different_passages_only:0,unresolved:0})
-  const entry=path.join(store,'ref-'+third+'.json')
-  for (const bad of [{version:3},{type:'master'},{passage:'secret-passage/broken'},{passage:null}]) {
+  for (const bad of [{version:3},{version:7},{type:'master'},{passage:'secret-passage/broken'},{passage:null}]) {
     fs.writeFileSync(entry,JSON.stringify({...labelled,...bad}))
     run('compare-stems',estimated,false)
   }

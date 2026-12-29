@@ -164,6 +164,14 @@ function explain(d) {
   if (!d) return null
   const parts = d.pair==='direct_returns' ? 'Direct vocal and returns' : 'Vocal and backing'
   switch (d.code) {
+    case 'shared_content':
+    case 'gate_sensitive': {
+      const risk = d.code==='shared_content' ? 'The estimated vocal may contain backing.' :
+        'The estimated vocal depends on blocks close to the activity threshold.'
+      const effect = d.failed==='overlap' ? 'Too few blocks remain for comparison.' :
+        'The median vocal balance changes by more than 1 dB.'
+      return `${risk} ${effect} Listen to the isolated vocal at ${d.first_review_ms} ms from the passage start. Check for instruments in gaps and try a clearer passage.`
+    }
     case 'insufficient_overlap':
       if (!d.active_blocks) return 'Neither signal passed the activity gate. Choose a passage with both singing and backing.'
       return `Both signals were active in ${d.paired_blocks} of ${d.active_blocks} active ${d.block_ms} ms blocks. At least ${d.required_blocks} are required. Choose a passage with more simultaneous singing and backing.`
@@ -225,7 +233,8 @@ function pairRecord(opt,m) {
   const {id,song,type,section,start,end}=opt
   check(m.type===(type==='estimate'?'estimate':'known') && m.uncertain===(type==='estimate'),
     'Stem source label mismatch')
-  const identity=opt.passage===undefined?{version:3}:{version:type==='estimate'?4:5,passage:opt.passage}
+  const identity={version:type==='estimate'?6:opt.passage===undefined?3:5}
+  if (opt.passage!==undefined) identity.passage=opt.passage
   return {...identity,id,song,type,section,start,end,metrics:{
     prominence_db:m.prominence_db.median,depth_db:m.depth_db?.median ?? null,
     depth_status:m.depth_status,active_blocks:m.active_blocks,paired_blocks:m.paired_blocks,
@@ -240,7 +249,13 @@ function validatePair(r,name) {
       keys.every(k=>Object.hasOwn(x,k))
   }
   const keys=['version','id','song','type','section','start','end','metrics']
-  if (r?.version===4 || r?.version===5) {
+  if (r?.version===6) {
+    check(r.type==='estimate',invalid)
+    if (Object.hasOwn(r,'passage')) {
+      check(validId(r.passage),invalid)
+      keys.push('passage')
+    }
+  } else if (r?.version===4 || r?.version===5) {
     // Keep labelled estimates (v4) distinct from labelled known stems (v5).
     const expectedVersion=r.type==='estimate'?4:5
     check(r.version===expectedVersion && validId(r.passage),invalid)
@@ -287,7 +302,9 @@ function pairedCommand(opt,dir) {
     limitations:[type==='master'?'Component identity and mastering history are user-supplied.':uncertainty[type],
       'Each recording counts once per group. Deltas compare the candidate with the reference median in dB.',
       'Compare passage_weighted_songs with count for each metric. Missing keys or inconsistent passage lengths leave repeated runs weighted individually within that recording.',
-      ...(type==='estimate'?['Passage keys link repeated estimates. A split can reflect different excerpts or disagreement on the same audio.']:[]),
+      ...(type==='estimate'?[
+        'Earlier estimates lack the shared-content check. Re-measure them to include them. Passing the check does not establish stem quality.',
+        'Passage keys link repeated estimates. A split can reflect different excerpts or disagreement on the same audio.']:[]),
       'Return level measures energy relative to the direct vocal. Perceived depth also depends on timing and tone.',
       'Check comparable passages by ear. These values do not change the mix.']}
 }

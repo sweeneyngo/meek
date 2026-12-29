@@ -58,6 +58,7 @@ function summarize(type,songs,candidate) {
 function compare(records,candidate,source,field) {
   const x=candidate.metrics[field]
   const groups=[], excluded={self:0,unmatched:0,missing_components:0,insufficient_overlap:0}
+  if (candidate.type==='estimate') excluded.unchecked_estimates=0
   if (x===null) return {candidate_db:null,groups,excluded,count:0,status:'unavailable',reason:candidate.metrics.depth_status}
   const self=candidate.song.toLowerCase(), estimate=candidate.type==='estimate'
   const sources=new Map(types.map(type=>[type,new Map()]))
@@ -71,6 +72,8 @@ function compare(records,candidate,source,field) {
     }
     const value=row.metrics[field]
     if (value===null) { excluded[row.metrics.depth_status]++; continue }
+    // Legacy estimates store only summaries, so they cannot be checked retrospectively.
+    if (estimate && row.version!==6) { excluded.unchecked_estimates++; continue }
     const songs=sources.get(row.type)
     if (!songs.has(song)) songs.set(song,[])
     songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end})

@@ -108,7 +108,17 @@ node scripts/check-section.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini 
 
 Check the [selected suggestion](../guides/prepare.md#try-one-suggested-section) against `trial/verified.json`. On reopening `session/Trial.rpp`, the regular vocal Volume envelope must carry the suggested offset with 28,800-frame ramps inside both ends. Enabling this envelope can transfer the original trim into the first point. Verify that the helper restores the fader trim and preserves pre-FX rides. Reject extra edits.
 
-Require a bit-identical backing and identical vocal samples outside the section. Inside, check the vocal against the original scaled by the reopened envelope, including both ramp curves. Check both mixes for true peaks below 0 dBTP. A failed trial must leave the verified original available. These checks do not establish a listening preference.
+Require a bit-identical backing and identical direct vocal samples outside the section. Inside, check the direct vocal against the original scaled by the reopened envelope, including both ramp curves. Check both mixes for true peaks below 0 dBTP. A failed trial must leave the verified original available. These checks do not establish a listening preference.
+
+Use a separate destination for the two 28-second Space controls.
+
+```powershell
+node scripts/check-section-space.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-space-section
+```
+
+Both raise the vocal by 1.5 dB at 16–24 seconds. The first uses ReaVerbate alone. The second adds a tempo-based ReaDelay tap, nonzero fader trim and a pre-FX ride inside the section. Both should leave a measurable return after 24 seconds.
+
+Mute the returns to get each direct vocal. Subtract the original from the trial and feed that difference through a fresh unity-gain track into the same stock returns at the same send levels. The difference already includes the inserts and rides. Applying them again invalidates the check. Reopen the verification project and compare this prediction, including its direct path, to the change in the two vocal prints with returns. Check every stereo sample through the five extra seconds. Require a bit-identical vocal before the section, peak absolute errors at most 0.00001 on both checks and an unchanged original project. Only the checked linear routing supports this test.
 
 ## Moved bundle check
 

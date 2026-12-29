@@ -52,7 +52,7 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
         "{text}"
     );
     assert!(text.contains("--trial-section=1"));
-    assert!(!inspect(&["--space"]).contains("--trial-section"));
+    assert!(inspect(&["--space"]).contains("--trial-section=1"));
     assert!(!inspect(&["--neutral"]).contains("--trial-section"));
 }
 

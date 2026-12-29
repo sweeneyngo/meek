@@ -500,9 +500,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
                         n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
                 }
-                if !o.space {
-                    lines.push("Try one section in the Windows preview helper (scripts/preview.cjs --trial-section=1 for the first). Listen across both 600 ms ramps.".into());
-                }
+                lines.push("Try one section in the Windows preview helper (scripts/preview.cjs --trial-section=1 for the first). Listen across both 600 ms ramps.".into());
                 if sections.len() > 3 {
                     lines.push(format!("See {detail} for all {} sections.", sections.len()));
                 }

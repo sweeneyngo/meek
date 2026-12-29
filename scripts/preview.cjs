@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { trialLevel, checkTrial, checkSamples, checkSectionSamples, truePeak } = require('./trial.cjs')
+const { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -48,7 +48,9 @@ function expectations(report, manifest) {
 
 function renderCopy(template, part, dest, spec, receipt) {
   assert.equal(receipt, '7.76/x64 OK', 'Host readback failed. See session/host.txt')
-  assert(parts.includes(part) && !/["$\r\n]/.test(dest))
+  const direct = part==='direct' || part==='trial-direct'
+  const extra = (direct || part==='predicted') && spec.entry==='Space' && [3,4].includes(spec.tracks)
+  assert((parts.includes(part) || extra) && !/["$\r\n]/.test(dest))
   let project = template.replace(/\r\n/g, '\n')
   assert(project.startsWith('<REAPER_PROJECT 0.1 "7.76/win64"'))
   for (const [from, to] of [
@@ -64,7 +66,8 @@ function renderCopy(template, part, dest, spec, receipt) {
   let count = 0
   project = project.replace(/^    MUTESOLO 0 0 0$/gm, line => {
     const bed = ++count === 2
-    return (part === 'vocal' && bed || part === 'backing' && !bed) ? '    MUTESOLO 1 0 0' : line
+    const mute = direct ? count!==1 : part==='backing' ? !bed : part!=='mix' && bed
+    return mute ? '    MUTESOLO 1 0 0' : line
   })
   assert.equal(count, spec.tracks)
   return project
@@ -92,8 +95,15 @@ function sectionTrial(report,raw) {
   assert(typeof raw==='string' && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(number),
     'Use a section number starting at 1')
   const plan = report.plan
-  assert(plan.clock===48000 && !plan.neutral && !report.space?.entry && !report.space?.returns?.length,
-    'Use a balance or Foundation mix without room or echo for a section trial')
+  assert(plan.clock===48000 && !plan.neutral,'Use a non-neutral mix for a section trial')
+  const space = report.space
+  if (space && !(space.entry===null && Array.isArray(space.returns) && !space.returns.length)) {
+    const effects = ['ReaVerbate','ReaDelay']
+    assert(space.entry==='Open Space.lua' && space.mode==='post_fader' && space.wet_only===true &&
+      space.source==='Vocal' && Array.isArray(space.returns) && [1,2].includes(space.returns.length) &&
+      space.returns.every((r,i)=>r.effect===effects[i] && Number.isFinite(r.send_db)),
+      'Unsupported section return routing')
+  }
   const cue = report.sections?.[number-1]
   assert(cue,'No such section. Check the suggested sections with prepare --inspect.')
   const {start,end,audition_db:delta} = cue
@@ -125,7 +135,6 @@ function preview(args) {
   const pick = v['trial-section']
   if (move || pick) assert((move?.length||0)+(pick?.length||0)===1 && !v.neutral,
     'Choose one trial on a non-neutral mix')
-  if (pick) assert(!v.space,'Section trials require a mix without --space')
   for (const key of ['vocal','inst','out','profile','meek']) assert(v[key], 'Missing --'+key)
   assert.equal(process.platform, 'win32', 'Requires Windows REAPER 7.76 x64')
   const profile = fs.realpathSync(v.profile)
@@ -166,6 +175,10 @@ function preview(args) {
     // Finish the original first. A failed trial must leave a verified rollback.
     const trial = path.join(dest,'trial')
     fs.mkdirSync(trial)
+    const rollback = path.join(dir,spec.entry+'.rpp')
+    const saved = fs.readFileSync(rollback)
+    const checkOriginal = () => assert(saved.equals(fs.readFileSync(rollback)),
+      'Original project changed. Discard this preview and start again.')
     try {
       const setting = section
         ? 'local trial_section='+lua([section.start,section.end,section.delta,section.ramp])
@@ -179,17 +192,23 @@ function preview(args) {
       const alt = renderProject({...job,dest:trial,receipt},'Trial','trial-')
       checkSamples(pcm.backing,alt.pcm.backing,1)
       const delta = section ? section.delta : Number(move[0])
-      const error = section
-        ? checkSectionSamples(pcm.vocal,alt.pcm.vocal,section,JSON.parse(read(path.join(dir,'section-curve.json'))))
+      const curve = section && JSON.parse(read(path.join(dir,'section-curve.json')))
+      const returns = section && spec.entry==='Space'
+        ? checkSectionReturns(job,script,receipt,pcm.vocal,alt.pcm.vocal,section,curve) : null
+      const error = returns ? returns.peak_error : section
+        ? checkSectionSamples(pcm.vocal,alt.pcm.vocal,section,curve)
         : checkSamples(pcm.vocal,alt.pcm.vocal,10**(delta/20))
       const change = section
         ? {section_number:section.number, start_frame:section.start, end_frame:section.end, ramp_frames:section.ramp}
         : {trial_vocal_db:level}
       const comparison = { rollback_project:spec.entry, original_vocal_db:report.plan.vocal_db,
         ...change, change_db:delta, backing_identical:true, vocal_peak_error:error, listening:'pending' }
+      if (returns) comparison.return_check = returns
+      checkOriginal()
       write(path.join(trial,'verified.json'),JSON.stringify({...alt.evidence,comparison},null,2)+'\n')
       evidence.trial = comparison
     } catch (error) {
+      checkOriginal()
       throw Error('Discard the trial and keep session/'+spec.entry+'.rpp. '+error.message)
     }
   }
@@ -197,17 +216,43 @@ function preview(args) {
   return {evidence,pcm}
 }
 
-function renderProject({dir,dest,meek,spec,host,receipt,processing},project,prefix) {
+function renderStem({dir,dest,spec,host,receipt},template,part,prefix='') {
+  write(path.join(dir,prefix+part+'.rpp'),renderCopy(template,part,dest,spec,receipt))
+  const file = path.join(dest,part+'.wav')
+  assert(!fs.existsSync(file))
+  host(prefix+part)
+  assert(fs.existsSync(file),'Missing '+part+' print')
+  const pcm = markPrint(file)
+  assert.equal(pcm.length,spec.frames*8,'Unexpected print length')
+  return pcm
+}
+
+function checkSectionReturns(job,script,trialReceipt,before,after,section,curve) {
+  const {dir,dest,spec,host} = job
+  const check = {...job,dest:path.join(dest,'trial','return-check')}
+  fs.mkdirSync(check.dest)
+  const direct = renderStem(check,read(path.join(dir,'Space.rpp')),'direct')
+  const changed = renderStem({...check,receipt:trialReceipt},read(path.join(dir,'Trial.rpp')),'trial-direct')
+  const direct_peak_error = checkSectionSamples(direct,changed,section,curve)
+
+  // The sends see the post-fader signal. Render only its change through the
+  // same linear returns so echoes of earlier words are never scaled twice.
+  const difference = writeDifference(direct,changed,path.join(dir,'section-difference.wav'))
+  markPrint(difference.file)
+  write(path.join(dir,'delta.lua'),'local delta_frames='+lua(spec.frames)+'\n'+script)
+  host('delta')
+  const receipt = read(path.join(dir,'delta-host.txt'))
+  assert.equal(receipt,'7.76/x64 OK','Return check failed. See session/delta-host.txt')
+  const predicted = renderStem({...check,receipt},read(path.join(dir,'ReturnCheck.rpp')),'predicted')
+  return {returns:spec.tracks-2,direct_peak_error,...checkWetChange(before,after,predicted,section)}
+}
+
+function renderProject(job,project,prefix) {
+  const {dir,dest,meek,spec,processing} = job
   const template = read(path.join(dir,project+'.rpp'))
   const wav = part => path.join(dest,part+'.wav')
   const pcm = {}
-  for (const part of parts) {
-    write(path.join(dir,prefix+part+'.rpp'), renderCopy(template,part,dest,spec,receipt))
-    assert(!fs.existsSync(wav(part)))
-    host(prefix+part)
-    assert(fs.existsSync(wav(part)), 'Missing '+part+' print')
-    pcm[part] = markPrint(wav(part))
-  }
+  for (const part of parts) pcm[part] = renderStem(job,template,part,prefix)
   const check = JSON.parse(run(meek, ['verify-render', ...parts.flatMap(p => ['--'+p,wav(p)])]))
   assert(check.passed && check.frames === spec.frames, 'Unexpected render bounds')
   const tail = spawnSync('ffmpeg',['-nostdin','-v','error','-i',wav('vocal'),'-af',

@@ -2,17 +2,20 @@
 param([Parameter(Mandatory)][string]$Directory,
       [Parameter(Mandatory)][string]$Profile,
       [Parameter(Mandatory)][ValidateSet('inspect','mix','vocal','backing',
-        'trial','trial-mix','trial-vocal','trial-backing')][string]$Part)
+        'trial','trial-mix','trial-vocal','trial-backing','direct','trial-direct','delta','predicted')][string]$Part)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $Directory).Path
 $cfg=(Resolve-Path -LiteralPath $Profile).Path
 if ($cfg -notmatch '\\(aa-)?reaper-test\\reaper\.ini$') {throw 'Use a dedicated test profile.'}
 $exe=(Resolve-Path -LiteralPath "$env:ProgramFiles\REAPER (x64)\reaper.exe").Path
-if ($Part -in 'inspect','trial') {
+if ($Part -eq 'delta' -and (Get-Content -LiteralPath "$root\trial-host.txt" -Raw) -cne '7.76/x64 OK') {
+    throw 'Missing trial verification.'
+}
+if ($Part -in 'inspect','trial','delta') {
     $mode='-new'
     $file=Get-Item -LiteralPath "$root\$Part.lua"
 } else {
-    $receipt=if ($Part -like 'trial-*') {'trial-host.txt'} else {'host.txt'}
+    $receipt=if ($Part -eq 'predicted') {'delta-host.txt'} elseif ($Part -like 'trial-*') {'trial-host.txt'} else {'host.txt'}
     if ((Get-Content -LiteralPath "$root\$receipt" -Raw) -cne '7.76/x64 OK') {throw 'Missing host verification.'}
     $mode='-renderproject'
     $file=Get-Item -LiteralPath "$root\$Part.rpp"

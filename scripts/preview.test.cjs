@@ -63,6 +63,20 @@ test('muting keeps every return with the vocal and preserves recording settings'
   }
 })
 
+test('isolate both direct feeds and keep the return tracks in the prediction',()=>{
+  for (const tracks of [3,4]) {
+    const spec = {entry:'Space',tracks,frames:288000}
+    for (const part of ['direct','trial-direct','predicted']) {
+      const render = s=>renderCopy(template(tracks),part,'copy',s,receipt)
+      const mutes = [...render(spec).matchAll(/MUTESOLO (\d)/g)].map(m=>Number(m[1]))
+      assert.deepEqual(mutes,(part==='predicted' ? [0,1,0,0] : [0,1,1,1]).slice(0,tracks))
+      assert.throws(()=>render({...spec,entry:'Foundation'}))
+      assert.throws(()=>render({...spec,tracks:2}))
+    }
+    assert.throws(()=>renderCopy(template(tracks),'other','copy',spec,receipt))
+  }
+})
+
 test('refuse unexpected host, missing checks, modified templates and ambiguous paths', () => {
   const spec = expectations(report,manifest)
   const render = (s,r,d='new') => renderCopy(s,'mix',d,spec,r)
@@ -179,7 +193,7 @@ test('reject intersample overload before applying any monitoring trim', t => {
   }
 })
 
-test('choose one numbered cue from the current dry or Foundation plan', () => {
+test('choose one numbered cue from the current balance, Foundation or Space plan', () => {
   const {sectionTrial,preview} = require('./preview.cjs')
   const block = 4*48000
   const plan = {...report.plan, vocal:{rate:44100,frames:44100*24}, instrumental:{rate:48000,frames:48000*26}}
@@ -197,8 +211,19 @@ test('choose one numbered cue from the current dry or Foundation plan', () => {
     assert.throws(()=>sectionTrial({plan,sections:[{...first,...bad}]},'1'),/section/)
   }
   assert.throws(()=>sectionTrial({plan,sections:[]},'1'),/No such section/)
-  assert.throws(()=>sectionTrial({...input,space:{entry:'Open Space.lua'}},'1'),/without room/)
-  for (const flag of ['--neutral','--space','--trial-section=2','--trial-vocal-db=0.5']) {
+  const room = {effect:'ReaVerbate', send_db:-21}, echo = {effect:'ReaDelay', send_db:-28}
+  const space = {entry:'Open Space.lua',source:'Vocal',mode:'post_fader',wet_only:true,returns:[room,echo]}
+  const select = patch => sectionTrial({...input,space:{...space,...patch}},'1')
+  for (const ok of [{},{returns:[room]},{entry:null,returns:[]}]) {
+    assert.deepEqual(select(ok),sectionTrial(input,'1'))
+  }
+  for (const bad of [{entry:null},{returns:[]},{returns:null},{returns:[echo]},{returns:[room,room]},
+    {returns:[room,echo,echo]},{returns:[{...room,send_db:NaN}]},{source:'Backing'},{wet_only:false},
+    {mode:'pre_fader'}]) {
+    assert.throws(()=>select(bad),/return routing/)
+  }
+  assert.throws(()=>preview(['--trial-section=1','--space']),/Missing --vocal/)
+  for (const flag of ['--neutral','--trial-section=2','--trial-vocal-db=0.5']) {
     assert.throws(()=>preview(['--trial-section=1',flag]),/trial/)
   }
 })

@@ -48,9 +48,9 @@ function options(args) {
   const allowed = [...required]
   if (['list','inspect','remove'].includes(action)) allowed.push('pairs')
   if (action==='compare-stems') allowed.push('source')
-  if (action==='add-stems') {
+  if (action==='add-stems' || action==='add') {
     allowed.push('passage')
-    if (v.passage!==undefined) check(validId(v.passage),'Supply a simple passage key')
+    if (v.passage!==undefined) check(validId(v.passage) && validId(v.song),'Supply a simple passage key and song key')
   }
   if (action==='compare') allowed.push('type')
   if (action==='compare' || action==='add') allowed.push('song','role')
@@ -128,12 +128,14 @@ function readRecord(dir,name,paired) {
   check(/^ref-[a-z0-9][a-z0-9_-]{0,63}\.json$/.test(name),invalid)
   const record = JSON.parse(safeRead(path.join(dir,name)))
   if (paired) return validatePair(record,name)
-  const labelled = record?.version===2
+  const keyed = record?.version===7
+  const labelled = record?.version===2 || keyed
+  if (keyed) check(validId(record.passage),invalid)
   check((labelled ? validId(record.song) && roles.includes(record.role) : record?.version===version) && validId(record.id) && recordFile(record.id)===name &&
     kinds.includes(record.type) && sections.includes(record.section) &&
     validRange(record.start,record.end) && record.version_uncertainty===uncertainty[record.type] &&
     fields.every(k => Number.isFinite(record.metrics?.[k]) && Math.abs(record.metrics[k])<=150) &&
-    Object.keys(record.metrics).length===fields.length && Object.keys(record).length===(labelled ? 10 : 8),invalid)
+    Object.keys(record.metrics).length===fields.length && Object.keys(record).length===(keyed ? 11 : labelled ? 10 : 8),invalid)
   return record
 }
 
@@ -382,6 +384,7 @@ async function main(args) {
     const metrics = await measure(opt)
     const record = {version,id,type,section,start,end,metrics,version_uncertainty:uncertainty[type]}
     if (opt.song) Object.assign(record,{version:2,song:opt.song,role:opt.role})
+    if (opt.passage) Object.assign(record,{version:7,passage:opt.passage})
     const file = path.join(dir || library(opt.library,true),recordFile(id))
     fs.writeFileSync(file,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600})
     return {version:record.version,record}
@@ -404,7 +407,7 @@ async function main(args) {
     groups.push({type,count:subset.length,version_uncertainty:uncertainty[type],median,delta})
   }
   return {section:opt.section,count:matches.length,metrics,groups,limitations,
-    excluded_labelled:records.filter(r=>r.version===2).length}
+    excluded_labelled:records.filter(r=>r.version!==1).length}
 }
 
 main(process.argv.slice(2))

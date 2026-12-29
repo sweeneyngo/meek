@@ -16,14 +16,18 @@ The comparison omits IDs and paths. It reports each source category separately, 
 
 ## Compare independent songs
 
-Pass both `--song` and `--role` when adding and comparing. Use the same private song key for all versions, passages and separation runs from the same recording. The passage ID is unique. Label the audio as `mix` (complete mix), `backing`, `wet` (processed vocal with returns), `direct` (vocal without returns) or `return` (effects only). Keep the source category independent of the signal role. For example, a vocal separated from a finished mix uses `--type estimate --role wet`.
+Pass both `--song` and `--role` when adding and comparing. Use the same private song key for all versions, passages and separation runs from the same recording. Give each measurement its own `--id`. Label the audio as `mix` (complete mix), `backing`, `wet` (processed vocal with returns), `direct` (vocal without returns) or `return` (effects only). Keep the source category independent of the signal role. For example, a vocal separated from a finished mix uses `--type estimate --role wet`.
 
 ```sh
-node scripts/reference.cjs --library ./private add --id ex01 --song song01 --type master --role mix --file ./source.flac --section chorus --start 60 --end 80
+node scripts/reference.cjs --library ./private add --id ex01 --song song01 --passage hook1 --type master --role mix --file ./source.flac --section chorus --start 60 --end 80
 node scripts/reference.cjs --library ./private compare --song candidate --role mix --file ./trial/mix.wav --section chorus --start 45 --end 65
 ```
 
-Version 2 comparisons exclude the candidate song, different roles, different sections and unlabelled records. IDs and song keys stay out of comparison output. Supply `--type` on compare to restrict the source group. Commands without either new flag still work with version 1 records only. To include an older selection, add it again under a new ID with explicit labels. No automatic migration guesses the role.
+When adding several readings from a song, use `--passage` on each one. Reuse `hook1` for a second print of that same excerpt and use `hook2` for a different chorus. Keys are case-insensitive within each song, source type, role and section. Matching timestamps alone cannot identify an excerpt. Two different cropped files can both start at zero.
+
+AA takes the median within each passage, then the median across passages for each song. The group's `passage_weighted_songs` counts songs with complete keys and consistent durations for each key. A missing key or mismatched duration keeps that song's original median over all readings. If the repeated readings differ in low mids, highs or dynamics, the song counts toward `incomplete_passage_songs`. An otherwise descriptive comparison then falls back with `incomplete_passage_identity`. Check the keys and durations before interpreting the result. Identical readings give the same median under any grouping.
+
+Song comparisons exclude the candidate song, different roles, different sections and unlabelled records. Supply `--type` on compare to restrict the source group. IDs, song keys and passage keys stay out of comparison output. Omit `--passage` on compare. Labelled additions use version 2 without a passage key and version 7 with one. Older readers may reject a library containing version 7. Unlabelled comparisons still use version 1 records only. To label an old measurement, add a replacement under a new ID, inspect it and remove the old record.
 
 Each song contributes one median per source group. Two or three independent songs show observed limits. Four or more show the middle half. A single song has no range. These are display conventions. The CLI falls back when fewer than four masters qualify, source groups disagree on direction, estimates straddle the candidate or leaving one song out reverses direction. Source directions are compared before rounding for display. A very small disagreement can therefore trigger fallback even if a displayed difference is zero. This says nothing about whether anyone can hear that difference. All comparisons leave the two-file plan unchanged.
 
@@ -127,7 +131,7 @@ For example, suppose a chorus has two passages measured at −9 and +3 dB. Three
 
 AA takes the median per passage and then the median of those passages for the song. It checks prominence and return level separately. Read `passage_weighted_songs` alongside the group’s `count`. A missing key or inconsistent frame count for the same key leaves the original median over all runs for that song and metric. For known stems, `incomplete_passage_songs` counts such songs whose repeated readings differ. If any could bias an otherwise descriptive result, the status becomes `fallback` with reason `incomplete_passage_identity`. Check the labels before interpreting the direction.
 
-Only `add-stems` accepts `--passage`. Known components use version 3 without a key and version 5 with one. New estimates use version 6 with or without a key. Existing records stay unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
+For paired measurements, only `add-stems` accepts `--passage`. Known components use version 3 without a key and version 5 with one. New estimates use version 6 with or without a key. Existing records stay unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
 
 Version 3 and 4 estimates can still be listed, inspected or removed. They lack the new stability check, so comparisons exclude them and count otherwise eligible entries in `excluded.unchecked_estimates` for each metric. Rerun `add-stems` on the original components with a fresh ID to include a checked estimate. Stored medians alone cannot support the check.
 

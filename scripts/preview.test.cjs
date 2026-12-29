@@ -228,6 +228,32 @@ test('choose one numbered cue from the current balance, Foundation or Space plan
   }
 })
 
+test('only vocal auditions can inset the edges of complete section evidence',()=>{
+  const {sectionTrial} = require('./preview.cjs')
+  const sec = 48000
+  const plan = {...report.plan,vocal:{rate:44100,frames:12*44100},instrumental:{rate:sec,frames:12*sec}}
+  const base = {basis:'vocal',start:4*sec,end:12*sec,audition_db:-1}
+  const cue = {...base,evidence_start:base.start,evidence_end:base.end}
+  const select = (section,p=plan)=>sectionTrial({plan:p,sections:[section]},'1')
+  assert.deepEqual(select(cue),select(base))
+  for (const [left,right] of [[0,.5],[1,0],[1.5,2],[2,2]]) {
+    const start = base.start+left*sec, end = base.end-right*sec
+    assert.deepEqual(select({...cue,start,end}),{number:1,start,end,delta:-1,ramp:28800})
+  }
+  for (const bad of [{...base,evidence_start:base.start},{...base,evidence_end:base.end},{...base,start:5*sec}])
+    assert.throws(()=>select(bad),/section/)
+  for (const bad of [{basis:'backing'},{basis:undefined},{evidence_start:null},{evidence_end:null},
+    {evidence_start:NaN},{evidence_end:'576000'},{evidence_start:3.5*sec},{evidence_end:12.5*sec},
+    {start:8*sec,evidence_start:8*sec},{start:3.5*sec},{end:12.5*sec},{start:6.5*sec},{end:9.5*sec},
+    {start:4.25*sec},{end:11.75*sec},{start:null},{end:'576000'}])
+    assert.throws(()=>select({...cue,...bad}),/section/)
+  // The audible range fits, but the evidence extends past one source.
+  for (const role of ['vocal','instrumental']) {
+    const short = {...plan[role],frames:11*plan[role].rate}
+    assert.throws(()=>select({...cue,end:10*sec},{...plan,[role]:short}),/section/)
+  }
+})
+
 test('a section only activates post-FX volume on an initially static vocal', () => {
   const {checkSectionTrial} = require('./preview.cjs')
   const vocal = {static_fader:true,db:-4.13,points:[[48000,-3,0]]}

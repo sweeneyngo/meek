@@ -151,3 +151,26 @@ node scripts/check-sibilance.cjs .\target\debug\meek.exe .\reaper-test\reaper.in
 A generated lead contains six short 7 kHz bursts and one sustained tone at the same frequency and level as the strongest bursts. The responsive trial should select five bursts, skip the quietest one and keep the sustained tone unchanged. Separate controls check a steady tone, sustained brightness, two isolated bursts, a low multitone breath proxy and weak events. These signals test selectivity. They do not measure recognition of real consonants.
 
 On Windows REAPER 7.76 x64 the reopened project confirmed all 21 Wet points. The three moderate bursts fell by 0.39 dB and the two stronger ones by 0.61 dB. The sixth burst, sustained tone and every complete 10 ms block outside the selected cues showed zero RMS change against bypass. The peak absolute error between bypass and the fader-scaled input was below 0.000000004. Check real consonants against the backing before deciding how much processing to keep.
+
+## Check post-fader room and echo
+
+Use a new directory and the isolated Windows test profile. For planning checks alone replace the profile argument with `-`.
+
+```powershell
+node scripts/check-space.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-space
+```
+
+The generated lead contains eight 450 ms tones over a steady backing. At 40 BPM, a 750 ms repeat overlaps all seven later entries and the planner leaves out echo. At 120 BPM, a 250 ms repeat clears every entry and the planner offers a −21 dB room send and a −28 dB echo send.
+
+The test verifies the reopened Space mix and then mutes the two sends separately and together in disposable copies. Subtract the direct signal to measure each return. Repeat with the vocal fader at half its original gain. Each return should fall 6.02 dB within 0.01 dB. A pre-fader send would fail this test. The test also changes tap volume and return gain and simulates an unexpected parameter count. Each case must prevent echo confirmation while leaving room confirmed. Check restoration after each change.
+
+Windows REAPER 7.76 x64 produced these measurements in `returns.json`. The last audible sample cannot be determined from a threshold alone. The tail column uses the last sample at least 0.1% of the return's own peak, timed from the final dry tone ending. Mono change compares the power of the channel average with the mean of left and right power.
+
+| Isolated return | Relative to direct | Onset after direct | Tail | Mono change | Fader change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Room | −30.92 dB | 50.85 ms | 344.06 ms | −1.21 dB | −6.02 dB |
+| Echo | −27.61 dB | 250.04 ms | 251.65 ms | 0.00 dB | −6.02 dB |
+
+The room used a 25 ms pre-delay. Its measured onset includes the reverb response. In the first 80 ms of the seven later entries, room measured −50.33 dB relative to the direct vocal. Echo had zero energy there, so its ratio is null. Both returns were silent in the last second. Muting both sends recovered the direct vocal exactly. Adding the isolated returns back differed from the enabled vocal by less than 0.000000004 at peak.
+
+These checks establish signal behavior on generated tones. Listen for obscured words and distracting tails on real songs before deciding how much space to keep.

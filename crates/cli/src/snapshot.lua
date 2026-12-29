@@ -97,7 +97,10 @@ local function return_send(t,fx,display)
     and tonumber(display[0])==0 and display[1]=="-inf"
     and tonumber(display[wet])==100 and display[wet+1]=="normal"
   if fx=="ReaDelay" then
-    routed=routed and display[2]=="ON" and display[5]=="-inf"
+    -- A changed tap can leave the main delay controls and send unchanged.
+    routed=routed and r.TrackFX_GetNumParams(t,0)==15 and display[2]=="ON" and display[5]=="-inf"
+      and tonumber(display[8])==24 and tonumber(display[9])==1
+      and tonumber(display[10])==0 and tonumber(display[11])==0
   end
   return gain,routed
 end

@@ -1,6 +1,6 @@
 # Contributing to Meek AA
 
-Start with the [AA decision](docs/decisions/aa.md) and the [session guide](docs/guides/prepare.md). The next question is whether an editable session saves a singer work. Protect the original exports and the ability to undo a suggestion.
+Start with the [AA decision](docs/decisions/aa.md) and the [session guide](docs/guides/prepare.md). Build toward an audible, editable mix with reproducible settings and clear listening guidance. Keep the product CLI-only. REAPER handles playback and editing. Protect the original exports and the ability to undo a suggestion.
 
 ## Work locally
 

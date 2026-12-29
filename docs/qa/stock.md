@@ -102,3 +102,17 @@ The Windows 7.76 x64 failure checks also snapshot the failed project before and 
 | Room and echo sends | Less than 0.01 dB error plus verified post-fader routing |
 
 Run the offscreen preview regression to verify that renamed mix, vocal and backing WAVs cannot become fresh inputs. The marker is the top-level RIFF chunk `aaPr` with the 16-byte payload `meek-aa-print-v1`. It identifies files from the current helpers. Ordinary session media remain byte copies. On one local Space trial, all three marked prints passed summation, all three were refused by prepare, and subtracting each previous decoded print yielded zero peak residual.
+
+## Measure leveling against bypass
+
+Use the same isolated Windows preview setup and a fresh directory.
+
+```powershell
+node scripts/check-leveling.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-leveling
+```
+
+The test starts with a steady vocal tone and then four isolated short accents. Both must skip compression. The second control gets four pre-FX rides. A third adds four longer rises with 100 ms crests. It must keep exactly the same rides and add one leveling ReaComp with automatic makeup off. The test checks the enabled project, bypasses the insert on a disposable copy and reopens that copy to verify bypass.
+
+The file `reduction.json` separates an ideal steady-state prediction from the measured difference in vocal RMS. The prediction uses the level above threshold before the track fader, multiplied by one minus the reciprocal of the ratio. Each comparison uses the last 30 ms of the crest, after the attack. Allow 0.25 dB error and less than 0.1 dB change on each quiet recovery and ridden plateau. Bypass must recover the fader and ride gains within 0.00001 absolute sample error outside ramps. The separate envelope test covers the ramps.
+
+Windows REAPER 7.76 x64 measured 3.204 dB reduction against 3.212 dB predicted on each crest. The quiet and ridden windows had zero additional attenuation. Bypass error was below 0.000000002. This generated signal checks one compressor configuration. Keep compression optional until a matched listening trial covers real performances.

@@ -1,4 +1,4 @@
-// Build an anonymous pair of unprocessed excerpts. Apply attenuation in REAPER only.
+// Build two or three anonymous excerpts. Apply attenuation in REAPER only.
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -23,13 +23,14 @@ function measure(file, db) {
   return { loudness, peak }
 }
 
-function pair([first,second,out,from,to,...extra]) {
-  assert(first && second && out && from && to && !extra.length,
-    'Supply two aligned stereo 48 kHz WAVs, a new folder, start and exclusive end frames')
+function compare(args) {
+  assert((args.length===5 || args.length===6) && args.every(Boolean),
+    'Supply two or three aligned stereo 48 kHz WAVs, a new folder, start and exclusive end frames')
+  const [out,from,to] = args.slice(-3)
   const start = Number(from), end = Number(to)
   assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
     end-start>=48000 && end-start<=48000*300, 'Choose a passage of 1 to 300 seconds')
-  const inputs = [first,second].map(file => path.resolve(file))
+  const inputs = args.slice(0,-3).map(file => path.resolve(file))
   const frames = inputs.map(input => {
     const r = spawnSync('ffprobe',['-v','error','-show_streams','-of','json',input],
       { encoding:'utf8', windowsHide:true, timeout:30000 })
@@ -44,15 +45,17 @@ function pair([first,second,out,from,to,...extra]) {
   fs.mkdirSync(out)
   const dest = name => path.resolve(out,name)
   const save = (name,data) => fs.writeFileSync(dest(name),data,{flag:'wx'})
-  const order = randomInt(2) ? [1,0] : [0,1]
+  const labels = 'ABC'.slice(0,inputs.length).split('')
+  const remaining = inputs.map((_,i) => i)
+  const order = labels.map(() => remaining.splice(randomInt(remaining.length),1)[0])
   const clips = order.map((index,i) => {
-    const wav = dest(i?'B.wav':'A.wav')
+    const wav = dest(labels[i]+'.wav')
     ffmpeg(['-xerror','-i',inputs[index],'-af','atrim=start_sample='+start+':end_sample='+end+
       ',asetpts=PTS-STARTPTS,apad=whole_len='+(end-start),'-map_metadata','-1','-c:a','pcm_f32le',wav])
     markPrint(wav)
     return { wav, ...measure(wav,0) }
   })
-  // Attenuate only. Lower the common target when either clip needs true-peak headroom.
+  // Attenuate only. Lower the common target when any clip needs true-peak headroom.
   const target = Math.min(...clips.map(c => c.loudness-Math.max(0,c.peak+1)))
   const levels = clips.map(c => {
     const db = Math.min(0,Number((target-c.loudness).toFixed(2)))
@@ -60,18 +63,24 @@ function pair([first,second,out,from,to,...extra]) {
     assert(matched.peak<0,'Insufficient monitoring headroom')
     return { trim_db:db, lufs:matched.loudness, true_peak_dbtp:matched.peak }
   })
-  const residual = Math.abs(levels[0].lufs-levels[1].lufs)
+  const loudness = levels.map(level => level.lufs)
+  const residual = Math.max(...loudness)-Math.min(...loudness)
   assert(residual<=0.200001,'Residual exceeds 0.2 LU')
   const result = { start_frame:start, end_frame_exclusive:end, rate:48000,
-    residual_lu:Number(residual.toFixed(2)), A:levels[0], B:levels[1] }
-  save('reveal.json',JSON.stringify({ A_input:order[0]+1, B_input:order[1]+1 })+'\n')
+    residual_lu:Number(residual.toFixed(2)) }
+  const key = {}
+  labels.forEach((label,i) => {
+    result[label] = levels[i]
+    key[label+'_input'] = order[i]+1
+  })
+  save('reveal.json',JSON.stringify(key)+'\n')
   const header = 'local frames='+ (end-start)+'\nlocal trims={'+levels.map(c=>c.trim_db).join(',')+'}\n'
   save('Compare.lua',header+fs.readFileSync(path.join(__dirname,'compare.lua'),'utf8'))
   save('monitor.json',JSON.stringify(result,null,2)+'\n')
   return result
 }
-module.exports = pair
+module.exports = compare
 if (require.main === module) {
-  try { console.log(JSON.stringify(pair(process.argv.slice(2)))) }
+  try { console.log(JSON.stringify(compare(process.argv.slice(2)))) }
   catch (e) { console.error(e.message); process.exitCode=1 }
 }

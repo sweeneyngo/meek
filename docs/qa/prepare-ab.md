@@ -10,21 +10,27 @@ Use the same dry exports, REAPER version, time zero and monitoring chain for the
 
 ## Prepare a blind passage
 
-Use two aligned stereo 48 kHz 32-bit float WAV prints. For example, compare a [neutral and a prepared preview](../guides/prepare.md#print-a-fresh-aa-session-offscreen) of the same sources. Confirm both passed verification. Keep your editable sessions closed. From the repository root with Node 22+, FFmpeg and FFprobe available, choose a new output folder and a zero-based start and exclusive end in sample frames. This example selects seconds 30 through 50.
+Use two or three aligned stereo 48 kHz 32-bit float WAV prints. For example, compare a [neutral and a prepared preview](../guides/prepare.md#print-a-fresh-aa-session-offscreen) of the same sources. Confirm each print passed verification. Keep your editable sessions closed. From the repository root with Node 22+, FFmpeg and FFprobe available, choose a new output folder and a zero-based start and exclusive end in sample frames. This example selects seconds 30 through 50.
 
 ```sh
 node scripts/compare.cjs neutral/mix.wav prepared/mix.wav trial 1440000 2400000
 ```
 
-Choose 1 to 300 seconds starting inside both files and ending within the longer one. The helper copies untrimmed samples for the selected passage, adds silence to the shorter tail and randomly assigns A and B. It estimates integrated loudness and true peak with FFmpeg's ebur128 filter. It only attenuates, lowering the common target if needed for 1 dB of monitoring headroom. It measures both trimmed signals again. The trims apply to REAPER take volume only. Listening directly to the WAVs skips the trims.
+For a three-way comparison, finish the [manual baseline](prepare-baseline.md) before hearing AA. Keep the first AA print unchanged. Add the third file before the output folder to hear the same words at a single monitoring target across all three versions.
+
+```sh
+node scripts/compare.cjs neutral/mix.wav manual/mix.wav prepared/mix.wav chorus 1440000 2400000
+```
+
+Choose 1 to 300 seconds starting inside every file and ending within the longest one. The helper copies untrimmed samples for the selected passage, pads shorter tails with silence and randomly assigns A and B, plus C when present. It estimates integrated loudness and true peak with FFmpeg's ebur128 filter. It only attenuates, lowering the common target if needed for 1 dB of monitoring headroom. It measures every trimmed signal again. The residual is the difference between the loudest and quietest take. The trims apply to REAPER take volume only. Listening directly to the WAVs skips the trims.
 
 Require a successful exit and a new `monitor.json`. It logs both boundaries, per-take attenuation, loudness, true peak and the residual in LU. Skip silent or ungated excerpts and residuals above 0.2 LU. Failed runs can leave partial files. Retry in a fresh directory.
 
-1. Open a fresh, stopped, empty REAPER project with no master processing. Run the generated `trial/Compare.lua` using the Actions list. It loads the two takes into a single selected item at zero and disables simultaneous take playback. It starts on A.
+1. Open a fresh, stopped, empty REAPER project with no master processing. Run the generated `trial/Compare.lua` using the Actions list. It loads all takes into a single selected item at zero and disables simultaneous take playback. It starts on A.
 2. Listen, stop and switch with **Take: Switch items to next take** (default **T**). Start again at the same cursor position. Keep monitoring gain fixed. Use a different trial folder for each passage.
-3. Write down A, B or tie, the first repair you would make and any new trouble with consonants, tone, depth or dynamics. Then open `reveal.json` to map A and B to the first and second input arguments. Discard the listening tab without saving. Keep the files and listening log private.
+3. Before looking up the order, note the first repair you would make for each take and any new trouble with consonants, tone, depth or dynamics. Record a preferred letter, tie or unsure for each passage. Leave unplayed passages unrated. Then open `reveal.json` to map each letter to the input number, counting from one. Discard the listening tab without saving. Keep the files and listening log private.
 
-The generated tests in `scripts/compare.test.cjs` check sample placement, unequal tails, silent passages, refusal to overwrite, unmodified inputs and the loudness residual. A Windows REAPER 7.76 x64 offscreen check switched A to B and back to A on a generated four-second trial with zero start offsets, one active take and unchanged source files. The trims were 0 and −0.1 dB, with 0.0 LU residual at the meter's displayed precision. This verifies switching and setup. No listening preference was collected.
+The generated tests in `scripts/compare.test.cjs` check sample placement, unequal tails, silent passages, refusal to overwrite, unmodified inputs and the loudness residual. A Windows REAPER 7.76 x64 offscreen check switched A to B and back to A on a generated four-second trial with zero start offsets, one active take and unchanged source files. The trims were 0 and −0.1 dB, with 0.0 LU residual at the meter's displayed precision. A second offscreen check used three asymmetric stereo tones starting at frame 24013 and ending before frame 120013, including one padded tail. REAPER cycled A → B → C → A. Each saved state rendered only the active take. The maximum absolute sample error against the source excerpt times its take gain was below 0.000001. Loudness spread was 0.1 LU. These checks establish playback behavior. No listening preference was collected.
 
 ## Guard against unnecessary rides
 

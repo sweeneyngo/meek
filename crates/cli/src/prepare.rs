@@ -531,12 +531,13 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             let observations = value["observations"].as_array().unwrap();
             if !observations.is_empty() {
                 lines.push("Dry vocal listening checks (before processing):".into());
-                let mut shown = 0;
+                // Repeated early consonants must not hide a later lift or
+                // the stereo tail that caused AA to withhold both sends.
+                let mut shown = std::collections::BTreeSet::new();
                 for n in observations {
-                    if shown >= 3 && n["metric"] != "frequency_hz" {
+                    if !shown.insert(n["kind"].as_str().unwrap()) {
                         continue;
                     }
-                    shown += 1;
                     let unit = match n["metric"].as_str() {
                         Some("high_band_percent") => "% of weighted energy near 5–10 kHz",
                         Some("presence_band_percent") => "% of weighted energy near 2–4 kHz",
@@ -577,7 +578,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         lines.push(format!("Compare notes at {}.", times.join(", ")));
                     }
                 }
-                if observations.len() > shown {
+                if observations.len() > shown.len() {
                     lines.push(format!("See {detail} for all {} vocal checks.", observations.len()));
                 }
             }

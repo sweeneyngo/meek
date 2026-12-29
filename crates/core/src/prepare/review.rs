@@ -1,5 +1,5 @@
 //! Observations about the dry export. They never change the plan.
-use super::{HOP, MixPlan, T, Track, median, rounded};
+use super::{Audio, HOP, MixPlan, T, Track, median, rounded};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -31,7 +31,22 @@ fn runs(mask: &[bool]) -> impl Iterator<Item = (usize, usize)> + '_ {
     })
 }
 
-pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: usize) -> Vec<Observation> {
+// A fixed pan can produce strong side energy from just one waveform.
+// Require more than 0.01% residual power after fitting a constant gain.
+// The cross-product form also rejects silence without dividing by zero.
+fn stereo_tail(x: &Audio, start: usize, end: usize) -> bool {
+    let [left, right] = &x.0;
+    let (mut ll, mut rr, mut lr) = (0., 0., 0.);
+    for i in start..end {
+        let (l, r) = (f64::from(left[i]), f64::from(right[i]));
+        ll += l * l;
+        rr += r * r;
+        lr += l * r;
+    }
+    lr * lr < 0.9999 * ll * rr
+}
+
+pub(super) fn listen(x: &Audio, track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: usize) -> Vec<Observation> {
     let mut out = vec![];
     if p.phrases.is_empty() {
         return out;
@@ -152,7 +167,11 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
         let tail = &db[i + 4..i + 30];
         let fall = median(&tail[..8]) - median(&tail[18..]);
         let wide = (i + 4..i + 30).filter(|&j| track.side[j] > 0.1 * track.mid[j]).count();
-        if wide >= 20 && fall >= 5. && tail.iter().all(|&x| x > -85. && (8.0..=45.0).contains(&(previous - x))) {
+        if wide >= 20
+            && fall >= 5.
+            && tail.iter().all(|&x| x > -85. && (8.0..=45.0).contains(&(previous - x)))
+            && stereo_tail(x, (i + 4) * HOP, (i + 30) * HOP)
+        {
             out.push(Observation {
                 tone_evidence: None,
                 support: vec![],

@@ -317,7 +317,7 @@ fn tone_observation(hits: &[(usize, &Hit)], limit: usize, local: bool) -> Option
         metric: "frequency_hz",
         value: rounded(median(&hits.iter().map(|(_, h)| h.hz).collect::<Vec<_>>())),
         cue: if local {
-            "Listen for a fixed tone in this six-second passage. Compare neighboring words and check the backing for bleed. This cue adds no EQ."
+            "Listen here for a fixed tone. The readings come from one six-second analysis window. Compare nearby words and check the backing for bleed. This cue adds no EQ."
         } else {
             "Solo the vocal here. Listen for a fixed tone as the pitch changes. Check the backing for bleed before editing. This cue adds no EQ."
         },

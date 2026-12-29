@@ -423,6 +423,8 @@ fn local_tone_uses_recording_coordinates_across_short_notes() {
     let cue = cues[0];
     assert!((cue.value - LINE).abs() < 1.);
     let evidence = cue.tone_evidence.as_ref().unwrap();
+    assert!(cue.cue.contains("six-second analysis window"));
+    assert_eq!((cue.start, cue.end), (evidence.audition_frame - SR, evidence.audition_frame + SR));
     assert!(evidence.readings >= 25);
     assert!((3 * SR..4 * SR).contains(&evidence.first_frame));
     assert!((8 * SR..9 * SR).contains(&evidence.last_frame));

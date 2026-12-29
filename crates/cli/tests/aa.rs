@@ -27,6 +27,28 @@ fn args(dir: &Path) -> Command {
     cmd
 }
 #[test]
+fn repeated_consonants_do_not_hide_a_later_brightness_cue() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(
+        d,
+        "lead.wav",
+        r"aevalsrc=0.06*sin(2*PI*t*if(between(t\,5\,6)\,3200\,if(between(mod(t\,1)\,0.4\,0.55)\,7000\,300))):s=48000:d=8",
+    );
+    fixture(d, "bed.wav", "aevalsrc=0.06*sin(2*PI*800*t):s=48000:d=8");
+    let out = cli()
+        .current_dir(d)
+        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.matches("possible sibilance (tentative)").count(), 1, "{text}");
+    assert!(text.contains("sustained brightness (consistent)"), "{text}");
+    assert!(text.contains("vocal checks."), "{text}");
+}
+
+#[test]
 fn inspection_numbers_the_same_windows_as_the_section_trial() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

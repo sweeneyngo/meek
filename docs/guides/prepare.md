@@ -155,7 +155,7 @@ Within each detected phrase, AA examines windows up to two seconds long. It requ
 
 ## Review the dry vocal
 
-The terminal shows the first three dry vocal checks and any tentative frequency cue. The `observations` array in `report.json` and `--json` contains the full list, ordered by time. Divide `start` and `end` by the plan clock (48000) to get seconds. Each entry includes a measured value, its metric, confidence and a listening cue. The observations describe the input and never change the plan. Neutral runs skip these checks.
+The terminal shows the first example of each kind of dry vocal check in time order. Repeated consonants leave room for a later lift, stereo tail or frequency cue. The `observations` array in `report.json` and `--json` contains the full list, ordered by time. Divide `start` and `end` by the plan clock (48000) to get seconds. Each entry includes a measured value, its metric, confidence and a listening cue. These checks describe the input. A possible stereo tail holds back automatic sends. The responsive insert decisions also use the marked lifts and consonants. Neutral runs skip these checks.
 
 | Observation | What triggered it | What to check in REAPER |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ The terminal shows the first three dry vocal checks and any tentative frequency 
 | Sustained lift | A rise of at least 5 dB for 600 ms or longer within a phrase | Preserve deliberate emphasis and chorus energy. |
 | Sustained brightness | At least 60% of weighted energy in bands centered around 2–4 kHz for at least 600 ms | Compare vowels at matched loudness. Brightness alone does not establish harshness. |
 | Possible sibilance | At least 55% near 5–10 kHz for 50–280 ms, with less high-frequency energy on both sides | Listen for a distracting consonant in the mix before reaching for a de-esser. |
-| Possible ambience | After a sharp drop, a stereo tail falls at least 5 dB over part of a 300 ms window | Solo the gap. Breath, noise or room sound can resemble an effect tail. |
+| Possible ambience | After a sharp drop, a stereo tail falls at least 5 dB over part of a 300 ms window | Solo the gap. A silent channel or a copy at a different gain cannot establish stereo ambience. Breath, noise or room sound can resemble an effect tail. Check for mono reverb by ear. |
 | Stationary peak | A narrow line between 1 and 4.5 kHz stays within a total spread of one frequency bin (about 23 Hz) across three pitches at least three semitones apart | Solo the three notes. If you hear a whistle at the same frequency, check whether it distracts in the mix. Preserve vowel tone. AA skips a line that two lower peaks could explain as a harmony. Blended voices can still confuse the check. This cue adds no EQ. |
 | Persistent tone | A narrow peak stays in one 6 Hz band for at least 65% of eligible readings, with evidence across different pitches | Solo the indicated passage and compare the instrumental. If the sound follows the tune, appears in the backing or sits comfortably in the mix, leave it alone. This cue adds no EQ. |
 

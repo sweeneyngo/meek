@@ -311,3 +311,5 @@ fn foundation_is_separate_and_evidence_gated() {
     assert!(r["space"]["entry"].is_null());
     assert!(!d.join("skip/Open Space.lua").exists());
 }
+
+mod prints;

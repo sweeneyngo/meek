@@ -2,6 +2,7 @@ mod finish;
 mod logo;
 mod prepare;
 mod store;
+mod verify;
 
 use std::io::Write;
 use std::path::Path;
@@ -42,6 +43,8 @@ struct Cli {
 enum Cmd {
     /// AA v1: prepare a REAPER session from two aligned files
     Prepare(prepare::Options),
+    /// Check whether a REAPER mix equals its wet vocal plus backing
+    VerifyRender(verify::Options),
     /// Compare a local REAPER snapshot with the original AA plan
     Retained {
         #[arg(long)]
@@ -555,6 +558,7 @@ fn baseline() -> Result<String, String> {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().cmd {
+        Cmd::VerifyRender(options) => return verify::run(options),
         Cmd::Prepare(options) => prepare::run(options),
         Cmd::Retained { bundle, snapshot, text } => prepare::retained(&bundle, &snapshot, text),
         Cmd::Reference {

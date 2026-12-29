@@ -228,11 +228,15 @@ Count from 1 in the displayed order, the same order as `sections` in `report.jso
 node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\section-pass --trial-section=1
 ```
 
-Use one positive section number. You can also audition with `--foundation` or `--responsive`. Leave off `--trial-vocal-db`, `--neutral` and `--space`. Room and echo can continue beyond the selected interval.
+Use one positive section number. You can include `--foundation`, `--responsive` or `--space`. For example, on a song at 120 BPM, add `--space --bpm 120` to both commands to hear the adjustment with any planned room and echo. Omit `--bpm` when the tempo is unknown. Leave off `--trial-vocal-db` and `--neutral`.
 
 The helper keeps the original and writes `session/Trial.rpp`. It applies the suggested change (up to ±1.50 dB) on the vocal's regular post-FX Volume envelope. Both 600 ms ramps fall inside the section. The original fader trim and pre-FX rides stay in place. The first print stays in the output folder. The alternative prints go in `trial`. Check `comparison` in `trial/verified.json` for `section_number`, `start_frame`, `end_frame`, `ramp_frames`, `change_db` and `rollback_project`. Listening remains pending.
 
-[Compare at matched loudness](../qa/prepare-ab.md#prepare-a-blind-passage) with a few seconds on either side. Listen for clearer words, a natural transition and any exposed breaths or lost emphasis. On a tie, damage or a failed check, discard the trial and reopen the original project in `session`.
+With a Space project, the vocal move also changes what reaches ReaVerbate and ReaDelay. A word can still echo after the fader returns to its original level. The helper makes three extra renders to [check both the direct vocal and its decay](../qa/stock.md#verify-a-single-section-trial). In `comparison.return_check`, divide `tail_frames` by 48000 for the time from the end of the section to the last measured difference above 0.00001. This does not tell you whether you can hear it. If AA skips the returns, it checks the direct vocal alone.
+
+Keep the verification files private. The WAVs under `trial/return-check`, `session/section-difference.wav` and `session/ReturnCheck.rpp` are for measurement only. Edit `session/Trial.rpp` or reopen the original named in `rollback_project`.
+
+[Compare at matched loudness](../qa/prepare-ab.md#prepare-a-blind-passage) with a few seconds on either side. Listen for clearer words, a natural transition and any exposed breaths or lost emphasis. Check whether a louder echo covers the next word. On a tie, damage or a failed check, discard the trial and reopen the original project in `session`.
 
 ### Try a single vocal fader change
 

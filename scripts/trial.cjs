@@ -23,19 +23,27 @@ function checkTrial(before,after,level) {
 
 // Use the PCM ranges already checked by markPrint. Read a block at a time,
 // including any room and echo tail. The backing must be bit-identical.
-function eachBlock(before,after,check) {
-  assert.equal(before.length,after.length)
-  const files = [before,after]
+function validateRanges(files) {
+  for (const f of files) {
+    assert(Number.isSafeInteger(f.offset) && f.offset>=0 && Number.isSafeInteger(f.length) &&
+      f.length>0 && f.length%8===0 && Number.isSafeInteger(f.offset+f.length),'Invalid section PCM range')
+    assert.equal(f.length,files[0].length,'Unequal print lengths')
+  }
+}
+
+function eachBlock(files,check) {
+  validateRanges(files)
+  const {length} = files[0]
   const handles = []
   const buffers = files.map(()=>Buffer.alloc(65536))
   try {
     for (const f of files) handles.push(fs.openSync(f.file,'r'))
-    for (let i=0;i<before.length;i+=buffers[0].length) {
-      const n = Math.min(before.length-i,buffers[0].length)
+    for (let i=0;i<length;i+=buffers[0].length) {
+      const n = Math.min(length-i,buffers[0].length)
       for (const [j,f] of files.entries()) {
         assert.equal(fs.readSync(handles[j],buffers[j],0,n,f.offset+i),n)
       }
-      check(buffers[0],buffers[1],i,n)
+      check(buffers,i,n)
     }
   } finally {
     for (const fd of handles) fs.closeSync(fd)
@@ -44,7 +52,7 @@ function eachBlock(before,after,check) {
 
 function checkSamples(before,after,gain) {
   let error = 0
-  eachBlock(before,after,(a,b,i,n)=>{
+  eachBlock([before,after],([a,b],i,n)=>{
     if (gain===1) {
       assert(a.subarray(0,n).equals(b.subarray(0,n)),'Trial backing changed')
       return
@@ -58,11 +66,9 @@ function checkSamples(before,after,gain) {
   return error
 }
 
+const tolerance = 1e-5
+
 function checkSectionSamples(before,after,{start,end,delta,ramp},{up,down}) {
-  for (const f of [before,after]) {
-    assert(Number.isSafeInteger(f.offset) && f.offset>=0 && Number.isSafeInteger(f.length) &&
-      f.length>0 && f.length%8===0 && Number.isSafeInteger(f.offset+f.length),'Invalid section PCM range')
-  }
   assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 && end<=before.length/8 &&
     ramp===28800 && end-start>2*ramp && Number.isFinite(delta) && delta!==0 && Math.abs(delta)<=1.5,
     'Invalid section bounds or gain')
@@ -81,9 +87,8 @@ function checkSectionSamples(before,after,{start,end,delta,ramp},{up,down}) {
     const i = Math.floor(frame/240)
     return table[i]+(table[i+1]-table[i])*(frame%240)/240
   }
-  const tolerance = 1e-5
   let error = 0, changed = false
-  eachBlock(before,after,(a,b,offset,n)=>{
+  eachBlock([before,after],([a,b],offset,n)=>{
     for (let j=0;j<n;j+=8) {
       const frame = (offset+j)/8
       if (frame<start || frame>=end) {
@@ -106,6 +111,74 @@ function checkSectionSamples(before,after,{start,end,delta,ramp},{up,down}) {
   return error
 }
 
+// Feed only the signed change in the direct signal through a copy of the returns.
+function writeDifference(before,after,file) {
+  const {length} = before
+  validateRanges([before,after])
+  const header = Buffer.alloc(58)
+  header.write('RIFF')
+  header.writeUInt32LE(length+header.length-8,4)
+  header.write('WAVEfmt ',8)
+  header.writeUInt32LE(18,16)
+  header.writeUInt16LE(3,20) // IEEE float, stereo, 48 kHz
+  header.writeUInt16LE(2,22)
+  header.writeUInt32LE(48000,24)
+  header.writeUInt32LE(48000*8,28)
+  header.writeUInt16LE(8,32)
+  header.writeUInt16LE(32,34)
+  header.write('fact',38)
+  header.writeUInt32LE(4,42)
+  header.writeUInt32LE(length/8,46)
+  header.write('data',50)
+  header.writeUInt32LE(length,54)
+  let changed = false
+  const fd = fs.openSync(file,'wx',0o600)
+  try {
+    assert.equal(fs.writeSync(fd,header),header.length)
+    eachBlock([before,after],([a,b],offset,n)=>{
+      for (let j=0;j<n;j+=4) {
+        const diff = Math.fround(b.readFloatLE(j)-a.readFloatLE(j))
+        assert(Number.isFinite(diff),'Invalid direct change')
+        if (Math.abs(diff)>tolerance) changed=true
+        b.writeFloatLE(diff,j)
+      }
+      assert.equal(fs.writeSync(fd,b,0,n,header.length+offset),n)
+    })
+    assert(changed,'No measurable direct change')
+  } catch (error) {
+    fs.closeSync(fd)
+    fs.unlinkSync(file)
+    throw error
+  }
+  fs.closeSync(fd)
+  return {file,offset:header.length,length}
+}
+
+function checkWetChange(before,after,expected,{start,end}) {
+  assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
+    start<end && end<=before.length/8,'Invalid return section')
+  let peak_error=0, tail_peak=0, tail_frames=0, changed=false
+  eachBlock([before,after,expected],([a,b,prediction],offset,n)=>{
+    for (let j=0;j<n;j+=4) {
+      const frame = Math.floor((offset+j)/8)
+      const diff = b.readFloatLE(j)-a.readFloatLE(j)
+      const target = prediction.readFloatLE(j)
+      peak_error = Math.max(peak_error,Math.abs(diff-target))
+      if (frame<start) {
+        assert(a.readUInt32LE(j)===b.readUInt32LE(j),'Wet vocal changed before the section')
+      } else if (frame<end) {
+        if (Math.abs(diff)>tolerance && Math.abs(target)>tolerance) changed=true
+      } else {
+        tail_peak = Math.max(tail_peak,Math.abs(diff))
+        if (Math.abs(diff)>tolerance) tail_frames=frame-end+1
+      }
+    }
+    assert(peak_error<=tolerance,'Wet vocal change differs from the predicted change')
+  })
+  assert(changed,'No measurable wet change in the section')
+  return {peak_error,tail_peak,tail_frames}
+}
+
 function truePeak(file) {
   const meter = spawnSync('ffmpeg',['-nostdin','-nostats','-hide_banner','-xerror','-i',file,
     '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],
@@ -117,4 +190,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, truePeak }

@@ -1,0 +1,76 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+const { writeDifference, checkWetChange } = require('./trial.cjs')
+
+const section = {start:4,end:8193}
+const length = 8200*8 // one full block plus a partial block
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-returns-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  let i = 0
+  function print(...rows) {
+    const file = path.join(root,String(++i))
+    const offset = 2*i
+    const data = Buffer.alloc(offset+length)
+    for (const [frame,left,right] of rows) {
+      data.writeFloatLE(left,offset+frame*8)
+      data.writeFloatLE(right,offset+frame*8+4)
+    }
+    fs.writeFileSync(file,data)
+    return {file,offset,length}
+  }
+  return {print,out:path.join(root,'difference.wav')}
+}
+
+test('signed direct change is a new stereo float WAV including the last frame',t=>{
+  const {print,out} = fixture(t)
+  const a = print([4,.25,-.25]), b = print([4,.125,.25],[8199,0,-.125])
+  const pcm = writeDifference(a,b,out)
+  assert.equal(pcm.length,length)
+  const expected = Buffer.alloc(length)
+  expected.writeFloatLE(-.125,4*8)
+  expected.writeFloatLE(.5,4*8+4)
+  expected.writeFloatLE(-.125,length-4)
+  assert(fs.readFileSync(out).subarray(pcm.offset).equals(expected))
+  assert.throws(()=>writeDifference(b,a,out),/EEXIST/)
+  const decoded = spawnSync('ffmpeg',['-nostdin','-v','error','-i',out,'-ar','48000','-ac','2','-f','f32le','-'],
+    {windowsHide:true,timeout:10000})
+  assert.equal(decoded.status,0,decoded.stderr?.toString())
+  assert(decoded.stdout.equals(expected))
+})
+
+test('wet difference includes both channels, gaps, and the last audible return',t=>{
+  const {print} = fixture(t)
+  const a = print([8192,.25,.125])
+  const direct = [8192,-.125,.25], wet = [8192,.125,.375]
+  const tail = [[8193,-.125,0],[8198,0,.0625],[8199,1e-6,0]]
+  const b = print(wet,...tail), predicted = print(direct,...tail)
+  const check = (after,expected)=>checkWetChange(a,after,expected,section)
+  assert.deepEqual(check(b,predicted),{peak_error:0,tail_peak:.125,tail_frames:6})
+  assert.deepEqual(check(print(wet),print(direct)),{peak_error:0,tail_peak:0,tail_frames:0})
+  assert.throws(()=>check(print(wet),predicted))
+  assert.throws(()=>check(b,print(direct)))
+  assert.throws(()=>check(b,print([8192,.125,-.25],...tail)))
+  assert.throws(()=>check(print(wet,...tail,[8199,0,.0625]),predicted))
+  assert.throws(()=>check(print([3,0,-0],wet,...tail),predicted),/before/)
+  assert.throws(()=>check(print([8192,.25,.125],...tail),print(...tail)),/measurable/)
+})
+
+test('invalid, silent and truncated changes fail closed',t=>{
+  const {print,out} = fixture(t)
+  const a = print(), b = print([4,.25,0])
+  for (const bad of [a,print([4,.25,0],[8199,0,NaN]),{...b,length:length-8},
+    {...b,length:length-1},{...b,offset:-1},{...b,offset:b.offset+8}]) {
+    assert.throws(()=>writeDifference(a,bad,out))
+    assert(!fs.existsSync(out))
+    assert.throws(()=>checkWetChange(a,bad,bad,section))
+    assert.throws(()=>checkWetChange(a,b,bad,section))
+  }
+  for (const bad of [{start:0.5},{end:8201},{start:section.end}]) {
+    assert.throws(()=>checkWetChange(a,b,b,{...section,...bad}))
+  }
+})

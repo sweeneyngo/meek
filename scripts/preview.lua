@@ -26,6 +26,8 @@ local function check_fx(t,chain)
 end
 
 local trial=trial_db~=nil or trial_section~=nil
+local delta_run=delta_frames~=nil
+local space=entry=="Space" and (#sends==1 or #sends==2)
 
 local function unused(t,key)
   local e=r.GetTrackEnvelopeByChunkName(t,key)
@@ -47,7 +49,8 @@ local function section_trial(v)
   assert(#trial_section==4 and ramp==28800 and first%1==0 and last%1==0)
   assert(first>=0 and last-first>2*ramp and last<=math.min(table.unpack(lengths))*48000+0.5)
   assert(delta~=0 and math.abs(delta)<=1.5)
-  assert((entry=="Meek" or entry=="Foundation") and #sends==0 and r.CountTracks(0)==2)
+  assert(space or ((entry=="Meek" or entry=="Foundation") and #sends==0))
+  assert(r.CountTracks(0)==2+#sends)
   local path=dir.."section-curve.json"
   assert(not r.file_exists(path))
   local function guard(reopened)
@@ -113,38 +116,45 @@ local function section_trial(v)
   end
 end
 
-local function check()
-  assert(trial_db==nil or trial_section==nil,"Only one trial is allowed")
-  assert(r.GetAppVersion()=="7.76/x64")
-  assert(r.CountTracks(0)==0 and r.IsProjectDirty(0)==0)
-  local script=dir.."Open "..entry..".lua"
-  local proxy=setmetatable({
-    get_action_context=function() return false,script end,
-    ShowMessageBox=function(msg) error(msg) end
-  },{__index=r})
-  if not trial then
-    assert(loadfile(script,"t",setmetatable({reaper=proxy},{__index=_G})))()
-    r.Main_OnCommand(40023,0)
+-- The difference already includes vocal inserts, automation and trim. Feed it
+-- through the original returns once, leaving the instrumental in its own slot.
+local function return_check()
+  local target=dir.."ReturnCheck.rpp"
+  assert(not r.file_exists(target) and r.GetPlayState()==0)
+  local source=assert(r.PCM_Source_CreateFromFile(dir.."section-difference.wav"))
+  assert(r.GetMediaSourceNumChannels(source)==2 and r.GetMediaSourceSampleRate(source)==48000)
+  near(r.GetMediaSourceLength(source),delta_frames/48000,0.5/48000)
+  local ids={}
+  for i=0,1+#sends do ids[i]=r.GetTrackGUID(r.GetTrack(0,i)) end
+  r.DeleteTrack(r.GetTrack(0,0))
+  r.InsertTrackAtIndex(0,false)
+  local t=r.GetTrack(0,0)
+  assert(r.GetTrackGUID(t)~=ids[0])
+  ids[0]=r.GetTrackGUID(t)
+  for key,value in pairs({D_VOL=1,D_PAN=0,B_MAINSEND=1,C_BEATATTACHMODE=0}) do
+    assert(r.SetMediaTrackInfo_Value(t,key,value))
   end
-  local project=dir..entry..".rpp"
-  assert(r.file_exists(project))
-  r.Main_openProject("noprompt:"..project)
-  if trial then
-    local target=dir.."Trial.rpp"
-    assert(not r.file_exists(target))
-    local v=r.GetTrack(0,0)
-    near(r.GetMediaTrackInfo_Value(v,"D_VOL"),10^(gain[1]/20))
-    local verify
-    if trial_section then
-      verify=section_trial(v)
-    else
-      assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(trial_db/20)))
+  local item=assert(r.AddMediaItemToTrack(t))
+  local take=assert(r.AddTakeToMediaItem(item))
+  assert(r.SetMediaItemTake_Source(take,source))
+  for key,value in pairs({D_POSITION=0,D_LENGTH=delta_frames/48000,D_FADEINLEN=0,D_FADEOUTLEN=0,B_LOOPSRC=0}) do
+    assert(r.SetMediaItemInfo_Value(item,key,value))
+  end
+  for i,db in ipairs(sends) do
+    local index=r.CreateTrackSend(t,r.GetTrack(0,i+1))
+    assert(index==i-1)
+    for key,value in pairs({I_SENDMODE=0,I_SRCCHAN=0,I_DSTCHAN=0,I_MIDIFLAGS=31,
+                             D_VOL=10^(db/20),D_PAN=0,B_MUTE=0,B_PHASE=0,B_MONO=0}) do
+      assert(r.SetTrackSendInfo_Value(t,0,index,key,value))
     end
-    r.Main_SaveProjectEx(0,target,8)
-    assert(r.file_exists(target))
-    r.Main_openProject("noprompt:"..target)
-    if verify then verify() else gain[1]=trial_db end
   end
+  r.Main_SaveProjectEx(0,target,8)
+  assert(r.file_exists(target))
+  r.Main_openProject("noprompt:"..target)
+  for i=0,1+#sends do assert(r.GetTrackGUID(r.GetTrack(0,i))==ids[i]) end
+end
+
+local function verify_project(replaced)
   assert(r.CountTracks(0)==2+#sends)
   assert(r.GetSetProjectInfo(0,"PROJECT_SRATE",0,false)==48000)
   assert(r.GetSetProjectInfo(0,"PROJECT_SRATE_USE",0,false)==1)
@@ -156,7 +166,15 @@ local function check()
   local vocal=r.GetTrack(0,0)
   for j=1,2+#sends do
     local t=r.GetTrack(0,j-1)
-    assert(select(2,r.GetSetMediaTrackInfo_String(t,"P_EXT:meek","",false))==run_id.."/"..roles[j])
+    if replaced and j==1 then
+      for _,key in ipairs({"<VOLENV","<VOLENV2","<PANENV","<PANENV2","<WIDTHENV","<WIDTHENV2","<MUTEENV"}) do
+        unused(t,key)
+      end
+      assert(r.TrackFX_GetRecCount(t)==0)
+      near(r.GetMediaTrackInfo_Value(t,"D_WIDTH"),1)
+    else
+      assert(select(2,r.GetSetMediaTrackInfo_String(t,"P_EXT:meek","",false))==run_id.."/"..roles[j])
+    end
     near(r.GetMediaTrackInfo_Value(t,"D_VOL"),10^((gain[j] or 0)/20))
     for key,v in pairs({D_PAN=0,B_MUTE=0,I_SOLO=0,B_MAINSEND=1,I_FXEN=1}) do
       near(r.GetMediaTrackInfo_Value(t,key),v)
@@ -178,6 +196,12 @@ local function check()
       near(r.GetMediaItemTakeInfo_Value(take,"D_PLAYRATE"),1)
       near(r.GetMediaItemTakeInfo_Value(take,"D_STARTOFFS"),0)
       local source=r.GetMediaItemTake_Source(take)
+      if replaced and j==1 then
+        near(r.GetMediaItemTakeInfo_Value(take,"D_PAN"),0)
+        assert(r.TakeFX_GetCount(take)==0 and r.CountTakeEnvelopes(take)==0)
+        assert(r.GetMediaSourceNumChannels(source)==2 and r.GetMediaSourceSampleRate(source)==48000)
+        near(r.GetMediaSourceLength(source),delta_frames/48000,0.5/48000)
+      end
       local function local_path(p) return p:lower():gsub("\\","/") end
       assert(local_path(r.GetMediaSourceFileName(source,""))==local_path(dir..media[j]))
     else
@@ -204,6 +228,53 @@ local function check()
       near(r.ScaleFromEnvelopeMode(r.GetEnvelopeScalingMode(env),value),10^(p[2]/20))
     end
   end
+  return vocal,env
+end
+
+local function check()
+  assert(trial_db==nil or trial_section==nil,"Only one trial is allowed")
+  if delta_run then
+    assert(not trial and space and delta_frames%1==0)
+    assert(delta_frames==math.ceil(math.max(table.unpack(lengths))*48000)+5*48000)
+  end
+  assert(r.GetAppVersion()=="7.76/x64")
+  assert(r.CountTracks(0)==0 and r.IsProjectDirty(0)==0)
+  local script=dir.."Open "..entry..".lua"
+  local proxy=setmetatable({
+    get_action_context=function() return false,script end,
+    ShowMessageBox=function(msg) error(msg) end
+  },{__index=r})
+  if not trial and not delta_run then
+    assert(loadfile(script,"t",setmetatable({reaper=proxy},{__index=_G})))()
+    r.Main_OnCommand(40023,0)
+  end
+  local project=dir..entry..".rpp"
+  assert(r.file_exists(project))
+  r.Main_openProject("noprompt:"..project)
+  if trial then
+    local target=dir.."Trial.rpp"
+    assert(not r.file_exists(target))
+    local v=r.GetTrack(0,0)
+    near(r.GetMediaTrackInfo_Value(v,"D_VOL"),10^(gain[1]/20))
+    local verify
+    if trial_section then
+      verify=section_trial(v)
+    else
+      assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(trial_db/20)))
+    end
+    r.Main_SaveProjectEx(0,target,8)
+    assert(r.file_exists(target))
+    r.Main_openProject("noprompt:"..target)
+    if verify then verify() else gain[1]=trial_db end
+  end
+  local vocal,env=verify_project(false)
+  if delta_run then
+    return_check()
+    gain[1],chains[1],rides=0,{},{}
+    lengths[1],media[1]=delta_frames/48000,"section-difference.wav"
+    verify_project(true)
+    return
+  end
   -- Capture the reopened project before rendering. Suppress only the success prompt.
   local capture=dir.."Snapshot.lua"
   local shot=trial and "snapshot-2.json" or "snapshot-1.json"
@@ -214,7 +285,8 @@ local function check()
 end
 
 local ok,err=pcall(check)
-local log=assert(io.open(dir..(trial and "trial-host.txt" or "host.txt"),"w"))
+local receipt=delta_run and "delta-host.txt" or trial and "trial-host.txt" or "host.txt"
+local log=assert(io.open(dir..receipt,"w"))
 log:write(ok and "7.76/x64 OK" or tostring(err))
 log:close()
 if r.IsProjectDirty(0)~=0 then r.Main_SaveProjectEx(0,dir.."discard.rpp",8) end

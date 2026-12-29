@@ -64,6 +64,27 @@ fn pitch(power: &[f32], total: f64, pitcher: &mut Pitcher) -> Option<f64> {
     Some(hz)
 }
 
+// A second, quieter singer may supply the same overtone on several notes.
+// Veto this cue when a fundamental and second partial also explain the line.
+// The extra pitch is ambiguous, so leave it out of the report.
+fn possible_harmony(power: &[f32], total: f64, hz: f64) -> bool {
+    // Reuse the pitch search range and the supporting partial power floor.
+    // Both lower peaks must project to the candidate within one bin.
+    (3..=(hz / 100.) as usize).any(|n| {
+        let f = hz / n as f64;
+        f <= 900.
+            && (1..=2).all(|h| {
+                let expected = f * f64::from(h);
+                let k = (expected / BIN).round() as usize;
+                let share = f64::from(power[k - 1] + power[k] + power[k + 1]) / total;
+                share >= 0.003
+                    && power[k] > power[k - 1]
+                    && power[k] >= power[k + 1]
+                    && (frequency(power, k) - expected).abs() * n as f64 <= BIN * f64::from(h)
+            })
+    })
+}
+
 fn backing_line(bed: &mut Framer<'_>, i: usize, hz: f64, power: &mut [f32]) -> bool {
     let bins = bed.at(i);
     for (j, p) in power.iter_mut().enumerate() {
@@ -148,7 +169,7 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
                 }
                 if let Some(f) = f0 {
                     let harmonic = (hz / f).round() * f;
-                    if (hz - harmonic).abs() <= 2. * BIN + 0.01 * hz {
+                    if (hz - harmonic).abs() <= 2. * BIN + 0.01 * hz || possible_harmony(&power, total, hz) {
                         return None;
                     }
                 }
@@ -172,7 +193,12 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
         let hz = candidate.frequency_hz;
         let mut support: Vec<&PeakSupport> = vec![candidate];
         for (other, _) in &notes {
-            if (other.frequency_hz - hz).abs() <= BIN && support.iter().all(|s| (other.pitch_hz / s.pitch_hz).log2().abs() >= 0.25) {
+            // Comparing each frequency to the strongest one alone allows a
+            // spread of two bins when that example lies in the middle.
+            if support
+                .iter()
+                .all(|s| (other.frequency_hz - s.frequency_hz).abs() <= BIN && (other.pitch_hz / s.pitch_hz).log2().abs() >= 0.25)
+            {
                 support.push(other);
                 if support.len() == 3 {
                     break;

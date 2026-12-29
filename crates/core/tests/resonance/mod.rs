@@ -17,6 +17,9 @@ enum Sound {
     Clean,
     Vowel,
     MovingHarmonic,
+    MovingLine,
+    OneLowerPeak,
+    Harmony,
     Sweep,
     TwoNotes,
     Interference,
@@ -57,6 +60,28 @@ fn inspect(sound: Sound, pitches: [f64; 3], hz: f64, gain: f64, neutral: bool) -
                 Sound::Clean | Sound::Interference => 0.,
                 Sound::TwoNotes if n == 2 => 0.,
                 Sound::MovingHarmonic => 0.2 * (8. * phase).sin(),
+                // Only the first note has a peak at hz/5. None of its other
+                // components can support the corresponding second partial.
+                Sound::OneLowerPeak if n == 0 => 0.1 * (TAU * (hz / 5.) * time).sin() + 0.15 * line,
+                Sound::MovingLine => {
+                    // Both outer notes are close to the middle, but nearly two bins apart.
+                    let offset = [0.9, 0., -0.9][n] * BIN;
+                    (TAU * (hz + offset) * t).sin() * if n == 1 { 0.19 } else { 0.15 }
+                }
+                Sound::Harmony => {
+                    // A second voice a fifth above the first. A broad formant
+                    // emphasizes the 7th, 5th then 3rd harmonic of the upper line.
+                    let f = 1.5 * pitches[n];
+                    let p = TAU * f * t;
+                    let harmony = p.sin() + 0.5 * (2. * p).sin() + 0.3 * (3. * p).sin() + 0.2 * (4. * p).sin();
+                    let vowel = (3..=10)
+                        .map(|h| {
+                            let offset = (f64::from(h) * f - 2340.) / 220.;
+                            0.68 * (-0.5 * offset * offset).exp() * (f64::from(h) * p).sin()
+                        })
+                        .sum::<f64>();
+                    0.2 * (harmony + vowel)
+                }
                 Sound::Vowel => {
                     // A broad, fixed formant emphasizes different harmonics as pitch changes.
                     seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -137,5 +162,31 @@ fn changing_harmonics_broad_vowels_and_ambiguous_lines_are_not_stationary_peak_e
             "{sound:?} {pitches:?}: {:?}",
             review.observations
         );
+    }
+}
+
+#[test]
+fn one_lower_peak_alone_does_not_explain_a_fixed_line() {
+    let review = inspect(Sound::OneLowerPeak, PITCHES, LINE, 1., false);
+    let cue = review.observations.iter().find(|o| o.kind == "stationary_peak").unwrap();
+    assert!((cue.value - LINE).abs() <= BIN);
+}
+
+#[test]
+fn three_note_support_cannot_drift_by_two_bins() {
+    // Keep each line halfway between harmonics of its supporting note.
+    let pitches = [(LINE + 0.9 * BIN) / 12.5, LINE / 7.5, (LINE - 0.9 * BIN) / 5.5];
+    let review = inspect(Sound::MovingLine, pitches, LINE, 1., false);
+    assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
+}
+
+#[test]
+fn shared_overtones_of_a_quieter_harmony_do_not_identify_a_whistle() {
+    // All three highlighted overtones are at exactly LINE, but
+    // every component of the input belongs to one of the two voices.
+    let pitches = [7., 5., 3.].map(|n| LINE / n / 1.5);
+    for gain in [1., 0.1] {
+        let review = inspect(Sound::Harmony, pitches, LINE, gain, false);
+        assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
     }
 }

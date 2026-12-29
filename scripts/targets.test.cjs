@@ -114,3 +114,29 @@ test('reject missing or malformed identity, role, schema and measurements', () =
     assert.equal(targets(otherRoles,{...candidate,role}).count,0)
   }
 })
+
+test('other can describe an inventory but cannot establish a matched section',()=>{
+  const records = [-1,-2,-3,-4].map((v,i)=>record('s'+i,v,{section:'other'}))
+  const result = targets(records,{...candidate,section:'other'})
+  assert.equal(result.status,'fallback')
+  assert.equal(result.reason,'unverified_section')
+  assert.equal(result.count,4)
+  assert.equal(result.groups[0].median.high_db,-22.5)
+  assert.equal(targets(records,candidate).reason,'no_comparable_songs')
+  const labelled=records.map(r=>({...r,section:'verse'}))
+  assert.equal(targets(labelled,candidate).status,'descriptive')
+})
+
+test('a source disagreement cannot vanish when the displayed delta rounds to zero',()=>{
+  // Three-decimal inputs can yield a half-step at the median.
+  const rows=[0,-.001,0,-.001].map((v,i)=>record('s'+i,v))
+  rows.push(record('one',0,{type:'personal'}),record('two',.001,{type:'personal'}))
+  const result=targets(rows,candidate)
+  assert.equal(result.status,'fallback')
+  assert.equal(result.reason,'conflicting_sources')
+  assert.deepEqual(result.conflicts,['low_mid_db','high_db','dynamics_db'])
+  assert.equal(targets(rows,{...candidate,type:'master'}).status,'descriptive')
+  // Exactly zero on both sides must not be turned into a directional comparison.
+  const equal=rows.map(r=>({...r,metrics:metrics()}))
+  assert.deepEqual(targets(equal,candidate).conflicts,[])
+})

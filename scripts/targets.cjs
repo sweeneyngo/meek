@@ -31,7 +31,7 @@ function summarize(type,songs,candidate) {
     values.sort((a,b)=>a-b)
     const center = quantile(values,.5)
     median[field] = rounded(center)
-    delta[field] = rounded(x-center)
+    delta[field] = x-center
     range[field] = count === 1 ? null : [
       rounded(quantile(values,count>=4 ? .25 : 0)),
       rounded(quantile(values,count>=4 ? .75 : 1))
@@ -74,7 +74,9 @@ function targets(records,{song,role,section,metrics,type}={}) {
   for (const [kind,songs] of sources) {
     if (songs.size) groups.push(summarize(kind,songs,metrics))
   }
+  // Medians of two three-decimal measurements can lie halfway between display steps.
   const conflicts = fields.filter(k=>opposite(groups.map(g=>g.delta[k]),0))
+  for (const g of groups) for (const k of fields) g.delta[k] = rounded(g.delta[k]) || 0
   const unstable = fields.filter(k=>groups.some(g=>g.unstable.includes(k)))
   // Display conventions only. Even four independent songs do not justify a fader or FX move.
   let reason = null
@@ -82,6 +84,7 @@ function targets(records,{song,role,section,metrics,type}={}) {
   else if (conflicts.length) reason = 'conflicting_sources'
   else if (unstable.length) reason = 'unstable_direction'
   else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason = 'limited_reference_evidence'
+  else if (section==='other') reason = 'unverified_section'
 
   return {
     version:2, section, role, count:unique.size, groups, excluded, conflicts, unstable,

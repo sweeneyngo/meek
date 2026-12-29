@@ -84,7 +84,7 @@ function revealPassage({dir,labels,card,summary}) {
     order:Object.fromEntries(labels.map(k=>[k,input(k)])) }
 }
 
-function review(dirs,reveal=false) {
+function review(dirs,reveal=false,validateRanges) {
   requireValid(dirs.length>0,'Supply comparison folders')
   const seen = new Set()
   const trials = dirs.map((dir,i)=>{
@@ -100,6 +100,8 @@ function review(dirs,reveal=false) {
     }
   })
   const passages = trials.map(t=>t.summary)
+  // Check the whole set on the same read, before opening any order keys.
+  if (validateRanges) validateRanges(passages)
   if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
   if (!reveal) return { status:'ready', passages }
   try {

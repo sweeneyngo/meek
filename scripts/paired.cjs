@@ -29,6 +29,14 @@ function template(run) {
   }
 }
 
+function checkRanges(ranges,trials) {
+  for (const [i,k] of passages.entries()) {
+    const p=trials[i]
+    valid(p.takes===3 && ranges.every(r=>r[k][0]===p.start_frame &&
+      r[k][1]===p.end_frame_exclusive),'Check three-way comparison and range for '+k)
+  }
+}
+
 function pair(dir,folders=[]) {
   const missing=[], conflicts=[]
   function read(run) {
@@ -103,15 +111,12 @@ function pair(dir,folders=[]) {
     if (m.frames_48000[k].some((v,i)=>v!=null && other[i]!=null && v!==other[i])) conflicts.push(k)
   }
   // A listener's preference is independent of speed. Do not read any order key.
+  const ranges=[m.frames_48000,a.frames_48000]
   let listening=null
   if (folders.length) {
     valid(folders.length===3,'Supply verse, chorus and protected comparison folders together')
     const review=require('./listen.cjs').review(folders)
-    for (const [i,k] of passages.entries()) {
-      const p=review.passages[i]
-      valid(p.takes===3 && [m,a].every(x=>x.frames_48000[k][0]===p.start_frame &&
-        x.frames_48000[k][1]===p.end_frame_exclusive),'Check three-way comparison and range for '+k)
-    }
+    checkRanges(ranges,review.passages)
     listening=review.status
   }
   const status = conflicts.length ? 'incomparable' : missing.length ? 'incomplete' : 'paired'
@@ -125,7 +130,7 @@ function pair(dir,folders=[]) {
   const keys=[...new Set([m.recording,a.recording].filter(text).map(k=>k.trim().toLowerCase()))]
   const report={status,missing,conflicts,material:m.material??null,prior_aa_exposure:m.prior_aa_exposure??null,
     manual,assisted,assisted_minus_manual:delta,listening}
-  return {keys,report}
+  return {keys,report,ranges}
 }
 
 function check(dir,folders=[]) {
@@ -140,21 +145,27 @@ function distribution(values) {
   return {median,minimum:values[0]??null,maximum:values.at(-1)??null}
 }
 
-function summarize(dirs) {
+function cohort(dirs) {
   const pairs=dirs.map(dir=>pair(dir))
   const excluded={duplicate:0,incomplete:0,incomparable:0,generated:0,familiar:0,prior_exposure:0}
   const seen=new Map()
   // A second use of the same song, even on an incomplete or previously
   // exposed sheet, cannot be selected away by choosing a more favorable run.
   for (const {keys} of pairs) for (const k of keys) seen.set(k,(seen.get(k)??0)+1)
-  const reports=[]
-  for (const {keys,report:r} of pairs) {
+  const included=[]
+  for (const [index,{keys,report:r,ranges}] of pairs.entries()) {
     if (keys.some(k=>seen.get(k)>1)) excluded.duplicate++
     else if (r.status!=='paired') excluded[r.status]++
     else if (r.material!=='reserved') excluded[r.material]++
     else if (r.prior_aa_exposure) excluded.prior_exposure++
-    else reports.push(r)
+    else included.push({index,report:r,ranges})
   }
+  return {included,excluded}
+}
+
+function summarize(dirs) {
+  const {included,excluded}=cohort(dirs)
+  const reports=included.map(p=>p.report)
   const changes={}
   for (const name of ['active','wait','repairs','reversed_edits',...clocks]) {
     const values=reports.map(({assisted_minus_manual:d})=>d[name]??d.seconds[name])
@@ -200,10 +211,55 @@ function summarize(dirs) {
   }
 }
 
+function reviewPairs(args) {
+  valid(args.length%4===0 && args.every(text),'Supply groups of PAIR VERSE CHORUS PROTECTED')
+  const dirs=args.filter((_,i)=>i%4===0)
+  const {included,excluded}=cohort(dirs)
+  const input_roles=['neutral','manual','aa']
+  const result={
+    submitted:dirs.length,eligible:included.length,excluded,input_roles,
+    status:included.length?'pending':'empty',overall:null,by_passage:null,
+    limitations:[
+      'Assumes input 1 neutral, 2 manual, 3 AA. Matching frame ranges cannot verify recording identity or input order.',
+      'Counts describe rated passages. Each recording contributes three related passages.'
+    ]
+  }
+  if (!included.length) return result
+  const folders=included.flatMap(({index})=>args.slice(index*4+1,index*4+4))
+  const {review}=require('./listen.cjs')
+  // Validate the entire cohort before reading any key, including duplicate
+  // comparisons across recordings. Overlap is allowed, identical ranges are not.
+  function validate(trials) {
+    for (const [i,{ranges}] of included.entries()) {
+      const group=trials.slice(3*i,3*i+3)
+      checkRanges(ranges,group)
+      valid(new Set(group.map(p=>p.start_frame+':'+p.end_frame_exclusive)).size===3,'Duplicate passage range')
+    }
+  }
+  const opened=review(folders,true,validate)
+  if (opened.status!=='revealed') return result
+  function counts() {
+    return {recordings:included.length,passages:0,preferred:{neutral:0,manual:0,aa:0,tie:0,unsure:0},
+      damage:{neutral:0,manual:0,aa:0},aa_only_damage:0}
+  }
+  const overall=counts(), by_passage=Object.fromEntries(passages.map(k=>[k,counts()]))
+  for (const [i,{preferred_input,damaged_inputs}] of opened.passages.entries()) {
+    const choice=typeof preferred_input==='number'?input_roles[preferred_input-1]:preferred_input
+    for (const group of [overall,by_passage[passages[i%3]]]) {
+      group.passages++
+      group.preferred[choice]++
+      for (const n of damaged_inputs) group.damage[input_roles[n-1]]++
+      if (damaged_inputs.length===1 && damaged_inputs[0]===3) group.aa_only_damage++
+    }
+  }
+  return {...result,status:'reviewed',overall,by_passage}
+}
+
 function main([action,dir,...extra]) {
+  if (action==='review') return reviewPairs([dir,...extra])
   if (action==='summarize' && [dir,...extra].every(text)) return summarize([dir,...extra])
   valid(dir && (action==='check' || (action==='init' && !extra.length)),
-    'Use init FOLDER or check FOLDER [VERSE CHORUS PROTECTED] or summarize FOLDER [FOLDER ...]')
+    'Use init FOLDER or check FOLDER [VERSE CHORUS PROTECTED] or summarize FOLDER [FOLDER ...] or review PAIR VERSE CHORUS PROTECTED [...]')
   if (action==='check') return check(dir,extra)
   fs.mkdirSync(dir,{mode:0o700})
   for (const run of ['manual','assisted']) fs.writeFileSync(path.join(dir,run+'.json'),JSON.stringify(template(run),null,2)+'\n',{flag:'wx',mode:0o600})

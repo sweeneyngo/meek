@@ -269,3 +269,145 @@ test('summary reads only worksheets and refuses malformed private input as a who
   assert.equal(JSON.parse(invalid.stdout).ok,false)
   assert.doesNotMatch(valid.stdout+valid.stderr+invalid.stdout+invalid.stderr,/private-|aa-paired-/)
 })
+
+// Generated receipts only. Exercise real trial fingerprints with deterministic
+// take orders and tiny stand-ins for playback files, without rendering audio.
+function trialFolder(dir,start,order,preferred,damage='') {
+  const folder=fs.mkdtempSync(path.join(dir,'private-trial-'))
+  const labels=[...'ABC'].slice(0,order.length)
+  const monitor={rate:48000,start_frame:start,end_frame_exclusive:start+480000,residual_lu:0}
+  const key={}
+  fs.writeFileSync(path.join(folder,'Compare.lua'),'-- private-script')
+  for (const [i,label] of labels.entries()) {
+    fs.writeFileSync(path.join(folder,label+'.wav'),'private-clip-'+i)
+    monitor[label]={trim_db:0,lufs:-18,true_peak_dbtp:-3}
+    key[label+'_input']=order[i]
+  }
+  const card=require('./listen.cjs').blank(folder,monitor,labels,key)
+  card.preferred=preferred
+  for (const label of labels) card[label]={first_repair:'private-repair',damage:damage.includes(label)}
+  for (const [name,value] of Object.entries({monitor,rating:card,reveal:key})) {
+    fs.writeFileSync(path.join(folder,name+'.json'),JSON.stringify(value))
+  }
+  return folder
+}
+
+function reviewPair(t,key,second=false) {
+  const dir=summaryPair(t,key)
+  return [dir,trialFolder(dir,0,[3,1,2],second?'tie':'A',second?'':'A'),
+    trialFolder(dir,480000,[2,3,1],second?'unsure':'A',second?'':'BC'),
+    trialFolder(dir,960000,[1,2,3],second?'C':'A',second?'C':'B')]
+}
+
+const privateReview=/private-|aa-paired-|trial_id|[ABC]_input|preferred_input|damaged_inputs|first_repair|nonce|[a-f0-9]{64}/i
+
+test('review resolves each order separately and counts recordings apart from passages',t=>{
+  const first=reviewPair(t,'private-one'), second=reviewPair(t,'private-two',true)
+  const result=main(['review',...first,...second])
+  assert.equal(result.status,'reviewed')
+  assert.deepEqual(result.input_roles,['neutral','manual','aa'])
+  function counts(passages,[neutral,manual,aa,tie,unsure],damage,aa_only_damage) {
+    return {recordings:2,passages,preferred:{neutral,manual,aa,tie,unsure},
+      damage:{neutral:damage[0],manual:damage[1],aa:damage[2]},aa_only_damage}
+  }
+  assert.deepEqual(result.overall,counts(6,[1,1,2,1,1],[1,1,3],2))
+  assert.deepEqual(result.by_passage,{
+    verse:counts(2,[0,0,1,1,0],[0,0,1],1),
+    chorus:counts(2,[0,1,0,0,1],[1,0,1],0),
+    protected:counts(2,[1,0,1,0,0],[0,1,1],1)
+  })
+  assert.doesNotMatch(JSON.stringify(result),privateReview)
+  assert.deepEqual(main(['review',...second,...first]),result)
+})
+
+test('one missing decision keeps all eligible songs blind without reading any order',t=>{
+  const first=reviewPair(t,'private-a'), second=reviewPair(t,'private-b',true)
+  const file=path.join(second[3],'rating.json')
+  const complete=JSON.parse(fs.readFileSync(file,'utf8'))
+  const read=fs.readFileSync
+  let reveals=0
+  t.mock.method(fs,'readFileSync',function(name,...args) {
+    if (typeof name==='string' && path.basename(name)==='reveal.json') reveals++
+    return read.call(this,name,...args)
+  })
+  for (const folder of [...first.slice(1),...second.slice(1)]) fs.unlinkSync(path.join(folder,'reveal.json'))
+  function pending() {
+    const result=main(['review',...first,...second])
+    assert.equal(result.status,'pending')
+    assert.equal(result.eligible,2)
+    assert.equal(result.overall,null)
+    assert.equal(result.by_passage,null)
+    assert.doesNotMatch(JSON.stringify(result),privateReview)
+    assert.doesNotMatch(JSON.stringify(result),/"(?:order|preferred|damage|[ABC])":/)
+    assert.equal(reveals,0)
+  }
+  for (const card of [{...complete,preferred:null},{...complete,B:{...complete.B,damage:null}}]) {
+    fs.writeFileSync(file,JSON.stringify(card))
+    pending()
+  }
+  for (const folder of [...first.slice(1),...second.slice(1)]) {
+    const rating=path.join(folder,'rating.json')
+    const card=JSON.parse(fs.readFileSync(rating,'utf8'))
+    card.preferred=null
+    for (const label of 'ABC') card[label]={first_repair:null,damage:null}
+    fs.writeFileSync(rating,JSON.stringify(card))
+  }
+  pending()
+})
+
+test('review allows overlapping passages but rejects the same range under two labels',t=>{
+  for (const start of [240000,0]) {
+    const dir=summaryPair(t,'private-overlap',(m,a)=>{
+      m.frames_48000.protected=a.frames_48000.protected=[start,start+480000]
+    })
+    const folders=[0,480000,start].map(i=>trialFolder(dir,i,[1,2,3],'tie'))
+    const review=()=>main(['review',dir,...folders])
+    if (start) assert.equal(review().overall.recordings,1)
+    else assert.throws(review,/Duplicate passage range/)
+  }
+})
+
+test('review rejects replayed trials, mismatched ranges, wrong take counts and broken keys',t=>{
+  const first=reviewPair(t,'private-a'), second=reviewPair(t,'private-b')
+  const [dir,v,c,p]=first
+  const read=fs.readFileSync
+  let reveals=0
+  t.mock.method(fs,'readFileSync',function(name,...args) {
+    if (typeof name==='string' && path.basename(name)==='reveal.json') reveals++
+    return read.call(this,name,...args)
+  })
+  assert.throws(()=>main(['review',dir,v,c]))
+  assert.throws(()=>main(['review',dir,c,v,p]))
+  assert.throws(()=>main(['review',dir,trialFolder(dir,0,[1,2],'B'),c,p]))
+  const copy=path.join(second[0],'private-copy')
+  fs.cpSync(v,copy,{recursive:true})
+  assert.throws(()=>main(['review',...first,second[0],copy,...second.slice(2)]),/Duplicate comparison/)
+  assert.equal(reveals,0)
+  fs.writeFileSync(path.join(p,'reveal.json'),'private-broken')
+  const proc=require('node:child_process').spawnSync(process.execPath,[path.join(__dirname,'paired.cjs'),'review',...first],
+    {encoding:'utf8',windowsHide:true,timeout:10000})
+  assert.equal(proc.status,1)
+  assert.equal(JSON.parse(proc.stdout).ok,false)
+  assert.doesNotMatch(proc.stdout+proc.stderr,privateReview)
+})
+
+test('review uses summary exclusions before opening any excluded comparison folders',t=>{
+  const dirs=[summaryPair(t,'private-repeat'),summaryPair(t,' PRIVATE-REPEAT '),
+    summaryPair(t,'private-prior',(m,a)=>{m.prior_aa_exposure=a.prior_aa_exposure=true}),
+    ...['generated','familiar'].map(kind=>summaryPair(t,'private-'+kind,(m,a)=>{m.material=a.material=kind})),
+    summaryPair(t,'private-incomplete',(m,a)=>{a.seconds.active_setup=null}),
+    summaryPair(t,'private-mismatch',(m,a)=>{a.manual_saved_first=false})]
+  const excluded=dirs.flatMap(dir=>[dir,...['v','c','p'].map(k=>path.join(dir,k))])
+  const empty=main(['review',...excluded])
+  assert.equal(empty.status,'empty')
+  assert.equal(empty.eligible,0)
+  assert.equal(empty.overall,null)
+  const ok=reviewPair(t,'private-ok')
+  const result=main(['review',...excluded,...ok])
+  assert.deepEqual(result.excluded,main(['summarize',...dirs,ok[0]]).excluded)
+  assert.equal(result.submitted,dirs.length+1)
+  assert.equal(result.eligible,1)
+  assert.equal(result.overall.recordings,1)
+  assert.equal(result.overall.passages,3)
+  assert.doesNotMatch(JSON.stringify(result),privateReview)
+})

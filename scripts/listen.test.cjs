@@ -108,6 +108,14 @@ test('three takes support unknown repairs and unsure votes but reject malformed 
   const [p] = review([dir],true).passages
   assert.equal(p.preferred_input,order.C_input)
   assert.deepEqual([...p.damaged_inputs].sort(),[order.A_input,order.B_input].sort())
+  // A duplicate can disappear during parsing and leave the original fingerprint intact.
+  for (const [name,field] of [[key,'A_input'],['monitor.json','start_frame']]) {
+    const file = path.join(dir,name)
+    const original = fs.readFileSync(file,'utf8')
+    fs.writeFileSync(file,original.replace('{','{"'+field+'":null,'))
+    assert.throws(()=>review([dir],true),name===key ? /saved order/ : /Duplicate comparison field/)
+    fs.writeFileSync(file,original)
+  }
   card.preferred = 'unsure'
   write(dir,rating,card)
   assert.equal(review([dir],true).passages[0].preferred_input,'unsure')
@@ -127,6 +135,25 @@ test('three takes support unknown repairs and unsure votes but reject malformed 
   }
   write(dir,key,{...order,A_input:order.B_input,B_input:order.A_input})
   assert.throws(()=>review([dir],true))
+})
+
+test('duplicate rating fields cannot silently overwrite a pending judgment',t=>{
+  const {dir,card} = fixture(t,2)('private-sentinel')
+  const file = path.join(dir,rating)
+  card.A.first_repair = 'private-sentinel "damage": null, { "B": "\\:" }'
+  const text = JSON.stringify(card,null,2)
+  fs.writeFileSync(file,text)
+  assert.equal(review([dir],true).status,'pending')
+  for (const [key,duplicate] of [
+    ['"damage":','"damage": true, "damage":'],
+    ['"preferred":','"preferred": "A", "prefer\\u0072ed":'],
+    ['"B":','"B": {}, "B":']
+  ]) {
+    const input = text.replace(key,duplicate)
+    fs.writeFileSync(file,input)
+    assert.throws(()=>review([dir],true),{message:'Passage 1 | Duplicate rating field'})
+    assert.equal(fs.readFileSync(file,'utf8'),input)
+  }
 })
 
 test('stale measurements or playback files stop review without exposing paths or notes',t=>{

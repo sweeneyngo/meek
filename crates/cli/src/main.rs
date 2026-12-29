@@ -48,6 +48,9 @@ enum Cmd {
         bundle: std::path::PathBuf,
         #[arg(long)]
         snapshot: std::path::PathBuf,
+        /// Show a readable summary instead of the default JSON
+        #[arg(long)]
+        text: bool,
     },
     /// measure the original: full version minus off-vocal
     Reference {
@@ -553,7 +556,7 @@ fn baseline() -> Result<String, String> {
 fn main() -> ExitCode {
     let result = match Cli::parse().cmd {
         Cmd::Prepare(options) => prepare::run(options),
-        Cmd::Retained { bundle, snapshot } => prepare::retained(&bundle, &snapshot),
+        Cmd::Retained { bundle, snapshot, text } => prepare::retained(&bundle, &snapshot, text),
         Cmd::Reference {
             song,
             full,

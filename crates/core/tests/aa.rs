@@ -303,6 +303,24 @@ fn ambience_responds_to_spacing_and_exposure() {
     assert_eq!((clear.tested_starts, clear.overlapping_starts), (7, 0));
     assert_eq!((clear.room_db, clear.echo_db), (Some(-21.), Some(-28.)));
     assert_eq!(clear, inspect(&bed, 120.));
+    // An exposed opening has no preceding backing to trigger a transition.
+    // Use the same backing floor as for an almost silent opening.
+    let mut opening = bed.clone();
+    for ch in &mut opening.0 {
+        ch[..2 * SR].fill(0.);
+    }
+    let silent = inspect(&opening, 120.);
+    assert_eq!((silent.room_db, silent.echo_db), (Some(-27.), Some(-34.)));
+    for ch in &mut opening.0 {
+        ch[..2 * SR].fill(0.0002);
+    }
+    let quiet = inspect(&opening, 120.);
+    assert_eq!((silent.room_db, silent.echo_db), (quiet.room_db, quiet.echo_db));
+    for ch in &mut opening.0 {
+        ch[..6 * SR].fill(0.);
+    }
+    let sparse = inspect(&opening, 120.);
+    assert_eq!((sparse.room_db, sparse.echo_db), (None, None));
     let clash = inspect(&bed, 300.);
     assert_eq!(clash.overlapping_starts, 7);
     assert_eq!(clash.reason, "echo_overlaps_entries");
@@ -393,6 +411,24 @@ fn review_ride_export(level: impl Fn(usize) -> f64, trim_db: f64, responsive: bo
         }
     }
     review_with_inserts(&voice, &bed, src.clone(), src, false, responsive).unwrap()
+}
+
+#[test]
+fn a_sustained_lift_crossing_a_second_is_not_a_pair_of_crests() {
+    // Shift the same four 720 ms lifts from one second into two adjacent seconds.
+    for start in [200, 640] {
+        let reviewed = review_ride_cell(|ms| if (start..start + 720).contains(&ms) { 0.12 } else { 0.04 });
+        assert!(reviewed.plan.rides.is_empty());
+        assert_eq!(reviewed.observations.iter().filter(|n| n.kind == "sustained_lift").count(), 4);
+        let f = reviewed.foundation.unwrap();
+        let response = f.response.unwrap();
+        assert_eq!(response.post_ride_range_db, Some(9.54));
+        assert_eq!(
+            (response.peak_windows, f.leveling_threshold_db, response.leveling_ratio),
+            (0, None, None),
+            "lift at {start} ms"
+        );
+    }
 }
 
 #[test]

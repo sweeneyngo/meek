@@ -7,13 +7,21 @@ const fields = ['low_mid_db','high_db','dynamics_db']
 const key = x => typeof x === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(x) ? x.toLowerCase() : null
 const valid = x => fields.every(k => Number.isFinite(x?.[k]) && Math.abs(x[k])<=150) && x.dynamics_db>=0
 const rounded = x => Math.round(x*1000)/1000
-const opposite = (values,x) => values.some(v=>v<x) && values.some(v=>v>x)
+// Nested medians can miss a decimal tie by a few floating-point steps.
+// Ignore only arithmetic noise on the bounded dB scale, well below 0.001 dB.
+const opposite = (values,x) => values.some(v=>x-v>1e-12) && values.some(v=>v-x>1e-12)
 
 // Linear interpolation between sorted observations. Repeated sections and model runs
 // of one song contribute a single median to the distribution in their own source group.
 function quantile(sorted,p=.5) {
   const pos = p*(sorted.length-1), i = Math.floor(pos)
   return sorted[i]+(pos-i)*(sorted[Math.ceil(pos)]-sorted[i])
+}
+
+// Dropping either extreme bounds all leave-one-song-out medians. Even a
+// two-song secondary group can reverse direction alongside four masters.
+function unstableMedian(sorted,x) {
+  return sorted.length>=2 && opposite([quantile(sorted.slice(1)),quantile(sorted.slice(0,-1))],x)
 }
 
 // Different clips can start at zero. Require a complete set of explicit
@@ -59,9 +67,7 @@ function summarize(type,songs,candidate) {
       rounded(quantile(values,count>=4 ? .25 : 0)),
       rounded(quantile(values,count>=4 ? .75 : 1))
     ]
-    // Dropping an extreme gives the two limits of the leave-one-song-out median.
-    if (count>=4 && opposite([quantile(values.slice(1),.5),quantile(values.slice(0,-1),.5)],x)) split = true
-    if (split) unstable.push(field)
+    if (split || unstableMedian(values,x)) unstable.push(field)
   }
   return {type,count,interval,median,range,delta,unstable,passage_weighted_songs,incomplete_passage_songs}
 }
@@ -128,4 +134,4 @@ function targets(records,{song,role,section,metrics,type}={}) {
   }
 }
 
-module.exports = {targets,roles,quantile,passageGroups}
+module.exports = {targets,roles,quantile,passageGroups,opposite,unstableMedian}

@@ -189,3 +189,31 @@ test('a source disagreement cannot vanish when the displayed delta rounds to zer
   const equal=rows.map(r=>({...r,metrics:metrics()}))
   assert.deepEqual(targets(equal,candidate).conflicts,[])
 })
+
+test('secondary groups can reverse a direction even when four masters agree',()=>{
+  const masters=[1,2,3,4].map(i=>record('m'+i,2))
+  for (const type of ['personal','estimate']) {
+    const compare=shifts=>targets([...masters,...shifts.map((x,i)=>record('s'+i,x,{type}))],candidate)
+    for (const shifts of [[-3,5],[-3,1,5]]) {
+      const result=compare(shifts)
+      assert.equal(result.reason,'unstable_direction')
+      assert.equal(result.groups[1].interval,'observed')
+      assert.deepEqual(result.unstable,['low_mid_db','high_db','dynamics_db'])
+      assert.equal(compare(shifts.slice(0,-1)).reason,'conflicting_sources')
+    }
+    for (const consistent of [[2],[1,5],[1,2,5]]) assert.equal(compare(consistent).status,'descriptive')
+  }
+  assert.equal(targets(masters.slice(1),candidate).reason,'limited_reference_evidence')
+})
+
+test('decimal ties across passage medians do not create a source conflict',()=>{
+  const trial={...candidate,metrics:metrics(.002)}
+  const library=[1,2,3,4].flatMap(i=>[
+    record('m'+i,1),
+    ...[.001,.003].map((shift,k)=>record('p'+i,shift,{type:'personal',version:7,passage:'a'+k}))
+  ])
+  const result=targets(library,trial)
+  assert.equal(result.status,'descriptive')
+  assert.deepEqual(result.conflicts,[])
+  assert.equal(result.groups[1].delta.low_mid_db,0)
+})

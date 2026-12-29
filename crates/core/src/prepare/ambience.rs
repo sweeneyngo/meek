@@ -104,15 +104,22 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
     }
     // Compare the earlier vocal with the following 100 ms of backing at arrival.
     let exposure = |lag: usize| {
-        let mut gaps = Vec::new();
+        let mut supported = Vec::new();
+        let mut all = Vec::new();
         for (i, &on) in active.iter().enumerate() {
-            if !on || i + lag + 10 > bed.len() || db(bed[i]) <= -75. {
+            if !on || i + lag + 10 > bed.len() {
                 continue;
             }
             let backing = db(bed[i + lag..i + lag + 10].iter().sum::<f64>() / 10.) + p.instrumental_db;
-            gaps.push(db(voice[i]) + p.vocal_db - backing.max(-65.));
+            let gap = db(voice[i]) + p.vocal_db - backing.max(-65.);
+            all.push(gap);
+            if db(bed[i]) > -75. {
+                supported.push(gap);
+            }
         }
-        (gaps.len() >= 200).then(|| rounded(percentile(&gaps, 90.)))
+        // A backing break can expose the return, even for a word that starts in silence.
+        // It must never establish coverage or justify turning the send up.
+        (supported.len() >= 200).then(|| rounded(percentile(&supported, 90.).max(percentile(&all, 90.))))
     };
     let delay = (delay_ms / 10.).round() as usize;
     result.room_exposure_db = exposure(10);

@@ -3,8 +3,8 @@ const assert=require('node:assert/strict')
 // Use the measured dB response against bypass. No conversion from a knob position.
 function score(points,{center,gain,width,low}) {
   assert(Array.isArray(points) && points.length>0,'Missing response')
-  assert([center,gain,width,low].every(Number.isFinite) && [2340,375].includes(center) &&
-    gain>=-1 && gain<0 && width>0 && low>=-1.5 && low<0,'Invalid plan')
+  assert([center,gain,width,low].every(Number.isFinite) && [2340,375,1000,4500].includes(center) &&
+    gain===-1 && width===.25 && low>=-1.5 && low<0,'Invalid plan')
   const sweep=[]
   let maxError=0,minDb=Infinity,maxDb=-Infinity
   for(const p of points) {
@@ -16,10 +16,11 @@ function score(points,{center,gain,width,low}) {
     minDb=Math.min(minDb,p.both)
     maxDb=Math.max(maxDb,p.both)
     if(p.hz===350) assert(Math.abs(p.low-low)<=.05,'Low center')
-    if(center===2340 && p.hz===350) assert(Math.abs(p.narrow)<=.05,'Narrow bell changed the low center')
+    if(center!==375 && p.hz===350) assert(Math.abs(p.narrow)<=.05,'Narrow bell changed the low center')
     if(p.hz===center) {
       assert(Math.abs(p.narrow-gain)<=.05,'Narrow center')
-      if(center===2340) assert(Math.abs(p.low)<=.05,'Low bell changed the high center')
+      // The low bell still reaches the bottom of the detector range.
+      if(center!==375) assert(Math.abs(p.low)<=(center===1000 ? .15 : .05),'Low bell changed the high center')
       if(center===375) assert(p.both<=Math.min(gain,low)-.5,'Missing cumulative cut')
     }
     if(p.hz===points[0].hz || p.hz===points.at(-1).hz) assert(Math.abs(p.narrow)<=.05,'Distant response')
@@ -41,8 +42,8 @@ function score(points,{center,gain,width,low}) {
   }
   const l=crossing(-1),r=crossing(1)
   const halfGainOctaves=Math.log2(r/l),halfGainQ=center/(r-l)
-  assert(Math.abs(halfGainOctaves-width)<=.04,'Unexpected half-gain width')
   assert(halfGainQ<=8,'Excessive half-gain Q')
+  assert(Math.abs(halfGainOctaves-width)<=.04,'Unexpected half-gain width')
   return {l,r,halfGainOctaves,halfGainQ,minDb,maxDb,maxError}
 }
 

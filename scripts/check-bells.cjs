@@ -7,8 +7,9 @@ const {preview,launch,renderProject,run} = require('./preview.cjs')
 const {checkSamples} = require('./trial.cjs')
 const {score} = require('./bell-response.cjs')
 
-const [exe,ini,folder] = process.argv.slice(2)
-assert(exe && ini && folder && process.argv.length===5,'Supply meek, test reaper.ini or -, and a new directory')
+const [exe,ini,folder,mode] = process.argv.slice(2)
+const edges = mode==='--edges'
+assert(exe && ini && folder && process.argv.length===(edges?6:5),'Supply meek, test reaper.ini or -, a new directory and optionally --edges')
 const meek = fs.realpathSync(exe)
 const root = path.resolve(folder)
 fs.mkdirSync(root)
@@ -18,8 +19,13 @@ const read = name => fs.readFileSync(name,'utf8').replaceAll('\r','')
 const copy = (src,dst,name) => fs.copyFileSync(path.join(src,name),path.join(dst,name),fs.constants.COPYFILE_EXCL)
 
 // Measure whole cycles over the middle 400 ms of each half-second step.
-const hz = [175,250,300,320,330,340,345,350,350,360,375,375,390,400,405,410,420,445,495,625,850,
-  1250,1750,1950,2080,2120,2140,2180,2220,2300,2340,2340,2380,2460,2510,2550,2570,2610,2800,3000,4100]
+const lowSteps = [175,250,300,320,330,340,345,350,350,360,375,375,390,400,405,410,420,445,495,625,850]
+const hz = lowSteps.concat(edges ? [
+  890,910,920,930,975,1000,1000,1050,1080,1090,1100,1140,1500,2400,3300,3990,4080,4120,4150,4200,
+  4360,4450,4500,4500,4580,4760,4830,4890,4930,4980,5100,5500,6500,8500
+] : [
+  1250,1750,1950,2080,2120,2140,2180,2220,2300,2340,2340,2380,2460,2510,2550,2570,2610,2800,3000,4100
+])
 const slot = rate/2, frames = hz.length*slot
 const tone = i => {
   const j = i%slot
@@ -37,7 +43,7 @@ assert.deepEqual(foundation.stages.map(s=>[s.effect,s.role]),[['ReaEQ','low_mid'
 const low = foundation.evidence.eq_gain_db
 assert(low>=-1.5 && low<0)
 assert.deepEqual(foundation.stages[0].controls.map(c=>c.value),[350,low,1])
-const trials = [2340,375].map(center=>({center,gain:-1,width:.25,low}))
+const trials = (edges ? [1000,4500] : [2340,375]).map(center=>({center,gain:-1,width:.25,low}))
 if (ini==='-') {
   console.log(JSON.stringify({generated:true,host_checked:false,trials,hz}))
   process.exit(0)

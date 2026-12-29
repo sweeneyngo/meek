@@ -178,15 +178,27 @@ The test starts with a steady vocal tone and then four isolated short accents. B
 
 The file `reduction.json` separates an ideal steady-state prediction from the measured difference in vocal RMS. The prediction uses the level above threshold before the track fader, multiplied by one minus the reciprocal of the ratio. Each comparison uses the last 30 ms of the crest, after the attack. Allow 0.25 dB error and less than 0.1 dB change on each quiet recovery and ridden plateau. Bypass must recover the fader and ride gains within 0.00001 absolute sample error outside ramps. The separate envelope test covers the ramps.
 
-Windows REAPER 7.76 x64 measured 3.204 dB reduction against 3.212 dB predicted on each crest. The quiet and ridden windows had zero additional attenuation. Bypass error was below 0.000000002. This generated signal checks one compressor configuration. Keep compression optional until a matched listening trial covers real performances.
+Windows REAPER 7.76 x64 measured 3.363 dB reduction against 3.407 dB predicted on each crest. The quiet and ridden windows had zero additional attenuation. Bypass error was below 0.000000002. This generated signal checks one compressor configuration. Keep compression optional until a matched listening trial covers real performances.
 
 ### Separate peaks beside a gain ride
 
 Append `--boundary` to the leveling check and choose a new output directory. The shorter accent now crosses a one-second boundary. The longer rise lasts 400 ms at a constant peak amplitude of 0.12. Removing each full second touched by a ride would leave no evidence for compression. Require four independent peak windows out of eight, the same four rides as in the accent-only control, and no leveling on that control.
 
-Check `listening_check` in `reduction.json` separately. The dry input drop and the two on-versus-bypass measurements use the exact 40 ms windows from the report. The first window ends at 0.500 s in the original fixture and 0.700 s in the boundary fixture. The second starts immediately afterward. The stronger crest should leave more than 2 dB of attenuation on that first soft sound, while the boundary fixture should leave less than 0.15 dB. The later quiet plateau must recover in both.
+Check `listening_check` in `reduction.json` separately. The dry input drop and the two on-versus-bypass measurements use the exact 40 ms windows from the report. The first window ends at 0.500 s in the original fixture and 0.700 s in the boundary fixture. The second starts immediately afterward. The stronger crest should leave more than 2 dB of attenuation on that first soft sound, while the boundary fixture should leave less than 0.15 dB at the original level and less than 0.20 dB in the two quieter tests. The later quiet plateau must recover in both.
 
-The final 30 ms of the longer rise are steady here. Compare the estimated 0.28 dB reduction with the measured result to within 0.05 dB. In the original fixture the last 100 ms have a higher level than the rest of the rise. Its settled 30 ms reduction and the planner's 90th percentile estimate describe different parts of the signal.
+The final 30 ms of the longer rise are steady here. The measured reduction should be within 0.05 dB of the static prediction. In the original fixture the last 100 ms have a higher level than the rest of the rise. Its settled 30 ms reduction and the planner's 90th percentile estimate describe different parts of the signal.
+
+### Quieter versions of the same performance
+
+In place of `--boundary`, run `--quiet` and `--limit` in separate fresh directories. Each turns down both inputs and checks the same four peak windows, four gain rides, ratio of 1.95 to 1 and recovery timing. Pass `-` in place of the test profile to inspect only the plans. A host check requires the isolated REAPER profile.
+
+| Generated case | Shared trim | Threshold | Predicted reduction | Measured reduction | Next 40 ms |
+|---|---:|---:|---:|---:|---:|
+| `--boundary` | 0 dB | −22.4 dB | 0.474 dB | 0.456 dB | 0.147 dB |
+| `--quiet` | −14 dB | −36.4 dB | 0.474 dB | 0.474 dB | 0.157 dB |
+| `--limit` | −14.55 dB | −37 dB | 0.499 dB | 0.488 dB | 0.165 dB |
+
+These measurements used Windows REAPER 7.76 x64 with the responsive trial. The later quiet and ridden plateaus matched bypass. The two quieter tests also inspect a control at −14.6 dB. Its four crests remain detectable but the 85th percentile falls to about −36.03 dBFS. The control must keep the rides and omit the leveling insert and recovery cue. These checks do not establish a listener preference.
 
 ## Selective de-essing
 

@@ -12,6 +12,7 @@ pub(super) struct Drive {
 pub(super) struct Leveling {
     pub frames: usize,
     pub range_db: Option<f64>,
+    pub below_gate_dbfs: Option<f64>,
     pub active: usize,
     pub peaks: usize,
     pub first_peak_start: Option<usize>,
@@ -94,7 +95,9 @@ impl Drive {
         let high = percentile(&self.levels, 85.);
         let range = high - percentile(&self.levels, 20.);
         result.range_db = Some(rounded(range));
-        let threshold = (high - 1.).clamp(-32., -8.).round();
+        // Preserve the 1 dB offset down to the quietest eligible input.
+        // Whole-dB steps could change a borderline crest under a common trim.
+        let threshold = ((high - 1.).clamp(-37., -8.) * 10.).round() / 10.;
         let mut crests = vec![];
         // Leveling precedes the de-esser, so its input spread includes the
         // consonants. Only independent peaks can justify adding it.
@@ -114,7 +117,11 @@ impl Drive {
             }
         }
         result.peaks = crests.len();
-        if result.peaks >= 3 && result.peaks * 10 >= result.active && range >= 5. && high >= -36. {
+        if result.peaks >= 3 && result.peaks * 10 >= result.active && range >= 5. {
+            if high < -36. {
+                result.below_gate_dbfs = Some(rounded(high));
+                return result;
+            }
             let ratio = rounded((1.5 + (range - 5.) / 10.).clamp(1.5, 2.));
             result.threshold = Some(threshold);
             result.ratio = Some(ratio);

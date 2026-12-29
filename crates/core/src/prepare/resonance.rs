@@ -4,6 +4,8 @@ use crate::dsp::{BINS, Framer, N, Pitcher};
 
 const BIN: f64 = SR as f64 / N as f64;
 const STEP: usize = 4; // One spectrum every 40 ms.
+const MAX_HZ: f64 = 4500.;
+const GRID: f64 = 2.; // Spacing for the stricter frequency test on short notes.
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PeakSupport {
@@ -163,8 +165,89 @@ fn stable(frames: &[Option<Hit>]) -> Vec<(PeakSupport, f64)> {
     notes
 }
 
+#[derive(Clone, Default)]
+struct Band {
+    count: usize,
+    shared: usize,
+}
+
+struct Unpitched {
+    hz: f64,
+    share: f64,
+    power: f64,
+}
+
+// A second sound (e.g. low hum) can mask a continuous tone in a gap.
+// Check the line's own power as well as its share of the whole spectrum.
+fn interference(window: &[Option<Unpitched>], center: f64) -> bool {
+    let mut low = f64::INFINITY;
+    let mut high = 0.0_f64;
+    let mut dominant = true;
+    for reading in window {
+        let Some(f) = reading else { return false };
+        if (f.hz - center).abs() > BIN {
+            return false;
+        }
+        dominant &= f.share > 0.5;
+        low = low.min(f.power);
+        high = high.max(f.power);
+    }
+    dominant || high <= low * 1.01
+}
+
+// A fixed line may outlast many rapid pitch changes. Count all narrow peaks
+// before the harmonic veto, but require independent evidence after every veto.
+// A peak votes once per overlapping 6 Hz band. Adjacent maxima in one
+// spectrum are too far apart to vote twice for the same band.
+fn bands(histogram: &mut [Band], hz: f64) -> &mut [Band] {
+    let k = (hz / GRID).round() as usize;
+    &mut histogram[k - 1..=k + 1]
+}
+
+fn persistent(histogram: &[Band], active: usize, frames: &[Option<Hit>], rests: &[Option<Unpitched>], limit: usize) -> Option<Observation> {
+    let (k, band) = histogram.iter().enumerate().max_by_key(|(_, b)| b.count)?;
+    if active < 25 || band.count * 100 < active * 65 {
+        return None;
+    }
+    let center = k as f64 * GRID;
+    let matches = |hz: f64| ((hz / GRID).round() - k as f64).abs() <= 1.;
+    if rests.windows(4).any(|w| interference(w, center)) {
+        return None;
+    }
+    let hits: Vec<_> = frames
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let hit = item.as_ref()?;
+            matches(hit.hz).then_some((i * STEP * HOP, hit))
+        })
+        .collect();
+    if hits.len() < 5 || hits.len() <= band.shared || hits.last()?.0 - hits.first()?.0 < SR {
+        return None;
+    }
+    // Require three pitches at least two semitones apart. Min and max
+    // leave the widest possible interval for a third pitch between them.
+    let (low, high) = hits
+        .iter()
+        .fold((f64::INFINITY, 0.0_f64), |(lo, hi), (_, h)| (lo.min(h.pitch), hi.max(h.pitch)));
+    let (pos, _) = hits
+        .iter()
+        .filter(|(_, h)| (h.pitch / low).log2() >= 2. / 12. && (high / h.pitch).log2() >= 2. / 12.)
+        .max_by(|a, b| a.1.share.total_cmp(&b.1.share))?;
+    Some(Observation {
+        start: pos.saturating_sub(SR),
+        end: (pos + SR).min(limit),
+        kind: "persistent_tone",
+        confidence: "tentative",
+        metric: "frequency_hz",
+        value: rounded(median(&hits.iter().map(|(_, h)| h.hz).collect::<Vec<_>>())),
+        cue: "Solo the vocal here. Listen for a fixed tone as the pitch changes. Check the backing for bleed before editing. This cue adds no EQ.",
+        support: vec![],
+    })
+}
+
 pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &[f64], gate: f64, limit: usize) -> Option<Observation> {
-    let upper = (0.5 * plan.vocal.rate as f64 - 8. * BIN).min(4500.);
+    let upper = (0.5 * plan.vocal.rate as f64 - 8. * BIN).min(MAX_HZ);
     if upper <= 1000. || plan.phrases.is_empty() {
         return None;
     }
@@ -174,6 +257,8 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
     let mut power = vec![0.; BINS];
     let mut frames = vec![];
     let mut rests = vec![];
+    let mut histogram = vec![Band::default(); (MAX_HZ / GRID) as usize + 2];
+    let mut active = 0;
     for i in (0..limit / HOP).step_by(STEP) {
         let pos = i * HOP;
         frames.push(None);
@@ -189,6 +274,8 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
         if total <= 1e-8 {
             continue;
         }
+        let eligible = levels[i] >= gate.max(-85.) && pos + N / 2 <= b.len();
+        active += usize::from(eligible);
         let f0 = pitch(&power, total, &mut pitcher);
         let line = ((1000.0 / BIN).floor() as usize..=(upper / BIN).ceil() as usize)
             .filter_map(|k| {
@@ -196,6 +283,11 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
                 let hz = frequency(&power, k);
                 if !(1000.0..=upper).contains(&hz) {
                     return None;
+                }
+                if eligible {
+                    for band in bands(&mut histogram, hz) {
+                        band.count += 1;
+                    }
                 }
                 if f0.is_some_and(|f| near_harmonic(&power, hz, f) || possible_harmony(&power, total, hz)) {
                     return None;
@@ -207,15 +299,28 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
             continue;
         };
         let Some(pitch) = f0 else {
-            *rests.last_mut()? = Some(hz);
+            *rests.last_mut()? = Some(Unpitched {
+                hz,
+                share,
+                power: share * total,
+            });
             continue;
         };
-        if levels[i] >= gate.max(-85.) && pos + N / 2 <= b.len() && !backing_line(&mut bed, i, hz, &mut power) {
-            *frames.last_mut()? = Some(Hit { pitch, hz, share });
+        if eligible {
+            if backing_line(&mut bed, i, hz, &mut power) {
+                for band in bands(&mut histogram, hz) {
+                    band.shared += 1;
+                }
+            } else {
+                *frames.last_mut()? = Some(Hit { pitch, hz, share });
+            }
         }
     }
+    stationary(&frames, &rests).or_else(|| persistent(&histogram, active, &frames, &rests, limit.min(b.len())))
+}
 
-    let notes = stable(&frames);
+fn stationary(frames: &[Option<Hit>], rests: &[Option<Unpitched>]) -> Option<Observation> {
+    let notes = stable(frames);
     for (candidate, _) in &notes {
         let hz = candidate.frequency_hz;
         let mut support: Vec<&PeakSupport> = vec![candidate];
@@ -236,7 +341,10 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
             continue;
         }
         // A line persisting without a supported pitch could be interference.
-        if rests.windows(3).any(|w| w.iter().all(|f| f.is_some_and(|v| (v - hz).abs() <= BIN))) {
+        if rests
+            .windows(3)
+            .any(|w| w.iter().all(|f| f.as_ref().is_some_and(|v| (v.hz - hz).abs() <= BIN)))
+        {
             continue;
         }
         return Some(Observation {

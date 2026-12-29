@@ -3,3 +3,4 @@ crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a
 crates/core/src/prepare.rs	shared >= 0.60	shared < 0.60	AA misses competing frequency bands	aa::placement_evidence
 crates/core/src/prepare/review.rs	top[i] >= 0.55	top[i] > 2.0	AA misses a high-frequency burst	aa::vocal_observations
 crates/core/src/prepare.rs	center - left.max(right) >= 3.	center - left.max(right) >= -100.	AA cuts shared accents	aa::controls::matched_short_accents_are_not_isolated_vocal_faults
+crates/core/src/prepare/resonance.rs	hits.len() < 5 || hits.len() <= band.shared	hits.len() < 5	AA mistakes recurring backing bleed for an independent vocal tone	aa::resonance::repetition_alone_cannot_establish_an_independent_tone

@@ -380,6 +380,43 @@ fn recurring_whistle_has_three_audition_times_and_no_processing_action() {
 }
 
 #[test]
+fn persistent_tone_survives_the_text_limit_without_claiming_three_stable_notes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // Earlier high-band events fill the usual cue list. Then pitch changes every 160 ms.
+    let pitch = r"if(lt(mod(t\,0.48)\,0.16)\,187.5\,if(lt(mod(t\,0.48)\,0.32)\,312.5\,425))";
+    let body = (1..=3)
+        .map(|n| format!("sin(2*PI*{n}*{pitch}*t)/{n}"))
+        .collect::<Vec<_>>()
+        .join("+");
+    let early = r"if(between(mod(t\,0.4)\,0.14\,0.24)\,sin(2*PI*7000*t)\,sin(2*PI*800*t))";
+    let lead = format!(r"aevalsrc=0.08*if(lt(t\,1.92)\,{early}\,{body}+0.18*sin(2*PI*2343.75*t)):s=48000:d=8");
+    fixture(d, "voice.wav", &lead);
+    fixture(d, "bed.wav", "aevalsrc=0.09*sin(2*PI*800*t):s=48000:d=8");
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav"]);
+    let plain = cmd.output().unwrap();
+    let json = cmd.arg("--json").output().unwrap();
+    assert!(plain.status.success() && json.status.success(), "{plain:?} {json:?}");
+    let text = String::from_utf8(plain.stdout).unwrap();
+    let report: Value = serde_json::from_slice(&json.stdout).unwrap();
+    let observations = report["observations"].as_array().unwrap();
+    let index = observations.iter().position(|o| o["kind"] == "persistent_tone").unwrap();
+    assert!(index >= 3);
+    let cue = &observations[index];
+    let hz = cue["value"].as_f64().unwrap();
+    assert!((hz - 2343.75).abs() < 1.);
+    assert_eq!(cue["confidence"], "tentative");
+    assert_eq!(cue["metric"], "frequency_hz");
+    assert!(cue.get("support").is_none());
+    assert!(text.contains(&format!("persistent tone (tentative) · {hz:.1} Hz")), "{text}");
+    assert!(!text.contains("Compare notes at"));
+    assert!(!report["plan"].to_string().contains("persistent_tone"));
+    assert!(report["foundation"].is_null());
+}
+
+#[test]
 fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

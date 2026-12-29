@@ -1,3 +1,5 @@
+crates/core/src/prepare.rs	rounded(delta.clamp(-6., 6.))	rounded(-delta.clamp(-6., 6.))	AA reverses the fader correction	aa::clean_and_scaled
+crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::two_files
 crates/core/src/compare.rs	pairs.iter().map(|(a, b)| a[2] - b[2]).collect()	pairs.iter().map(|(a, b)| b[2] - a[2]).collect()	level sign	behaviour::gain
 crates/core/src/compare.rs	db: -(d - level_d),	db: d - level_d,	ride sign	behaviour::phrase_ride
 crates/core/src/compare.rs	kept.iter().map(|v| v - m).collect()	kept.iter().map(|v| v + 0.0 * m).collect()	eq shape-only fit	behaviour::eq_is_fitted_back
@@ -298,5 +300,3 @@ crates/cli/src/tray.rs	if is_whole && !has_vocal {	if false {	new song: the sing
 crates/cli/src/tray.rs	let measured = measure(song, own, Some(parts), laid);	let _ = parts; let measured = measure(song, own, None, laid);	new song: the parts you set by hand go when the song is measured again	serve::three_files_without_names_become_a_finished_song_and_the_next_take_of_it
 crates/cli/src/tray.rs	all.sort_by_key(|(_, song)| song.is_err());	all.retain(|(_, song)| song.is_ok());	new song: one that a stopped meek left without its numbers can never be made	serve::three_files_without_names_become_a_finished_song_and_the_next_take_of_it
 crates/cli/src/store.rs	for stale in ["voice.wav", "notes.bin",	for stale in ["notes.bin",	new song: a stopped meek leaves the voice from before beside the new original	serve::three_files_without_names_become_a_finished_song_and_the_next_take_of_it
-crates/core/src/prepare.rs	rounded(delta.clamp(-6., 6.))	rounded(-delta.clamp(-6., 6.))	AA reverses the fader correction	aa::clean_and_scaled
-crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::two_files

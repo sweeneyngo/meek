@@ -760,8 +760,14 @@ fn every_listed_song_opens_and_no_name_leaves_the_songs_folder() {
     let dir = scratch("names");
     let (home, t) = (dir.join("home"), takes(&dir));
     let odd = [
+        #[cfg(not(windows))]
         ("START:DASH!!", "START%3ADASH!!"),
+        #[cfg(not(windows))]
         ("Hello, world?", "Hello%2C%20world%3F"),
+        #[cfg(windows)]
+        ("START#DASH!!", "START%23DASH!!"),
+        #[cfg(windows)]
+        ("Hello, world%", "Hello%2C%20world%25"),
         ("...Baby", "...Baby"),
     ];
     for (name, _) in odd {

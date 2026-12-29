@@ -4,6 +4,8 @@ const path = require('node:path')
 const { spawn, spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 
+const pairs = require('./pair-metrics.cjs')
+const {targets,roles} = require('./targets.cjs')
 const version = 1
 const kinds = ['master', 'personal', 'estimate']
 const sections = ['verse', 'chorus', 'bridge', 'other']
@@ -25,7 +27,7 @@ function check(value, message) {
   if (!value) throw new Invalid(message)
 }
 function options(args) {
-  const names = ['library','id','file','type','section','start','end']
+  const names = ['library','id','file','type','section','start','end','song','role','vocal','backing','direct','returns']
   const spec = Object.fromEntries(names.map(k => [k,{type:'string'}]))
   let parsed
   try { parsed = parseArgs({args,options:spec,allowPositionals:true,tokens:true}) }
@@ -33,10 +35,17 @@ function options(args) {
   const {positionals,values:v,tokens} = parsed
   const action = positionals[0]
   const clip = ['file','section','start','end']
-  const commands = {list:[],inspect:['id'],remove:['id'],add:['id','type',...clip],compare:clip}
-  check(positionals.length === 1 && Object.hasOwn(commands,action),'Choose add, list, inspect, remove or compare')
-  const required = ['library', ...commands[action]]
-  const allowed = action === 'compare' ? [...required,'type'] : required
+  const commands = {list:[],inspect:['id'],remove:['id'],add:['id','type',...clip],compare:clip,
+    stems:['vocal','backing','type',...clip]}
+  check(positionals.length === 1 && Object.hasOwn(commands,action),'Choose add, list, inspect, remove, compare or stems')
+  const required = action==='stems' ? [...commands.stems] : ['library', ...commands[action]]
+  if (action==='stems' && (v.direct!==undefined || v.returns!==undefined)) required.push('direct','returns')
+  const allowed = [...required]
+  if (action==='compare') allowed.push('type')
+  if (action==='compare' || action==='add') allowed.push('song','role')
+  if (v.song!==undefined || v.role!==undefined) {
+    check(validId(v.song) && roles.includes(v.role),'Supply both a simple song key and a valid signal role')
+  }
   check(required.every(k => v[k]?.trim()) && Object.keys(v).every(k => allowed.includes(k)) &&
     tokens.filter(t => t.kind === 'option').length === Object.keys(v).length, 'Missing, repeated or incompatible option')
   if (v.id) check(validId(v.id),'Use a simple local ID of 1 to 64 letters, digits, underscores or hyphens')
@@ -99,11 +108,12 @@ function readRecord(dir,name) {
   const invalid = 'Unexpected or damaged reference record'
   check(/^ref-[a-z0-9][a-z0-9_-]{0,63}\.json$/.test(name),invalid)
   const record = JSON.parse(safeRead(path.join(dir,name)))
-  check(record?.version===version && validId(record.id) && recordFile(record.id)===name &&
+  const labelled = record?.version===2
+  check((labelled ? validId(record.song) && roles.includes(record.role) : record?.version===version) && validId(record.id) && recordFile(record.id)===name &&
     kinds.includes(record.type) && sections.includes(record.section) &&
     validRange(record.start,record.end) && record.version_uncertainty===uncertainty[record.type] &&
     fields.every(k => Number.isFinite(record.metrics?.[k]) && Math.abs(record.metrics[k])<=150) &&
-    Object.keys(record.metrics).length===fields.length && Object.keys(record).length===8,invalid)
+    Object.keys(record.metrics).length===fields.length && Object.keys(record).length===(labelled ? 10 : 8),invalid)
   return record
 }
 
@@ -113,7 +123,7 @@ function quantile(values,f) {
   const i = f*(sorted.length-1), lo = Math.floor(i)
   return sorted[lo]+(i-lo)*(sorted[Math.ceil(i)]-sorted[lo])
 }
-async function measure({file,start,end}) {
+function inspect(file) {
   const source = localPath(file)
   const format = path.extname(source).slice(1).toLowerCase()
   check(['wav','flac'].includes(format) && fs.lstatSync(source).isFile(),'Use a local WAV or FLAC file')
@@ -127,6 +137,35 @@ async function measure({file,start,end}) {
   check(streams.length===1 && [1,2].includes(s.channels) && Number(s.sample_rate)>=22050 &&
     (s.codec_name==='flac' || s.codec_name.startsWith('pcm_')),'Expected mono or stereo PCM/FLAC at 22.05 kHz or above')
 
+  return {input,stream:s}
+}
+
+function stems(opt) {
+  const {type,section,start,end}=opt
+  check(end-start<=30 && end<=86400,'Select at most 30 seconds from the same timeline')
+  const frames=Math.round(end*48000)-Math.round(start*48000)
+  function decode(file) {
+    const {input,stream}=inspect(file)
+    check(stream.channels===2 && Number(stream.sample_rate)===48000,'Use aligned stereo 48 kHz stems')
+    const proc=spawnSync('ffmpeg',['-nostdin','-v','error','-xerror','-threads','1',
+      '-ss',String(start),...input,'-map','0:a:0','-af','atrim=end_sample='+frames,
+      '-f','f32le','pipe:1'],{windowsHide:true,timeout:30000,maxBuffer:frames*8+65536})
+    check(proc.status===0 && proc.stdout.length===frames*8,'Incomplete or invalid audio selection')
+    const signal = new Float64Array(frames*2)
+    for(let i=0; i<signal.length; i++) signal[i]=proc.stdout.readFloatLE(i*4)
+    return signal
+  }
+  const data={type:type==='estimate'?'estimate':'known',mix:decode(opt.file)}
+  for(const role of ['vocal','backing','direct','returns']) if(opt[role]) data[role]=decode(opt[role])
+  const metrics=pairs(data)
+  const status=!metrics?'fallback':metrics.uncertain?'estimate':'measured'
+  return {version:2,section,type,status,metrics,
+    reason:metrics?null:'Check alignment, gain, clipping, cancellation and simultaneous activity.',
+    limitations:[uncertainty[type],'Compare only like sections. These measurements do not change the plan.']}
+}
+
+async function measure({file,start,end}) {
+  const {input} = inspect(file)
   // Pack the original and two filtered stereo signals into six interleaved floats per frame.
   // Keep one 100 ms energy value per block, discarding audio immediately after measurement.
   const filters = [
@@ -178,13 +217,14 @@ async function measure({file,start,end}) {
 
 async function main(args) {
   const opt = options(args)
+  if (opt.action==='stems') return stems(opt)
   const dir = library(opt.library,false)
   if (opt.action==='inspect' || opt.action==='remove') {
     check(dir,'Missing reference')
     const name = recordFile(opt.id)
     const record = readRecord(dir,name)
     check(record.id===opt.id,'Unknown ID')
-    if (opt.action==='inspect') return {record}
+    if (opt.action==='inspect') return {version:record.version,record}
     fs.unlinkSync(path.join(dir,name))
     return {removed:true}
   }
@@ -192,14 +232,17 @@ async function main(args) {
     const {id,type,section,start,end} = opt
     const metrics = await measure(opt)
     const record = {version,id,type,section,start,end,metrics,version_uncertainty:uncertainty[type]}
+    if (opt.song) Object.assign(record,{version:2,song:opt.song,role:opt.role})
     const file = path.join(dir || library(opt.library,true),recordFile(id))
     fs.writeFileSync(file,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600})
-    return {record}
+    return {version:record.version,record}
   }
   const records = dir ? fs.readdirSync(dir).filter(name=>name!=='format').sort().map(name=>readRecord(dir,name)) : []
   if (opt.action==='list') return {records}
   const metrics = await measure(opt)
-  const matches = records.filter(r=>r.section===opt.section && (!opt.type || opt.type===r.type))
+  if (opt.song) return {metrics,...targets(records,{...opt,metrics})}
+  // Never mix unlabelled observations and grouped evidence.
+  const matches = records.filter(r=>r.version===1 && r.section===opt.section && (!opt.type || opt.type===r.type))
   const groups=[]
   for (const type of kinds) {
     const subset = matches.filter(r=>r.type===type)
@@ -211,7 +254,8 @@ async function main(args) {
     }
     groups.push({type,count:subset.length,version_uncertainty:uncertainty[type],median,delta})
   }
-  return {section:opt.section,count:matches.length,metrics,groups,limitations}
+  return {section:opt.section,count:matches.length,metrics,groups,limitations,
+    excluded_labelled:records.filter(r=>r.version===2).length}
 }
 
 main(process.argv.slice(2))

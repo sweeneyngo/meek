@@ -213,6 +213,20 @@ Only use a print directory that contains a passing `verified.json`. The three WA
 
 Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.
 
+### Try less room or echo
+
+If a pause sounds washed out, try lowering the room send. If a repeat competes with the next word, try lowering the echo instead. Use the [offscreen setup](#print-a-fresh-aa-session-offscreen) and one new output folder per attempt.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\less-room --space --trial-send=room
+```
+
+For echo, substitute `--trial-send=echo` and a fresh destination. Use the same tempo and other processing flags as the mix you want to compare. The selected send must exist. AA will never add a missing return to make the trial possible. Choose just one trial flag. Leave off `--neutral`, `--trial-section` and `--trial-vocal-db`.
+
+The helper lowers the selected post-fader send by 3 dB in `session/Trial.rpp`. Check `original_send_db`, `trial_send_db` and `send_check` in the comparison in `trial/verified.json`. The original `session/Space.rpp` and its plan stay intact. The files in `trial/send-check` are measurement copies.
+
+[Compare at matched loudness](../qa/prepare-ab.md#prepare-a-blind-passage) through a pause and the next phrase, then listen in mono. Keep the lower send only if the words become clearer and the vocal still fits the backing. On a tie or failed check, keep the original.
+
 ### Try one suggested section
 
 If a line gets buried or jumps forward only when the backing changes, inspect the suggestions first. Use the same files and effect flags for inspection and preview. Plain `prepare --inspect` numbers the first three suggestions. To list every suggestion in order, run the following commands.

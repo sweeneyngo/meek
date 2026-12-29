@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Directory,
       [Parameter(Mandatory)][string]$Profile,
       [Parameter(Mandatory)][ValidateSet('inspect','mix','vocal','backing',
-        'trial','trial-mix','trial-vocal','trial-backing','direct','trial-direct','delta','predicted')][string]$Part)
+        'trial','trial-mix','trial-vocal','trial-backing','direct','trial-direct','delta','predicted','without-room','without-echo')][string]$Part)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $Directory).Path
 $cfg=(Resolve-Path -LiteralPath $Profile).Path

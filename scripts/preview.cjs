@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, truePeak } = require('./trial.cjs')
+const { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -49,7 +49,8 @@ function expectations(report, manifest) {
 function renderCopy(template, part, dest, spec, receipt) {
   assert.equal(receipt, '7.76/x64 OK', 'Host readback failed. See session/host.txt')
   const direct = part==='direct' || part==='trial-direct'
-  const extra = (direct || part==='predicted') && spec.entry==='Space' && [3,4].includes(spec.tracks)
+  const omit = part==='without-room'?3:part==='without-echo'?4:0
+  const extra = ((omit && omit<=spec.tracks) || direct || part==='predicted') && spec.entry==='Space' && [3,4].includes(spec.tracks)
   assert((parts.includes(part) || extra) && !/["$\r\n]/.test(dest))
   let project = template.replace(/\r\n/g, '\n')
   assert(project.startsWith('<REAPER_PROJECT 0.1 "7.76/win64"'))
@@ -66,7 +67,7 @@ function renderCopy(template, part, dest, spec, receipt) {
   let count = 0
   project = project.replace(/^    MUTESOLO 0 0 0$/gm, line => {
     const bed = ++count === 2
-    const mute = direct ? count!==1 : part==='backing' ? !bed : part!=='mix' && bed
+    const mute = omit ? bed || count===omit : direct ? count!==1 : part==='backing' ? !bed : part!=='mix' && bed
     return mute ? '    MUTESOLO 1 0 0' : line
   })
   assert.equal(count, spec.tracks)
@@ -97,13 +98,7 @@ function sectionTrial(report,raw) {
   const plan = report.plan
   assert(plan.clock===48000 && !plan.neutral,'Use a non-neutral mix for a section trial')
   const space = report.space
-  if (space && !(space.entry===null && Array.isArray(space.returns) && !space.returns.length)) {
-    const effects = ['ReaVerbate','ReaDelay']
-    assert(space.entry==='Open Space.lua' && space.mode==='post_fader' && space.wet_only===true &&
-      space.source==='Vocal' && Array.isArray(space.returns) && [1,2].includes(space.returns.length) &&
-      space.returns.every((r,i)=>r.effect===effects[i] && Number.isFinite(r.send_db)),
-      'Unsupported section return routing')
-  }
+  checkRouting(space)
   const cue = report.sections?.[number-1]
   assert(cue,'No such section. Check the suggested sections with prepare --inspect.')
   const {start,end,audition_db:delta} = cue
@@ -125,15 +120,64 @@ function checkSectionTrial(before,after) {
     'Expected only the vocal Volume envelope to change')
 }
 
+function checkRouting(space) {
+  if (space && !(space.entry===null && Array.isArray(space.returns) && !space.returns.length)) {
+    const effects = ['ReaVerbate','ReaDelay']
+    assert(space.entry==='Open Space.lua' && space.mode==='post_fader' && space.wet_only===true &&
+      space.source==='Vocal' && Array.isArray(space.returns) && [1,2].includes(space.returns.length) &&
+      space.returns.every((r,i)=>r.effect===effects[i] && Number.isFinite(r.send_db)),
+      'Unsupported return routing')
+  }
+}
+
+function sendTrial(report,role) {
+  assert(['room','echo'].includes(role) && !report.plan.neutral,'Choose room or echo for a send trial')
+  const space = report.space
+  const index = role==='room'?1:2
+  assert(space?.entry && space.returns?.[index-1],'No planned '+role+' send to reduce')
+  checkRouting(space)
+  const {send_db:db,effect} = space.returns[index-1]
+  return {role,index,effect,db,target:db-3}
+}
+
+function checkSendTrial(before,after,processing,send) {
+  const {role,effect,db,target} = send
+  const expected = structuredClone(before)
+  const matches = expected.native.filter(s=>s.effect===effect)
+  assert(matches.length===1 && matches[0].routed && matches[0].send_db===db,'Wrong original send')
+  matches[0].send_db = target
+  assert.deepEqual(after,expected,'Expected only the selected send to change')
+  const revised = structuredClone(processing)
+  const stage = revised.stages.find(s=>s.role===role)
+  assert(stage?.effect===effect && stage.routing.routed && stage.routing.planned_send_db===db &&
+    stage.routing.measured_send_db===db,'Unconfirmed send')
+  stage.routing.planned_send_db = target
+  stage.routing.measured_send_db = target
+  return revised
+}
+
+function verifySend(job,receipt,before,after,role) {
+  const check = {...job,dest:path.join(job.dest,'trial','send-check')}
+  fs.mkdirSync(check.dest)
+  const original = read(path.join(job.dir,'Space.rpp'))
+  const direct = renderStem(check,original,'direct')
+  const changed = renderStem({...check,receipt},read(path.join(job.dir,'Trial.rpp')),'trial-direct')
+  checkSamples(direct,changed,1,'Trial changed the direct vocal')
+  const muted = renderStem(check,original,'without-'+role)
+  return {direct_identical:true,...checkSendSamples(before,after,muted)}
+}
+
 function preview(args) {
   const options = {}
-  for (const key of ['trial-vocal-db','trial-section']) options[key] = { type:'string', multiple:true }
+  for (const key of ['trial-vocal-db','trial-section','trial-send']) options[key] = { type:'string', multiple:true }
   for (const key of ['vocal','inst','out','profile','meek','bpm']) options[key] = { type: 'string' }
   for (const key of ['neutral','space','foundation','responsive']) options[key] = { type: 'boolean' }
   const { values: v } = parseArgs({ args, options })
   const move = v['trial-vocal-db']
   const pick = v['trial-section']
-  if (move || pick) assert((move?.length||0)+(pick?.length||0)===1 && !v.neutral,
+  const trim = v['trial-send']
+  if (trim) assert(v.space && ['room','echo'].includes(trim[0]),'Use --space with --trial-send=room or --trial-send=echo')
+  if (move || pick || trim) assert([move,pick,trim].filter(Boolean).flat().length===1 && !v.neutral,
     'Choose one trial on a non-neutral mix')
   for (const key of ['vocal','inst','out','profile','meek']) assert(v[key], 'Missing --'+key)
   assert.equal(process.platform, 'win32', 'Requires Windows REAPER 7.76 x64')
@@ -151,6 +195,7 @@ function preview(args) {
   const spec = expectations(report, JSON.parse(read(path.join(dir,'manifest.json'))))
   const level = move && trialLevel(report.plan,move[0])
   const section = pick && sectionTrial(report,pick[0])
+  const send = trim && sendTrial(report,trim[0])
   const host = part => launch(dir, profile, part)
   const script = spec.header + read(path.join(__dirname,'preview.lua'))
   write(path.join(dir,'inspect.lua'), script)
@@ -171,7 +216,7 @@ function preview(args) {
   const job = { dir, dest, meek, spec, host, receipt, processing:state.fx }
   const { evidence, pcm } = renderProject(job,spec.entry,'')
   write(path.join(dest,'verified.json'), JSON.stringify(evidence,null,2)+'\n')
-  if (move || section) {
+  if (move || section || send) {
     // Finish the original first. A failed trial must leave a verified rollback.
     const trial = path.join(dest,'trial')
     fs.mkdirSync(trial)
@@ -180,25 +225,30 @@ function preview(args) {
     const checkOriginal = () => assert(saved.equals(fs.readFileSync(rollback)),
       'Original project changed. Discard this preview and start again.')
     try {
-      const setting = section
+      const setting = send ? 'local trial_send='+lua(send.index) : section
         ? 'local trial_section='+lua([section.start,section.end,section.delta,section.ramp])
         : 'local trial_db='+lua(level)
       write(path.join(dir,'trial.lua'), setting+'\n'+script)
       host('trial')
       const receipt = read(path.join(dir,'trial-host.txt'))
       assert.equal(receipt,'7.76/x64 OK','Trial failed. See session/trial-host.txt')
-      if (section) checkSectionTrial(original,shot(2))
+      let processing = job.processing
+      if (send) processing = checkSendTrial(original,shot(2),processing,send)
+      else if (section) checkSectionTrial(original,shot(2))
       else checkTrial(original,shot(2),level)
-      const alt = renderProject({...job,dest:trial,receipt},'Trial','trial-')
+      const alt = renderProject({...job,dest:trial,receipt,processing},'Trial','trial-')
       checkSamples(pcm.backing,alt.pcm.backing,1)
-      const delta = section ? section.delta : Number(move[0])
+      const delta = send ? -3 : section ? section.delta : Number(move[0])
       const curve = section && JSON.parse(read(path.join(dir,'section-curve.json')))
       const returns = section && spec.entry==='Space'
         ? checkSectionReturns(job,script,receipt,pcm.vocal,alt.pcm.vocal,section,curve) : null
-      const error = returns ? returns.peak_error : section
+      const sendCheck = send && verifySend(job,receipt,pcm.vocal,alt.pcm.vocal,send.role)
+      const error = sendCheck ? sendCheck.peak_error : returns ? returns.peak_error : section
         ? checkSectionSamples(pcm.vocal,alt.pcm.vocal,section,curve)
         : checkSamples(pcm.vocal,alt.pcm.vocal,10**(delta/20))
-      const change = section
+      const change = send
+        ? {trial_send:send.role,original_send_db:send.db,trial_send_db:send.target,send_check:sendCheck}
+        : section
         ? {section_number:section.number, start_frame:section.start, end_frame:section.end, ramp_frames:section.ramp}
         : {trial_vocal_db:level}
       const comparison = { rollback_project:spec.entry, original_vocal_db:report.plan.vocal_db,
@@ -266,7 +316,7 @@ function renderProject(job,project,prefix) {
   return { evidence, pcm }
 }
 
-module.exports = { sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

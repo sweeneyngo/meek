@@ -98,6 +98,16 @@ The first run puts a short 12 kHz burst between sample peaks. The original measu
 
 For either direction the reopened trial must match the original snapshot apart from the fader. A passing trial also requires identical backing samples and absolute vocal error at most 0.00001 against the original vocal times the fader ratio, including returns. Separate generated room and echo checks at ±0.5 dB found maximum vocal errors below 0.00000001 in both directions. No listening judgment follows from these measurements.
 
+## Verify one send trim
+
+Run the [send audition](../guides/prepare.md#try-less-room-or-echo) controls on the isolated Windows profile.
+
+```powershell
+node scripts/check-send.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-send
+```
+
+Check room alone and echo with room, a nonzero vocal fader and a pre-FX ride. The first and revised direct vocal prints must be identical, as must the two backing prints. Subtract a copy with the chosen return muted from the original wet vocal. Multiply this contribution by `10^(-3/20) - 1` and compare against trial minus original through the entire decay. Require a measurable change and at most 0.00001 absolute error on either channel and their mono average. A match confirms the routing change. Clarity still needs listening.
+
 ## Verify a single section trial
 
 Run the generated control with the [isolated Windows profile](../guides/prepare.md#print-a-fresh-aa-session-offscreen), English REAPER 7.76 x64 and a fresh destination.

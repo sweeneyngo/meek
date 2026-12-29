@@ -118,6 +118,9 @@ fn vocal_observations() {
     }
     let r = review(&tail, false);
     assert!(r.observations.iter().any(|n| n.kind == "possible_ambience"), "{:?}", r.observations);
+    let decision = meek_core::prepare::ambience(&tail, &signal(0.08), &r.plan, &r.observations, 120.);
+    assert_eq!(decision.reason, "check_existing_tail");
+    assert!(decision.room_db.is_none() && decision.echo_db.is_none());
     tail.0[1] = tail.0[0].clone();
     assert!(review(&tail, false).observations.is_empty());
 }
@@ -215,4 +218,46 @@ fn sustained_backing_changes_are_auditions_only() {
     assert!(inspect(&base, &louder, true).sections.is_empty());
     assert!(inspect(&base, &change(0.1, 16), false).sections.is_empty());
     assert!(inspect(&base, &change(0., 16), false).sections.is_empty());
+}
+
+#[test]
+fn ambience_responds_to_spacing_and_exposure() {
+    use meek_core::prepare::ambience;
+    let n = 8 * SR;
+    let mut voice = Audio::zeros(n);
+    let mut bed = Audio::zeros(n);
+    for ch in &mut bed.0 {
+        ch.fill(0.08);
+    }
+    for ch in &mut voice.0 {
+        for phrase in ch.chunks_mut(SR) {
+            phrase[..SR * 8 / 10].fill(0.08);
+        }
+    }
+    let src = Source {
+        rate: SR,
+        frames: n,
+        channels: 2,
+    };
+    let mut p = plan(&voice, &bed, src.clone(), src, false).unwrap();
+    // Control the phrase boundaries independently of the spectral activity detector.
+    p.phrases = (0..8).map(|i| [i * SR, i * SR + SR * 8 / 10]).collect();
+    p.vocal_db = 0.;
+    p.instrumental_db = 0.;
+    let inspect = |bed: &Audio, ms| ambience(&voice, bed, &p, &[], ms);
+    let clear = inspect(&bed, 120.);
+    assert_eq!((clear.tested_starts, clear.overlapping_starts), (7, 0));
+    assert_eq!((clear.room_db, clear.echo_db), (Some(-21.), Some(-28.)));
+    assert_eq!(clear, inspect(&bed, 120.));
+    let clash = inspect(&bed, 300.);
+    assert_eq!(clash.overlapping_starts, 7);
+    assert_eq!(clash.reason, "echo_overlaps_entries");
+    assert_eq!(clash.echo_db, None);
+    for ch in &mut bed.0 {
+        ch[4 * SR..].fill(0.01);
+    }
+    let exposed = inspect(&bed, 120.);
+    assert_eq!((exposed.room_db, exposed.echo_db), (Some(-27.), Some(-34.)));
+    assert_eq!(inspect(&Audio::zeros(SR), 120.).room_db, None);
+    assert_eq!(inspect(&bed, f64::NAN).room_db, None);
 }

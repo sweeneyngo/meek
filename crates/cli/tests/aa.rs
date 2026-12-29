@@ -243,7 +243,10 @@ fn foundation_is_separate_and_evidence_gated() {
             .success()
     );
     assert!(!d.join("fx/Open Space.lua").exists());
-    let timed = args(d).args(["timed", "--space", "--bpm", "140"]).output().unwrap();
+    let timed = args(d)
+        .args(["timed", "--space", "--fixed-space", "--bpm", "140"])
+        .output()
+        .unwrap();
     assert!(timed.status.success());
     let timed: Value = serde_json::from_slice(&timed.stdout).unwrap();
     assert_eq!(timed["foundation"], *f);
@@ -257,11 +260,18 @@ fn foundation_is_separate_and_evidence_gated() {
     assert_eq!(returns[1]["send_db"], -24.);
     assert_eq!(returns[1]["controls"][0]["value"], 214.3);
     assert!(d.join("timed/Open Space.lua").exists());
-    let short = args(d).args(["short", "--space"]).output().unwrap();
+    let auto = args(d).args(["auto", "--space"]).output().unwrap();
+    let auto: Value = serde_json::from_slice(&auto.stdout).unwrap();
+    assert_eq!(auto["space"]["policy"], "adaptive");
+    assert_eq!(auto["space"]["returns"].as_array().unwrap().len(), 1);
+    assert_eq!(auto["space"]["evidence"]["reason"], "few_phrase_starts");
+    assert_eq!(auto["foundation"], *f);
+    let short = args(d).args(["short", "--space", "--fixed-space"]).output().unwrap();
     let short: Value = serde_json::from_slice(&short.stdout).unwrap();
     assert_eq!(short["space"]["returns"][1]["controls"][0]["value"], 120.);
     for flags in [
         vec!["--bpm", "140"],
+        vec!["--fixed-space"],
         vec!["--space", "--neutral"],
         vec!["--space", "--bpm", "0"],
         vec!["--space", "--bpm", "241"],

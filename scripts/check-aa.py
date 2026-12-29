@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from time import monotonic
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,15 +29,18 @@ def check(folder):
         text = path.read_text(encoding="utf8")
         if text.count(old) != 1:
             raise SystemExit(f"Stale pattern for {reason}")
+        start = monotonic()
         before = run(folder, package, test)
         if before.returncode or f"test {test} ... ok" not in before.stdout:
             raise SystemExit(f"Baseline failed for {test}\n{before.stdout}")
+        baseline = monotonic() - start
         path.write_text(text.replace(old, new), encoding="utf8")
+        start = monotonic()
         after = run(folder, package, test)
         path.write_text(text, encoding="utf8")
         if not after.returncode or f"test {test} ... FAILED" not in after.stdout:
             raise SystemExit(f"Expected {test} to catch {reason}\n{after.stdout}")
-        print(f"{test} caught {reason}")
+        print(f"{test} caught {reason} (baseline {baseline:.1f}s, fault {monotonic() - start:.1f}s)", flush=True)
 
 
 if __name__ == "__main__":

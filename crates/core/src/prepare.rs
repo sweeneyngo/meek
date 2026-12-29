@@ -7,6 +7,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 mod ambience;
 pub use ambience::{Ambience, ambience};
+mod compression;
 mod foundation;
 pub use foundation::{Foundation, Response};
 mod review;

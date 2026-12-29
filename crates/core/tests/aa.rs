@@ -363,3 +363,116 @@ fn responsive_inserts_distinguish_section_lifts_from_repeated_peaks() {
 
 mod controls;
 mod recovery;
+
+// Four identical two-second cells. All transitions are at zero crossings.
+fn review_ride_cell(level: impl Fn(usize) -> f64) -> meek_core::prepare::Review {
+    use meek_core::prepare::review_with_inserts;
+    let src = Source {
+        rate: SR,
+        frames: 8 * SR,
+        channels: 2,
+    };
+    let mut voice = Audio::zeros(src.frames);
+    let mut bed = Audio::zeros(src.frames);
+    for (v, b) in voice.0.iter_mut().zip(&mut bed.0) {
+        for (i, (lead, backing)) in v.iter_mut().zip(b).enumerate() {
+            let phase = std::f64::consts::TAU * i as f64 / SR as f64;
+            *lead = (level(i % (2 * SR) * 1000 / SR) * (1000. * phase).sin()) as f32;
+            *backing = (0.04 * (800. * phase).sin()) as f32;
+        }
+    }
+    review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap()
+}
+
+#[test]
+fn boundary_ride_preserves_independent_peaks_in_either_neighboring_second() {
+    // The 400 ms rise is too long for a ride. Mirror it across the boundary
+    // without moving the 150 ms accent that spans both analysis windows.
+    for start in [300, 1300] {
+        for accent in [false, true] {
+            let review = review_ride_cell(|ms| {
+                if (start..start + 400).contains(&ms) {
+                    0.12
+                } else if accent && (940..1090).contains(&ms) {
+                    0.076
+                } else {
+                    0.04
+                }
+            });
+            assert_eq!(review.plan.rides.len(), if accent { 4 } else { 0 });
+            for (n, ride) in review.plan.rides.iter().enumerate() {
+                let boundary = (2 * n + 1) * SR;
+                assert!(ride.start < boundary && ride.end > boundary);
+            }
+            let f = review.foundation.unwrap();
+            let r = f.response.unwrap();
+            assert_eq!((r.peak_windows, r.active_windows), (4, 8), "start={start} ms, accent={accent}");
+            // RMS of a 0.12 sine is -21.43 dBFS. Its contrast to 0.04 is 9.54 dB.
+            assert_eq!(f.leveling_threshold_db, Some(-22.));
+            assert_eq!(r.leveling_ratio, Some(1.95));
+            assert_eq!(r.first_peak_start, Some(start / 1000 * SR));
+            assert_eq!(r.post_ride_frames, if accent { 784 } else { 800 });
+            assert_eq!(r.post_ride_range_db, Some(9.54));
+            assert_eq!(r.estimated_crest_reduction_db, Some(0.28));
+        }
+    }
+}
+
+#[test]
+fn already_treated_accents_do_not_independently_trigger_leveling() {
+    // The last case leaves +6.54 dB on each plateau even after its 3 dB cut.
+    // Simply retaining all windows and counting those peaks again would fail.
+    for (level, frequent) in [(0.076, false), (0.12, false), (0.12, true)] {
+        let review = review_ride_cell(|ms| {
+            let raised = if frequent {
+                (400..600).contains(&(ms % 1000))
+            } else {
+                (940..1090).contains(&ms)
+            };
+            if raised { level } else { 0.04 }
+        });
+        assert_eq!(review.plan.rides.len(), if frequent { 8 } else { 4 });
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((r.peak_windows, r.active_windows), (0, 8));
+        assert_eq!((f.leveling_threshold_db, r.leveling_ratio), (None, None));
+        assert_eq!((r.first_peak_start, r.estimated_crest_reduction_db), (None, None));
+        if frequent {
+            assert_eq!(f.active_range_db, 9.54);
+            assert_eq!(r.post_ride_range_db, Some(6.54));
+            assert_eq!(r.post_ride_frames, 768);
+        }
+    }
+}
+
+#[test]
+fn repeated_quiet_rises_below_threshold_do_not_compress_a_louder_section() {
+    let review = review_ride_cell(|ms| match ms {
+        300..700 => 0.08,
+        1000.. => 0.16,
+        _ => 0.04,
+    });
+    assert!(review.plan.rides.is_empty());
+    let f = review.foundation.unwrap();
+    let r = f.response.unwrap();
+    assert!(f.active_range_db > 10.);
+    assert_eq!((r.peak_windows, r.active_windows), (0, 8));
+    assert_eq!((f.leveling_threshold_db, r.leveling_ratio), (None, None));
+}
+
+#[test]
+fn required_duration_excludes_unknown_ride_ramps() {
+    let review = review_ride_cell(|ms| match ms {
+        300..480 => 0.12,
+        750.. => 0.,
+        _ => 0.04,
+    });
+    assert_eq!(review.plan.rides.len(), 4);
+    let f = review.foundation.unwrap();
+    let r = f.response.unwrap();
+    assert_eq!((f.paired_frames, r.post_ride_frames), (300, 284));
+    assert_eq!(
+        (r.post_ride_range_db, f.leveling_threshold_db, r.leveling_ratio),
+        (None, None, None)
+    );
+}

@@ -38,6 +38,19 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
                     evidence["low_mid_overlap_percent"]
                 ),
             ),
+            Some("leveling") if evidence["response"].is_object() => {
+                let response = &evidence["response"];
+                let start = response["first_peak_start"].as_f64().unwrap() / clock;
+                (
+                    "ReaComp leveling",
+                    format!(
+                        "Check {start:.2}-{:.2} s. After pre-FX rides the level spread is {} dB. Estimated steady reduction at a typical peak is {} dB. Compare bypass for flattened accents or a quiet word lost during release.",
+                        start + 1.,
+                        response["post_ride_range_db"],
+                        response["estimated_crest_reduction_db"]
+                    ),
+                )
+            }
             Some("leveling") => (
                 "ReaComp leveling",
                 format!(
@@ -124,6 +137,22 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn distinguish_post_ride_predictions_from_reaper_readback() {
+        let value = json!({
+            "plan":{"clock":48000,"vocal_db":0,"instrumental_db":0},
+            "foundation":{"stages":[{"role":"leveling"}],"evidence":{
+                "active_range_db":12,"response":{
+                    "post_ride_range_db":9.54,"first_peak_start":48000,"estimated_crest_reduction_db":0.28
+                }
+            }}
+        });
+        let text = summary(&value).join("\n");
+        assert!(text.contains("Check 1.00-2.00 s") && text.contains("9.54 dB"));
+        assert!(text.contains("Estimated steady reduction") && text.contains("0.28 dB"));
+        assert!(!text.contains("12 dB"));
+    }
 
     #[test]
     fn explain_only_proposed_stages_and_separate_shared_trim() {

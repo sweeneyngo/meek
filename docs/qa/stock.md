@@ -116,3 +116,9 @@ The test starts with a steady vocal tone and then four isolated short accents. B
 The file `reduction.json` separates an ideal steady-state prediction from the measured difference in vocal RMS. The prediction uses the level above threshold before the track fader, multiplied by one minus the reciprocal of the ratio. Each comparison uses the last 30 ms of the crest, after the attack. Allow 0.25 dB error and less than 0.1 dB change on each quiet recovery and ridden plateau. Bypass must recover the fader and ride gains within 0.00001 absolute sample error outside ramps. The separate envelope test covers the ramps.
 
 Windows REAPER 7.76 x64 measured 3.204 dB reduction against 3.212 dB predicted on each crest. The quiet and ridden windows had zero additional attenuation. Bypass error was below 0.000000002. This generated signal checks one compressor configuration. Keep compression optional until a matched listening trial covers real performances.
+
+### Separate peaks beside a gain ride
+
+Append `--boundary` to the leveling check and choose a new output directory. The shorter accent now crosses a one-second boundary. The longer rise lasts 400 ms at a constant peak amplitude of 0.12. Removing each full second touched by a ride would leave no evidence for compression. Require four independent peak windows out of eight, the same four rides as in the accent-only control, and no leveling on that control.
+
+The final 30 ms of the longer rise are steady here. Compare the estimated 0.28 dB reduction with the measured result to within 0.05 dB. In the original fixture the last 100 ms have a higher level than the rest of the rise. Its settled 30 ms reduction and the planner's 90th percentile estimate describe different parts of the signal.

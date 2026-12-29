@@ -32,7 +32,9 @@ local function configure(t,stages)
     local expected=(r.GetExePath().."/Plugins/FX/"..fx..".dll"):lower():gsub("\\","/")
     assert(actual==name and id:lower():gsub("\\","/"):match("^(.-)<")==expected,"Unexpected bundled VST identity")
     local function display(i)
-      return select(2,r.TrackFX_GetFormattedParamValue(t,k,i,""))
+      local ok,value=r.TrackFX_GetFormattedParamValue(t,k,i,"")
+      assert(ok,"Cannot read "..fx.." display")
+      return value
     end
     if fx=="ReaComp" then
       for _,i in ipairs({4,7,8,9,12,14,15,16}) do
@@ -60,14 +62,19 @@ local function configure(t,stages)
       local function read() return assert(tonumber(display(i)),"Invalid display "..label) end
       if label=="1: Length (musical)" then assert(r.TrackFX_SetParamNormalized(t,k,i,0)) end
       local tolerance=(label:match("Hipass$") or label:match("Lowpass$")) and 1 or 0.001
-      local lo,hi=0,1
-      for _=1,28 do
-        if math.abs(read()-target)<=tolerance then break end
-        local mid=(lo+hi)/2
-        assert(r.TrackFX_SetParamNormalized(t,k,i,mid))
-        if read()<target then lo=mid else hi=mid end
+      local function tune()
+        local lo,hi=0,1
+        for _=1,28 do
+          if math.abs(read()-target)<=tolerance then break end
+          local mid=(lo+hi)/2
+          assert(r.TrackFX_SetParamNormalized(t,k,i,mid))
+          if read()<target then lo=mid else hi=mid end
+        end
+        return math.abs(read()-target)<=tolerance and math.abs(read()-target)<=tolerance
       end
-      assert(math.abs(read()-target)<=tolerance,"Cannot confirm "..label)
+      -- An inconsistent display can misdirect the search. Restart once
+      -- on ReaEQ, still requiring two matching reads at the original tolerance.
+      assert(tune() or (fx=="ReaEQ" and tune()),"Cannot confirm "..label)
     end
     if fx=="ReaEQ" then
       local kind,enabled=read_eq(t,k)

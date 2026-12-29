@@ -24,7 +24,7 @@ for (const [name,signal] of [
   [vocal,'aevalsrc=0.06*sin(2*PI*350*t):s=44100:d=6'],
   [bed,'aevalsrc=0.1*sin(2*PI*380*t)|0.08*sin(2*PI*400*t):s=48000:d=7']
 ]) run('ffmpeg',['-v','error','-f','lavfi','-i',signal,name])
-for (const fault of ['missing','order','shape','mapping','occupied','reopened']) {
+for (const fault of ['missing','order','shape','mapping','stale','occupied','reopened']) {
   const dir=path.join(job,fault)
   const report=JSON.parse(run(cli,['prepare','--space','--fixed-space','--bpm','130',
     '--vocal',vocal,'--inst',bed,'--out',dir,'--json']))
@@ -41,6 +41,18 @@ local function check()
   local message=""
   local function warn(msg) message=msg end
   local proxy=setmetatable({get_action_context=function() return false,src end,ShowMessageBox=warn,MB=warn},{__index=r})
+  local width_reads=0
+  if fault=="reopened" or fault=="stale" then
+    -- At the target, return one conflicting display or keep disagreeing.
+    proxy.TrackFX_GetFormattedParamValue=function(t,k,i,...)
+      local ok,value=r.TrackFX_GetFormattedParamValue(t,k,i,...)
+      if k==0 and i==5 and tonumber(value)==1 then
+        width_reads=width_reads+1
+        if width_reads==3 or fault=="stale" then return true,"2.00" end
+      end
+      return ok,value
+    end
+  end
   if fault=="missing" then
     proxy.TrackFX_AddByName=function(t,name,...)
       if name:find("ReaDelay") then return -1 end
@@ -63,10 +75,12 @@ local function check()
     end
   elseif fault=="occupied" then
     r.InsertTrackAtIndex(0,false)
-  elseif fault~="reopened" then error("unexpected fault") end
+  elseif fault~="reopened" and fault~="stale" then error("unexpected fault") end
   assert(loadfile(src,"t",setmetatable({reaper=proxy},{__index=_G})))()
   if fault=="reopened" then
-    assert(message=="" and r.file_exists(dir.."Space.rpp"))
+    assert(message=="",message)
+    assert(width_reads>=5 and r.file_exists(dir.."Space.rpp"))
+    proxy.TrackFX_GetFormattedParamValue=nil
     r.Main_OnCommand(40023,0)
     r.Main_openProject("noprompt:"..dir.."Space.rpp")
     src=dir.."Snapshot.lua"
@@ -129,7 +143,7 @@ local function check()
     return
   end
   assert(r.CountTracks(0)>=2)
-  assert(message:find(fault=="missing" and "Missing VST" or "Unknown control"))
+  assert(message:find(fault=="missing" and "Missing VST" or fault=="stale" and "Cannot confirm" or "Unknown control"))
   local count=0
   for n=0,r.CountTracks(0)-1 do
     local t=r.GetTrack(0,n)
@@ -181,7 +195,7 @@ r.defer(function() r.Main_OnCommand(40004,0) end)
         continue
       }
       assert.equal(state.status,'import_stopped')
-      assert.equal(state.reason,fault==='missing'?'missing_fx':'unsupported_control')
+      assert.equal(state.reason,fault==='missing'?'missing_fx':fault==='stale'?'setup_failed':'unsupported_control')
       assert.equal(state.muted_and_bypassed,i===1)
       assert.equal(state.fx,'unavailable')
       assert.match(run(cli,[...args,'--text']),i===1?/Tracks muted and FX bypassed/:/Do not play/)

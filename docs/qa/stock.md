@@ -86,13 +86,13 @@ On Windows REAPER 7.76 x64, the initial Space snapshot confirmed ReaEQ, both Rea
 
 ## Failed imports
 
-On Windows run `node scripts/check-import.cjs path/to/meek.exe path/to/test/reaper.ini fresh-directory` with the dedicated offscreen test profile and FFmpeg. The test creates fresh tones and runs the generated Space importer with one REAPER API response changed at a time. It simulates a missing ReaDelay, an unexpected ReaEQ control name, a different filter type and a changed parameter mapping. It also tries an occupied project without injecting an API failure. The temporary test harness saves its disposable state separately so REAPER can exit without prompting.
+On Windows run `node scripts/check-import.cjs path/to/meek.exe path/to/test/reaper.ini fresh-directory` with the dedicated offscreen test profile and FFmpeg. The test creates fresh tones and runs the generated Space importer with one REAPER API response changed at a time. It simulates a missing ReaDelay, an unexpected ReaEQ control name, a different filter type, a changed parameter mapping and a persistently incorrect bandwidth display. It also tries an occupied project without injecting an API failure. The temporary test harness saves its disposable state separately so REAPER can exit without prompting.
 
-Windows REAPER 7.76 x64 caught all four injected failures, saved no Space project and left zero active effects with all newly imported tracks muted. A pre-existing test track stayed unmuted. A separate local test with a mismatched ReaComp threshold name also left zero active effects. These simulations do not require changing installed plugins.
+Windows REAPER 7.76 x64 caught all five injected failures, saved no Space project and left zero active effects with all newly imported tracks muted. A pre-existing test track stayed unmuted. A separate local test with a mismatched ReaComp threshold name also left zero active effects. These simulations do not require changing installed plugins.
 
 ## Import and print safeguards
 
-The Windows 7.76 x64 failure checks also snapshot the failed project before and after deliberately re-enabling an insert. The four failed imports reported their cause and confirmed mute and bypass only on the first capture. The occupied-project branch left the original track unmuted. On a valid reopening, changing only the reported ReaEQ label at index 3 changed the stage from confirmed to unavailable. The snapshot suppresses values from that mismatched stage.
+The Windows 7.76 x64 failure checks also snapshot the failed project before and after deliberately re-enabling an insert. The five failed imports reported their cause and confirmed mute and bypass only on the first capture. The occupied-project branch left the original track unmuted. On a valid reopening, changing only the reported ReaEQ label at index 3 changed the stage from confirmed to unavailable. The snapshot suppresses values from that mismatched stage.
 
 | Setting | Readback check |
 | --- | --- |
@@ -115,6 +115,8 @@ node scripts/check-eq.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\tes
 The generated lead steps through 16 half-second tones. A 1 kHz backing should leave the chain empty. Change the backing to 350 Hz and require one ReaEQ. Verify the reopened project, then bypass that insert in a disposable copy and reopen it. Compare the middle 400 ms of each tone at identical fader settings. Check that the backing matches its source at the planned gain and that bypass restores the vocal.
 
 Windows REAPER 7.76 x64 displayed 350 Hz, −1.5 dB and 1.00 octave. Both 350 Hz windows measured −1.476 dB against bypass. Interpolation on a log-frequency axis put half the measured cut in dB at 247.44 and 494.89 Hz. This gives a width of 1.000 octave and a half-gain Q of about 1.41, calculated as 350 divided by the distance between the crossings in Hz. This estimate applies to the measured curve. Use the displayed bandwidth when reproducing the setting. The test allows 0.05 dB at the center and 0.05 octave in width.
+
+If the displayed value disagrees during ReaEQ setup, the importer retries the search once. It still requires two matching reads within the same tolerance. One injected conflicting bandwidth value recovered. A persistently incorrect display stopped the import.
 
 The reopened import test also disables the band alone, edits bandwidth to 1.50 octaves and bypasses the plugin or the track FX. It changes the reported type without renaming controls to isolate the shape check. Missing type information, an extra high-pass filter or an EQ envelope must prevent confirmation. To judge whether a cut helps, compare against a small fader change and bypass at matched loudness in the full mix. A static cut also affects clear passages.
 

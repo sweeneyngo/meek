@@ -5,7 +5,7 @@ local function read_eq(t,k)
   if r.TrackFX_GetNumParams(t,k)~=19 then return end
   local function display(i)
     local ok,value=r.TrackFX_GetFormattedParamValue(t,k,i,"")
-    if ok then return value end
+    return ok and value or nil
   end
   for i=0,18 do
     if r.GetFXEnvelope(t,k,i,false) then return end

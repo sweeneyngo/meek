@@ -18,6 +18,6 @@
 Usage: meek <COMMAND>
 
 Commands:
-  prepare    AA v1: prepare a REAPER session from two aligned files
-  retained   Compare a local REAPER snapshot with the original AA plan
-  reference  measure the original: full version minus off-vocal
+  prepare        AA v1: prepare a REAPER session from two aligned files
+  verify-render  Check whether a REAPER mix equals its wet vocal plus backing
+  retained       Compare a local REAPER snapshot with the original AA plan

@@ -37,3 +37,19 @@ Normalized values are observations at single settings. The display rounds values
 In the relocated project, run Snapshot.lua twice. Compare the saved bytes and project state. Rename the vocal and swap the two effects, snapshot again, then remove the first effect, reset the vocal fader to unity and move one −3 dB point to −2 dB. Take another snapshot. Test duplicate and absent vocal identifiers on disposable copies only. Use `meek retained --bundle fixture --snapshot fixture/snapshot-1.json --text` with the actual folder and snapshot numbers.
 
 Repeated snapshots matched byte for byte. The ordered effect IDs and enabled states followed the reorder and deletion. Renaming preserved the match. Resetting the fader reported removed and moving the point reported adjusted. Duplicate and absent vocal IDs produced unknown for that role. Snapshot capture left the project state change count, dirty flag and saved project bytes unchanged. The CLI compares gain decisions only. Effect IDs and enabled states remain in the snapshot for inspection.
+
+## Check three raw prints
+
+Use a fresh directory and the same saved AA session. Disable master processing, normalization and dithering. Set one explicit time range from zero through the last decay, including trailing silence. Keep that range for all three stereo 48 kHz 32-bit floating-point WAV renders from the master. Use ordinary RIFF with IEEE float format tag 3. Keep faders, pan and automation unchanged.
+
+1. Render the full mix.
+2. Mute only Instrumental. Render the vocal including all returns.
+3. Unmute Instrumental. Mute Vocal and both vocal returns if present. Render the backing. Restore the original mutes. Keep the prints outside the session.
+
+```sh
+meek verify-render --mix mix.wav --vocal vocal.wav --backing backing.wav
+```
+
+Exit zero requires equal nonzero lengths, finite samples, signal above 0.00001 in each file, all sample peaks below 1 and absolute mix minus summed stems at most 0.00001 per sample on both channels (-100 dBFS). This allows float rounding. The JSON includes linear sample peaks and RMS, zero-based first frame above that threshold on either channel, mix minus sum onset and RMS differences, first residual above tolerance and maximum errors overall and over the last second. Null indicates no crossing. Malformed files and failed checks return nonzero. Reports omit paths.
+
+A pass checks consistency. Shared mistakes such as a trimmed decay, identical timing errors or the wrong fader on every print can pass. Check the saved controls and decay separately. This does not measure true peaks or listening quality. Nonlinear processing on the master or variable FX across renders can break summation. Never feed a processed print through the same chain again.

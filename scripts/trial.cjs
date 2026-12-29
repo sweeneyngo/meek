@@ -313,6 +313,26 @@ function measureDeess(on,off,spans,direct) {
   return {events,outside_peak_difference,peak_difference}
 }
 
+// Compare the wet vocal over the marked overlap. Downstream dynamics and
+// returns can change the level independently of the EQ's center gain.
+function measureEq(on,off,[a,z],requireChange=true) {
+  assert(Number.isSafeInteger(a) && Number.isSafeInteger(z) && a>=0 && a<z && z<=on.length/8)
+  const range = f=>({...f,offset:f.offset+8*a,length:8*(z-a)})
+  validateRanges([on,off])
+  let before=0, after=0, difference=0
+  eachBlock([range(on),range(off)],([x,y],i,n)=>{
+    for (let k=0;k<n;k+=4) {
+      const p=x.readFloatLE(k), q=y.readFloatLE(k)
+      before+=q*q
+      after+=p*p
+      difference=Math.max(difference,Math.abs(p-q))
+    }
+  })
+  assert(Number.isFinite(before+after) && before>0 && after>0 && (!requireChange || difference>tolerance),
+    'Invalid or unchanged EQ comparison')
+  return {wet_change_db:10*Math.log10(after/before),peak_difference:difference}
+}
+
 function truePeak(file) {
   const meter = spawnSync('ffmpeg',['-nostdin','-nostats','-hide_banner','-xerror','-i',file,
     '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],
@@ -324,4 +344,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureLeveling, measureDeess, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureLeveling, measureDeess, measureEq, truePeak }

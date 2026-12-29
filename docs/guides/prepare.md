@@ -219,6 +219,26 @@ Only use a print directory that contains a passing `verified.json`. The three WA
 
 Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.
 
+### Compare low-mid EQ with a fader lift
+
+Try this when AA marks a sustained low-mid overlap in responsive Space. Use one trial at a time and a fresh destination.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\eq-check --space --responsive --trial-bypass=low_mid
+```
+
+Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Compare.lua` in an empty REAPER tab. Playback is randomized and matched within 0.2 LU. Listen for clearer words without losing the body of the vowels. If the backing gets less crowded, check that passage too. A separate `trial/control` comparison has its own order and rating card when the control falls outside the first excerpt.
+
+| Project in the session folder | What changes |
+| --- | --- |
+| Space.rpp | Original AA mix with a 350 Hz bell on Band 2, one octave wide |
+| Trial.rpp | Only the ReaEQ insert is bypassed |
+| Lift.rpp | EQ stays bypassed and the vocal fader rises by 0.5 dB |
+
+AA omits Lift when the move would exceed the fader or relative balance limit. A failed render or headroom check invalidates the trial. Keep the verified original. Any leveling, de-essing and returns remain active in the alternatives.
+
+Under `comparison.eq_check`, `gain_db` is the planned bell gain. `wet_change_db` compares stereo vocal levels including returns during the overlap, enabled minus bypassed. A negative value means the processed vocal was quieter. It cannot tell you which version sounds clearer. If bypass works just as well, leave the insert off. These take roles differ from a neutral, manual and AA timing study. Keep these cards separate.
+
 ### Hear what leveling does to a softer syllable
 
 Use a responsive Space mix with a planned leveling ReaComp, a peak and recovery cue, and at least one return. If AA skipped leveling or could not locate both sounds, the helper stops. Choose only one trial per run.

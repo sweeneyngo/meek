@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { measureDeess, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
+const { measureEq, measureDeess, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -199,6 +199,83 @@ function sendNotes({trial_send,original_send_db,trial_send_db,send_check}) {
   return lines.join('\n')+'\n'
 }
 
+function eqTrial(report) {
+  const {stages,evidence} = report.foundation || {}
+  assert(stages?.[0]?.role==='low_mid' && stages[0].effect==='ReaEQ' &&
+    stages.filter(s=>s.effect==='ReaEQ').length===1,'Need a single planned low-mid ReaEQ')
+  const {overlap,control} = evidence?.eq_audition || {}
+  const {plan} = report
+  const end = Math.min(...[plan.vocal,plan.instrumental].map(s=>Math.ceil(s.frames*48000/s.rate)))
+  const valid = pair=>Array.isArray(pair) && pair.length===2 && pair.every(Number.isSafeInteger) &&
+    pair[0]>=0 && pair[1]<=end && pair[1]-pair[0]>=24000 && pair[1]-pair[0]<=96000
+  assert(valid(overlap) && (control===null || (valid(control) &&
+    (overlap[1]<=control[0] || control[1]<=overlap[0]))),'Need a sustained low-mid overlap cue')
+  const gain = evidence.eq_gain_db
+  assert([-0.5,-1,-1.5].includes(gain),'Unexpected low-mid gain')
+  assert.deepEqual(stages[0].eq_band,{index:1,type:8,enabled:true})
+  assert.deepEqual(stages[0].controls.map(c=>[c.index,c.value]),[[3,350],[4,gain],[5,1]])
+  const lift = plan.vocal_db<=5.5 && plan.vocal_db+0.5-plan.instrumental_db<=6.001
+    ? trialLevel(plan,'0.5') : null
+  return {index:0,overlap,control,gain,lift}
+}
+
+function checkEqTrial(before,after,processing,insert) {
+  const band = {index:1,type:8,enabled:true}
+  const stage = processing.stages[insert.index]
+  assert.deepEqual(stage.eq_band,{planned:band,measured:band})
+  assert.deepEqual(before.native[insert.index].eq_band,band)
+  assert.deepEqual(stage.controls.map(c=>[c.index,c.planned,c.measured]),
+    [[3,350,350],[4,insert.gain,insert.gain],[5,1,1]])
+  return checkBypass(before,after,processing,insert.index,'low_mid')
+}
+
+function verifyEq(job,receipt,processing,pcm,alt,insert,shot) {
+  const {lift,overlap,control,gain} = insert
+  const result = {overlap,control,gain_db:gain,lift_vocal_db:lift,...measureEq(pcm.vocal,alt.pcm.vocal,overlap)}
+  if (control) result.control_change = measureEq(pcm.vocal,alt.pcm.vocal,control,false)
+  if (lift===null) return result
+  checkTrial(shot(2),shot(3),lift)
+  const dest = path.join(job.dest,'trial','lift')
+  fs.mkdirSync(dest)
+  const raised = renderProject({...job,dest,receipt,processing},'Lift','lift-')
+  checkSamples(alt.pcm.backing,raised.pcm.backing,1)
+  result.lift_peak_error = checkSamples(alt.pcm.vocal,raised.pcm.vocal,10**(0.5/20))
+  write(path.join(dest,'verified.json'),JSON.stringify({...raised.evidence,vocal_db:lift},null,2)+'\n')
+  return result
+}
+
+function compareEq(job,trial,check) {
+  const inputs = [path.join(job.dest,'mix.wav'),path.join(trial,'mix.wav')]
+  if (check.lift_vocal_db!==null) inputs.push(path.join(trial,'lift','mix.wav'))
+  const [a,z] = check.overlap
+  const [start,end] = listeningWindow(Math.floor((a+z)/2),job.spec.frames)
+  const monitor = require('./compare.cjs')([...inputs,path.join(trial,'listen'),String(start),String(end)])
+  const time = frame=>((frame-start)/48000).toFixed(2)
+  const extra = []
+  if (check.control) {
+    const [first,last] = check.control
+    const [left,right] = listeningWindow(Math.floor((first+last)/2),job.spec.frames)
+    if (first>=start && last<=end) {
+      extra.push('Also compare '+time(first)+' to '+time(last)+' s where the backing is less crowded.')
+    } else {
+      const pair = require('./compare.cjs')([...inputs,path.join(trial,'control'),String(left),String(right)])
+      check.control_monitor = {start_frame:left,end_frame_exclusive:right,residual_lu:pair.residual_lu}
+      extra.push('In another empty tab run control/Compare.lua. Its take order is independent.',
+        'Check for thin vowels from '+((first-left)/48000).toFixed(2)+' to '+((last-left)/48000).toFixed(2)+
+        ' s with less overlap. Record that choice separately in control/rating.json.')
+    }
+  }
+  write(path.join(trial,'listen.txt'),[
+    'Run listen/Compare.lua in a fresh empty REAPER tab for matched playback.',
+    'Compare '+time(a)+' to '+time(z)+' s. Can you hear each word without losing vowel body?',
+    'Check the phrases either side for a lead that suddenly feels too thin or too loud.',...extra,
+    inputs.length===3 ? 'One take raises the bypassed lead by 0.5 dB.' :
+      'The fader alternative exceeds the allowed range. Compare the two remaining takes.',
+    'A tie is useful. Record your response in listen/rating.json before revealing the order.',''
+  ].join('\n'))
+  return {start_frame:start,end_frame_exclusive:end,residual_lu:monitor.residual_lu}
+}
+
 function levelingTrial(report) {
   const stages = report.foundation?.stages || []
   const index = stages.findIndex(s=>s.role==='leveling')
@@ -262,7 +339,7 @@ function checkBypass(before,after,processing,index,role) {
   const fx = expected.vocal.fx[index]
   const revised = structuredClone(processing)
   const stage = revised.stages[index]
-  assert([native,stage].every(s=>s?.track==='Vocal' && s.slot===index && s.effect==='ReaComp') &&
+  assert([native,stage].every(s=>s?.track==='Vocal' && s.slot===index && s.effect===(role==='low_mid'?'ReaEQ':'ReaComp')) &&
     stage.role===role && stage.status==='confirmed' && native.matched && native.offline===false &&
     native.enabled===true && fx?.enabled===true && fx.id, 'Unconfirmed '+role+' insert')
   native.enabled = fx.enabled = false
@@ -329,8 +406,8 @@ function preview(args) {
   const pick = v['trial-section']
   const trim = v['trial-send']
   const bypass = v['trial-bypass']
-  if (bypass) assert(v.space && v.responsive && ['leveling','de_essing'].includes(bypass[0]),
-    'Use --space --responsive with --trial-bypass=leveling or --trial-bypass=de_essing')
+  if (bypass) assert(v.space && v.responsive && ['leveling','de_essing','low_mid'].includes(bypass[0]),
+    'Use --space --responsive with --trial-bypass=leveling, de_essing or low_mid')
   if (trim) assert(v.space && ['room','echo'].includes(trim[0]),'Use --space with --trial-send=room or --trial-send=echo')
   if (move || pick || trim || bypass) assert([move,pick,trim,bypass].filter(Boolean).flat().length===1 && !v.neutral,
     'Choose one trial on a non-neutral mix')
@@ -352,7 +429,8 @@ function preview(args) {
   const section = pick && sectionTrial(report,pick[0])
   const send = trim && sendTrial(report,trim[0])
   const deess = bypass?.[0]==='de_essing'
-  const insert = bypass && (deess ? deessTrial(report) : levelingTrial(report))
+  const eq = bypass?.[0]==='low_mid'
+  const insert = bypass && (eq ? eqTrial(report) : deess ? deessTrial(report) : levelingTrial(report))
   if (insert) assert(spec.entry==='Space','A Space session with active returns is required')
   const host = part => launch(dir, profile, part)
   const script = spec.header + read(path.join(__dirname,'preview.lua'))
@@ -383,7 +461,8 @@ function preview(args) {
     const checkOriginal = () => assert(saved.equals(fs.readFileSync(rollback)),
       'Original project changed. Discard this preview and start again.')
     try {
-      const setting = insert ? 'local trial_bypass='+lua(insert.index)
+      const setting = eq ? 'local trial_bypass=0\nlocal trial_eq=true\nlocal trial_lift='+(insert.lift===null?'nil':lua(insert.lift))
+        : insert ? 'local trial_bypass='+lua(insert.index)
         : send ? 'local trial_send='+lua(send.index) : section
         ? 'local trial_section='+lua([section.start,section.end,section.delta,section.ramp])
         : 'local trial_db='+lua(level)
@@ -392,7 +471,7 @@ function preview(args) {
       const receipt = read(path.join(dir,'trial-host.txt'))
       assert.equal(receipt,'7.76/x64 OK','Trial failed. See session/trial-host.txt')
       let processing = job.processing
-      if (insert) processing = (deess ? checkDeessTrial : checkLevelingTrial)(original,shot(2),processing,insert)
+      if (insert) processing = (eq ? checkEqTrial : deess ? checkDeessTrial : checkLevelingTrial)(original,shot(2),processing,insert)
       else if (send) processing = checkSendTrial(original,shot(2),processing,send)
       else if (section) checkSectionTrial(original,shot(2))
       else checkTrial(original,shot(2),level)
@@ -402,7 +481,8 @@ function preview(args) {
         backing_identical:true, listening:'pending' }
       if (insert) {
         comparison.trial_bypass = bypass[0]
-        comparison[deess?'deess_check':'leveling_check'] = verifyBypass(job,receipt,pcm.vocal,alt.pcm.vocal,insert)
+        if (eq) comparison.eq_check = verifyEq(job,receipt,processing,pcm,alt,insert,shot)
+        else comparison[deess?'deess_check':'leveling_check'] = verifyBypass(job,receipt,pcm.vocal,alt.pcm.vocal,insert)
       } else {
         const delta = send ? -3 : section ? section.delta : Number(move[0])
         const curve = section && JSON.parse(read(path.join(dir,'section-curve.json')))
@@ -421,7 +501,8 @@ function preview(args) {
         if (returns) comparison.return_check = returns
       }
       checkOriginal()
-      if (insert) comparison.monitor = compareBypass(job,trial,comparison)
+      if (eq) comparison.monitor = compareEq(job,trial,comparison.eq_check)
+      else if (insert) comparison.monitor = compareBypass(job,trial,comparison)
       if (send) write(path.join(trial,'listen.txt'),sendNotes(comparison))
       write(path.join(trial,'verified.json'),JSON.stringify({...alt.evidence,comparison},null,2)+'\n')
       evidence.trial = comparison
@@ -484,7 +565,7 @@ function renderProject(job,project,prefix) {
   return { evidence, pcm }
 }
 
-module.exports = { deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { eqTrial, checkEqTrial, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

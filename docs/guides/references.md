@@ -87,6 +87,26 @@ node scripts/reference.cjs --library ./private inspect --pairs --id old01
 node scripts/reference.cjs --library ./private remove --pairs --id old01
 ```
 
+### Compare repeated vocal extractions
+
+When adding multiple estimates for the same excerpt, supply a private `--passage` key. Use a different `--id` per run. Give each different excerpt a different passage key, even if every cropped file starts at zero. Verify the edition and alignment yourself. The keys are case-insensitive within each song and section.
+
+```sh
+node scripts/reference.cjs add-stems --library ./private --id run01 --song songA --passage hook1 --type estimate --section chorus --start 0 --end 15 --file ./hook/mix.wav --vocal ./hook/vocal.wav --backing ./hook/backing.wav
+```
+
+AA takes the median of the estimates for each passage, then the median of those passages for the song. This gives each excerpt equal weight even if one has more runs. If a song has missing keys or inconsistent frame counts for a key, AA keeps the original median over all runs for that song. The `passage_weighted_songs` count shows how many songs qualified for equal passage weighting. AA checks prominence and return level separately.
+
+An estimate group’s `splits` counts songs with measurements on both sides of the candidate before rounding or taking medians. A tie alone does not count. These disagreements always trigger fallback.
+
+| Count | Interpretation |
+| --- | --- |
+| `same_passage` | Estimates for at least one excerpt disagree on direction. This takes priority if the song also varies across excerpts. |
+| `different_passages_only` | The disagreement occurs only across separate excerpts. Compare similar arrangements before attributing it to the extraction. |
+| `unresolved` | The passage keys are incomplete or durations conflict. AA cannot locate the disagreement. |
+
+Only `add-stems --type estimate` accepts `--passage`. Labelled records use version 4 in the same paired store. Existing version 3 records remain unchanged. Older readers may reject the labelled records. Comparisons report aggregate counts and omit private keys. Agreement cannot establish that either extraction is correct.
+
 ## Interpreting band measurements
 
 The 250–500 Hz and 5–10 kHz measurements compare filtered RMS to full-band RMS, in dB. These filters have gradual slopes. Side level compares half the stereo difference to the full signal. A mono input has no side energy. The floor is −120 dB. Dynamics uses the 90th minus the 10th percentile of non-overlapping 100 ms block levels within 60 dB of the strongest block. Constant gain cancels from these measurements. The generated tests check a 6.02 dB change to within 0.1 dB.

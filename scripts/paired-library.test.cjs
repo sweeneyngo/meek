@@ -14,7 +14,7 @@ test('paired references save only valid measurements and compare privately acros
   const library = path.join(root,'secret-library')
   const store = path.join(library,'.aa-pairs')
   const hidden = /secret-session|secret-library|hidden-title|private-|\.wav|RIFF|fLaC/i
-  const keys = /secret-song|secret-id/i
+  const keys = /secret-song|secret-id|secret-passage/i
   function run(command,options={},ok=true) {
     const flags = Object.entries(options).flatMap(([key,value])=>
       value===true ? ['--'+key] : ['--'+key,String(value)])
@@ -128,6 +128,37 @@ test('paired references save only valid measurements and compare privately acros
   assert.equal(separated.prominence.reason,'estimates_only')
   assert.deepEqual(separated.prominence.groups.map(g=>g.type),['estimate'])
   assert.deepEqual(run('compare-stems',candidate).prominence.groups.map(g=>g.type),['personal'])
+  // Same local times can refer to different cropped audio. An explicit key
+  // links repeated runs without disclosing it in comparison output.
+  const passage='secret-passage-A'
+  const third='secret-id-three'
+  const marked={...ref,id:third,type:'estimate',passage}
+  run('add-stems',{...marked,type:'personal'},false)
+  run('add-stems',{...marked,passage:'invalid/key'},false)
+  run('compare-stems',{...estimated,passage},false)
+  assert.equal(run('add-stems',marked).version,4)
+  const labelled=run('inspect',{pairs:true,id:third}).record
+  assert.equal(labelled.passage,passage)
+  assert.equal(labelled.version,4)
+  const loud=fixture('four',300,1,.065)
+  const other={...loud,song:ref.song,id:'secret-id-four',type:'estimate',passage:passage.toUpperCase()}
+  assert.equal(run('add-stems',other).saved,true)
+  const stats=()=>run('compare-stems',estimated).prominence
+  const mixed=stats().groups[0]
+  assert.equal(mixed.passage_weighted_songs,0)
+  assert.deepEqual(mixed.splits,{same_passage:0,different_passages_only:0,unresolved:1})
+  assert.equal(run('remove',{pairs:true,id:second}).removed,true)
+  const split=stats()
+  assert.equal(split.reason,'unstable_direction')
+  assert.equal(split.groups[0].passage_weighted_songs,1)
+  assert.deepEqual(split.groups[0].splits,{same_passage:1,different_passages_only:0,unresolved:0})
+  const entry=path.join(store,'ref-'+third+'.json')
+  for (const bad of [{version:3},{type:'master'},{passage:'secret-passage/broken'},{passage:null}]) {
+    fs.writeFileSync(entry,JSON.stringify({...labelled,...bad}))
+    run('compare-stems',estimated,false)
+  }
+  fs.writeFileSync(entry,JSON.stringify(labelled))
+
   for (const bad of [{depth_status:'missing_components'},{depth_db:null},{depth_blocks:-1},
     {active_blocks:1},{paired_blocks:0},{prominence_db:'private-metadata'}]) {
     fs.writeFileSync(recordFile,JSON.stringify({...record,metrics:{...record.metrics,...bad}}))

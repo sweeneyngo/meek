@@ -29,7 +29,7 @@ function check(value, message) {
 }
 const isPairCommand = action=>action==='add-stems' || action==='compare-stems'
 function options(args) {
-  const names = ['library','id','file','type','section','start','end','song','role','vocal','backing','direct','returns','source']
+  const names = ['library','id','file','type','section','start','end','song','role','vocal','backing','direct','returns','source','passage']
   const spec = Object.fromEntries(names.map(k => [k,{type:'string'}]))
   spec.pairs={type:'boolean'}
   let parsed
@@ -48,6 +48,10 @@ function options(args) {
   const allowed = [...required]
   if (['list','inspect','remove'].includes(action)) allowed.push('pairs')
   if (action==='compare-stems') allowed.push('source')
+  if (action==='add-stems' && v.type==='estimate') {
+    allowed.push('passage')
+    if (v.passage!==undefined) check(validId(v.passage),'Supply a simple passage key')
+  }
   if (action==='compare') allowed.push('type')
   if (action==='compare' || action==='add') allowed.push('song','role')
   if (paired) check(validId(v.song),'Supply a simple song key')
@@ -205,7 +209,8 @@ function pairRecord(opt,m) {
   const {id,song,type,section,start,end}=opt
   check(m.type===(type==='estimate'?'estimate':'known') && m.uncertain===(type==='estimate'),
     'Stem source label mismatch')
-  return {version:3,id,song,type,section,start,end,metrics:{
+  const identity=opt.passage===undefined?{version:3}:{version:4,passage:opt.passage}
+  return {...identity,id,song,type,section,start,end,metrics:{
     prominence_db:m.prominence_db.median,depth_db:m.depth_db?.median ?? null,
     depth_status:m.depth_status,active_blocks:m.active_blocks,paired_blocks:m.paired_blocks,
     depth_active_blocks:m.depth_active_blocks,depth_blocks:m.depth_blocks
@@ -218,8 +223,12 @@ function validatePair(r,name) {
     return x && typeof x==='object' && !Array.isArray(x) && Object.keys(x).length===keys.length &&
       keys.every(k=>Object.hasOwn(x,k))
   }
-  check(exact(r,['version','id','song','type','section','start','end','metrics']) &&
-    r.version===3 && validId(r.id) && recordFile(r.id)===name && validId(r.song) &&
+  const keys=['version','id','song','type','section','start','end','metrics']
+  if (r?.version===4) {
+    check(r.type==='estimate' && validId(r.passage),invalid)
+    keys.push('passage')
+  } else check(r?.version===3,invalid)
+  check(exact(r,keys) && validId(r.id) && recordFile(r.id)===name && validId(r.song) &&
     kinds.includes(r.type) && sections.includes(r.section) && validRange(r.start,r.end) &&
     r.end-r.start<=30 && r.end<=86400,invalid)
   const m=r.metrics
@@ -251,7 +260,7 @@ function pairedCommand(opt,dir) {
     validatePair(candidate,name)
     const destination=path.join(dir || library(opt.library,true,true),name)
     fs.writeFileSync(destination,JSON.stringify(candidate,null,2)+'\n',{flag:'wx',mode:0o600})
-    return {version:3,saved:true}
+    return {version:candidate.version,saved:true}
   }
   const records=allRecords(dir,true)
   const {section,type}=opt
@@ -259,6 +268,7 @@ function pairedCommand(opt,dir) {
     ...pairTargets(records,candidate,opt.source),
     limitations:[type==='master'?'Component identity and mastering history are user-supplied.':uncertainty[type],
       'Each recording counts once per group. Deltas compare the candidate with the reference median in dB.',
+      ...(type==='estimate'?['Passage keys link repeated estimates. A split can reflect different excerpts or disagreement on the same audio.']:[]),
       'Return level measures energy relative to the direct vocal. Perceived depth also depends on timing and tone.',
       'Check comparable passages by ear. These values do not change the mix.']}
 }

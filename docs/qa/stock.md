@@ -67,3 +67,9 @@ The fixture generates a mono 48 kHz WAV with one jump and an asymmetric stereo F
 On Windows REAPER 7.76 x64 the first vocal sample above 0.00001 was frame 19201 in all cases. Absolute plateau error was below 0.001 dB. Maximum residual was below 0.00001 including ramps and the last second. One-return and two-return stock FX trials separately passed host readback and stem summation. These checks establish timing and consistency. No listening preference is inferred.
 
 CI runs `node --test scripts/preview.test.cjs` for project transformations and refusal cases, plus the Rust print tests for signal errors. Actual REAPER runs remain local.
+
+## Moved bundle check
+
+Copy only the two media files, manifest, report, plan, Open Meek.lua, Snapshot.lua and saved Meek.rpp from the generated gain fixture into a different directory. Close the original first. Reopen the moved project and verify the resolved source paths point inside the new directory. Check both role IDs, source rates, channels, positions, lengths and envelope activation. Try importing again in the loaded project and in an empty tab with the existing .rpp. Both attempts should stop. Take two consecutive snapshots before making edits and run `meek retained` on the moved session.
+
+Windows REAPER 7.76 x64 passed with the synthetic three-second mono and four-second stereo 48 kHz inputs. Both started at zero, played once at native speed with no fades and resolved locally. The +1.34 and 0 dB faders and five active pre-FX points survived relocation. Two snapshots matched byte for byte. Both repeated imports were refused and the eight original files were unchanged. The snapshot comparison classified both faders and the ride as kept.

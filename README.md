@@ -10,6 +10,8 @@ For per-song room and echo sends that account for backing level and phrase spaci
 
 To compare variable EQ depth, compression and de-essing ratios, add [`--responsive`](docs/guides/prepare.md#compare-insert-strength). This opt-in trial keeps the balance and any requested sends unchanged.
 
+To see planned settings without exporting a session, use [`meek prepare --inspect`](docs/guides/prepare.md#inspect-a-plan-without-writing-files).
+
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 
 Windows users can [print an optional preview offscreen](docs/guides/prepare.md#print-a-fresh-aa-session-offscreen). Use [`meek verify-render`](docs/qa/stock.md#check-three-raw-prints) to check a REAPER mix against its wet vocal and backing prints.

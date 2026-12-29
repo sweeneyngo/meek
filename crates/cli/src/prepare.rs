@@ -2,7 +2,7 @@
 mod native;
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{MixPlan, Review, Source, review_with_inserts},
+    prepare::{Ambience, MixPlan, Review, Source, review_with_inserts},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -23,8 +23,11 @@ pub struct Options {
     #[arg(long)]
     inst: PathBuf,
     /// New directory under an existing parent
+    #[arg(long, required_unless_present = "inspect", conflicts_with = "inspect")]
+    out: Option<PathBuf>,
+    /// Show planned decisions without writing a session or opening REAPER
     #[arg(long)]
-    out: PathBuf,
+    inspect: bool,
     /// Leave both faders at unity and omit automation
     #[arg(long)]
     neutral: bool,
@@ -66,36 +69,95 @@ struct Input {
     name: String,
     hash: String,
 }
-fn input(path: &Path, role: &str, stage: &Path) -> Result<Input> {
+
+fn read_samples(mut pipe: impl Read, channels: usize, source_frames: usize, rate: usize) -> Result<Audio> {
+    let expected = (source_frames as u64 * SR as u64).div_ceil(rate as u64) as usize;
+    let tolerance = usize::from(rate != SR);
+    let limit = (expected + tolerance).min(900 * SR);
+    let mut audio = Audio([Vec::new(), Vec::new()]);
+    // Check actual output against the probed length as it arrives. A forged duration
+    // must neither allocate a full recording up front nor allow unbounded decoding.
+    let mut block = Vec::with_capacity(32768);
+    let stride = 4 * channels;
+    loop {
+        let remaining = limit - audio.0[0].len();
+        let bytes = (remaining * stride + 1).min(32768);
+        block.clear();
+        pipe.by_ref().take(bytes as u64).read_to_end(&mut block)?;
+        if !block.len().is_multiple_of(stride) {
+            return Err("partial frame or excess decoded audio".into());
+        }
+        for frame in block.chunks_exact(stride) {
+            for (out, offset) in audio.0.iter_mut().zip([0, stride - 4]) {
+                let sample = f32::from_le_bytes(frame[offset..offset + 4].try_into().unwrap());
+                if !sample.is_finite() || sample.abs() > 8. {
+                    return Err("invalid audio samples".into());
+                }
+                out.push(sample);
+            }
+        }
+        if block.len() < bytes {
+            break;
+        }
+    }
+    let n = audio.0[0].len();
+    if n == 0 || n.abs_diff(expected) > tolerance {
+        return Err("corrupt or truncated audio".into());
+    }
+    Ok(audio)
+}
+
+fn input(path: &Path, role: &str, stage: Option<&Path>) -> Result<Input> {
+    use std::io::Seek;
+    use std::process::Stdio;
+
+    if !fs::metadata(path)?.is_file() {
+        return Err("expected a regular file".into());
+    }
     let mut f = fs::File::open(path)?;
     let meta = f.metadata()?;
-    if !meta.is_file() || meta.len() > 1_100_000_000 {
-        return Err("expected a regular file under 1.1 GB".into());
+    if !meta.is_file() || !(12..=1_100_000_000).contains(&meta.len()) {
+        return Err("expected a nonempty regular WAV or FLAC up to 1.1 GB".into());
     }
-    let mut magic = [0; 4];
-    f.read_exact(&mut magic)?;
-    let format = match &magic {
-        b"RIFF" | b"RF64" => "wav",
+    let mut header = [0; 12];
+    f.read_exact(&mut header)?;
+    let format = match &header[..4] {
+        b"RIFF" | b"RF64" if &header[8..] == b"WAVE" => {
+            let size = u32::from_le_bytes(header[4..8].try_into().unwrap());
+            if &header[..4] == b"RIFF" && u64::from(size) + 8 > meta.len() {
+                return Err("truncated WAV container".into());
+            }
+            "wav"
+        }
         b"fLaC" => "flac",
         _ => return Err("expected WAV or FLAC".into()),
     };
     let name = format!("{role}.{format}");
-    let copy = stage.join(&name);
-    fs::copy(path, &copy)?;
-    let hash = hash(&copy)?;
+    let media = if let Some(stage) = stage {
+        let copy = std::path::absolute(stage)?.join(&name);
+        f.rewind()?;
+        if std::io::copy(&mut f.take(meta.len() + 1), &mut fs::File::create_new(&copy)?)? != meta.len() {
+            return Err("input length changed while copying".into());
+        }
+        copy
+    } else {
+        fs::canonicalize(path)?
+    };
+    let fingerprint = hash(&media)?;
     let probe = Command::new("ffprobe")
-        .current_dir(stage)
         .args([
             "-v",
             "error",
             "-f",
             format,
+            "-select_streams",
+            "a",
             "-show_entries",
-            "stream=channels,sample_rate,duration_ts,time_base,codec_name",
+            "stream=channels,channel_layout,sample_rate,duration_ts,time_base,codec_name",
             "-of",
             "json",
-            &name,
         ])
+        .arg(&media)
         .output()
         .map_err(|e| format!("ffprobe unavailable: {e}"))?;
     if !probe.status.success() {
@@ -108,7 +170,14 @@ fn input(path: &Path, role: &str, stage: &Path) -> Result<Input> {
     }
     let s = &streams[0];
     let codec = s["codec_name"].as_str().unwrap_or_default();
-    if !(codec == "flac" || codec.starts_with("pcm_")) {
+    if !matches!(
+        (format, codec),
+        ("flac", "flac")
+            | (
+                "wav",
+                "pcm_u8" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "pcm_f32le" | "pcm_f64le"
+            )
+    ) {
         return Err("use PCM WAV or FLAC".into());
     }
     let rate: usize = s["sample_rate"].as_str().ok_or("missing rate")?.parse()?;
@@ -121,38 +190,45 @@ fn input(path: &Path, role: &str, stage: &Path) -> Result<Input> {
     {
         return Err("expected 1-2 channels, 8-192 kHz, up to 15 minutes".into());
     }
-    let decoded = Command::new("ffmpeg")
-        .current_dir(stage)
-        .args([
-            "-nostdin", "-xerror", "-v", "error", "-f", format, "-i", &name, "-t", "901", "-ar", "48000", "-f", "f32le", "-",
-        ])
-        .output()
+    if !matches!(
+        (channels, s["channel_layout"].as_str()),
+        (_, None | Some("unknown")) | (1, Some("mono")) | (2, Some("stereo"))
+    ) {
+        return Err("use a mono or stereo channel layout".into());
+    }
+    let mut child = Command::new("ffmpeg")
+        .args(["-nostdin", "-xerror", "-v", "error", "-f", format, "-i"])
+        .arg(&media)
+        .args(["-map", "0:a:0", "-t", "901", "-ar", "48000", "-f", "f32le", "-"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .map_err(|e| format!("ffmpeg unavailable: {e}"))?;
-    let n = decoded.stdout.len() / (channels * 4);
-    if !decoded.status.success() || n == 0 || n.abs_diff((frames as u64 * SR as u64).div_ceil(rate as u64) as usize) > 1 {
+    let result = read_samples(child.stdout.take().unwrap(), channels, frames, rate);
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let audio = result?;
+    if !status.success() {
         return Err("corrupt or truncated audio".into());
     }
-    let channel = |c: usize| {
-        decoded
-            .stdout
-            .chunks_exact(4 * channels)
-            .map(|v| f32::from_le_bytes(v[c * 4..c * 4 + 4].try_into().unwrap()))
-            .collect()
-    };
-    let audio = Audio([channel(0), channel(channels - 1)]);
-    if audio.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
-        return Err("invalid audio samples".into());
+    if stage.is_none() && hash(&media)? != fingerprint {
+        return Err("source changed during inspection".into());
     }
     Ok(Input {
         audio,
         source: Source { rate, channels, frames },
         name,
-        hash,
+        hash: fingerprint,
     })
 }
 
 fn export(o: &Options) -> Result<Value> {
-    publish(&o.out, |dir| build_bundle(o, dir))
+    match &o.out {
+        Some(out) => publish(out, |dir| prepare(o, Some(dir))),
+        None => prepare(o, None),
+    }
 }
 
 fn publish(out: &Path, build: impl FnOnce(&Path) -> Result<Value>) -> Result<Value> {
@@ -173,26 +249,88 @@ fn publish(out: &Path, build: impl FnOnce(&Path) -> Result<Value>) -> Result<Val
     let _ = temp.keep();
     Ok(report)
 }
-fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
+
+struct Prepared {
+    review: Review,
+    stages: Vec<native::Stage>,
+    sends: Vec<native::Return>,
+    estimate: Option<Ambience>,
+}
+
+fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     let v = input(&o.vocal, "vocal", dir).map_err(|e| format!("vocal: {e}"))?;
     let b = input(&o.inst, "instrumental", dir).map_err(|e| format!("instrumental: {e}"))?;
     if v.hash == b.hash {
         return Err("vocal and instrumental are identical".into());
     }
+
+    let review = review_with_inserts(&v.audio, &b.audio, v.source.clone(), b.source.clone(), o.neutral, o.responsive)?;
     let Review {
         plan: p,
-        placement,
-        observations,
         foundation,
-        sections,
-    } = review_with_inserts(&v.audio, &b.audio, v.source, b.source, o.neutral, o.responsive)?;
+        observations,
+        ..
+    } = &review;
+    let stages = if o.foundation || o.space || o.responsive {
+        foundation.as_ref().map(native::stages).unwrap_or_default()
+    } else {
+        vec![]
+    };
+    let (sends, estimate) = if o.space {
+        let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
+        let estimate =
+            (!o.fixed_space && foundation.is_some()).then(|| meek_core::prepare::ambience(&v.audio, &b.audio, p, observations, delay_ms));
+        let sends = if o.fixed_space && foundation.is_some() {
+            native::returns(delay_ms, -18., Some(-24.))
+        } else if let Some(e) = &estimate {
+            e.room_db.map(|room| native::returns(delay_ms, room, e.echo_db)).unwrap_or_default()
+        } else {
+            vec![]
+        };
+
+        (sends, estimate)
+    } else {
+        (vec![], None)
+    };
+    let result = Prepared {
+        review,
+        stages,
+        sends,
+        estimate,
+    };
+    let id = if let Some(dir) = dir {
+        Some(save_session(dir, &result, &v, &b, o)?)
+    } else {
+        None
+    };
+    let report = result.report(o, id);
+    if let Some(dir) = dir {
+        write(dir.join("report.json"), &report)?;
+    }
+    Ok(report)
+}
+
+fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options) -> Result<String> {
+    let p = &result.review.plan;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
             "-{:x}",
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
         );
     write(dir.join("plan.json"), &p)?;
-    let manifest = json!({"schema":1,"run":id,"version":env!("CARGO_PKG_VERSION"),"plan_sha256":hash(&dir.join("plan.json"))?,"vocal":{"file":v.name,"sha256":v.hash},"instrumental":{"file":b.name,"sha256":b.hash}});
+    // Keep identity separate from reproducible options and actual insert/return controls.
+    let settings = json!({
+        "neutral":o.neutral, "foundation":o.foundation||o.responsive||o.space,
+        "responsive":o.responsive, "space":o.space, "fixed_space":o.fixed_space,
+        "bpm":o.bpm, "stages":result.stages, "returns":result.sends
+    });
+    let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(&settings)?));
+    let manifest = json!({
+        "schema":1,"run":id,"version":env!("CARGO_PKG_VERSION"),
+        "plan_sha256":hash(&dir.join("plan.json"))?,"settings_sha256":digest,
+        "vocal":{"file":v.name,"sha256":v.hash},
+        "instrumental":{"file":b.name,"sha256":b.hash}
+    });
     write(dir.join("manifest.json"), &manifest)?;
     let points = p
         .rides
@@ -222,64 +360,84 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         dir.join("Snapshot.lua"),
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
-    let mut report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
-    if o.foundation || o.space || o.responsive {
-        let stages = foundation.as_ref().map(native::stages).unwrap_or_default();
-        let mut entry = None;
-        if !stages.is_empty() {
-            let file = "Open Foundation.lua";
-            fs::write(
-                dir.join(file),
-                format!("{config}{}\n{}", native::script(&stages), include_str!("open.lua")),
-            )?;
-            entry = Some(file);
+
+    if !result.stages.is_empty() {
+        fs::write(
+            dir.join("Open Foundation.lua"),
+            format!("{config}{}\n{}", native::script(&result.stages), include_str!("open.lua")),
+        )?;
+    }
+    if !result.sends.is_empty() {
+        fs::write(
+            dir.join("Open Space.lua"),
+            format!(
+                "{config}{}\n{}\n{}",
+                native::script(&result.stages),
+                native::space_script(&result.sends),
+                include_str!("open.lua")
+            ),
+        )?;
+    }
+    Ok(id)
+}
+
+impl Prepared {
+    fn report(&self, o: &Options, id: Option<String>) -> Value {
+        let Review {
+            plan,
+            placement,
+            observations,
+            sections,
+            foundation,
+        } = &self.review;
+        let mut report = json!({"ok":true,"plan":plan,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
+        let status = |available: bool| {
+            if !available {
+                "insufficient_evidence"
+            } else if o.inspect {
+                "planned"
+            } else {
+                "audition_only"
+            }
+        };
+        if let Some(run) = id {
+            report["run"] = json!(run);
+            report["entry"] = json!("Open Meek.lua");
+        } else {
+            report["status"] = json!("planned");
         }
-        report["foundation"] = json!({"entry":entry,"evidence":foundation,"stages":stages,"status":if entry.is_some() {"audition_only"}else{"insufficient_evidence"}});
+        if o.foundation || o.space || o.responsive {
+            let available = !self.stages.is_empty();
+            report["foundation"] = json!({"entry":(available&&!o.inspect).then_some("Open Foundation.lua"),"evidence":foundation,"stages":self.stages,"status":status(available)});
+            report["unsupported"] = json!(["mastering"]);
+        }
         if o.space {
-            let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
-            let estimate = (!o.fixed_space && foundation.is_some())
-                .then(|| meek_core::prepare::ambience(&v.audio, &b.audio, &p, &observations, delay_ms));
-            let sends = if o.fixed_space && foundation.is_some() {
-                native::returns(delay_ms, -18., Some(-24.))
-            } else if let Some(e) = &estimate {
-                e.room_db.map(|room| native::returns(delay_ms, room, e.echo_db)).unwrap_or_default()
-            } else {
-                vec![]
-            };
-            let mut routes = if !sends.is_empty() {
-                let file = "Open Space.lua";
-                fs::write(
-                    dir.join(file),
-                    format!(
-                        "{config}{}\n{}\n{}",
-                        native::script(&stages),
-                        native::space_script(&sends),
-                        include_str!("open.lua")
-                    ),
-                )?;
-                json!({"entry":file,"status":"audition_only","source":"Vocal","mode":"post_fader","wet_only":true,"bpm":o.bpm,"returns":sends})
-            } else {
-                json!({"entry":null,"status":"insufficient_evidence","returns":[]})
-            };
-            routes["policy"] = json!(if o.fixed_space { "fixed" } else { "adaptive" });
-            routes["evidence"] = json!(estimate);
+            let available = !self.sends.is_empty();
+            let mut routes = json!({"entry":(available&&!o.inspect).then_some("Open Space.lua"),"returns":self.sends,"status":status(available),"policy":if o.fixed_space{"fixed"}else{"adaptive"},"evidence":self.estimate});
+            if available {
+                routes["source"] = json!("Vocal");
+                routes["mode"] = json!("post_fader");
+                routes["wet_only"] = json!(true);
+                routes["bpm"] = json!(o.bpm);
+            }
             report["space"] = routes;
         }
-        report["unsupported"] = json!(["mastering"]);
+        report
     }
-    write(dir.join("report.json"), &report)?;
-    Ok(report)
 }
 pub fn run(o: Options) -> std::result::Result<String, String> {
     match export(&o) {
         Ok(value) if o.json => Ok(value.to_string()),
         Ok(value) => {
             let p = &value["plan"];
+            let detail = if o.inspect { "--json" } else { "report.json" };
+            let count = p["rides"].as_array().unwrap().len();
             let mut lines = vec![format!(
-                "AA v1 | Vocal {} dB | Instrumental {} dB | {} pre-FX rides",
+                "AA v1 | Vocal {} dB | Instrumental {} dB | {} pre-FX ride{}",
                 p["vocal_db"],
                 p["instrumental_db"],
-                p["rides"].as_array().unwrap().len()
+                count,
+                if count == 1 { "" } else { "s" }
             )];
             for r in p["rides"].as_array().unwrap() {
                 lines.push(format!(
@@ -301,7 +459,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
                 }
                 if sections.len() > 3 {
-                    lines.push(format!("See report.json for all {} sections.", sections.len()));
+                    lines.push(format!("See {detail} for all {} sections.", sections.len()));
                 }
             }
             let notes = value["placement"].as_array().unwrap();
@@ -324,7 +482,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     ));
                 }
                 if notes.len() > 3 {
-                    lines.push(format!("See report.json for all {} passages.", notes.len()));
+                    lines.push(format!("See {detail} for all {} passages.", notes.len()));
                 }
             }
             let observations = value["observations"].as_array().unwrap();
@@ -349,13 +507,17 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     ));
                 }
                 if observations.len() > 3 {
-                    lines.push(format!("See report.json for all {} vocal checks.", observations.len()));
+                    lines.push(format!("See {detail} for all {} vocal checks.", observations.len()));
                 }
             }
-            lines.push(format!(
-                "Balance only. No FX or mastering. In a new blank REAPER project run {}",
-                o.out.join("Open Meek.lua").display()
-            ));
+            if let Some(out) = &o.out {
+                lines.push(format!(
+                    "Balance only. No FX or mastering. In a new blank REAPER project run {}",
+                    out.join("Open Meek.lua").display()
+                ));
+            } else {
+                lines.insert(0, "Planned only. No session written.".into());
+            }
             if o.foundation || o.space || o.responsive {
                 if o.responsive {
                     let detail = &value["foundation"]["evidence"]["response"];
@@ -371,11 +533,13 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         ));
                     }
                 }
-                if let Some(entry) = value["foundation"]["entry"].as_str() {
-                    lines.push(format!(
-                        "Optional vocal FX audition in a separate empty project: {}",
-                        o.out.join(entry).display()
-                    ));
+                if !value["foundation"]["stages"].as_array().unwrap().is_empty() {
+                    if let Some(out) = &o.out {
+                        lines.push(format!(
+                            "Optional vocal FX audition in a separate empty project: {}",
+                            out.join("Open Foundation.lua").display()
+                        ));
+                    }
                     for stage in value["foundation"]["stages"].as_array().unwrap() {
                         let controls = stage["controls"]
                             .as_array()
@@ -405,11 +569,13 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     Some("insufficient_echo_overlap") => lines.push("Echo omitted. Insufficient backing at repeat time.".into()),
                     _ => {}
                 }
-                if let Some(file) = value["space"]["entry"].as_str() {
-                    lines.push(format!(
-                        "Separate ambience audition: {}. Mute returns to compare. Check peaks.",
-                        o.out.join(file).display()
-                    ));
+                if !value["space"]["returns"].as_array().unwrap().is_empty() {
+                    if let Some(out) = &o.out {
+                        lines.push(format!(
+                            "Separate ambience audition: {}. Mute returns to compare. Check peaks.",
+                            out.join("Open Space.lua").display()
+                        ));
+                    }
                     for route in value["space"]["returns"].as_array().unwrap() {
                         lines.push(format!(
                             "Vocal post-fader | {} {} dB wet only | {}",
@@ -444,6 +610,17 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     let path = bundle.join("plan.json");
     if m["schema"] != 1 || s["schema"] != 1 || !m["run"].is_string() || s["run"] != m["run"] || m["plan_sha256"] != hash(&path)? {
         return Err("run, schema or plan mismatch".into());
+    }
+    for role in ["vocal", "instrumental"] {
+        let name = m[role]["file"].as_str().ok_or("missing media name")?;
+        if name != format!("{role}.wav") && name != format!("{role}.flac") {
+            return Err(format!("unexpected {role} filename").into());
+        }
+        let media = bundle.join(name);
+        let meta = media.symlink_metadata().map_err(|_| format!("missing {role} media"))?;
+        if !meta.is_file() || meta.len() > 1_100_000_000 || m[role]["sha256"] != hash(&media)? {
+            return Err(format!("{role} media mismatch").into());
+        }
     }
     let p: MixPlan = serde_json::from_value(read(&path)?)?;
     p.validate()?;

@@ -97,24 +97,114 @@ fn verify_render_accepts_marked_prints() {
 
 // Snapshot attribution must work without a decoder. These payloads are only
 // fingerprinted. The two_files test separately exercises real input media.
-#[test]
-fn stopped_import_belongs_to_one_run() {
+fn snapshot_bundle(d: &Path, bytes: &[u8]) {
     use serde_json::json;
     use sha2::{Digest, Sha256};
 
-    let tmp = tempfile::tempdir().unwrap();
-    let d = tmp.path();
     let store = |name: &str, data: &[u8]| {
         fs::write(d.join(name), data).unwrap();
         format!("{:x}", Sha256::digest(data))
     };
-    let plan = store("plan.json", include_bytes!("../../../core/tests/plans/neutral.json"));
+    let plan = store("plan.json", bytes);
     let manifest = json!({
         "schema":1,"run":"here","plan_sha256":plan,
         "vocal":{"file":"vocal.wav","sha256":store("vocal.wav",b"voice")},
         "instrumental":{"file":"instrumental.wav","sha256":store("instrumental.wav",b"bed")}
     });
     fs::write(d.join("manifest.json"), manifest.to_string()).unwrap();
+}
+
+#[test]
+fn retained_edit_context_is_independent_of_fader_position() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let plan = include_bytes!("../../../core/tests/plans/adjusted.json");
+    snapshot_bundle(d, plan);
+    let p: Value = serde_json::from_slice(plan).unwrap();
+    let [ride] = p["rides"].as_array().unwrap().as_slice() else {
+        panic!("expected one ride")
+    };
+    let start = ride["start"].as_u64().unwrap();
+    let end = ride["end"].as_u64().unwrap();
+    let gain = &ride["gain_db"];
+    let base = json!({"schema":1,"run":"here","variant":"Meek","native":[],
+        "vocal":{"db":p["vocal_db"].as_f64().unwrap()+0.5,"static_fader":true,"active":true,"fx_count":0,"fx":[],
+            "points":[[0,0,0],[start,0,0],[start+960,gain,0],[end-960,gain,0],[end,0,0]]},
+        "instrumental":{"db":p["instrumental_db"],"static_fader":true,"active":true,"points":[],"fx_count":0,"fx":[]}});
+    let read = |s: &Value, flags: &[&str]| {
+        fs::write(d.join("snap.json"), s.to_string()).unwrap();
+        let out = cli()
+            .current_dir(d)
+            .args(["retained", "--bundle", ".", "--snapshot", "snap.json"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(!text.contains("private-marker"));
+        text
+    };
+    let check = |s: &Value, vocal: &str, bed: &str, chain: &str, backing: &str| {
+        let result: Value = serde_json::from_str(&read(s, &[])).unwrap();
+        assert_eq!(result["fader_balance"]["delta_db"], 0.5);
+        assert_eq!(result["fx"], "unplanned");
+        assert_eq!(
+            result["edit_context"],
+            json!({"vocal_pre_fx":vocal,"instrumental_pre_fx":bed,
+            "vocal_return_fx":chain,"instrumental_fx":backing})
+        );
+        result
+    };
+    check(&base, "matched", "matched", "matched", "matched");
+    let mut s = base.clone();
+    s["vocal"]["points"].as_array_mut().unwrap().push(json!([end + 4800, -2, 0]));
+    assert_eq!(check(&s, "changed", "matched", "matched", "matched")["rides"][0]["status"], "kept");
+    s["vocal"]["name"] = json!("private-marker");
+    let text = read(&s, &["--text"]);
+    assert!(text.lines().any(|line| line.starts_with("Other edits |")));
+    assert!(text.contains("+0.50 dB"));
+    let mut s = base.clone();
+    s["vocal"]["points"].as_array_mut().unwrap().pop();
+    check(&s, "changed", "matched", "matched", "matched");
+    let mut s = base.clone();
+    s["vocal"]["active"] = json!(false);
+    check(&s, "changed", "matched", "matched", "matched");
+    let mut s = base.clone();
+    s["vocal"]["points"][0][1] = json!(1);
+    s["instrumental"]["points"] = json!([[0, -2, 0]]);
+    check(&s, "changed", "changed", "matched", "matched");
+    let mut s = base.clone();
+    s["native"] = json!([{"track":"Vocal","slot":0,"effect":null,"matched":false,"enabled":true,"offline":false,
+        "controls":{},"send_db":null,"routed":true}]);
+    for (i, role) in ["vocal", "instrumental"].iter().copied().enumerate() {
+        s[role]["fx_count"] = json!(1);
+        s[role]["fx"] = json!([{"id":format!("{{01234567-89AB-CDEF-0123-456789ABCDE{i}}}"),"enabled":true}]);
+    }
+    let extra = check(&s, "matched", "matched", "changed", "changed");
+    assert!(!extra.to_string().contains("01234567"));
+    let mut s = base.clone();
+    for role in ["vocal", "instrumental"] {
+        s[role].as_object_mut().unwrap().remove("fx_count");
+    }
+    check(&s, "matched", "matched", "unknown", "unknown");
+    let mut s = base.clone();
+    s["vocal"]["points"][0][1] = json!("private-marker");
+    s["instrumental"]["active"] = Value::Null;
+    s["native"] = Value::Null;
+    s["instrumental"]["fx_count"] = json!("private-marker");
+    check(&s, "unknown", "unknown", "unknown", "unknown");
+    s["import_stopped"] = json!({"reason":"missing_fx","muted_and_bypassed":true});
+    let stopped: Value = serde_json::from_str(&read(&s, &[])).unwrap();
+    assert_eq!(stopped.get("edit_context"), Some(&Value::Null));
+}
+
+#[test]
+fn stopped_import_belongs_to_one_run() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    snapshot_bundle(d, include_bytes!("../../../core/tests/plans/neutral.json"));
     let check = |run: &str, muted: bool| {
         let snap = json!({"schema":1,"run":run,"vocal":{"db":0.,"static_fader":true},"instrumental":{"db":0.,"static_fader":true},
             "import_stopped":{"reason":"unsupported_control","muted_and_bypassed":muted}});

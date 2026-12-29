@@ -1,6 +1,6 @@
 # Measuring CLI checks
 
-The workflow runs all three jobs on every pull request. Keep that default when changed files are unknown. A clean checkout needs Rust, Node, Python, FFmpeg and ffprobe. The CLI builds without a frontend or REAPER installation. The mutation job copies the workspace sources, logo and two-track fixtures into a temporary directory. No private recordings are needed.
+The workflow runs all three jobs on every pull request. Keep that default when changed files are unknown. A clean checkout needs Rust, Node, Python, FFmpeg and ffprobe. The CLI builds without a frontend or REAPER installation. The mutation job copies the workspace sources, logo and two-track fixtures into a temporary directory. The regular test job runs the two-file decoder round trip. The fault job exercises run attribution with a fixed plan and locally hashed bytes, so it can run all five mutations without downloading FFmpeg. No private recordings are needed.
 
 | Change | test | breaks | site |
 | --- | --- | --- | --- |

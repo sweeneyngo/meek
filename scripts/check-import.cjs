@@ -11,7 +11,7 @@ for (const [name,signal] of [
   [vocal,'aevalsrc=0.06*sin(2*PI*350*t):s=44100:d=6'],
   [bed,'aevalsrc=0.1*sin(2*PI*380*t)|0.08*sin(2*PI*400*t):s=48000:d=7']
 ]) run('ffmpeg',['-v','error','-f','lavfi','-i',signal,name])
-for (const fault of ['missing','order','occupied']) {
+for (const fault of ['missing','order','occupied','reopened']) {
   const dir=path.join(job,fault)
   const report=JSON.parse(run(cli,['prepare','--space','--fixed-space','--bpm','130',
     '--vocal',vocal,'--inst',bed,'--out',dir,'--json']))
@@ -39,8 +39,24 @@ local function check()
     end
   elseif fault=="occupied" then
     r.InsertTrackAtIndex(0,false)
-  else error("unexpected fault") end
+  elseif fault~="reopened" then error("unexpected fault") end
   assert(loadfile(src,"t",setmetatable({reaper=proxy},{__index=_G})))()
+  if fault=="reopened" then
+    assert(message=="" and r.file_exists(dir.."Space.rpp"))
+    r.Main_OnCommand(40023,0)
+    r.Main_openProject("noprompt:"..dir.."Space.rpp")
+    src=dir.."Snapshot.lua"
+    local function capture()
+      assert(loadfile(src,"t",setmetatable({reaper=proxy},{__index=_G})))()
+    end
+    capture()
+    proxy.TrackFX_GetParamName=function(t,k,i,...)
+      if t==r.GetTrack(0,0) and k==0 and i==3 then return true,"Changed label" end
+      return r.TrackFX_GetParamName(t,k,i,...)
+    end
+    capture()
+    return
+  end
   note(message)
   assert(not r.file_exists(dir.."Space.rpp"))
   if fault=="occupied" then
@@ -60,6 +76,14 @@ local function check()
   end
   note("Active FX remaining "..count)
   assert(count==0,"partial chain still enabled")
+  src=dir.."Snapshot.lua"
+  local function capture()
+    assert(loadfile(src,"t",setmetatable({reaper=proxy},{__index=_G})))()
+  end
+  capture()
+  -- An old error message is insufficient proof of current bypass.
+  r.TrackFX_SetEnabled(r.GetTrack(0,0),0,true)
+  capture()
 end
 local ok,err=pcall(check)
 note(ok and "PASS" or tostring(err))
@@ -72,4 +96,22 @@ r.defer(function() r.Main_OnCommand(40004,0) end)
   const result=fs.readFileSync(path.join(dir,'readback.txt'),'utf8').trim()
   console.log(fault,result)
   assert(result.endsWith('PASS'))
+  if (fault !== 'occupied') {
+    for (const i of [1,2]) {
+      const args=['retained','--bundle',dir,'--snapshot',path.join(dir,'snapshot-'+i+'.json')]
+      const state=JSON.parse(run(cli,args))
+      if (fault==='reopened') {
+        const eq=state.fx.stages[0]
+        assert.equal(eq.effect,'ReaEQ')
+        assert.equal(eq.status,i===1?'confirmed':'unavailable')
+        if (i===2) assert(eq.controls.every(c=>c.measured===null))
+        continue
+      }
+      assert.equal(state.status,'import_stopped')
+      assert.equal(state.reason,fault==='missing'?'missing_fx':'unsupported_control')
+      assert.equal(state.muted_and_bypassed,i===1)
+      assert.equal(state.fx,'unavailable')
+      assert.match(run(cli,[...args,'--text']),i===1?/Tracks muted and FX bypassed/:/Do not play/)
+    }
+  }
 }

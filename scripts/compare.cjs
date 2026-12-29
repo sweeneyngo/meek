@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const { randomInt } = require('node:crypto')
+const markPrint = require('./print.cjs')
 
 function ffmpeg(args) {
   const job = spawnSync('ffmpeg',['-nostdin','-hide_banner','-nostats','-n',...args],
@@ -48,6 +49,7 @@ function pair([first,second,out,from,to,...extra]) {
     const wav = dest(i?'B.wav':'A.wav')
     ffmpeg(['-xerror','-i',inputs[index],'-af','atrim=start_sample='+start+':end_sample='+end+
       ',asetpts=PTS-STARTPTS,apad=whole_len='+(end-start),'-map_metadata','-1','-c:a','pcm_f32le',wav])
+    markPrint(wav)
     return { wav, ...measure(wav,0) }
   })
   // Attenuate only. Lower the common target when either clip needs true-peak headroom.

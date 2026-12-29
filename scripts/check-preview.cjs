@@ -43,7 +43,7 @@ const oracle = String.raw`  if #rides>0 then
 for (const mode of ['wrong','fader','envelope']) {
   const dir = file(mode)
   fs.mkdirSync(dir)
-  for (const name of ['vocal.wav','instrumental.flac']) {
+  for (const name of ['vocal.wav','instrumental.flac','Snapshot.lua']) {
     fs.copyFileSync(file(session+name),path.join(dir,name),fs.constants.COPYFILE_EXCL)
   }
   let importer = read(session+'Open Meek.lua')

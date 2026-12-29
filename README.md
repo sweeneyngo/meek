@@ -35,7 +35,7 @@ Use `--neutral` for unity faders and no automation. Use `--json` for a machine-r
 
 ## See what you changed
 
-Run **Snapshot.lua** in the project before and after editing. Compare each snapshot with the original plan.
+Run **Snapshot.lua** in the project before and after editing. Compare each snapshot with the original plan. The listening notes explain why AA proposed each move and when to undo it. The snapshot shows which planned controls REAPER actually used.
 
 ```sh
 meek retained --bundle cover --snapshot cover/snapshot-1.json --text

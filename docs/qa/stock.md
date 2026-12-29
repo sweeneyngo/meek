@@ -36,7 +36,7 @@ Normalized values are observations at single settings. The display rounds values
 
 In the relocated project, run Snapshot.lua twice. Compare the saved bytes and project state. Rename the vocal and swap the two effects, snapshot again, then remove the first effect, reset the vocal fader to unity and move one −3 dB point to −2 dB. Take another snapshot. Test duplicate and absent vocal identifiers on disposable copies only. Use `meek retained --bundle fixture --snapshot fixture/snapshot-1.json --text` with the actual folder and snapshot numbers.
 
-Repeated snapshots matched byte for byte. The ordered effect IDs and enabled states followed the reorder and deletion. Renaming preserved the match. Resetting the fader reported removed and moving the point reported adjusted. Duplicate and absent vocal IDs produced unknown for that role. Snapshot capture left the project state change count, dirty flag and saved project bytes unchanged. The CLI compares gain decisions only. Effect IDs and enabled states remain in the snapshot for inspection.
+Repeated snapshots matched byte for byte. The ordered effect IDs and enabled states followed the reorder and deletion. Renaming preserved the match. Resetting the fader reported removed and moving the point reported adjusted. Duplicate and absent vocal IDs produced unknown for that role. Snapshot capture left the project state change count, dirty flag and saved project bytes unchanged. That fixture covers gain decisions. Use a fresh Space project to verify native effects.
 
 ## Check three raw prints
 
@@ -73,3 +73,7 @@ CI runs `node --test scripts/preview.test.cjs` for project transformations and r
 Copy only the two media files, manifest, report, plan, Open Meek.lua, Snapshot.lua and saved Meek.rpp from the generated gain fixture into a different directory. Close the original first. Reopen the moved project and verify the resolved source paths point inside the new directory. Check both role IDs, source rates, channels, positions, lengths and envelope activation. Try importing again in the loaded project and in an empty tab with the existing .rpp. Both attempts should stop. Take two consecutive snapshots before making edits and run `meek retained` on the moved session.
 
 Windows REAPER 7.76 x64 passed with the synthetic three-second mono and four-second stereo 48 kHz inputs. Both started at zero, played once at native speed with no fades and resolved locally. The +1.34 and 0 dB faders and five active pre-FX points survived relocation. Two snapshots matched byte for byte. Both repeated imports were refused and the eight original files were unchanged. The snapshot comparison classified both faders and the ride as kept.
+
+## Native control readback
+
+On Windows REAPER 7.76 x64, the initial Space snapshot confirmed ReaEQ, both ReaComp instances, ReaVerbate and ReaDelay. Bypass the EQ, change the leveling threshold and alter the room routing. Take another snapshot and compare with `meek retained --bundle cover --snapshot cover/snapshot-2.json --text`. The second run reported bypassed EQ, adjusted leveling and unavailable room routing. De-essing and echo stayed confirmed. Faders and rides were unchanged. This checks the captured settings only.

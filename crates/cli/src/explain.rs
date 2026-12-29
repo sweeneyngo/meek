@@ -1,0 +1,143 @@
+//! Listening decisions for the proposed path. Host readback is a separate step.
+use serde_json::Value;
+
+fn rows(value: &Value) -> &[Value] {
+    value.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+fn span(event: &Value, clock: f64) -> String {
+    let seconds = |key: &str| event[key].as_f64().unwrap() / clock;
+    format!("{:.3}-{:.3} s", seconds("start"), seconds("end"))
+}
+
+pub(super) fn summary(value: &Value) -> Vec<String> {
+    let plan = &value["plan"];
+    if plan["neutral"] == true {
+        return vec!["Proposed neutral comparison | Both tracks at unity. Check their summed peak before raising monitor volume.".into()];
+    }
+    let clock = plan["clock"].as_f64().unwrap();
+    let rides = rows(&plan["rides"]);
+    let stages = rows(&value["foundation"]["stages"]);
+    let evidence = &value["foundation"]["evidence"];
+    let sends = rows(&value["space"]["returns"]);
+    let mut path = vec!["dry vocal"];
+    let mut notes = vec![];
+    if let Some(first) = rides.first() {
+        path.push("pre-FX volume");
+        notes.push(format!(
+            "{} | Compare the isolated jump with the words on either side. Bypass the pre-FX envelope if the accent loses impact.",
+            span(first, clock)
+        ));
+    }
+    for (index, stage) in stages.iter().enumerate() {
+        let (label, why) = match stage["role"].as_str() {
+            Some("low_mid") => (
+                "ReaEQ",
+                format!(
+                    "Low mids overlap in {}% of paired frames. Try a cut for clarity. Bypass if the voice loses body.",
+                    evidence["low_mid_overlap_percent"]
+                ),
+            ),
+            Some("leveling") => (
+                "ReaComp leveling",
+                format!(
+                    "The 20th to 85th percentile spread is {} dB. Try compression to soften peaks. Bypass if phrases flatten.",
+                    evidence["active_range_db"]
+                ),
+            ),
+            Some("de_essing") => (
+                "ReaComp de-essing",
+                format!(
+                    "{} high-frequency bursts suggest possible sibilance. The detector turns down the whole voice. Bypass if consonants blur.",
+                    evidence["sibilant_events"]
+                ),
+            ),
+            _ => continue,
+        };
+        path.push(label);
+        notes.push(format!("Insert {} | {label} | {why}", index + 1));
+    }
+    path.push("vocal fader");
+    let backing = plan["instrumental_db"].as_f64().unwrap();
+    let relative = plan["vocal_db"].as_f64().unwrap() - backing;
+    if relative.abs() >= 0.005 {
+        notes.push(format!(
+            "Balance | Active passages suggest {relative:+.2} dB on the voice relative to the backing. Set the vocal fader to the backing value to undo only that change."
+        ));
+    }
+    if backing < 0. {
+        notes.push(
+            "Headroom | Both tracks share a trim based on summed input peaks. Recheck peaks after FX before restoring any gain.".into(),
+        );
+    }
+    if !sends.is_empty() {
+        let returns = if sends.len() == 1 {
+            "Vocal Room"
+        } else {
+            "Vocal Room and Vocal Echo in parallel"
+        };
+        path.push("post-fader sends");
+        let why = if value["space"]["policy"] == "fixed" {
+            "Fixed comparison levels."
+        } else {
+            "Backing level at the return time guides depth."
+        };
+        notes.push(format!(
+            "{returns} | {why} Mute each return to check whether the next line sounds clearer."
+        ));
+    }
+    notes.insert(
+        0,
+        format!(
+            "Proposed vocal path | {}. Treat these choices as provisional until checked in REAPER.",
+            path.join(" -> ")
+        ),
+    );
+
+    // Prioritize distinct risks. Several similar events can otherwise hide a later issue.
+    let observations = rows(&value["observations"]);
+    let mut checks = 0;
+    for (kind, listen) in [
+        ("possible_ambience", "Solo the gap for an existing tail before adding space."),
+        ("sustained_lift", "Keep the lift if it carries the phrase."),
+        ("low_vocal", "Check whether the words still recede with the backing."),
+        ("possible_sibilance", "Compare the consonant with its neighboring vowel."),
+        ("possible_masking", "Check the lyric with the backing, then solo."),
+        ("sustained_brightness", "Check whether the bright vowel is intentional."),
+    ] {
+        if let Some(event) = observations.iter().chain(rows(&value["placement"])).find(|e| e["kind"] == kind) {
+            notes.push(format!(
+                "Check {} | {} cue | {listen}",
+                span(event, clock),
+                event["confidence"].as_str().unwrap()
+            ));
+            checks += 1;
+            if checks == 3 {
+                break;
+            }
+        }
+    }
+    notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn explain_only_proposed_stages_and_separate_shared_trim() {
+        let value = json!({
+            "plan":{"clock":48000,"vocal_db":-2,"instrumental_db":-4,"rides":[{"start":57600,"end":67680}]},
+            "foundation":{"stages":[{"role":"de_essing"}],"evidence":{"sibilant_events":4}},
+            "space":{"policy":"fixed","returns":[{},{}]},
+            "observations":[{"kind":"possible_sibilance","start":96000,"end":100800,"confidence":"tentative"}]
+        });
+        let text = summary(&value).join("\n");
+        assert!(text.contains("pre-FX volume -> ReaComp de-essing -> vocal fader -> post-fader sends"));
+        assert!(text.contains("Insert 1") && !text.contains("ReaEQ") && !text.contains("leveling"));
+        assert!(text.contains("+2.00 dB") && text.contains("Headroom"));
+        assert!(text.contains("Fixed comparison") && text.contains("Mute each return"));
+        assert!(text.contains("1.200-1.410 s") && text.contains("2.000-2.100 s | tentative"));
+    }
+}

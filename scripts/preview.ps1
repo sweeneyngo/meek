@@ -1,17 +1,19 @@
 # Launch only disposable jobs created by preview.cjs on a non-input desktop.
 param([Parameter(Mandatory)][string]$Directory,
       [Parameter(Mandatory)][string]$Profile,
-      [Parameter(Mandatory)][ValidateSet('inspect','mix','vocal','backing')][string]$Part)
+      [Parameter(Mandatory)][ValidateSet('inspect','mix','vocal','backing',
+        'trial','trial-mix','trial-vocal','trial-backing')][string]$Part)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $Directory).Path
 $cfg=(Resolve-Path -LiteralPath $Profile).Path
 if ($cfg -notmatch '\\(aa-)?reaper-test\\reaper\.ini$') {throw 'Use a dedicated test profile.'}
 $exe=(Resolve-Path -LiteralPath "$env:ProgramFiles\REAPER (x64)\reaper.exe").Path
-if ($Part -eq 'inspect') {
+if ($Part -in 'inspect','trial') {
     $mode='-new'
-    $file=Get-Item -LiteralPath "$root\inspect.lua"
+    $file=Get-Item -LiteralPath "$root\$Part.lua"
 } else {
-    if ((Get-Content -LiteralPath "$root\host.txt" -Raw) -cne '7.76/x64 OK') {throw 'Missing host verification.'}
+    $receipt=if ($Part -like 'trial-*') {'trial-host.txt'} else {'host.txt'}
+    if ((Get-Content -LiteralPath "$root\$receipt" -Raw) -cne '7.76/x64 OK') {throw 'Missing host verification.'}
     $mode='-renderproject'
     $file=Get-Item -LiteralPath "$root\$Part.rpp"
 }

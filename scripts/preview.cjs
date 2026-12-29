@@ -5,6 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
+const { trialLevel, checkTrial, checkSamples, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -76,10 +77,12 @@ function launch(dir, profile, part) {
 }
 
 function preview(args) {
-  const options = {}
+  const options = { 'trial-vocal-db': { type:'string', multiple:true } }
   for (const key of ['vocal','inst','out','profile','meek','bpm']) options[key] = { type: 'string' }
   for (const key of ['neutral','space','foundation','responsive']) options[key] = { type: 'boolean' }
   const { values: v } = parseArgs({ args, options })
+  const move = v['trial-vocal-db']
+  if (move) assert(move.length===1 && !v.neutral,'Choose one vocal trial on a non-neutral mix')
   for (const key of ['vocal','inst','out','profile','meek']) assert(v[key], 'Missing --'+key)
   assert.equal(process.platform, 'win32', 'Requires Windows REAPER 7.76 x64')
   const profile = fs.realpathSync(v.profile)
@@ -94,8 +97,10 @@ function preview(args) {
   const report = JSON.parse(run(meek, ['prepare','--vocal',path.resolve(v.vocal),'--inst',
     path.resolve(v.inst),'--out',dir,'--json',...flags]))
   const spec = expectations(report, JSON.parse(read(path.join(dir,'manifest.json'))))
+  const level = move && trialLevel(report.plan,move[0])
   const host = part => launch(dir, profile, part)
-  write(path.join(dir,'inspect.lua'), spec.header + read(path.join(__dirname,'preview.lua')))
+  const script = spec.header + read(path.join(__dirname,'preview.lua'))
+  write(path.join(dir,'inspect.lua'), script)
   host('inspect')
   const receipt = read(path.join(dir,'host.txt'))
   assert.equal(receipt,'7.76/x64 OK','Host readback failed. See session/host.txt')
@@ -105,14 +110,46 @@ function preview(args) {
   if (spec.entry==='Meek') assert.equal(state.fx,'unplanned')
   else assert(state.fx.variant===spec.entry && state.fx.stages.length>0 &&
     state.fx.stages.every(s=>s.status==='confirmed'), 'Native processing unavailable or changed')
-  const template = read(path.join(dir,spec.entry+'.rpp'))
+  const job = { dir, dest, meek, spec, host, receipt, processing:state.fx }
+  const { evidence, pcm } = renderProject(job,spec.entry,'')
+  write(path.join(dest,'verified.json'), JSON.stringify(evidence,null,2)+'\n')
+  if (move) {
+    // Finish the original first. A failed trial must leave a verified rollback.
+    const trial = path.join(dest,'trial')
+    fs.mkdirSync(trial)
+    try {
+      write(path.join(dir,'trial.lua'), 'local trial_db='+lua(level)+'\n'+script)
+      host('trial')
+      const receipt = read(path.join(dir,'trial-host.txt'))
+      assert.equal(receipt,'7.76/x64 OK','Trial failed. See session/trial-host.txt')
+      const shot = n => JSON.parse(read(path.join(dir,'snapshot-'+n+'.json')))
+      checkTrial(shot(1),shot(2),level)
+      const alt = renderProject({...job,dest:trial,receipt},'Trial','trial-')
+      checkSamples(pcm.backing,alt.pcm.backing,1)
+      const delta = Number(move[0])
+      const error = checkSamples(pcm.vocal,alt.pcm.vocal,10**(delta/20))
+      const comparison = { rollback_project:spec.entry, original_vocal_db:report.plan.vocal_db,
+        trial_vocal_db:level, change_db:delta, backing_identical:true, vocal_peak_error:error,
+        listening:'pending' }
+      write(path.join(trial,'verified.json'),JSON.stringify({...alt.evidence,comparison},null,2)+'\n')
+      evidence.trial = comparison
+    } catch (error) {
+      throw Error('Discard the trial and keep session/'+spec.entry+'.rpp. '+error.message)
+    }
+  }
+  console.log(JSON.stringify(evidence))
+}
+
+function renderProject({dir,dest,meek,spec,host,receipt,processing},project,prefix) {
+  const template = read(path.join(dir,project+'.rpp'))
   const wav = part => path.join(dest,part+'.wav')
+  const pcm = {}
   for (const part of parts) {
-    write(path.join(dir,part+'.rpp'), renderCopy(template,part,dest,spec,receipt))
+    write(path.join(dir,prefix+part+'.rpp'), renderCopy(template,part,dest,spec,receipt))
     assert(!fs.existsSync(wav(part)))
-    host(part)
+    host(prefix+part)
     assert(fs.existsSync(wav(part)), 'Missing '+part+' print')
-    markPrint(wav(part))
+    pcm[part] = markPrint(wav(part))
   }
   const check = JSON.parse(run(meek, ['verify-render', ...parts.flatMap(p => ['--'+p,wav(p)])]))
   assert(check.passed && check.frames === spec.frames, 'Unexpected render bounds')
@@ -122,9 +159,9 @@ function preview(args) {
   let peak = 0
   for (let i=0; i<tail.stdout.length; i+=4) peak = Math.max(peak,Math.abs(tail.stdout.readFloatLE(i)))
   assert(peak <= 1e-5, 'Vocal decay still active')
-  const evidence = { ...check, host:'7.76/x64', project:spec.entry, processing:state.fx, extra_seconds:5, final_second_peak:peak }
-  write(path.join(dest,'verified.json'), JSON.stringify(evidence,null,2)+'\n')
-  console.log(JSON.stringify(evidence))
+  const evidence = { ...check, host:'7.76/x64', project, processing, extra_seconds:5,
+    final_second_peak:peak, mix_true_peak_dbtp:truePeak(pcm.mix.file) }
+  return { evidence, pcm }
 }
 
 module.exports = { expectations, renderCopy, launch, preview, run }

@@ -20,7 +20,7 @@ module.exports = function markPrint(file) {
     assert(header.toString('latin1',0,4)==='RIFF' && header.toString('latin1',8)==='WAVE' &&
       header.readUInt32LE(4)===size-8, 'Invalid RIFF/WAVE size or header')
     // Walk padded top-level chunks without loading samples into memory.
-    let format = false, data = false
+    let format = false, data
     for (let at = 12; at < size;) {
       const chunk = read(at,8)
       const id = chunk.toString('latin1',0,4)
@@ -38,7 +38,7 @@ module.exports = function markPrint(file) {
         format = true
       } else if (id === 'data') {
         assert(format && !data && length > 0 && length%8 === 0, 'Invalid WAV print data')
-        data = true
+        data = { file, offset:at+8, length }
       }
       at = next
     }
@@ -46,6 +46,7 @@ module.exports = function markPrint(file) {
     header.writeUInt32LE(size - 8 + marker.length,4)
     assert.equal(fs.writeSync(fd,marker,0,marker.length,size),marker.length)
     assert.equal(fs.writeSync(fd,header,4,4,4),4)
+    return data
   } finally {
     fs.closeSync(fd)
   }

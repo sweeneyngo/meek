@@ -10,7 +10,7 @@ pub use ambience::{Ambience, ambience};
 mod compression;
 mod deess;
 mod foundation;
-pub use foundation::{Foundation, Response};
+pub use foundation::{EqAudition, Foundation, Response};
 mod resonance;
 pub use resonance::PeakSupport;
 mod review;

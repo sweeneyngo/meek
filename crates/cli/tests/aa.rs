@@ -378,3 +378,34 @@ fn recurring_whistle_has_three_audition_times_and_no_processing_action() {
     assert!(!report["plan"].to_string().contains("stationary_peak"));
     assert!(report["foundation"].is_null());
 }
+
+#[test]
+fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "voice.wav", "aevalsrc=0.08*sin(2*PI*350*t):s=48000:d=6");
+    fixture(d, "backing.wav", r"aevalsrc=0.08*sin(2*PI*if(lt(t\,4)\,380\,1000)*t):s=48000:d=6");
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav"]);
+    let run = |cmd: &mut Command| {
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let text = String::from_utf8(cmd.arg("--responsive").output().unwrap().stdout).unwrap();
+    let trial = run(cmd.arg("--json"));
+    let evidence = &trial["foundation"]["evidence"];
+    assert_eq!(evidence["eq_gain_db"], -1.5);
+    let cue = &evidence["eq_audition"];
+    for key in ["overlap", "control"] {
+        let seconds = |i: usize| cue[key][i].as_f64().unwrap() / 48000.;
+        assert!(text.contains(&format!("{:.2}-{:.2} s", seconds(0), seconds(1))), "{text}");
+    }
+    assert!(text.contains("fader") && text.contains("Band 2") && text.contains("bypass"));
+    let balance = run(cli()
+        .current_dir(d)
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav", "--json"]));
+    assert_eq!(balance["plan"], trial["plan"]);
+    assert!(balance["foundation"].is_null());
+}

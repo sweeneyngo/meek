@@ -1,6 +1,6 @@
 //! Dry-input evidence for an optional audition. Never infer a target from another mixer.
 use super::compression::Drive;
-use super::{Audio, HOP, MixPlan, Observation, Serialize, T, Track, db, median, rounded};
+use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, T, Track, db, median, rounded};
 use crate::stats::percentile;
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -10,6 +10,8 @@ pub struct Foundation {
     pub active_range_db: f64,
     pub sibilant_events: usize,
     pub eq_gain_db: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_audition: Option<EqAudition>,
     pub leveling_threshold_db: Option<f64>,
     pub deess_threshold_db: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28,6 +30,46 @@ pub struct Response {
     pub leveling_ratio: Option<f64>,
     pub deess_ratio: Option<f64>,
     pub deess_spans: Vec<[usize; 2]>,
+}
+
+/// Sample ranges in the dry sources. These are listening cues only.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct EqAudition {
+    pub overlap: [usize; 2],
+    pub control: Option<[usize; 2]>,
+}
+
+// Find the longest uninterrupted run of qualifying frames. Ties favor
+// the first run. An excluded frame or phrase break interrupts the run.
+#[derive(Default)]
+struct Passage {
+    start: usize,
+    end: usize,
+    best: [usize; 2],
+}
+
+impl Passage {
+    fn push(&mut self, i: usize) {
+        if i != self.end {
+            self.start = i;
+        }
+        self.end = i + 1;
+        if self.end - self.start > self.best[1] - self.best[0] {
+            self.best = [self.start, self.end];
+        }
+    }
+
+    fn interval(&self) -> Option<[usize; 2]> {
+        let [start, end] = self.best;
+        let length = end - start;
+        if length < 50 {
+            return None;
+        }
+        // Center the audition within the run and show up to two seconds.
+        let width = length.min(200);
+        let a = start + (length - width) / 2;
+        Some([a * HOP, (a + width) * HOP])
+    }
 }
 
 fn low_mid(t: &Track, i: usize) -> f64 {
@@ -52,6 +94,9 @@ pub(super) fn suggest(
     let mut levels = vec![];
     let mut drive = Drive::default();
     let mut overlap = 0;
+    let mut busy = Passage::default();
+    let mut clear = Passage::default();
+    let bed_end = (p.instrumental.frames as u64 * SR as u64 / p.instrumental.rate as u64) as usize;
     let active = |i: usize| {
         i < x.len() / HOP && i < v.k.len() && db(v.k[i] as f64) >= gate.max(-85.) && b.k.get(i).is_some_and(|&k| db(k as f64) > -75.)
     };
@@ -76,8 +121,20 @@ pub(super) fn suggest(
             if responsive {
                 drive.push(i, level, &p.rides);
             }
-            if low_mid(v, i) >= 0.25 && low_mid(b, i) >= 0.1 {
-                overlap += 1
+            if low_mid(v, i) >= 0.25 {
+                let backing = low_mid(b, i);
+                if backing >= 0.1 {
+                    overlap += 1;
+                }
+                // Keep the existing aggregate decision. Only full, paired
+                // frames can anchor a listening comparison.
+                if (i + 1) * HOP <= bed_end {
+                    if backing >= 0.1 {
+                        busy.push(i);
+                    } else if backing <= 0.05 {
+                        clear.push(i);
+                    }
+                }
             }
         }
     }
@@ -100,13 +157,18 @@ pub(super) fn suggest(
         })
         .collect();
     let bursts: Vec<_> = events.iter().map(|&(_, level)| level).collect();
+    let eq_gain_db = (share >= 15.).then_some(-1.);
     let mut result = Foundation {
         response: None,
         paired_frames: levels.len(),
         low_mid_overlap_percent: rounded(share),
         active_range_db: rounded(range),
         sibilant_events: bursts.len(),
-        eq_gain_db: (share >= 15.).then_some(-1.),
+        eq_gain_db,
+        eq_audition: eq_gain_db.and(busy.interval()).map(|overlap| EqAudition {
+            overlap,
+            control: clear.interval(),
+        }),
         leveling_threshold_db: (range >= 5. && high >= -36.).then(|| (high - 1.).clamp(-32., -8.).round()),
         deess_threshold_db: (bursts.len() >= 3 && p.vocal.rate >= 24000).then(|| (median(&bursts) - 4.).clamp(-36., -12.).round()),
     };

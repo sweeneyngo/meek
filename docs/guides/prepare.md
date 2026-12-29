@@ -36,6 +36,12 @@ The trial requires a reliable balance and at least 300 paired active 10 ms frame
 
 Both compressors leave auto makeup off. Render the same passage twice, match listening levels, check peaks and toggle each stage separately. The gain plan does not predict processed peaks. Keep an effect only if it helps the words in context.
 
+### Hear the low-mid tradeoff
+
+When AA offers the bell, the text report can point to a short passage where voice and backing share low mids. Loop a few seconds around it with the backing on. Compare three versions at matched listening loudness. Start with Band 2 bypassed, then try a small vocal fader move with it still bypassed. Restore the fader before enabling the bell. If the words are equally clear with a level move, or vowels lose body with the bell, leave the bell off.
+
+In `foundation.evidence.eq_audition`, `overlap` is the start and exclusive end in samples. Divide by `plan.clock` for seconds. The optional `control` points to a second passage where the vocal still meets the 25% threshold and the active backing has at most 5% of its weighted power in that band. Check vowel body there too. Each cue uses the longest uninterrupted run of at least 50 qualifying 10 ms frames, centered and limited to two seconds. Without such a run for overlap, AA omits the cues even when shorter events added up to a proposed cut. These cues never change the settings.
+
 ## Compare insert strength
 
 Run `meek prepare --vocal dry.wav --inst backing.wav --responsive --out trial`. This includes the Foundation audition when supported. To keep the same room and echo settings, use the same `--space` and tempo arguments in both trials. Use different output folders. The comparison leaves the faders, pre-FX rides and send settings alone. The processed audio feeding a send can still change. The flag conflicts with `--neutral`.

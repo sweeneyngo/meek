@@ -10,6 +10,25 @@ fn span(event: &Value, clock: f64) -> String {
     format!("{:.3}-{:.3} s", seconds("start"), seconds("end"))
 }
 
+fn eq_check(evidence: &Value, clock: f64) -> String {
+    let cue = &evidence["eq_audition"];
+    let time = |v: &Value| format!("{:.2}-{:.2} s", v[0].as_f64().unwrap() / clock, v[1].as_f64().unwrap() / clock);
+    let mut text = format!("Low mids overlap in {}% of paired frames.", evidence["low_mid_overlap_percent"]);
+    if cue["overlap"].is_array() {
+        text.push_str(&format!(" Check {} with the backing.", time(&cue["overlap"])));
+        if cue["control"].is_array() {
+            text.push_str(&format!(
+                " Check vowel body at {} where the backing has less low-mid energy.",
+                time(&cue["control"])
+            ));
+        }
+    } else {
+        text.push_str(" No sustained example found. Bypass Band 2 first.");
+    }
+    text.push_str(" Compare bypass, a small vocal fader move with EQ off and the Band 2 bell cut at matched loudness. Reset the fader between trials. Bypass if words are no clearer or vowels sound thin.");
+    text
+}
+
 pub(super) fn summary(value: &Value) -> Vec<String> {
     let plan = &value["plan"];
     if plan["neutral"] == true {
@@ -31,13 +50,7 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     }
     for (index, stage) in stages.iter().enumerate() {
         let (label, why) = match stage["role"].as_str() {
-            Some("low_mid") => (
-                "ReaEQ",
-                format!(
-                    "Low mids overlap in {}% of paired frames. Try the Band 2 bell cut. Compare with bypass at matched loudness in busy and sparse passages. Bypass if words are no clearer or vowels sound thin.",
-                    evidence["low_mid_overlap_percent"]
-                ),
-            ),
+            Some("low_mid") => ("ReaEQ", eq_check(evidence, clock)),
             Some("leveling") if evidence["response"].is_object() => {
                 let response = &evidence["response"];
                 let start = response["first_peak_start"].as_f64().unwrap() / clock;
@@ -165,6 +178,17 @@ mod tests {
         assert!(text.contains("Check 1.00-2.00 s") && text.contains("9.54 dB"));
         assert!(text.contains("Estimated steady reduction") && text.contains("0.28 dB"));
         assert!(!text.contains("12 dB"));
+    }
+
+    #[test]
+    fn eq_check_leaves_missing_examples_out() {
+        let mut evidence = json!({"low_mid_overlap_percent":18.4});
+        let text = eq_check(&evidence, 48000.);
+        assert!(text.contains("No sustained example") && text.contains("Bypass Band 2 first"));
+        assert!(!text.contains("Check ") && !text.contains("masking"));
+        evidence["eq_audition"] = json!({"overlap":[48000,72000],"control":null});
+        let text = eq_check(&evidence, 48000.);
+        assert!(text.contains("Check 1.00-1.50 s") && !text.contains("Check vowel body"));
     }
 
     #[test]

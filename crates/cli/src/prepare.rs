@@ -2,7 +2,7 @@
 mod native;
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{MixPlan, Review, Source, review_inputs},
+    prepare::{MixPlan, Review, Source, review_with_inserts},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -31,6 +31,9 @@ pub struct Options {
     /// Also offer a separate stock vocal FX audition when evidence supports it
     #[arg(long, conflicts_with = "neutral")]
     foundation: bool,
+    /// Audition variable EQ depth, compression and de-essing ratios
+    #[arg(long, conflicts_with = "neutral")]
+    responsive: bool,
     /// Include a separate Foundation audition with wet-only vocal returns
     #[arg(long, conflicts_with = "neutral")]
     space: bool,
@@ -182,7 +185,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         observations,
         foundation,
         sections,
-    } = review_inputs(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
+    } = review_with_inserts(&v.audio, &b.audio, v.source, b.source, o.neutral, o.responsive)?;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
             "-{:x}",
@@ -220,7 +223,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
     let mut report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
-    if o.foundation || o.space {
+    if o.foundation || o.space || o.responsive {
         let stages = foundation.as_ref().map(native::stages).unwrap_or_default();
         let mut entry = None;
         if !stages.is_empty() {
@@ -353,7 +356,21 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 "Balance only. No FX or mastering. In a new blank REAPER project run {}",
                 o.out.join("Open Meek.lua").display()
             ));
-            if o.foundation || o.space {
+            if o.foundation || o.space || o.responsive {
+                if o.responsive {
+                    let detail = &value["foundation"]["evidence"]["response"];
+                    if !detail.is_null() {
+                        lines.push(format!(
+                            "Responsive audition | low-mid overlap {}% | recurring peaks in {} of {} usable seconds | burst level {}",
+                            value["foundation"]["evidence"]["low_mid_overlap_percent"],
+                            detail["peak_windows"],
+                            detail["active_windows"],
+                            detail["burst_relative_db"]
+                                .as_f64()
+                                .map_or_else(|| "unavailable".into(), |db| format!("{db:+.1} dB vs active vocal"))
+                        ));
+                    }
+                }
                 if let Some(entry) = value["foundation"]["entry"].as_str() {
                     lines.push(format!(
                         "Optional vocal FX audition in a separate empty project: {}",

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 mod ambience;
 pub use ambience::{Ambience, ambience};
 mod foundation;
-pub use foundation::Foundation;
+pub use foundation::{Foundation, Response};
 mod review;
 mod sections;
 pub use review::Observation;
@@ -238,6 +238,17 @@ pub struct Review {
 }
 
 pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<Review, String> {
+    review_with_inserts(v, b, vocal, instrumental, neutral, false)
+}
+
+pub fn review_with_inserts(
+    v: &Audio,
+    b: &Audio,
+    vocal: Source,
+    instrumental: Source,
+    neutral: bool,
+    responsive: bool,
+) -> Result<Review, String> {
     for (x, s) in [(v, &vocal), (b, &instrumental)] {
         if x.is_empty() || x.0[1].len() != x.len() || s.rate == 0 || x.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
             return Err("invalid decoded audio".into());
@@ -379,7 +390,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
     let notes = placement(&p.phrases, &vt, &bt, gate);
     let observations = review::listen(&vt, &voice, &p, gate, limit);
     let foundation = if reliable {
-        foundation::suggest(v, &vt, &bt, &p, gate, &observations)
+        foundation::suggest(v, &vt, &bt, &p, gate, &observations, responsive)
     } else {
         None
     };

@@ -266,6 +266,26 @@ fn foundation_is_separate_and_evidence_gated() {
     assert_eq!(auto["space"]["returns"].as_array().unwrap().len(), 1);
     assert_eq!(auto["space"]["evidence"]["reason"], "few_phrase_starts");
     assert_eq!(auto["foundation"], *f);
+    let variant = args(d).args(["responsive", "--space", "--responsive"]).output().unwrap();
+    assert!(variant.status.success());
+    let variant: Value = serde_json::from_slice(&variant.stdout).unwrap();
+    assert_eq!(variant["space"], auto["space"]);
+    assert_eq!(variant["plan"], auto["plan"]);
+    let extra = &variant["foundation"]["evidence"]["response"];
+    assert!((1.2..=1.35).contains(&extra["deess_ratio"].as_f64().unwrap()));
+    assert_eq!(
+        variant["foundation"]["stages"].as_array().unwrap().last().unwrap()["controls"][1]["value"],
+        extra["deess_ratio"]
+    );
+    assert!(f["evidence"].get("response").is_none());
+    assert!(
+        !args(d)
+            .args(["neutral-fx", "--responsive", "--neutral"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     let short = args(d).args(["short", "--space", "--fixed-space"]).output().unwrap();
     let short: Value = serde_json::from_slice(&short.stdout).unwrap();
     assert_eq!(short["space"]["returns"][1]["controls"][0]["value"], 120.);

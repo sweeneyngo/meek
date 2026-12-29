@@ -1,5 +1,9 @@
+#[path = "explain.rs"]
+mod explain;
 #[path = "foundation.rs"]
 mod native;
+#[path = "readback.rs"]
+mod readback;
 use meek_core::{
     dsp::{Audio, SR},
     prepare::{Ambience, MixPlan, Review, Source, review_with_inserts},
@@ -298,19 +302,14 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         sends,
         estimate,
     };
-    let id = if let Some(dir) = dir {
-        Some(save_session(dir, &result, &v, &b, o)?)
-    } else {
-        None
-    };
-    let report = result.report(o, id);
     if let Some(dir) = dir {
-        write(dir.join("report.json"), &report)?;
+        save_session(dir, &result, &v, &b, o)
+    } else {
+        Ok(result.report(o, None))
     }
-    Ok(report)
 }
 
-fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options) -> Result<String> {
+fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options) -> Result<Value> {
     let p = &result.review.plan;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
@@ -318,6 +317,8 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
         );
     write(dir.join("plan.json"), &p)?;
+    let report = result.report(o, Some(id.clone()));
+    write(dir.join("report.json"), &report)?;
     // Keep identity separate from reproducible options and actual insert/return controls.
     let settings = json!({
         "neutral":o.neutral, "foundation":o.foundation||o.responsive||o.space,
@@ -328,6 +329,7 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     let manifest = json!({
         "schema":1,"run":id,"version":env!("CARGO_PKG_VERSION"),
         "plan_sha256":hash(&dir.join("plan.json"))?,"settings_sha256":digest,
+        "report_sha256":hash(&dir.join("report.json"))?,
         "vocal":{"file":v.name,"sha256":v.hash},
         "instrumental":{"file":b.name,"sha256":b.hash}
     });
@@ -378,7 +380,7 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
             ),
         )?;
     }
-    Ok(id)
+    Ok(report)
 }
 
 impl Prepared {
@@ -439,6 +441,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 count,
                 if count == 1 { "" } else { "s" }
             )];
+            lines.extend(explain::summary(&value));
             for r in p["rides"].as_array().unwrap() {
                 lines.push(format!(
                     "{:.3}-{:.3} s: {} dB",
@@ -688,11 +691,12 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
             rides.push(json!({"start":r.start,"status":status}));
         }
     }
+    let fx = readback::compare(bundle, &m, &s);
     if text {
-        lines.push("FX unplanned. Only planned gain changes are compared.".into());
+        lines.extend(readback::text(&fx));
         return Ok(lines.join("\n"));
     }
-    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"rides":rides,"fx":"unplanned"}).to_string())
+    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"rides":rides,"fx":fx}).to_string())
 }
 
 #[cfg(test)]

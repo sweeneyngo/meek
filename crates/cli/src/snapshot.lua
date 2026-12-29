@@ -2,42 +2,159 @@
 local r=reaper
 local dir=select(2,r.get_action_context()):match("^(.*[/\\])")
 local function db(x) return 20*math.log(math.max(x,1e-12),10) end
-local function describe(role)
-  local t
-  for i=0,r.CountTracks(0)-1 do
-    local track=r.GetTrack(0,i)
-    local _,id=r.GetSetMediaTrackInfo_String(track,"P_EXT:meek","",false)
+local function number(x)
+  if not x or x~=x or math.abs(x)==math.huge then return "null" end
+  return (("%.12g"):format(x):gsub(",","."))
+end
+local function field(track,key)
+  local ok,value=r.GetSetMediaTrackInfo_String(track,"P_EXT:meek"..key,"",false)
+  if ok then return value end
+end
+local function guid(t,i)
+  local value=r.TrackFX_GetFXGUID(t,i)
+  if value and value:match("^%{[%x%-]+%}$") then return value end
+end
+
+local roles={"Vocal","Instrumental","Vocal Room","Vocal Echo"}
+local tracks={}
+for i=0,r.CountTracks(0)-1 do
+  local track=r.GetTrack(0,i)
+  local id=field(track,"")
+  for _,role in ipairs(roles) do
     if id==run.."/"..role then
-      if t then return "null" end
-      t=track
+      -- Keep false distinct from a missing role even with more than two copies.
+      if tracks[role]==nil then tracks[role]=track else tracks[role]=false end
     end
   end
+end
+
+local function describe(t)
   if not t then return "null" end
   local fx,points={},{}
   for i=0,r.TrackFX_GetCount(t)-1 do
-    fx[#fx+1]=('{"id":"%s","enabled":%s}'):format(r.TrackFX_GetFXGUID(t,i),tostring(r.TrackFX_GetEnabled(t,i)))
+    local id=guid(t,i)
+    if id then fx[#fx+1]=('{"id":"%s","enabled":%s}'):format(id,tostring(r.TrackFX_GetEnabled(t,i))) end
   end
   local env=r.GetTrackEnvelopeByChunkName(t,"<VOLENV")
   local active=true
   if env then
-    local _,chunk=r.GetEnvelopeStateChunk(env,"",false)
+    local valid,chunk=r.GetEnvelopeStateChunk(env,"",false)
+    if not valid or r.CountAutomationItems(env)>0 then return "null" end
     active=chunk:match("ACT 1")~=nil
-    if r.CountAutomationItems(env)>0 then return "null" end
     for i=0,r.CountEnvelopePoints(env)-1 do
       local ok,time,value,shape=r.GetEnvelopePoint(env,i)
       if not ok then return "null" end
       local gain=r.ScaleFromEnvelopeMode(r.GetEnvelopeScalingMode(env),value)
-      points[#points+1]=("[%d,%.6f,%d]"):format(math.floor(time*48000+0.5),db(gain),shape)
+      points[#points+1]=("[%d,%s,%d]"):format(math.floor(time*48000+0.5),number(db(gain)),shape)
     end
   end
-  return ('{"db":%.6f,"active":%s,"points":[%s],"fx":[%s]}'):format(db(r.GetMediaTrackInfo_Value(t,"D_VOL")),tostring(active),table.concat(points,","),table.concat(fx,","))
+  return ('{"db":%s,"active":%s,"points":[%s],"fx":[%s]}'):format(
+    number(db(r.GetMediaTrackInfo_Value(t,"D_VOL"))),tostring(active),table.concat(points,","),table.concat(fx,","))
 end
-local a,b=describe("Vocal"),describe("Instrumental")
+
+local vocal=tracks.Vocal
+local wet_index={ReaComp=22,ReaEQ=17,ReaVerbate=9,ReaDelay=13}
+local function identify(t,slot)
+  local _,name=r.TrackFX_GetFXName(t,slot,"")
+  local ok,id=r.TrackFX_GetNamedConfigParm(t,slot,"fx_ident")
+  if not ok or not id then return end
+  for fx in pairs(wet_index) do
+    local expected=(r.GetExePath().."/Plugins/FX/"..fx..".dll"):lower():gsub("\\","/")
+    if name=="VST: "..fx.." (Cockos)" and id:lower():gsub("\\","/"):match("^(.-)<")==expected then
+      return fx
+    end
+  end
+end
+
+local function return_send(t,fx,display)
+  if r.GetTrackNumSends(t,-1)~=1 then return "null",false end
+  local slot
+  for i=0,r.GetTrackNumSends(vocal,0)-1 do
+    if r.GetTrackSendInfo_Value(vocal,0,i,"P_DESTTRACK")==t then
+      if slot then return "null",false end
+      slot=i
+    end
+  end
+  if not slot then return "null",false end
+  local function send(key) return r.GetTrackSendInfo_Value(vocal,0,slot,key) end
+  local level=send("D_VOL")
+  local gain=number(db(level))
+  if level<=0 or (fx~="ReaDelay" and fx~="ReaVerbate") then return gain,false end
+  for key,want in pairs({I_SENDMODE=0,I_SRCCHAN=0,I_DSTCHAN=0,I_MIDIFLAGS=31,
+                         D_PAN=0,B_MUTE=0,B_PHASE=0,B_MONO=0}) do
+    if send(key)~=want then return gain,false end
+  end
+  for key,want in pairs({B_MAINSEND=1,B_MUTE=0,D_VOL=1,D_PAN=0,B_PHASE=0}) do
+    if r.GetMediaTrackInfo_Value(t,key)~=want then return gain,false end
+  end
+  local wet=wet_index[fx]
+  local routed=r.TrackFX_GetCount(t)==1 and r.GetTrackNumSends(t,0)==0
+    and tonumber(display[0])==0 and display[1]=="-inf"
+    and tonumber(display[wet])==100 and display[wet+1]=="normal"
+  if fx=="ReaDelay" then
+    routed=routed and display[2]=="ON" and display[5]=="-inf"
+  end
+  return gain,routed
+end
+
+local function slot_record(role,t,i)
+  local fx=identify(t,i)
+  local id=guid(t,i)
+  local matched=fx~=nil and id~=nil and id==field(t,"_fx_"..i)
+  local enabled=r.GetMediaTrackInfo_Value(t,"I_FXEN")==1 and r.TrackFX_GetEnabled(t,i)
+  local offline=r.TrackFX_GetOffline(t,i)
+  local controls,display={},{}
+  if fx and not offline then
+    for k=0,r.TrackFX_GetNumParams(t,i)-1 do
+      local ok,text=r.TrackFX_GetFormattedParamValue(t,i,k,"")
+      if ok then
+        display[k]=text
+        local value=number(tonumber(text))
+        if value~="null" then controls[#controls+1]=('"%d":%s'):format(k,value) end
+      end
+    end
+  end
+  local gain,routed="null",true
+  if role~="Vocal" then gain,routed=return_send(t,fx,display) end
+  -- Only fixed role and effect labels and numeric displays enter the snapshot.
+  return ('{"track":"%s","slot":%d,"effect":%s,"matched":%s,"enabled":%s,"offline":%s,'..
+          '"controls":{%s},"send_db":%s,"routed":%s}'):format(
+    role,i,fx and '"'..fx..'"' or "null",tostring(matched),tostring(enabled),tostring(offline),
+    table.concat(controls,","),gain,tostring(routed))
+end
+
+local function native()
+  if not vocal then return "null","null" end
+  local variant=field(vocal,"_variant")
+  if variant~="Meek" and variant~="Foundation" and variant~="Space" then return "null","null" end
+  local label='"'..variant..'"'
+  local count=tonumber(field(vocal,"_returns"))
+  if not tracks.Instrumental or not (count==0 or count==1 or count==2)
+    or (variant=="Space")~=(count>0) then return label,"null" end
+  for j=1,2 do
+    local t=tracks[roles[j+2]]
+    if t==false or (t~=nil)~=(j<=count) then return label,"null" end
+  end
+  local slots={}
+  for _,role in ipairs({"Vocal","Vocal Room","Vocal Echo"}) do
+    local t=tracks[role]
+    if t then
+      for i=0,r.TrackFX_GetCount(t)-1 do slots[#slots+1]=slot_record(role,t,i) end
+    end
+  end
+  return label,"["..table.concat(slots,",").."]"
+end
+
+local a,b=describe(vocal),describe(tracks.Instrumental)
 if a=="null" and b=="null" then r.ShowMessageBox("No matching AA tracks","Meek",0);return end
+local ok,variant,slots=pcall(native)
+if not ok then variant,slots="null","null" end
+assert(run:match("^[%w._%-]+$"))
 local i=1
 local function path() return dir.."snapshot-"..i..".json" end
 while r.file_exists(path()) do i=i+1 end
 local f=assert(io.open(path(),"w"))
-assert(f:write(('{"schema":1,"run":"%s","vocal":%s,"instrumental":%s}\n'):format(run,a,b)))
+assert(f:write(('{"schema":1,"run":"%s","vocal":%s,"instrumental":%s,"variant":%s,"native":%s}\n')
+  :format(run,a,b,variant,slots)))
 assert(f:close())
 r.ShowMessageBox("Wrote snapshot-"..i..".json","Meek",0)

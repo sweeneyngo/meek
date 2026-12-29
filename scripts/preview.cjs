@@ -37,7 +37,7 @@ function expectations(report, manifest) {
     [r.end-960, r.gain_db], [r.end, 0]])
   if (rides.length) rides.unshift([0, 0])
   const lengths = [plan.vocal, plan.instrumental].map(s => s.frames / s.rate)
-  const expected = { entry, chains, lengths, rides, sends: returns.map(s => s.send_db),
+  const expected = { run_id: report.run, entry, chains, lengths, rides, sends: returns.map(s => s.send_db),
     gain: [plan.vocal_db, plan.instrumental_db], media: [manifest.vocal.file, manifest.instrumental.file] }
   const header = Object.entries(expected).map(([k,v]) => 'local '+k+'='+lua(v)+'\n').join('')
   const frames = Math.ceil(Math.max(...lengths)*48000) + 5*48000
@@ -97,6 +97,13 @@ function preview(args) {
   write(path.join(dir,'inspect.lua'), spec.header + read(path.join(__dirname,'preview.lua')))
   host('inspect')
   const receipt = read(path.join(dir,'host.txt'))
+  assert.equal(receipt,'7.76/x64 OK','Host readback failed. See session/host.txt')
+  const state = JSON.parse(run(meek,['retained','--bundle',dir,'--snapshot',path.join(dir,'snapshot-1.json')]))
+  assert(state.run===report.run && state.vocal==='kept' && state.instrumental==='kept' &&
+    state.rides.every(r=>r.status==='kept'), 'Gain readback mismatch')
+  if (spec.entry==='Meek') assert.equal(state.fx,'unplanned')
+  else assert(state.fx.variant===spec.entry && state.fx.stages.length>0 &&
+    state.fx.stages.every(s=>s.status==='confirmed'), 'Native processing unavailable or changed')
   const template = read(path.join(dir,spec.entry+'.rpp'))
   const wav = part => path.join(dest,part+'.wav')
   for (const part of parts) {
@@ -113,7 +120,7 @@ function preview(args) {
   let peak = 0
   for (let i=0; i<tail.stdout.length; i+=4) peak = Math.max(peak,Math.abs(tail.stdout.readFloatLE(i)))
   assert(peak <= 1e-5, 'Vocal decay still active')
-  const evidence = { ...check, host:'7.76/x64', project:spec.entry, extra_seconds:5, final_second_peak:peak }
+  const evidence = { ...check, host:'7.76/x64', project:spec.entry, processing:state.fx, extra_seconds:5, final_second_peak:peak }
   write(path.join(dest,'verified.json'), JSON.stringify(evidence,null,2)+'\n')
   console.log(JSON.stringify(evidence))
 }

@@ -45,6 +45,10 @@ fn two_files() {
     let b = run("b 2");
     assert_ne!(a["run"], b["run"]);
     assert_eq!(a["plan"], b["plan"]);
+    assert_eq!(a["observations"], b["observations"]);
+    assert_eq!(a["observations"][0]["kind"], "short_peak");
+    assert_eq!(a["observations"][0]["metric"], "rise_db");
+    assert!(a["plan"].get("observations").is_none());
     let p = &a["plan"];
     assert_eq!(p["vocal"]["rate"], 44100);
     assert_eq!(p["instrumental"]["frames"], 192000);
@@ -92,6 +96,7 @@ fn two_files() {
     let n = serde_json::from_slice::<Value>(&neutral.stdout).unwrap();
     assert_eq!(n["plan"]["vocal_db"], 0.);
     assert_eq!(n["plan"]["rides"], serde_json::json!([]));
+    assert_eq!(n["observations"], serde_json::json!([]));
     fs::write(d.join("bed.flac"), b"bad").unwrap();
     assert!(!args(d).arg("bad").output().unwrap().status.success());
     assert!(!d.join("bad").exists());

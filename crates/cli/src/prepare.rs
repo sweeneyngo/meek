@@ -1,6 +1,6 @@
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{MixPlan, Source, analyze},
+    prepare::{MixPlan, Review, Source, review_inputs},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -162,7 +162,11 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
     if v.hash == b.hash {
         return Err("vocal and instrumental are identical".into());
     }
-    let (p, placement) = analyze(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
+    let Review {
+        plan: p,
+        placement,
+        observations,
+    } = review_inputs(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
             "-{:x}",
@@ -196,7 +200,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         dir.join("Snapshot.lua"),
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
-    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"unsupported":["FX","mastering"]});
+    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"unsupported":["FX","mastering"]});
     write(dir.join("report.json"), &report)?;
     Ok(report)
 }
@@ -243,6 +247,31 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 }
                 if notes.len() > 3 {
                     lines.push(format!("See report.json for all {} passages.", notes.len()));
+                }
+            }
+            let observations = value["observations"].as_array().unwrap();
+            if !observations.is_empty() {
+                lines.push("Dry vocal listening checks (before processing):".into());
+                for n in observations.iter().take(3) {
+                    let unit = match n["metric"].as_str() {
+                        Some("high_band_percent") => "% of weighted energy near 5–10 kHz",
+                        Some("presence_band_percent") => "% of weighted energy near 2–4 kHz",
+                        Some("tail_decay_db") => " dB decay",
+                        _ => " dB above surrounding levels",
+                    };
+                    lines.push(format!(
+                        "{:.2}–{:.2} s · {} ({}) · {:.1}{}. {}",
+                        n["start"].as_f64().unwrap() / SR as f64,
+                        n["end"].as_f64().unwrap() / SR as f64,
+                        n["kind"].as_str().unwrap().replace('_', " "),
+                        n["confidence"].as_str().unwrap(),
+                        n["value"].as_f64().unwrap(),
+                        unit,
+                        n["cue"].as_str().unwrap()
+                    ));
+                }
+                if observations.len() > 3 {
+                    lines.push(format!("See report.json for all {} vocal checks.", observations.len()));
                 }
             }
             lines.push(format!(

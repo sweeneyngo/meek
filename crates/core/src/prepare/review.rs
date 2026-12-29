@@ -1,0 +1,162 @@
+//! Observations about the dry export. They never change the plan.
+use super::{HOP, MixPlan, T, Track, median, rounded};
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+pub struct Observation {
+    pub start: usize,
+    pub end: usize,
+    pub kind: &'static str,
+    pub confidence: &'static str,
+    pub metric: &'static str,
+    pub value: f64,
+    pub cue: &'static str,
+}
+
+fn runs(mask: &[bool]) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        while i < mask.len() && !mask[i] {
+            i += 1;
+        }
+        let first = i;
+        while i < mask.len() && mask[i] {
+            i += 1;
+        }
+        (first < i).then_some((first, i))
+    })
+}
+
+pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: usize) -> Vec<Observation> {
+    let mut out = vec![];
+    if p.phrases.is_empty() {
+        return out;
+    }
+    let db = &db[..db.len().min(limit / HOP)];
+    let active = |x: f64| x >= gate && x > -85.;
+    let mut bright = vec![false; db.len()];
+    let mut hiss = bright.clone();
+    let mut top = vec![0.; db.len()];
+    let mut presence = top.clone();
+    for i in 0..db.len() {
+        if !active(db[i]) {
+            continue;
+        }
+        for (j, &hz) in T.centers.iter().enumerate() {
+            let share = f64::from(track.bands[i][j]) * T.k_band[j] / f64::from(track.k[i]);
+            if (2000.0..5000.0).contains(&hz) {
+                presence[i] += share;
+            }
+            if (5000.0..=10080.0).contains(&hz) {
+                top[i] += share;
+            }
+        }
+        bright[i] = presence[i] >= 0.60;
+        hiss[i] = top[i] >= 0.55;
+    }
+    // Require a return to less high-frequency energy. Sustained brightness is not a consonant.
+    for (a, z) in runs(&hiss) {
+        if !(5..=28).contains(&(z - a)) || a < 10 || z + 10 > db.len() {
+            continue;
+        }
+        let adjacent = |i: usize| active(db[i]) && top[i] < 0.25;
+        if (a - 10..a).filter(|&i| adjacent(i)).count() < 6 || (z..z + 10).filter(|&i| adjacent(i)).count() < 6 {
+            continue;
+        }
+        out.push(Observation {
+            start: a * HOP,
+            end: z * HOP,
+            kind: "possible_sibilance",
+            confidence: "tentative",
+            metric: "high_band_percent",
+            value: rounded(median(&top[a..z]).min(1.) * 100.),
+            cue: "Listen to the consonant with the backing. Keep it if it helps the word read clearly.",
+        });
+    }
+    for (a, z) in runs(&bright) {
+        if z - a < 60 {
+            continue;
+        }
+        out.push(Observation {
+            start: a * HOP,
+            end: z * HOP,
+            kind: "sustained_brightness",
+            confidence: "consistent",
+            metric: "presence_band_percent",
+            value: rounded(median(&presence[a..z]).min(1.) * 100.),
+            cue: "Compare this vowel with a neighboring line at equal loudness. Brightness can be intentional.",
+        });
+    }
+    for &[start, end] in &p.phrases {
+        let (a, z) = (start / HOP, (end / HOP).min(db.len()));
+        if z < a + 60 {
+            continue;
+        }
+        let local = median(&db[a..z]);
+        let raised: Vec<_> = db[a..z].iter().map(|&x| x >= local + 5.).collect();
+        for (first, last) in runs(&raised) {
+            let (s, e) = (first + a, last + a);
+            if first < 15 || e + 15 > z {
+                continue;
+            }
+            let before = median(&db[s - 15..s]);
+            let after = median(&db[e..e + 15]);
+            if !active(before) || !active(after) || (before - after).abs() > 2. {
+                continue;
+            }
+            let contrast = median(&db[s..e]) - before.max(after);
+            if contrast < 5. {
+                continue;
+            }
+            let (kind, cue) = match e - s {
+                8..=35 => (
+                    "short_peak",
+                    "Check the word against its neighbors and audition any proposed ride before adding compression.",
+                ),
+                60.. => (
+                    "sustained_lift",
+                    "Listen for an intentional phrase or chorus lift. Preserve the contrast if it supports the performance.",
+                ),
+                _ => continue,
+            };
+            out.push(Observation {
+                start: s * HOP,
+                end: e * HOP,
+                kind,
+                confidence: "consistent",
+                metric: "rise_db",
+                value: rounded(contrast),
+                cue,
+            });
+        }
+    }
+    // A falling, stereo tail can also be breath or room noise. Never infer a wet/dry setting.
+    let mut i = 15;
+    while i + 30 <= db.len() {
+        let anchor = db[i - 1];
+        if !active(anchor) || anchor - db[i + 3] < 10. {
+            i += 1;
+            continue;
+        }
+        let previous = median(&db[i - 15..i]);
+        let tail = &db[i + 4..i + 30];
+        let fall = median(&tail[..8]) - median(&tail[18..]);
+        let wide = (i + 4..i + 30).filter(|&j| track.side[j] > 0.1 * track.mid[j]).count();
+        if wide >= 20 && fall >= 5. && tail.iter().all(|&x| x > -85. && (8.0..=45.0).contains(&(previous - x))) {
+            out.push(Observation {
+                start: i * HOP,
+                end: (i + 30) * HOP,
+                kind: "possible_ambience",
+                confidence: "tentative",
+                metric: "tail_decay_db",
+                value: rounded(fall),
+                cue: "Solo the gap for a stereo tail or breath. Check the dry export before adding reverb.",
+            });
+            i += 30;
+        } else {
+            i += 1;
+        }
+    }
+    out.sort_by_key(|note| note.start);
+    out
+}

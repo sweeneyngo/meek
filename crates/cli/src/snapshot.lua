@@ -40,7 +40,28 @@ local function unused(t,name)
   if not e then return true end
   if r.CountAutomationItems(e)~=0 or r.CountEnvelopePoints(e)~=0 then return false end
   local valid,chunk=r.GetEnvelopeStateChunk(e,"",false)
-  return valid and chunk:match("\n%s*ACT%s+([01])%s")=="0"
+  local active=valid and chunk:match("\n%s*ACT%s+([01])%s")
+  if not active then return nil end
+  return active=="0"
+end
+
+-- The importer creates a single item and take per source. Never pick one
+-- after a split or comp, even if the active take looks like the original.
+local function media(t)
+  if r.CountTrackMediaItems(t)~=1 then return end
+  local item=r.GetTrackMediaItem(t,0)
+  if not item or r.CountTakes(item)~=1 then return end
+  local take=r.GetActiveTake(item)
+  if not take then return end
+  local mute=r.GetMediaItemInfo_Value(item,"B_MUTE")
+  if mute~=0 and mute~=1 then return end
+  local pre,post=unused(t,"<PANENV"),unused(t,"<PANENV2")
+  if pre==nil or post==nil then return end
+  return ('{"item_gain":%s,"take_gain":%s,"track_pan":%s,"take_pan":%s,'..
+          '"item_muted":%s,"pan_automation":%s,"take_envelopes":%d,"take_fx":%d}'):format(
+    number(r.GetMediaItemInfo_Value(item,"D_VOL")),number(r.GetMediaItemTakeInfo_Value(take,"D_VOL")),
+    number(r.GetMediaTrackInfo_Value(t,"D_PAN")),number(r.GetMediaItemTakeInfo_Value(take,"D_PAN")),
+    tostring(mute==1),tostring(not (pre and post)),r.CountTakeEnvelopes(take),r.TakeFX_GetCount(take))
 end
 
 local function describe(t)
@@ -69,10 +90,11 @@ local function describe(t)
   local volume=r.GetMediaTrackInfo_Value(t,"D_VOL")
   local static=r.GetPlayState()==0 and volume>0 and r.GetMediaTrackInfo_Value(t,"B_MUTE")==0
     and r.GetMediaTrackInfo_Value(t,"I_SOLO")==0
-    and unused(t,"<VOLENV2")
-    and unused(t,"<MUTEENV")
-  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s]}'):format(
-    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),count,table.concat(fx,","))
+    and unused(t,"<VOLENV2")==true
+    and unused(t,"<MUTEENV")==true
+  local ok,details=pcall(media,t)
+  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s}'):format(
+    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),count,table.concat(fx,","),ok and details or "null")
 end
 
 local vocal=tracks.Vocal

@@ -76,6 +76,15 @@ function launch(dir, profile, part) {
      '-Directory',dir,'-Profile',profile,'-Part',part])
 }
 
+function checkEdits(context) {
+  for (const key of ['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx']) {
+    assert.equal(context?.[key],'matched','Check '+key+' before rendering')
+  }
+  for (const key of ['vocal_media','instrumental_media']) {
+    assert.equal(context?.[key]?.status,'matched','Check '+key+' before rendering')
+  }
+}
+
 function preview(args) {
   const options = { 'trial-vocal-db': { type:'string', multiple:true } }
   for (const key of ['vocal','inst','out','profile','meek','bpm']) options[key] = { type: 'string' }
@@ -107,6 +116,7 @@ function preview(args) {
   const state = JSON.parse(run(meek,['retained','--bundle',dir,'--snapshot',path.join(dir,'snapshot-1.json')]))
   assert(state.run===report.run && state.vocal==='kept' && state.instrumental==='kept' &&
     state.rides.every(r=>r.status==='kept'), 'Gain readback mismatch')
+  checkEdits(state.edit_context)
   if (spec.entry==='Meek') assert.equal(state.fx,'unplanned')
   else assert(state.fx.variant===spec.entry && state.fx.stages.length>0 &&
     state.fx.stages.every(s=>s.status==='confirmed'), 'Native processing unavailable or changed')
@@ -165,7 +175,7 @@ function renderProject({dir,dest,meek,spec,host,receipt,processing},project,pref
   return { evidence, pcm }
 }
 
-module.exports = { expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

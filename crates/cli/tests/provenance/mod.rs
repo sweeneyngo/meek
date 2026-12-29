@@ -145,6 +145,7 @@ fn retained_edit_context_is_independent_of_fader_position() {
         assert!(!text.contains("private-marker"));
         text
     };
+    let unknown = json!({"status":"unknown","changes":null});
     let check = |s: &Value, vocal: &str, bed: &str, chain: &str, backing: &str| {
         let result: Value = serde_json::from_str(&read(s, &[])).unwrap();
         assert_eq!(result["fader_balance"]["delta_db"], 0.5);
@@ -152,7 +153,8 @@ fn retained_edit_context_is_independent_of_fader_position() {
         assert_eq!(
             result["edit_context"],
             json!({"vocal_pre_fx":vocal,"instrumental_pre_fx":bed,
-            "vocal_return_fx":chain,"instrumental_fx":backing})
+            "vocal_return_fx":chain,"instrumental_fx":backing,
+            "vocal_media":unknown,"instrumental_media":unknown})
         );
         result
     };
@@ -197,6 +199,53 @@ fn retained_edit_context_is_independent_of_fader_position() {
     s["import_stopped"] = json!({"reason":"missing_fx","muted_and_bypassed":true});
     let stopped: Value = serde_json::from_str(&read(&s, &[])).unwrap();
     assert_eq!(stopped.get("edit_context"), Some(&Value::Null));
+
+    let media = json!({"item_gain":1,"take_gain":1,"track_pan":0,"take_pan":0,"item_muted":false,
+        "pan_automation":false,"take_envelopes":0,"take_fx":0});
+    let matched = json!({"status":"matched","changes":{}});
+    let changed = |changes: Value| json!({"status":"changed","changes":changes});
+    let check_media = |s: &Value, vocal: &Value, bed: &Value| {
+        let result: Value = serde_json::from_str(&read(s, &[])).unwrap();
+        assert_eq!(result["fader_balance"]["delta_db"], 0.5);
+        assert_eq!(&result["edit_context"]["vocal_media"], vocal);
+        assert_eq!(&result["edit_context"]["instrumental_media"], bed);
+    };
+    let mut s = base.clone();
+    s["vocal"]["media"] = media.clone();
+    s["instrumental"]["media"] = media.clone();
+    s["vocal"]["media"]["item_gain"] = json!(1.0000005);
+    check_media(&s, &matched, &matched);
+    s["vocal"]["media"]["take_gain"] = json!(10_f64.powf(-0.5 / 20.));
+    let text = read(&s, &["--text"]);
+    assert!(text.contains("Vocal media") && text.contains("take gain -0.50 dB"), "{text}");
+    for gain in [0.0, -1.0, 1.000002] {
+        s["vocal"]["media"]["take_gain"] = json!(gain);
+        check_media(&s, &changed(json!({"take_gain":gain})), &matched);
+    }
+    s["vocal"]["media"] = media.clone();
+    let edits = json!({"item_gain":0.5,"track_pan":-0.25,"take_pan":0.5,"item_muted":true,
+        "pan_automation":true,"take_envelopes":2,"take_fx":1});
+    s["instrumental"]["media"]
+        .as_object_mut()
+        .unwrap()
+        .extend(edits.as_object().unwrap().clone());
+    let bed_edits = changed(edits);
+    check_media(&s, &matched, &bed_edits);
+    for bad in [Value::Null, json!({})] {
+        s["vocal"]["media"] = bad;
+        check_media(&s, &unknown, &bed_edits);
+    }
+    for (key, bad) in [
+        ("track_pan", json!(1.5)),
+        ("item_muted", json!(0)),
+        ("take_envelopes", json!(-1)),
+        ("take_fx", json!(0.5)),
+        ("take_gain", json!("private-marker")),
+    ] {
+        s["vocal"]["media"] = media.clone();
+        s["vocal"]["media"][key] = bad;
+        check_media(&s, &unknown, &bed_edits);
+    }
 }
 
 #[test]

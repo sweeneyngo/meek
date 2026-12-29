@@ -86,6 +86,74 @@ fn vocal_return_fx(snapshot: &Value, report: &Value) -> Option<bool> {
     stages.iter().all(|fx| fx["status"] == "confirmed").then_some(true)
 }
 
+// Keep only known numeric controls and flags. A partial or legacy record
+// cannot show that the item and take were left alone.
+fn media_changes(data: &Value) -> Option<Value> {
+    let mut edits = json!({});
+    for key in ["item_gain", "take_gain", "track_pan", "take_pan"] {
+        let v = data[key].as_f64()?;
+        let pan = key.ends_with("_pan");
+        if (pan && v.abs() > 1.) || (key == "item_gain" && v < 0.) {
+            return None;
+        }
+        // A saved RPP can round linear gain to six decimal places.
+        let original = if pan { 0. } else { 1. };
+        if (v - original).abs() > 1e-6 {
+            edits[key] = data[key].clone();
+        }
+    }
+    for key in ["item_muted", "pan_automation"] {
+        if data[key].as_bool()? {
+            edits[key] = json!(true);
+        }
+    }
+    for key in ["take_envelopes", "take_fx"] {
+        let count = data[key].as_u64()?;
+        if count != 0 {
+            edits[key] = json!(count);
+        }
+    }
+    Some(edits)
+}
+
+fn media(track: &Value) -> Value {
+    let Some(changes) = media_changes(&track["media"]) else {
+        return json!({"status":"unknown","changes":null});
+    };
+    let status = if changes == json!({}) { "matched" } else { "changed" };
+    json!({"status":status,"changes":changes})
+}
+
+fn media_text(media: &Value) -> String {
+    let Some(edits) = media["changes"].as_object() else {
+        return "unknown".into();
+    };
+    if edits.is_empty() {
+        return "matched".into();
+    }
+    let mut details = Vec::new();
+    for (key, value) in edits {
+        let label = key.replace('_', " ");
+        let detail = match key.as_str() {
+            "item_gain" | "take_gain" => {
+                let gain = value.as_f64().unwrap();
+                if gain == 0. {
+                    format!("{label} silent")
+                } else {
+                    let sign = if gain < 0. { " (inverted)" } else { "" };
+                    format!("{label} {:+.2} dB{sign}", 20. * gain.abs().log10())
+                }
+            }
+            "track_pan" | "take_pan" => format!("{label} {:+.1}%", 100. * value.as_f64().unwrap()),
+            "take_fx" => format!("take FX {value}"),
+            "take_envelopes" => format!("{label} {value}"),
+            _ => label,
+        };
+        details.push(detail);
+    }
+    format!("changed ({})", details.join(", "))
+}
+
 pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
     let status = |matched| match matched {
         Some(true) => "matched",
@@ -97,16 +165,20 @@ pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
         "instrumental_pre_fx":status(envelope(&snapshot["instrumental"], &[])),
         "vocal_return_fx":status(vocal_return_fx(snapshot, fx)),
         "instrumental_fx":status(instrumental_fx(&snapshot["instrumental"])),
+        "vocal_media":media(&snapshot["vocal"]),
+        "instrumental_media":media(&snapshot["instrumental"]),
     })
 }
 
 pub(super) fn text(context: &Value) -> String {
     let state = |key: &str| context[key].as_str().unwrap_or("unknown");
     format!(
-        "Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}",
+        "Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}\nVocal media {} | Backing media {}",
         state("vocal_pre_fx"),
         state("instrumental_pre_fx"),
         state("vocal_return_fx"),
-        state("instrumental_fx")
+        state("instrumental_fx"),
+        media_text(&context["vocal_media"]),
+        media_text(&context["instrumental_media"])
     )
 }

@@ -409,16 +409,72 @@ fn recurring_whistle_has_three_audition_times_and_no_processing_action() {
     assert!(report["foundation"].is_null());
 }
 
+fn short_note_body() -> String {
+    // Pitch changes every 160 ms, too quickly for three stable notes.
+    let pitch = r"if(lt(mod(t\,0.48)\,0.16)\,187.5\,if(lt(mod(t\,0.48)\,0.32)\,312.5\,425))";
+    (1..=3)
+        .map(|n| format!("sin(2*PI*{n}*{pitch}*t)/{n}"))
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+#[test]
+fn local_tone_uses_absolute_reading_times_and_leaves_the_plan_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // The voice lasts 15 seconds. Only the window from 3 to 9 seconds contains the line.
+    let lead = format!(
+        r"aevalsrc=0.08*({}+0.18*sin(2*PI*2343.75*t)*gte(t\,3)*lt(t\,9)):s=48000:d=15",
+        short_note_body()
+    );
+    fixture(d, "voice.wav", &lead);
+    fixture(d, "bed.wav", "aevalsrc=0.09*sin(2*PI*800*t):s=48000:d=15");
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav"]);
+    let plain = cmd.output().unwrap();
+    let json = cmd.arg("--json").output().unwrap();
+    assert!(plain.status.success() && json.status.success(), "{plain:?} {json:?}");
+    let text = String::from_utf8(plain.stdout).unwrap();
+    let report: Value = serde_json::from_slice(&json.stdout).unwrap();
+    let cues: Vec<_> = report["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["metric"] == "frequency_hz")
+        .collect();
+    assert_eq!(cues.len(), 1);
+    let cue = cues[0];
+    assert_eq!(cue["kind"], "local_tone");
+    assert_eq!(cue["confidence"], "tentative");
+    let hz = cue["value"].as_f64().unwrap();
+    assert!((hz - 2343.75).abs() < 1.);
+    let points = &cue["tone_evidence"];
+    assert!(points["readings"].as_u64().unwrap() >= 25);
+    let seconds = |key: &str| points[key].as_f64().unwrap() / 48000.;
+    let (first, last, listen) = (seconds("first_frame"), seconds("last_frame"), seconds("audition_frame"));
+    assert!((3.0..5.0).contains(&first) && (7.0..9.0).contains(&last) && (first..=last).contains(&listen));
+    let start = cue["start"].as_f64().unwrap() / 48000.;
+    let end = cue["end"].as_f64().unwrap() / 48000.;
+    assert!((start..end).contains(&listen));
+    assert!(
+        text.contains(&format!("{start:.2}–{end:.2} s · local tone (tentative) · {hz:.1} Hz")),
+        "{text}"
+    );
+    assert!(text.contains(&format!("Listen near {listen:.2} s.")));
+    assert!(text.contains(&format!("first at {first:.2} s and last at {last:.2} s")));
+    assert!(!report["plan"].to_string().contains("local_tone"));
+    assert!(report["plan"]["rides"].as_array().unwrap().is_empty());
+    assert!(text.contains("no EQ"));
+    assert!(report["foundation"].is_null());
+}
+
 #[test]
 fn persistent_tone_survives_the_text_limit_without_claiming_three_stable_notes() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
-    // Earlier high-band events fill the usual cue list. Then pitch changes every 160 ms.
-    let pitch = r"if(lt(mod(t\,0.48)\,0.16)\,187.5\,if(lt(mod(t\,0.48)\,0.32)\,312.5\,425))";
-    let body = (1..=3)
-        .map(|n| format!("sin(2*PI*{n}*{pitch}*t)/{n}"))
-        .collect::<Vec<_>>()
-        .join("+");
+    // Earlier high-band events fill the usual cue list.
+    let body = short_note_body();
     let early = r"if(between(mod(t\,0.4)\,0.14\,0.24)\,sin(2*PI*7000*t)\,sin(2*PI*800*t))";
     let lead = format!(r"aevalsrc=0.08*if(lt(t\,1.92)\,{early}\,{body}+0.18*sin(2*PI*2343.75*t)):s=48000:d=8");
     fixture(d, "voice.wav", &lead);

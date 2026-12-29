@@ -122,7 +122,12 @@ fn stationary_peak_is_one_tentative_listening_interval_across_levels_and_bin_off
         let review = inspect(Sound::Fixed, pitches, hz, gain, false);
         let peaks: Vec<_> = review.observations.iter().filter(|o| o.kind == "stationary_peak").collect();
         assert_eq!(peaks.len(), 1, "{hz} Hz at gain {gain}: {:?}", review.observations);
-        assert!(review.observations.iter().all(|o| o.kind != "persistent_tone"));
+        assert!(
+            review
+                .observations
+                .iter()
+                .all(|o| !matches!(o.kind, "persistent_tone" | "local_tone"))
+        );
         let peak = peaks[0];
         assert!(peak.tone_evidence.is_none());
         assert_eq!((peak.confidence, peak.metric), ("tentative", "frequency_hz"));
@@ -162,7 +167,10 @@ fn changing_harmonics_broad_vowels_and_ambiguous_lines_are_not_stationary_peak_e
     ] {
         let review = inspect(sound, pitches, hz, 1., false);
         assert!(
-            review.observations.iter().all(|o| o.kind != "stationary_peak"),
+            review
+                .observations
+                .iter()
+                .all(|o| !matches!(o.kind, "stationary_peak" | "local_tone")),
             "{sound:?} {pitches:?}: {:?}",
             review.observations
         );
@@ -181,7 +189,12 @@ fn three_note_support_cannot_drift_by_two_bins() {
     // Keep each line halfway between harmonics of its supporting note.
     let pitches = [(LINE + 0.9 * BIN) / 12.5, LINE / 7.5, (LINE - 0.9 * BIN) / 5.5];
     let review = inspect(Sound::MovingLine, pitches, LINE, 1., false);
-    assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
+    assert!(
+        review
+            .observations
+            .iter()
+            .all(|o| !matches!(o.kind, "stationary_peak" | "local_tone"))
+    );
 }
 
 #[test]
@@ -191,7 +204,12 @@ fn shared_overtones_of_a_quieter_harmony_do_not_identify_a_whistle() {
     let pitches = [7., 5., 3.].map(|n| LINE / n / 1.5);
     for gain in [1., 0.1] {
         let review = inspect(Sound::Harmony, pitches, LINE, gain, false);
-        assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
+        assert!(
+            review
+                .observations
+                .iter()
+                .all(|o| !matches!(o.kind, "stationary_peak" | "local_tone"))
+        );
     }
 }
 
@@ -212,7 +230,12 @@ fn a_strong_upper_line_must_not_pull_the_pitch_estimate_onto_itself() {
         for offset in [0., 0.05] {
             let pitches = orders.map(|n| hz / (n + offset));
             let review = inspect(Sound::StrongLine, pitches, hz, 1., false);
-            assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
+            assert!(
+                review
+                    .observations
+                    .iter()
+                    .all(|o| !matches!(o.kind, "stationary_peak" | "local_tone"))
+            );
         }
     }
 }
@@ -227,6 +250,9 @@ enum Probe {
     Continuous,
     Hum,
     Intermittent,
+    MissingMiddle,
+    LaterInterference,
+    LaterBleed,
     NearHarmonic,
     Faint,
 }
@@ -235,22 +261,36 @@ const PERIOD: usize = 800 * SR / 1000;
 const CUTOFF: usize = 4 * PERIOD + 620 * SR / 1000;
 
 fn short_pitch_probe(case: Probe) -> Review {
+    pitch_probe(case, false)
+}
+
+fn pitch_probe(case: Probe, local: bool) -> Review {
     // Each 480 ms word has three 160 ms pitch plateaus. Put transitions
     // halfway between the scheduled 40 ms analysis centers.
     const STEP: usize = 160 * SR / 1000;
     const WORD: usize = 3 * STEP;
     let src = Source {
         rate: SR,
-        frames: 6 * PERIOD,
+        frames: if local { 12 * SR } else { 6 * PERIOD },
         channels: 2,
     };
     let mut voice = Audio::zeros(src.frames);
     let mut bed = Audio::zeros(src.frames);
     let mut phase = 0.0_f64;
     for i in 0..src.frames {
+        let case = if i >= 10 * SR && case == Probe::LaterInterference {
+            Probe::Continuous
+        } else if i >= 11 * SR && case == Probe::LaterBleed {
+            Probe::Shared
+        } else if local && !(3 * SR..9 * SR).contains(&i) {
+            Probe::Clean
+        } else {
+            case
+        };
         let t = TAU * i as f64 / SR as f64;
         let line = (LINE * t).sin();
-        let backing = 0.09 * (800. * t).sin() + if case == Probe::Shared && i < 4 * PERIOD { 0.02 * line } else { 0. };
+        let shared = case == Probe::Shared && (local || i < 4 * PERIOD);
+        let backing = 0.09 * (800. * t).sin() + if shared { 0.02 * line } else { 0. };
         let j = (i + PERIOD - 140 * SR / 1000) % PERIOD;
         let mut sample = match case {
             Probe::Continuous => 0.18 * line,
@@ -262,12 +302,19 @@ fn short_pitch_probe(case: Probe) -> Review {
                 phase = 0.;
             }
             let order = if case == Probe::Held { 11. } else { [11., 7., 5.][j / STEP] };
-            let offset = if case == Probe::NearHarmonic { 0.05 } else { 0.5 };
+            let offset = match case {
+                Probe::NearHarmonic if local => 0.,
+                Probe::NearHarmonic => 0.05,
+                _ => 0.5,
+            };
             phase += TAU * LINE / ((order + offset) * SR as f64);
             let body = phase.sin() + 0.5 * (2. * phase).sin() + 0.3 * (3. * phase).sin();
             let level = match case {
                 Probe::Clean | Probe::Continuous | Probe::Hum => 0.,
-                Probe::Intermittent if i >= 3 * PERIOD => 0.,
+                Probe::Intermittent if local && !(5 * SR..6 * SR).contains(&i) => 0.,
+                Probe::Intermittent if !local && i >= 3 * PERIOD => 0.,
+                // Leave one full analysis window of clearance around the missing block.
+                Probe::MissingMiddle if (5 * SR - SR / 20..7 * SR + SR / 20).contains(&i) => 0.,
                 Probe::LateCutoff if i >= CUTOFF => 0.,
                 Probe::Faint => 0.01,
                 _ => 0.18,
@@ -292,8 +339,18 @@ fn persistent_tone_is_a_listening_cue_without_three_sustained_notes() {
     assert_eq!(marked.plan, clean.plan);
     assert_eq!((marked.plan.vocal_db, marked.plan.instrumental_db), (0., 0.));
     assert!(marked.plan.rides.is_empty());
-    assert!(clean.observations.iter().all(|o| o.kind != "persistent_tone"));
-    assert!(marked.observations.iter().all(|o| o.kind != "stationary_peak"));
+    assert!(
+        clean
+            .observations
+            .iter()
+            .all(|o| !matches!(o.kind, "persistent_tone" | "local_tone"))
+    );
+    assert!(
+        marked
+            .observations
+            .iter()
+            .all(|o| !matches!(o.kind, "stationary_peak" | "local_tone"))
+    );
     let hits: Vec<_> = marked.observations.iter().filter(|o| o.kind == "persistent_tone").collect();
     assert_eq!(hits.len(), 1, "{:?}", marked.observations);
     let cue = hits[0];
@@ -340,7 +397,59 @@ fn repetition_alone_cannot_establish_an_independent_tone() {
     ] {
         let review = short_pitch_probe(case);
         assert!(
-            review.observations.iter().all(|o| o.kind != "persistent_tone"),
+            review
+                .observations
+                .iter()
+                .all(|o| !matches!(o.kind, "persistent_tone" | "local_tone")),
+            "{case:?}: {:?}",
+            review.observations
+        );
+    }
+}
+
+#[test]
+fn local_tone_uses_recording_coordinates_across_short_notes() {
+    let marked = pitch_probe(Probe::Independent, true);
+    assert_eq!(marked.plan, pitch_probe(Probe::Clean, true).plan);
+    assert!(marked.plan.rides.is_empty());
+    assert!(
+        marked
+            .observations
+            .iter()
+            .all(|o| !matches!(o.kind, "persistent_tone" | "stationary_peak"))
+    );
+    let cues: Vec<_> = marked.observations.iter().filter(|o| o.kind == "local_tone").collect();
+    assert_eq!(cues.len(), 1, "{:?}", marked.observations);
+    let cue = cues[0];
+    assert!((cue.value - LINE).abs() < 1.);
+    let evidence = cue.tone_evidence.as_ref().unwrap();
+    assert!(evidence.readings >= 25);
+    assert!((3 * SR..4 * SR).contains(&evidence.first_frame));
+    assert!((8 * SR..9 * SR).contains(&evidence.last_frame));
+    assert!((evidence.first_frame..=evidence.last_frame).contains(&evidence.audition_frame));
+    assert!((cue.start..cue.end).contains(&evidence.audition_frame));
+    assert!(evidence.largest_spacing_frames < SR);
+}
+
+#[test]
+fn local_tone_rejects_ambiguous_or_brief_lines_in_the_middle_window() {
+    for case in [
+        Probe::Clean,
+        Probe::Continuous,
+        Probe::Shared,
+        Probe::NearHarmonic,
+        Probe::Intermittent,
+        Probe::MissingMiddle,
+        Probe::LaterInterference,
+        Probe::LaterBleed,
+        Probe::Held,
+    ] {
+        let review = pitch_probe(case, true);
+        assert!(
+            review
+                .observations
+                .iter()
+                .all(|o| !matches!(o.kind, "persistent_tone" | "local_tone")),
             "{case:?}: {:?}",
             review.observations
         );

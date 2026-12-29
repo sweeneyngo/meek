@@ -6,9 +6,26 @@ pub(super) fn corners(r: &Ride) -> [(usize, f64); 4] {
     [(r.start, 0.), (r.start + 960, r.gain_db), (r.end - 960, r.gain_db), (r.end, 0.)]
 }
 
+pub(super) fn points(track: &Value) -> Option<Vec<(usize, f64, u64)>> {
+    let mut points = Vec::new();
+    let mut previous = 0;
+    for point in track["points"].as_array()? {
+        let [time, gain, shape] = point.as_array()?.as_slice() else {
+            return None;
+        };
+        let time = usize::try_from(time.as_u64()?).ok()?;
+        let shape = shape.as_u64()?;
+        if time < previous || shape > 5 {
+            return None;
+        }
+        previous = time;
+        points.push((time, gain.as_f64()?, shape));
+    }
+    Some(points)
+}
+
 fn envelope(track: &Value, rides: &[Ride]) -> Option<bool> {
     let active = track["active"].as_bool()?;
-    let points = track["points"].as_array()?;
     // No envelope and REAPER's empty inactive envelope are both defaults.
     // A planned ride also has the initial unity point from open.lua.
     let mut expected = (!rides.is_empty())
@@ -16,17 +33,10 @@ fn envelope(track: &Value, rides: &[Ride]) -> Option<bool> {
         .into_iter()
         .chain(rides.iter().flat_map(corners));
     let mut same = rides.is_empty() || active;
-    for point in points {
-        let [time, gain, shape] = point.as_array()?.as_slice() else {
-            return None;
-        };
-        let (time, gain, shape) = (time.as_u64()?, gain.as_f64()?, shape.as_u64()?);
-        if shape > 5 {
-            return None;
-        }
+    for (time, gain, shape) in points(track)? {
         same &= expected
             .next()
-            .is_some_and(|(sample, db)| time == sample as u64 && (gain - db).abs() < 0.01 && shape == 0);
+            .is_some_and(|(sample, db)| time == sample && super::same_db(gain, db) && shape == 0);
     }
     Some(same && expected.next().is_none())
 }

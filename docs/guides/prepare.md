@@ -102,9 +102,11 @@ The cues ignore the sound of the inserts and the returns. They do not alter the 
 
 Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for JSON output.
 
-AA compares faders and envelope point levels within a strict 0.01 dB tolerance. It checks point positions on the 48 kHz clock and their shapes. Resetting a nonzero fader to unity removes that suggestion. A missing or ambiguous track is unknown. A snapshot from a different run fails the comparison. A changed curve can have many values, so the summary shows its planned gain and edit status. It does not infer a single replacement gain or judge the edit.
+AA compares faders, pre-FX point levels and return sends with a strict 0.01 dB tolerance. A change of exactly 0.01 dB in either direction counts as an edit. If a snapshot explicitly fails the static fader check, AA displays the reading but marks the outcome unknown. Older snapshots without that check can still compare individual fader positions. It checks point positions on the 48 kHz clock and their shapes. Resetting a nonzero fader to unity removes that suggestion. A missing or ambiguous track is unknown. A snapshot from a different run fails the comparison. AA reports a ride as removed if its interval has no points, even when the envelope is inactive. An inactive envelope with points in that interval reports bypassed. Malformed or out-of-order point data makes the ride outcome unknown. A changed curve can have many values, so the summary shows its planned gain and edit status. It does not infer a single replacement gain or judge the edit.
 
 New ReaEQ plans also check that Band 2 is enabled as a bell. Disabling the band alone counts as an adjustment. Bypassing the plugin or track FX reports bypassed. An unexpected layout, an extra active filter or EQ automation can make the static comparison unavailable. Older reports without `eq_band` can only confirm their listed numerical controls. See [how the EQ was tested](../qa/stock.md#measure-the-low-mid-bell).
+
+For a post-fader send, check the return effect and the measured send together. A bypassed return effect can pass a second copy of the dry vocal. Mute the send before comparing the direct vocal. The text report withholds routing confirmation while the return is bypassed or unverified. JSON keeps the observed routing flag and send level separate from the effect status.
 
 ### Did the lead move relative to the backing?
 

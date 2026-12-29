@@ -2,7 +2,7 @@
 assert(r.CountTracks(0)==2 and r.GetTrack(0,0)==vocal and r.GetPlayState()==0)
 assert(#chains==2 and #chains[1]==1 and chains[1][1][1]=="ReaEQ" and #chains[2]==0)
 assert(r.TrackFX_GetCount(vocal)==1 and r.TrackFX_GetEnabled(vocal,0))
-assert((center==2340 or center==375) and target==-1 and width==0.25)
+assert((center==2340 or center==375 or center==1000 or center==4500) and target==-1 and width==0.25)
 local specs={chains[1][1][2],{{3,"Freq-Band 2",center},{4,"Gain-Band 2",target},{5,"BW-Band 2",width}}}
 assert(#specs[1]==3 and specs[1][1][3]==350 and specs[1][2][3]>=-1.5 and specs[1][2][3]<0 and specs[1][3][3]==1)
 local ids={assert(r.TrackFX_GetFXGUID(vocal,0))}

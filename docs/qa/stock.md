@@ -154,15 +154,17 @@ node scripts/check-bells.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\
 
 The original 350 Hz bell stays in place. In separate copies the diagnostic adds one −1 dB bell with a displayed width of 0.25 octaves, first at 2,340 Hz and then at 375 Hz. The 375 Hz case deliberately overlaps the first bell to expose cumulative cuts. It is outside the whistle detector’s range.
 
+For a second run, append `--edges` and choose a new output folder. This checks 1,000 and 4,500 Hz, the limits of AA’s search for fixed high tones. Neither mode accepts a correction from a user project.
+
 For each frequency the diagnostic saves and reopens both bypassed, low only, narrow only, both enabled and low only again. It checks the two insert identities, controls and bypass states. It also tests whether nine deliberate setting changes fail verification, restoring each change before the next. Each state gets independent mix, vocal and backing prints with a sum, tail and true peak check. The backing must match across all states. Restoring the low bell alone must reproduce the original vocal print exactly.
 
-Read each frequency folder’s `response.json` for the per-channel measurements. The diagnostic checks 41 half-second steps using the inner 400 ms of each. Its limits apply to these test frequencies.
+Read each frequency folder’s `response.json` for the per-channel measurements. The diagnostic checks 41 half-second steps by default and 55 with `--edges`. It measures the inner 400 ms of each step. Its limits apply to these test frequencies.
 
 - Each center must be within 0.05 dB of its setting. The combined response must agree with the sum of the individual dB changes within 0.025 dB. Allow at most 0.05 dB beyond the sum of the planned cut depths and no boost above 0.025 dB.
-- At 375 Hz require at least 0.5 dB more attenuation than the deeper of the two planned cuts. At the separated centers each other bell must contribute at most 0.05 dB.
+- At 375 Hz require at least 0.5 dB more attenuation than the deeper of the two planned cuts. Outside that overlap test the added bell may change the 350 Hz center by at most 0.05 dB. The 350 Hz bell may contribute up to 0.15 dB at 1,000 Hz and 0.05 dB at the higher centers.
 - Interpolate crossings at half the measured dB cut on the narrow-only response. Require width within 0.04 octave of the display and a measured half-gain Q no higher than 8. Both distant endpoints must stay within 0.05 dB of bypass.
 
-These measurements verify the test chain on the stated host. Listen in context before deciding whether a cut would improve the voice.
+The scoring check requires the same −1 dB and 0.25 octave settings as the host test. Changing both a requested setting and its measured response does not qualify a different filter. These measurements verify the test chain only at the sampled frequencies on this host. Listen in context before deciding whether a cut would improve the voice.
 
 ## Measure leveling against bypass
 

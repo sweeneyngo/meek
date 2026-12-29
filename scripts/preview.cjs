@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, truePeak } = require('./trial.cjs')
+const { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -156,7 +156,7 @@ function checkSendTrial(before,after,processing,send) {
   return revised
 }
 
-function verifySend(job,receipt,before,after,role) {
+function verifySend(job,receipt,before,after,role,evidence) {
   const check = {...job,dest:path.join(job.dest,'trial','send-check')}
   fs.mkdirSync(check.dest)
   const original = read(path.join(job.dir,'Space.rpp'))
@@ -164,7 +164,39 @@ function verifySend(job,receipt,before,after,role) {
   const changed = renderStem({...check,receipt},read(path.join(job.dir,'Trial.rpp')),'trial-direct')
   checkSamples(direct,changed,1,'Trial changed the direct vocal')
   const muted = renderStem(check,original,'without-'+role)
-  return {direct_identical:true,...checkSendSamples(before,after,muted)}
+  return {direct_identical:true,...checkSendSamples(before.vocal,after.vocal,muted),
+    cues:measureSendCues(before,after,muted,evidence)}
+}
+
+function sendNotes({trial_send,original_send_db,trial_send_db,send_check}) {
+  const lines = [
+    'Vocal '+trial_send+' send from '+original_send_db+' to '+trial_send_db+' dB',
+    'Compare the original mix.wav with trial/mix.wav at the same playback volume.',
+    'Listen in stereo and mono. Keep session/Space.rpp on a tie. The revision is session/Trial.rpp.',
+    'These short RMS readings describe the prints. Listening is still pending.'
+  ]
+  const level = x => x===null ? 'silent' : x.toFixed(2)+' dBFS'
+  function change(x) {
+    if (x===null) return 'unavailable'
+    if (x===0) return '0.00 dB'
+    if (Math.abs(x)<0.005) return 'under 0.005 dB '+(x<0?'lower':'higher')
+    return (x>0?'+':'')+x.toFixed(2)+' dB'
+  }
+  if (!send_check.cues.length) lines.push('', 'No marked pause or entry. Compare a phrase ending and the next word.')
+  for (const c of send_check.cues) {
+    const gap = c.cue==='room_gap'
+    const time = frame => (frame/48000).toFixed(2)
+    lines.push('', (gap?'Pause':'Phrase entry')+' at '+time(c.start_frame)+'-'+time(c.end_frame)+' s',
+      gap?'Does the last word decay naturally or leave a wash?':'Does the next consonant come through clearly?',
+      'Start listening at '+time(Math.max(0,c.start_frame-3*48000))+' s and play through the following line.')
+    for (const mode of ['stereo','mono']) {
+      const m = c[mode]
+      lines.push(mode+' | original '+trial_send+' return '+level(m.return_dbfs)+
+        ' | original mix '+level(m.mix_dbfs)+' | mix level change '+change(m.mix_change_db)+
+        ' | difference signal '+level(m.difference_dbfs))
+    }
+  }
+  return lines.join('\n')+'\n'
 }
 
 function preview(args) {
@@ -242,7 +274,7 @@ function preview(args) {
       const curve = section && JSON.parse(read(path.join(dir,'section-curve.json')))
       const returns = section && spec.entry==='Space'
         ? checkSectionReturns(job,script,receipt,pcm.vocal,alt.pcm.vocal,section,curve) : null
-      const sendCheck = send && verifySend(job,receipt,pcm.vocal,alt.pcm.vocal,send.role)
+      const sendCheck = send && verifySend(job,receipt,pcm,alt.pcm,send.role,report.space.evidence)
       const error = sendCheck ? sendCheck.peak_error : returns ? returns.peak_error : section
         ? checkSectionSamples(pcm.vocal,alt.pcm.vocal,section,curve)
         : checkSamples(pcm.vocal,alt.pcm.vocal,10**(delta/20))
@@ -255,6 +287,7 @@ function preview(args) {
         ...change, change_db:delta, backing_identical:true, vocal_peak_error:error, listening:'pending' }
       if (returns) comparison.return_check = returns
       checkOriginal()
+      if (send) write(path.join(trial,'listen.txt'),sendNotes(comparison))
       write(path.join(trial,'verified.json'),JSON.stringify({...alt.evidence,comparison},null,2)+'\n')
       evidence.trial = comparison
     } catch (error) {
@@ -316,7 +349,7 @@ function renderProject(job,project,prefix) {
   return { evidence, pcm }
 }
 
-module.exports = { sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

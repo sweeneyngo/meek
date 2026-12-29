@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
-const { writeDifference, checkWetChange, checkSendSamples } = require('./trial.cjs')
+const { writeDifference, checkWetChange, checkSendSamples, measureSendCues } = require('./trial.cjs')
 
 const section = {start:4,end:8193}
 const length = 8200*8 // one full block plus a partial block
@@ -25,6 +25,38 @@ function fixture(t) {
   }
   return {print,out:path.join(root,'difference.wav')}
 }
+
+test('send cues isolate the return and use exact half-open stereo and mono windows',t=>{
+  const {print} = fixture(t)
+  const room_gap = {start:1,end:4801}, echo_entry = {start:4360,end:8200}
+  const muted = print([1,.125,-.125])
+  const vocal = print([1,.375,-.375],[8199,.125,0])
+  const before = {vocal,mix:print([0,1,1],[1,.5,-.5],[4801,.25,.25])}
+  const after = {vocal,mix:print([1,.25,-.25],[4801,.25,.25])}
+  const [room,echo] = measureSendCues(before,after,muted,{echo_entry,room_gap})
+  const db = power=>10*Math.log10(power)
+  assert.deepEqual(room,{cue:'room_gap',start_frame:1,end_frame:4801,
+    stereo:{return_dbfs:db(.25**2/4800),mix_dbfs:db(.5**2/4800),mix_change_db:db(.25),
+      difference_dbfs:db(.25**2/4800)},
+    mono:{return_dbfs:null,mix_dbfs:null,mix_change_db:null,difference_dbfs:null}})
+  const same = {mix_dbfs:db(.25**2/3840),mix_change_db:0,difference_dbfs:null}
+  assert.deepEqual(echo,{cue:'echo_entry',start_frame:4360,end_frame:8200,
+    stereo:{...same,return_dbfs:db(.125**2/2/3840)},mono:{...same,return_dbfs:db(.0625**2/3840)}})
+  assert.deepEqual(measureSendCues(before,after,muted,{room_gap:null,echo_entry}),[echo])
+  assert.deepEqual(measureSendCues(before,after,muted,{}),[])
+  assert.equal(measureSendCues(before,{vocal,mix:print()},muted,{room_gap})[0].stereo.mix_change_db,null)
+})
+
+test('invalid send cues and corrupt measurements fail closed',t=>{
+  const {print} = fixture(t)
+  const pair = {vocal:print(),mix:print()}
+  const room_gap = {start:0,end:4800}
+  for (const bad of [{start:-1,end:4799},{start:0.5,end:4800.5},{start:0,end:3840},{start:3401,end:8201}]) {
+    assert.throws(()=>measureSendCues(pair,pair,pair.vocal,{room_gap:bad}))
+  }
+  assert.throws(()=>measureSendCues(pair,pair,print([4799,0,NaN]),{room_gap}))
+  assert.throws(()=>measureSendCues(pair,pair,{...pair.vocal,length:length-8},{room_gap}))
+})
 
 test('a 3 dB send cut changes only the selected return through its final stereo frame',t=>{
   const {print} = fixture(t)

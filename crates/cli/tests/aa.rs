@@ -205,3 +205,50 @@ fn cli_only() {
         assert!(String::from_utf8_lossy(&result.stderr).contains("unrecognized subcommand"));
     }
 }
+
+#[test]
+fn foundation_is_separate_and_evidence_gated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(
+        d,
+        "聲 音.wav",
+        r"aevalsrc=if(between(mod(t\,1)\,0.45\,0.55)\,0.1*sin(2*PI*7000*t)\,(0.05+0.08*gt(mod(t\,2)\,1))*sin(2*PI*350*t)):s=48000:d=6",
+    );
+    fixture(d, "bed.flac", "aevalsrc=0.09*sin(2*PI*380*t):s=48000:d=6");
+    let preview = args(d).args(["fx", "--foundation"]).output().unwrap();
+    assert!(preview.status.success(), "{preview:?}");
+    let report: Value = serde_json::from_slice(&preview.stdout).unwrap();
+    let f = &report["foundation"];
+    assert_eq!(f["status"], "audition_only");
+    assert_eq!(f["stages"][0]["effect"], "ReaEQ");
+    assert_eq!(f["stages"][1]["role"], "leveling");
+    assert_eq!(f["stages"][2]["role"], "de_essing");
+    assert_eq!(f["stages"][2]["controls"][1]["value"], 1.35);
+    assert_eq!(f["stages"][2]["controls"][5]["value"], 5000.);
+    assert!(d.join("fx/Open Foundation.lua").exists());
+    let baseline = args(d).arg("base").output().unwrap();
+    assert!(baseline.status.success());
+    assert_eq!(
+        fs::read(d.join("base/plan.json")).unwrap(),
+        fs::read(d.join("fx/plan.json")).unwrap()
+    );
+    assert!(!d.join("base/Open Foundation.lua").exists());
+    assert!(
+        !args(d)
+            .args(["invalid", "--foundation", "--neutral"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let silent = tempfile::tempdir().unwrap();
+    let d = silent.path();
+    fixture(d, "聲 音.wav", "anullsrc=r=48000:cl=mono:d=5");
+    fixture(d, "bed.flac", "aevalsrc=0.09*sin(2*PI*380*t):s=48000:d=5");
+    let skip = args(d).args(["skip", "--foundation"]).output().unwrap();
+    assert!(skip.status.success());
+    let r: Value = serde_json::from_slice(&skip.stdout).unwrap();
+    assert_eq!(r["foundation"]["status"], "insufficient_evidence");
+    assert!(!d.join("skip/Open Foundation.lua").exists());
+}

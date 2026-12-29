@@ -1,3 +1,5 @@
+#[path = "foundation.rs"]
+mod native;
 use meek_core::{
     dsp::{Audio, SR},
     prepare::{MixPlan, Review, Source, review_inputs},
@@ -26,6 +28,9 @@ pub struct Options {
     /// Leave both faders at unity and omit automation
     #[arg(long)]
     neutral: bool,
+    /// Also offer a separate stock vocal FX audition when evidence supports it
+    #[arg(long, conflicts_with = "neutral")]
+    foundation: bool,
     /// Emit a single JSON object, including on runtime failure
     #[arg(long)]
     json: bool,
@@ -166,6 +171,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         plan: p,
         placement,
         observations,
+        foundation,
         sections,
     } = review_inputs(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
@@ -196,12 +202,29 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         "local run='{id}'\nlocal names={{'{}','{}'}}\nlocal gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\n",
         v.name, b.name, p.vocal_db, p.instrumental_db, p.vocal.frames, p.vocal.rate, p.instrumental.frames, p.instrumental.rate
     );
-    fs::write(dir.join("Open Meek.lua"), format!("{config}{}", include_str!("open.lua")))?;
+    fs::write(
+        dir.join("Open Meek.lua"),
+        format!("{config}local foundation=nil\n{}", include_str!("open.lua")),
+    )?;
     fs::write(
         dir.join("Snapshot.lua"),
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
-    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
+    let mut report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
+    if o.foundation {
+        let stages = foundation.as_ref().map(native::stages).unwrap_or_default();
+        let mut entry = None;
+        if !stages.is_empty() {
+            let file = "Open Foundation.lua";
+            fs::write(
+                dir.join(file),
+                format!("{config}{}\n{}", native::script(&stages), include_str!("open.lua")),
+            )?;
+            entry = Some(file);
+        }
+        report["foundation"] = json!({"entry":entry,"evidence":foundation,"stages":stages,"status":if entry.is_some() {"audition_only"}else{"insufficient_evidence"}});
+        report["unsupported"] = json!(["mastering"]);
+    }
     write(dir.join("report.json"), &report)?;
     Ok(report)
 }
@@ -288,9 +311,33 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 }
             }
             lines.push(format!(
-                "No FX or mastering. In a new blank REAPER project run {}",
+                "Balance only. No FX or mastering. In a new blank REAPER project run {}",
                 o.out.join("Open Meek.lua").display()
             ));
+            if o.foundation {
+                if let Some(entry) = value["foundation"]["entry"].as_str() {
+                    lines.push(format!(
+                        "Optional vocal FX audition in a separate empty project: {}",
+                        o.out.join(entry).display()
+                    ));
+                    for stage in value["foundation"]["stages"].as_array().unwrap() {
+                        let controls = stage["controls"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|c| format!("{} {} {}", c["label"].as_str().unwrap(), c["value"], c["unit"].as_str().unwrap()))
+                            .collect::<Vec<_>>();
+                        lines.push(format!(
+                            "{} | {} | {}",
+                            stage["role"].as_str().unwrap(),
+                            stage["effect"].as_str().unwrap(),
+                            controls.join(", ")
+                        ));
+                    }
+                } else {
+                    lines.push("No FX audition. Insufficient evidence for a change.".into());
+                }
+            }
             Ok(lines.join("\n"))
         }
         Err(e) => {

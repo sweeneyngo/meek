@@ -10,6 +10,20 @@ Build locally with Rust 1.88 using `cargo build --locked -p meek`. The two AA co
 4. Review relative levels and each reported jump at a comfortable listening level. Revert individual envelope points or disable the vocal pre-FX volume envelope. Reset both faders to 0 dB for the original relative level. Check peaks before playback. The optional `--neutral` flag suppresses every gain change, including headroom protection.
 5. Run **Snapshot.lua** from that folder in the opened project before and after editing. It writes a new numbered JSON file. Compare each with `meek retained --bundle cover --snapshot cover/snapshot-1.json`. REAPER stores the run and role in each track's extended data so renaming and reordering are safe. Snapshots include ordered FX IDs and enabled flags. FX are unplanned. Fader and ride results distinguish kept, adjusted, removed, bypassed and unknown where applicable. Missing or ambiguous tracks and automation items can give unknown. Changes to the shape or position of individual points can count as adjusted or removed. No training or scoring happens.
 
+## Try the native vocal chain
+
+Run `meek prepare --foundation --vocal dry.wav --inst backing.wav --out trial`. Use English Windows REAPER with the factory bundled VSTs. This option conflicts with `--neutral`. The standard **Open Meek.lua** still creates the balance-only **Meek.rpp**.
+
+When offered, run **Open Foundation.lua** in a second empty project. It creates **Foundation.rpp** alongside the balance. Discard the unsaved tab if a plugin, path, factory control or value check fails. The importer checks the bundled Windows DLL paths and displayed values before saving. The extra project has no processing on the backing or master. See `foundation.stages` in report.json for the ordered vocal controls and `foundation.evidence` for their dry-input measurements. These are suggested settings. The existing snapshot comparison evaluates gain only.
+
+The trial requires a reliable balance and at least 300 paired active 10 ms frames. It skips stages independently.
+
+- **Low mids.** Where 250–500 Hz contributes at least 25% of weighted vocal power and 10% of backing power in at least 15% of those frames, try a 1 dB cut at 350 Hz, one octave wide. Bypass ReaEQ if the vocal loses body. Overlap alone does not establish masking.
+- **Leveling.** For at least 5 dB between the 20th and 85th percentiles of vocal RMS and an upper value of at least −36 dBFS, try ReaComp at 2:1, 18 ms attack, 125 ms release and 5 ms RMS. Start 1 dB below the upper value, rounded to whole dB within −32 to −8. Check soft words and intentional accents.
+- **De-essing.** Require at least three brief high-band events with active backing throughout, median event RMS at least −42 dBFS per event and a vocal sample rate of at least 24 kHz. Use a separate ReaComp with a 5–10 kHz detector, 1.35:1 ratio, 0.5 ms attack, 35 ms release and 2 ms RMS. Its threshold is 4 dB below the median of event levels, rounded within −36 to −12 dB. This ducks the whole vocal. Listen to consonants and adjacent vowels for dulling.
+
+Both compressors leave auto makeup off. Render the same passage twice, match listening levels, check peaks and toggle each stage separately. The gain plan does not predict processed peaks. Keep an effect only if it helps the words in context.
+
 ## Review your edits
 
 Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for the original JSON output.
@@ -43,7 +57,7 @@ These provisional thresholds use 10 ms analysis frames. A consistent reading mea
 
 The two media files are byte copies with fixed role names. plan.json contains deterministic decisions. manifest.json records run ID, version and SHA-256 fingerprints. report.json records the CLI result. Snapshots and projects stay local. Do not upload these folders or put them in a repository. After saving edits elsewhere, deleting an output folder leaves the original sources untouched.
 
-The schema-1 plan has two fixed roles, vocal and instrumental. Source frames are native. Phrases and ride endpoints are integer samples at 48 kHz. Fader and gain values are dB. Each vocal ride is identified by start sample, before FX, with 960-sample ramps. Faders follow automation. Version aa-1 has no compressor, EQ, limiter, mastering, inferred synchronization or original-song dependency.
+The schema-1 plan has two fixed roles, vocal and instrumental. Source frames are native. Phrases and ride endpoints are integer samples at 48 kHz. Fader and gain values are dB. Each vocal ride is identified by start sample, before FX, with 960-sample ramps. Faders follow automation. The aa-1 balance plan has no compressor, EQ, limiter, mastering, inferred synchronization or original-song dependency.
 
 The 10 ms analysis uses K-weighted frame power. Activity comes from the vocal alone, within 28 dB of its peak and above the silence floor. Gaps up to 80 ms are bridged and spans under 180 ms excluded. Median backing minus vocal power in dB suggests a relative trim. At least 50 overlapping frames are required. The deadband is 1 dB, the correction limit 6 dB and excessive differences or dispersion cause abstention. Both faders may be reduced for a conservative 1 dB sample-peak margin. This is not a true-peak guarantee. Isolated 80–350 ms excursions at least 5 dB above the phrase median receive a 3 dB cut when the surrounding levels agree. These provisional settings need listening tests and can mistake sustained noise for singing.
 

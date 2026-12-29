@@ -200,6 +200,10 @@ A generated lead contains six short 7 kHz bursts and one sustained tone at the s
 
 On Windows REAPER 7.76 x64 the reopened project confirmed all 21 Wet points. The three moderate bursts fell by 0.39 dB and the two stronger ones by 0.61 dB. The sixth burst, sustained tone and every complete 10 ms block outside the selected cues showed zero RMS change against bypass. The peak absolute error between bypass and the fader-scaled input was below 0.000000004. Check real consonants against the backing before deciding how much processing to keep.
 
+Repeat the command with a new folder and append `--quiet` to turn both generated inputs down 12 dB, or `--limit` to turn them down 15 dB. The test compares the selected intervals, Wet points and other controls to the original plan before opening REAPER. The proposed threshold should move from −33 dB to −45 dB and then to the −48 dB limit. In all three versions, the five selected bursts should stay at the same times. Every direct vocal sample outside their Wet intervals must match bypass.
+
+On isolated Windows REAPER 7.76 x64 the three moderate bursts measured 0.387–0.391 dB of attenuation across these runs and the two stronger bursts measured 0.605–0.609 dB. The weak burst and sustained tone showed zero attenuation. These results test preset translation and timing on generated signals. A louder copy of a weak burst should also stay unselected. See the [generated level controls](../../crates/core/tests/aa.rs).
+
 ## Check post-fader room and echo
 
 Use a new directory and the isolated Windows test profile. For planning checks alone replace the profile argument with `-`.

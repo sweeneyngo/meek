@@ -4,14 +4,17 @@ const fs = require('node:fs')
 const path = require('node:path')
 const checkInsert = require('./check-insert.cjs')
 const { run } = require('./preview.cjs')
-const [meek,ini,folder] = process.argv.slice(2)
-assert(meek && ini && folder, 'Supply meek.exe, test reaper.ini or -, and a new directory')
+const [meek,ini,folder,option,...extra] = process.argv.slice(2)
+assert(meek && ini && folder && !extra.length && [undefined,'--quiet','--limit'].includes(option),
+  'Supply meek.exe, test reaper.ini or -, a new directory and optionally --quiet or --limit')
+const trim = option==='--limit' ? 15 : option==='--quiet' ? 12 : 0
 const root = path.resolve(folder)
 fs.mkdirSync(root)
 const file = name => path.join(root,name)
 const write = (name,s) => fs.writeFileSync(file(name),s,{flag:'wx'})
-const make = (expr,name) => run('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
-  'aevalsrc='+expr.replaceAll(',','\\,')+':s=48000:d=8','-threads','1','-c:a','pcm_f32le',file(name)])
+const make = (expr,name,attenuate=trim>0) => run('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
+  'aevalsrc='+expr.replaceAll(',','\\,')+':s=48000:d=8',...(attenuate?['-af','volume=-'+trim+'dB:precision=double']:[]),
+  '-threads','1','-c:a','pcm_f32le',file(name)])
 const tone = (hz,amp) => amp+'*sin(2*PI*'+hz+'*t)'
 const bed = tone(800,.12)
 make(bed+'|'+bed,'bed.wav')
@@ -37,8 +40,17 @@ control('two',burst('if(lt(t,4),'+hiss+','+vowel+')'),2)
 // Quiet multitone is a breath proxy only. It does not establish breath recognition.
 control('breath',burst([5400,6600,8200].map(hz=>tone(hz,.001)).join('+')),0)
 const weak = control('weak',burst(tone(7000,.014),tone(1000,.16)),4)
-assert.equal(weak.report.foundation.evidence.sibilant_events,4)
-assert(weak.report.foundation.evidence.response.burst_relative_db < -18)
+// These weak events miss the relative-level check at the original gain
+// and fall below the event floor on both quieter exports.
+const weakEvidence = weak.report.foundation.evidence
+if (trim) {
+  assert.equal(weakEvidence.sibilant_events,0)
+  assert.equal(weakEvidence.response.burst_relative_db,null)
+} else {
+  assert.equal(weakEvidence.sibilant_events,4)
+  assert(weakEvidence.response.burst_relative_db < -18)
+}
+assert.deepEqual(weakEvidence.response.deess_spans,[])
 // Three moderate bursts, two equal in RMS to the 1 kHz control, one weak.
 // The sustained tone has the same level and frequency as the strongest bursts.
 // It must stay dry even though the detector alone could respond to it.
@@ -48,7 +60,7 @@ const {args,report,notes} = control('series',source,6,['de_essing'])
 assert.equal(report.foundation.evidence.sibilant_events,5)
 const controls = report.foundation.stages[0].controls
 const setting = label => controls.find(c=>c.label===label).value
-assert.equal(setting('Threshold'),-33)
+assert.equal(setting('Threshold'),-33-trim)
 assert.equal(setting('Ratio'),1.35)
 assert.equal(setting('Auto Make Up Gain'),0)
 assert.equal(setting('Hipass'),5000)
@@ -59,6 +71,22 @@ const starts = notes.map((n,i)=>{
   return start
 })
 const points = report.foundation.stages[0].wet_points
+const spans = report.foundation.evidence.response.deess_spans
+assert.equal(spans.length,5)
+if (trim) {
+  // Compare against the same series at the original level without a second host run.
+  make(source,'reference.wav',false)
+  make(bed+'|'+bed,'reference-bed.wav',false)
+  const baseline = JSON.parse(run(meek,['prepare','--vocal',file('reference.wav'),'--inst',
+    file('reference-bed.wav'),'--responsive','--inspect','--json']))
+  assert.deepEqual(report.plan,baseline.plan)
+  assert.deepEqual(baseline.foundation.stages.map(s=>s.role),['de_essing'])
+  const original = baseline.foundation.stages[0]
+  assert.equal(original.controls.find(c=>c.label==='Threshold').value,-33)
+  assert.deepEqual(controls,original.controls.map(c=>c.label==='Threshold'?{...c,value:c.value-trim}:c))
+  assert.deepEqual(spans,baseline.foundation.evidence.response.deess_spans)
+  assert.deepEqual(points,original.wet_points)
+}
 assert.equal(points.length,1+4*5)
 assert.deepEqual(points[0],[0,0])
 for (const [i,p] of points.entries()) {
@@ -69,6 +97,7 @@ for (let i=0; i<5; ++i) {
   const group = points.slice(1+4*i,5+4*i)
   assert.deepEqual(group.map(p=>p[1]),[0,0.25,0.25,0])
   const [a,b,c,d] = group.map(p=>p[0])
+  assert.deepEqual([a,d],spans[i])
   assert(a>=notes[i].start && d<=notes[i].end,'Wet outside selected cue')
   assert(b<=starts[i]+1920 && c>=starts[i]+5760,'Missing wet plateau')
 }
@@ -105,6 +134,13 @@ const events = starts.map(start=>({
 const sustained_db = reduction(235200,254400)
 let outside_peak_db = 0
 const selected = notes.slice(0,5)
+for (let i=0,span=0; i<on.length; ++i) {
+  const frame=Math.floor(i/2)
+  while (span<spans.length && frame>=spans[span][1]) ++span
+  if (span===spans.length || frame<spans[span][0]) {
+    assert(on[i]===bypassed[i],'Unexpected change outside a Wet interval')
+  }
+}
 for (let a=0; a<input.length; a+=480) {
   if (selected.some(n=>a<n.end && a+480>n.start)) continue
   outside_peak_db = Math.max(outside_peak_db,Math.abs(reduction(a,a+480)))

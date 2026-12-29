@@ -18,18 +18,34 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Ensure FFmpeg and ffprobe are available
+        timeout-minutes: 4
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffprobe -version
+          ffmpeg -version
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: aa-cli
-      - run: node --test scripts/preview.test.cjs scripts/compare.test.cjs
+      - run: node --test scripts/preview.test.cjs scripts/compare.test.cjs scripts/reference.test.cjs
       - run: ./check.sh
   breaks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Ensure FFmpeg and ffprobe are available
+        timeout-minutes: 4
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffprobe -version
+          ffmpeg -version
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: aa-cli

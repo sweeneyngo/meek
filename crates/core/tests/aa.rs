@@ -309,3 +309,5 @@ fn responsive_inserts_distinguish_section_lifts_from_repeated_peaks() {
     assert!(!reviewed.plan.rides.is_empty());
     assert!(reviewed.foundation.unwrap().leveling_threshold_db.is_none());
 }
+
+mod controls;

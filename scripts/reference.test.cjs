@@ -1,0 +1,144 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+const script = path.join(__dirname,'reference.cjs')
+const metrics = ['low_mid_db','high_db','dynamics_db','side_db']
+const hidden = /private-artist|hidden-title|lib-secret|ref-private|candidate-secret/i
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'private-artist '))
+  t.after(() => fs.rmSync(root,{ recursive:true, force:true }))
+  const library = path.join(root,'lib-secret')
+  function invoke(ok, args) {
+    const proc = spawnSync(process.execPath,[script,'--library',library,...args],
+      { cwd:root, encoding:'utf8', windowsHide:true, timeout:30000 })
+    if (proc.error) throw proc.error
+    assert.equal(proc.status===0,ok,proc.stderr+proc.stdout)
+    const result = JSON.parse(proc.stdout)
+    assert.equal(result.ok,ok)
+    if (ok) assert.equal(result.version,1)
+    else assert(result.error)
+    if (!ok || args[0]==='compare') {
+      assert.doesNotMatch(proc.stdout+proc.stderr, hidden)
+      assert(!proc.stdout.includes(path.basename(root)))
+    }
+    return result
+  }
+  // The second half is brighter. Both halves include level variation and stereo side energy.
+  function generate(name, gain) {
+    const file = path.join(root,name)
+    const wave = shift => gain+'*(0.7+0.2*sin(2*PI*t))*(0.24*sin(2*PI*350*t)+'+
+      String.raw`(0.02+0.15*gte(t\,2))*sin(2*PI*7000*t)+0.08*sin(2*PI*`+shift+'*t))'
+    const proc = spawnSync('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
+      'aevalsrc='+wave(1100)+'|'+wave(1700)+':s=48000:d=4','-metadata','title=hidden-title',
+      '-c:a','pcm_f32le',file],{ encoding:'utf8', windowsHide:true, timeout:10000 })
+    assert.equal(proc.status,0,proc.stderr)
+    return file
+  }
+  return { library, generate, run:(...args)=>invoke(true,args), fail:(...args)=>invoke(false,args) }
+}
+
+function passage(file, section='verse', start=0, end=2) {
+  return ['--file',file,'--section',section,'--start',String(start),'--end',String(end)]
+}
+
+test('empty library is read-only and a local record can be inspected and removed', t => {
+  const { library, generate, run, fail } = fixture(t)
+  const input = generate('private-artist.wav',1)
+  const original = fs.readFileSync(input)
+  assert.deepEqual(run('list').records,[])
+  const empty = run('compare',...passage(input))
+  assert.equal(empty.count,0)
+  assert.deepEqual(empty.groups,[])
+  assert(!fs.existsSync(library))
+  const id = 'ref-private_1'
+  const add = ['add','--id',id,'--type','master']
+  const { record } = run(...add,...passage(input))
+  assert.equal(record.id,id)
+  assert.equal(record.type,'master')
+  assert.equal(record.section,'verse')
+  assert.equal(record.start,0)
+  assert.equal(record.end,2)
+  assert(record.version_uncertainty)
+  for (const key of metrics) assert(Number.isFinite(record.metrics[key]),key)
+  fail(...add,...passage(input,'chorus',2,4))
+  assert.deepEqual(run('inspect','--id',id).record,record)
+  assert.deepEqual(run('list').records,[record])
+  // Reject stored media, including copies hidden behind renamed files.
+  let bytes=0
+  for (const name of fs.readdirSync(library,{recursive:true})) {
+    const file = path.join(library,name)
+    const stat = fs.lstatSync(file)
+    if (stat.isDirectory()) continue
+    assert(stat.isFile())
+    bytes += stat.size
+    const text = fs.readFileSync(file,'utf8')
+    assert.doesNotMatch(text,/private-artist|hidden-title|lib-secret|RIFF|fLaC/)
+  }
+  assert(bytes>0 && bytes<16384)
+  assert.equal(run('remove','--id',id).removed,true)
+  assert.deepEqual(run('list').records,[])
+  fail('inspect','--id',id)
+  assert(fs.readFileSync(input).equals(original))
+})
+
+test('comparison ignores gain, distinguishes passages and keeps source types separate', t => {
+  const { generate,run } = fixture(t)
+  const reference = generate('private-artist.wav',1)
+  const candidate = generate('candidate-secret.wav',0.5)
+  const types = ['master','estimate','personal']
+  for (const type of types) {
+    run('add','--id','ref-private-'+type,'--type',type,...passage(reference))
+  }
+  run('add','--id','ref-private-later','--type','master',...passage(reference,'chorus',2,4))
+  const result = run('compare',...passage(candidate))
+  assert.equal(result.section,'verse')
+  assert.equal(result.count,3)
+  assert.deepEqual(result.groups.map(g=>g.type).sort(),types.slice().sort())
+  assert(result.limitations.length>0)
+  for (const g of result.groups) {
+    assert.equal(g.count,1)
+    assert(g.version_uncertainty)
+    for (const key of metrics) {
+      assert(Number.isFinite(g.median[key]),key)
+      assert(Number.isFinite(g.delta[key]) && Math.abs(g.delta[key])<=0.1,key)
+      assert(Math.abs(result.metrics[key]-g.median[key])<=0.1,key)
+    }
+  }
+  const later = run('compare','--type','master',...passage(candidate,'chorus',2,4))
+  assert.equal(later.count,1)
+  assert(later.metrics.high_db>result.metrics.high_db+5)
+  const chosen = run('compare','--type','personal',...passage(candidate))
+  assert.deepEqual(chosen.groups,result.groups.filter(g=>g.type==='personal'))
+  assert.equal(chosen.count,1)
+
+  // With two masters the midpoint should sit above the softer high band.
+  run('add','--id','ref-private-bright','--type','master',...passage(reference,'verse',2,4))
+  const { groups:[combined] } = run('compare','--type','master',...passage(candidate))
+  assert.equal(combined.count,2)
+  const expected = (result.metrics.high_db+later.metrics.high_db)/2
+  assert(Math.abs(combined.median.high_db-expected)<0.1)
+  assert(combined.delta.high_db<0)
+  assert(Math.abs(combined.delta.high_db-(result.metrics.high_db-expected))<0.1)
+})
+
+test('unsafe IDs, silence, invalid sections and ranges leave no usable record', t => {
+  const { generate,run,fail } = fixture(t)
+  const input = generate('candidate-secret.wav',1)
+  const silence = generate('silence.wav',0)
+  for (const id of ['../escape','..\\escape','bad/name','aux','CON','a'.repeat(65)]) {
+    fail('add','--id',id,'--type','master',...passage(input))
+  }
+  const add = ['add','--id','ref-private-test','--type','master']
+  fail(...add,...passage(silence))
+  fail(...add,...passage(input,'invalid'))
+  fail(...add,...passage(input,'verse',1,5))
+  fail(...add,...passage(input,'verse',2,1))
+  fail('add','--id','ref-private-test','--type','invalid',...passage(input))
+  fail('compare',...passage(input+'.missing'))
+  assert.deepEqual(run('list').records,[])
+})

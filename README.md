@@ -14,7 +14,7 @@ You need two aligned exports and a blank REAPER project. No original singer, son
 
 Windows users can [print an optional preview offscreen](docs/guides/prepare.md#print-a-fresh-aa-session-offscreen). Use [`meek verify-render`](docs/qa/stock.md#check-three-raw-prints) to check a REAPER mix against its wet vocal and backing prints.
 
-[Read the six-stage roadmap](docs/decisions/aa.md)
+[Compare private reference passages](docs/guides/references.md) · [Read the six-stage roadmap](docs/decisions/aa.md)
 
 ## Prepare your first session
 

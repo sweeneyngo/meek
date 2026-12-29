@@ -1,0 +1,69 @@
+// Inputs are validated paired records. Only aggregate numbers leave this module.
+const types = ['master','personal','estimate']
+const rounded = x => Math.round(x*1000)/1000 || 0
+const ascending = (a,b) => a-b
+const straddles = (a,b,x) => a<x && x<b
+
+const {quantile} = require('./targets.cjs')
+
+function summarize(type,songs,candidate) {
+  const values=[]
+  let unstable=false
+  for (const repeats of songs.values()) {
+    repeats.sort(ascending)
+    if (type==='estimate' && straddles(repeats[0],repeats.at(-1),candidate)) unstable=true
+    values.push(quantile(repeats))
+  }
+  values.sort(ascending)
+  const count=values.length, median=quantile(values)
+  const interval=count>=4?'middle_half':count>=2?'observed':'single'
+  const bounds=count>=4?[.25,.75]:[0,1]
+  const range_db=count===1?null:bounds.map(p=>rounded(quantile(values,p)))
+  // Omitting the largest or smallest song bounds all leave-one-out medians.
+  if (count>=4 && straddles(quantile(values.slice(0,-1)),quantile(values.slice(1)),candidate)) unstable=true
+  return {type,count,median_db:rounded(median),delta_db:candidate-median,range_db,interval,unstable}
+}
+
+function compare(records,candidate,source,field) {
+  const x=candidate.metrics[field]
+  const groups=[], excluded={self:0,unmatched:0,missing_components:0,insufficient_overlap:0}
+  if (x===null) return {candidate_db:null,groups,excluded,count:0,status:'unavailable',reason:candidate.metrics.depth_status}
+  const self=candidate.song.toLowerCase(), estimate=candidate.type==='estimate'
+  const sources=new Map(types.map(type=>[type,new Map()]))
+  const unique=new Set()
+  for (const row of records) {
+    const song=row.song.toLowerCase()
+    if (song===self) { excluded.self++; continue }
+    if (row.section!==candidate.section || (row.type==='estimate')!==estimate || (source && row.type!==source)) {
+      excluded.unmatched++
+      continue
+    }
+    const value=row.metrics[field]
+    if (value===null) { excluded[row.metrics.depth_status]++; continue }
+    const songs=sources.get(row.type)
+    if (!songs.has(song)) songs.set(song,[])
+    songs.get(song).push(value)
+    unique.add(song)
+  }
+  for (const [type,songs] of sources) if (songs.size) groups.push(summarize(type,songs,x))
+  let reason=null
+  if (!groups.length) reason='no_comparable_songs'
+  else if (groups.some(g=>g.delta_db<0) && groups.some(g=>g.delta_db>0)) reason='conflicting_sources'
+  else if (groups.some(g=>g.unstable)) reason='unstable_direction'
+  else if (estimate) reason='estimates_only'
+  else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason='limited_reference_evidence'
+  for (const group of groups) group.delta_db=rounded(group.delta_db)
+  return {candidate_db:rounded(x),groups,excluded,count:unique.size,status:reason?'fallback':'descriptive',reason}
+}
+
+function pairTargets(records,candidate,source) {
+  if (source!==undefined && (!types.includes(source) || (source==='estimate')!==(candidate.type==='estimate'))) {
+    throw Error('Incompatible paired reference source')
+  }
+  return {
+    prominence:compare(records,candidate,source,'prominence_db'),
+    depth:compare(records,candidate,source,'depth_db')
+  }
+}
+
+module.exports={pairTargets}

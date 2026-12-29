@@ -10,3 +10,7 @@ target/
 *.reapeaks
 /cover/
 /cover-dry/
+
+# Local reference keys and measurements
+.aa-references/
+.aa-pairs/

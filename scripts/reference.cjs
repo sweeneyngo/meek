@@ -5,6 +5,7 @@ const { spawn, spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 
 const pairs = require('./pair-metrics.cjs')
+const {pairTargets} = require('./pair-targets.cjs')
 const {targets,roles} = require('./targets.cjs')
 const version = 1
 const kinds = ['master', 'personal', 'estimate']
@@ -26,25 +27,36 @@ class Invalid extends Error {}
 function check(value, message) {
   if (!value) throw new Invalid(message)
 }
+const isPairCommand = action=>action==='add-stems' || action==='compare-stems'
 function options(args) {
-  const names = ['library','id','file','type','section','start','end','song','role','vocal','backing','direct','returns']
+  const names = ['library','id','file','type','section','start','end','song','role','vocal','backing','direct','returns','source']
   const spec = Object.fromEntries(names.map(k => [k,{type:'string'}]))
+  spec.pairs={type:'boolean'}
   let parsed
   try { parsed = parseArgs({args,options:spec,allowPositionals:true,tokens:true}) }
   catch { throw new Invalid('Invalid command or option') }
   const {positionals,values:v,tokens} = parsed
   const action = positionals[0]
   const clip = ['file','section','start','end']
+  const stemArgs = ['vocal','backing','type',...clip]
   const commands = {list:[],inspect:['id'],remove:['id'],add:['id','type',...clip],compare:clip,
-    stems:['vocal','backing','type',...clip]}
-  check(positionals.length === 1 && Object.hasOwn(commands,action),'Choose add, list, inspect, remove, compare or stems')
-  const required = action==='stems' ? [...commands.stems] : ['library', ...commands[action]]
-  if (action==='stems' && (v.direct!==undefined || v.returns!==undefined)) required.push('direct','returns')
+    stems:stemArgs,'add-stems':['id','song',...stemArgs],'compare-stems':['song',...stemArgs]}
+  check(positionals.length === 1 && Object.hasOwn(commands,action),'Choose '+Object.keys(commands).join(', '))
+  const paired = isPairCommand(action)
+  const required = action==='stems' ? [...stemArgs] : ['library', ...commands[action]]
+  if ((paired || action==='stems') && (v.direct!==undefined || v.returns!==undefined)) required.push('direct','returns')
   const allowed = [...required]
+  if (['list','inspect','remove'].includes(action)) allowed.push('pairs')
+  if (action==='compare-stems') allowed.push('source')
   if (action==='compare') allowed.push('type')
   if (action==='compare' || action==='add') allowed.push('song','role')
-  if (v.song!==undefined || v.role!==undefined) {
+  if (paired) check(validId(v.song),'Supply a simple song key')
+  else if (v.song!==undefined || v.role!==undefined) {
     check(validId(v.song) && roles.includes(v.role),'Supply both a simple song key and a valid signal role')
+  }
+  if (v.source!==undefined) {
+    check(kinds.includes(v.source) && (v.type==='estimate')===(v.source==='estimate'),
+      'Compare estimates only with estimates and known components only with known components')
   }
   check(required.every(k => v[k]?.trim()) && Object.keys(v).every(k => allowed.includes(k)) &&
     tokens.filter(t => t.kind === 'option').length === Object.keys(v).length, 'Missing, repeated or incompatible option')
@@ -84,16 +96,16 @@ function localPath(input) {
   return resolved
 }
 
-const marker = 'AA private measurements v1\n'
 const recordFile = id => 'ref-'+id.toLowerCase()+'.json'
 function safeRead(file) {
   const info = fs.lstatSync(file)
   check(info.isFile() && info.nlink === 1 && info.size <= 8192,'Invalid library file')
   return fs.readFileSync(file,'utf8')
 }
-function library(base,create) {
+function library(base,create,paired=false) {
+  const marker=paired?'AA paired measurements v3\n':'AA private measurements v1\n'
   const root = localPath(base)
-  const dir = path.join(root,'.aa-references')
+  const dir = path.join(root,paired?'.aa-pairs':'.aa-references')
   const tag = path.join(dir,'format')
   if (!fs.lstatSync(dir,{throwIfNoEntry:false})) {
     if (!create) return null
@@ -104,10 +116,14 @@ function library(base,create) {
   check(fs.lstatSync(dir).isDirectory() && safeRead(tag)===marker,'Invalid or unknown library version')
   return dir
 }
-function readRecord(dir,name) {
+function allRecords(dir,paired) {
+  return dir ? fs.readdirSync(dir).filter(name=>name!=='format').sort().map(name=>readRecord(dir,name,paired)) : []
+}
+function readRecord(dir,name,paired) {
   const invalid = 'Unexpected or damaged reference record'
   check(/^ref-[a-z0-9][a-z0-9_-]{0,63}\.json$/.test(name),invalid)
   const record = JSON.parse(safeRead(path.join(dir,name)))
+  if (paired) return validatePair(record,name)
   const labelled = record?.version===2
   check((labelled ? validId(record.song) && roles.includes(record.role) : record?.version===version) && validId(record.id) && recordFile(record.id)===name &&
     kinds.includes(record.type) && sections.includes(record.section) &&
@@ -183,6 +199,70 @@ function stems(opt) {
     limitations:[uncertainty[type],'Compare only like sections. These measurements do not change the plan.']}
 }
 
+// The paired store has a separate marker and schema. Only explicit local
+// administration commands need the user-supplied passage and song keys.
+function pairRecord(opt,m) {
+  const {id,song,type,section,start,end}=opt
+  check(m.type===(type==='estimate'?'estimate':'known') && m.uncertain===(type==='estimate'),
+    'Stem source label mismatch')
+  return {version:3,id,song,type,section,start,end,metrics:{
+    prominence_db:m.prominence_db.median,depth_db:m.depth_db?.median ?? null,
+    depth_status:m.depth_status,active_blocks:m.active_blocks,paired_blocks:m.paired_blocks,
+    depth_active_blocks:m.depth_active_blocks,depth_blocks:m.depth_blocks
+  }}
+}
+
+function validatePair(r,name) {
+  const invalid='Unexpected or damaged paired record'
+  function exact(x,keys) {
+    return x && typeof x==='object' && !Array.isArray(x) && Object.keys(x).length===keys.length &&
+      keys.every(k=>Object.hasOwn(x,k))
+  }
+  check(exact(r,['version','id','song','type','section','start','end','metrics']) &&
+    r.version===3 && validId(r.id) && recordFile(r.id)===name && validId(r.song) &&
+    kinds.includes(r.type) && sections.includes(r.section) && validRange(r.start,r.end) &&
+    r.end-r.start<=30 && r.end<=86400,invalid)
+  const m=r.metrics
+  check(exact(m,['prominence_db','depth_db','depth_status','active_blocks','paired_blocks',
+    'depth_active_blocks','depth_blocks']),invalid)
+  const frames=Math.round(r.end*48000)-Math.round(r.start*48000)
+  const blocks=Math.floor(frames/4800)
+  const validDb=x=>Number.isFinite(x) && Math.abs(x)<=60
+  const supported=(active,paired)=>{
+    check(Number.isInteger(active) && active>=0 && active<=blocks &&
+      Number.isInteger(paired) && paired>=0 && paired<=active,invalid)
+    return paired>=pairs.requiredBlocks(active)
+  }
+  check(supported(m.active_blocks,m.paired_blocks) && validDb(m.prominence_db),invalid)
+  const depth=supported(m.depth_active_blocks,m.depth_blocks)
+  if (depth) check(m.depth_status==='available' && validDb(m.depth_db),invalid)
+  else check(m.depth_db===null && (m.depth_status==='insufficient_overlap' ||
+    (m.depth_status==='missing_components' && m.depth_active_blocks===0)),invalid)
+  return r
+}
+
+function pairedCommand(opt,dir) {
+  const result=stems(opt)
+  const save=opt.action==='add-stems'
+  if (!result.metrics) return {...result,version:3,...(save?{saved:false}:{})}
+  const candidate=pairRecord(opt,result.metrics)
+  if (save) {
+    const name=recordFile(opt.id)
+    validatePair(candidate,name)
+    const destination=path.join(dir || library(opt.library,true,true),name)
+    fs.writeFileSync(destination,JSON.stringify(candidate,null,2)+'\n',{flag:'wx',mode:0o600})
+    return {version:3,saved:true}
+  }
+  const records=allRecords(dir,true)
+  const {section,type}=opt
+  return {version:3,section,type,uncertain:type==='estimate',
+    ...pairTargets(records,candidate,opt.source),
+    limitations:[type==='master'?'Component identity and mastering history are user-supplied.':uncertainty[type],
+      'Each recording counts once per group. Deltas compare the candidate with the reference median in dB.',
+      'Return level measures energy relative to the direct vocal. Perceived depth also depends on timing and tone.',
+      'Check comparable passages by ear. These values do not change the mix.']}
+}
+
 async function measure({file,start,end}) {
   const {input} = inspect(file)
   // Pack the original and two filtered stereo signals into six interleaved floats per frame.
@@ -237,15 +317,18 @@ async function measure({file,start,end}) {
 async function main(args) {
   const opt = options(args)
   if (opt.action==='stems') return stems(opt)
-  const dir = library(opt.library,false)
+  const stemCommand=isPairCommand(opt.action)
+  const paired=opt.pairs || stemCommand
+  const dir = library(opt.library,false,paired)
+  if (stemCommand) return pairedCommand(opt,dir)
   if (opt.action==='inspect' || opt.action==='remove') {
     check(dir,'Missing reference')
     const name = recordFile(opt.id)
-    const record = readRecord(dir,name)
+    const record = readRecord(dir,name,paired)
     check(record.id===opt.id,'Unknown ID')
     if (opt.action==='inspect') return {version:record.version,record}
     fs.unlinkSync(path.join(dir,name))
-    return {removed:true}
+    return {version:paired?3:version,removed:true}
   }
   if (opt.action==='add') {
     const {id,type,section,start,end} = opt
@@ -256,8 +339,8 @@ async function main(args) {
     fs.writeFileSync(file,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600})
     return {version:record.version,record}
   }
-  const records = dir ? fs.readdirSync(dir).filter(name=>name!=='format').sort().map(name=>readRecord(dir,name)) : []
-  if (opt.action==='list') return {records}
+  const records = allRecords(dir,paired)
+  if (opt.action==='list') return {version:paired?3:version,records}
   const metrics = await measure(opt)
   if (opt.song) return {metrics,...targets(records,{...opt,metrics})}
   // Never mix unlabelled observations and grouped evidence.

@@ -4,23 +4,7 @@ const rounded = x => Math.round(x*1000)/1000 || 0
 const ascending = (a,b) => a-b
 const straddles = (a,b,x) => a<x && x<b
 
-const {quantile} = require('./targets.cjs')
-
-// Two independent clips may both start at zero. Only an explicit passage
-// key links repeated measurements within one source type, song and section.
-function passageGroups(rows) {
-  const groups=new Map()
-  for (const {value,passage,start,end} of rows) {
-    if (!passage) return null
-    const key=passage.toLowerCase()
-    const frames=Math.round(end*48000)-Math.round(start*48000)
-    if (!groups.has(key)) groups.set(key,{frames,values:[]})
-    const group=groups.get(key)
-    if (group.frames!==frames) return null
-    group.values.push(value)
-  }
-  return [...groups.values()].map(group=>group.values.sort(ascending))
-}
+const {quantile,passageGroups} = require('./targets.cjs')
 
 function summarize(type,songs,candidate) {
   const values=[]
@@ -29,7 +13,7 @@ function summarize(type,songs,candidate) {
   const crosses=sorted=>straddles(sorted[0],sorted.at(-1),candidate)
   for (const rows of songs.values()) {
     const repeats=rows.map(r=>r.value).sort(ascending)
-    const groups=passageGroups(rows)
+    const groups=passageGroups(rows)?.map(group=>group.map(r=>r.value).sort(ascending))
     // Check raw directions before aggregation. Even a median exactly on
     // the candidate must not hide contradictory estimates.
     if (type==='estimate' && crosses(repeats)) {

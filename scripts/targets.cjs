@@ -15,18 +15,41 @@ function quantile(sorted,p=.5) {
   const pos = p*(sorted.length-1), i = Math.floor(pos)
   return sorted[i]+(pos-i)*(sorted[Math.ceil(pos)]-sorted[i])
 }
+
+// Different clips can start at zero. Require a complete set of explicit
+// keys and consistent duration for each key before reweighting a song.
+function passageGroups(rows) {
+  const groups = new Map()
+  for (const row of rows) {
+    const id = key(row.passage)
+    if (!id) return null
+    const frames = Math.round(row.end*48000)-Math.round(row.start*48000)
+    if (!groups.has(id)) groups.set(id,{frames,rows:[]})
+    const group = groups.get(id)
+    if (group.frames!==frames) return null
+    group.rows.push(row)
+  }
+  return [...groups.values()].map(group=>group.rows)
+}
+
 function summarize(type,songs,candidate) {
   const count = songs.size
   const interval = count>=4 ? 'middle_half' : count>=2 ? 'observed' : 'single'
   const median = {}, range = {}, delta = {}, unstable = []
+  const bySong = [...songs.values()].map(rows=>({rows,groups:passageGroups(rows)}))
+  const passage_weighted_songs = bySong.filter(s=>s.groups).length
+  const incomplete_passage_songs = bySong.filter(({rows,groups})=>!groups &&
+    fields.some(k=>rows.some(row=>row.metrics[k]!==rows[0].metrics[k]))).length
   for (const field of fields) {
     const x = candidate[field]
     const values = []
     let split = false
-    for (const rows of songs.values()) {
-      const repeats = rows.map(row=>row[field]).sort((a,b)=>a-b)
-      if (type==='estimate' && opposite(repeats,x)) split = true
-      values.push(quantile(repeats,.5))
+    const reading = row=>row.metrics[field]
+    const centerOf = rows=>quantile(rows.map(reading).sort((a,b)=>a-b))
+    for (const {rows,groups} of bySong) {
+      // Keep disagreement visible even when a passage median hides it.
+      if (type==='estimate' && opposite(rows.map(reading),x)) split = true
+      values.push(groups ? quantile(groups.map(centerOf).sort((a,b)=>a-b)) : centerOf(rows))
     }
     values.sort((a,b)=>a-b)
     const center = quantile(values,.5)
@@ -40,7 +63,7 @@ function summarize(type,songs,candidate) {
     if (count>=4 && opposite([quantile(values.slice(1),.5),quantile(values.slice(0,-1),.5)],x)) split = true
     if (split) unstable.push(field)
   }
-  return {type,count,interval,median,range,delta,unstable}
+  return {type,count,interval,median,range,delta,unstable,passage_weighted_songs,incomplete_passage_songs}
 }
 
 function targets(records,{song,role,section,metrics,type}={}) {
@@ -55,7 +78,10 @@ function targets(records,{song,role,section,metrics,type}={}) {
   for (const row of records) {
     if (row?.version===1) { excluded.legacy++; continue }
     const id = key(row?.song)
-    if (row?.version!==2 || !id || !roles.includes(row.role) || !sections.includes(row.section) ||
+    const labelled = row?.version===2 && !Object.hasOwn(row,'passage')
+    const keyed = row?.version===7 && key(row.passage) && Number.isFinite(row.start) && row.start>=0 &&
+      Number.isFinite(row.end) && row.end-row.start>=1 && row.end-row.start<=300
+    if (!(labelled || keyed) || !id || !roles.includes(row.role) || !sections.includes(row.section) ||
         !sources.has(row.type) || !valid(row.metrics)) {
       excluded.invalid++
       continue
@@ -67,7 +93,7 @@ function targets(records,{song,role,section,metrics,type}={}) {
     }
     const songs = sources.get(row.type)
     if (!songs.has(id)) songs.set(id,[])
-    songs.get(id).push(row.metrics)
+    songs.get(id).push(row)
     unique.add(id)
   }
   const groups = []
@@ -85,6 +111,7 @@ function targets(records,{song,role,section,metrics,type}={}) {
   else if (unstable.length) reason = 'unstable_direction'
   else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason = 'limited_reference_evidence'
   else if (section==='other') reason = 'unverified_section'
+  else if (groups.some(g=>g.incomplete_passage_songs)) reason = 'incomplete_passage_identity'
 
   return {
     version:2, section, role, count:unique.size, groups, excluded, conflicts, unstable,
@@ -92,7 +119,8 @@ function targets(records,{song,role,section,metrics,type}={}) {
     prominence:{status:'unavailable',reason:'Requires a time-aligned vocal and backing on the same scale.'},
     depth:{status:'unavailable',reason:'Requires direct and return evidence. Stereo width alone is insufficient.'},
     limitations:[
-      'Source groups stay separate. Repeated passages count once per song within each group.',
+      'One vote per song and source group. Complete passage keys give each excerpt equal weight.',
+      'A nonzero incomplete_passage_songs count means unidentified repeats could bias the median. Check the passage labels.',
       'Edition, processing and section labels are unverified. Estimates may contain bleed or lose vocal detail.',
       'Deltas are candidate minus reference median in dB. A range describes the selected passages. It cannot identify plugin settings.',
       'Keep the two-file plan unchanged. Check the backing and compare at matched playback levels.'
@@ -100,4 +128,4 @@ function targets(records,{song,role,section,metrics,type}={}) {
   }
 }
 
-module.exports = {targets,roles,quantile}
+module.exports = {targets,roles,quantile,passageGroups}

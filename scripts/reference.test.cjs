@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process')
 
 const script = path.join(__dirname,'reference.cjs')
 const metrics = ['low_mid_db','high_db','dynamics_db','side_db']
-const hidden = /private-artist|hidden-title|lib-secret|ref-private|candidate-secret/i
+const hidden = /private-artist|hidden-title|lib-secret|ref-private|candidate-secret|hidden-phrase/i
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'private-artist '))
@@ -20,7 +20,7 @@ function fixture(t) {
     assert.equal(proc.status===0,ok,proc.stderr+proc.stdout)
     const result = JSON.parse(proc.stdout)
     assert.equal(result.ok,ok)
-    if (ok) assert.equal(result.version,args.includes('--song')||result.record?.song ? 2 : 1)
+    if (ok) assert.equal(result.version,result.record?.passage ? 7 : args.includes('--song')||result.record?.song ? 2 : 1)
     else assert(result.error)
     if (!ok || args[0]==='compare') {
       assert.doesNotMatch(proc.stdout+proc.stderr, hidden)
@@ -174,4 +174,43 @@ test('song-aware CLI compares one role at a time, counts songs and omits private
     fail('add','--type','master','--id','oops',...labels,...passage(input))
   }
   assert.equal(run('list').records.length,4)
+})
+
+test('single-signal passage keys stay local and require song and role',t=>{
+  const {library,generate,run,fail}=fixture(t)
+  const input=generate('candidate-secret.wav',1)
+  const labels=['--song','private-artist','--role','mix']
+  const add=['add','--type','master','--id','ref-private']
+  const key=['--passage','hidden-phrase']
+  const compare=['compare','--song','candidate-secret','--role','mix',...passage(input)]
+  fail(...add,...key,...passage(input))
+  fail(...add,...labels,...key,...key,...passage(input))
+  fail(...add,...labels,'--passage','../hidden-phrase',...passage(input))
+  fail(...compare,...key)
+  assert(!fs.existsSync(library))
+  const {record}=run(...add,...labels,...key,...passage(input))
+  assert.equal(record.version,7)
+  assert.equal(record.passage,'hidden-phrase')
+  assert.deepEqual(run('inspect','--id',record.id).record,record)
+  assert.equal(run('compare',...passage(input)).excluded_labelled,1)
+  const addOther=(id,...extra)=>run('add','--type','master','--id',id,...labels,...extra,...passage(input,'verse',2,4))
+  addOther('two','--passage','clip2')
+  const before=run(...compare)
+  const g=before.groups[0]
+  assert.equal(g.passage_weighted_songs,1)
+  assert.equal(g.incomplete_passage_songs,0)
+  assert(g.delta.high_db<0)
+  addOther('three','--passage','CLIP2')
+  assert.deepEqual(run(...compare),before)
+  addOther('four')
+  const mixed=run(...compare).groups[0]
+  assert.equal(mixed.passage_weighted_songs,0)
+  assert.equal(mixed.incomplete_passage_songs,1)
+  assert(mixed.delta.high_db<g.delta.high_db)
+  assert(run('remove','--id','three').removed)
+  const file=path.join(library,'.aa-references','ref-private.json')
+  for (const change of [{version:2},{version:5},{passage:'../hidden-phrase'},{passage:undefined}]) {
+    fs.writeFileSync(file,JSON.stringify({...record,...change}))
+    fail(...compare)
+  }
 })

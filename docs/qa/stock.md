@@ -83,3 +83,9 @@ Windows REAPER 7.76 x64 passed with the synthetic three-second mono and four-sec
 ## Native control readback
 
 On Windows REAPER 7.76 x64, the initial Space snapshot confirmed ReaEQ, both ReaComp instances, ReaVerbate and ReaDelay. Bypass the EQ, change the leveling threshold and alter the room routing. Take another snapshot and compare with `meek retained --bundle cover --snapshot cover/snapshot-2.json --text`. The second run reported bypassed EQ, adjusted leveling and unavailable room routing. De-essing and echo stayed confirmed. Faders and rides were unchanged. This checks the captured settings only.
+
+## Failed imports
+
+On Windows run `node scripts/check-import.cjs path/to/meek.exe path/to/test/reaper.ini fresh-directory` with the dedicated offscreen test profile and FFmpeg. The test creates fresh tones and runs the generated Space importer with one REAPER API response changed at a time. It simulates a missing ReaDelay and an unexpected ReaEQ control name. It also tries an occupied project without injecting an API failure. The temporary test harness saves its disposable state separately so REAPER can exit without prompting.
+
+Windows REAPER 7.76 x64 reported both unsupported controls, saved no Space project and left zero active effects with all newly imported tracks muted. A pre-existing test track stayed unmuted. A separate local test with a mismatched ReaComp threshold name also left zero active effects. These simulations do not require changing installed plugins.

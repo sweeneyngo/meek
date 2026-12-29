@@ -6,7 +6,9 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 mod review;
+mod sections;
 pub use review::Observation;
+pub use sections::Section;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Source {
@@ -227,6 +229,7 @@ pub struct Review {
     pub plan: MixPlan,
     pub placement: Vec<Placement>,
     pub observations: Vec<Observation>,
+    pub sections: Vec<Section>,
 }
 
 pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<Review, String> {
@@ -262,6 +265,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
             plan: p,
             placement: vec![],
             observations: vec![],
+            sections: vec![],
         });
     }
     let levels = |x: &Track| x.k.iter().map(|&k| db((k as f64).max(1e-20))).collect::<Vec<_>>();
@@ -296,6 +300,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
             }
         }
     }
+    let mut sections = vec![];
     let delta = if offsets.is_empty() { 0. } else { median(&offsets) };
     let spread: Vec<_> = offsets.iter().map(|x| (x - delta).abs()).collect();
     if peak(v) < 0.001 || peak(b) < 0.001 || offsets.len() < 50 {
@@ -311,6 +316,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
         } else {
             p.reasons.push("Balance within 1 dB. No relative trim.".into())
         }
+        sections = sections::compare(&p, &voice, &bed, gate);
         // Only cut a short outlier surrounded by similar levels. No lifts into gaps.
         for &[start, end] in &p.phrases {
             let (a, z) = (start / HOP, end / HOP);
@@ -368,5 +374,6 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
         plan: p,
         placement: notes,
         observations,
+        sections,
     })
 }

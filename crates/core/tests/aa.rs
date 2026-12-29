@@ -175,3 +175,44 @@ fn schema_one_examples() {
         assert!(serde_json::from_value::<MixPlan>(bad).unwrap().validate().is_err());
     }
 }
+
+#[test]
+fn sustained_backing_changes_are_auditions_only() {
+    use meek_core::prepare::review_inputs;
+    let mut base = Audio::zeros(SR * 24);
+    for ch in &mut base.0 {
+        for (i, x) in ch.iter_mut().enumerate() {
+            *x = (0.06 * (std::f64::consts::TAU * 300. * i as f64 / SR as f64).sin()) as f32;
+        }
+    }
+    let change = |factor: f32, start: usize| {
+        let mut x = base.clone();
+        for ch in &mut x.0 {
+            for y in &mut ch[start * SR..] {
+                *y *= factor;
+            }
+        }
+        x
+    };
+    let inspect = |v: &Audio, b: &Audio, neutral| {
+        let src = Source {
+            rate: SR,
+            frames: base.len(),
+            channels: 2,
+        };
+        review_inputs(v, b, src.clone(), src, neutral).unwrap()
+    };
+    let louder = change(2., 16);
+    let r = inspect(&base, &louder, false);
+    assert_eq!(r.sections.len(), 1);
+    let note = &r.sections[0];
+    assert_eq!((note.start, note.end, note.audition_db), (16 * SR, 24 * SR, 1.5));
+    assert_eq!(r.plan.vocal_db, 0.);
+    assert!(r.plan.rides.is_empty());
+    assert_eq!(inspect(&base, &change(0.5, 16), false).sections[0].audition_db, -1.5);
+    assert!(inspect(&louder, &louder, false).sections.is_empty());
+    assert!(inspect(&base, &change(2., 20), false).sections.is_empty());
+    assert!(inspect(&base, &louder, true).sections.is_empty());
+    assert!(inspect(&base, &change(0.1, 16), false).sections.is_empty());
+    assert!(inspect(&base, &change(0., 16), false).sections.is_empty());
+}

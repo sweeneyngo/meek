@@ -116,6 +116,8 @@ fn two_files() {
     let n = serde_json::from_slice::<Value>(&neutral.stdout).unwrap();
     assert_eq!(n["plan"]["vocal_db"], 0.);
     assert_eq!(n["plan"]["rides"], serde_json::json!([]));
+    assert_eq!(n["sections"], serde_json::json!([]));
+    assert!(a["plan"].get("sections").is_none());
     assert_eq!(n["observations"], serde_json::json!([]));
     fs::write(d.join("bed.flac"), b"bad").unwrap();
     assert!(!args(d).arg("bad").output().unwrap().status.success());

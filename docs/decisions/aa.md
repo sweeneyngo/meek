@@ -6,7 +6,7 @@ AA is a local command-line tool. REAPER is the listening and editing environment
 
 ## What works today
 
-The preview accepts aligned WAV or FLAC exports. `meek prepare` creates a folder with the original media copies, a mix plan, reports and a REAPER importer. It suggests fader levels, shared headroom trim and short pre-FX vocal gain cuts. `meek retained` compares snapshots with the plan. Windows synthetic tests verified timing, gain and relocation. The preview uses fixed rules. It does not apply a full processing chain, learn preferences or establish production quality.
+The preview accepts aligned WAV or FLAC exports. `meek prepare` creates a folder with the original media copies, a mix plan, reports and a REAPER importer. It suggests fader levels, shared headroom trim and short pre-FX vocal gain cuts. `meek retained` compares snapshots with the plan. The section report suggests post-FX vocal volume auditions without writing them to the project. Windows synthetic tests verified timing, gain and relocation. The preview uses fixed rules. It does not apply a full processing chain, learn preferences or establish production quality.
 
 ## What the first mix should deliver
 
@@ -34,7 +34,7 @@ The [listening checks](../guides/prepare.md#review-the-dry-vocal) report level a
 
 ### 4. Build an editable vocal mix · planned
 
-[Translate findings into a REAPER chain](https://github.com/sweeneyngo/meek/milestone/20). Start with gain and phrase automation. Add corrective or tonal EQ, compression, de-essing, reverb and delay sends only where justified. Preserve the official backing. Verify processor identity, parameter units, bypass, routing and actual host settings after reopening. Unsupported moves stay in the report. Never claim a setting was applied without evidence.
+[Translate findings into a REAPER chain](https://github.com/sweeneyngo/meek/milestone/20). Use only VST effects and JSFX bundled with REAPER. Exclude third-party processors, including separately installed JSFX. Start with gain and phrase automation. Add corrective or tonal EQ, compression, de-essing, reverb and delay sends only where justified. Preserve the official backing. Verify processor identity, parameter units, bypass, routing and actual host settings after reopening. Unsupported moves stay in the report. Never claim a setting was applied without evidence.
 
 ### 5. Evaluate and refine · v1 release decision
 

@@ -166,6 +166,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         plan: p,
         placement,
         observations,
+        sections,
     } = review_inputs(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
@@ -200,7 +201,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         dir.join("Snapshot.lua"),
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
-    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"unsupported":["FX","mastering"]});
+    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
     write(dir.join("report.json"), &report)?;
     Ok(report)
 }
@@ -225,6 +226,18 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             }
             for s in p["reasons"].as_array().unwrap() {
                 lines.push(s.as_str().unwrap().into())
+            }
+            let sections = value["sections"].as_array().unwrap();
+            if !sections.is_empty() {
+                lines.push("Section balance auditions only (post-FX vocal volume, unapplied):".into());
+                for n in sections.iter().take(3) {
+                    lines.push(format!("{:.2}-{:.2} s | backing {:+.1} dB vs typical, vocal {:+.1} dB | try {:+.2} dB with gentle ramps. Check headroom and phrasing.",
+                        n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
+                        n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
+                }
+                if sections.len() > 3 {
+                    lines.push(format!("See report.json for all {} sections.", sections.len()));
+                }
             }
             let notes = value["placement"].as_array().unwrap();
             if !notes.is_empty() {

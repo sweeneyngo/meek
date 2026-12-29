@@ -41,6 +41,14 @@ Add `--direct ./direct.wav --returns ./returns.wav` together for a separate esti
 - `prominence_db` describes the vocal-to-backing RMS ratio in 100 ms blocks. `depth_db` describes the return-to-direct RMS ratio in independently gated blocks. Sparse or absent returns give no depth value. Check `depth_status` for insufficient overlap or missing components. The 10th percentile, median and 90th percentile describe only active blocks.
 - Each pair needs five simultaneous blocks and at least half of its active blocks in common. The activity gate uses the higher of −60 dBFS and 30 dB below that stem’s strongest block. These engineering limits reject weak comparisons. They cannot confirm separation quality, perceived clarity, distance or a particular processor setting.
 
+### Check the balance in mono
+
+In the output of `stems`, read `metrics.mono.prominence.change_db` for the change in vocal level relative to the backing. A median of +2 dB means the vocal gained 2 dB relative to the backing in a typical block when both channels were averaged. For `metrics.mono.depth.change_db`, a negative change means the returns lost ground relative to the direct voice. Without a usable stereo depth measurement, `mono.depth` is null.
+
+AA averages left and right on the original paired blocks, finds the change in each ratio and then reports percentiles. If a component loses more than 60 dB in a block or the folded sum carries less than a quarter of the combined component power, the affected change stays null. Check `cancellation.role` and `offset_ms` for the first such block relative to the passage start. The stereo measurements remain available.
+
+Compare the words and phrase endings in stereo and mono, then mute both sends and repeat. A change can come from the backing alone. The check describes energy, cannot establish audibility and leaves the library and project unchanged.
+
 ### Why a passage returned no measurement
 
 For valid audio with insufficient evidence, `status` is `fallback`, `metrics` is null and `reason` suggests a next step. The first failed check appears in `diagnostic.code`. The report names only a signal role or component pair. A missing or unreadable file still fails the command.

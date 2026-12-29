@@ -98,6 +98,11 @@ if not ok then
         if r.TrackFX_GetEnabled(t,k) then safe=false end
       end
     end
+    local reason=tostring(err):find("Missing VST:",1,true) and "missing_fx"
+      or tostring(err):find("Unknown control ",1,true) and "unsupported_control" or "setup_failed"
+    for i=0,r.CountTracks(0)-1 do
+      r.GetSetMediaTrackInfo_String(r.GetTrack(0,i),"P_EXT:meek_stopped",reason,true)
+    end
     err=tostring(err).."\n"..(safe and "Imported tracks muted and effects bypassed." or "Could not confirm bypass. Do not play this project.")
       .." Discard this tab without saving. Correct the problem and import into a new empty tab."
   end

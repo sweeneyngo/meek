@@ -17,11 +17,16 @@ end
 
 local roles={"Vocal","Instrumental","Vocal Room","Vocal Echo"}
 local tracks={}
+local stopped
 for i=0,r.CountTracks(0)-1 do
   local track=r.GetTrack(0,i)
   local id=field(track,"")
   for _,role in ipairs(roles) do
     if id==run.."/"..role then
+      local reason=field(track,"_stopped")
+      if reason and reason~="" then
+        stopped=(reason=="missing_fx" or reason=="unsupported_control") and reason or "setup_failed"
+      end
       -- Keep false distinct from a missing role even with more than two copies.
       if tracks[role]==nil then tracks[role]=track else tracks[role]=false end
     end
@@ -104,7 +109,11 @@ local function slot_record(role,t,i)
   local enabled=r.GetMediaTrackInfo_Value(t,"I_FXEN")==1 and r.TrackFX_GetEnabled(t,i)
   local offline=r.TrackFX_GetOffline(t,i)
   local controls,display={},{}
-  if fx and not offline then
+  if fx and labels[fx] and not offline then
+    for k,label in pairs(labels[fx]) do
+      local ok,name=r.TrackFX_GetParamName(t,i,k,"")
+      if not ok or name~=label then matched=false end
+    end
     for k=0,r.TrackFX_GetNumParams(t,i)-1 do
       local ok,text=r.TrackFX_GetFormattedParamValue(t,i,k,"")
       if ok then
@@ -147,6 +156,20 @@ end
 
 local a,b=describe(vocal),describe(tracks.Instrumental)
 if a=="null" and b=="null" then r.ShowMessageBox("No matching AA tracks","Meek",0);return end
+-- A failed import must never be scored as retained. Check the current state
+-- again in case a track or an effect has been re-enabled since the error.
+local failure=""
+if stopped then
+  local safe=true
+  for n=0,r.CountTracks(0)-1 do
+    local track=r.GetTrack(0,n)
+    if r.GetMediaTrackInfo_Value(track,"B_MUTE")~=1 then safe=false end
+    for k=0,r.TrackFX_GetCount(track)-1 do
+      if r.TrackFX_GetEnabled(track,k) then safe=false end
+    end
+  end
+  failure=(',"import_stopped":{"reason":"%s","muted_and_bypassed":%s}'):format(stopped,tostring(safe))
+end
 local ok,variant,slots=pcall(native)
 if not ok then variant,slots="null","null" end
 assert(run:match("^[%w._%-]+$"))
@@ -154,7 +177,7 @@ local i=1
 local function path() return dir.."snapshot-"..i..".json" end
 while r.file_exists(path()) do i=i+1 end
 local f=assert(io.open(path(),"w"))
-assert(f:write(('{"schema":1,"run":"%s","vocal":%s,"instrumental":%s,"variant":%s,"native":%s}\n')
-  :format(run,a,b,variant,slots)))
+assert(f:write(('{"schema":1,"run":"%s","vocal":%s,"instrumental":%s,"variant":%s,"native":%s%s}\n')
+  :format(run,a,b,variant,slots,failure)))
 assert(f:close())
 r.ShowMessageBox("Wrote snapshot-"..i..".json","Meek",0)

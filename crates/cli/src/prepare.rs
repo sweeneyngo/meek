@@ -111,6 +111,34 @@ fn read_samples(mut pipe: impl Read, channels: usize, source_frames: usize, rate
     Ok(audio)
 }
 
+// Walk only top-level RIFF chunks. Searching raw PCM or arbitrary metadata for
+// a byte string can mistake an unprocessed recording for a print.
+fn check_print(file: &mut fs::File, end: u64) -> Result<()> {
+    use std::io::{Seek, SeekFrom};
+    let mut pos = 12;
+    for _ in 0..8192 {
+        if pos + 8 > end {
+            return Ok(());
+        }
+        file.seek(SeekFrom::Start(pos))?;
+        let mut chunk = [0; 8];
+        file.read_exact(&mut chunk)?;
+        let bytes = u64::from(u32::from_le_bytes(chunk[4..].try_into()?));
+        if pos + 8 + bytes > end {
+            return Err("truncated WAV chunk".into());
+        }
+        if &chunk[..4] == b"aaPr" && bytes == 16 {
+            let mut value = [0; 16];
+            file.read_exact(&mut value)?;
+            if &value == b"meek-aa-print-v1" {
+                return Err("AA print already rendered. Use the original dry vocal and instrumental for prepare.".into());
+            }
+        }
+        pos += 8 + bytes + (bytes & 1);
+    }
+    Err("too many WAV chunks".into())
+}
+
 fn input(path: &Path, role: &str, stage: Option<&Path>) -> Result<Input> {
     use std::io::Seek;
     use std::process::Stdio;
@@ -128,8 +156,12 @@ fn input(path: &Path, role: &str, stage: Option<&Path>) -> Result<Input> {
     let format = match &header[..4] {
         b"RIFF" | b"RF64" if &header[8..] == b"WAVE" => {
             let size = u32::from_le_bytes(header[4..8].try_into().unwrap());
-            if &header[..4] == b"RIFF" && u64::from(size) + 8 > meta.len() {
-                return Err("truncated WAV container".into());
+            if &header[..4] == b"RIFF" {
+                let end = u64::from(size) + 8;
+                if end > meta.len() {
+                    return Err("truncated WAV container".into());
+                }
+                check_print(&mut f, end)?;
             }
             "wav"
         }
@@ -360,7 +392,11 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     )?;
     fs::write(
         dir.join("Snapshot.lua"),
-        format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
+        format!(
+            "local run='{id}'\n{}{}",
+            native::labels(&result.stages, &result.sends),
+            include_str!("snapshot.lua")
+        ),
     )?;
 
     if !result.stages.is_empty() {
@@ -627,6 +663,29 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     }
     let p: MixPlan = serde_json::from_value(read(&path)?)?;
     p.validate()?;
+    if let Some(stopped) = s.get("import_stopped") {
+        let reason = match stopped["reason"].as_str() {
+            Some("missing_fx") => "missing_fx",
+            Some("unsupported_control") => "unsupported_control",
+            _ => "setup_failed",
+        };
+        let bypassed = stopped["muted_and_bypassed"] == true;
+        if text {
+            let state = if bypassed {
+                "Tracks muted and FX bypassed"
+            } else {
+                "Mute or bypass unconfirmed. Do not play"
+            };
+            return Ok(format!(
+                "AA import stopped | {reason} | {state}. Discard the partial project without saving."
+            ));
+        }
+        return Ok(
+            json!({"run":m["run"], "status":"import_stopped","reason":reason,"muted_and_bypassed":bypassed,
+             "vocal":"unknown","instrumental":"unknown","rides":[],"fx":"unavailable"})
+            .to_string(),
+        );
+    }
     let fader = |key: &str, expected: f64| match s[key]["db"].as_f64() {
         None => "unknown",
         Some(x) if (x - expected).abs() < 0.01 => "kept",

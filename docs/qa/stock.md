@@ -89,3 +89,16 @@ On Windows REAPER 7.76 x64, the initial Space snapshot confirmed ReaEQ, both Rea
 On Windows run `node scripts/check-import.cjs path/to/meek.exe path/to/test/reaper.ini fresh-directory` with the dedicated offscreen test profile and FFmpeg. The test creates fresh tones and runs the generated Space importer with one REAPER API response changed at a time. It simulates a missing ReaDelay and an unexpected ReaEQ control name. It also tries an occupied project without injecting an API failure. The temporary test harness saves its disposable state separately so REAPER can exit without prompting.
 
 Windows REAPER 7.76 x64 reported both unsupported controls, saved no Space project and left zero active effects with all newly imported tracks muted. A pre-existing test track stayed unmuted. A separate local test with a mismatched ReaComp threshold name also left zero active effects. These simulations do not require changing installed plugins.
+
+## Import and print safeguards
+
+The Windows 7.76 x64 failure checks also snapshot the failed project before and after deliberately re-enabling an insert. Both failed imports reported their cause and confirmed mute and bypass only on the first capture. The occupied-project branch left the original track unmuted. On a valid reopening, changing only the reported ReaEQ label at index 3 changed the stage from confirmed to unavailable. The snapshot suppresses values from that mismatched stage.
+
+| Setting | Readback check |
+| --- | --- |
+| ReaEQ frequency, gain and width | Band 2 labels and displayed Hz, dB and octaves within 0.001 |
+| ReaComp threshold, ratio, attack and release | Control labels and displayed dB, ratio and ms within 0.001 |
+| Hipass and Lowpass | Up to 1 Hz of display rounding |
+| Room and echo sends | Less than 0.01 dB error plus verified post-fader routing |
+
+Run the offscreen preview regression to verify that renamed mix, vocal and backing WAVs cannot become fresh inputs. The marker is the top-level RIFF chunk `aaPr` with the 16-byte payload `meek-aa-print-v1`. It identifies files from the current helpers. Ordinary session media remain byte copies. On one local Space trial, all three marked prints passed summation, all three were refused by prepare, and subtracting each previous decoded print yielded zero peak residual.

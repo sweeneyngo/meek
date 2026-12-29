@@ -126,3 +126,21 @@ pub(super) fn space_script(routes: &[Return]) -> String {
     out.push_str(include_str!("space.lua"));
     out
 }
+
+// Recheck the approved host control names when reading a saved project.
+// Only constant labels from this module enter the generated script.
+pub(super) fn labels(stages: &[Stage], sends: &[Return]) -> String {
+    let mut out = String::from("local labels={}\n");
+    for (effect, controls) in stages
+        .iter()
+        .map(|s| (s.effect, &s.controls))
+        .chain(sends.iter().map(|r| (r.effect, &r.controls)))
+    {
+        out.push_str(&format!("labels.{effect}={{"));
+        for c in controls {
+            out.push_str(&format!("[{}]='{}',", c.index, c.label));
+        }
+        out.push_str("}\n");
+    }
+    out
+}

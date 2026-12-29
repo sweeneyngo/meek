@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
+const markPrint = require('./print.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -111,6 +112,7 @@ function preview(args) {
     assert(!fs.existsSync(wav(part)))
     host(part)
     assert(fs.existsSync(wav(part)), 'Missing '+part+' print')
+    markPrint(wav(part))
   }
   const check = JSON.parse(run(meek, ['verify-render', ...parts.flatMap(p => ['--'+p,wav(p)])]))
   assert(check.passed && check.frames === spec.frames, 'Unexpected render bounds')

@@ -315,6 +315,7 @@ fn foundation_is_separate_and_evidence_gated() {
 mod fingerprints;
 mod media;
 mod prints;
+mod provenance;
 mod reporting;
 
 mod inspection;

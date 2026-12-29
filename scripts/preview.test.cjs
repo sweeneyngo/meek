@@ -1,6 +1,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { expectations, renderCopy } = require('./preview.cjs')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const markPrint = require('./print.cjs')
 
 const source = { frames: 44100, rate: 44100 }
 const manifest = { schema: 1, run: 'a', vocal: { file: 'vocal.wav' }, instrumental: { file: 'instrumental.flac' } }
@@ -52,4 +56,45 @@ test('refuse unexpected host, missing checks, modified templates and ambiguous p
     assert.throws(() => render(bad,receipt))
   }
   assert.throws(() => render(template(2),receipt,'$project'))
+})
+
+function printFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-print-'))
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}))
+  // REAPER float format, an odd-sized padded chunk and two stereo frames.
+  // The bytes aaPr in a payload must not be mistaken for a top-level marker.
+  const bytes = Buffer.concat([
+    Buffer.from('RIFF....WAVEfmt \x12\0\0\0'),
+    Buffer.from('0300020080bb000000dc0500080020000000','hex'),
+    Buffer.from('junk\x05\0\0\0aaPr!\0data\x10\0\0\0'),
+    Buffer.from('0000803e000000bf000080bf00000000','hex')
+  ])
+  bytes.writeUInt32LE(bytes.length-8,4)
+  return { file:path.join(root,'mix.wav'), bytes }
+}
+
+test('print marker is anonymous and preserves chunk offsets, padding and every sample', t => {
+  const { file, bytes } = printFixture(t)
+  fs.writeFileSync(file,bytes)
+  markPrint(file)
+  const marked = fs.readFileSync(file)
+  assert.equal(marked.readUInt32LE(4),marked.length-8)
+  assert.deepEqual(marked.subarray(0,4),bytes.subarray(0,4))
+  assert.deepEqual(marked.subarray(8,bytes.length),bytes.subarray(8))
+  assert.deepEqual(marked.subarray(bytes.length),Buffer.from('aaPr\x10\0\0\0meek-aa-print-v1'))
+  assert.throws(() => markPrint(file),/already marked/)
+  assert.deepEqual(fs.readFileSync(file),marked)
+})
+
+test('malformed and truncated prints are rejected before writing', t => {
+  const { file, bytes } = printFixture(t)
+  const short = Buffer.from(bytes.subarray(0,-1))
+  short.writeUInt32LE(short.length-8,4)
+  const bad = Buffer.from(bytes)
+  bad.write('RIFX')
+  for (const invalid of [bad, bytes.subarray(0,7), bytes.subarray(0,-1), short]) {
+    fs.writeFileSync(file,invalid)
+    assert.throws(() => markPrint(file),/Invalid RIFF|Truncated WAV/)
+    assert.deepEqual(fs.readFileSync(file),invalid)
+  }
 })

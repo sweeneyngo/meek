@@ -22,6 +22,13 @@ preview([...args,'--out',file('dry'),'--neutral'])
 preview([...args,'--out',file('both')])
 assert.throws(() => preview([...args,'--out',file('both')]), {code:'EEXIST'})
 
+// Exercise the marker across both tools after renaming each print.
+for (const part of ['mix','vocal','backing']) {
+  const copy=file('renamed-'+part+'.wav')
+  fs.copyFileSync(file('both/'+part+'.wav'),copy,fs.constants.COPYFILE_EXCL)
+  assert.throws(()=>run(meek,['prepare','--inspect','--vocal',copy,'--inst',file('bed.flac')]),/AA print/)
+}
+
 const session = 'both/session/'
 const plan = JSON.parse(read(session+'plan.json'))
 assert.equal(plan.vocal_db,1.34)

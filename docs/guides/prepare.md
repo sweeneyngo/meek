@@ -227,6 +227,12 @@ The helper lowers the selected post-fader send by 3 dB in `session/Trial.rpp`. C
 
 [Compare at matched loudness](../qa/prepare-ab.md#prepare-a-blind-passage) through a pause and the next phrase, then listen in mono. Keep the lower send only if the words become clearer and the vocal still fits the backing. On a tie or failed check, keep the original.
 
+For a verified send trial, open `trial/listen.txt`. It gives a playback start for each available cue and reports the original selected return and full mix in stereo and mono. A pause covers 100 ms after a line. A phrase entry covers 80 ms at the start of a new one. Either can be absent. Both describe the send you changed, even when you check echo during a pause.
+
+**Mix level change** compares the RMS levels of the two full mixes in dB. **Difference signal** measures the RMS level in dBFS of trial minus original. The sound can change while the two overall levels stay close. The readings cannot tell you whether the change sounds better. Silent signals have no finite dBFS value. A level comparison involving silence is unavailable.
+
+For the unrounded measurements see `comparison.send_check.cues` in `trial/verified.json`. The bounds use 48 kHz frames with an exclusive end. `return_dbfs` measures the original selected return by subtracting the vocal with that return muted. `mix_dbfs` measures the original full mix. `mix_change_db` and `difference_dbfs` describe the change. Undefined readings are `null`. Mono uses the average of left and right before measuring power.
+
 ### Try one suggested section
 
 If a line gets buried or jumps forward only when the backing changes, inspect the suggestions first. Use the same files and effect flags for inspection and preview. Plain `prepare --inspect` numbers the first three suggestions. To list every suggestion in order, run the following commands.

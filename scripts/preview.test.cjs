@@ -314,3 +314,20 @@ test('send trials require exactly one existing post-fader return and preserve th
   }
   assert.throws(()=>renderCopy(template(3),'without-echo','copy',{entry:'Space',tracks:3,frames:288000},receipt))
 })
+
+test('send notes separate the selected effect from the marked window and the full mix',()=>{
+  const {sendNotes} = require('./preview.cjs')
+  const base = {trial_send:'echo',original_send_db:-28,trial_send_db:-31}
+  const summary = cues=>sendNotes({...base,send_check:{cues}})
+  assert.match(summary([]),/No marked pause/)
+  const stereo = {return_dbfs:-42,mix_dbfs:-25.13,mix_change_db:-0.00001,difference_dbfs:-52.68}
+  const mono = {return_dbfs:null,mix_dbfs:null,mix_change_db:null,difference_dbfs:null}
+  const text = summary([{cue:'room_gap',start_frame:24000,end_frame:28800,stereo,mono},
+    {cue:'echo_entry',start_frame:240000,end_frame:243840,stereo:{...stereo,mix_change_db:0.15},mono}])
+  for (const phrase of ['echo send from -28 to -31 dB','Pause at 0.50-0.60 s','Start listening at 0.00 s',
+    'Phrase entry at 5.00-5.08 s','original echo return -42.00 dBFS','original mix -25.13 dBFS',
+    'under 0.005 dB lower','+0.15 dB','difference signal -52.68 dBFS','silent','unavailable','pending']) {
+    assert(text.includes(phrase),phrase)
+  }
+  assert.doesNotMatch(text,/NaN|Infinity|undefined|null/)
+})

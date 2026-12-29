@@ -203,6 +203,45 @@ function checkSendSamples(before,after,muted) {
   return {peak_error,mono_peak_error,change_peak}
 }
 
+// Measure the same selected send at both listening cues. Fold each frame before
+// squaring so opposite channels can cancel in the mono listening check.
+function measureSendCues(before,after,muted,evidence) {
+  const files = [before.vocal,muted,before.mix,after.mix,after.vocal]
+  validateRanges(files)
+  assert(evidence==null || (typeof evidence==='object' && !Array.isArray(evidence)),'Invalid send evidence')
+  const results = []
+  for (const [cue,frames] of [['room_gap',4800],['echo_entry',3840]]) {
+    if (evidence?.[cue]==null) continue
+    const {start,end} = evidence[cue]
+    assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
+      end-start===frames && end<=files[0].length/8,'Invalid send cue')
+    const window = files.map(f=>({...f,offset:f.offset+start*8,length:frames*8}))
+    const stereo = [0,0,0,0], mono = [0,0,0,0]
+    eachBlock(window,(buffers,offset,n)=>{
+      function channel(j) {
+        const samples = buffers.map(b=>b.readFloatLE(j))
+        assert(samples.every(Number.isFinite),'Invalid cue sample')
+        const [v,m,a,b] = samples
+        return [v-m,a,b,b-a]
+      }
+      for (let j=0;j<n;j+=8) {
+        const left = channel(j), right = channel(j+4)
+        for (let i=0;i<stereo.length;i++) {
+          stereo[i] += (left[i]**2+right[i]**2)/2
+          mono[i] += ((left[i]+right[i])/2)**2
+        }
+      }
+    })
+    const db = power=>power===0 ? null : 10*Math.log10(power/frames)
+    const summary = ([send,mix,trial,diff])=>({
+      return_dbfs:db(send),mix_dbfs:db(mix),mix_change_db:mix && trial ? 10*Math.log10(trial/mix) : null,
+      difference_dbfs:db(diff)
+    })
+    results.push({cue,start_frame:start,end_frame:end,stereo:summary(stereo),mono:summary(mono)})
+  }
+  return results
+}
+
 function truePeak(file) {
   const meter = spawnSync('ffmpeg',['-nostdin','-nostats','-hide_banner','-xerror','-i',file,
     '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],
@@ -214,4 +253,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak }

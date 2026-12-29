@@ -107,3 +107,19 @@ The optional listening cues in the report's `sections` array use the 48 kHz plan
 AA compares four-second blocks with the song's typical active vocal and backing levels. It needs at least five usable blocks, each with at least one third paired activity in accepted phrases. For two or more adjacent blocks, the backing must shift by 2–12 dB in the same direction while the vocal stays within 1.5 dB of typical. The planned faders must leave at least 1 dB of imbalance in that direction in every block. The suggestion covers half the median backing change, capped at 1.5 dB and at the smallest remaining imbalance. Neutral and uncertain global plans skip this check.
 
 On a copy, try the suggested offset relative to the planned vocal fader using REAPER's regular Volume envelope. Ramp in and out gently, adjust boundaries by ear and leave the pre-FX envelope alone. Check peaks again after any boost. Compare at matched loudness. Undo changes that flatten a deliberate lift, bury words or expose breaths. A quiet backing can be intentional. No effect plugin is needed.
+
+## Print a fresh AA session offscreen
+
+This optional Windows helper starts from the two aligned files. It runs the local CLI, imports its new session, saves it, checks the reopened project and renders in REAPER. It never opens existing projects. To print your edits to an existing session use the [manual procedure](../qa/stock.md#check-three-raw-prints).
+
+Use Windows x64 with English REAPER 7.76 in its standard Program Files location, Node 22 or later, PowerShell 7 in Program Files, FFmpeg and a local build of Meek. Use a dedicated initialized test profile in a folder named `reaper-test` or `aa-reaper-test`. Finish first-run prompts, scan bundled FX and close the test instance. Use factory defaults and no project template. Never point this at your everyday profile. Run from the repository root with trusted inputs and a new destination under an existing directory.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\trial --space --bpm 140
+```
+
+Omit the effect flags for faders and pre-FX rides alone. Choose `--neutral` for unity faders and no rides. With `--space`, `--foundation` or `--responsive`, the helper uses the most complete project supported by the evidence. Check the project field in `verified.json` for Space, Foundation or Meek. Open the corresponding .rpp in the session subfolder to edit. The lowercase mix, vocal and backing projects are disposable render copies with absolute output paths. Keep this directory private.
+
+Only use a print directory that contains a passing `verified.json`. The three WAVs start at zero and run five seconds beyond the longest item. The vocal includes its returns. Never feed it through the active chain again. The helper checks host controls, timing, summation and sample peaks, and rejects vocal signal above 0.00001 in the final second. It does no mastering or loudness matching.
+
+Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.

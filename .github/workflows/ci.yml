@@ -22,6 +22,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: aa-cli
+      - run: node --test scripts/preview.test.cjs
       - run: ./check.sh
   breaks:
     runs-on: ubuntu-latest

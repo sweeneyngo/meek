@@ -1,0 +1,119 @@
+// Check local comparison folders without exposing notes or unblinding incomplete trials.
+const fs = require('node:fs')
+const path = require('node:path')
+const { createHash, randomUUID } = require('node:crypto')
+
+function requireValid(ok,message) {
+  if (!ok) throw new Error(message)
+}
+
+const read = (dir,name) => JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'))
+const id = key => createHash('sha256').update(JSON.stringify(key)).digest('hex')
+
+// Bind the measurement to the clips and the actual playback script. Keep the
+// scratch buffer small even for a five-minute, three-take trial.
+function fingerprint(dir,monitor,labels) {
+  const hash = createHash('sha256').update(JSON.stringify(monitor))
+  const buffer = Buffer.alloc(65536)
+  for (const name of ['Compare.lua',...labels.map(k=>k+'.wav')]) {
+    const fd = fs.openSync(path.join(dir,name),'r')
+    try {
+      let n
+      while ((n=fs.readSync(fd,buffer))>0) hash.update(buffer.subarray(0,n))
+    } finally {
+      fs.closeSync(fd)
+    }
+  }
+  return hash.digest('hex')
+}
+
+function blank(dir,monitor,labels,key) {
+  // A fresh nonce keeps even two identical pairs distinct. Keep it with the order.
+  key.nonce = randomUUID()
+  monitor.trial_id = id(key)
+  monitor.check = fingerprint(dir,monitor,labels)
+  const { trial_id, start_frame, end_frame_exclusive } = monitor
+  const card = { trial_id, start_frame, end_frame_exclusive, preferred:null }
+  for (const k of labels) card[k] = { first_repair:null, damage:null }
+  return card
+}
+
+function inspect(dir) {
+  const { check,...m } = read(dir,'monitor.json')
+  const labels = Object.hasOwn(m,'C') ? ['A','B','C'] : ['A','B']
+  const { trial_id,start_frame,end_frame_exclusive,residual_lu } = m
+  const frames = end_frame_exclusive-start_frame
+  requireValid(m.rate===48000 && Number.isSafeInteger(start_frame) && start_frame>=0 &&
+    Number.isSafeInteger(end_frame_exclusive) && frames>=48000 && frames<=48000*300,
+    'Invalid comparison range')
+  const loudness = labels.map(k=>{
+    const v = m[k]
+    requireValid(Number.isFinite(v?.trim_db) && v.trim_db<=0 && Number.isFinite(v.lufs) &&
+      v.lufs>-69.9 && Number.isFinite(v.true_peak_dbtp) && v.true_peak_dbtp<0,'Invalid meter data')
+    return v.lufs
+  })
+  const spread = Math.max(...loudness)-Math.min(...loudness)
+  requireValid(spread<=0.200001 && Number(spread.toFixed(2))===residual_lu,'Invalid loudness spread')
+  requireValid(typeof trial_id==='string' && check===fingerprint(dir,m,labels),'Comparison files changed')
+
+  const card = read(dir,'rating.json')
+  requireValid(card.trial_id===trial_id && card.start_frame===start_frame &&
+    card.end_frame_exclusive===end_frame_exclusive && Object.hasOwn(card,'C')===labels.includes('C'),
+    'Wrong rating for this comparison')
+  requireValid([...labels,'tie','unsure',null].includes(card.preferred),'Invalid preferred take')
+  const missing = card.preferred===null ? ['preferred'] : []
+  for (const k of labels) {
+    const { damage,first_repair } = card[k]
+    requireValid(damage===null || typeof damage==='boolean','Invalid damage flag')
+    requireValid(first_repair===null || (typeof first_repair==='string' && first_repair.trim()),
+      'Leave an unknown repair null')
+    if (damage===null) missing.push(k+'.damage')
+  }
+  return { dir,labels,card,summary:{ start_frame,end_frame_exclusive,residual_lu,missing } }
+}
+
+function revealPassage({dir,labels,card,summary}) {
+  const key = read(dir,'reveal.json')
+  const input = k => key[k+'_input']
+  const order = labels.map(input)
+  requireValid(id(key)===card.trial_id && new Set(order).size===labels.length &&
+    order.every(i=>Number.isInteger(i) && i>=1 && i<=labels.length),'Mismatched take order')
+  return { ...summary,
+    preferred_input:labels.includes(card.preferred) ? input(card.preferred) : card.preferred,
+    damaged_inputs:labels.filter(k=>card[k].damage).map(input).sort(),
+    order:Object.fromEntries(labels.map(k=>[k,input(k)])) }
+}
+
+function review(dirs,reveal=false) {
+  requireValid(dirs.length>0,'Supply comparison folders')
+  const seen = new Set()
+  const trials = dirs.map((dir,i)=>{
+    try {
+      const trial = inspect(dir)
+      requireValid(!seen.has(trial.card.trial_id),'Duplicate comparison')
+      seen.add(trial.card.trial_id)
+      return trial
+    } catch (e) {
+      // File and parser errors can include paths or the contents of private notes.
+      throw new Error('Passage '+(i+1)+' | '+(e.code || e instanceof SyntaxError || e instanceof TypeError ?
+        'Check comparison files and rating format' : e.message))
+    }
+  })
+  const passages = trials.map(t=>t.summary)
+  if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
+  if (!reveal) return { status:'ready', passages }
+  try {
+    return { status:'revealed', passages:trials.map(revealPassage) }
+  } catch {
+    throw new Error('Check the saved order for each comparison')
+  }
+}
+
+module.exports = { blank, review }
+if (require.main===module) {
+  const args = process.argv.slice(2)
+  const reveal = args[0]==='--reveal'
+  if (reveal) args.shift()
+  try { console.log(JSON.stringify(review(args,reveal))) }
+  catch (e) { console.error(e.message); process.exitCode = 1 }
+}

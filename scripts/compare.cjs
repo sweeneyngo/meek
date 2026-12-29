@@ -5,6 +5,7 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const { randomInt } = require('node:crypto')
 const markPrint = require('./print.cjs')
+const { blank } = require('./listen.cjs')
 
 function ffmpeg(args) {
   const job = spawnSync('ffmpeg',['-nostdin','-hide_banner','-nostats','-n',...args],
@@ -73,9 +74,11 @@ function compare(args) {
     result[label] = levels[i]
     key[label+'_input'] = order[i]+1
   })
-  save('reveal.json',JSON.stringify(key)+'\n')
   const header = 'local frames='+ (end-start)+'\nlocal trims={'+levels.map(c=>c.trim_db).join(',')+'}\n'
   save('Compare.lua',header+fs.readFileSync(path.join(__dirname,'compare.lua'),'utf8'))
+  const card = blank(out,result,labels,key)
+  save('reveal.json',JSON.stringify(key)+'\n')
+  save('rating.json',JSON.stringify(card,null,2)+'\n')
   save('monitor.json',JSON.stringify(result,null,2)+'\n')
   return result
 }

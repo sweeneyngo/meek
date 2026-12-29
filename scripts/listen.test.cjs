@@ -1,0 +1,154 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { execFileSync } = require('node:child_process')
+const compare = require('./compare.cjs')
+const { review } = require('./listen.cjs')
+
+// All decisions below are synthetic test data in disposable folders.
+const rating = 'rating.json', key = 'reveal.json'
+const read = (dir,name) => JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'))
+const write = (dir,name,data) => fs.writeFileSync(path.join(dir,name),JSON.stringify(data)+'\n')
+function fixture(t,count) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-receipts-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const inputs = [300,530,810].slice(0,count).map(hz=>{
+    const file = path.join(root,'source-'+hz+'.wav')
+    const tone = '0.1*sin(2*PI*'+hz+'*t)'
+    execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
+      'aevalsrc='+tone+'|'+tone+':s=48000:d=1.1','-c:a','pcm_f32le',file],
+    {windowsHide:true,timeout:15000})
+    return file
+  })
+  return name=>{
+    const dir = path.join(root,name)
+    compare([...inputs,dir,'123','48123'])
+    const card = read(dir,rating)
+    assert(card.trial_id)
+    assert.equal(card.start_frame,123)
+    assert.equal(card.end_frame_exclusive,48123)
+    assert.equal(card.preferred,null)
+    for (const k of 'ABC'.slice(0,count)) assert.deepEqual(card[k],{first_repair:null,damage:null})
+    if (count===2) assert(!Object.hasOwn(card,'C'))
+    return {dir,card}
+  }
+}
+
+test('no key is read until every passage is complete and reveal is requested',t=>{
+  const make = fixture(t,2)
+  const first = make('z'), second = make('a')
+  const dirs = [first.dir,second.dir]
+  assert.notEqual(first.card.trial_id,second.card.trial_id)
+  assert.throws(()=>review([first.dir,first.dir],true),/Duplicate comparison/)
+  const reads = []
+  const original = fs.readFileSync
+  const spy = t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (typeof file==='string' && path.basename(file)===key) reads.push(file)
+    return original.call(this,file,...args)
+  })
+  // Removing both keys also catches implementations that cached a reader.
+  for (const dir of dirs) fs.renameSync(path.join(dir,key),path.join(dir,'hidden'))
+  function blind(status,reveal) {
+    const result = review(dirs,reveal)
+    assert.equal(result.status,status)
+    assert.doesNotMatch(JSON.stringify(result),/preferred_input|damaged_inputs|[ABC]_input|private-sentinel/)
+    assert.equal(reads.length,0)
+  }
+  first.card.preferred = 'A'
+  first.card.A.damage = false
+  first.card.B.damage = true
+  first.card.B.first_repair = 'private-sentinel'
+  write(first.dir,rating,first.card)
+  second.card.A.damage = second.card.B.damage = false
+  write(second.dir,rating,second.card)
+  blind('pending',true) // The final preference is missing.
+  second.card.preferred = 'tie'
+  second.card.B.damage = null
+  write(second.dir,rating,second.card)
+  blind('pending',true) // A false damage flag is a decision, null is not.
+  second.card.B.damage = false
+  write(second.dir,rating,second.card)
+  blind('ready',false)
+  spy.mock.restore()
+  for (const dir of dirs) fs.renameSync(path.join(dir,'hidden'),path.join(dir,key))
+  const order = read(first.dir,key)
+  for (const list of [dirs,[...dirs].reverse()]) {
+    const result = review(list,true)
+    assert.equal(result.status,'revealed')
+    assert.deepEqual(result.passages.map(p=>[p.preferred_input,p.damaged_inputs]),
+      list.map(dir=>dir===first.dir ? [order.A_input,[order.B_input]] : ['tie',[]]))
+    assert(!JSON.stringify(result).includes('private-sentinel'))
+  }
+  assert.deepEqual(read(first.dir,rating),first.card)
+  assert.deepEqual(read(second.dir,rating),second.card)
+
+  // Same excerpt, same number of takes, independent trial identities.
+  for (const name of [rating,key]) {
+    const a = read(first.dir,name), b = read(second.dir,name)
+    write(first.dir,name,b)
+    write(second.dir,name,a)
+    assert.throws(()=>review(dirs,name===key))
+    write(first.dir,name,a)
+    write(second.dir,name,b)
+  }
+  fs.unlinkSync(path.join(second.dir,rating))
+  assert.throws(()=>review(dirs))
+})
+
+test('three takes support unknown repairs and unsure votes but reject malformed decisions and orders',t=>{
+  const {dir,card} = fixture(t,3)('three')
+  const order = read(dir,key)
+  card.preferred = 'C'
+  card.A.damage = true
+  card.B.damage = true
+  card.C.damage = false
+  write(dir,rating,card)
+  const [p] = review([dir],true).passages
+  assert.equal(p.preferred_input,order.C_input)
+  assert.deepEqual([...p.damaged_inputs].sort(),[order.A_input,order.B_input].sort())
+  card.preferred = 'unsure'
+  write(dir,rating,card)
+  assert.equal(review([dir],true).passages[0].preferred_input,'unsure')
+  for (const bad of [
+    {preferred:'D'}, {preferred:1}, {start_frame:124}, {end_frame_exclusive:48124},
+    {A:{...card.A,damage:'false'}}, {B:{...card.B,first_repair:'  \t'}},
+    {C:{...card.C,first_repair:42}}
+  ]) {
+    write(dir,rating,{...card,...bad})
+    assert.throws(()=>review([dir],true))
+  }
+  write(dir,rating,card)
+  for (const C_input of [order.A_input,0,4,'3',undefined]) {
+    write(dir,key,{...order,C_input})
+    assert.equal(review([dir]).status,'ready')
+    assert.throws(()=>review([dir],true))
+  }
+  write(dir,key,{...order,A_input:order.B_input,B_input:order.A_input})
+  assert.throws(()=>review([dir],true))
+})
+
+test('stale measurements or playback files stop review without exposing paths or notes',t=>{
+  const {dir} = fixture(t,2)('private-sentinel')
+  const m = read(dir,'monitor.json')
+  for (const stale of [
+    {...m,residual_lu:0.5}, {...m,A:{...m.A,true_peak_dbtp:0}},
+    {...m,B:{...m.B,trim_db:1}}, {...m,A:{...m.A,lufs:-70}},
+    {...m,A:{...m.A,trim_db:m.A.trim_db-0.5}}
+  ]) {
+    write(dir,'monitor.json',stale)
+    assert.throws(()=>review([dir]))
+  }
+  write(dir,'monitor.json',m)
+  for (const name of ['Compare.lua','B.wav']) {
+    const file = path.join(dir,name)
+    const bytes = fs.readFileSync(file)
+    fs.appendFileSync(file,'!')
+    assert.throws(()=>review([dir]),/files changed/)
+    fs.writeFileSync(file,bytes)
+  }
+  assert.equal(review([dir]).status,'pending')
+  fs.writeFileSync(path.join(dir,rating),'{"first_repair":private-sentinel}')
+  assert.throws(()=>review([dir]),e=>!e.message.includes('private-sentinel'))
+})

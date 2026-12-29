@@ -222,6 +222,8 @@ fn foundation_is_separate_and_evidence_gated() {
     let f = &report["foundation"];
     assert_eq!(f["status"], "audition_only");
     assert_eq!(f["stages"][0]["effect"], "ReaEQ");
+    assert_eq!(f["stages"][0]["eq_band"], serde_json::json!({"index":1,"type":8,"enabled":true}));
+    assert!(f["stages"][1].get("eq_band").is_none());
     assert_eq!(f["stages"][1]["role"], "leveling");
     assert_eq!(f["stages"][2]["role"], "de_essing");
     assert_eq!(f["stages"][2]["controls"][1]["value"], 1.35);

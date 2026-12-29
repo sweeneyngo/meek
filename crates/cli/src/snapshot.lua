@@ -127,6 +127,12 @@ local function wet_envelope(t,slot)
   return ('{"active":%s,"points":[%s]}'):format(tostring(active=="1"),table.concat(points,","))
 end
 
+local function eq_band(t,slot)
+  local kind,enabled=read_eq(t,slot)
+  if not kind then return "null" end
+  return ('{"index":1,"type":%d,"enabled":%s}'):format(kind,tostring(enabled))
+end
+
 local function slot_record(role,t,i)
   local fx=identify(t,i)
   local id=guid(t,i)
@@ -150,16 +156,19 @@ local function slot_record(role,t,i)
   end
   local gain,routed="null",true
   if role~="Vocal" then gain,routed=return_send(t,fx,display) end
-  local automation=""
+  local extra=""
   if role=="Vocal" and fx=="ReaComp" and matched and not offline then
     local ok,data=pcall(wet_envelope,t,i)
-    automation=',"wet_envelope":'..(ok and data or "null")
+    extra=',"wet_envelope":'..(ok and data or "null")
+  elseif role=="Vocal" and fx=="ReaEQ" and matched and not offline then
+    local ok,data=pcall(eq_band,t,i)
+    extra=',"eq_band":'..(ok and data or "null")
   end
   -- Only fixed role and effect labels and numeric displays enter the snapshot.
   return ('{"track":"%s","slot":%d,"effect":%s,"matched":%s,"enabled":%s,"offline":%s,'..
           '"controls":{%s},"send_db":%s,"routed":%s%s}'):format(
     role,i,fx and '"'..fx..'"' or "null",tostring(matched),tostring(enabled),tostring(offline),
-    table.concat(controls,","),gain,tostring(routed),automation)
+    table.concat(controls,","),gain,tostring(routed),extra)
 end
 
 local function native()

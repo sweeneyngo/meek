@@ -26,7 +26,7 @@ The manifest records separate hashes of the source copies, gain plan and setting
 
 Run `meek prepare --foundation --vocal dry.wav --inst backing.wav --out trial`. Use English Windows REAPER with the factory bundled VSTs. This option conflicts with `--neutral`. The standard **Open Meek.lua** still creates the balance-only **Meek.rpp**.
 
-When offered, run **Open Foundation.lua** in a second empty project. It creates **Foundation.rpp** alongside the balance. Discard the unsaved tab if a plugin, path, factory control or value check fails. The importer checks the bundled Windows DLL paths and displayed values before saving. The extra project has no processing on the backing or master. See `foundation.stages` in report.json for the ordered vocal controls and `foundation.evidence` for their dry-input measurements. These are suggested settings. The existing snapshot comparison evaluates gain only.
+When offered, run **Open Foundation.lua** in a second empty project. It creates **Foundation.rpp** alongside the balance. Discard the unsaved tab if a plugin, path, factory control or value check fails. The importer checks the bundled Windows DLL paths and displayed values before saving. The extra project has no processing on the backing or master. See `foundation.stages` in report.json for the ordered vocal controls and `foundation.evidence` for their dry-input measurements. These are suggested settings. Reopen the project, run Snapshot.lua and use `meek retained --text` with the bundle and snapshot to check the captured native controls.
 
 The trial requires a reliable balance and at least 300 paired active 10 ms frames. It skips stages independently.
 
@@ -76,6 +76,8 @@ Available stereo sends follow the vocal fader and carry audio only. Returns have
 Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for the original JSON output.
 
 AA compares faders and envelope point levels within a strict 0.01 dB tolerance. It checks point positions on the 48 kHz clock and their shapes. Resetting a nonzero fader to unity removes that suggestion. A missing or ambiguous track is unknown. A snapshot from a different run fails the comparison. A changed curve can have many values, so the summary shows its planned gain and edit status. It does not infer a single replacement gain or judge the edit.
+
+New ReaEQ plans also check that Band 2 is enabled as a bell. Disabling the band alone counts as an adjustment. Bypassing the plugin or track FX reports bypassed. An unexpected layout, an extra active filter or EQ automation can make the static comparison unavailable. Older reports without `eq_band` can only confirm their listed numerical controls. See [how the EQ was tested](../qa/stock.md#measure-the-low-mid-bell).
 
 ## Listen for vocal placement
 

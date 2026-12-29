@@ -123,6 +123,21 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         json!({"routed":routed,"planned_send_db":planned,"measured_send_db":measured})
     });
     let mut result = json!({"track":track,"slot":slot,"role":role,"effect":effect,"controls":controls,"routing":routing});
+    if let Some(planned) = spec.get("eq_band") {
+        if role != "low_mid" || effect != "ReaEQ" || track != "Vocal" || planned != &json!({"index":1,"type":8,"enabled":true}) {
+            return None;
+        }
+        // A disabled or reshaped band can still display the planned Hz, gain and width.
+        let measured = actual.and_then(|fx| {
+            let band = &fx["eq_band"];
+            let kind = band["type"].as_u64()?;
+            let enabled = band["enabled"].as_bool()?;
+            (band["index"] == 1).then(|| json!({"index":1,"type":kind,"enabled":enabled}))
+        });
+        complete &= measured.is_some();
+        adjusted |= measured.as_ref().is_some_and(|band| band != planned);
+        result["eq_band"] = json!({"planned":planned,"measured":measured});
+    }
     if let Some(planned) = spec.get("wet_points") {
         if role != "de_essing" || effect != "ReaComp" || track != "Vocal" {
             return None;
@@ -184,6 +199,14 @@ pub(super) fn text(result: &Value) -> Vec<String> {
                 display(&control["planned"], unit),
                 display(&control["measured"], unit)
             ));
+        }
+        if let Some(eq) = fx.get("eq_band") {
+            let band = &eq["measured"];
+            let snapshot = match band["enabled"].as_bool() {
+                Some(on) => format!("type {} {}", band["type"], if on { "enabled" } else { "disabled" }),
+                None => "unavailable".into(),
+            };
+            lines.push(format!("  Band 2 | planned type 8 enabled | snapshot {snapshot}"));
         }
         let wet = &fx["wet_envelope"];
         if let Some(status) = wet["status"].as_str() {
@@ -290,6 +313,46 @@ mod tests {
         assert!(lines.contains("planned send -34 dB | snapshot -30 dB"));
         s["native"][2]["routed"] = json!(false);
         assert_eq!(check(&s)["stages"][2]["status"], "unavailable");
+    }
+
+    #[test]
+    fn eq_band_edits_are_distinct_from_numeric_controls_and_stage_bypass() {
+        let mut spec = json!({"controls":[
+            {"index":3,"label":"Freq-Band 2","unit":"Hz","value":350},
+            {"index":4,"label":"Gain-Band 2","unit":"dB","value":-1},
+            {"index":5,"label":"BW-Band 2","unit":"octaves","value":1}
+        ],"effect":"ReaEQ","role":"low_mid"});
+        let mut s = json!({"native":[{"track":"Vocal","slot":0,"effect":"ReaEQ","matched":true,
+            "enabled":true,"offline":false,"controls":{"3":350,"4":-1,"5":1}}]});
+        let check = |spec: &Value, s: &Value| stage(s, spec, "Vocal", 0, "low_mid", None).unwrap();
+        let legacy = check(&spec, &s);
+        assert_eq!(legacy["status"], "confirmed");
+        assert!(legacy.get("eq_band").is_none());
+        spec["eq_band"] = json!({"index":1,"type":8,"enabled":true});
+        assert_eq!(check(&spec, &s)["status"], "unavailable");
+        s["native"][0]["eq_band"] = spec["eq_band"].clone();
+        assert_eq!(check(&spec, &s)["status"], "confirmed");
+        for (field, value, expected) in [
+            ("type", json!(0), "adjusted"),
+            ("enabled", json!(false), "adjusted"),
+            ("type", json!(null), "unavailable"),
+            ("enabled", json!(1), "unavailable"),
+            ("index", json!(2), "unavailable"),
+        ] {
+            let mut edited = s.clone();
+            edited["native"][0]["eq_band"][field] = value;
+            let result = check(&spec, &edited);
+            assert_eq!(result["status"], expected, "{field}");
+            assert_eq!(result["controls"], legacy["controls"]);
+            assert_eq!(result["eq_band"]["measured"].is_null(), expected == "unavailable");
+            edited["native"][0]["enabled"] = json!(false);
+            assert_eq!(check(&spec, &edited)["status"], "bypassed");
+        }
+        s["native"][0]["eq_band"]["enabled"] = json!(false);
+        let result = check(&spec, &s);
+        assert!(text(&json!({"stages":[result]})).join("\n").contains("snapshot type 8 disabled"));
+        s["native"][0]["matched"] = json!(false);
+        assert!(check(&spec, &s)["eq_band"]["measured"].is_null());
     }
 
     #[test]

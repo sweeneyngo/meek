@@ -34,7 +34,7 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
             Some("low_mid") => (
                 "ReaEQ",
                 format!(
-                    "Low mids overlap in {}% of paired frames. Try a cut for clarity. Bypass if the voice loses body.",
+                    "Low mids overlap in {}% of paired frames. Try the Band 2 bell cut. Compare with bypass at matched loudness in busy and sparse passages. Bypass if words are no clearer or vowels sound thin.",
                     evidence["low_mid_overlap_percent"]
                 ),
             ),

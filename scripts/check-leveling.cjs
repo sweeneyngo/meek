@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const checkComp = require('./check-comp.cjs')
+const checkInsert = require('./check-insert.cjs')
 const { run } = require('./preview.cjs')
 
 const [meek, ini, folder, mode] = process.argv.slice(2)
@@ -40,7 +40,7 @@ const setting = label => controls.find(c=>c.label===label).value
 const ratio = setting('Ratio')
 assert(ratio>1 && ratio<=2)
 assert.equal(setting('Auto Make Up Gain'),0)
-const {verified,input,on,bypassed,fader} = checkComp({
+const {verified,input,on,bypassed,fader} = checkInsert({
   meek,profile,file,args,report,role:'leveling',source:'both.wav'
 })
 let error=0, peak=0

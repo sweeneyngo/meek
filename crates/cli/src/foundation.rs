@@ -5,9 +5,19 @@ use serde::Serialize;
 pub(super) struct Stage {
     pub role: &'static str,
     pub effect: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eq_band: Option<EqBand>,
     pub controls: Vec<Control>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub wet_points: Vec<(usize, f64)>,
+}
+
+#[derive(Serialize)]
+struct EqBand {
+    index: usize,
+    #[serde(rename = "type")]
+    kind: usize,
+    enabled: bool,
 }
 
 #[derive(Serialize)]
@@ -28,6 +38,11 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
         stages.push(Stage {
             role: "low_mid",
             effect: "ReaEQ",
+            eq_band: Some(EqBand {
+                index: 1,
+                kind: 8,
+                enabled: true,
+            }),
             wet_points: vec![],
             controls: vec![
                 control(3, "Freq-Band 2", 350., "Hz"),
@@ -60,6 +75,7 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
                 role,
                 wet_points,
                 effect: "ReaComp",
+                eq_band: None,
                 controls: vec![
                     control(0, "Threshold", db, "dB"),
                     control(1, "Ratio", ratio, ":1"),
@@ -95,6 +111,7 @@ pub(super) fn script(stages: &[Stage]) -> String {
         out.push_str("},\n");
     }
     out.push_str("}\n");
+    out.push_str(include_str!("eq.lua"));
     out.push_str(include_str!("foundation.lua"));
     out
 }
@@ -154,7 +171,8 @@ pub(super) fn space_script(routes: &[Return]) -> String {
 // Recheck the approved host control names when reading a saved project.
 // Only constant labels from this module enter the generated script.
 pub(super) fn labels(stages: &[Stage], sends: &[Return]) -> String {
-    let mut out = String::from("local labels={}\n");
+    let mut out = String::from(include_str!("eq.lua"));
+    out.push_str("local labels={}\n");
     for (effect, controls) in stages
         .iter()
         .map(|s| (s.effect, &s.controls))

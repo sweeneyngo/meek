@@ -32,7 +32,9 @@ local function configure(t,stages)
     local expected=(r.GetExePath().."/Plugins/FX/"..fx..".dll"):lower():gsub("\\","/")
     assert(actual==name and id:lower():gsub("\\","/"):match("^(.-)<")==expected,"Unexpected bundled VST identity")
     local function display(i)
-      return select(2,r.TrackFX_GetFormattedParamValue(t,k,i,""))
+      local ok,value=r.TrackFX_GetFormattedParamValue(t,k,i,"")
+      assert(ok,"Cannot read "..fx.." display")
+      return value
     end
     if fx=="ReaComp" then
       for _,i in ipairs({4,7,8,9,12,14,15,16}) do
@@ -40,12 +42,8 @@ local function configure(t,stages)
       end
       assert(display(10)=="-inf" and tonumber(display(11))==0,"Check ReaComp dry/wet")
     elseif fx=="ReaEQ" then
-      for _,i in ipairs({1,4,7,10,13,15}) do
-        assert(tonumber(display(i))==0,"Use factory ReaEQ defaults")
-      end
-      local _,band=r.TrackFX_GetNamedConfigParm(t,k,"BANDENABLED1")
-      local _,hp=r.TrackFX_GetNamedConfigParm(t,k,"BANDENABLED4")
-      assert(band=="1" and hp=="0","Use factory ReaEQ bands")
+      local kind,enabled=read_eq(t,k)
+      assert(kind==8 and enabled and tonumber(display(4))==0,"Unknown control layout. Use factory ReaEQ bands")
     else
       assert(fx=="ReaVerbate" or fx=="ReaDelay")
       assert(r.TrackFX_SetParamNormalized(t,k,0,0.5))
@@ -64,14 +62,23 @@ local function configure(t,stages)
       local function read() return assert(tonumber(display(i)),"Invalid display "..label) end
       if label=="1: Length (musical)" then assert(r.TrackFX_SetParamNormalized(t,k,i,0)) end
       local tolerance=(label:match("Hipass$") or label:match("Lowpass$")) and 1 or 0.001
-      local lo,hi=0,1
-      for _=1,28 do
-        if math.abs(read()-target)<=tolerance then break end
-        local mid=(lo+hi)/2
-        assert(r.TrackFX_SetParamNormalized(t,k,i,mid))
-        if read()<target then lo=mid else hi=mid end
+      local function tune()
+        local lo,hi=0,1
+        for _=1,28 do
+          if math.abs(read()-target)<=tolerance then break end
+          local mid=(lo+hi)/2
+          assert(r.TrackFX_SetParamNormalized(t,k,i,mid))
+          if read()<target then lo=mid else hi=mid end
+        end
+        return math.abs(read()-target)<=tolerance and math.abs(read()-target)<=tolerance
       end
-      assert(math.abs(read()-target)<=tolerance,"Cannot confirm "..label)
+      -- An inconsistent display can misdirect the search. Restart once
+      -- on ReaEQ, still requiring two matching reads at the original tolerance.
+      assert(tune() or (fx=="ReaEQ" and tune()),"Cannot confirm "..label)
+    end
+    if fx=="ReaEQ" then
+      local kind,enabled=read_eq(t,k)
+      assert(kind==8 and enabled,"Unknown control state for ReaEQ Band 2")
     end
     if spec[4] then
       assert(role=="de_essing" and fx=="ReaComp","Unsupported Wet automation")

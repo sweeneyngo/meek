@@ -236,6 +236,70 @@ fn persistent(histogram: &[Band], active: usize, frames: &[Option<Hit>], rests: 
     if hits.len() < 5 || hits.len() <= band.shared || hits.last()?.0 - hits.first()?.0 < SR {
         return None;
     }
+    tone_observation(&hits, limit, false)
+}
+
+// Search only accepted readings. Keep one candidate, then check the entire
+// recording once so clipping the search window cannot hide interference.
+fn local_tone(histogram: &[Band], frames: &[Option<Hit>], rests: &[Option<Unpitched>], limit: usize) -> Option<Observation> {
+    const STRIDE: usize = STEP * HOP;
+    const WINDOW: usize = 6 * SR / STRIDE;
+    if limit < 9 * SR {
+        return None;
+    }
+    let mut votes = vec![0usize; histogram.len()];
+    let mut best = None;
+    let mut strongest = 24;
+    for (index, window) in frames.windows(WINDOW).step_by(WINDOW / 2).enumerate() {
+        let offset = index * (WINDOW / 2);
+        if (offset + WINDOW) * STRIDE > limit {
+            break;
+        }
+        votes.fill(0);
+        for hit in window.iter().flatten() {
+            let k = (hit.hz / GRID).round() as usize;
+            for count in &mut votes[k - 1..=k + 1] {
+                *count += 1;
+            }
+        }
+        let (k, &count) = votes.iter().enumerate().max_by_key(|&(_, n)| n)?;
+        if count <= strongest {
+            continue;
+        }
+        let mut thirds = [0usize; 3];
+        let hits: Vec<_> = window
+            .iter()
+            .enumerate()
+            .filter_map(|(i, item)| {
+                let hit = item.as_ref()?;
+                if ((hit.hz / GRID).round() - k as f64).abs() > 1. {
+                    return None;
+                }
+                thirds[i / (WINDOW / 3)] += 1;
+                Some(((offset + i) * STRIDE, hit))
+            })
+            .collect();
+        if thirds.iter().any(|&n| n < 4) || hits.last()?.0 - hits.first()?.0 < 3 * SR {
+            continue;
+        }
+        if let Some(cue) = tone_observation(&hits, limit, true) {
+            strongest = count;
+            best = Some(cue);
+        }
+    }
+    let cue = best?;
+    if histogram
+        .iter()
+        .enumerate()
+        .any(|(k, b)| b.shared > 0 && (k as f64 * GRID - cue.value).abs() <= BIN)
+        || rests.windows(3).any(|w| interference(w, cue.value))
+    {
+        return None;
+    }
+    Some(cue)
+}
+
+fn tone_observation(hits: &[(usize, &Hit)], limit: usize, local: bool) -> Option<Observation> {
     // Require three pitches at least two semitones apart. Min and max
     // leave the widest possible interval for a third pitch between them.
     let (low, high) = hits
@@ -248,11 +312,15 @@ fn persistent(histogram: &[Band], active: usize, frames: &[Option<Hit>], rests: 
     Some(Observation {
         start: pos.saturating_sub(SR),
         end: (pos + SR).min(limit),
-        kind: "persistent_tone",
+        kind: if local { "local_tone" } else { "persistent_tone" },
         confidence: "tentative",
         metric: "frequency_hz",
         value: rounded(median(&hits.iter().map(|(_, h)| h.hz).collect::<Vec<_>>())),
-        cue: "Solo the vocal here. Listen for a fixed tone as the pitch changes. Check the backing for bleed before editing. This cue adds no EQ.",
+        cue: if local {
+            "Listen for a fixed tone in this six-second passage. Compare neighboring words and check the backing for bleed. This cue adds no EQ."
+        } else {
+            "Solo the vocal here. Listen for a fixed tone as the pitch changes. Check the backing for bleed before editing. This cue adds no EQ."
+        },
         tone_evidence: Some(ToneEvidence {
             readings: hits.len(),
             first_frame: hits.first()?.0,
@@ -334,7 +402,9 @@ pub(super) fn listen(x: &Audio, b: &Audio, vt: &Track, plan: &MixPlan, levels: &
             }
         }
     }
-    stationary(&frames, &rests).or_else(|| persistent(&histogram, active, &frames, &rests, limit.min(b.len())))
+    stationary(&frames, &rests)
+        .or_else(|| persistent(&histogram, active, &frames, &rests, limit.min(b.len())))
+        .or_else(|| local_tone(&histogram, &frames, &rests, limit.min(b.len())))
 }
 
 fn stationary(frames: &[Option<Hit>], rests: &[Option<Unpitched>]) -> Option<Observation> {

@@ -1,0 +1,112 @@
+//! Evidence beside a fader reading. Only compare what the snapshot observes.
+use meek_core::prepare::Ride;
+use serde_json::{Value, json};
+
+pub(super) fn corners(r: &Ride) -> [(usize, f64); 4] {
+    [(r.start, 0.), (r.start + 960, r.gain_db), (r.end - 960, r.gain_db), (r.end, 0.)]
+}
+
+fn envelope(track: &Value, rides: &[Ride]) -> Option<bool> {
+    let active = track["active"].as_bool()?;
+    let points = track["points"].as_array()?;
+    // No envelope and REAPER's empty inactive envelope are both defaults.
+    // A planned ride also has the initial unity point from open.lua.
+    let mut expected = (!rides.is_empty())
+        .then_some((0, 0.))
+        .into_iter()
+        .chain(rides.iter().flat_map(corners));
+    let mut same = rides.is_empty() || active;
+    for point in points {
+        let [time, gain, shape] = point.as_array()?.as_slice() else {
+            return None;
+        };
+        let (time, gain, shape) = (time.as_u64()?, gain.as_f64()?, shape.as_u64()?);
+        if shape > 5 {
+            return None;
+        }
+        same &= expected
+            .next()
+            .is_some_and(|(sample, db)| time == sample as u64 && (gain - db).abs() < 0.01 && shape == 0);
+    }
+    Some(same && expected.next().is_none())
+}
+
+// Legacy snapshots can omit plugins with unreadable GUIDs. Their empty
+// arrays alone cannot establish that a track had no inserts.
+fn count(track: &Value) -> Option<usize> {
+    let n = usize::try_from(track["fx_count"].as_u64()?).ok()?;
+    (track["fx"].as_array()?.len() <= n).then_some(n)
+}
+
+fn instrumental_fx(track: &Value) -> Option<bool> {
+    if track.get("fx_count").is_none()
+        && track["fx"]
+            .as_array()?
+            .iter()
+            .any(|fx| fx["id"].is_string() && fx["enabled"].is_boolean())
+    {
+        return Some(false);
+    }
+    Some(count(track)? == 0)
+}
+
+fn vocal_return_fx(snapshot: &Value, report: &Value) -> Option<bool> {
+    let n = count(&snapshot["vocal"])?;
+    let slots = snapshot["native"].as_array()?;
+    let stages = match snapshot["variant"].as_str()? {
+        "Meek" if report == "unplanned" => &[][..],
+        variant @ ("Foundation" | "Space") if report["variant"] == variant => report["stages"].as_array()?.as_slice(),
+        _ => return None,
+    };
+    // Snapshot.lua enumerates every top-level slot, including effects with
+    // unknown names. Check identity and planned settings via readback.rs.
+    let mut counts = [0usize; 3];
+    for slot in slots {
+        let track = match slot["track"].as_str()? {
+            "Vocal" => 0,
+            "Vocal Room" => 1,
+            "Vocal Echo" => 2,
+            _ => return None,
+        };
+        if slot["slot"] != counts[track] {
+            return None;
+        }
+        counts[track] += 1;
+    }
+    if counts[0] != n {
+        return None;
+    }
+    if slots.len() != stages.len()
+        || stages
+            .iter()
+            .any(|fx| matches!(fx["status"].as_str(), Some("adjusted" | "bypassed")))
+    {
+        return Some(false);
+    }
+    stages.iter().all(|fx| fx["status"] == "confirmed").then_some(true)
+}
+
+pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
+    let status = |matched| match matched {
+        Some(true) => "matched",
+        Some(false) => "changed",
+        None => "unknown",
+    };
+    json!({
+        "vocal_pre_fx":status(envelope(&snapshot["vocal"], rides)),
+        "instrumental_pre_fx":status(envelope(&snapshot["instrumental"], &[])),
+        "vocal_return_fx":status(vocal_return_fx(snapshot, fx)),
+        "instrumental_fx":status(instrumental_fx(&snapshot["instrumental"])),
+    })
+}
+
+pub(super) fn text(context: &Value) -> String {
+    let state = |key: &str| context[key].as_str().unwrap_or("unknown");
+    format!(
+        "Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}",
+        state("vocal_pre_fx"),
+        state("instrumental_pre_fx"),
+        state("vocal_return_fx"),
+        state("instrumental_fx")
+    )
+}

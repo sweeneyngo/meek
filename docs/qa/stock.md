@@ -82,7 +82,7 @@ Use the [isolated Windows profile](../guides/prepare.md#print-a-fresh-aa-session
 node scripts/check-faders.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-faders
 ```
 
-The check imports two generated tones, reopens the project and takes ten snapshots without playback. The initial difference and a shared −3 dB trim must each give zero change. Lifting the vocal by 0.5 dB must give +0.5 dB. The difference must disappear when the backing is muted or soloed and when a simulated transport reports playback. Restoring a stopped, unmuted state must recover it. A post-FX Volume envelope on the lead and a Mute envelope on the backing must each invalidate the corresponding reading. It checks [the reported positions](../guides/prepare.md#did-the-lead-move-relative-to-the-backing) only.
+The check imports two generated tones, reopens the project and takes twelve snapshots without playback. The initial difference and a shared −3 dB trim must each give zero change. Lifting the vocal by 0.5 dB must give +0.5 dB. The difference must disappear when the backing is muted or soloed and when a simulated transport reports playback. Restoring a stopped, unmuted state must recover it. A post-FX Volume envelope on the lead and a Mute envelope on the backing must each invalidate the corresponding reading. The last two snapshots restore the +0.5 dB change, add a vocal pre-FX point and then insert stock ReaEQ on the backing. Check that [Other edits](../guides/prepare.md#what-else-changed-alongside-the-faders) identifies each addition while the fader difference stays at +0.5 dB.
 
 ## Verify a single fader trial
 

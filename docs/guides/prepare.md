@@ -116,6 +116,23 @@ The field is null for a neutral plan, a stopped import, an older snapshot or a m
 
 Read this alongside the ride and effect checks. Clip gain, routing, automation and processing can all change what you hear. The number describes only two fader positions. It never changes another mix or records a preference.
 
+### What else changed alongside the faders?
+
+Check **Other edits** in `meek retained --text` before interpreting a fader move. A +0.50 dB change can accompany a new gain cut later in the song. The original rides can all read `kept` in that case.
+
+The JSON field `edit_context` reports four checks. Each is `matched`, `changed` or `unknown`. An import that stopped has no comparison and returns `edit_context: null`.
+
+| Field | What AA compares |
+| --- | --- |
+| `vocal_pre_fx` | The whole pre-FX volume envelope, including the first unity point, planned ramps and points outside the rides. |
+| `instrumental_pre_fx` | The backing should have no pre-FX volume points. |
+| `vocal_return_fx` | The top-level effects on the lead and planned returns, including the controls and sends in the existing FX report. |
+| `instrumental_fx` | The backing should have no top-level inserts, even bypassed ones. |
+
+For `changed`, inspect the indicated envelope or FX chain before attributing the difference to the fader. An added point or disabled effect can change the report even if it has little audible impact. For `unknown`, check that the tracks and effects can be identified. An earlier bundle’s snapshot script can lack the effect counts. Keep those older readings separate.
+
+Even four matches cover only the tracked controls. Take gain, other routing, master processing and untracked automation can still affect the mix. AA neither approves an edit nor learns a preference from this report.
+
 ## Listen for vocal placement
 
 The terminal shows up to three passages to check. The `placement` array in `report.json` and `--json` contains every flagged passage. Start and end are samples on the 48 kHz analysis clock. These are input measurements before faders and rides. The cues never change the plan or apply EQ. Neutral runs skip this analysis.

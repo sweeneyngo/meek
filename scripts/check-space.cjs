@@ -36,6 +36,14 @@ assert.equal(crowded.evidence.overlapping_starts,7)
 assert.equal(crowded.evidence.reason,'echo_overlaps_entries')
 assert.deepEqual(crowded.returns.map(r=>r.effect),['ReaVerbate'])
 const {args,report} = plan(120)
+// A withheld tap and a clear tap both lack a specific collision to audition.
+assert.equal(crowded.evidence.echo_entry,null)
+assert.equal(report.space.evidence.echo_entry,null)
+const pause=report.space.evidence.room_gap
+assert.deepEqual(pause,crowded.evidence.room_gap)
+assert.equal(pause.start,report.plan.phrases[0][1])
+assert.equal(pause.start-pause.source_start,rate/10)
+assert.equal(pause.end-pause.start,rate/10)
 const routes = report.space.returns
 assert.equal(report.space.evidence.overlapping_starts,0)
 assert.deepEqual(routes.map(r=>r.effect),['ReaVerbate','ReaDelay'])
@@ -201,6 +209,13 @@ function measure(full,half) {
   return {relative_db:10*Math.log10(power/directPower),entry_db,tail_ms,mono_db,half_change_db:10*Math.log10(reducedPower/power),
     half_error:error,onset_ms:1000*(onset(wet)-start)/rate,tail_peak:tail}
 }
+// The 100 ms dry-input cue should land on a gap with a measurable isolated room tail.
+let gapPower=0
+for (let j=pause.start*2; j<pause.end*2; j++) {
+  assert(Math.abs(direct[j])<1e-5)
+  gapPower+=(room[j]-direct[j])**2
+}
+assert(gapPower>1e-10,'Missing room in the marked pause')
 const evidence = {host:verified.host,peak,dry_error:dryError,sum_error:sumError,
   room:measure(room,roomHalf),echo:measure(echo,echoHalf)}
 write('returns.json',JSON.stringify(evidence,null,2)+'\n')

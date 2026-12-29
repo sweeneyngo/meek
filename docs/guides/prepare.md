@@ -77,6 +77,21 @@ Available stereo sends follow the vocal fader and carry audio only. Returns have
 
 **Mute the return tracks to compare.** Bypassing a wet-only plugin can let dry vocal through in parallel. Start with returns muted, unmute Room, then try Echo if present. Compare at matched loudness. Leave time for the last repeat and room decay when rendering. Recheck peaks. The routing is listed under `space` in report.json. New snapshots check planned return controls and send routing, including the wet-only signal path. Echo confirmation requires one enabled ReaDelay tap at unity gain and full width with centered pan, 24-bit resolution and feedback off. See the [send and mute tests](../qa/stock.md#check-post-fader-room-and-echo).
 
+### Where to listen for the returns
+
+With adaptive `--space`, play the preceding line and the next few words against the backing. The report can mark one short interval per proposed return.
+
+- **Vocal Room** marks a pause where the preceding vocal was strong relative to the backing that follows. Mute just the room. If the gap sounds cleaner but the voice loses too much depth, try lowering that return by 3 dB and compare again.
+- **Vocal Echo** marks a phrase entry where the previous vocal and new vocal could coincide after the tap delay. Mute just the echo. Keep it only if the opening words stay clear.
+
+In `space.evidence`, `room_gap` and `echo_entry` are dry-input checks. Each `start` and exclusive `end` use the 48 kHz plan clock. The earlier window begins at `source_start` and has the same length. The `dry_gap_db` value ranks examples within each check. It does **not** measure the effect, its audibility or its decay.
+
+- Room compares the last 100 ms of a phrase with the following 100 ms of backing using the planned faders. At least five of ten source frames must be active. The pause must have no active frames and the dry voice must fall by at least 12 dB.
+- Echo compares the 80 ms of dry voice one tap earlier with the first 80 ms of the new phrase. The tap is rounded to the nearest 10 ms for analysis only. The two windows must share at least two consecutive active frames at the same offsets. This is stricter than the general overlap count used to set the send.
+- Both require backing above −65 dBFS after the planned fader during the marked interval. AA selects the largest qualifying difference, taking the earliest tie at 0.01 dB. A missing example means the check lacked support. The fixed comparison has no adaptive evidence.
+
+The cues ignore the sound of the inserts and the returns. They do not alter the mix. A repeat may be too quiet to hear even when it lines up with a word.
+
 ## Review your edits
 
 Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for JSON output.

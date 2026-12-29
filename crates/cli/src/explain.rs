@@ -124,6 +124,24 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
         notes.push(format!(
             "{returns} | {why} Mute each return to check whether the next line sounds clearer."
         ));
+        if value["space"]["policy"] == "adaptive" {
+            let estimates = &value["space"]["evidence"];
+            let gap = &estimates["room_gap"];
+            if gap.is_object() {
+                notes.push(format!(
+                    "Vocal Room | Play through the pause at {} with the backing. Mute Room alone to check whether the tail stands out.",
+                    span(gap, clock)
+                ));
+            }
+            let entry = &estimates["echo_entry"];
+            if sends.len() == 2 && entry.is_object() {
+                notes.push(format!(
+                    "Vocal Echo | Play the line around {:.3} s. A repeat could reach the phrase at {}. Mute Echo alone and check the first word.",
+                    entry["source_start"].as_f64().unwrap() / clock,
+                    span(entry, clock)
+                ));
+            }
+        }
     }
     notes.insert(
         0,

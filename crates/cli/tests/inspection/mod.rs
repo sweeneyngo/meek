@@ -106,3 +106,40 @@ fn inspection_and_output_are_mutually_exclusive() {
     }
     assert_eq!(fs::read_dir(d).unwrap().count(), 0);
 }
+
+#[test]
+fn return_checks_are_adaptive_and_match_the_export() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(
+        d,
+        "聲 音.wav",
+        r"aevalsrc=0.04*sin(2*PI*1000*t)*between(mod(t\,1)\,0.1\,if(lt(t\,1)\,0.89\,0.55)):s=48000:d=8",
+    );
+    fixture(d, "bed.flac", "aevalsrc=0.04*sin(2*PI*800*t):s=48000:d=8");
+    let flags = ["--space", "--bpm", "120"];
+    let report = inspect(d, &flags);
+    let e = &report["space"]["evidence"];
+    let text_for = |opts: &[&str]| {
+        let out = prepare(d).arg("--inspect").args(opts).output().unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let text = text_for(&flags);
+    for (field, label) in [("room_gap", "Vocal Room | Play"), ("echo_entry", "Vocal Echo | Play")] {
+        let cue = &e[field];
+        assert!(cue.is_object(), "{report}");
+        let time = |k: &str| cue[k].as_f64().unwrap() / 48000.;
+        let range = format!("{:.3}-{:.3} s", time("start"), time("end"));
+        assert!(text.lines().any(|line| line.contains(label) && line.contains(&range)), "{text}");
+        assert!(time("source_start") < time("start") && time("end") <= 8.);
+    }
+    let fixed = text_for(&["--space", "--fixed-space"]);
+    assert!(!fixed.contains("Vocal Room | Play") && !fixed.contains("Vocal Echo | Play"));
+    let crowded = text_for(&["--space", "--bpm", "40"]);
+    assert!(crowded.contains("Echo omitted") && !crowded.contains("Vocal Echo | Play"));
+    let out = args(d).arg("session").args(flags).output().unwrap();
+    assert!(out.status.success());
+    let saved: Value = serde_json::from_slice(&fs::read(d.join("session/report.json")).unwrap()).unwrap();
+    assert_eq!(saved["space"]["evidence"], *e);
+}

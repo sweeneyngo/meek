@@ -307,6 +307,9 @@ fn ambience_responds_to_spacing_and_exposure() {
     assert_eq!(clash.overlapping_starts, 7);
     assert_eq!(clash.reason, "echo_overlaps_entries");
     assert_eq!(clash.echo_db, None);
+    assert_eq!(clash.echo_entry, None);
+    assert_eq!(clear.echo_entry, None);
+    assert_eq!(clear.room_gap.as_ref().unwrap().start, SR * 8 / 10);
     for ch in &mut bed.0 {
         ch[4 * SR..].fill(0.01);
     }
@@ -535,4 +538,69 @@ fn responsive_deesser_skips_weak_out_of_band_ridden_or_infrequent_events() {
         assert!(r.deess_spans.is_empty());
         assert_eq!((f.deess_threshold_db, r.deess_ratio), (None, None));
     }
+}
+
+#[test]
+fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() {
+    use meek_core::{dsp::HOP, prepare::ambience};
+    let n = 8 * SR;
+    let mut voice = Audio::zeros(n);
+    let mut bed = Audio::zeros(n);
+    let mut phrases = Vec::new();
+    for j in 0..8 {
+        let start = j * SR;
+        let end = start + (if j == 0 { 79 } else { 70 }) * HOP;
+        phrases.push([start, end]);
+        for ch in &mut voice.0 {
+            ch[start..end].fill(0.08);
+        }
+    }
+    for ch in &mut bed.0 {
+        ch.fill(0.08);
+        ch[370 * HOP..380 * HOP].fill(0.01);
+    }
+    let src = Source {
+        rate: SR,
+        frames: n,
+        channels: 2,
+    };
+    let mut p = plan(&voice, &bed, src.clone(), src, false).unwrap();
+    p.phrases = phrases;
+    p.vocal_db = 0.;
+    p.instrumental_db = 0.;
+    let inspect = |a: &Audio, b: &Audio| ambience(a, b, &p, &[], 250.9);
+    assert_eq!(inspect(&voice, &Audio::zeros(SR)).room_gap, None);
+    let actual = inspect(&voice, &bed);
+    assert_eq!(actual, inspect(&voice, &bed));
+    assert_eq!((actual.tested_starts, actual.overlapping_starts), (7, 1));
+    assert_eq!((actual.room_db, actual.echo_db), (Some(-21.), Some(-29.)));
+    let gap = actual.room_gap.unwrap();
+    assert_eq!((gap.source_start, gap.start, gap.end), (360 * HOP, 370 * HOP, 380 * HOP));
+    assert_eq!(gap.dry_gap_db, 18.06);
+    let echo = actual.echo_entry.unwrap();
+    assert_eq!((echo.source_start, echo.start, echo.end), (75 * HOP, 100 * HOP, 108 * HOP));
+    assert_eq!(echo.dry_gap_db, -3.01);
+
+    // Same count, but the earlier and later signals light up on disjoint hops.
+    for ch in &mut voice.0 {
+        ch[100 * HOP..104 * HOP].fill(0.);
+    }
+    let separate = inspect(&voice, &bed);
+    assert_eq!(separate.overlapping_starts, 1);
+    assert_eq!(separate.echo_db, Some(-29.));
+    assert_eq!(separate.echo_entry, None);
+    for ch in &mut bed.0 {
+        for &[_, z] in &p.phrases {
+            ch[z..z + 10 * HOP].fill(0.);
+        }
+    }
+    assert_eq!(inspect(&voice, &bed).room_gap, None);
+    // No pause if the raw signal continues even outside the supplied spans.
+    for ch in &mut voice.0 {
+        ch.fill(0.08);
+    }
+    for ch in &mut bed.0 {
+        ch.fill(0.08);
+    }
+    assert_eq!(inspect(&voice, &bed).room_gap, None);
 }

@@ -176,7 +176,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 | File | What it does |
 |---|---|
-| [main](../../crates/cli/src/main.rs) | the command line: `finish`, `reference`, `check`, `baseline`, `serve` |
+| [main](../../crates/cli/src/main.rs) | the command line: `prepare`, `retained`, `finish`, `reference`, `check`, `baseline`, `serve` |
+| [prepare](../../crates/cli/src/prepare.rs) | checks two local audio files, writes an editable REAPER folder and compares snapshots |
 | [finish](../../crates/cli/src/finish.rs) | takes your vocal in, for a check too, says which files are wrong, and writes the finished song |
 | [serve](../../crates/cli/src/serve.rs) | a small web server that only answers this computer |
 | [tray](../../crates/cli/src/tray.rs) | holds the files of a new song before it has a name, says what each one is, and makes a song and a take of them |
@@ -220,6 +221,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [music](../../crates/core/src/music.rs) | how loud the off-vocal is inside the original, and how it goes down while somebody sings |
 | [last](../../crates/core/src/last.rs) | voice and off-vocal as one finished song, as loud as the original |
 | [plot](../../crates/core/src/plot.rs) | the timeline page |
+| [prepare](../../crates/core/src/prepare.rs) | measures dry phrases, suggests faders and plans short pre-FX cuts |
 | [unheard](../../crates/core/src/unheard.rs) | what the original's files keep from meek, and which would not |
 | [stats](../../crates/core/src/stats.rs) | medians and decibels |
 | [fmt](../../crates/core/src/fmt.rs) | numbers as text |

@@ -1,0 +1,201 @@
+//! AA v1. All time coordinates below are samples at 48 kHz, except Source.frames.
+use crate::{
+    dsp::{Audio, HOP, SR},
+    features::track,
+    stats::{db, median},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Source {
+    pub rate: usize,
+    pub frames: usize,
+    pub channels: usize,
+}
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct Ride {
+    pub start: usize,
+    pub end: usize,
+    pub gain_db: f64,
+}
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct MixPlan {
+    pub schema: u32,
+    pub algorithm: String,
+    pub clock: usize,
+    pub vocal: Source,
+    pub instrumental: Source,
+    pub phrases: Vec<[usize; 2]>,
+    pub vocal_db: f64,
+    pub instrumental_db: f64,
+    pub rides: Vec<Ride>,
+    pub reasons: Vec<String>,
+    pub neutral: bool,
+}
+
+impl MixPlan {
+    pub fn validate(&self) -> Result<(), String> {
+        let valid =
+            |s: &Source| (8000..=192000).contains(&s.rate) && (1..=2).contains(&s.channels) && (1..=900 * s.rate).contains(&s.frames);
+        if self.schema != 1
+            || self.algorithm != "aa-1"
+            || self.clock != SR
+            || !valid(&self.vocal)
+            || !valid(&self.instrumental)
+            || !(-60.0..=6.0).contains(&self.vocal_db)
+            || !(-60.0..=0.0).contains(&self.instrumental_db)
+            || (self.vocal_db - self.instrumental_db).abs() > 6.001
+            || (self.neutral && (self.vocal_db != 0. || self.instrumental_db != 0. || !self.rides.is_empty()))
+        {
+            return Err("invalid AA plan or version".into());
+        }
+        let limit = (self.vocal.frames as u64 * SR as u64).div_ceil(self.vocal.rate as u64) as usize;
+        let mut last = 0;
+        for &[a, b] in &self.phrases {
+            if a < last || a >= b || b > limit {
+                return Err("invalid phrase".into());
+            }
+            last = b;
+        }
+        last = 0;
+        for r in &self.rides {
+            if r.start < last || r.end <= r.start || r.end - r.start < 6 * HOP || r.end > limit || !(-3.0..0.0).contains(&r.gain_db) {
+                return Err("invalid ride".into());
+            }
+            last = r.end;
+        }
+        Ok(())
+    }
+}
+
+fn peak(x: &Audio) -> f64 {
+    x.0.iter().flatten().fold(0.0_f64, |a, &b| a.max(b.abs() as f64))
+}
+fn amp(db: f64) -> f64 {
+    10f64.powf(db / 20.)
+}
+fn rounded(db: f64) -> f64 {
+    (db * 100.).round() / 100.
+}
+
+pub fn plan(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<MixPlan, String> {
+    for (x, s) in [(v, &vocal), (b, &instrumental)] {
+        if x.is_empty() || x.0[1].len() != x.len() || s.rate == 0 || x.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
+            return Err("invalid decoded audio".into());
+        }
+    }
+    let mut p = MixPlan {
+        schema: 1,
+        algorithm: "aa-1".into(),
+        clock: SR,
+        vocal,
+        instrumental,
+        phrases: vec![],
+        vocal_db: 0.,
+        instrumental_db: 0.,
+        rides: vec![],
+        reasons: vec![],
+        neutral,
+    };
+    p.validate()?;
+    if neutral {
+        p.reasons.push("Neutral requested. Check summed peaks before playback.".into());
+        return Ok(p);
+    }
+    let levels = |x: &Audio| track(x, false).k.iter().map(|&k| db((k as f64).max(1e-20))).collect::<Vec<_>>();
+    let voice = levels(v);
+    let bed = levels(b);
+    let gate = voice.iter().copied().fold(f64::NEG_INFINITY, f64::max) - 28.;
+    let limit = v
+        .len()
+        .min((p.vocal.frames as u64 * SR as u64).div_ceil(p.vocal.rate as u64) as usize);
+    // A short gap may belong to a consonant. Never include its quiet frames in the balance.
+    let mut spans: Vec<[usize; 2]> = vec![];
+    for (i, &level) in voice.iter().enumerate() {
+        if i * HOP >= limit || level < gate || level <= -85. {
+            continue;
+        }
+        match spans.last_mut() {
+            Some(s) if i <= s[1] + 8 => s[1] = i + 1,
+            _ => spans.push([i, i + 1]),
+        }
+    }
+    let mut offsets = vec![];
+    for [a, z] in spans {
+        if z - a < 18 {
+            continue;
+        }
+        p.phrases.push([a * HOP, (z * HOP).min(limit)]);
+        for i in a..z {
+            if voice[i] >= gate && bed.get(i).is_some_and(|&x| x > -75.) {
+                offsets.push(bed[i] - voice[i])
+            }
+        }
+    }
+    let delta = if offsets.is_empty() { 0. } else { median(&offsets) };
+    let spread: Vec<_> = offsets.iter().map(|x| (x - delta).abs()).collect();
+    if peak(v) < 0.001 || peak(b) < 0.001 || offsets.len() < 50 {
+        p.reasons
+            .push("Insufficient sustained overlap. Check silence and start times.".into());
+    } else if delta.abs() > 12. || median(&spread) > 6. {
+        p.reasons.push("Inconsistent or extreme balance. Set the faders manually.".into());
+    } else {
+        if delta.abs() > 1. {
+            p.vocal_db = rounded(delta.clamp(-6., 6.));
+            p.reasons
+                .push("Median K-weighted power difference over active frames, limited to 6 dB.".into())
+        } else {
+            p.reasons.push("Balance within 1 dB. No relative trim.".into())
+        }
+        // Only cut a short outlier surrounded by similar levels. No lifts into gaps.
+        for &[start, end] in &p.phrases {
+            let (a, z) = (start / HOP, end / HOP);
+            if z - a < 60 {
+                continue;
+            }
+            let local = median(&voice[a..z]);
+            let mut i = a + 20;
+            while i + 20 < z {
+                if voice[i] < local + 5. {
+                    i += 1;
+                    continue;
+                }
+                let first = i;
+                while i < z && voice[i] >= local + 5. {
+                    i += 1
+                }
+                if !(8..=35).contains(&(i - first)) || i + 20 >= z {
+                    continue;
+                }
+                let before = median(&voice[first - 20..first]);
+                let after = median(&voice[i..i + 20]);
+                if (before - after).abs() > 2. || (before - local).abs() > 2. || (after - local).abs() > 2. {
+                    continue;
+                }
+                p.rides.push(Ride {
+                    start: first * HOP,
+                    end: i * HOP,
+                    gain_db: -3.,
+                });
+                i += 20;
+            }
+        }
+    }
+    if p.rides.is_empty() {
+        p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())
+    } else {
+        p.reasons
+            .push("Short isolated jumps cut 3 dB before FX. Check word endings.".into())
+    }
+    // Worst-case coherent sum at sample peaks, including unequal tails.
+    let bound = peak(v) * amp(p.vocal_db) + peak(b);
+    if bound > amp(-1.) {
+        let trim = ((-1. - 20. * bound.log10()) * 100.).floor() / 100.;
+        p.instrumental_db = trim;
+        p.vocal_db = rounded(p.vocal_db + trim);
+        p.reasons
+            .push("Both faders lowered for 1 dB estimated sample headroom. Check rendered peaks.".into());
+    }
+    p.validate()?;
+    Ok(p)
+}

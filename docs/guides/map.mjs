@@ -22,7 +22,7 @@ const isSource = (path) => /\.(rs|ts|js|vue)$/.test(path) && !/\.test\.|fixtures
 
 function sources() {
   const crates = readdirSync(`${ROOT}crates`).map((crate) => `crates/${crate}/src`)
-  const inside = (folder) => readdirSync(ROOT + folder, { recursive: true }).map((name) => posix.join(folder, name))
+  const inside = (folder) => readdirSync(ROOT + folder, { recursive: true }).map((name) => posix.join(folder, name.replaceAll('\\', '/')))
   return [...crates, 'ui/src'].flatMap(inside).filter((path) => isSource(path) && !LEFT_OUT.includes(path))
 }
 

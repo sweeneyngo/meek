@@ -1,0 +1,120 @@
+use serde_json::Value;
+use std::{fs, path::Path, process::Command};
+fn cli() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_meek"))
+}
+fn fixture(dir: &Path, name: &str, filter: &str) {
+    assert!(
+        Command::new("ffmpeg")
+            .current_dir(dir)
+            .args(["-v", "error", "-f", "lavfi", "-i", filter, name])
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+fn args(dir: &Path) -> Command {
+    let mut cmd = cli();
+    cmd.current_dir(dir).env("MEEK_HOME", dir.join("unused")).args([
+        "prepare",
+        "--vocal",
+        "聲 音.wav",
+        "--inst",
+        "bed.flac",
+        "--json",
+        "--out",
+    ]);
+    cmd
+}
+#[test]
+fn two_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(
+        d,
+        "聲 音.wav",
+        r"aevalsrc=0.08*sin(2*PI*250*t)*gt(t\,0.4)*(1+2*between(t\,1.2\,1.4)):s=44100:d=3",
+    );
+    fixture(d, "bed.flac", "aevalsrc=0.1*sin(2*PI*500*t)|0.1*sin(2*PI*500*t):s=48000:d=4");
+    let run = |name: &str| {
+        let out = args(d).arg(name).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let a = run("a");
+    let b = run("b 2");
+    assert_ne!(a["run"], b["run"]);
+    assert_eq!(a["plan"], b["plan"]);
+    let p = &a["plan"];
+    assert_eq!(p["vocal"]["rate"], 44100);
+    assert_eq!(p["instrumental"]["frames"], 192000);
+    assert_eq!(p["rides"].as_array().unwrap().len(), 1);
+    assert_eq!(p["rides"][0]["gain_db"], -3.);
+    assert_eq!(fs::read(d.join("聲 音.wav")).unwrap(), fs::read(d.join("a/vocal.wav")).unwrap());
+    assert!(!d.join("unused").exists());
+    let compare = || {
+        cli()
+            .current_dir(d)
+            .args(["retained", "--bundle", "a", "--snapshot", "snap.json"])
+            .output()
+            .unwrap()
+    };
+    let start = p["rides"][0]["start"].as_u64().unwrap();
+    let end = p["rides"][0]["end"].as_u64().unwrap();
+    let mut snap = serde_json::json!({"schema":1,"run":a["run"],"vocal":{"db":0,"active":true,"points":[[start,0,0],[start+960,-3,0],[end-960,-3,0],[end,0,0]]}});
+    for status in ["kept", "adjusted", "bypassed", "removed", "unknown"] {
+        match status {
+            "adjusted" => snap["vocal"]["points"][1][1] = Value::from(-2.),
+            "bypassed" => snap["vocal"]["active"] = Value::Bool(false),
+            "removed" => snap["vocal"]["points"] = serde_json::json!([]),
+            "unknown" => snap["vocal"] = Value::Null,
+            _ => {}
+        }
+        fs::write(d.join("snap.json"), snap.to_string()).unwrap();
+        let result: Value = serde_json::from_slice(&compare().stdout).unwrap();
+        assert_eq!(result["rides"][0]["status"], status);
+        assert_eq!(result["instrumental"], "unknown");
+    }
+    snap["run"] = b["run"].clone();
+    fs::write(d.join("snap.json"), snap.to_string()).unwrap();
+    assert!(!compare().status.success());
+    let one = args(d).arg("race").stdout(std::process::Stdio::null()).spawn().unwrap();
+    let two = args(d).arg("race").output().unwrap();
+    assert_ne!(one.wait_with_output().unwrap().status.success(), two.status.success());
+    assert!(d.join("race/manifest.json").is_file());
+    let first = fs::read(d.join("a/manifest.json")).unwrap();
+    let err = args(d).arg("a").output().unwrap();
+    assert!(!err.status.success());
+    assert_eq!(serde_json::from_slice::<Value>(&err.stdout).unwrap()["ok"], false);
+    assert_eq!(first, fs::read(d.join("a/manifest.json")).unwrap());
+    let neutral = args(d).args(["dry", "--neutral"]).output().unwrap();
+    assert!(neutral.status.success());
+    let n = serde_json::from_slice::<Value>(&neutral.stdout).unwrap();
+    assert_eq!(n["plan"]["vocal_db"], 0.);
+    assert_eq!(n["plan"]["rides"], serde_json::json!([]));
+    fs::write(d.join("bed.flac"), b"bad").unwrap();
+    assert!(!args(d).arg("bad").output().unwrap().status.success());
+    assert!(!d.join("bad").exists());
+    assert!(
+        fs::read_dir(d)
+            .unwrap()
+            .all(|p| !p.unwrap().file_name().to_string_lossy().starts_with(".meek-"))
+    );
+}
+#[test]
+fn arguments() {
+    for name in ["prepare", "finish", "serve", "retained"] {
+        assert!(cli().args([name, "--help"]).output().unwrap().status.success())
+    }
+    for extra in ["--vocal", "--full", "--unknown"] {
+        assert!(
+            !cli()
+                .args(["prepare", "--vocal", "v", "--inst", "b", "--out", "o", extra, "x"])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    }
+    assert!(!cli().arg("prepare").output().unwrap().status.success())
+}

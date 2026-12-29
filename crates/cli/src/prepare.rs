@@ -1,0 +1,284 @@
+use meek_core::{
+    dsp::{Audio, SR},
+    prepare::{MixPlan, Source, plan},
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(clap::Args)]
+pub struct Options {
+    /// Dry voice, WAV or FLAC. Keep leading rests.
+    #[arg(long)]
+    vocal: PathBuf,
+    /// Backing exported from the same time zero
+    #[arg(long)]
+    inst: PathBuf,
+    /// New directory under an existing parent
+    #[arg(long)]
+    out: PathBuf,
+    /// Leave both faders at unity and omit automation
+    #[arg(long)]
+    neutral: bool,
+    /// Emit a single JSON object, including on runtime failure
+    #[arg(long)]
+    json: bool,
+}
+
+fn read(path: &Path) -> Result<Value> {
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+fn write(path: PathBuf, v: &impl serde::Serialize) -> Result<()> {
+    Ok(fs::write(path, serde_json::to_vec_pretty(v)?)?)
+}
+fn hash(path: &Path) -> Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest)?;
+    Ok(format!("{:x}", digest.finalize()))
+}
+struct Input {
+    audio: Audio,
+    source: Source,
+    name: String,
+    hash: String,
+}
+fn input(path: &Path, role: &str, stage: &Path) -> Result<Input> {
+    let mut f = fs::File::open(path)?;
+    let meta = f.metadata()?;
+    if !meta.is_file() || meta.len() > 1_100_000_000 {
+        return Err("expected a regular file under 1.1 GB".into());
+    }
+    let mut magic = [0; 4];
+    f.read_exact(&mut magic)?;
+    let format = match &magic {
+        b"RIFF" | b"RF64" => "wav",
+        b"fLaC" => "flac",
+        _ => return Err("expected WAV or FLAC".into()),
+    };
+    let name = format!("{role}.{format}");
+    let copy = stage.join(&name);
+    fs::copy(path, &copy)?;
+    let hash = hash(&copy)?;
+    let probe = Command::new("ffprobe")
+        .current_dir(stage)
+        .args([
+            "-v",
+            "error",
+            "-f",
+            format,
+            "-show_entries",
+            "stream=channels,sample_rate,duration_ts,time_base,codec_name",
+            "-of",
+            "json",
+            &name,
+        ])
+        .output()
+        .map_err(|e| format!("ffprobe unavailable: {e}"))?;
+    if !probe.status.success() {
+        return Err("cannot read audio metadata".into());
+    }
+    let info: Value = serde_json::from_slice(&probe.stdout)?;
+    let streams = info["streams"].as_array().ok_or("no streams")?;
+    if streams.len() != 1 {
+        return Err("expected one audio stream".into());
+    }
+    let s = &streams[0];
+    let codec = s["codec_name"].as_str().unwrap_or_default();
+    if !(codec == "flac" || codec.starts_with("pcm_")) {
+        return Err("use PCM WAV or FLAC".into());
+    }
+    let rate: usize = s["sample_rate"].as_str().ok_or("missing rate")?.parse()?;
+    let channels = s["channels"].as_u64().ok_or("missing channels")? as usize;
+    let frames = usize::try_from(s["duration_ts"].as_u64().ok_or("missing length")?)?;
+    if !(8000..=192000).contains(&rate)
+        || !(1..=2).contains(&channels)
+        || !(1..=900 * rate).contains(&frames)
+        || s["time_base"] != format!("1/{rate}")
+    {
+        return Err("expected 1-2 channels, 8-192 kHz, up to 15 minutes".into());
+    }
+    let decoded = Command::new("ffmpeg")
+        .current_dir(stage)
+        .args([
+            "-nostdin", "-xerror", "-v", "error", "-f", format, "-i", &name, "-t", "901", "-ar", "48000", "-f", "f32le", "-",
+        ])
+        .output()
+        .map_err(|e| format!("ffmpeg unavailable: {e}"))?;
+    let n = decoded.stdout.len() / (channels * 4);
+    if !decoded.status.success() || n == 0 || n.abs_diff((frames as u64 * SR as u64).div_ceil(rate as u64) as usize) > 1 {
+        return Err("corrupt or truncated audio".into());
+    }
+    let channel = |c: usize| {
+        decoded
+            .stdout
+            .chunks_exact(4 * channels)
+            .map(|v| f32::from_le_bytes(v[c * 4..c * 4 + 4].try_into().unwrap()))
+            .collect()
+    };
+    let audio = Audio([channel(0), channel(channels - 1)]);
+    if audio.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
+        return Err("invalid audio samples".into());
+    }
+    Ok(Input {
+        audio,
+        source: Source { rate, channels, frames },
+        name,
+        hash,
+    })
+}
+
+fn export(o: &Options) -> Result<Value> {
+    if o.out.as_os_str().is_empty() || o.out.symlink_metadata().is_ok() {
+        return Err("choose a new output folder".into());
+    }
+    let parent = o.out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let temp = tempfile::Builder::new().prefix(".meek-").tempdir_in(parent)?;
+    let dir = temp.path();
+    let v = input(&o.vocal, "vocal", dir).map_err(|e| format!("vocal: {e}"))?;
+    let b = input(&o.inst, "instrumental", dir).map_err(|e| format!("instrumental: {e}"))?;
+    if v.hash == b.hash {
+        return Err("vocal and instrumental are identical".into());
+    }
+    let p = plan(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
+    let id = dir.file_name().unwrap().to_string_lossy().to_string()
+        + &format!(
+            "-{:x}",
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
+        );
+    write(dir.join("plan.json"), &p)?;
+    let manifest = json!({"schema":1,"run":id,"version":env!("CARGO_PKG_VERSION"),"plan_sha256":hash(&dir.join("plan.json"))?,"vocal":{"file":v.name,"sha256":v.hash},"instrumental":{"file":b.name,"sha256":b.hash}});
+    write(dir.join("manifest.json"), &manifest)?;
+    let points = p
+        .rides
+        .iter()
+        .map(|r| {
+            format!(
+                "{{{},0}},{{{},{}}},{{{},{}}},{{{},0}}",
+                r.start,
+                r.start + 960,
+                r.gain_db,
+                r.end - 960,
+                r.gain_db,
+                r.end
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let config = format!(
+        "local run='{id}'\nlocal names={{'{}','{}'}}\nlocal gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\n",
+        v.name, b.name, p.vocal_db, p.instrumental_db, p.vocal.frames, p.vocal.rate, p.instrumental.frames, p.instrumental.rate
+    );
+    fs::write(dir.join("Open Meek.lua"), format!("{config}{}", include_str!("open.lua")))?;
+    fs::write(
+        dir.join("Snapshot.lua"),
+        format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
+    )?;
+    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"unsupported":["FX","mastering"]});
+    write(dir.join("report.json"), &report)?;
+    if o.out.symlink_metadata().is_ok() {
+        return Err("destination occupied".into());
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    rustix::fs::renameat_with(rustix::fs::CWD, dir, rustix::fs::CWD, &o.out, rustix::fs::RenameFlags::NOREPLACE)?;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fs::rename(dir, &o.out)?;
+    let _ = temp.keep();
+    Ok(report)
+}
+pub fn run(o: Options) -> std::result::Result<String, String> {
+    match export(&o) {
+        Ok(value) if o.json => Ok(value.to_string()),
+        Ok(value) => {
+            let p = &value["plan"];
+            let mut lines = vec![format!(
+                "AA v1 | Vocal {} dB | Instrumental {} dB | {} pre-FX rides",
+                p["vocal_db"],
+                p["instrumental_db"],
+                p["rides"].as_array().unwrap().len()
+            )];
+            for r in p["rides"].as_array().unwrap() {
+                lines.push(format!(
+                    "{:.3}-{:.3} s: {} dB",
+                    r["start"].as_f64().unwrap() / 48000.,
+                    r["end"].as_f64().unwrap() / 48000.,
+                    r["gain_db"]
+                ))
+            }
+            for s in p["reasons"].as_array().unwrap() {
+                lines.push(s.as_str().unwrap().into())
+            }
+            lines.push(format!(
+                "No FX or mastering. In a new blank REAPER project run {}",
+                o.out.join("Open Meek.lua").display()
+            ));
+            Ok(lines.join("\n"))
+        }
+        Err(e) => {
+            if o.json {
+                println!("{}", json!({"ok":false,"error":e.to_string()}))
+            }
+            Err(e.to_string())
+        }
+    }
+}
+
+pub fn retained(bundle: &Path, snapshot: &Path) -> std::result::Result<String, String> {
+    compare(bundle, snapshot).map(|v| v.to_string()).map_err(|e| e.to_string())
+}
+fn compare(bundle: &Path, snapshot: &Path) -> Result<Value> {
+    let m = read(&bundle.join("manifest.json"))?;
+    let s = read(snapshot)?;
+    let path = bundle.join("plan.json");
+    if m["schema"] != 1 || s["schema"] != 1 || !m["run"].is_string() || s["run"] != m["run"] || m["plan_sha256"] != hash(&path)? {
+        return Err("run, schema or plan mismatch".into());
+    }
+    let p: MixPlan = serde_json::from_value(read(&path)?)?;
+    p.validate()?;
+    let fader = |key: &str, expected: f64| match s[key]["db"].as_f64() {
+        None => "unknown",
+        Some(x) if (x - expected).abs() < 0.01 => "kept",
+        Some(x) if x.abs() < 0.01 => "removed",
+        _ => "adjusted",
+    };
+    let v = &s["vocal"];
+    let mut rides = vec![];
+    for r in p.rides {
+        let expected = [(r.start, 0.), (r.start + 960, r.gain_db), (r.end - 960, r.gain_db), (r.end, 0.)];
+        let status = match v["points"].as_array() {
+            None => "unknown",
+            Some(_) if !v["active"].is_boolean() => "unknown",
+            Some(points) if points.is_empty() => "removed",
+            Some(_) if v["active"] == false => "bypassed",
+            Some(points) if points.iter().any(|pt| !pt[0].is_u64() || !pt[1].is_number() || !pt[2].is_u64()) => "unknown",
+            Some(points) => {
+                let inside: Vec<_> = points
+                    .iter()
+                    .filter(|pt| pt[0].as_u64().is_some_and(|x| (r.start..=r.end).contains(&(x as usize))))
+                    .collect();
+                if inside.is_empty() {
+                    "removed"
+                } else if inside.len() == 4
+                    && inside
+                        .iter()
+                        .zip(expected)
+                        .all(|(pt, (t, g))| pt[0] == t && pt[1].as_f64().is_some_and(|x| (x - g).abs() < 0.01) && pt[2] == 0)
+                {
+                    "kept"
+                } else {
+                    "adjusted"
+                }
+            }
+        };
+        rides.push(json!({"start":r.start,"status":status}));
+    }
+    Ok(
+        json!({"run":m["run"],"vocal":fader("vocal",p.vocal_db),"instrumental":fader("instrumental",p.instrumental_db),"rides":rides,"fx":"unplanned"}),
+    )
+}

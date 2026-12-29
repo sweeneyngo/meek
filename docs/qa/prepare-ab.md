@@ -1,0 +1,9 @@
+# Private AA listening and retention check
+
+Use the same dry exports, REAPER version, time zero and monitoring chain for the manual baseline and AA. Keep a sparse verse, a dense chorus and a passage you like. Log exact start and end samples for each. Choose the same boundaries for both versions, including a tail where relevant. Leave silence as silence.
+
+1. Record manual setup, waiting and editing times independently. Repeat from a new folder using prepare. Snapshot before edits and after the first usable balance. Save, close, move, reopen and check alignment, gain and bypass.
+2. Render the identical time selection from each version at 48 kHz without normalization or master FX. Use the longer end and silence-pad a shorter tail. Keep the originals closed. Check both renders for clipping.
+3. In an unsaved empty monitoring project place the renders at zero on separate tracks. Mute one before starting playback. Measure each passage separately with the same integrated loudness meter. Lower the louder monitoring fader by the measured LU difference. Remeasure and log the residual. Target at most 0.2 LU. Skip silent or ungated readings.
+4. Switch exclusively at the same cursor position with playback stopped. Randomize labels where practical. Record preference, artifacts and unnecessary changes before revealing the order. Discard this monitoring project. Verify source projects and exports remain unchanged.
+5. Record the kept, adjusted, bypassed, removed and unknown counts from retained. Log paired active seconds and waiting separately. Report sample count, median paired time difference, reversals, control damage and listening outcomes. A 10% improvement is directional. Treat regressions or missing evidence as a reason to withhold promotion. Pick one frequent remaining edit for investigation only after reviewing repeated observations.

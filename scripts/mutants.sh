@@ -100,7 +100,7 @@ esac
 
 suite() {
   case "$1" in
-    crates/cli/*) echo "-p meek --test serve --test command" ;;
+    crates/cli/*) echo "-p meek --test serve --test command --test aa" ;;
     crates/web/*) echo "-p meek-web" ;;
     *) echo "-p meek-core" ;;
   esac

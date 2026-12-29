@@ -306,16 +306,32 @@ pub fn review_with_inserts(
         }
     }
     let mut offsets = vec![];
+    let (mut estimated_frames, mut supported_frames) = (0, 0);
     for [a, z] in spans {
         if z - a < 18 {
             continue;
         }
         p.phrases.push([a * HOP, (z * HOP).min(limit)]);
+        estimated_frames += z - a;
         for i in a..z {
-            if voice[i] >= gate && bed.get(i).is_some_and(|&x| x > -75.) {
+            if voice[i] < gate || voice[i] <= -85. {
+                continue;
+            }
+            supported_frames += 1;
+            if bed.get(i).is_some_and(|&x| x > -75.) {
                 offsets.push(bed[i] - voice[i])
             }
         }
+    }
+    if estimated_frames > 0 {
+        p.reasons.push(format!(
+            "Estimated activity from vocal level alone. {} of {} phrase frames bridge quiet gaps. Check breaths and soft syllables by ear.",
+            estimated_frames - supported_frames,
+            estimated_frames
+        ));
+    } else {
+        p.reasons
+            .push("No sustained vocal activity detected. Short or quiet sounds may be missed.".into());
     }
     let mut sections = vec![];
     let mut reliable = false;
@@ -359,6 +375,28 @@ pub fn review_with_inserts(
                 let before = median(&voice[first - 20..first]);
                 let after = median(&voice[i..i + 20]);
                 if (before - after).abs() > 2. || (before - local).abs() > 2. || (after - local).abs() > 2. {
+                    continue;
+                }
+                // Only attenuate a jump that remains prominent against the backing.
+                // Each window needs a majority of usable paired frames.
+                let relative = |a: usize, z: usize| {
+                    let paired: Vec<_> = (a..z)
+                        .filter(|&j| voice[j] >= gate && voice[j] > -85. && bed.get(j).is_some_and(|&x| x > -75.))
+                        .map(|j| voice[j] - bed[j])
+                        .collect();
+                    (paired.len() * 2 > z - a).then(|| median(&paired))
+                };
+                let reason = match (relative(first - 20, first), relative(first, i), relative(i, i + 20)) {
+                    (Some(left), Some(center), Some(right)) if center - left.max(right) >= 3. => None,
+                    (Some(_), Some(_), Some(_)) => Some("Vocal rise relative to the backing is below the proposed 3 dB cut."),
+                    _ => Some("Too little paired audio around this accent."),
+                };
+                if let Some(why) = reason {
+                    p.reasons.push(format!(
+                        "{:.3}-{:.3} s kept at unity. {why}",
+                        first as f64 * HOP as f64 / SR as f64,
+                        i as f64 * HOP as f64 / SR as f64
+                    ));
                     continue;
                 }
                 p.rides.push(Ride {

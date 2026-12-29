@@ -1,5 +1,6 @@
 // Input contract: aligned 48 kHz stereo, interleaved, post-fader, same gain.
 // All supplied decompositions must null. This checks additivity. Stem identity remains unverified.
+const {checkEstimate} = require('./estimate-check.cjs')
 const block = 4800 * 2
 const limits = Object.freeze({
   block_ms: 100, min_paired_blocks: 5, min_overlap: 0.5,
@@ -92,7 +93,7 @@ function diagnose(input) {
     const paired = active.filter(({power}) => power[a]>=gates[a] && power[b]>=gates[b])
     const required = requiredBlocks(active.length)
     const supported = paired.length >= required
-    return {active:active.length, paired:paired.length, required,
+    return {active:active.length, paired:paired.length, required, rows:paired,
       db:supported ? distribution(paired.map(({power}) => 10*Math.log10(power[a]/power[b]))) : null,
       mono:supported ? foldChange(paired,roles,a,b,sum) : null}
   }
@@ -101,12 +102,21 @@ function diagnose(input) {
     pair:'vocal_backing',block_ms:limits.block_ms,active_blocks:prominence.active,
     paired_blocks:prominence.paired,required_blocks:prominence.required
   })
+  let sensitivity
+  if (type==='estimate') {
+    sensitivity=checkEstimate(vocal,backing,prominence.rows,gates[0],prominence.required,
+      prominence.db.median,distribution)
+    if (sensitivity.failed) return reject(sensitivity.shared_blocks ? 'shared_content' : 'gate_sensitive',{
+      pair:'vocal_backing',block_ms:limits.block_ms,paired_blocks:prominence.paired,...sensitivity
+    })
+  }
   const depth = wet ? ratio(3,2,0) : null
   const metrics = { type, uncertain:type==='estimate', blocks:rows.length, active_blocks:prominence.active,
     paired_blocks:prominence.paired, prominence_db:prominence.db, depth_db:depth?.db ?? null,
     mono:{prominence:prominence.mono,depth:depth?.mono ?? null},
     depth_blocks:depth?.paired ?? 0, depth_active_blocks:depth?.active ?? 0,
     depth_status:!depth ? 'missing_components' : !depth.db ? 'insufficient_overlap' : 'available', limits }
+  if (sensitivity) metrics.estimate_check=sensitivity
   return {metrics,diagnostic:null}
 }
 

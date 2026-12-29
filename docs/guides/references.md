@@ -61,6 +61,16 @@ Add `--direct ./direct.wav --returns ./returns.wav` together for a separate esti
 - `prominence_db` describes the vocal-to-backing RMS ratio in 100 ms blocks. `depth_db` describes the return-to-direct RMS ratio in independently gated blocks. Sparse or absent returns give no depth value. Check `depth_status` for insufficient overlap or missing components. The 10th percentile, median and 90th percentile describe only active blocks.
 - Each pair needs five simultaneous blocks and at least half of its active blocks in common. The activity gate uses the higher of −60 dBFS and 30 dB below that stem’s strongest block. These engineering limits reject weak comparisons. They cannot confirm separation quality, perceived clarity, distance or a particular processor setting.
 
+### When the estimated vocal contains backing
+
+Use `--type estimate` for separated audio or a signal obtained by subtracting an instrumental. Any signal subtracted from the mix and its remainder will sum correctly. That alone says little about the voice.
+
+After verifying the sum and overlap, AA tests how much of the estimated vocal can be predicted from the backing in each paired 100 ms block. It tests both channels, their immediate neighbors in time and simple nonlinear changes in level. It fits on alternating 10 ms chunks and tests on the remaining chunks, then swaps them. It also checks short delayed copies within 20 ms using the middle 20 ms to find the delay and the rest of the block to test it.
+
+AA repeats the balance check without blocks where at least half the vocal power is predictable or the remaining power is below twice the original vocal activity threshold. The original minimum block count still applies. If too few blocks remain or the median changes by more than 1 dB, AA withholds the measurement. Otherwise it keeps the original values and reports the counts in `metrics.estimate_check`.
+
+These are conservative stability checks. Shared notes can cause a warning. Other instruments, longer delays and mastering differences may go undetected. No result certifies a separation, identifies its source or changes a fader.
+
 ### Check the balance in mono
 
 In the output of `stems`, read `metrics.mono.prominence.change_db` for the change in vocal level relative to the backing. A median of +2 dB means the vocal gained 2 dB relative to the backing in a typical block when both channels were averaged. For `metrics.mono.depth.change_db`, a negative change means the returns lost ground relative to the direct voice. Without a usable stereo depth measurement, `mono.depth` is null.
@@ -78,6 +88,8 @@ For valid audio with insufficient evidence, `status` is `fallback`, `metrics` is
 | `insufficient_overlap` | Compare `paired_blocks` with `required_blocks`. Pick a passage where both parts play together. |
 | `sum_mismatch` | Check timing, relative gain and processing after summing. The affected pair is vocal plus backing or direct vocal plus returns. |
 | `cancellation` | Check polarity and routing. The signal lost too much power in at least one block. |
+| `shared_content` | Listen to the estimated vocal near `first_review_ms` from the selection start. Check for backing in pauses and try another passage. |
+| `gate_sensitive` | The estimate depends on quiet blocks. Check the soft words at `first_review_ms` and choose a passage with sustained overlap. |
 | `proportional` | Verify that the two parts are independent exports. Scaled copies can sum correctly. |
 | `clipping` or `non_finite` | Check the named signal for full-scale peaks or invalid samples. Preserve relative gain when reprinting. |
 
@@ -115,7 +127,9 @@ For example, suppose a chorus has two passages measured at −9 and +3 dB. Three
 
 AA takes the median per passage and then the median of those passages for the song. It checks prominence and return level separately. Read `passage_weighted_songs` alongside the group’s `count`. A missing key or inconsistent frame count for the same key leaves the original median over all runs for that song and metric. For known stems, `incomplete_passage_songs` counts such songs whose repeated readings differ. If any could bias an otherwise descriptive result, the status becomes `fallback` with reason `incomplete_passage_identity`. Check the labels before interpreting the direction.
 
-Only `add-stems` accepts `--passage`. Without a key it writes version 3. Keyed estimates use version 4 and keyed `master` or `personal` records use version 5. Existing records stay unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
+Only `add-stems` accepts `--passage`. Known components use version 3 without a key and version 5 with one. New estimates use version 6 with or without a key. Existing records stay unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
+
+Version 3 and 4 estimates can still be listed, inspected or removed. They lack the new stability check, so comparisons exclude them and count otherwise eligible entries in `excluded.unchecked_estimates` for each metric. Rerun `add-stems` on the original components with a fresh ID to include a checked estimate. Stored medians alone cannot support the check.
 
 ### Compare repeated vocal extractions
 

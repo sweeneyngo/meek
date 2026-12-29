@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {pairTargets}=require('./pair-targets.cjs')
 
 function row(song,p,d=0,type='master',section='verse') {
-  return {song,type,section,metrics:{prominence_db:p,depth_db:d,
+  return {version:type==='estimate'?6:3,song,type,section,metrics:{prominence_db:p,depth_db:d,
     depth_status:d===null?'missing_components':'available'}}
 }
 
@@ -106,6 +106,22 @@ test('unknown sections keep both measured ranges without suggesting comparable s
 function excerpt(song,passage,p,d=0,start=0,end=2) {
   return {...row(song,p,d,'estimate'),start,end,...(passage?{passage}:{})}
 }
+
+test('unchecked estimates cannot alter song votes, splits or passage weighting',()=>{
+  const trial=excerpt('hidden-held',null,0)
+  const checked=excerpt('hidden-song','hidden-key',-2,-3)
+  const legacy={...excerpt('hidden-song',null,6,8),version:3}
+  const rows=[checked,legacy,{...legacy,song:'hidden-held'},{...legacy,section:'bridge'},
+    {...excerpt('hidden-other','hidden-key',5,null),version:4}]
+  const result=pairTargets(rows,trial,'estimate')
+  const expected=pairTargets([checked],trial)
+  expected.prominence.excluded={...expected.prominence.excluded,self:1,unmatched:1,unchecked_estimates:2}
+  expected.depth.excluded={...expected.depth.excluded,self:1,unmatched:1,unchecked_estimates:1,missing_components:1}
+  assert.deepEqual(result,expected)
+  assert.doesNotMatch(JSON.stringify(result),/hidden-/i)
+  assert.equal(pairTargets([legacy],trial).prominence.reason,'no_comparable_songs')
+  assert(!Object.hasOwn(pairTargets(rows,row('held',0)).prominence.excluded,'unchecked_estimates'))
+})
 
 test('repeated known prints cannot reverse the direction when passages are identified',()=>{
   const trial=row('held',-4,-4,'personal')

@@ -27,6 +27,36 @@ fn args(dir: &Path) -> Command {
     cmd
 }
 #[test]
+fn inspection_numbers_the_same_windows_as_the_section_trial() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "lead.wav", "aevalsrc=0.06*sin(2*PI*300*t):s=48000:d=44");
+    fixture(
+        d,
+        "bed.wav",
+        r"aevalsrc=0.06*sin(2*PI*350*t)*(1+between(t\,8\,15.99999)-0.5*between(t\,28\,35.99999)):s=48000:d=44",
+    );
+    let inspect = |extra: &[&str]| {
+        let out = cli()
+            .current_dir(d)
+            .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let text = inspect(&[]);
+    assert!(
+        text.contains("Section 1 | 8.00-16.00 s") && text.contains("Section 2 | 28.00-36.00 s"),
+        "{text}"
+    );
+    assert!(text.contains("--trial-section=1"));
+    assert!(!inspect(&["--space"]).contains("--trial-section"));
+    assert!(!inspect(&["--neutral"]).contains("--trial-section"));
+}
+
+#[test]
 fn two_files() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

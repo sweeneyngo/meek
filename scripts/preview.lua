@@ -25,7 +25,96 @@ local function check_fx(t,chain)
   end
 end
 
+local trial=trial_db~=nil or trial_section~=nil
+
+local function unused(t,key)
+  local e=r.GetTrackEnvelopeByChunkName(t,key)
+  if not e then return end
+  local ok,chunk=r.GetEnvelopeStateChunk(e,"",false)
+  assert(ok and chunk:match("\n%s*ACT%s+0%s"))
+  assert(r.CountEnvelopePoints(e)==0 and r.CountAutomationItems(e)==0)
+end
+
+local function volume(t)
+  local e=assert(r.GetTrackEnvelopeByChunkName(t,"<VOLENV2"))
+  local ok,chunk=r.GetEnvelopeStateChunk(e,"",false)
+  assert(ok and chunk:match("\n%s*ACT%s+1%s") and r.CountAutomationItems(e)==0)
+  return e
+end
+
+local function section_trial(v)
+  local first,last,delta,ramp=table.unpack(trial_section)
+  assert(#trial_section==4 and ramp==28800 and first%1==0 and last%1==0)
+  assert(first>=0 and last-first>2*ramp and last<=math.min(table.unpack(lengths))*48000+0.5)
+  assert(delta~=0 and math.abs(delta)<=1.5)
+  assert((entry=="Meek" or entry=="Foundation") and #sends==0 and r.CountTracks(0)==2)
+  local path=dir.."section-curve.json"
+  assert(not r.file_exists(path))
+  local function guard(reopened)
+    assert(r.GetPlayState()==0)
+    for i=0,1 do
+      local t=r.GetTrack(0,i)
+      assert(r.GetMediaTrackInfo_Value(t,"I_AUTOMODE")==0)
+      near(r.GetMediaTrackInfo_Value(t,"D_VOL"),10^(gain[i+1]/20))
+      unused(t,"<MUTEENV")
+      if not reopened or i==1 then unused(t,"<VOLENV2") end
+    end
+  end
+  guard(false)
+  local section=r.SectionFromUniqueID(0)
+  local confirmed=false
+  for i=0,50000 do
+    local id,label=r.kbd_enumerateActions(section,i)
+    if not id or id==0 then break end
+    if id==40406 then confirmed=label=="Track: Toggle track volume envelope visible";break end
+  end
+  assert(confirmed,"Cannot confirm English post-FX volume action")
+  r.SetOnlyTrackSelected(v)
+  r.Main_OnCommand(40406,0)
+  local e=volume(v)
+  local mode=r.GetEnvelopeScalingMode(e)
+  local points={{first,0},{first+ramp,delta},{last-ramp,delta},{last,0}}
+  if first>0 then table.insert(points,1,{0,0}) end
+  r.DeleteEnvelopePointRange(e,-1,lengths[1]+1)
+  for _,p in ipairs(points) do
+    local value=r.ScaleToEnvelopeMode(mode,10^(p[2]/20))
+    assert(r.InsertEnvelopePoint(e,p[1]/48000,value,0,0,false,true))
+  end
+  r.Envelope_SortPoints(e)
+  -- Toggling the envelope can transfer the original trim into its first point.
+  assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(gain[1]/20)))
+  return function()
+    guard(true)
+    local env=volume(r.GetTrack(0,0))
+    assert(r.GetEnvelopeScalingMode(env)==mode and r.CountEnvelopePoints(env)==#points)
+    for i,p in ipairs(points) do
+      local ok,time,value,shape=r.GetEnvelopePoint(env,i-1)
+      assert(ok and shape==0)
+      near(time,p[1]/48000,0.5/48000)
+      near(r.ScaleFromEnvelopeMode(mode,value),10^(p[2]/20))
+    end
+    -- Sample both ramps in playback order. Linear points can use fader scaling.
+    local function sample(start)
+      local values={}
+      for k=0,120 do
+        local count,value=r.Envelope_Evaluate(env,(start+240*k)/48000,48000,1)
+        assert(count>0)
+        local amp=r.ScaleFromEnvelopeMode(mode,value)
+        assert(amp>0 and amp<math.huge)
+        values[#values+1]=("%.12g"):format(amp):gsub(",",".")
+      end
+      return table.concat(values,",")
+    end
+    local up,down=sample(first),sample(last-ramp)
+    assert(not r.file_exists(path))
+    local f=assert(io.open(path,"w"))
+    assert(f:write('{"up":[',up,'],"down":[',down,']}\n'))
+    assert(f:close())
+  end
+end
+
 local function check()
+  assert(trial_db==nil or trial_section==nil,"Only one trial is allowed")
   assert(r.GetAppVersion()=="7.76/x64")
   assert(r.CountTracks(0)==0 and r.IsProjectDirty(0)==0)
   local script=dir.."Open "..entry..".lua"
@@ -33,23 +122,28 @@ local function check()
     get_action_context=function() return false,script end,
     ShowMessageBox=function(msg) error(msg) end
   },{__index=r})
-  if not trial_db then
+  if not trial then
     assert(loadfile(script,"t",setmetatable({reaper=proxy},{__index=_G})))()
     r.Main_OnCommand(40023,0)
   end
   local project=dir..entry..".rpp"
   assert(r.file_exists(project))
   r.Main_openProject("noprompt:"..project)
-  if trial_db then
+  if trial then
     local target=dir.."Trial.rpp"
     assert(not r.file_exists(target))
     local v=r.GetTrack(0,0)
     near(r.GetMediaTrackInfo_Value(v,"D_VOL"),10^(gain[1]/20))
-    assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(trial_db/20)))
+    local verify
+    if trial_section then
+      verify=section_trial(v)
+    else
+      assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(trial_db/20)))
+    end
     r.Main_SaveProjectEx(0,target,8)
     assert(r.file_exists(target))
     r.Main_openProject("noprompt:"..target)
-    gain[1]=trial_db
+    if verify then verify() else gain[1]=trial_db end
   end
   assert(r.CountTracks(0)==2+#sends)
   assert(r.GetSetProjectInfo(0,"PROJECT_SRATE",0,false)==48000)
@@ -112,7 +206,7 @@ local function check()
   end
   -- Capture the reopened project before rendering. Suppress only the success prompt.
   local capture=dir.."Snapshot.lua"
-  local shot=trial_db and "snapshot-2.json" or "snapshot-1.json"
+  local shot=trial and "snapshot-2.json" or "snapshot-1.json"
   proxy.get_action_context=function() return false,capture end
   proxy.ShowMessageBox=function(msg) assert(msg=="Wrote "..shot,msg) end
   assert(loadfile(capture,"t",setmetatable({reaper=proxy},{__index=_G})))()
@@ -120,7 +214,7 @@ local function check()
 end
 
 local ok,err=pcall(check)
-local log=assert(io.open(dir..(trial_db and "trial-host.txt" or "host.txt"),"w"))
+local log=assert(io.open(dir..(trial and "trial-host.txt" or "host.txt"),"w"))
 log:write(ok and "7.76/x64 OK" or tostring(err))
 log:close()
 if r.IsProjectDirty(0)~=0 then r.Main_SaveProjectEx(0,dir.."discard.rpp",8) end

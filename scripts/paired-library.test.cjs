@@ -102,6 +102,7 @@ test('paired references save only valid measurements and compare privately acros
     const group = metric.groups[0]
     assert.equal(group.type,'personal')
     assert.equal(group.count,1)
+    assert.equal(group.passage_weighted_songs,0)
     assert.equal(group.range_db,null)
   }
   close(result.prominence.candidate_db,1)
@@ -133,7 +134,6 @@ test('paired references save only valid measurements and compare privately acros
   const passage='secret-passage-A'
   const third='secret-id-three'
   const marked={...ref,id:third,type:'estimate',passage}
-  run('add-stems',{...marked,type:'personal'},false)
   run('add-stems',{...marked,passage:'invalid/key'},false)
   run('compare-stems',{...estimated,passage},false)
   assert.equal(run('add-stems',marked).version,4)
@@ -158,6 +158,33 @@ test('paired references save only valid measurements and compare privately acros
     run('compare-stems',estimated,false)
   }
   fs.writeFileSync(entry,JSON.stringify(labelled))
+
+  // Keyed known stems have their own version. The legacy personal passage
+  // prevents deduplication for that recording in the personal group only.
+  for(const type of ['personal','master']) {
+    const known={...ref,type,id:'secret-id-'+type,passage}
+    run('add-stems',{...known,passage:'secret-passage/broken'},false)
+    assert.equal(run('add-stems',known).version,5)
+    const stored=run('inspect',{pairs:true,id:known.id}).record
+    assert.equal(stored.version,5)
+    assert.equal(stored.type,type)
+    assert.equal(stored.passage,passage)
+  }
+  const known=run('compare-stems',candidate)
+  for(const metric of [known.prominence,known.depth]) {
+    assert.equal(metric.count,1)
+    assert.deepEqual(metric.groups.map(g=>[g.type,g.count,g.passage_weighted_songs]),
+      [['master',1,1],['personal',1,0]])
+  }
+  run('compare-stems',{...candidate,passage},false)
+  const knownFile=path.join(store,'ref-secret-id-master.json')
+  const knownRecord=JSON.parse(fs.readFileSync(knownFile))
+  for(const bad of [{version:4},{type:'estimate'},{passage:null},{passage:'secret-passage/broken'}]) {
+    fs.writeFileSync(knownFile,JSON.stringify({...knownRecord,...bad}))
+    run('list',{pairs:true},false)
+  }
+  fs.writeFileSync(knownFile,JSON.stringify(knownRecord))
+  assert.deepEqual(fs.readFileSync(recordFile),bytes)
 
   for (const bad of [{depth_status:'missing_components'},{depth_db:null},{depth_blocks:-1},
     {active_blocks:1},{paired_blocks:0},{prominence_db:'private-metadata'}]) {

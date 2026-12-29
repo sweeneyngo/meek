@@ -7,7 +7,7 @@ const straddles = (a,b,x) => a<x && x<b
 const {quantile} = require('./targets.cjs')
 
 // Two independent clips may both start at zero. Only an explicit passage
-// key links repeated estimates, and only within one song and section.
+// key links repeated measurements within one source type, song and section.
 function passageGroups(rows) {
   const groups=new Map()
   for (const {value,passage,start,end} of rows) {
@@ -24,12 +24,12 @@ function passageGroups(rows) {
 
 function summarize(type,songs,candidate) {
   const values=[]
-  let unstable=false, weighted=0
+  let unstable=false, weighted=0, incomplete=0
   const splits={same_passage:0,different_passages_only:0,unresolved:0}
   const crosses=sorted=>straddles(sorted[0],sorted.at(-1),candidate)
   for (const rows of songs.values()) {
     const repeats=rows.map(r=>r.value).sort(ascending)
-    const groups=type==='estimate'?passageGroups(rows):null
+    const groups=passageGroups(rows)
     // Check raw directions before aggregation. Even a median exactly on
     // the candidate must not hide contradictory estimates.
     if (type==='estimate' && crosses(repeats)) {
@@ -39,6 +39,8 @@ function summarize(type,songs,candidate) {
       else splits.different_passages_only++
     }
     if (groups) weighted++
+    // Identical readings give the same median under any grouping.
+    else if (type!=='estimate' && repeats[0]!==repeats.at(-1)) incomplete++
     const votes=groups?groups.map(group=>quantile(group)).sort(ascending):repeats
     values.push(quantile(votes))
   }
@@ -50,7 +52,7 @@ function summarize(type,songs,candidate) {
   // Omitting the largest or smallest song bounds all leave-one-out medians.
   if (count>=4 && straddles(quantile(values.slice(0,-1)),quantile(values.slice(1)),candidate)) unstable=true
   return {type,count,median_db:rounded(median),delta_db:candidate-median,range_db,interval,unstable,
-    ...(type==='estimate'?{splits,passage_weighted_songs:weighted}:{})}
+    passage_weighted_songs:weighted,...(type==='estimate'?{splits}:{incomplete_passage_songs:incomplete})}
 }
 
 function compare(records,candidate,source,field) {
@@ -82,6 +84,7 @@ function compare(records,candidate,source,field) {
   else if (estimate) reason='estimates_only'
   else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason='limited_reference_evidence'
   else if (candidate.section==='other') reason='unverified_section'
+  else if (groups.some(g=>g.incomplete_passage_songs)) reason='incomplete_passage_identity'
   for (const group of groups) group.delta_db=rounded(group.delta_db)
   return {candidate_db:rounded(x),groups,excluded,count:unique.size,status:reason?'fallback':'descriptive',reason}
 }

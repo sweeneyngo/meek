@@ -554,6 +554,14 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         unit,
                         n["cue"].as_str().unwrap()
                     ));
+                    if let Some(evidence) = n["tone_evidence"].as_object() {
+                        let seconds = |key: &str| evidence[key].as_f64().unwrap() / SR as f64;
+                        lines.push(format!(
+                            "Listen near {:.2} s. {} matching readings, first at {:.2} s and last at {:.2} s. Widest spacing {:.2} s. These points do not establish when the tone starts or stops.",
+                            seconds("audition_frame"), evidence["readings"], seconds("first_frame"),
+                            seconds("last_frame"), seconds("largest_spacing_frames")
+                        ));
+                    }
                     if let Some(support) = n["support"].as_array() {
                         let times = support
                             .iter()

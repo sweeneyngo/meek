@@ -11,7 +11,7 @@ const opposite = (values,x) => values.some(v=>v<x) && values.some(v=>v>x)
 
 // Linear interpolation between sorted observations. Repeated sections and model runs
 // of one song contribute a single median to the distribution in their own source group.
-function quantile(sorted,p) {
+function quantile(sorted,p=.5) {
   const pos = p*(sorted.length-1), i = Math.floor(pos)
   return sorted[i]+(pos-i)*(sorted[Math.ceil(pos)]-sorted[i])
 }
@@ -97,4 +97,4 @@ function targets(records,{song,role,section,metrics,type}={}) {
   }
 }
 
-module.exports = {targets,roles}
+module.exports = {targets,roles,quantile}

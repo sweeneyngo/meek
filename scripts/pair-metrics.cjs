@@ -17,6 +17,10 @@ function distribution(db) {
   return { p10:q(0.1), median:q(0.5), p90:q(0.9) }
 }
 
+function requiredBlocks(active) {
+  return Math.max(limits.min_paired_blocks,Math.ceil(active*limits.min_overlap))
+}
+
 function reject(code,details) {
   return {metrics:null,diagnostic:{code,...details}}
 }
@@ -69,7 +73,7 @@ function diagnose(input) {
   const ratio = (a,b) => {
     const active = rows.filter(row => row[a]>=gates[a] || row[b]>=gates[b])
     const paired = active.filter(row => row[a]>=gates[a] && row[b]>=gates[b])
-    const required = Math.max(limits.min_paired_blocks,Math.ceil(active.length*limits.min_overlap))
+    const required = requiredBlocks(active.length)
     return {active:active.length, paired:paired.length, required,
       db:paired.length >= required ? distribution(paired.map(row => 10*Math.log10(row[a]/row[b]))) : null}
   }
@@ -88,3 +92,4 @@ function diagnose(input) {
 
 module.exports = input=>diagnose(input).metrics
 module.exports.diagnose = diagnose
+module.exports.requiredBlocks = requiredBlocks

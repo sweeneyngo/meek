@@ -29,7 +29,7 @@ Each song contributes one median per source group. Two or three independent song
 
 ## Check aligned stems
 
-The optional `stems` command reads a single passage locally, without saving a library entry. Use synchronized stereo 48 kHz PCM WAV or FLAC prints on the same gain scale. Select 1 to 30 seconds with both voice and backing active. Use `personal` for your own prints. Use `estimate` whenever separation was involved, even when the parts recombine perfectly.
+The optional `stems` command reads one passage locally without saving a library entry. To store or compare paired measurements, see [Compare aligned stems across songs](#compare-aligned-stems-across-songs). Use synchronized stereo 48 kHz PCM WAV or FLAC prints on the same gain scale. Select 1 to 30 seconds with both voice and backing active. Use `personal` for your own prints. Use `estimate` whenever separation was involved, even when the parts recombine perfectly.
 
 ```sh
 node scripts/reference.cjs stems --type personal --section verse --start 20 --end 35 --file ./trial/mix.wav --vocal ./trial/vocal.wav --backing ./trial/backing.wav
@@ -54,6 +54,30 @@ For valid audio with insufficient evidence, `status` is `fallback`, `metrics` is
 | `clipping` or `non_finite` | Check the named signal for full-scale peaks or invalid samples. Preserve relative gain when reprinting. |
 
 For example, if either signal is active in 11 blocks of 100 ms, both must be active in at least six. With only eight active blocks, the five-block minimum still applies. An incomplete last block is checked for signal problems but excluded from these counts. If vocal and backing pass and the returns are too sparse, the report keeps prominence and explains the missing depth in `metrics.depth_status`.
+
+### Compare aligned stems across songs
+
+Use `add-stems` to keep a passage's measured medians and activity counts in a local `.aa-pairs` store. Use `compare-stems` to measure another passage against those records without saving it. Both commands apply the checks above. A rejected selection returns a fallback without adding a record. Missing depth leaves a valid prominence measurement usable.
+
+```sh
+node scripts/reference.cjs add-stems --library ./private --id old01 --song songA --type personal --section chorus --start 40 --end 55 --file ./old/mix.wav --vocal ./old/vocal.wav --backing ./old/backing.wav --direct ./old/direct.wav --returns ./old/returns.wav
+node scripts/reference.cjs compare-stems --library ./private --song songB --type personal --section chorus --start 60 --end 75 --file ./trial/mix.wav --vocal ./trial/vocal.wav --backing ./trial/backing.wav
+```
+
+This example compares prominence. To check return level as well, supply both `--direct` and `--returns` on the comparison. Add `--source personal` to compare only against working mixes. Use `--type master` only for genuine aligned components of a finished mix. Always use `--type estimate` for separated audio, even if the parts sum perfectly. Estimates compare only against estimates and always remain uncertain.
+
+- Keep the same private song key across all passages, versions and separation runs of one recording. The comparison excludes that key without regard to capitalization. Different aliases can cause double counting.
+- Compare similar sections. AA uses the supplied section label. It cannot infer whether the passages have comparable arrangements. A song contributes one median to its own group for each available metric. Missing depth cannot turn into 0 dB.
+- For `prominence` and `depth` separately, read `delta_db` as the candidate minus the median of the reference songs. A positive prominence difference means a higher vocal-to-backing ratio. A positive depth difference means more return energy relative to the direct vocal. Neither value specifies a fader move.
+- One song has no range. Two or three show the observed limits. Four or more show the middle half. Conflicting groups, a direction reversal when dropping a song or estimates of one recording on opposite sides of the candidate trigger a fallback. Direction checks use unrounded values. A stable group of at least four finished mixes supports a descriptive comparison only. Personal baselines and estimates alone never set production targets.
+
+List, inspect or remove the saved measurement with `--pairs`. Local management output includes private keys. Comparisons omit IDs and filenames. Without this flag management continues to use the original single-signal library. Neither store changes the two-file plan.
+
+```sh
+node scripts/reference.cjs --library ./private list --pairs
+node scripts/reference.cjs --library ./private inspect --pairs --id old01
+node scripts/reference.cjs --library ./private remove --pairs --id old01
+```
 
 ## Interpreting band measurements
 

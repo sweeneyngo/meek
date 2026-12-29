@@ -6,27 +6,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 
 const script = path.join(__dirname,'reference.cjs')
-const rate = 48000
-
-// Orthogonal tones make the processed vocal's amplitude sqrt(.12² + .05²) = .13.
-function wav(sample, gain, frames=rate) {
-  const title = Buffer.from('hidden-title\0\0')
-  const header = Buffer.from('RIFF....WAVEfmt ....................LIST....INFOINAM....')
-  const data = Buffer.alloc(frames*8)
-  for (let i=0;i<frames;i++) {
-    const v = gain*sample(i)
-    data.writeFloatLE(v,8*i)
-    data.writeFloatLE(v,8*i+4)
-  }
-  const bytes = Buffer.concat([header,title,Buffer.from('data....'),data])
-  for (const [offset,value] of [[4,bytes.length-8],[16,16],[24,rate],[28,8*rate],
-    [40,12+title.length],[52,title.length],[header.length+title.length+4,data.length]]) {
-    bytes.writeUInt32LE(value,offset)
-  }
-  bytes.set([3,0,2,0],20)
-  bytes.set([8,0,32,0],32)
-  return bytes
-}
+const {rate,wav} = require('./paired-fixture.cjs')
 
 test('stems measures aligned passages privately and fails closed on unusable evidence', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'secret-session '))

@@ -102,6 +102,31 @@ local function return_send(t,fx,display)
   return gain,routed
 end
 
+-- Never create an envelope on read. A cursor-position Wet display cannot
+-- establish whether the de-esser stays dry outside the planned consonants.
+local function wet_envelope(t,slot)
+  local wet=wet_index.ReaComp
+  if r.TrackFX_GetParamFromIdent(t,slot,":wet")~=wet then return "null" end
+  local named,label=r.TrackFX_GetParamName(t,slot,wet,"")
+  if not named or label~="Wet" then return "null" end
+  local env=r.GetFXEnvelope(t,slot,wet,false)
+  if not env or r.CountAutomationItems(env)~=0 or r.GetEnvelopeScalingMode(env)~=0 then return "null" end
+  local count=r.CountEnvelopePoints(env)
+  if count<0 or count>32769 then return "null" end
+  local valid,chunk=r.GetEnvelopeStateChunk(env,"",false)
+  local active=valid and chunk:match("\n%s*ACT%s+([01])%s")
+  if not active then return "null" end
+  local points={}
+  for i=0,count-1 do
+    local ok,time,value,shape=r.GetEnvelopePoint(env,i)
+    if not ok or number(time*48000)=="null" or number(value)=="null" then return "null" end
+    local sample=("%.17g"):format(time*48000):gsub(",",".")
+    local normalized=("%.17g"):format(value):gsub(",",".")
+    points[#points+1]=("[%s,%s,%d]"):format(sample,normalized,shape)
+  end
+  return ('{"active":%s,"points":[%s]}'):format(tostring(active=="1"),table.concat(points,","))
+end
+
 local function slot_record(role,t,i)
   local fx=identify(t,i)
   local id=guid(t,i)
@@ -125,11 +150,16 @@ local function slot_record(role,t,i)
   end
   local gain,routed="null",true
   if role~="Vocal" then gain,routed=return_send(t,fx,display) end
+  local automation=""
+  if role=="Vocal" and fx=="ReaComp" and matched and not offline then
+    local ok,data=pcall(wet_envelope,t,i)
+    automation=',"wet_envelope":'..(ok and data or "null")
+  end
   -- Only fixed role and effect labels and numeric displays enter the snapshot.
   return ('{"track":"%s","slot":%d,"effect":%s,"matched":%s,"enabled":%s,"offline":%s,'..
-          '"controls":{%s},"send_db":%s,"routed":%s}'):format(
+          '"controls":{%s},"send_db":%s,"routed":%s%s}'):format(
     role,i,fx and '"'..fx..'"' or "null",tostring(matched),tostring(enabled),tostring(offline),
-    table.concat(controls,","),gain,tostring(routed))
+    table.concat(controls,","),gain,tostring(routed),automation)
 end
 
 local function native()

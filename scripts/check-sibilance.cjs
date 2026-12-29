@@ -1,0 +1,121 @@
+// Generated controls. Pass "-" as the profile for an offline planning check only.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const checkComp = require('./check-comp.cjs')
+const { run } = require('./preview.cjs')
+const [meek,ini,folder] = process.argv.slice(2)
+assert(meek && ini && folder, 'Supply meek.exe, test reaper.ini or -, and a new directory')
+const root = path.resolve(folder)
+fs.mkdirSync(root)
+const file = name => path.join(root,name)
+const write = (name,s) => fs.writeFileSync(file(name),s,{flag:'wx'})
+const make = (expr,name) => run('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
+  'aevalsrc='+expr.replaceAll(',','\\,')+':s=48000:d=8','-threads','1','-c:a','pcm_f32le',file(name)])
+const tone = (hz,amp) => amp+'*sin(2*PI*'+hz+'*t)'
+const bed = tone(800,.12)
+make(bed+'|'+bed,'bed.wav')
+const vowel = tone(1000,.08)
+const hiss = tone(7000,.08)
+const burst = (event,base=vowel,period=2) =>
+  'if(between(mod(t,'+period+'),0.4,0.56),'+event+','+base+')'
+function control(name,expr,cues,roles=[]) {
+  make(expr,name+'.wav')
+  const args = ['--vocal',file(name+'.wav'),'--inst',file('bed.wav'),'--responsive']
+  const report = JSON.parse(run(meek,['prepare',...args,'--inspect','--json']))
+  assert.deepEqual(report.foundation.stages.map(s=>s.role),roles,name)
+  assert.deepEqual(report.plan.rides,[],name)
+  assert(report.foundation.evidence?.paired_frames>=300,name)
+  const notes = report.observations.filter(n=>n.kind==='possible_sibilance')
+  assert.equal(notes.length,cues,name)
+  assert(notes.every(n=>n.confidence==='tentative'))
+  return {args,report,notes}
+}
+control('steady',hiss,0)
+assert(control('bright',tone(3000,.08),0).report.observations.some(n=>n.kind==='sustained_brightness'))
+control('two',burst('if(lt(t,4),'+hiss+','+vowel+')'),2)
+// Quiet multitone is a breath proxy only. It does not establish breath recognition.
+control('breath',burst([5400,6600,8200].map(hz=>tone(hz,.001)).join('+')),0)
+const weak = control('weak',burst(tone(7000,.014),tone(1000,.16)),4)
+assert.equal(weak.report.foundation.evidence.sibilant_events,4)
+assert(weak.report.foundation.evidence.response.burst_relative_db < -18)
+// Three moderate bursts, two equal in RMS to the 1 kHz control, one weak.
+// The sustained tone has the same level and frequency as the strongest bursts.
+// It must stay dry even though the detector alone could respond to it.
+const protectedTone = 'if(between(t,4.75,5.42),'+hiss+','+vowel+')'
+const source = burst(tone(7000,'if(lt(t,4),0.05,if(lt(t,6.5),0.08,0.006))'),protectedTone,1.3)
+const {args,report,notes} = control('series',source,6,['de_essing'])
+assert.equal(report.foundation.evidence.sibilant_events,5)
+const controls = report.foundation.stages[0].controls
+const setting = label => controls.find(c=>c.label===label).value
+assert.equal(setting('Threshold'),-33)
+assert.equal(setting('Ratio'),1.35)
+assert.equal(setting('Auto Make Up Gain'),0)
+assert.equal(setting('Hipass'),5000)
+assert.equal(setting('Lowpass'),10000)
+const starts = notes.map((n,i)=>{
+  const start = 19200+i*62400
+  assert(n.start<=start+1920 && n.end>=start+5760)
+  return start
+})
+const points = report.foundation.stages[0].wet_points
+assert.equal(points.length,1+4*5)
+assert.deepEqual(points[0],[0,0])
+for (const [i,p] of points.entries()) {
+  assert(p.length===2 && Number.isSafeInteger(p[0]))
+  if (i) assert(p[0]>points[i-1][0])
+}
+for (let i=0; i<5; ++i) {
+  const group = points.slice(1+4*i,5+4*i)
+  assert.deepEqual(group.map(p=>p[1]),[0,0.25,0.25,0])
+  const [a,b,c,d] = group.map(p=>p[0])
+  assert(a>=notes[i].start && d<=notes[i].end,'Wet outside selected cue')
+  assert(b<=starts[i]+1920 && c>=starts[i]+5760,'Missing wet plateau')
+}
+if (ini==='-') {
+  console.log(JSON.stringify({starts,evidence:report.foundation.evidence}))
+  process.exit(0)
+}
+const profile = fs.realpathSync(ini)
+const {verified,input,on,bypassed,fader} = checkComp({
+  meek,profile,file,args,report,role:'de_essing',source:'series.wav'
+})
+let error=0, peak=0
+for (let i=0; i<on.length; ++i) {
+  peak = Math.max(peak,Math.abs(on[i]),Math.abs(bypassed[i]))
+  error = Math.max(error,Math.abs(bypassed[i]-(input[Math.floor(i/2)]??0)*fader))
+}
+assert(error<=1e-5 && peak<1,'Unexpected bypass residual or clipping')
+function energy(x,start,end) {
+  let e=0
+  for (let i=2*start; i<2*end; ++i) e+=x[i]**2
+  return e
+}
+const reduction = (a,z) => 10*Math.log10(energy(bypassed,a,z)/energy(on,a,z))
+// ReaComp filters the detector and ducks the whole signal. Compare settled
+// interiors (40-120 ms) and controls far from attack/release boundaries.
+const events = starts.map(start=>({
+  start_frame:start,
+  reduction_db:reduction(start+1920,start+5760),
+  before_db:reduction(start-5760,start-2880),
+  recovered_db:reduction(start+14400,start+19200)
+}))
+// 4.90-5.30 s is well inside the sustained tone. Also check all complete
+// 10 ms blocks outside the five selected cue spans across the original input.
+const sustained_db = reduction(235200,254400)
+let outside_peak_db = 0
+const selected = notes.slice(0,5)
+for (let a=0; a<input.length; a+=480) {
+  if (selected.some(n=>a<n.end && a+480>n.start)) continue
+  outside_peak_db = Math.max(outside_peak_db,Math.abs(reduction(a,a+480)))
+}
+const evidence = {host:verified.host,bypass_error:error,peak,events,sustained_db,outside_peak_db}
+write('reduction.json',JSON.stringify(evidence,null,2)+'\n')
+console.log(JSON.stringify(evidence))
+assert(Math.abs(sustained_db)<0.01 && outside_peak_db<0.01,'Unexpected change outside cues')
+for (const [i,e] of events.entries()) {
+  assert(Math.abs(e.before_db)<0.01 && Math.abs(e.recovered_db)<0.01,'Vowel ducked')
+  assert(e.reduction_db>=-0.05 && e.reduction_db<3,'Excessive or nonfinite change')
+  if (i===3 || i===4) assert(e.reduction_db>0.05,'Strong burst not reduced')
+  if (i===5) assert(Math.abs(e.reduction_db)<0.01,'Weak burst ducked')
+}

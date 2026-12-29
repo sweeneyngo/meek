@@ -46,6 +46,41 @@ fn verified(bundle: &Path, manifest: &Value, snapshot: &Value, variant: &str) ->
     Some(json!({"variant":variant,"stages":stages}))
 }
 
+// Only a plain, unscaled envelope without automation items is emitted by Snapshot.lua.
+// Do not copy arbitrarily long point lists into the retained report.
+fn wet_check(planned: &Value, actual: Option<&Value>) -> Option<(bool, usize)> {
+    const LIMIT: usize = 32769;
+    let expected = planned.as_array()?;
+    let env = actual?.get("wet_envelope")?;
+    let points = env["points"].as_array()?;
+    if !(5..=LIMIT).contains(&expected.len()) || expected.len() % 4 != 1 || points.len() > LIMIT {
+        return None;
+    }
+    let mut same = env["active"].as_bool()? && points.len() == expected.len();
+    let mut previous = None;
+    for point in expected {
+        let [time, value] = point.as_array()?.as_slice() else { return None };
+        let (time, value) = (time.as_u64()?, value.as_f64()?);
+        if !(0.0..=0.25).contains(&value) || previous.map_or(time != 0 || value != 0., |last| time <= last) {
+            return None;
+        }
+        previous = Some(time);
+    }
+    for (i, point) in points.iter().enumerate() {
+        let [time, value, shape] = point.as_array()?.as_slice() else {
+            return None;
+        };
+        let (time, value, shape) = (time.as_f64()?, value.as_f64()?, shape.as_u64()?);
+        if !(0.0..=1.0).contains(&value) || shape > 5 {
+            return None;
+        }
+        if let Some(target) = expected.get(i) {
+            same &= shape == 0 && (time - target[0].as_f64()?).abs() <= 0.5 && (value - target[1].as_f64()?).abs() <= 1e-5 + f64::EPSILON;
+        }
+    }
+    Some((same, points.len()))
+}
+
 fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, send: Option<f64>) -> Option<Value> {
     let effect = spec["effect"].as_str()?;
     let mut candidates = snapshot["native"]
@@ -87,6 +122,22 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         adjusted |= measured.is_some_and(|v| (v - planned).abs() >= 0.01);
         json!({"routed":routed,"planned_send_db":planned,"measured_send_db":measured})
     });
+    let mut result = json!({"track":track,"slot":slot,"role":role,"effect":effect,"controls":controls,"routing":routing});
+    if let Some(planned) = spec.get("wet_points") {
+        if role != "de_essing" || effect != "ReaComp" || track != "Vocal" {
+            return None;
+        }
+        let check = wet_check(planned, actual);
+        let status = match check {
+            None => "unavailable",
+            Some((false, _)) => "adjusted",
+            Some((true, _)) => "confirmed",
+        };
+        complete &= check.is_some();
+        adjusted |= status == "adjusted";
+        result["wet_envelope"] = json!({"status":status,"planned_points":planned.as_array().map(Vec::len),
+            "measured_points":check.map(|(_, count)| count)});
+    }
     let status = match actual.and_then(|fx| fx["enabled"].as_bool()) {
         None => "unavailable",
         Some(false) => "bypassed",
@@ -94,7 +145,8 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         Some(true) if adjusted => "adjusted",
         Some(true) => "confirmed",
     };
-    Some(json!({"track":track,"slot":slot,"role":role,"effect":effect,"status":status,"controls":controls,"routing":routing}))
+    result["status"] = json!(status);
+    Some(result)
 }
 
 fn display(value: &Value, unit: &str) -> String {
@@ -131,6 +183,14 @@ pub(super) fn text(result: &Value) -> Vec<String> {
                 control["label"].as_str().unwrap_or_default(),
                 display(&control["planned"], unit),
                 display(&control["measured"], unit)
+            ));
+        }
+        let wet = &fx["wet_envelope"];
+        if let Some(status) = wet["status"].as_str() {
+            lines.push(format!(
+                "  Wet envelope | {status} | planned {} points | snapshot {}",
+                display(&wet["planned_points"], ""),
+                display(&wet["measured_points"], "")
             ));
         }
         let route = &fx["routing"];
@@ -230,6 +290,50 @@ mod tests {
         assert!(lines.contains("planned send -34 dB | snapshot -30 dB"));
         s["native"][2]["routed"] = json!(false);
         assert_eq!(check(&s)["stages"][2]["status"], "unavailable");
+    }
+
+    #[test]
+    fn wet_automation_is_compared_only_for_a_planned_envelope() {
+        let (_dir, _, mut snapshot) = fixture();
+        let mut spec = json!({"effect":"ReaComp","role":"de_essing","controls":[
+            {"index":0,"label":"Threshold","unit":"dB","value":-20}
+        ]});
+        let check = |spec: &Value, s: &Value| stage(s, spec, "Vocal", 0, "de_essing", None).unwrap();
+        let legacy = check(&spec, &snapshot);
+        assert_eq!(legacy["status"], "confirmed");
+        assert!(legacy.get("wet_envelope").is_none());
+        spec["wet_points"] = json!([[0, 0], [100, 0], [150, 0.25], [900, 0.25], [950, 0]]);
+        assert_eq!(check(&spec, &snapshot)["status"], "unavailable");
+        snapshot["native"][0]["wet_envelope"] = json!({"active":true,
+            "points":[[0,0,0],[100.5,0,0],[150,0.24999,0],[900,0.25,0],[950,0,0]]});
+        let result = check(&spec, &snapshot);
+        assert_eq!(result["status"], "confirmed");
+        assert_eq!(result["wet_envelope"]["measured_points"], 5);
+        assert!(text(&json!({"stages":[result]})).join("\n").contains("Wet envelope | confirmed"));
+
+        for (field, value, expected) in [
+            ("/wet_envelope/active", json!(false), "adjusted"),
+            ("/wet_envelope/points", json!([]), "adjusted"),
+            ("/wet_envelope/points/1/0", json!(100.51), "adjusted"),
+            ("/wet_envelope/points/2/1", json!(0.24998), "adjusted"),
+            ("/wet_envelope/points/3/2", json!(1), "adjusted"),
+            ("/wet_envelope/points/4/1", json!(null), "unavailable"),
+            ("/wet_envelope/points/3", json!([900, 0.25]), "unavailable"),
+            ("/wet_envelope", json!(null), "unavailable"),
+            ("/offline", json!(true), "unavailable"),
+            ("/matched", json!(false), "unavailable"),
+            ("/slot", json!(1), "unavailable"),
+        ] {
+            let mut edited = snapshot.clone();
+            *edited["native"][0].pointer_mut(field).unwrap() = value;
+            let result = check(&spec, &edited);
+            assert_eq!(result["status"], expected, "{field}");
+            assert_eq!(result["wet_envelope"]["status"], expected, "{field}");
+        }
+        snapshot["native"][0]["wet_envelope"]["points"] = Value::Array(vec![Value::Null; 32770]);
+        assert_eq!(check(&spec, &snapshot)["status"], "unavailable");
+        snapshot["native"][0]["enabled"] = json!(false);
+        assert_eq!(check(&spec, &snapshot)["status"], "bypassed");
     }
 
     #[test]

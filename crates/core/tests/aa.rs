@@ -476,3 +476,60 @@ fn required_duration_excludes_unknown_ride_ramps() {
         (None, None, None)
     );
 }
+
+// Generated bursts sit inside otherwise steady passages. All levels are peak amplitudes.
+fn check_bursts(hz: f64, level: f64, low: f64, count: usize) -> meek_core::prepare::Review {
+    use meek_core::prepare::review_with_inserts;
+    let src = Source {
+        rate: SR,
+        frames: 6 * SR,
+        channels: 2,
+    };
+    let mut voice = Audio::zeros(src.frames);
+    let mut bed = Audio::zeros(src.frames);
+    for (v, b) in voice.0.iter_mut().zip(&mut bed.0) {
+        for (i, (sample, backing)) in v.iter_mut().zip(b).enumerate() {
+            let t = std::f64::consts::TAU * i as f64 / SR as f64;
+            *backing = (0.12 * (800. * t).sin()) as f32;
+            let event = i / SR < count && (SR * 4 / 10..SR * 56 / 100).contains(&(i % SR));
+            *sample = if event {
+                level * (hz * t).sin() + low * (1000. * t).sin()
+            } else {
+                0.08 * (1000. * t).sin()
+            } as f32;
+        }
+    }
+    review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap()
+}
+
+#[test]
+fn responsive_detector_uses_band_level_and_only_selects_recurring_cue_interiors() {
+    for (peak, low, threshold) in [(0.08, 0., -29.), (0.04, 0., -35.), (0.08, 0.06, -29.)] {
+        let review = check_bursts(7000., peak, low, 4);
+        let f = review.foundation.unwrap();
+        assert_eq!(f.deess_threshold_db, Some(threshold));
+        let spans = f.response.unwrap().deess_spans;
+        assert_eq!(spans.len(), 4);
+        for (span, cue) in spans
+            .iter()
+            .zip(review.observations.iter().filter(|x| x.kind == "possible_sibilance"))
+        {
+            assert_eq!(span, &[cue.start + 480, cue.end - 480]);
+        }
+    }
+}
+
+#[test]
+fn responsive_deesser_skips_weak_out_of_band_ridden_or_infrequent_events() {
+    for (hz, peak, count) in [(7000., 0.08, 2), (7000., 0.015, 6), (10900., 0.08, 6), (7000., 0.23, 6)] {
+        let review = check_bursts(hz, peak, 0., count);
+        let f = review.foundation.unwrap();
+        assert_eq!(f.sibilant_events, count);
+        if peak > 0.2 {
+            assert_eq!(review.plan.rides.len(), count);
+        }
+        let r = f.response.unwrap();
+        assert!(r.deess_spans.is_empty());
+        assert_eq!((f.deess_threshold_db, r.deess_ratio), (None, None));
+    }
+}

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 mod ambience;
 pub use ambience::{Ambience, ambience};
 mod compression;
+mod deess;
 mod foundation;
 pub use foundation::{Foundation, Response};
 mod review;

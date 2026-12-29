@@ -6,6 +6,8 @@ pub(super) struct Stage {
     pub role: &'static str,
     pub effect: &'static str,
     pub controls: Vec<Control>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wet_points: Vec<(usize, f64)>,
 }
 
 #[derive(Serialize)]
@@ -26,6 +28,7 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
         stages.push(Stage {
             role: "low_mid",
             effect: "ReaEQ",
+            wet_points: vec![],
             controls: vec![
                 control(3, "Freq-Band 2", 350., "Hz"),
                 control(4, "Gain-Band 2", db, "dB"),
@@ -41,8 +44,21 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
         ("de_essing", f.deess_threshold_db, deess, 0.5, 35., 2., 5000., 10000.),
     ] {
         if let Some(db) = threshold {
+            let mut wet_points = vec![];
+            if let ("de_essing", Some(response)) = (role, response) {
+                // Crossfade only the interior of each selected consonant.
+                // This is the REAPER Wet control, separate from ReaComp's dry and wet output gains.
+                if response.deess_spans.is_empty() {
+                    continue;
+                }
+                wet_points.push((0, 0.));
+                for &[a, z] in &response.deess_spans {
+                    wet_points.extend([(a, 0.), (a + 240, 0.25), (z - 240, 0.25), (z, 0.)]);
+                }
+            }
             stages.push(Stage {
                 role,
+                wet_points,
                 effect: "ReaComp",
                 controls: vec![
                     control(0, "Threshold", db, "dB"),
@@ -68,7 +84,15 @@ pub(super) fn script(stages: &[Stage]) -> String {
         for c in &stage.controls {
             out.push_str(&format!("{{{},'{}',{}}},", c.index, c.label, c.value));
         }
-        out.push_str("}},\n");
+        out.push('}');
+        if !stage.wet_points.is_empty() {
+            out.push_str(",{");
+            for &(sample, value) in &stage.wet_points {
+                out.push_str(&format!("{{{sample},{value}}},"));
+            }
+            out.push('}');
+        }
+        out.push_str("},\n");
     }
     out.push_str("}\n");
     out.push_str(include_str!("foundation.lua"));

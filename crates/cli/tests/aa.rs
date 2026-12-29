@@ -278,6 +278,22 @@ fn foundation_is_separate_and_evidence_gated() {
         extra["deess_ratio"]
     );
     assert!(f["evidence"].get("response").is_none());
+    assert!(f["stages"][2].get("wet_points").is_none());
+    let deess = variant["foundation"]["stages"].as_array().unwrap().last().unwrap();
+    assert_eq!(deess["role"], "de_essing");
+    let spans = extra["deess_spans"].as_array().unwrap();
+    assert!(spans.len() >= 3);
+    let points = deess["wet_points"].as_array().unwrap();
+    assert_eq!(points.len(), 1 + 4 * spans.len());
+    assert_eq!(points[0], serde_json::json!([0, 0.0]));
+    for (span, group) in spans.iter().zip(points[1..].chunks_exact(4)) {
+        let (a, z) = (span[0].as_u64().unwrap(), span[1].as_u64().unwrap());
+        assert_eq!(
+            serde_json::json!(group),
+            serde_json::json!([[a, 0.0], [a + 240, 0.25], [z - 240, 0.25], [z, 0.0]])
+        );
+        assert!(a + 480 < z);
+    }
     assert!(
         !args(d)
             .args(["neutral-fx", "--responsive", "--neutral"])

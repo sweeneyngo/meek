@@ -41,7 +41,7 @@ function checkPassages(ranges,trials,sourceSets) {
   return sourceSets[0]
 }
 
-function pair(dir,folders=[]) {
+function pair(dir,folders=[],manualOnly=false) {
   const missing=[], conflicts=[]
   function read(run) {
     const file=path.join(dir,run+'.json')
@@ -117,7 +117,13 @@ function pair(dir,folders=[]) {
     }
     return { x,summary }
   }
-  const {x:m,summary:manual}=read('manual'), {x:a,summary:assisted}=read('assisted')
+  const {x:m,summary:manual}=read('manual')
+  if (manualOnly) {
+    const status=conflicts.length ? 'incomparable' : missing.length ? 'incomplete' :
+      m.material==='reserved' && !m.prior_aa_exposure ? 'ready' : 'practice'
+    return {status,missing,conflicts}
+  }
+  const {x:a,summary:assisted}=read('assisted')
   for (const k of ['recording','mixer','host_version','material','prior_aa_exposure']) {
     if (m[k]!=null && a[k]!=null && m[k]!==a[k]) conflicts.push(k)
   }
@@ -283,11 +289,40 @@ function reviewPairs(args) {
   return {...result,status:'reviewed',overall,by_passage}
 }
 
+function prepare(dir,args) {
+  const names=['neutral','manual','aa','out']
+  const options=Object.fromEntries(names.map(k=>[k,{type:'string',multiple:true}]))
+  let values
+  try { values=require('node:util').parseArgs({args,options}).values }
+  catch { throw new WorksheetError('Check prepare flags') }
+  valid(names.every(k=>values[k]?.length===1 && text(values[k][0])),
+    'Supply --neutral WAV --manual WAV --aa WAV --out NEW_FOLDER once each')
+  const {report,ranges}=pair(dir)
+  valid(!report.conflicts.length && safeguards.every(k=>!report.missing.includes('assisted.'+k)),
+    'Resolve worksheet conflicts and confirm assisted safeguards before playback')
+  valid(ranges.every(r=>passages.every(k=>r[k].every(count))),'Complete both passage lists')
+  const out=path.resolve(values.out[0])
+  valid(!fs.existsSync(out),'Choose a new playback folder')
+  const jobs=passages.map(k=>({out:path.join(out,k),start:ranges[0][k][0],end:ranges[0][k][1]}))
+  try {
+    require('./compare.cjs').batch(names.slice(0,3).map(k=>values[k][0]),jobs,
+      ()=>fs.mkdirSync(out,{mode:0o700}))
+    const result=require('./listen.cjs').review(jobs.map(j=>j.out),false,
+      (trials,sets)=>checkPassages(ranges,trials,sets))
+    valid(result.status==='pending','Expected blank cards')
+  } catch {
+    throw new WorksheetError('Check distinct stereo 48 kHz WAVs, passage coverage, levels, FFmpeg and output. Ignore partial folders and retry in a new one')
+  }
+  return {status:'prepared',passages}
+}
+
 function main([action,dir,...extra]) {
+  if (action==='manual' && text(dir) && !extra.length) return pair(dir,[],true)
+  if (action==='prepare' && text(dir)) return prepare(dir,extra)
   if (action==='review') return reviewPairs([dir,...extra])
   if (action==='summarize' && [dir,...extra].every(text)) return summarize([dir,...extra])
   valid(dir && (action==='check' || (action==='init' && !extra.length)),
-    'Use init FOLDER or check FOLDER [VERSE CHORUS PROTECTED] or summarize FOLDER [FOLDER ...] or review PAIR VERSE CHORUS PROTECTED [...]')
+    'Use init FOLDER, manual FOLDER, prepare FOLDER --neutral WAV --manual WAV --aa WAV --out NEW_FOLDER or check FOLDER [VERSE CHORUS PROTECTED] or summarize FOLDER [FOLDER ...] or review PAIR VERSE CHORUS PROTECTED [...]')
   if (action==='check') return check(dir,extra)
   fs.mkdirSync(dir,{mode:0o700})
   for (const run of ['manual','assisted']) fs.writeFileSync(path.join(dir,run+'.json'),JSON.stringify(template(run),null,2)+'\n',{flag:'wx',mode:0o600})

@@ -493,11 +493,15 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             }
             let sections = value["sections"].as_array().unwrap();
             if !sections.is_empty() {
-                lines.push("Section balance auditions only (post-FX vocal volume, unapplied):".into());
-                for n in sections.iter().take(3) {
-                    lines.push(format!("{:.2}-{:.2} s | backing {:+.1} dB vs typical, vocal {:+.1} dB | try {:+.2} dB with gentle ramps. Check headroom and phrasing.",
+                lines.push("Suggested section changes | Post-FX vocal volume | Unapplied".into());
+                for (index, n) in sections.iter().take(3).enumerate() {
+                    lines.push(format!("Section {} | {:.2}-{:.2} s | backing {:+.1} dB vs typical, vocal {:+.1} dB | try {:+.2} dB with gentle ramps. Check headroom and phrasing.",
+                        index+1,
                         n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
                         n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
+                }
+                if !o.space {
+                    lines.push("Try one section in the Windows preview helper (scripts/preview.cjs --trial-section=1 for the first). Listen across both 600 ms ramps.".into());
                 }
                 if sections.len() > 3 {
                     lines.push(format!("See {detail} for all {} sections.", sections.len()));

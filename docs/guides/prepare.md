@@ -213,9 +213,30 @@ Only use a print directory that contains a passing `verified.json`. The three WA
 
 Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.
 
+### Try one suggested section
+
+If a line gets buried or jumps forward only when the backing changes, inspect the suggestions first. Use the same files and effect flags for inspection and preview. Plain `prepare --inspect` numbers the first three suggestions. To list every suggestion in order, run the following commands.
+
+```powershell
+$report = .\target\debug\meek.exe prepare --vocal .\vocal.wav --inst .\instrumental.flac --inspect --json | ConvertFrom-Json
+$report.sections | Format-Table @{Name='Start (s)';Expression={$_.start / 48000}}, @{Name='End (s)';Expression={$_.end / 48000}}, audition_db
+```
+
+Count from 1 in the displayed order, the same order as `sections` in `report.json`. Do not reorder the table before choosing. If the list is empty, skip the trial. For the first suggestion, run the isolated Windows helper above with a fresh destination.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\section-pass --trial-section=1
+```
+
+Use one positive section number. You can also audition with `--foundation` or `--responsive`. Leave off `--trial-vocal-db`, `--neutral` and `--space`. Room and echo can continue beyond the selected interval.
+
+The helper keeps the original and writes `session/Trial.rpp`. It applies the suggested change (up to ±1.50 dB) on the vocal's regular post-FX Volume envelope. Both 600 ms ramps fall inside the section. The original fader trim and pre-FX rides stay in place. The first print stays in the output folder. The alternative prints go in `trial`. Check `comparison` in `trial/verified.json` for `section_number`, `start_frame`, `end_frame`, `ramp_frames`, `change_db` and `rollback_project`. Listening remains pending.
+
+[Compare at matched loudness](../qa/prepare-ab.md#prepare-a-blind-passage) with a few seconds on either side. Listen for clearer words, a natural transition and any exposed breaths or lost emphasis. On a tie, damage or a failed check, discard the trial and reopen the original project in `session`.
+
 ### Try a single vocal fader change
 
-If words disappear against the backing in several sections, try adding `--trial-vocal-db=0.5` to the preview command above. For a lead that sits too far forward, try `--trial-vocal-db=-0.5`. Use one change from 0.10 to 1.00 dB in either direction, within the existing fader and relative gain limits. Leave the flag off for a neutral print or when only one phrase needs help.
+If words disappear against the backing in several sections, try adding `--trial-vocal-db=0.5` to the [original preview command](#print-a-fresh-aa-session-offscreen) without `--trial-section`. For a lead that sits too far forward, try `--trial-vocal-db=-0.5`. Use one change from 0.10 to 1.00 dB in either direction, within the existing fader and relative gain limits. Leave the flag off for a neutral print or when only one phrase needs help.
 
 The preview helper requires matching envelope, effect and media checks on the reopened original before rendering. Use the CLI and preview script from the same checkout. The helper checks and saves the first mix before making a separate `session/Trial.rpp`. It reopens the copy and verifies that only the vocal fader changed. Any post-fader room and echo follow that move. Use the trial only if `trial/verified.json` passes. Its comparison lists the original and revised gains and the project to reopen if you prefer the original. The plan and first project stay intact.
 

@@ -178,3 +178,86 @@ test('reject intersample overload before applying any monitoring trim', t => {
     else assert.throws(() => truePeak(file),/true peak headroom/)
   }
 })
+
+test('choose one numbered cue from the current dry or Foundation plan', () => {
+  const {sectionTrial,preview} = require('./preview.cjs')
+  const block = 4*48000
+  const plan = {...report.plan, vocal:{rate:44100,frames:44100*24}, instrumental:{rate:48000,frames:48000*26}}
+  const first = {start:0,end:2*block,audition_db:1.5}
+  const last = {start:4*block,end:6*block,audition_db:-1.25}
+  const input = {plan,sections:[first,last]}
+  assert.deepEqual(sectionTrial(input,'1'),{number:1,start:0,end:384000,delta:1.5,ramp:28800})
+  assert.deepEqual(sectionTrial({...input,foundation:{entry:'Open Foundation.lua'}},'2'),
+    {number:2,start:768000,end:1152000,delta:-1.25,ramp:28800})
+  for (const raw of ['','0','-1','1.5','1e0','01','3',' 1','1;2','9007199254740993']) {
+    assert.throws(()=>sectionTrial(input,raw),/section/)
+  }
+  for (const bad of [{start:-block},{start:1},{end:block},{end:7*block},{end:NaN},
+    {audition_db:0},{audition_db:1.51},{audition_db:'-1'}]) {
+    assert.throws(()=>sectionTrial({plan,sections:[{...first,...bad}]},'1'),/section/)
+  }
+  assert.throws(()=>sectionTrial({plan,sections:[]},'1'),/No such section/)
+  assert.throws(()=>sectionTrial({...input,space:{entry:'Open Space.lua'}},'1'),/without room/)
+  for (const flag of ['--neutral','--space','--trial-section=2','--trial-vocal-db=0.5']) {
+    assert.throws(()=>preview(['--trial-section=1',flag]),/trial/)
+  }
+})
+
+test('a section only activates post-FX volume on an initially static vocal', () => {
+  const {checkSectionTrial} = require('./preview.cjs')
+  const vocal = {static_fader:true,db:-4.13,points:[[48000,-3,0]]}
+  const before = {vocal,instrumental:{static_fader:true,db:-2},native:[{enabled:true}]}
+  const after = {...before,vocal:{...vocal,static_fader:false}}
+  checkSectionTrial(before,after)
+  for (const bad of [before,{...after,vocal:{...after.vocal,db:0}},
+    {...after,vocal:{...after.vocal,points:[]}},{...after,native:[]},{...after,instrumental:{db:0}}]) {
+    assert.throws(()=>checkSectionTrial(before,bad))
+  }
+  assert.throws(()=>checkSectionTrial(after,after))
+  const muted = {...before,instrumental:{static_fader:false}}
+  assert.throws(()=>checkSectionTrial(muted,{...after,instrumental:muted.instrumental}))
+})
+
+test('check stereo PCM through each reopened ramp, the plateau and both boundaries', t => {
+  const {checkSectionSamples} = require('./trial.cjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-section-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const start=8190,end=start+70000,ramp=28800
+  const length=(end+2)*8
+  const file = name=>({file:path.join(root,name),length,offset:0})
+  const original=file('original'),trial=file('trial')
+  const dry=Buffer.alloc(length),wet=Buffer.alloc(length)
+  for (const delta of [1.5,-1.25]) {
+    const gain = 10**(delta/20)
+    // Deliberately distinct curves. Reading the first ramp backwards cannot pass.
+    const rise = t=>10**(t*delta/20)
+    const fall = t=>gain+(1-gain)*t
+    const table = f=>Array.from({length:121},(_,i)=>f(i/120))
+    const curve = {up:table(rise),down:table(fall)}
+    const section={start,end,delta,ramp}
+    for (let i=0;i<length/8;i++) {
+      const factor=i<start || i>=end ? 1 : i<start+ramp ? rise((i-start)/ramp)
+        : i>=end-ramp ? fall((i-end+ramp)/ramp) : gain
+      for (const [channel,x] of [[0,.125],[4,-.5]]) {
+        dry.writeFloatLE(x,i*8+channel)
+        wet.writeFloatLE(x*factor,i*8+channel)
+      }
+    }
+    fs.writeFileSync(original.file,dry)
+    fs.writeFileSync(trial.file,wet)
+    const verify = (c=curve)=>checkSectionSamples(original,trial,section,c)
+    assert(verify()<1e-5)
+    for (const bad of [{up:curve.up.slice(1)}, {down:curve.up}, {down:curve.up.slice().reverse()},
+      {up:curve.up.map((v,i)=>i===5?NaN:v)}]) assert.throws(()=>verify({...curve,...bad}))
+    for (const frame of [start-1,start+121,start+ramp,end-ramp+480,end]) {
+      const bad=Buffer.from(wet)
+      const at=frame*8+4
+      bad.writeFloatLE(bad.readFloatLE(at)+(frame<start||frame>=end?1e-7:.01),at)
+      fs.writeFileSync(trial.file,bad)
+      assert.throws(()=>verify(),/Vocal/)
+    }
+    assert.throws(()=>checkSectionSamples(original,original,section,curve),/Vocal/)
+    fs.writeFileSync(original.file,Buffer.alloc(length))
+    assert.throws(()=>checkSectionSamples(original,original,section,curve),/No measurable/)
+  }
+})

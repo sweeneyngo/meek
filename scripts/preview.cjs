@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { trialLevel, checkTrial, checkSamples, truePeak } = require('./trial.cjs')
+const { trialLevel, checkTrial, checkSamples, checkSectionSamples, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -85,13 +85,47 @@ function checkEdits(context) {
   }
 }
 
+// Choose only an existing cue from this prepare result. Keep the import
+// unchanged and use the same 48 kHz frame clock as sections.rs.
+function sectionTrial(report,raw) {
+  const number = Number(raw)
+  assert(typeof raw==='string' && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(number),
+    'Use a section number starting at 1')
+  const plan = report.plan
+  assert(plan.clock===48000 && !plan.neutral && !report.space?.entry && !report.space?.returns?.length,
+    'Use a balance or Foundation mix without room or echo for a section trial')
+  const cue = report.sections?.[number-1]
+  assert(cue,'No such section. Check the suggested sections with prepare --inspect.')
+  const {start,end,audition_db:delta} = cue
+  const block = plan.clock*4
+  assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
+    start%block===0 && end%block===0 && end-start>=2*block &&
+    [plan.vocal,plan.instrumental].every(s=>end<=Math.round(s.frames*plan.clock/s.rate)) &&
+    Number.isFinite(delta) && Math.abs(delta)>0 && Math.abs(delta)<=1.5,
+    'Invalid section in the mix plan')
+  return {number,start,end,delta,ramp:28800}
+}
+
+function checkSectionTrial(before,after) {
+  // The post-FX Volume envelope is checked separately on reopen. No other
+  // setting in either snapshot may change, including the original track trim.
+  assert(before.vocal?.static_fader===true && before.instrumental?.static_fader===true,
+    'The original needs two static faders')
+  assert.deepEqual(after,{...before,vocal:{...before.vocal,static_fader:false}},
+    'Expected only the vocal Volume envelope to change')
+}
+
 function preview(args) {
-  const options = { 'trial-vocal-db': { type:'string', multiple:true } }
+  const options = {}
+  for (const key of ['trial-vocal-db','trial-section']) options[key] = { type:'string', multiple:true }
   for (const key of ['vocal','inst','out','profile','meek','bpm']) options[key] = { type: 'string' }
   for (const key of ['neutral','space','foundation','responsive']) options[key] = { type: 'boolean' }
   const { values: v } = parseArgs({ args, options })
   const move = v['trial-vocal-db']
-  if (move) assert(move.length===1 && !v.neutral,'Choose one vocal trial on a non-neutral mix')
+  const pick = v['trial-section']
+  if (move || pick) assert((move?.length||0)+(pick?.length||0)===1 && !v.neutral,
+    'Choose one trial on a non-neutral mix')
+  if (pick) assert(!v.space,'Section trials require a mix without --space')
   for (const key of ['vocal','inst','out','profile','meek']) assert(v[key], 'Missing --'+key)
   assert.equal(process.platform, 'win32', 'Requires Windows REAPER 7.76 x64')
   const profile = fs.realpathSync(v.profile)
@@ -107,6 +141,7 @@ function preview(args) {
     path.resolve(v.inst),'--out',dir,'--json',...flags]))
   const spec = expectations(report, JSON.parse(read(path.join(dir,'manifest.json'))))
   const level = move && trialLevel(report.plan,move[0])
+  const section = pick && sectionTrial(report,pick[0])
   const host = part => launch(dir, profile, part)
   const script = spec.header + read(path.join(__dirname,'preview.lua'))
   write(path.join(dir,'inspect.lua'), script)
@@ -117,30 +152,41 @@ function preview(args) {
   assert(state.run===report.run && state.vocal==='kept' && state.instrumental==='kept' &&
     state.rides.every(r=>r.status==='kept'), 'Gain readback mismatch')
   checkEdits(state.edit_context)
+  const shot = n => JSON.parse(read(path.join(dir,'snapshot-'+n+'.json')))
+  const original = shot(1)
+  assert(original.vocal?.static_fader===true && original.instrumental?.static_fader===true,
+    'Original preview requires stopped playback and static faders')
   if (spec.entry==='Meek') assert.equal(state.fx,'unplanned')
   else assert(state.fx.variant===spec.entry && state.fx.stages.length>0 &&
     state.fx.stages.every(s=>s.status==='confirmed'), 'Native processing unavailable or changed')
   const job = { dir, dest, meek, spec, host, receipt, processing:state.fx }
   const { evidence, pcm } = renderProject(job,spec.entry,'')
   write(path.join(dest,'verified.json'), JSON.stringify(evidence,null,2)+'\n')
-  if (move) {
+  if (move || section) {
     // Finish the original first. A failed trial must leave a verified rollback.
     const trial = path.join(dest,'trial')
     fs.mkdirSync(trial)
     try {
-      write(path.join(dir,'trial.lua'), 'local trial_db='+lua(level)+'\n'+script)
+      const setting = section
+        ? 'local trial_section='+lua([section.start,section.end,section.delta,section.ramp])
+        : 'local trial_db='+lua(level)
+      write(path.join(dir,'trial.lua'), setting+'\n'+script)
       host('trial')
       const receipt = read(path.join(dir,'trial-host.txt'))
       assert.equal(receipt,'7.76/x64 OK','Trial failed. See session/trial-host.txt')
-      const shot = n => JSON.parse(read(path.join(dir,'snapshot-'+n+'.json')))
-      checkTrial(shot(1),shot(2),level)
+      if (section) checkSectionTrial(original,shot(2))
+      else checkTrial(original,shot(2),level)
       const alt = renderProject({...job,dest:trial,receipt},'Trial','trial-')
       checkSamples(pcm.backing,alt.pcm.backing,1)
-      const delta = Number(move[0])
-      const error = checkSamples(pcm.vocal,alt.pcm.vocal,10**(delta/20))
+      const delta = section ? section.delta : Number(move[0])
+      const error = section
+        ? checkSectionSamples(pcm.vocal,alt.pcm.vocal,section,JSON.parse(read(path.join(dir,'section-curve.json'))))
+        : checkSamples(pcm.vocal,alt.pcm.vocal,10**(delta/20))
+      const change = section
+        ? {section_number:section.number, start_frame:section.start, end_frame:section.end, ramp_frames:section.ramp}
+        : {trial_vocal_db:level}
       const comparison = { rollback_project:spec.entry, original_vocal_db:report.plan.vocal_db,
-        trial_vocal_db:level, change_db:delta, backing_identical:true, vocal_peak_error:error,
-        listening:'pending' }
+        ...change, change_db:delta, backing_identical:true, vocal_peak_error:error, listening:'pending' }
       write(path.join(trial,'verified.json'),JSON.stringify({...alt.evidence,comparison},null,2)+'\n')
       evidence.trial = comparison
     } catch (error) {
@@ -175,7 +221,7 @@ function renderProject({dir,dest,meek,spec,host,receipt,processing},project,pref
   return { evidence, pcm }
 }
 
-module.exports = { checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

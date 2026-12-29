@@ -6,13 +6,41 @@ const straddles = (a,b,x) => a<x && x<b
 
 const {quantile} = require('./targets.cjs')
 
+// Two independent clips may both start at zero. Only an explicit passage
+// key links repeated estimates, and only within one song and section.
+function passageGroups(rows) {
+  const groups=new Map()
+  for (const {value,passage,start,end} of rows) {
+    if (!passage) return null
+    const key=passage.toLowerCase()
+    const frames=Math.round(end*48000)-Math.round(start*48000)
+    if (!groups.has(key)) groups.set(key,{frames,values:[]})
+    const group=groups.get(key)
+    if (group.frames!==frames) return null
+    group.values.push(value)
+  }
+  return [...groups.values()].map(group=>group.values.sort(ascending))
+}
+
 function summarize(type,songs,candidate) {
   const values=[]
-  let unstable=false
-  for (const repeats of songs.values()) {
-    repeats.sort(ascending)
-    if (type==='estimate' && straddles(repeats[0],repeats.at(-1),candidate)) unstable=true
-    values.push(quantile(repeats))
+  let unstable=false, weighted=0
+  const splits={same_passage:0,different_passages_only:0,unresolved:0}
+  const crosses=sorted=>straddles(sorted[0],sorted.at(-1),candidate)
+  for (const rows of songs.values()) {
+    const repeats=rows.map(r=>r.value).sort(ascending)
+    const groups=type==='estimate'?passageGroups(rows):null
+    // Check raw directions before aggregation. Even a median exactly on
+    // the candidate must not hide contradictory estimates.
+    if (type==='estimate' && crosses(repeats)) {
+      unstable=true
+      if (!groups) splits.unresolved++
+      else if (groups.some(crosses)) splits.same_passage++
+      else splits.different_passages_only++
+    }
+    if (groups) weighted++
+    const votes=groups?groups.map(group=>quantile(group)).sort(ascending):repeats
+    values.push(quantile(votes))
   }
   values.sort(ascending)
   const count=values.length, median=quantile(values)
@@ -21,7 +49,8 @@ function summarize(type,songs,candidate) {
   const range_db=count===1?null:bounds.map(p=>rounded(quantile(values,p)))
   // Omitting the largest or smallest song bounds all leave-one-out medians.
   if (count>=4 && straddles(quantile(values.slice(0,-1)),quantile(values.slice(1)),candidate)) unstable=true
-  return {type,count,median_db:rounded(median),delta_db:candidate-median,range_db,interval,unstable}
+  return {type,count,median_db:rounded(median),delta_db:candidate-median,range_db,interval,unstable,
+    ...(type==='estimate'?{splits,passage_weighted_songs:weighted}:{})}
 }
 
 function compare(records,candidate,source,field) {
@@ -42,7 +71,7 @@ function compare(records,candidate,source,field) {
     if (value===null) { excluded[row.metrics.depth_status]++; continue }
     const songs=sources.get(row.type)
     if (!songs.has(song)) songs.set(song,[])
-    songs.get(song).push(value)
+    songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end})
     unique.add(song)
   }
   for (const [type,songs] of sources) if (songs.size) groups.push(summarize(type,songs,x))

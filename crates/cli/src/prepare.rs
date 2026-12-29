@@ -529,7 +529,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 lines.push("Dry vocal listening checks (before processing):".into());
                 let mut shown = 0;
                 for n in observations {
-                    if shown >= 3 && n["kind"] != "stationary_peak" {
+                    if shown >= 3 && n["metric"] != "frequency_hz" {
                         continue;
                     }
                     shown += 1;

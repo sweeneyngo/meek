@@ -122,6 +122,7 @@ fn stationary_peak_is_one_tentative_listening_interval_across_levels_and_bin_off
         let review = inspect(Sound::Fixed, pitches, hz, gain, false);
         let peaks: Vec<_> = review.observations.iter().filter(|o| o.kind == "stationary_peak").collect();
         assert_eq!(peaks.len(), 1, "{hz} Hz at gain {gain}: {:?}", review.observations);
+        assert!(review.observations.iter().all(|o| o.kind != "persistent_tone"));
         let peak = peaks[0];
         assert_eq!((peak.confidence, peak.metric), ("tentative", "frequency_hz"));
         assert!((peak.value - hz).abs() <= BIN);
@@ -212,5 +213,106 @@ fn a_strong_upper_line_must_not_pull_the_pitch_estimate_onto_itself() {
             let review = inspect(Sound::StrongLine, pitches, hz, 1., false);
             assert!(review.observations.iter().all(|o| o.kind != "stationary_peak"));
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Probe {
+    Independent,
+    Clean,
+    Shared,
+    Held,
+    Continuous,
+    Hum,
+    Intermittent,
+    NearHarmonic,
+    Faint,
+}
+
+fn short_pitch_probe(case: Probe) -> Review {
+    // Each 480 ms word has three 160 ms pitch plateaus. Put transitions
+    // halfway between the scheduled 40 ms analysis centers.
+    const STEP: usize = 160 * SR / 1000;
+    const WORD: usize = 3 * STEP;
+    const PERIOD: usize = 800 * SR / 1000;
+    let src = Source {
+        rate: SR,
+        frames: 6 * PERIOD,
+        channels: 2,
+    };
+    let mut voice = Audio::zeros(src.frames);
+    let mut bed = Audio::zeros(src.frames);
+    let mut phase = 0.0_f64;
+    for i in 0..src.frames {
+        let t = TAU * i as f64 / SR as f64;
+        let line = (LINE * t).sin();
+        let backing = 0.09 * (800. * t).sin() + if case == Probe::Shared && i < 4 * PERIOD { 0.02 * line } else { 0. };
+        let j = (i + PERIOD - 140 * SR / 1000) % PERIOD;
+        let mut sample = match case {
+            Probe::Continuous => 0.18 * line,
+            Probe::Hum => 0.18 * line + 0.24 * (60. * t).sin(),
+            _ => 0.,
+        };
+        if j < WORD {
+            if j == 0 {
+                phase = 0.;
+            }
+            let order = if case == Probe::Held { 11. } else { [11., 7., 5.][j / STEP] };
+            let offset = if case == Probe::NearHarmonic { 0.05 } else { 0.5 };
+            phase += TAU * LINE / ((order + offset) * SR as f64);
+            let body = phase.sin() + 0.5 * (2. * phase).sin() + 0.3 * (3. * phase).sin();
+            let level = match case {
+                Probe::Clean | Probe::Continuous | Probe::Hum => 0.,
+                Probe::Intermittent if i >= 3 * PERIOD => 0.,
+                Probe::Faint => 0.01,
+                _ => 0.18,
+            };
+            let fade = j.min(WORD - j).min(SR / 100) as f64 / (SR / 100) as f64;
+            sample += fade * (body + level * line);
+        }
+        for ch in &mut voice.0 {
+            ch[i] = (0.08 * sample) as f32;
+        }
+        for ch in &mut bed.0 {
+            ch[i] = backing as f32;
+        }
+    }
+    review_inputs(&voice, &bed, src.clone(), src, false).unwrap()
+}
+
+#[test]
+fn persistent_tone_is_a_listening_cue_without_three_sustained_notes() {
+    let clean = short_pitch_probe(Probe::Clean);
+    let marked = short_pitch_probe(Probe::Independent);
+    assert_eq!(marked.plan, clean.plan);
+    assert_eq!((marked.plan.vocal_db, marked.plan.instrumental_db), (0., 0.));
+    assert!(marked.plan.rides.is_empty());
+    assert!(clean.observations.iter().all(|o| o.kind != "persistent_tone"));
+    assert!(marked.observations.iter().all(|o| o.kind != "stationary_peak"));
+    let hits: Vec<_> = marked.observations.iter().filter(|o| o.kind == "persistent_tone").collect();
+    assert_eq!(hits.len(), 1, "{:?}", marked.observations);
+    let cue = hits[0];
+    assert_eq!((cue.confidence, cue.metric), ("tentative", "frequency_hz"));
+    assert!((cue.value - LINE).abs() < 1.);
+    assert!(cue.start < cue.end && cue.end <= marked.plan.vocal.frames);
+}
+
+#[test]
+fn repetition_alone_cannot_establish_an_independent_tone() {
+    for case in [
+        Probe::Shared,
+        Probe::Held,
+        Probe::Continuous,
+        Probe::Hum,
+        Probe::Intermittent,
+        Probe::NearHarmonic,
+        Probe::Faint,
+    ] {
+        let review = short_pitch_probe(case);
+        assert!(
+            review.observations.iter().all(|o| o.kind != "persistent_tone"),
+            "{case:?}: {:?}",
+            review.observations
+        );
     }
 }

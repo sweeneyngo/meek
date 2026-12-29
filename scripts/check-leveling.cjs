@@ -5,7 +5,9 @@ const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { preview, launch, renderCopy, run } = require('./preview.cjs')
 
-const [meek, ini, folder] = process.argv.slice(2)
+const [meek, ini, folder, mode] = process.argv.slice(2)
+assert(!mode || mode==='--boundary')
+const boundary = mode==='--boundary'
 assert(meek && ini && folder, 'Supply meek.exe, test reaper.ini and a new test directory')
 const profile = fs.realpathSync(ini)
 const root = path.resolve(folder)
@@ -17,15 +19,18 @@ const make = (expr,name) => run('ffmpeg',['-nostdin','-n','-v','error','-f','lav
   'aevalsrc='+expr+':s=48000:d=8','-c:a','pcm_f32le',file(name)])
 const bed = '0.04*sin(2*PI*800*t)'
 make(bed+'|'+bed,'bed.wav')
-const rise = '+0.08*between(mod(t\\,2)\\,0.1\\,0.5)+0.12*between(mod(t\\,2)\\,0.4\\,0.5)'
-const accent = '+0.036*between(mod(t\\,2)\\,1.5\\,1.7)'
+const rise = boundary ? '+0.08*between(mod(t\\,2)\\,0.30\\,0.70)'
+  : '+0.08*between(mod(t\\,2)\\,0.1\\,0.5)+0.12*between(mod(t\\,2)\\,0.4\\,0.5)'
+const accent = boundary ? '+0.036*between(mod(t\\,2)\\,0.94\\,1.09)'
+  : '+0.036*between(mod(t\\,2)\\,1.5\\,1.7)'
+const [start,end] = boundary ? [45600,52320] : [72480,81600]
 function control(name, shape, count, roles) {
   make('sin(2*PI*1000*t)*(0.04'+shape+')',name)
   const args = ['--vocal',file(name),'--inst',file('bed.wav'),'--responsive']
   const report = JSON.parse(run(meek,['prepare',...args,'--inspect','--json']))
   assert.deepEqual(report.foundation.stages.map(s=>s.role),roles)
   assert.deepEqual(report.plan.rides,Array.from({length:count},(_,i)=>
-    ({start:72480+i*96000,end:81600+i*96000,gain_db:-3})))
+    ({start:start+i*96000,end:end+i*96000,gain_db:-3})))
   return {args, report}
 }
 control('steady.wav','',0,[])
@@ -90,8 +95,8 @@ for (let i=0; i<on.length; ++i) {
   const t = j%96000
   peak = Math.max(peak,Math.abs(on[i]),Math.abs(bypassed[i]))
   // The separate envelope regression checks the two fader-scaled ramps.
-  if ((t>=72480 && t<73440) || (t>=80640 && t<81600)) continue
-  const ride = t>=73440 && t<80640 ? 10**(-3/20) : 1
+  if ((t>=start && t<start+960) || (t>=end-960 && t<end)) continue
+  const ride = t>=start+960 && t<end-960 ? 10**(-3/20) : 1
   const expected = (input[j]??0)*fader*ride
   error = Math.max(error,Math.abs(bypassed[i]-expected))
 }
@@ -107,13 +112,21 @@ const reduction = (start,end) => db(rms(bypassed,start,end)/rms(on,start,end))
 const events = []
 for (let t=0; t<8*48000; t+=96000) {
   // Final 30 ms of the crest. The transfer curve only predicts settled reduction.
-  const a=t+22560, z=t+24000
+  const z=t+(boundary?33600:24000), a=z-1440
   const drive = db(rms(bypassed,a,z)/fader)
   const predicted = Math.max(0,drive-setting('Threshold'))*(1-1/ratio)
   const measured = reduction(a,z)
   const quiet = reduction(t+62400,t+71040)
-  const ridden = reduction(t+74400,t+79200)
-  assert(predicted>1 && Math.abs(predicted-measured)<0.25,'Unexpected crest reduction')
+  const ridden = reduction(t+start+1920,t+end-2400)
+  if (boundary) {
+    const response = report.foundation.evidence.response
+    assert.equal(response.active_windows,8)
+    assert.equal(response.peak_windows,4)
+    assert.equal(response.estimated_crest_reduction_db,0.28)
+    assert(Math.abs(predicted-0.28)<0.01 && Math.abs(predicted-measured)<0.05,'Boundary crest reduction')
+  } else {
+    assert(predicted>1 && Math.abs(predicted-measured)<0.25,'Unexpected crest reduction')
+  }
   assert(Math.abs(quiet)<0.1 && Math.abs(ridden)<0.1,'Unexpected extra ducking')
   events.push({start_frame:a,end_frame:z,predicted_db:predicted,measured_db:measured,
     quiet_change_db:quiet,ridden_change_db:ridden})

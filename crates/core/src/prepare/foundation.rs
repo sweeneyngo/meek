@@ -1,4 +1,5 @@
 //! Dry-input evidence for an optional audition. Never infer a target from another mixer.
+use super::compression::Drive;
 use super::{Audio, HOP, MixPlan, Observation, Serialize, T, Track, db, median, rounded};
 use crate::stats::percentile;
 
@@ -19,6 +20,10 @@ pub struct Foundation {
 pub struct Response {
     pub active_windows: usize,
     pub peak_windows: usize,
+    pub first_peak_start: Option<usize>,
+    pub post_ride_frames: usize,
+    pub post_ride_range_db: Option<f64>,
+    pub estimated_crest_reduction_db: Option<f64>,
     pub burst_relative_db: Option<f64>,
     pub leveling_ratio: Option<f64>,
     pub deess_ratio: Option<f64>,
@@ -44,7 +49,7 @@ pub(super) fn suggest(
     responsive: bool,
 ) -> Option<Foundation> {
     let mut levels = vec![];
-    let mut windows = Vec::<Vec<f64>>::new();
+    let mut drive = Drive::default();
     let mut overlap = 0;
     let active = |i: usize| {
         i < x.len() / HOP && i < v.k.len() && db(v.k[i] as f64) >= gate.max(-85.) && b.k.get(i).is_some_and(|&k| db(k as f64) > -75.)
@@ -68,9 +73,7 @@ pub(super) fn suggest(
             }
             levels.push(level);
             if responsive {
-                let window = i / 100;
-                windows.resize_with(window + 1, Vec::new);
-                windows[window].push(level);
+                drive.push(i, level, &p.rides);
             }
             if low_mid(v, i) >= 0.25 && low_mid(b, i) >= 0.1 {
                 overlap += 1
@@ -106,21 +109,8 @@ pub(super) fn suggest(
         deess_threshold_db: (bursts.len() >= 3 && p.vocal.rate >= 24000).then(|| (median(&bursts) - 4.).clamp(-36., -12.).round()),
     };
     if responsive {
-        // Account for existing pre-FX cuts before deciding if any repeated peaks remain.
-        for ride in &p.rides {
-            for i in ride.start / HOP..ride.end / HOP {
-                if let Some(win) = windows.get_mut(i / 100) {
-                    // Exclude a treated window rather than double-count the peak.
-                    win.clear();
-                }
-            }
-        }
-        let usable = windows.iter().filter(|w| w.len() >= 40);
-        let active_windows = usable.clone().count();
-        let peaks = usable.filter(|w| percentile(w, 90.) - median(w) >= 3.).count();
-        if peaks < 3 || peaks * 10 < active_windows {
-            result.leveling_threshold_db = None;
-        }
+        let leveling = drive.evaluate();
+        result.leveling_threshold_db = leveling.threshold;
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - median(&levels)));
         // Loud vowels and weak high-frequency events do not warrant strong ducking.
         if relative.is_some_and(|db| db < -18.) {
@@ -128,12 +118,14 @@ pub(super) fn suggest(
         }
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));
         result.response = Some(Response {
-            active_windows,
-            peak_windows: peaks,
+            active_windows: leveling.active,
+            peak_windows: leveling.peaks,
+            first_peak_start: leveling.first_peak_start,
+            post_ride_frames: leveling.frames,
+            post_ride_range_db: leveling.range_db,
+            estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
-            leveling_ratio: result
-                .leveling_threshold_db
-                .map(|_| rounded((1.5 + (range - 5.) / 10.).clamp(1.5, 2.))),
+            leveling_ratio: leveling.ratio,
             deess_ratio: result
                 .deess_threshold_db
                 .zip(relative)

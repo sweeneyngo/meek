@@ -3,6 +3,7 @@ use super::{HOP, MixPlan, SR, Serialize, median, rounded};
 /// Relative to the planned vocal fader. Never written into the importer's envelope.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Section {
+    pub basis: &'static str,
     pub start: usize,
     pub end: usize,
     pub backing_change_db: f64,
@@ -39,11 +40,22 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
     let mut i = 0;
     while i < levels.len() {
         let first = i;
-        let dir = (levels[i].2 - typical_b).signum();
+        // Only one source may move. The reference must stay stable in
+        // every block, so a shared lift cannot justify a vocal correction.
+        let vocal = (levels[i].1 - typical_v).abs() >= 2.;
+        let shifts = |voice: f64, bed: f64| {
+            if vocal {
+                (typical_v - voice, bed - typical_b)
+            } else {
+                (bed - typical_b, voice - typical_v)
+            }
+        };
+        let dir = shifts(levels[i].1, levels[i].2).0.signum();
         while let Some(&(index, voice, bed, gap)) = levels.get(i) {
+            let (change, reference) = shifts(voice, bed);
             if index != levels[first].0 + i - first
-                || (voice - typical_v).abs() > 1.5
-                || !(2.0..=12.0).contains(&((bed - typical_b) * dir))
+                || reference.abs() > 1.5
+                || !(2.0..=12.0).contains(&(change * dir))
                 || (gap - plan.vocal_db + plan.instrumental_db) * dir < 1.
             {
                 break;
@@ -52,17 +64,20 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
         }
         if i - first >= 2 {
             let span = &levels[first..i];
-            let change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
+            let backing_change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
+            let vocal_change = median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v;
+            let change = if vocal { vocal_change } else { backing_change };
             let residual = span
                 .iter()
                 .map(|x| (x.3 - plan.vocal_db + plan.instrumental_db) * dir)
                 .fold(f64::INFINITY, f64::min);
             let trim = (change.abs() * 0.5).min(1.5).min(residual);
             out.push(Section {
+                basis: if vocal { "vocal" } else { "backing" },
                 start: span[0].0 * WIDTH * HOP,
                 end: (span[span.len() - 1].0 + 1) * WIDTH * HOP,
-                backing_change_db: rounded(change),
-                vocal_change_db: rounded(median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v),
+                backing_change_db: rounded(backing_change),
+                vocal_change_db: rounded(vocal_change),
                 audition_db: rounded(trim * dir),
             });
         }

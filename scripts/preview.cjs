@@ -138,6 +138,7 @@ function preview(args) {
     }
   }
   console.log(JSON.stringify(evidence))
+  return {evidence,pcm}
 }
 
 function renderProject({dir,dest,meek,spec,host,receipt,processing},project,prefix) {
@@ -164,7 +165,7 @@ function renderProject({dir,dest,meek,spec,host,receipt,processing},project,pref
   return { evidence, pcm }
 }
 
-module.exports = { expectations, renderCopy, launch, preview, run }
+module.exports = { expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

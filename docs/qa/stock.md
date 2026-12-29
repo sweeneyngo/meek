@@ -132,6 +132,28 @@ If the displayed value disagrees during ReaEQ setup, the importer retries the se
 
 The reopened import test also disables the band alone, edits bandwidth to 1.50 octaves and bypasses the plugin or the track FX. It changes the reported type without renaming controls to isolate the shape check. Missing type information, an extra high-pass filter or an EQ envelope must prevent confirmation. To judge whether a cut helps, compare against a small fader change and bypass at matched loudness in the full mix. A static cut also affects clear passages.
 
+## Check two bells together
+
+This diagnostic adds a second native ReaEQ to a **generated test project only**. It checks how two cuts combine. AA leaves stationary peaks and persistent tones as listening cues. Neither cue writes a filter.
+
+Use the same offscreen Windows setup and a fresh output directory. Allow several minutes for the sequential host runs. Pass `-` for the profile to check just the generated input and initial AA plan without starting REAPER.
+
+```powershell
+node scripts/check-bells.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-bells
+```
+
+The original 350 Hz bell stays in place. In separate copies the diagnostic adds one −1 dB bell with a displayed width of 0.25 octaves, first at 2,340 Hz and then at 375 Hz. The 375 Hz case deliberately overlaps the first bell to expose cumulative cuts. It is outside the whistle detector’s range.
+
+For each frequency the diagnostic saves and reopens both bypassed, low only, narrow only, both enabled and low only again. It checks the two insert identities, controls and bypass states. It also tests whether nine deliberate setting changes fail verification, restoring each change before the next. Each state gets independent mix, vocal and backing prints with a sum, tail and true peak check. The backing must match across all states. Restoring the low bell alone must reproduce the original vocal print exactly.
+
+Read each frequency folder’s `response.json` for the per-channel measurements. The diagnostic checks 41 half-second steps using the inner 400 ms of each. Its limits apply to these test frequencies.
+
+- Each center must be within 0.05 dB of its setting. The combined response must agree with the sum of the individual dB changes within 0.025 dB. Allow at most 0.05 dB beyond the sum of the planned cut depths and no boost above 0.025 dB.
+- At 375 Hz require at least 0.5 dB more attenuation than the deeper of the two planned cuts. At the separated centers each other bell must contribute at most 0.05 dB.
+- Interpolate crossings at half the measured dB cut on the narrow-only response. Require width within 0.04 octave of the display and a measured half-gain Q no higher than 8. Both distant endpoints must stay within 0.05 dB of bypass.
+
+These measurements verify the test chain on the stated host. Listen in context before deciding whether a cut would improve the voice.
+
 ## Measure leveling against bypass
 
 Use the same isolated Windows preview setup and a fresh directory.

@@ -69,6 +69,59 @@ fn measure(v: &Audio, b: &Audio) -> MixPlan {
     plan(v, b, src.clone(), src, false).unwrap()
 }
 #[test]
+fn vocal_observations() {
+    let review = |v: &Audio, neutral| {
+        let src = Source {
+            rate: SR,
+            frames: v.len(),
+            channels: 2,
+        };
+        meek_core::prepare::review_inputs(v, &tone(0.08, 500.), src.clone(), src, neutral).unwrap()
+    };
+    let insert = |hz, duration: usize, gain| {
+        let mut voice = signal(0.08);
+        let other = tone(gain, hz);
+        for ch in 0..2 {
+            voice.0[ch][SR..SR + duration].copy_from_slice(&other.0[ch][SR..SR + duration]);
+        }
+        voice
+    };
+    for (hz, duration, gain, kind) in [
+        (300., SR / 5, 0.24, "short_peak"),
+        (300., SR, 0.24, "sustained_lift"),
+        (3200., SR, 0.08, "sustained_brightness"),
+        (7400., SR / 8, 0.08, "possible_sibilance"),
+    ] {
+        let voice = insert(hz, duration, gain);
+        let r = review(&voice, false);
+        let n = r
+            .observations
+            .iter()
+            .find(|n| n.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind}: {:?}", r.observations));
+        assert!(n.start.abs_diff(SR) < SR / 20 && n.end.abs_diff(SR + duration) < SR / 20);
+        assert!(n.value.is_finite());
+        if kind == "sustained_lift" {
+            assert!(r.plan.rides.is_empty());
+        }
+        assert!(review(&voice, true).observations.is_empty());
+    }
+    for clean in [signal(0.08), signal(0.), insert(7400., SR / 50, 0.08), insert(300., SR / 5, 0.09)] {
+        assert!(review(&clean, false).observations.is_empty());
+    }
+    let mut tail = signal(0.08);
+    for c in 0..2 {
+        for j in 0..SR {
+            let t = j as f64 / SR as f64;
+            tail.0[c][2 * SR + j] = (0.012 * (-6. * t).exp() * (std::f64::consts::TAU * (300. + 100. * c as f64) * t).sin()) as f32;
+        }
+    }
+    let r = review(&tail, false);
+    assert!(r.observations.iter().any(|n| n.kind == "possible_ambience"), "{:?}", r.observations);
+    tail.0[1] = tail.0[0].clone();
+    assert!(review(&tail, false).observations.is_empty());
+}
+#[test]
 fn clean_and_scaled() {
     let voice = signal(0.08);
     let bed = signal(0.1);

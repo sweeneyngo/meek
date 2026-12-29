@@ -22,7 +22,9 @@ For example, if the vocal disappears under guitars in a chorus, first check whet
 
 [Verify the two-track handoff](https://github.com/sweeneyngo/meek/milestone/14) and [establish the first balance](https://github.com/sweeneyngo/meek/milestone/15). Preserve alignment, rests, unequal tails and source files. Make suggested gain moves reversible. Verify the saved project after moving and reopening it. Record a [manual baseline](../qa/prepare-baseline.md) before evaluating further changes.
 
-### 2. Diagnose the mix · next
+### 2. Diagnose the mix · early preview
+
+The [listening checks](../guides/prepare.md#review-the-dry-vocal) report level and spectral overlap against the backing, plus dynamics, brightness, brief high-frequency bursts and stereo tails in the vocal. The thresholds have synthetic controls. Real-song accuracy and listener preference remain unmeasured.
 
 [Analyze the vocal against the backing](https://github.com/sweeneyngo/meek/milestone/18) through a sparse verse, a dense chorus and a passage the singer likes. Separate masking from low level, isolated peaks from deliberate lifts, and harshness from a bright performance. Assess dynamics, tone, sibilance and space. Give timestamps and confidence. Test each diagnosis on an injected problem and an unchanged control. An uncertain diagnosis should lead to a listening note before any processing.
 

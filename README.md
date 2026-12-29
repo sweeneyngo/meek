@@ -2,7 +2,7 @@
 
 **The goal is a mix you could publish from a dry vocal and the official instrumental.** AA should give you an editable mix, the exact settings behind it and a short list of passages to check. Work in the CLI and listen in REAPER.
 
-**Today’s preview** estimates a starting balance, marks short level jumps and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move.
+**Today’s preview** estimates a starting balance and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move. The CLI also flags passages to check for low vocal level, possible masking, dynamics, brightness, sibilance and stereo tails. These listening notes do not add effects.
 
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 

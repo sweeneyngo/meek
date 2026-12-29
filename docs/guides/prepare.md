@@ -19,6 +19,20 @@ The terminal shows up to three passages to check. The `placement` array in `repo
 
 Within each detected phrase, AA examines windows up to two seconds long. It requires at least 50 simultaneous active frames and 75% coverage. It compares the median vocal-minus-backing level and spectral overlap. Overlap sums the smaller of the two normalized power shares in each third-octave band centered between 250 Hz and 4 kHz, using approximate K weighting. At least 75% of active frames must agree with a cue. At 90% agreement the report says `consistent`, otherwise `tentative`. This describes measurement stability. It cannot establish that a listener hears a problem. An empty list means no cue met the thresholds.
 
+## Review the dry vocal
+
+The terminal shows the first three dry vocal checks. The `observations` array in `report.json` and `--json` contains the full list, ordered by time. Divide `start` and `end` by the plan clock (48000) to get seconds. Each entry includes a measured value, its metric, confidence and a listening cue. The observations describe the input and never change the plan. Neutral runs skip these checks.
+
+| Observation | What triggered it | What to check in REAPER |
+| --- | --- | --- |
+| Short peak | A rise of at least 5 dB for 80–350 ms, with similar levels on either side | Compare the word with its neighbors. Check any existing ride before adding compression. |
+| Sustained lift | A rise of at least 5 dB for 600 ms or longer within a phrase | Preserve deliberate emphasis and chorus energy. |
+| Sustained brightness | At least 60% of weighted energy in bands centered around 2–4 kHz for at least 600 ms | Compare vowels at matched loudness. Brightness alone does not establish harshness. |
+| Possible sibilance | At least 55% near 5–10 kHz for 50–280 ms, with less high-frequency energy on both sides | Listen for a distracting consonant in the mix before reaching for a de-esser. |
+| Possible ambience | After a sharp drop, a stereo tail falls at least 5 dB over part of a 300 ms window | Solo the gap. Breath, noise or room sound can resemble an effect tail. |
+
+These provisional thresholds use 10 ms analysis frames. A consistent reading means a measured pattern persisted. A tentative interpretation needs a listener. AA cannot identify a room, infer an effect setting, detect all mono reverberation or determine artistic intent from these measurements. A blank report does not guarantee a clean recording.
+
 ## What travels with the project
 
 The two media files are byte copies with fixed role names. plan.json contains deterministic decisions. manifest.json records run ID, version and SHA-256 fingerprints. report.json records the CLI result. Snapshots and projects stay local. Do not upload these folders or put them in a repository. After saving edits elsewhere, deleting an output folder leaves the original sources untouched.

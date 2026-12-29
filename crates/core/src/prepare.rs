@@ -5,6 +5,8 @@ use crate::{
     stats::{db, median},
 };
 use serde::{Deserialize, Serialize};
+mod review;
+pub use review::Observation;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Source {
@@ -218,6 +220,16 @@ fn placement(phrases: &[[usize; 2]], vocal: &Track, backing: &Track, gate: f64) 
 }
 
 pub fn analyze(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<(MixPlan, Vec<Placement>), String> {
+    review_inputs(v, b, vocal, instrumental, neutral).map(|r| (r.plan, r.placement))
+}
+
+pub struct Review {
+    pub plan: MixPlan,
+    pub placement: Vec<Placement>,
+    pub observations: Vec<Observation>,
+}
+
+pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<Review, String> {
     for (x, s) in [(v, &vocal), (b, &instrumental)] {
         if x.is_empty() || x.0[1].len() != x.len() || s.rate == 0 || x.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
             return Err("invalid decoded audio".into());
@@ -246,7 +258,11 @@ pub fn analyze(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutra
     }
     if neutral {
         p.reasons.push("Neutral requested. Check summed peaks before playback.".into());
-        return Ok((p, vec![]));
+        return Ok(Review {
+            plan: p,
+            placement: vec![],
+            observations: vec![],
+        });
     }
     let levels = |x: &Track| x.k.iter().map(|&k| db((k as f64).max(1e-20))).collect::<Vec<_>>();
     let vt = track(v, false);
@@ -347,5 +363,10 @@ pub fn analyze(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutra
     p.actions = p.action_index();
     p.validate()?;
     let notes = placement(&p.phrases, &vt, &bt, gate);
-    Ok((p, notes))
+    let observations = review::listen(&vt, &voice, &p, gate, limit);
+    Ok(Review {
+        plan: p,
+        placement: notes,
+        observations,
+    })
 }

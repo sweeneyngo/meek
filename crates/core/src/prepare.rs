@@ -5,6 +5,8 @@ use crate::{
     stats::{db, median},
 };
 use serde::{Deserialize, Serialize};
+mod foundation;
+pub use foundation::Foundation;
 mod review;
 mod sections;
 pub use review::Observation;
@@ -230,6 +232,7 @@ pub struct Review {
     pub placement: Vec<Placement>,
     pub observations: Vec<Observation>,
     pub sections: Vec<Section>,
+    pub foundation: Option<Foundation>,
 }
 
 pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<Review, String> {
@@ -266,6 +269,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
             placement: vec![],
             observations: vec![],
             sections: vec![],
+            foundation: None,
         });
     }
     let levels = |x: &Track| x.k.iter().map(|&k| db((k as f64).max(1e-20))).collect::<Vec<_>>();
@@ -301,6 +305,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
         }
     }
     let mut sections = vec![];
+    let mut reliable = false;
     let delta = if offsets.is_empty() { 0. } else { median(&offsets) };
     let spread: Vec<_> = offsets.iter().map(|x| (x - delta).abs()).collect();
     if peak(v) < 0.001 || peak(b) < 0.001 || offsets.len() < 50 {
@@ -316,6 +321,7 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
         } else {
             p.reasons.push("Balance within 1 dB. No relative trim.".into())
         }
+        reliable = true;
         sections = sections::compare(&p, &voice, &bed, gate);
         // Only cut a short outlier surrounded by similar levels. No lifts into gaps.
         for &[start, end] in &p.phrases {
@@ -370,7 +376,13 @@ pub fn review_inputs(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, 
     p.validate()?;
     let notes = placement(&p.phrases, &vt, &bt, gate);
     let observations = review::listen(&vt, &voice, &p, gate, limit);
+    let foundation = if reliable {
+        foundation::suggest(v, &vt, &bt, &p, gate, &observations)
+    } else {
+        None
+    };
     Ok(Review {
+        foundation,
         plan: p,
         placement: notes,
         observations,

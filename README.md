@@ -4,6 +4,8 @@
 
 **Today’s preview** estimates a starting balance and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move. The CLI also flags passages to check for low vocal level, possible masking, dynamics, brightness, sibilance and stereo tails. These listening notes do not add effects.
 
+Add `--foundation` for a [separate vocal FX audition](docs/guides/prepare.md#try-the-native-vocal-chain) using only bundled ReaEQ and ReaComp on Windows. AA can skip individual stages or the entire chain.
+
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 
 [Read the six-stage roadmap](docs/decisions/aa.md)
@@ -21,7 +23,7 @@ meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover
 2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run **cover/Open Meek.lua** once.
 3. Open **cover/Meek.rpp** for later edits. Keep the whole folder together when moving it. Listen to the first entry, a dense chorus and a phrase you already like.
 
-Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. It does not repair sync, add FX, master a track or limit peaks. Check levels before playback.
+Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. The default import is gain only. Neither version repairs sync, masters a track or limits peaks. Check levels before playback.
 
 ## See what you changed
 
@@ -35,7 +37,7 @@ The report shows planned and observed faders and each timed ride. Omit `--text` 
 
 ## What counts as progress
 
-The current planner uses fixed rules. Snapshots record edits locally. Reference analysis, an editable processing chain, render evaluation and personal learning are planned.
+The current planner uses fixed rules. Snapshots record edits locally. Reference analysis, render evaluation and personal learning are planned.
 
 A useful first session saves editing time and preserves the parts you like. Windows tests verified synthetic timing, level changes, portability and edit readback in REAPER 7.76. Real-cover listening and time savings are still open questions.
 

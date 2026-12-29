@@ -80,24 +80,24 @@ pub(super) struct Return {
     controls: Vec<Control>,
 }
 
-pub(super) fn returns(ms: f64) -> [Return; 2] {
-    [
-        Return {
-            effect: "ReaVerbate",
-            send_db: -18.,
-            summary: "25 ms pre-delay, room 35, damping 65, 200-7500 Hz".into(),
-            controls: vec![
-                control(2, "Room size", 35., "%"),
-                control(3, "Dampening", 65., "%"),
-                control(4, "Width", 1., ""),
-                control(5, "Delay", 25., "ms"),
-                control(6, "Lowpass", 7500., "Hz"),
-                control(7, "Hipass", 200., "Hz"),
-            ],
-        },
-        Return {
+pub(super) fn returns(ms: f64, room_db: f64, echo_db: Option<f64>) -> Vec<Return> {
+    let mut routes = vec![Return {
+        effect: "ReaVerbate",
+        send_db: room_db,
+        summary: "25 ms pre-delay, room 35, damping 65, 200-7500 Hz".into(),
+        controls: vec![
+            control(2, "Room size", 35., "%"),
+            control(3, "Dampening", 65., "%"),
+            control(4, "Width", 1., ""),
+            control(5, "Delay", 25., "ms"),
+            control(6, "Lowpass", 7500., "Hz"),
+            control(7, "Hipass", 200., "Hz"),
+        ],
+    }];
+    if let Some(send_db) = echo_db {
+        routes.push(Return {
             effect: "ReaDelay",
-            send_db: -24.,
+            send_db,
             summary: format!("{ms} ms, single tap, 250-5500 Hz"),
             controls: vec![
                 control(3, "1: Length (time)", ms, "ms"),
@@ -105,15 +105,16 @@ pub(super) fn returns(ms: f64) -> [Return; 2] {
                 control(6, "1: Lowpass", 5500., "Hz"),
                 control(7, "1: Hipass", 250., "Hz"),
             ],
-        },
-    ]
+        });
+    }
+    routes
 }
 
-pub(super) fn space_script(ms: f64) -> String {
+pub(super) fn space_script(routes: &[Return]) -> String {
     let mut out = String::from("local returns={\n");
-    for route in returns(ms) {
+    for route in routes {
         out.push_str(&format!("{{'{}',{},{{", route.effect, route.send_db));
-        for c in route.controls {
+        for c in &route.controls {
             out.push_str(&format!("{{{},'{}',{}}},", c.index, c.label, c.value));
         }
         out.push_str("}},\n");

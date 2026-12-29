@@ -28,14 +28,20 @@ Both compressors leave auto makeup off. Render the same passage twice, match lis
 
 Run `meek prepare --vocal dry.wav --inst backing.wav --out trial --space --bpm 140`. Replace 140 with a known whole-number tempo between 40 and 240. Without `--bpm`, AA uses one short 120 ms tap. It does not detect tempo or change the project grid. With a tempo the tap is 30,000 divided by BPM in milliseconds, rounded to 0.1 ms. It stays fixed through tempo changes.
 
-This includes the Foundation analysis. Run **Open Space.lua** in its own empty English Windows REAPER project and reopen **Space.rpp** after saving. The separate Foundation and balance importers remain available when applicable. Insufficient paired activity or an uncertain global balance suppresses Space. If no insert qualifies but the activity check passes, Space adds returns to the balance alone. The flag conflicts with `--neutral`.
+This includes the Foundation analysis. Run **Open Space.lua** in its own empty English Windows REAPER project and reopen **Space.rpp** after saving. The separate Foundation and balance importers remain available when applicable. Insufficient paired activity or an uncertain global balance suppresses Space. By default, a possible stereo tail also defers the audition until you check the source. A breath can trigger this warning. If no insert qualifies but the activity check passes, Space adds returns to the balance alone. The flag conflicts with `--neutral`.
 
-Both stereo sends follow the vocal fader and carry audio only. Both returns have unity faders and plugin dry output off. The backing feeds neither. These conservative settings are audition choices, not learned targets.
+Available stereo sends follow the vocal fader and carry audio only. Returns have unity faders and plugin dry output off. The backing feeds neither. These are per-song estimates. AA does not train on existing sessions, assume a mixing style or change sends mid-song. Use `--space --fixed-space` to reproduce the earlier −18 dB room and −24 dB echo comparison. That explicit comparison bypasses the tail and phrase checks.
 
-- **Vocal Room** receives −18 dB into ReaVerbate. Pre-delay is 25 ms, room size 35, dampening 65, width 1 and filters 200–7500 Hz. Lower the send if words blur together.
-- **Vocal Echo** receives −24 dB into one ReaDelay tap. Feedback is off and the filters target 250–5500 Hz. Listen for a repeat colliding with the next word.
+- **Vocal Room** receives −21 to −27 dB into ReaVerbate. Pre-delay is 25 ms, room size 35, dampening 65, width 1 and filters 200–7500 Hz. Lower the send if words blur together.
+- **Vocal Echo** when present receives −28 to −36 dB into one ReaDelay tap. Feedback is off and the filters target 250–5500 Hz. Listen for a repeat colliding with the next word.
 
-**Mute the return tracks to compare.** Bypassing a wet-only plugin can let dry vocal through in parallel. Start with both muted, unmute Room, then Echo, then compare both together at matched loudness. Leave time for the last repeat and room decay when rendering. Recheck peaks. The routing is listed under `space` in report.json. Snapshot comparisons still cover vocal and instrumental gain only.
+### How AA estimates space
+
+- AA measures 10 ms frames within detected phrases, ignoring vocal frames over 24 dB below the loudest or quieter than −65 dBFS. It compares the vocal after its planned fader with 100 ms of backing starting 100 ms later for the room or one tap later for the echo. Each estimate requires at least 200 usable frames. The top tenth of level differences indicates how exposed an effect could be. This is a dry-input estimate, not a prediction of plugin output.
+- Start at −21 dB room and −28 dB echo. For each return, subtract 0.65 dB per dB that the 90th percentile exceeds +4 dB, rounded to whole dB and limited to 6 dB. Echo also loses up to 6 dB in proportion to possible phrase-entry overlaps, with a −36 dB floor.
+- For the first 80 ms of each new phrase, check whether the delayed signal could contain earlier vocal activity. Omit echo with fewer than five usable starts, insufficient backing coverage or potential collisions at 75% or more of those starts. Check the counts and reason in `space.evidence`. Phrase starts are estimates and can fall within a line.
+
+**Mute the return tracks to compare.** Bypassing a wet-only plugin can let dry vocal through in parallel. Start with returns muted, unmute Room, then try Echo if present. Compare at matched loudness. Leave time for the last repeat and room decay when rendering. Recheck peaks. The routing is listed under `space` in report.json. Snapshot comparisons still cover vocal and instrumental gain only.
 
 ## Review your edits
 

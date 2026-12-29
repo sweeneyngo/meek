@@ -34,6 +34,9 @@ pub struct Options {
     /// Include a separate Foundation audition with wet-only vocal returns
     #[arg(long, conflicts_with = "neutral")]
     space: bool,
+    /// Reproduce the original fixed sends instead of estimating levels
+    #[arg(long, requires = "space")]
+    fixed_space: bool,
     /// Eighth-note delay tempo, otherwise use a short 120 ms reflection
     #[arg(long, requires="space", value_parser=clap::value_parser!(u16).range(40..=240))]
     bpm: Option<u16>,
@@ -231,21 +234,32 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         report["foundation"] = json!({"entry":entry,"evidence":foundation,"stages":stages,"status":if entry.is_some() {"audition_only"}else{"insufficient_evidence"}});
         if o.space {
             let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
-            let routes = if foundation.is_some() {
+            let estimate = (!o.fixed_space && foundation.is_some())
+                .then(|| meek_core::prepare::ambience(&v.audio, &b.audio, &p, &observations, delay_ms));
+            let sends = if o.fixed_space && foundation.is_some() {
+                native::returns(delay_ms, -18., Some(-24.))
+            } else if let Some(e) = &estimate {
+                e.room_db.map(|room| native::returns(delay_ms, room, e.echo_db)).unwrap_or_default()
+            } else {
+                vec![]
+            };
+            let mut routes = if !sends.is_empty() {
                 let file = "Open Space.lua";
                 fs::write(
                     dir.join(file),
                     format!(
                         "{config}{}\n{}\n{}",
                         native::script(&stages),
-                        native::space_script(delay_ms),
+                        native::space_script(&sends),
                         include_str!("open.lua")
                     ),
                 )?;
-                json!({"entry":file,"status":"audition_only","source":"Vocal","mode":"post_fader","wet_only":true,"bpm":o.bpm,"returns":native::returns(delay_ms)})
+                json!({"entry":file,"status":"audition_only","source":"Vocal","mode":"post_fader","wet_only":true,"bpm":o.bpm,"returns":sends})
             } else {
                 json!({"entry":null,"status":"insufficient_evidence","returns":[]})
             };
+            routes["policy"] = json!(if o.fixed_space { "fixed" } else { "adaptive" });
+            routes["evidence"] = json!(estimate);
             report["space"] = routes;
         }
         report["unsupported"] = json!(["mastering"]);
@@ -364,6 +378,16 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 }
             }
             if o.space {
+                let evidence = &value["space"]["evidence"];
+                if let Some(room) = evidence["room_exposure_db"].as_f64() {
+                    lines.push(format!("Room check | vocal vs later backing {room:+.1} dB at the 90th percentile. Estimated echo overlap at {} of {} phrase starts.",evidence["overlapping_starts"],evidence["tested_starts"]));
+                }
+                match evidence["reason"].as_str() {
+                    Some("few_phrase_starts") => lines.push("Echo omitted. Fewer than five usable phrase starts.".into()),
+                    Some("echo_overlaps_entries") => lines.push("Echo omitted. The repeat could cover the next line.".into()),
+                    Some("insufficient_echo_overlap") => lines.push("Echo omitted. Insufficient backing at repeat time.".into()),
+                    _ => {}
+                }
                 if let Some(file) = value["space"]["entry"].as_str() {
                     lines.push(format!(
                         "Separate ambience audition: {}. Mute returns to compare. Check peaks.",
@@ -377,6 +401,8 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                             route["summary"].as_str().unwrap()
                         ));
                     }
+                } else if evidence["reason"] == "check_existing_tail" {
+                    lines.push("No ambience audition. Check the possible stereo tail in the vocal first.".into());
                 } else {
                     lines.push("No ambience audition. Insufficient paired activity or uncertain balance.".into());
                 }

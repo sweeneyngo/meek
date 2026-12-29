@@ -1,5 +1,24 @@
 -- Stock Windows VST audition. Refuse unexpected identities, controls or defaults.
 local space
+local function automate_wet(t,k,points,length)
+  local r=reaper
+  local wet=r.TrackFX_GetParamFromIdent(t,k,":wet")
+  assert(wet==22 and select(2,r.TrackFX_GetParamName(t,k,wet,""))=="Wet","Unknown control Wet")
+  local env=assert(r.GetFXEnvelope(t,k,wet,true),"Missing Wet envelope")
+  assert(r.GetEnvelopeScalingMode(env)==0 and r.CountAutomationItems(env)==0,"Unsupported Wet envelope")
+  r.DeleteEnvelopePointRange(env,-1,length+1)
+  for _,p in ipairs(points) do
+    assert(r.InsertEnvelopePoint(env,p[1]/48000,p[2],0,0,false,true),"Cannot write Wet point")
+  end
+  r.Envelope_SortPoints(env)
+  assert(r.CountEnvelopePoints(env)==#points,"Unexpected Wet point count")
+  local ok,chunk=r.GetEnvelopeStateChunk(env,"",false)
+  assert(ok and chunk:match("\n%s*ACT%s+1%s"),"Inactive Wet envelope")
+  for i,p in ipairs(points) do
+    local valid,time,value,shape=r.GetEnvelopePoint(env,i-1)
+    assert(valid and shape==0 and math.abs(time*48000-p[1])<=0.5 and math.abs(value-p[2])<=0.00001,"Unexpected Wet automation")
+  end
+end
 local function configure(t,stages)
   local r=reaper
   assert(r.TrackFX_GetCount(t)==0,"Expected a fresh vocal track")
@@ -53,6 +72,10 @@ local function configure(t,stages)
         if read()<target then lo=mid else hi=mid end
       end
       assert(math.abs(read()-target)<=tolerance,"Cannot confirm "..label)
+    end
+    if spec[4] then
+      assert(role=="de_essing" and fx=="ReaComp","Unsupported Wet automation")
+      automate_wet(t,k,spec[4],lengths[1])
     end
     r.TrackFX_SetEnabled(t,k,true)
     assert(r.TrackFX_GetEnabled(t,k) and not r.TrackFX_GetOffline(t,k),"Offline "..role)

@@ -58,6 +58,19 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
                     evidence["active_range_db"]
                 ),
             ),
+            Some("de_essing") if stage["wet_points"].is_array() => {
+                let spans = rows(&evidence["response"]["deess_spans"]);
+                let first = &spans[0];
+                (
+                    "ReaComp de-essing",
+                    format!(
+                        "Check {:.3}-{:.3} s first. Wet rises to 25% in {} selected consonants and returns to zero between them. The filtered detector turns down the whole voice. Bypass if words lose clarity.",
+                        first[0].as_f64().unwrap() / clock,
+                        first[1].as_f64().unwrap() / clock,
+                        spans.len()
+                    ),
+                )
+            }
             Some("de_essing") => (
                 "ReaComp de-essing",
                 format!(

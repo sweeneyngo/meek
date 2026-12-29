@@ -122,3 +122,15 @@ Windows REAPER 7.76 x64 measured 3.204 dB reduction against 3.212 dB predicted o
 Append `--boundary` to the leveling check and choose a new output directory. The shorter accent now crosses a one-second boundary. The longer rise lasts 400 ms at a constant peak amplitude of 0.12. Removing each full second touched by a ride would leave no evidence for compression. Require four independent peak windows out of eight, the same four rides as in the accent-only control, and no leveling on that control.
 
 The final 30 ms of the longer rise are steady here. Compare the estimated 0.28 dB reduction with the measured result to within 0.05 dB. In the original fixture the last 100 ms have a higher level than the rest of the rise. Its settled 30 ms reduction and the planner's 90th percentile estimate describe different parts of the signal.
+
+## Selective de-essing
+
+Use the same isolated Windows test profile and a fresh output directory. Pass `-` in place of the profile to check planning only.
+
+```powershell
+node scripts/check-sibilance.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-sibilance
+```
+
+A generated lead contains six short 7 kHz bursts and one sustained tone at the same frequency and level as the strongest bursts. The responsive trial should select five bursts, skip the quietest one and keep the sustained tone unchanged. Separate controls check a steady tone, sustained brightness, two isolated bursts, a low multitone breath proxy and weak events. These signals test selectivity. They do not measure recognition of real consonants.
+
+On Windows REAPER 7.76 x64 the reopened project confirmed all 21 Wet points. The three moderate bursts fell by 0.39 dB and the two stronger ones by 0.61 dB. The sixth burst, sustained tone and every complete 10 ms block outside the selected cues showed zero RMS change against bypass. The peak absolute error between bypass and the fader-scaled input was below 0.000000004. Check real consonants against the backing before deciding how much processing to keep.

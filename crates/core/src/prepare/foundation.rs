@@ -27,6 +27,7 @@ pub struct Response {
     pub burst_relative_db: Option<f64>,
     pub leveling_ratio: Option<f64>,
     pub deess_ratio: Option<f64>,
+    pub deess_spans: Vec<[usize; 2]>,
 }
 
 fn low_mid(t: &Track, i: usize) -> f64 {
@@ -86,7 +87,7 @@ pub(super) fn suggest(
     let high = percentile(&levels, 85.);
     let range = high - percentile(&levels, 20.);
     let share = 100. * overlap as f64 / levels.len() as f64;
-    let bursts: Vec<_> = notes
+    let events: Vec<_> = notes
         .iter()
         .filter(|n| n.kind == "possible_sibilance")
         .filter_map(|n| {
@@ -95,9 +96,10 @@ pub(super) fn suggest(
                 return None;
             }
             let level = median(&frames.map(rms).collect::<Vec<_>>());
-            (level >= -42.).then_some(level)
+            (level >= -42.).then_some((n, level))
         })
         .collect();
+    let bursts: Vec<_> = events.iter().map(|&(_, level)| level).collect();
     let mut result = Foundation {
         response: None,
         paired_frames: levels.len(),
@@ -111,11 +113,10 @@ pub(super) fn suggest(
     if responsive {
         let leveling = drive.evaluate();
         result.leveling_threshold_db = leveling.threshold;
-        let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - median(&levels)));
-        // Loud vowels and weak high-frequency events do not warrant strong ducking.
-        if relative.is_some_and(|db| db < -18.) {
-            result.deess_threshold_db = None;
-        }
+        let typical = median(&levels);
+        let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
+        let selection = super::deess::select(x, p, &events, typical);
+        result.deess_threshold_db = selection.threshold;
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));
         result.response = Some(Response {
             active_windows: leveling.active,
@@ -125,6 +126,7 @@ pub(super) fn suggest(
             post_ride_range_db: leveling.range_db,
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
+            deess_spans: selection.spans,
             leveling_ratio: leveling.ratio,
             deess_ratio: result
                 .deess_threshold_db

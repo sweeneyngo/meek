@@ -1,4 +1,5 @@
 mod balance;
+mod eq_passages;
 #[path = "common/prepare.rs"]
 mod fixture;
 

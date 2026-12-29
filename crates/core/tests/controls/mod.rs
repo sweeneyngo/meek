@@ -180,3 +180,80 @@ fn backing_level_cannot_move_quiet_vowel_or_bridge_a_long_rest() {
         assert_eq!(other.phrases, reference.phrases);
     }
 }
+
+#[test]
+fn clean_performances_allow_global_balance_but_no_local_or_native_changes() {
+    use meek_core::prepare::review_with_inserts;
+    use std::f64::consts::TAU;
+
+    fn synth(mut sample: impl FnMut(f64) -> f64) -> Audio {
+        let mut x = Audio::zeros(4 * SR);
+        for i in 0..x.len() {
+            let y = sample(i as f64 / SR as f64) as f32;
+            x.0[0][i] = y;
+            x.0[1][i] = y;
+        }
+        x
+    }
+    // A louder, spectrally separate backing leaves room for a global adjustment.
+    let bed = synth(|t| 0.15 * (TAU * 1000. * t).sin());
+    let vowel = |t: f64| 0.075 * (TAU * 200. * t).sin();
+    let mut seed = 147_u32;
+    let ending = synth(|t| {
+        if t < 3.1 {
+            vowel(t)
+        } else if t < 3.25 {
+            3. * vowel(t)
+        } else if t < 3.3 {
+            vowel(t) // Only 50 ms of context after an emphatic last syllable.
+        } else if t < 3.6 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            0.0003 * (f64::from(seed) / f64::from(u32::MAX) - 0.5)
+        } else {
+            0.
+        }
+    });
+    for (name, voice) in [
+        ("bright", synth(|t| 0.3 * vowel(t) + 0.075 * (TAU * 3200. * t).sin())),
+        ("swell", synth(|t| vowel(t) * (1. - 0.5 * (TAU * t / 4.).cos()))),
+        ("glide", synth(|t| 0.075 * (TAU * (180. * t + 65. * t * t)).sin())),
+        ("ending", ending),
+        ("silence", Audio::zeros(4 * SR)),
+    ] {
+        let src = Source {
+            rate: SR,
+            channels: 2,
+            frames: voice.len(),
+        };
+        let review = |neutral| review_with_inserts(&voice, &bed, src.clone(), src.clone(), neutral, true).unwrap();
+        let bypass = review(true);
+        unchanged(&bypass.plan);
+        assert!(bypass.plan.neutral && bypass.foundation.is_none() && bypass.observations.is_empty());
+        let report = review(false);
+        let p = &report.plan;
+        // Every frame is intentional. Count the full support of any ride, including ramps.
+        let changed: usize = p.rides.iter().map(|r| r.end - r.start).sum();
+        eprintln!("{name}: fader {:+.2} dB, {changed} locally changed frames", p.vocal_db);
+        assert_eq!(changed, 0, "{name}");
+        if name == "silence" {
+            unchanged(p);
+            assert!(p.phrases.is_empty() && report.foundation.is_none());
+            continue;
+        }
+        assert!(p.vocal_db > 1. && p.vocal_db <= 6. && p.instrumental_db == 0., "{name}");
+        let fx = report.foundation.unwrap();
+        assert_eq!(
+            (fx.eq_gain_db, fx.leveling_threshold_db, fx.deess_threshold_db),
+            (None, None, None),
+            "{name}"
+        );
+        assert_eq!(fx.sibilant_events, 0);
+        if name == "bright" {
+            assert!(report.observations.iter().any(|n| n.kind == "sustained_brightness"));
+        } else if name == "ending" {
+            assert_eq!(p.phrases.len(), 1);
+            assert!(p.phrases[0][1].abs_diff(330 * HOP) <= 2 * HOP);
+            assert!(report.observations.iter().all(|n| n.kind != "short_peak"));
+        }
+    }
+}

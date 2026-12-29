@@ -320,3 +320,8 @@ mod reporting;
 mod inspection;
 
 mod portable;
+
+#[path = "fixture/mod.rs"]
+mod generated;
+#[path = "../../core/tests/common/prepare.rs"]
+mod shared_prepare;

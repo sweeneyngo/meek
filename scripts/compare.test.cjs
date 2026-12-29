@@ -153,6 +153,83 @@ test('three-way identity follows the complete ordered prints across folders and 
   assert.notEqual(identity('changed',[a,copy,c]),original)
 })
 
+test('batch fingerprints ordered sources once and creates independent anonymous passages', t => {
+  const {file,tone} = fixture(t)
+  const inputs = ['neutral.wav','manual.wav','prepared.wav'].map((name,i)=>{
+    tone(name,3,0.1*(i+1))
+    return file(name)
+  })
+  const jobs = [0,48444].map(start=>({out:file('private-set/'+start),start,end:start+48000}))
+  const opens = []
+  const open = fs.openSync
+  const spy = t.mock.method(fs,'openSync',function(name,...args) {
+    if (inputs.includes(name)) opens.push(name)
+    return open.call(this,name,...args)
+  })
+  const results = trial.batch(inputs,jobs,()=>fs.mkdirSync(file('private-set')))
+  spy.mock.restore()
+  assert.deepEqual(opens,inputs)
+  assert.equal(results.length,jobs.length)
+  const identities = jobs.map(({out,start,end},i)=>{
+    const read = name=>JSON.parse(fs.readFileSync(path.join(out,name),'utf8'))
+    const {source_set,...summary} = read('monitor.json')
+    assert.match(source_set,/^[0-9a-f]{64}$/)
+    assert.deepEqual(results[i],summary)
+    assert.deepEqual([summary.start_frame,summary.end_frame_exclusive],[start,end])
+    assert.equal(read('rating.json').preferred,null)
+    const key = read('reveal.json')
+    for (const label of 'ABC') {
+      const pcm = samples(fs.readFileSync(inputs[key[label+'_input']-1]))
+      assert(samples(fs.readFileSync(path.join(out,label+'.wav'))).equals(pcm.subarray(8*start,8*end)))
+    }
+    return source_set
+  })
+  assert.equal(identities[0],identities[1])
+  assert.notEqual(results[0].trial_id,results[1].trial_id)
+  assert.doesNotMatch(JSON.stringify(results),/private-|source_set|_input|\.wav/)
+})
+
+test('batch rejects aliases, invalid media and any unplayable range before creating folders', t => {
+  const {file,tone} = fixture(t)
+  const [a,b,c] = ['a.wav','b.wav','c.wav'].map((name,i)=>{
+    tone(name,i===2?2:3,0.1)
+    return file(name)
+  })
+  tone('wrong.wav',3,0.1,44100)
+  // Simulate a hard link on hosts that disallow creating links in temporary directories.
+  const stat = fs.statSync
+  t.mock.method(fs,'statSync',(name,...args)=>stat(name===file('alias.wav')?a:name,...args))
+  const first = {out:file('first'),start:0,end:48000}
+  const last = {out:file('last'),start:48000,end:96000}
+  let writes = 0
+  const run = (inputs,edit={})=>trial.batch(inputs,[first,{...last,...edit}],()=>writes++)
+  assert.throws(()=>run([a,b]),/three/)
+  for (const alias of [a,file('alias.wav')]) assert.throws(()=>run([a,b,alias]),/distinct/)
+  assert.throws(()=>run([a,b,file('wrong.wav')]),/48 kHz/)
+  assert.throws(()=>run([a,b,c],{end:96001}),/outside source/)
+  for (const start of [-1,48000.5,'48000',48001]) assert.throws(()=>run([a,b,c],{start}),/passage/)
+  for (const out of [a,first.out]) assert.throws(()=>run([a,b,c],{out}),/folder/)
+  assert.equal(writes,0)
+  assert(!fs.existsSync(first.out) && !fs.existsSync(last.out))
+})
+
+test('batch withholds the listening card if an input changes during extraction', t => {
+  const {file,tone} = fixture(t)
+  const inputs = ['one.wav','two.wav','three.wav'].map(name=>{
+    tone(name,2,0.1)
+    return file(name)
+  })
+  const out = file('trial')
+  const mkdir = fs.mkdirSync
+  t.mock.method(fs,'mkdirSync',function(name,...args) {
+    if (name===out) fs.utimesSync(inputs[1],100,100)
+    return mkdir.call(this,name,...args)
+  })
+  assert.throws(()=>trial.batch(inputs,[{out,start:0,end:48000}]),/Input changed/)
+  for (const name of ['rating.json','monitor.json','reveal.json','Compare.lua'])
+    assert(!fs.existsSync(path.join(out,name)))
+})
+
 test('an ineligible third take prevents playback instead of falling back to a pair', t => {
   const { file, tone } = fixture(t)
   tone('ref.wav',3,0.1)

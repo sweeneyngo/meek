@@ -117,6 +117,123 @@ test('three-way comparisons must fit the worksheet ranges and remain blind',t=>{
   assert.throws(()=>check(dir,[two,...folders.slice(1)]))
 })
 
+test('manual readiness reads only the first sheet and never discloses codes',t=>{
+  const {dir,manual}=fixture(t)
+  fs.writeFileSync(path.join(dir,'assisted.json'),'invalid')
+  const inspect=()=>main(['manual',dir])
+  assert.equal(inspect().status,'incomplete')
+  const status=patch=>{
+    fs.writeFileSync(path.join(dir,'manual.json'),JSON.stringify(Object.assign(manual,patch)))
+    const result=inspect()
+    assert.doesNotMatch(JSON.stringify(result),/private|assisted/)
+    return result.status
+  }
+  assert.equal(status({}),'practice')
+  assert.equal(status({material:'familiar'}),'practice')
+  assert.equal(status({material:'reserved',prior_aa_exposure:true}),'practice')
+  assert.equal(status({prior_aa_exposure:false}),'ready')
+  assert.equal(status({ready_for_creative_mixing:false}),'incomparable')
+})
+
+function preparation(t) {
+  const pair=fixture(t)
+  const {dir,manual,assisted}=pair
+  for (const sheet of [manual,assisted]) {
+    sheet.frames_48000={verse:[0,48000],chorus:[48000,96000],protected:[96000,144000]}
+  }
+  function tone(hz,frames=144000) {
+    const file=path.join(dir,'private-'+hz+'.wav')
+    const bytes=Buffer.alloc(44+frames*8)
+    bytes.write('RIFF')
+    bytes.writeUInt32LE(bytes.length-8,4)
+    bytes.write('WAVEfmt ',8)
+    bytes.writeUInt32LE(16,16)
+    bytes.writeUInt16LE(3,20)
+    bytes.writeUInt16LE(2,22)
+    bytes.writeUInt32LE(48000,24)
+    bytes.writeUInt32LE(48000*8,28)
+    bytes.writeUInt16LE(8,32)
+    bytes.writeUInt16LE(32,34)
+    bytes.write('data',36)
+    bytes.writeUInt32LE(frames*8,40)
+    for (let i=0;i<frames;i++) {
+      const value=.08*Math.sin(2*Math.PI*hz*i/48000)
+      bytes.writeFloatLE(value,44+i*8)
+      bytes.writeFloatLE(value,48+i*8)
+    }
+    fs.writeFileSync(file,bytes)
+    return file
+  }
+  const sources=[tone(330),tone(440),tone(550)]
+  const out=path.join(path.dirname(dir),'private-playback')
+  const args=['prepare',dir,'--neutral',sources[0],'--manual',sources[1],'--aa',sources[2],'--out',out]
+  return {...pair,sources,out,args,tone}
+}
+
+test('prepare builds three blind passages in source order before timing is complete',t=>{
+  const {dir,assisted,run,sources,out,args}=preparation(t)
+  assisted.seconds.active_edit=null
+  assert.equal(run().status,'incomplete')
+  const read=fs.readFileSync
+  let reveals=0
+  t.mock.method(fs,'readFileSync',function(name,...rest) {
+    if (typeof name==='string' && path.basename(name)==='reveal.json') reveals++
+    return read.call(this,name,...rest)
+  })
+  const result=main(args)
+  assert.equal(result.status,'prepared')
+  assert.equal(result.passages.length,3)
+  assert.doesNotMatch(JSON.stringify(result),privateReview)
+  assert.doesNotMatch(JSON.stringify(result),/source_set|preferred|damage|rating|\.wav/i)
+  const expected=require('./listen.cjs').orderedSources(sources)
+  const folders=['verse','chorus','protected'].map(name=>path.join(out,name))
+  for (const folder of folders) {
+    const json=name=>JSON.parse(fs.readFileSync(path.join(folder,name+'.json'),'utf8'))
+    assert.equal(json('monitor').source_set,expected)
+    const card=json('rating')
+    assert.equal(card.preferred,null)
+    for (const label of 'ABC') assert.deepEqual(card[label],{first_repair:null,damage:null})
+  }
+  const report=check(dir,folders)
+  assert.equal(report.listening,'pending')
+  assert.equal(report.assisted_minus_manual,null)
+  assert.equal(reveals,0)
+})
+
+test('prepare refuses ambiguous worksheets, invalid inputs, padding and occupied outputs',t=>{
+  const {dir,manual,assisted,run,out,args,tone,sources}=preparation(t)
+  function reject(command=args) {
+    assert.throws(()=>main(command))
+    assert(!fs.existsSync(out))
+  }
+  reject() // blank templates
+  assisted.frames_48000.protected=[95000,143000]
+  run()
+  reject()
+  assisted.frames_48000.protected=assisted.frames_48000.verse
+  fs.writeFileSync(path.join(dir,'assisted.json'),JSON.stringify(assisted))
+  reject()
+  assisted.frames_48000.protected=manual.frames_48000.protected
+  assisted.same_inputs_and_monitoring=false
+  run()
+  reject()
+  assisted.same_inputs_and_monitoring=true
+  assisted.manual_saved_first=null
+  run()
+  reject()
+  assisted.manual_saved_first=true
+  run()
+  reject([...args.slice(0,4),...args.slice(6)])
+  reject([...args,'--aa',sources[2]])
+  reject(args.with(7,sources[0]))
+  reject(args.with(7,tone(660,143999)))
+  fs.mkdirSync(out)
+  fs.writeFileSync(path.join(out,'keep'),'original')
+  assert.throws(()=>main(args))
+  assert.deepEqual(fs.readdirSync(out),['keep'])
+  assert.equal(fs.readFileSync(path.join(out,'keep'),'utf8'),'original')
+})
+
 test('errors never include worksheet values or local paths',t=>{
   const {dir,run}=fixture(t)
   run()

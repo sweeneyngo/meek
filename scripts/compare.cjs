@@ -28,15 +28,41 @@ function compare(args) {
   assert((args.length===5 || args.length===6) && args.every(Boolean),
     'Supply two or three aligned stereo 48 kHz WAVs, a new folder, start and exclusive end frames')
   const [out,from,to] = args.slice(-3)
-  const start = Number(from), end = Number(to)
-  assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
-    end-start>=48000 && end-start<=48000*300, 'Choose a passage of 1 to 300 seconds')
-  const inputs = args.slice(0,-3).map(file => path.resolve(file))
+  return prepare(args.slice(0,-3),[{out,start:Number(from),end:Number(to)}],false)[0]
+}
+
+compare.batch = (inputs,jobs,beforeWrite) => {
+  assert(Array.isArray(inputs) && inputs.length===3 && Array.from(inputs).every(s=>typeof s==='string' && s),
+    'Supply three ordered input files')
+  assert(Array.isArray(jobs) && jobs.length,'Supply comparison passages')
+  return prepare(inputs,jobs,true,beforeWrite)
+}
+
+function prepare(files,jobs,batch,beforeWrite) {
+  const outputs = new Set()
+  for (const {start,end,out} of jobs) {
+    assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
+      end-start>=48000 && end-start<=48000*300, 'Choose a passage of 1 to 300 seconds')
+    if (batch) {
+      assert(typeof out==='string' && out,'Supply a new folder for each passage')
+      const dest = path.resolve(out)
+      const key = process.platform==='win32' ? dest.toLowerCase() : dest
+      assert(!outputs.has(key) && !fs.existsSync(dest),'Supply a new folder for each passage')
+      outputs.add(key)
+    }
+  }
+  const inputs = files.map(file => path.resolve(file))
   const stamp = file => {
-    const {dev,ino,size,mtimeNs,ctimeNs} = fs.statSync(file,{bigint:true})
-    return [dev,ino,size,mtimeNs,ctimeNs].join(':')
+    const stat = fs.statSync(file,{bigint:true})
+    if (batch) assert(stat.isFile(),'Expected a regular input file')
+    const {dev,ino,size,mtimeNs,ctimeNs} = stat
+    return {fileId:dev+':'+ino,version:[dev,ino,size,mtimeNs,ctimeNs].join(':')}
   }
   const initial = inputs.length===3 ? inputs.map(stamp) : null
+  if (batch) assert(new Set(initial.map(s=>s.fileId)).size===3,'Supply three distinct input files')
+  function unchanged() {
+    if (initial) assert(inputs.every((file,i)=>stamp(file).version===initial[i].version),'Input changed during comparison')
+  }
   const frames = inputs.map(input => {
     const r = spawnSync('ffprobe',['-v','error','-show_streams','-of','json',input],
       { encoding:'utf8', windowsHide:true, timeout:30000 })
@@ -47,7 +73,21 @@ function compare(args) {
       s.codec_name==='pcm_f32le' && Number.isSafeInteger(s.duration_ts),'Use stereo 48 kHz float WAV prints')
     return s.duration_ts
   })
-  assert(end<=Math.max(...frames) && start<Math.min(...frames),'Passage outside source')
+  const shortest = Math.min(...frames)
+  for (const {start,end} of jobs)
+    assert(start<shortest && end<=(batch ? shortest : Math.max(...frames)),'Passage outside source')
+  const identity = initial && orderedSources(inputs)
+  unchanged()
+  if (beforeWrite) {
+    beforeWrite()
+    unchanged()
+  }
+  const results = jobs.map(job=>passage(inputs,job,batch,identity,unchanged))
+  unchanged()
+  return results
+}
+
+function passage(inputs,{out,start,end},batch,identity,unchanged) {
   fs.mkdirSync(out)
   const dest = name => path.resolve(out,name)
   const save = (name,data) => fs.writeFileSync(dest(name),data,{flag:'wx'})
@@ -56,9 +96,11 @@ function compare(args) {
   const order = labels.map(() => remaining.splice(randomInt(remaining.length),1)[0])
   const clips = order.map((index,i) => {
     const wav = dest(labels[i]+'.wav')
+    const pad = batch ? '' : ',apad=whole_len='+(end-start)
     ffmpeg(['-xerror','-i',inputs[index],'-af','atrim=start_sample='+start+':end_sample='+end+
-      ',asetpts=PTS-STARTPTS,apad=whole_len='+(end-start),'-map_metadata','-1','-c:a','pcm_f32le',wav])
-    markPrint(wav)
+      ',asetpts=PTS-STARTPTS'+pad,'-map_metadata','-1','-c:a','pcm_f32le',wav])
+    const pcm = markPrint(wav)
+    if (batch) assert(pcm.length===(end-start)*8,'Incomplete passage')
     return { wav, ...measure(wav,0) }
   })
   // Attenuate only. Lower the common target when any clip needs true-peak headroom.
@@ -74,10 +116,8 @@ function compare(args) {
   assert(residual<=0.200001,'Residual exceeds 0.2 LU')
   const result = { start_frame:start, end_frame_exclusive:end, rate:48000,
     residual_lu:Number(residual.toFixed(2)) }
-  if (initial) {
-    result.source_set = orderedSources(inputs)
-    assert(inputs.every((file,i)=>stamp(file)===initial[i]),'Input changed during comparison')
-  }
+  if (identity) result.source_set = identity
+  unchanged()
   const key = {}
   labels.forEach((label,i) => {
     result[label] = levels[i]

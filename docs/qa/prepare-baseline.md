@@ -50,6 +50,17 @@ node scripts/paired.cjs check ../session-log
 2. Complete and save the manual sheet before hearing the AA mix. Use seconds. Enter zero only if measured. Leave unknowns as `null`. Edit each field in place. Duplicate JSON fields invalidate the worksheet. For each run count all necessary repairs, and describe the first three in order, or fewer if that is all you made. Use active editing seconds so far for `elapsed`. The init command lists the allowed passage and problem names. Record values before and after, the unit, why you made the change and whether you kept it.
 3. For the assisted run, confirm the manual sheet was saved first, the inputs and monitoring matched, and the untouched AA mix was preserved. For both runs, record whether you reached the same stopping point and whether any further work stands between the mix and publication. Save the reason and any unresolved concerns in `private_notes`.
 
+Before opening AA, run `node scripts/paired.cjs manual ../session-log`. This reads only the manual sheet. Resolve missing entries (`incomplete`) or a missed stopping point (`incomparable`) while you can still check the session. A complete reserved sheet with no prior exposure returns `ready`. Other complete sheets return `practice`. This checks what you recorded. It cannot verify exposure or the order of events.
+
+After both runs, confirm all three assisted safeguards and fill both sets of ranges. With FFmpeg and ffprobe available, prepare all three passages together from distinct, aligned stereo 48 kHz WAVs. Use the untouched first AA print. Choose a new private output folder with an existing parent.
+
+```sh
+node scripts/paired.cjs prepare ../session-log --neutral neutral.wav --manual manual.wav --aa first.wav --out ../blind
+node scripts/paired.cjs check ../session-log ../blind/verse ../blind/chorus ../blind/protected
+```
+
+Each range must fit every print without padding. The helper fixes input order by role, shuffles each passage separately and leaves three blank rating cards. Use only a batch that returned `prepared`. If processing stops midway, leave the partial folder aside and retry with a new one. Missing times can remain unknown during listening. Keep the playback folders private and leave the reveal files closed.
+
 Only `paired` results report differences. Negative `assisted_minus_manual.active` means less active time with AA. Active time combines setup and editing. Waiting is separate. CLI and import elapsed times can overlap those clocks. An incomplete sheet or incomparable pair yields no difference. The report omits names, codes, setting values, reasons and free text.
 
 To check [blind playback](prepare-ab.md#record-decisions-before-looking-up-the-order) alongside timing, pass three comparison folders in verse, chorus, protected order. Use the same input order for all three.

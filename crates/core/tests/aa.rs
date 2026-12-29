@@ -311,3 +311,4 @@ fn responsive_inserts_distinguish_section_lifts_from_repeated_peaks() {
 }
 
 mod controls;
+mod recovery;

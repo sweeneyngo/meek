@@ -2,6 +2,12 @@
 
 This integration check uses generated tones and a disposable project. It tests host behavior independently of the AA planner. The settings below are test values, not recommendations. Use a separate English REAPER profile. Stop playback and keep monitoring down.
 
+## Gain recovery controls
+
+Run `cargo test --locked -p meek-core --test aa recovery -- --nocapture`. The recovery-v1 fixture uses seed `0x154a2026` at 48 kHz. Its undamaged stereo channels swap sides in the backing, keeping energy equal. For a ±4.5 dB global fault, require residual error within 0.02 dB, allowing two hundredths of a dB for rounded settings. Keep the backing at unity. For a 200 ms jump of +9 dB, expect +6 dB on the central 120 ms within the same tolerance. The 3 dB cap limits damage to deliberate accents. Allow at most one 20 ms ramp per side outside the event and a mean absolute change below 0.05 dB across clean frames, even charging spill at full depth. The margin covers two ramps at the cap.
+
+These are plan measurements. Verify printed audio separately and use listening trials for perceived improvement. Include a clean control and a neighboring-region check when adding a processor. Keep longer sweeps manual.
+
 ## Reproduce the two-track fixture
 
 In an empty temporary directory outside the checkout, use FFmpeg and the current CLI. These commands work in PowerShell and Bash.

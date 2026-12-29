@@ -52,6 +52,7 @@ function compare(records,candidate,source,field) {
   else if (groups.some(g=>g.unstable)) reason='unstable_direction'
   else if (estimate) reason='estimates_only'
   else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason='limited_reference_evidence'
+  else if (candidate.section==='other') reason='unverified_section'
   for (const group of groups) group.delta_db=rounded(group.delta_db)
   return {candidate_db:rounded(x),groups,excluded,count:unique.size,status:reason?'fallback':'descriptive',reason}
 }

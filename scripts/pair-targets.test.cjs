@@ -85,3 +85,20 @@ test('missing depth and sparse returns never become zero or suppress prominence'
     assert.equal(result.prominence.count,1)
   }
 })
+
+test('unknown sections keep both measured ranges without suggesting comparable songs',()=>{
+  const rows=[-8,-6,-4,-2].map((v,i)=>row('s'+i,v,v-12,'master','other'))
+  const trial=row('held',-1,-10,'personal','other')
+  const result=pairTargets(rows,trial)
+  for (const item of [result.prominence,result.depth]) {
+    assert.equal(item.status,'fallback')
+    assert.equal(item.reason,'unverified_section')
+    assert.equal(item.count,4)
+    assert.equal(item.groups[0].interval,'middle_half')
+  }
+  assert.equal(pairTargets(rows,row('held',0)).prominence.reason,'no_comparable_songs')
+  assert.equal(pairTargets(rows,row('held',-1,null,'personal','other')).depth.status,'unavailable')
+  const known=pairTargets(rows.map(r=>({...r,section:'chorus'})),{...trial,section:'chorus'})
+  assert.equal(known.prominence.status,'descriptive')
+  assert.equal(known.depth.status,'descriptive')
+})

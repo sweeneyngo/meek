@@ -527,3 +527,4 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 | [heard.test.ts](../../ui/src/heard.test.ts), [fake-song.ts](../../ui/src/fake-song.ts) | types lines into the page with the real core behind it, and holds what is heard after each. The second one makes up its song. |
 | [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
 | [build.rs](../../crates/cli/build.rs) | puts the built page inside the `meek` program |
+| [two-track probe](../../experiments/two_track/README.md) · [probe.rs](../../experiments/two_track/probe.rs) · [run.py](../../experiments/two_track/run.py) | checks how vocal gain responds to two inputs without a reference song |

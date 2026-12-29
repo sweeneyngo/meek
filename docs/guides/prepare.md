@@ -14,7 +14,7 @@ Build locally with Rust 1.88 using `cargo build --locked -p meek`. The two AA co
 
 The terminal shows up to three passages to check. The `placement` array in `report.json` and `--json` contains every flagged passage. Start and end are samples on the 48 kHz analysis clock. These are input measurements before faders and rides. The cues never change the plan or apply EQ. Neutral runs skip this analysis.
 
-- **Low vocal** means the vocal measures 5–12 dB below the backing. Compare the proposed balance with unity in context. Avoid adding a second boost just because the input was quiet.
+- **Low vocal** means the vocal measures 5–12 dB below the backing. Listen after the suggested changes. Try a small ride only if words still recede in the full mix.
 - **Possible masking** means the two levels are within 3 dB and the tracks share at least 60% of their weighted energy distribution in the analyzed bands. Listen for words that disappear when the backing returns. Spectral overlap can also be musically intentional.
 
 Within each detected phrase, AA examines windows up to two seconds long. It requires at least 50 simultaneous active frames and 75% coverage. It compares the median vocal-minus-backing level and spectral overlap. Overlap sums the smaller of the two normalized power shares in each third-octave band centered between 250 Hz and 4 kHz, using approximate K weighting. At least 75% of active frames must agree with a cue. At 90% agreement the report says `consistent`, otherwise `tentative`. This describes measurement stability. It cannot establish that a listener hears a problem. An empty list means no cue met the thresholds.

@@ -184,7 +184,7 @@ fn placement(phrases: &[[usize; 2]], vocal: &Track, backing: &Track, gate: f64) 
             let (kind, cue, count) = if (-12.0..=-5.0).contains(&difference) {
                 (
                     "low_vocal",
-                    "Compare the proposed fader with unity in the full mix. Check whether words still recede.",
+                    "Listen after the suggested changes. If words still recede, audition a small vocal ride here.",
                     levels.iter().filter(|&&d| (-12.0..=-5.0).contains(&d)).count(),
                 )
             } else if difference.abs() <= 3. && shared >= 0.60 {

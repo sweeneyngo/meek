@@ -129,6 +129,26 @@ fn placement_report() {
 }
 
 #[test]
+fn local_cues_with_unity_faders() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "聲 音.wav", r"aevalsrc=if(lt(t\,2)\,0.04\,0.08)*sin(2*PI*1000*t):s=48000:d=6");
+    fixture(d, "bed.flac", r"aevalsrc=0.08*sin(2*PI*if(lt(t\,4)\,1020\,500)*t):s=48000:d=6");
+    let out = args(d).arg("passages").output().unwrap();
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["plan"]["vocal_db"], 0.);
+    assert_eq!(report["plan"]["instrumental_db"], 0.);
+    let notes = report["placement"].as_array().unwrap();
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0]["kind"], "low_vocal");
+    assert!(!notes[0]["cue"].as_str().unwrap().contains("unity"));
+    assert_eq!(notes[1]["kind"], "possible_masking");
+    assert_eq!(notes[1]["start"], 96000);
+    assert_eq!(notes[1]["end"], 192000);
+}
+
+#[test]
 fn arguments() {
     for name in ["prepare", "finish", "check", "baseline", "reference", "retained"] {
         assert!(cli().args([name, "--help"]).output().unwrap().status.success())

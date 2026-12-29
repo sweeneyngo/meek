@@ -78,6 +78,23 @@ The command reads only the two worksheets per folder. The report omits paths, co
 
 Working manually first gives the mixer practice on the song. The same mixer may also appear across multiple trials. A shorter clock cannot establish a better mix. The summary leaves `listening` null and never opens a playback key. Report the [listening decisions](prepare-ab.md#record-decisions-before-looking-up-the-order), control damage and retained AA settings separately.
 
+## Count listening outcomes
+
+Use the same input order for every [three-way comparison](prepare-ab.md#prepare-a-blind-passage). Supply the neutral mix first, the manual mix second and the untouched AA mix third. The letters are shuffled independently. Before playing anything, choose three distinct ranges per recording. The protected line may overlap another passage.
+
+After recording the blind decisions, give `review` one group per recording. Each group contains the worksheet folder followed by the verse, chorus and protected comparison folders.
+
+```sh
+node scripts/paired.cjs review ../log-a a/verse a/chorus a/control ../log-b b/verse b/chorus b/control
+```
+
+- Include the same recordings as in the timing summary. The same exclusions apply. An `empty` result means no pair qualified. Excluded pairs contribute no listening data.
+- The command checks each eligible comparison against both worksheets. It rejects reused trials, changed playback files, missing takes and repeated ranges within a recording. Verify the recording and input order yourself. Matching timestamps alone cannot establish either.
+- A missing choice or damage flag in any eligible passage leaves the entire result `pending`. No order key is opened. Use `check` on the individual groups to locate incomplete ratings.
+- Once all eligible ratings are complete, the command reads the saved keys locally. `reviewed` reports counts overall and separately for verses, choruses and protected lines. Notes, recording codes, paths, letter assignments and individual scorecards stay out of the report.
+
+Read `preferred` alongside `damage`. A listener can prefer a take and still flag a new problem. Ties and uncertainty count separately. `aa_only_damage` counts passages where the AA take alone had a damage flag. Investigate any such protected line before keeping a revision. Use `passages` as the denominator for these counts and report `recordings` alongside it. Three passages from one recording share a performance and a mixer.
+
 ## Decision
 
 Rank static gain, phrase gain, compression and tone by repeated audible benefit, effort and whether they disturbed the control. Mark an untried effect untested. Do not infer a preference from loudness alone. Record sample count and uncertainty. A single take can guide the first prototype but cannot validate a universal preset.

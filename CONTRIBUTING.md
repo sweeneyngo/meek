@@ -30,6 +30,8 @@ Keep file access in the CLI. Core takes decoded audio and metadata. Preserve inp
 
 ## Before merging
 
+For REAPER changes, use the [stock effect and snapshot check](docs/qa/stock.md) in an isolated profile with the generated fixture.
+
 Describe the user-visible result, the issues addressed, checks run and evidence still missing. Keep private audio, absolute paths, exported sessions and personal timing notes out of issues and commits. Use generated fixtures for CI. Report the REAPER version when claiming host behavior. A listening claim needs a listener.
 
 The required checks cover command behavior (test), the published CLI instructions (site) and fault detection (breaks). Only the static setup guide is published.

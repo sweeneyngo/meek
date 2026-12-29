@@ -63,6 +63,13 @@ fn two_files() {
             .output()
             .unwrap()
     };
+    let readable = || {
+        cli()
+            .current_dir(d)
+            .args(["retained", "--bundle", "a", "--snapshot", "snap.json", "--text"])
+            .output()
+            .unwrap()
+    };
     let start = p["rides"][0]["start"].as_u64().unwrap();
     let end = p["rides"][0]["end"].as_u64().unwrap();
     let mut snap = serde_json::json!({"schema":1,"run":a["run"],"vocal":{"db":0,"active":true,"points":[[start,0,0],[start+960,-3,0],[end-960,-3,0],[end,0,0]]}});
@@ -78,10 +85,23 @@ fn two_files() {
         let result: Value = serde_json::from_slice(&compare().stdout).unwrap();
         assert_eq!(result["rides"][0]["status"], status);
         assert_eq!(result["instrumental"], "unknown");
+        let text = readable();
+        assert!(text.status.success());
+        let summary = String::from_utf8(text.stdout).unwrap();
+        assert!(summary.contains(&format!("1.200-1.410 s: {status} | planned -3.00 dB")));
+        assert!(summary.contains("Instrumental fader: unknown"));
     }
+    snap["vocal"] = serde_json::json!({"name":"Renamed","db":p["vocal_db"].as_f64().unwrap()+0.009,"active":true,"points":[[start,0,0],[start+960,-2.991,0],[end-960,-3,0],[end,0,0]]});
+    snap["instrumental"] = serde_json::json!({"db":-1.0});
+    fs::write(d.join("snap.json"), snap.to_string()).unwrap();
+    let summary = String::from_utf8(readable().stdout).unwrap();
+    assert!(summary.contains("Vocal fader: kept") && summary.contains("Instrumental fader: adjusted"));
+    assert!(summary.contains("1.200-1.410 s: kept"));
+    assert_eq!(fs::read_to_string(d.join("snap.json")).unwrap(), snap.to_string());
     snap["run"] = b["run"].clone();
     fs::write(d.join("snap.json"), snap.to_string()).unwrap();
     assert!(!compare().status.success());
+    assert!(!readable().status.success());
     let one = args(d).arg("race").stdout(std::process::Stdio::null()).spawn().unwrap();
     let two = args(d).arg("race").output().unwrap();
     assert_ne!(one.wait_with_output().unwrap().status.success(), two.status.success());

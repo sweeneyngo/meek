@@ -10,6 +10,12 @@ Build locally with Rust 1.88 using `cargo build --locked -p meek`. The two AA co
 4. Review relative levels and each reported jump at a comfortable listening level. Revert individual envelope points or disable the vocal pre-FX volume envelope. Reset both faders to 0 dB for the original relative level. Check peaks before playback. The optional `--neutral` flag suppresses every gain change, including headroom protection.
 5. Run **Snapshot.lua** from that folder in the opened project before and after editing. It writes a new numbered JSON file. Compare each with `meek retained --bundle cover --snapshot cover/snapshot-1.json`. REAPER stores the run and role in each track's extended data so renaming and reordering are safe. Snapshots include ordered FX IDs and enabled flags. FX are unplanned. Fader and ride results distinguish kept, adjusted, removed, bypassed and unknown where applicable. Missing or ambiguous tracks and automation items can give unknown. Changes to the shape or position of individual points can count as adjusted or removed. No training or scoring happens.
 
+## Review your edits
+
+Run `meek retained --bundle cover --snapshot cover/snapshot-2.json --text` to see fader values and the status of each timed ride. Substitute the snapshot you actually saved. Omit `--text` for the original JSON output.
+
+AA compares faders and envelope point levels within a strict 0.01 dB tolerance. It checks point positions on the 48 kHz clock and their shapes. Resetting a nonzero fader to unity removes that suggestion. A missing or ambiguous track is unknown. A snapshot from a different run fails the comparison. A changed curve can have many values, so the summary shows its planned gain and edit status. It does not infer a single replacement gain or judge the edit.
+
 ## Listen for vocal placement
 
 The terminal shows up to three passages to check. The `placement` array in `report.json` and `--json` contains every flagged passage. Start and end are samples on the 48 kHz analysis clock. These are input measurements before faders and rides. The cues never change the plan or apply EQ. Neutral runs skip this analysis.

@@ -289,10 +289,10 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
     }
 }
 
-pub fn retained(bundle: &Path, snapshot: &Path) -> std::result::Result<String, String> {
-    compare(bundle, snapshot).map(|v| v.to_string()).map_err(|e| e.to_string())
+pub fn retained(bundle: &Path, snapshot: &Path, text: bool) -> std::result::Result<String, String> {
+    compare(bundle, snapshot, text).map_err(|e| e.to_string())
 }
-fn compare(bundle: &Path, snapshot: &Path) -> Result<Value> {
+fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     let m = read(&bundle.join("manifest.json"))?;
     let s = read(snapshot)?;
     let path = bundle.join("plan.json");
@@ -308,6 +308,24 @@ fn compare(bundle: &Path, snapshot: &Path) -> Result<Value> {
         _ => "adjusted",
     };
     let v = &s["vocal"];
+    let vocal = fader("vocal", p.vocal_db);
+    let instrumental = fader("instrumental", p.instrumental_db);
+    let mut lines = Vec::new();
+    if text {
+        lines.push("AA edit review | plan vs snapshot".to_owned());
+        for (name, key, gain, status) in [
+            ("Vocal", "vocal", p.vocal_db, vocal),
+            ("Instrumental", "instrumental", p.instrumental_db, instrumental),
+        ] {
+            let actual = s[key]["db"]
+                .as_f64()
+                .map_or_else(|| "unavailable".to_string(), |x| format!("{x:+.2} dB"));
+            lines.push(format!("{name} fader: {status} | planned {gain:+.2} dB | snapshot {actual}"));
+        }
+        if p.rides.is_empty() {
+            lines.push("No pre-FX rides planned.".into());
+        }
+    }
     let mut rides = vec![];
     for r in p.rides {
         let expected = [(r.start, 0.), (r.start + 960, r.gain_db), (r.end - 960, r.gain_db), (r.end, 0.)];
@@ -336,11 +354,22 @@ fn compare(bundle: &Path, snapshot: &Path) -> Result<Value> {
                 }
             }
         };
-        rides.push(json!({"start":r.start,"status":status}));
+        if text {
+            lines.push(format!(
+                "Vocal pre-FX {:.3}-{:.3} s: {status} | planned {:+.2} dB",
+                r.start as f64 / SR as f64,
+                r.end as f64 / SR as f64,
+                r.gain_db
+            ));
+        } else {
+            rides.push(json!({"start":r.start,"status":status}));
+        }
     }
-    Ok(
-        json!({"run":m["run"],"vocal":fader("vocal",p.vocal_db),"instrumental":fader("instrumental",p.instrumental_db),"rides":rides,"fx":"unplanned"}),
-    )
+    if text {
+        lines.push("FX unplanned. Only planned gain changes are compared.".into());
+        return Ok(lines.join("\n"));
+    }
+    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"rides":rides,"fx":"unplanned"}).to_string())
 }
 
 #[cfg(test)]

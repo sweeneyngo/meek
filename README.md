@@ -28,10 +28,10 @@ Use `--neutral` for unity faders and no automation. Use `--json` for a machine-r
 Run **Snapshot.lua** in the project before and after editing. Compare each snapshot with the original plan.
 
 ```sh
-meek retained --bundle cover --snapshot cover/snapshot-1.json
+meek retained --bundle cover --snapshot cover/snapshot-1.json --text
 ```
 
-The report distinguishes retained, adjusted, bypassed, removed and unknown changes. It does not rate your choices. Keep generated folders and private recordings outside Git.
+The report shows planned and observed faders and each timed ride. Omit `--text` for JSON. AA distinguishes kept, adjusted, bypassed, removed and unknown changes. It does not rate your choices. Keep generated folders and private recordings outside Git.
 
 ## What counts as progress
 

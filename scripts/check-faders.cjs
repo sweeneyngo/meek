@@ -49,17 +49,21 @@ const hook = String.raw`
   set(bed,"B_MUTE",0)
   save(5,0.5)
 
-  local function toggle(t,kind)
+  local function action(labelWanted,take)
     local section=r.SectionFromUniqueID(0)
-    local action
     for i=0,50000 do
       local id,label=r.kbd_enumerateActions(section,i)
       if not id or id==0 then break end
-      if label=="Track: Toggle track "..kind.." envelope visible" then action=id;break end
+      if label==labelWanted or (take and label:lower():match(labelWanted.."$")) then
+        r.Main_OnCommand(id,0)
+        return
+      end
     end
-    assert(action,"Cannot confirm English track "..kind.." action")
+    error("Cannot confirm English action: "..labelWanted)
+  end
+  local function toggle(t,kind)
     r.SetOnlyTrackSelected(t)
-    r.Main_OnCommand(action,0)
+    action("Track: Toggle track "..kind.." envelope visible")
   end
   set(bed,"I_SOLO",1)
   assert(r.GetMediaTrackInfo_Value(bed,"I_SOLO")>0)
@@ -88,8 +92,11 @@ const hook = String.raw`
   save(10,0.5)
 
   -- Restore the static faders before testing unrelated edits.
-  r.Main_openProject("noprompt:"..adjustedFile)
-  vocal,bed=r.GetTrack(0,0),r.GetTrack(0,1)
+  local function reopen(path)
+    r.Main_openProject("noprompt:"..path)
+    vocal,bed=r.GetTrack(0,0),r.GetTrack(0,1)
+  end
+  reopen(adjustedFile)
   toggle(vocal,"pre-FX volume")
   local pre=assert(r.GetTrackEnvelopeByChunkName(vocal,"<VOLENV"))
   assert(select(2,r.GetEnvelopeStateChunk(pre,"",false)):match("ACT 1"))
@@ -103,6 +110,53 @@ const hook = String.raw`
   local expected=(r.GetExePath().."/Plugins/FX/ReaEQ.dll"):lower():gsub("\\","/")
   assert(ok and id:lower():gsub("\\","/"):match("^(.-)<")==expected)
   save(12,0.5)
+
+  local function roundtrip(i,edit)
+    reopen(adjustedFile)
+    for j,t in ipairs({vocal,bed}) do
+      local item=assert(r.GetTrackMediaItem(t,0))
+      edit(j,t,item,assert(r.GetActiveTake(item)))
+    end
+    save(i,0.5)
+    local target=dir.."Media"..i..".rpp"
+    assert(not r.file_exists(target))
+    r.Main_SaveProjectEx(0,target,8)
+    assert(r.file_exists(target))
+    reopen(target)
+    save(i+1,0.5)
+  end
+  roundtrip(13,function(j,t,item,take)
+    local sign=j==1 and 1 or -1
+    assert(r.SetMediaItemInfo_Value(item,"D_VOL",10^(-.5*sign/20)))
+    assert(r.SetMediaItemTakeInfo_Value(take,"D_VOL",10^(.25*sign/20)))
+    set(t,"D_PAN",.15*sign)
+    assert(r.SetMediaItemTakeInfo_Value(take,"D_PAN",-.2*sign))
+  end)
+  roundtrip(15,function(j,t,item,take)
+    toggle(t,j==1 and "pan" or "pre-FX pan")
+    local pan=assert(r.GetTrackEnvelopeByChunkName(t,j==1 and "<PANENV2" or "<PANENV"))
+    assert(r.InsertEnvelopePoint(pan,1,.75,0,0,false,false))
+    r.SelectAllMediaItems(0,false)
+    r.SetMediaItemSelected(item,true)
+    action("toggle take "..(j==1 and "volume" or "pan").." envelope",true)
+    local e=assert(r.GetTakeEnvelope(take,0))
+    assert(r.InsertEnvelopePoint(e,1,.65,0,0,false,false))
+  end)
+  for muted=1,2 do
+    roundtrip(15+2*muted,function(j,t,item,take)
+      if j==muted then assert(r.SetMediaItemInfo_Value(item,"B_MUTE",1));return end
+      assert(r.TakeFX_AddByName(take,"VST: ReaEQ (Cockos)",-1)==0)
+      local valid,fx=r.TakeFX_GetNamedConfigParm(take,0,"fx_ident")
+      assert(valid and fx:lower():gsub("\\","/"):match("^(.-)<")==expected)
+    end)
+  end
+  reopen(adjustedFile)
+  assert(r.SplitMediaItem(r.GetTrackMediaItem(vocal,0),1.5))
+  save(21,0.5)
+  assert(r.AddTakeToMediaItem(r.GetTrackMediaItem(bed,0)))
+  save(22,0.5)
+  reopen(adjustedFile)
+  save(23,0.5)
 `
 const base = fs.readFileSync(path.join(__dirname,'preview.lua'),'utf8').replace(/\r\n/g,'\n')
 const end = '\nend\n\nlocal ok,err'
@@ -111,7 +165,26 @@ fs.writeFileSync(file('inspect.lua'),spec.header+base.replace(end,()=>hook+end),
 launch(dir,profile,'inspect')
 assert.equal(fs.readFileSync(file('host.txt'),'utf8'),'7.76/x64 OK')
 const near = (a,b)=>assert(Number.isFinite(a) && Math.abs(a-b)<0.001,a+' vs '+b)
-for (let i=1;i<=12;i++) {
+const defaults={item_gain:1,take_gain:1,track_pan:0,take_pan:0,item_muted:false,
+  pan_automation:false,take_envelopes:0,take_fx:0}
+function media(i,track,sign) {
+  if (i===22 || (i===21 && sign===1)) {
+    assert.equal(track.media,null)
+    return {status:'unknown',changes:null}
+  }
+  let changes={}
+  if (i===13 || i===14) {
+    changes={item_gain:10**(-.5*sign/20),take_gain:10**(.25*sign/20),track_pan:.15*sign,take_pan:-.2*sign}
+    for (const key of ['item_gain','take_gain']) {
+      assert(Math.abs(track.media[key]/changes[key]-1)<=1e-6,key)
+      changes[key]=track.media[key] // Project save rounds linear gains to six decimals.
+    }
+  } else if (i===15 || i===16) changes={pan_automation:true,take_envelopes:1}
+  else if (i>=17 && i<=20) changes=(i<=18)===(sign===1)?{item_muted:true}:{take_fx:1}
+  assert.deepEqual(track.media,{...defaults,...changes})
+  return {status:Object.keys(changes).length?'changed':'matched',changes}
+}
+for (let i=1;i<=23;i++) {
   const name = 'snapshot-'+i+'.json'
   const shot = json(name)
   const state = JSON.parse(run(cli,['retained','--bundle',dir,'--snapshot',file(name)]))
@@ -125,7 +198,8 @@ for (let i=1;i<=12;i++) {
   assert.equal(shot.instrumental.fx_count,i===12?1:0)
   assert.equal(shot.vocal.fx_count,0)
   assert.deepEqual(state.edit_context,{
-    vocal_pre_fx:i>=11?'changed':'matched',instrumental_pre_fx:'matched',
+    vocal_media:media(i,shot.vocal,1),instrumental_media:media(i,shot.instrumental,-1),
+    vocal_pre_fx:i===11||i===12?'changed':'matched',instrumental_pre_fx:'matched',
     vocal_return_fx:'matched',instrumental_fx:i===12?'changed':'matched'
   })
   const balance = state.fader_balance

@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { expectations, renderCopy } = require('./preview.cjs')
+const { checkEdits, expectations, renderCopy } = require('./preview.cjs')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -19,6 +19,22 @@ const base = [
   '  RENDER_RANGE 1 0 0 0 1000'
 ]
 const template = count => [...base,...Array(count).fill('    MUTESOLO 0 0 0'),'>'].join('\r\n')
+
+test('a fresh preview requires known original envelopes, effects and media on both tracks', () => {
+  const clean = {
+    vocal_pre_fx:'matched', instrumental_pre_fx:'matched', vocal_return_fx:'matched', instrumental_fx:'matched',
+    vocal_media:{status:'matched',changes:{}}, instrumental_media:{status:'matched',changes:{}}
+  }
+  checkEdits(clean)
+  assert.throws(()=>checkEdits(null),/before rendering/)
+  for (const key of Object.keys(clean)) {
+    for (const status of ['changed','unknown',undefined]) {
+      const value = key.endsWith('_media') ? {status} : status
+      assert.throws(()=>checkEdits({...clean,[key]:value}),new RegExp(key))
+    }
+    assert.throws(()=>checkEdits({...clean,[key]:null}),new RegExp(key))
+  }
+})
 
 test('fall back when effects are skipped and check exact ride edges', () => {
   const empty = expectations({ ...report, space: { entry: null, returns: [] } }, manifest)

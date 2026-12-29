@@ -120,7 +120,7 @@ Read this alongside the ride and effect checks. Clip gain, routing, automation a
 
 Check **Other edits** in `meek retained --text` before interpreting a fader move. A +0.50 dB change can accompany a new gain cut later in the song. The original rides can all read `kept` in that case.
 
-The JSON field `edit_context` reports four checks. Each is `matched`, `changed` or `unknown`. An import that stopped has no comparison and returns `edit_context: null`.
+The JSON field `edit_context` reports four envelope and effect checks. Each is `matched`, `changed` or `unknown`. An import that stopped has no comparison and returns `edit_context: null`.
 
 | Field | What AA compares |
 | --- | --- |
@@ -131,7 +131,18 @@ The JSON field `edit_context` reports four checks. Each is `matched`, `changed` 
 
 For `changed`, inspect the indicated envelope or FX chain before attributing the difference to the fader. An added point or disabled effect can change the report even if it has little audible impact. For `unknown`, check that the tracks and effects can be identified. An earlier bundle’s snapshot script can lack the effect counts. Keep those older readings separate.
 
-Even four matches cover only the tracked controls. Take gain, other routing, master processing and untracked automation can still affect the mix. AA neither approves an edit nor learns a preference from this report.
+**Vocal media** and **Backing media** show changes to a single item and its take on each track. For example, raising the lead fader by 0.50 dB while lowering take gain by 0.50 dB can leave the vocal level unchanged. With a compressor in between, the change can also affect the dynamics. Compare the same phrase with the backing playing. Check the item and take properties before adjusting the fader again.
+
+In JSON, `vocal_media` and `instrumental_media` inside `edit_context` each give a `status` and a `changes` object. A match has no changed fields. An earlier script, a missing or split item, more than one take or incomplete readings give `unknown` with `changes: null`. The fader difference remains a separate measurement.
+
+| Changed field | How to read it |
+| --- | --- |
+| `item_gain`, `take_gain` | Linear gain relative to unity. Text shows dB, silence at zero and inverted polarity for negative take gain. |
+| `track_pan`, `take_pan` | Static pan from −1 (left) to +1 (right). Text shows a percentage. |
+| `item_muted`, `pan_automation` | Item mute or a non-default pre-FX or post-FX pan envelope. A centered knob can coexist with pan automation. |
+| `take_envelopes`, `take_fx` | Counts on the take, including inactive envelopes or bypassed effects. Inspect them in REAPER. |
+
+These checks cover specific controls. They cannot confirm source identity, timing, pan law, all routing or master processing. AA neither approves an edit nor learns a preference from this report.
 
 ## Listen for vocal placement
 
@@ -206,7 +217,7 @@ Windows launches one isolated REAPER job at a time on a separate desktop. This s
 
 If words disappear against the backing in several sections, try adding `--trial-vocal-db=0.5` to the preview command above. For a lead that sits too far forward, try `--trial-vocal-db=-0.5`. Use one change from 0.10 to 1.00 dB in either direction, within the existing fader and relative gain limits. Leave the flag off for a neutral print or when only one phrase needs help.
 
-The helper checks and saves the first mix before making a separate `session/Trial.rpp`. It reopens the copy and verifies that only the vocal fader changed. Any post-fader room and echo follow that move. Use the trial only if `trial/verified.json` passes. Its comparison lists the original and revised gains and the project to reopen if you prefer the original. The plan and first project stay intact.
+The preview helper requires matching envelope, effect and media checks on the reopened original before rendering. Use the CLI and preview script from the same checkout. The helper checks and saves the first mix before making a separate `session/Trial.rpp`. It reopens the copy and verifies that only the vocal fader changed. Any post-fader room and echo follow that move. Use the trial only if `trial/verified.json` passes. Its comparison lists the original and revised gains and the project to reopen if you prefer the original. The plan and first project stay intact.
 
 For an output folder named `first-pass`, compare the two prints over seconds 30–50 like this. Adjust both boundaries in 48 kHz frames to fit your song.
 

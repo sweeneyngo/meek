@@ -1,5 +1,5 @@
 //! Optional leveling looks at the signal after pre-FX rides and before inserts or faders.
-use super::{HOP, Ride, SR, deess::Selection, median, rounded};
+use super::{HOP, Ride, SR, Serialize, deess::Selection, median, rounded};
 use crate::stats::percentile;
 
 #[derive(Default)]
@@ -17,7 +17,49 @@ pub(super) struct Leveling {
     pub first_peak_start: Option<usize>,
     pub threshold: Option<f64>,
     pub ratio: Option<f64>,
+    pub leveling_check: Option<LevelingCheck>,
     pub estimated_crest_reduction_db: Option<f64>,
+}
+
+/// Dry vocal ranges for checking release on the plan clock. The drop compares
+/// the quietest peak block to the loudest block of the softer sound.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct LevelingCheck {
+    pub peak: [usize; 2],
+    pub recovery: [usize; 2],
+    pub drop_db: f64,
+}
+
+// A 40 ms rise followed by 40 ms of softer singing within the 125 ms
+// release. Search across second boundaries but never across missing hops.
+// For equal peak floors (0.01 dB), try shorter transitions first, then earlier times.
+fn release_check(untreated: Vec<Vec<(usize, f64)>>, qualifies: &[bool], threshold: f64, bed_end: usize) -> Option<LevelingCheck> {
+    let frames: Vec<_> = untreated.into_iter().flatten().collect();
+    let mut best = None;
+    let mut strongest = f64::NEG_INFINITY;
+    for gap in 0..=6 {
+        for section in frames.windows(8 + gap) {
+            let first = section[0].0;
+            let next = section[4 + gap].0;
+            if section[7 + gap].0 != first + (7 + gap) * HOP || next + 4 * HOP > bed_end || !qualifies[section[3].0 / SR] {
+                continue;
+            }
+            let floor = section[..4].iter().map(|f| f.1).fold(f64::INFINITY, f64::min);
+            if floor <= threshold || rounded(floor) <= strongest {
+                continue;
+            }
+            let ceiling = section[4 + gap..].iter().map(|f| f.1).fold(f64::NEG_INFINITY, f64::max);
+            if ceiling < threshold && floor - ceiling >= 6. {
+                strongest = rounded(floor);
+                best = Some(LevelingCheck {
+                    peak: [first, first + 4 * HOP],
+                    recovery: [next, next + 4 * HOP],
+                    drop_db: rounded(floor - ceiling),
+                });
+            }
+        }
+    }
+    best
 }
 
 impl Drive {
@@ -41,7 +83,7 @@ impl Drive {
         self.untreated[second].push((start, rms_db));
     }
 
-    pub fn evaluate(self, deess: &Selection) -> Leveling {
+    pub fn evaluate(mut self, deess: &Selection, bed_end: usize) -> Leveling {
         let mut result = Leveling {
             frames: self.levels.len(),
             ..Default::default()
@@ -56,17 +98,17 @@ impl Drive {
         let mut crests = vec![];
         // Leveling precedes the de-esser, so its input spread includes the
         // consonants. Only independent peaks can justify adding it.
-        for (second, frames) in self.untreated.iter().enumerate() {
-            let levels: Vec<_> = frames
-                .iter()
-                .filter_map(|&(start, db)| (!deess.covers(start)).then_some(db))
-                .collect();
+        let mut qualifies = vec![false; self.untreated.len()];
+        for (second, frames) in self.untreated.iter_mut().enumerate() {
+            frames.retain(|&(start, _)| !deess.covers(start));
+            let levels: Vec<_> = frames.iter().map(|&(_, db)| db).collect();
             if levels.len() < 40 {
                 continue;
             }
             result.active += 1;
             let crest = percentile(&levels, 90.);
             if crest - median(&levels) >= 3. && crest > threshold {
+                qualifies[second] = true;
                 result.first_peak_start.get_or_insert(second * SR);
                 crests.push(crest);
             }
@@ -76,6 +118,7 @@ impl Drive {
             let ratio = rounded((1.5 + (range - 5.) / 10.).clamp(1.5, 2.));
             result.threshold = Some(threshold);
             result.ratio = Some(ratio);
+            result.leveling_check = release_check(self.untreated, &qualifies, threshold, bed_end);
             // Static transfer curve at a typical qualifying crest. REAPER's
             // detector, attack, release and any upstream EQ can change this.
             result.estimated_crest_reduction_db = Some(rounded((median(&crests) - threshold) * (1. - 1. / ratio)));

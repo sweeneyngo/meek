@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 mod ambience;
 pub use ambience::{Ambience, SpaceCheck, ambience};
 mod compression;
+pub use compression::LevelingCheck;
 mod deess;
 mod foundation;
 pub use foundation::{EqAudition, Foundation, Response};

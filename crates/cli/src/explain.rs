@@ -10,6 +10,26 @@ fn span(event: &Value, clock: f64) -> String {
     format!("{:.3}-{:.3} s", seconds("start"), seconds("end"))
 }
 
+fn leveling_check(response: &Value, clock: f64) -> String {
+    let cue = &response["leveling_check"];
+    let where_to_listen = if cue.is_object() {
+        let time = |v: &Value| format!("{:.2}-{:.2} s", v[0].as_f64().unwrap() / clock, v[1].as_f64().unwrap() / clock);
+        format!(
+            "Play through {} and the softer vocal at {}. The dry level drops at least {} dB.",
+            time(&cue["peak"]),
+            time(&cue["recovery"]),
+            cue["drop_db"]
+        )
+    } else {
+        let start = response["first_peak_start"].as_f64().unwrap() / clock;
+        format!("Check {start:.2}-{:.2} s and the next soft sound.", start + 1.)
+    };
+    format!(
+        "{where_to_listen} After pre-FX rides the level spread is {} dB. Estimated steady reduction at a typical peak is {} dB. Match loudness and bypass only this insert. Listen for a flattened accent or a quieter syllable lost during release.",
+        response["post_ride_range_db"], response["estimated_crest_reduction_db"]
+    )
+}
+
 fn eq_check(evidence: &Value, clock: f64) -> String {
     let cue = &evidence["eq_audition"];
     let time = |v: &Value| format!("{:.2}-{:.2} s", v[0].as_f64().unwrap() / clock, v[1].as_f64().unwrap() / clock);
@@ -51,19 +71,7 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     for (index, stage) in stages.iter().enumerate() {
         let (label, why) = match stage["role"].as_str() {
             Some("low_mid") => ("ReaEQ", eq_check(evidence, clock)),
-            Some("leveling") if evidence["response"].is_object() => {
-                let response = &evidence["response"];
-                let start = response["first_peak_start"].as_f64().unwrap() / clock;
-                (
-                    "ReaComp leveling",
-                    format!(
-                        "Check {start:.2}-{:.2} s. After pre-FX rides the level spread is {} dB. Estimated steady reduction at a typical peak is {} dB. Compare bypass for flattened accents or a quiet word lost during release.",
-                        start + 1.,
-                        response["post_ride_range_db"],
-                        response["estimated_crest_reduction_db"]
-                    ),
-                )
-            }
+            Some("leveling") if evidence["response"].is_object() => ("ReaComp leveling", leveling_check(&evidence["response"], clock)),
             Some("leveling") => (
                 "ReaComp leveling",
                 format!(
@@ -196,6 +204,14 @@ mod tests {
         assert!(text.contains("Check 1.00-2.00 s") && text.contains("9.54 dB"));
         assert!(text.contains("Estimated steady reduction") && text.contains("0.28 dB"));
         assert!(!text.contains("12 dB"));
+        let mut focused = value;
+        focused["foundation"]["evidence"]["response"]["leveling_check"] = json!({
+            "peak":[46080,48000], "recovery":[50880,52800], "drop_db":9.54
+        });
+        let text = summary(&focused).join("\n");
+        assert!(text.contains("0.96-1.00 s") && text.contains("1.06-1.10 s"));
+        assert!(text.contains("dry level drops at least 9.54 dB") && text.contains("bypass only this insert"));
+        assert!(text.contains("Estimated steady reduction") && !text.contains("Check 1.00-2.00 s"));
     }
 
     #[test]

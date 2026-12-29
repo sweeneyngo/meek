@@ -1,5 +1,5 @@
 //! Dry-input evidence for an optional audition. Never infer a target from another mixer.
-use super::compression::Drive;
+use super::compression::{Drive, LevelingCheck};
 use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, T, Track, db, median, rounded};
 use crate::stats::percentile;
 
@@ -23,6 +23,8 @@ pub struct Response {
     pub active_windows: usize,
     pub peak_windows: usize,
     pub first_peak_start: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leveling_check: Option<LevelingCheck>,
     pub post_ride_frames: usize,
     pub post_ride_range_db: Option<f64>,
     pub estimated_crest_reduction_db: Option<f64>,
@@ -176,7 +178,7 @@ pub(super) fn suggest(
         let typical = median(&levels);
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
         let selection = super::deess::select(x, p, &events, typical);
-        let leveling = drive.evaluate(&selection);
+        let leveling = drive.evaluate(&selection, bed_end);
         result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));
@@ -184,6 +186,7 @@ pub(super) fn suggest(
             active_windows: leveling.active,
             peak_windows: leveling.peaks,
             first_peak_start: leveling.first_peak_start,
+            leveling_check: leveling.leveling_check,
             post_ride_frames: leveling.frames,
             post_ride_range_db: leveling.range_db,
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,

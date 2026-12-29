@@ -25,6 +25,9 @@ pub struct Response {
     pub first_peak_start: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leveling_check: Option<LevelingCheck>,
+    /// Post-ride 85th percentile when input level alone ruled out leveling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leveling_below_gate_dbfs: Option<f64>,
     pub post_ride_frames: usize,
     pub post_ride_range_db: Option<f64>,
     pub estimated_crest_reduction_db: Option<f64>,
@@ -192,6 +195,7 @@ pub(super) fn suggest(
             peak_windows: leveling.peaks,
             first_peak_start: leveling.first_peak_start,
             leveling_check: leveling.leveling_check,
+            leveling_below_gate_dbfs: leveling.below_gate_dbfs,
             post_ride_frames: leveling.frames,
             post_ride_range_db: leveling.range_db,
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,

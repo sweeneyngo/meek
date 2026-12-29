@@ -372,7 +372,12 @@ mod stack;
 
 // Four identical two-second cells. All transitions are at zero crossings.
 fn review_ride_cell(level: impl Fn(usize) -> f64) -> meek_core::prepare::Review {
+    review_ride_export(level, 0., true)
+}
+
+fn review_ride_export(level: impl Fn(usize) -> f64, trim_db: f64, responsive: bool) -> meek_core::prepare::Review {
     use meek_core::prepare::review_with_inserts;
+    let gain = 10_f64.powf(trim_db / 20.);
     let src = Source {
         rate: SR,
         frames: 8 * SR,
@@ -383,11 +388,62 @@ fn review_ride_cell(level: impl Fn(usize) -> f64) -> meek_core::prepare::Review 
     for (v, b) in voice.0.iter_mut().zip(&mut bed.0) {
         for (i, (lead, backing)) in v.iter_mut().zip(b).enumerate() {
             let phase = std::f64::consts::TAU * i as f64 / SR as f64;
-            *lead = (level(i % (2 * SR) * 1000 / SR) * (1000. * phase).sin()) as f32;
-            *backing = (0.04 * (800. * phase).sin()) as f32;
+            *lead = (gain * level(i % (2 * SR) * 1000 / SR) * (1000. * phase).sin()) as f32;
+            *backing = (gain * 0.04 * (800. * phase).sin()) as f32;
         }
     }
-    review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap()
+    review_with_inserts(&voice, &bed, src.clone(), src, false, responsive).unwrap()
+}
+
+#[test]
+fn quieter_exports_keep_independent_crests_until_the_leveling_gate() {
+    let level = |ms| match ms {
+        300..700 => 0.12,
+        940..1090 => 0.076,
+        _ => 0.04,
+    };
+    // The 85th percentile is the 0.12 sine at -21.4267 dBFS plus trim.
+    // Trims of -14.55 and -14.6 straddle -36 dBFS before threshold rounding.
+    for (trim, threshold) in [(0., -22.4), (-12., -34.4), (-14., -36.4), (-14.5, -36.9), (-14.55, -37.)] {
+        let review = review_ride_export(level, trim, true);
+        assert_eq!(review.plan.rides.len(), 4);
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(f.leveling_threshold_db, Some(threshold));
+        assert!(r.leveling_below_gate_dbfs.is_none());
+        assert_eq!((r.peak_windows, r.active_windows, r.post_ride_frames), (4, 8, 784));
+        assert_eq!((r.post_ride_range_db, r.leveling_ratio), (Some(9.54), Some(1.95)));
+        assert_eq!(r.leveling_check.unwrap().peak, [660 * SR / 1000, 700 * SR / 1000]);
+    }
+    let fixed = review_ride_export(level, -14.5, false).foundation.unwrap();
+    assert_eq!(fixed.leveling_threshold_db, Some(-32.));
+    assert!(fixed.response.is_none());
+    let below = review_ride_export(level, -14.6, true).foundation.unwrap();
+    let r = below.response.unwrap();
+    assert_eq!(r.post_ride_range_db, Some(9.54));
+    assert_eq!((r.peak_windows, r.leveling_below_gate_dbfs), (4, Some(-36.03)));
+    assert_eq!((below.leveling_threshold_db, r.leveling_ratio), (None, None));
+    assert!(r.leveling_check.is_none() && r.estimated_crest_reduction_db.is_none());
+}
+
+#[test]
+fn a_lower_leveling_floor_does_not_promote_steady_or_already_ridden_exports() {
+    for accented in [false, true] {
+        let level = |ms| {
+            if accented && (400..600).contains(&(ms % 1000)) {
+                0.12
+            } else {
+                0.04
+            }
+        };
+        let review = review_ride_export(level, -10.5, true);
+        assert_eq!(review.plan.rides.len(), if accented { 8 } else { 0 });
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(r.post_ride_range_db, Some(if accented { 6.54 } else { 0. }));
+        assert_eq!(r.peak_windows, 0);
+        assert_eq!((f.leveling_threshold_db, r.leveling_ratio), (None, None));
+    }
 }
 
 #[test]
@@ -414,12 +470,12 @@ fn boundary_ride_preserves_independent_peaks_in_either_neighboring_second() {
             let r = f.response.unwrap();
             assert_eq!((r.peak_windows, r.active_windows), (4, 8), "start={start} ms, accent={accent}");
             // RMS of a 0.12 sine is -21.43 dBFS. Its contrast to 0.04 is 9.54 dB.
-            assert_eq!(f.leveling_threshold_db, Some(-22.));
+            assert_eq!(f.leveling_threshold_db, Some(-22.4));
             assert_eq!(r.leveling_ratio, Some(1.95));
             assert_eq!(r.first_peak_start, Some(start / 1000 * SR));
             assert_eq!(r.post_ride_frames, if accent { 784 } else { 800 });
             assert_eq!(r.post_ride_range_db, Some(9.54));
-            assert_eq!(r.estimated_crest_reduction_db, Some(0.28));
+            assert_eq!(r.estimated_crest_reduction_db, Some(0.47));
         }
     }
 }
@@ -516,6 +572,24 @@ fn review_bursts(voice: &Audio, bed: &Audio, rate: usize, responsive: bool) -> m
 fn check_bursts(hz: f64, level: f64, low: f64, count: usize) -> meek_core::prepare::Review {
     let (voice, bed) = burst_signals(hz, level, low, count, 0.);
     review_bursts(&voice, &bed, SR, true)
+}
+
+#[test]
+fn quiet_export_consonants_alone_do_not_justify_leveling() {
+    // A shared backing accent prevents rides. At -34.77 dBFS the six
+    // 160 ms bursts clear the new threshold but belong to the de-esser.
+    let (voice, mut bed) = burst_signals(7000., 0.23, 0., 6, -19.);
+    for second in bed.0.iter_mut().flat_map(|ch| ch.chunks_exact_mut(SR)) {
+        for sample in &mut second[SR * 4 / 10..SR * 56 / 100] {
+            *sample *= 4.;
+        }
+    }
+    let review = review_bursts(&voice, &bed, SR, true);
+    assert!(review.plan.rides.is_empty());
+    let f = review.foundation.unwrap();
+    let r = f.response.unwrap();
+    assert_eq!((r.deess_spans.len(), r.peak_windows), (6, 0));
+    assert_eq!((f.leveling_threshold_db, r.leveling_ratio), (None, None));
 }
 
 #[test]
@@ -699,7 +773,7 @@ fn leveling_recovery_can_cross_a_second_but_cannot_skip_a_gap() {
         });
         assert!(review.plan.rides.is_empty());
         let f = review.foundation.unwrap();
-        assert_eq!(f.leveling_threshold_db, Some(-22.));
+        assert_eq!(f.leveling_threshold_db, Some(-22.4));
         let r = f.response.unwrap();
         assert_eq!(r.peak_windows, 4);
         if gap || shoulder_ms > 60 {

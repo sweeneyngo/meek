@@ -104,6 +104,11 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
         path.push(label);
         notes.push(format!("Insert {} | {label} | {why}", index + 1));
     }
+    if let Some(high) = evidence["response"]["leveling_below_gate_dbfs"].as_f64() {
+        notes.push(format!(
+            "Leveling | Skipped despite repeated peaks. The post-ride 85th percentile (about {high:.2} dBFS) fell below -36 dBFS. Listen to the peaks against the backing before adding compression."
+        ));
+    }
     path.push("vocal fader");
     let backing = plan["instrumental_db"].as_f64().unwrap();
     let relative = plan["vocal_db"].as_f64().unwrap() - backing;
@@ -219,6 +224,19 @@ mod tests {
         value["foundation"]["stages"] = json!([{"role":"de_essing","wet_points":[[0,0]]}]);
         let text = summary(&value).join("\n");
         assert!(text.contains("ReaComp de-essing") && !text.contains("No de-esser proposed"));
+    }
+
+    #[test]
+    fn explain_why_repeated_peaks_can_still_skip_leveling() {
+        let mut value = json!({
+            "plan":{"clock":48000,"vocal_db":0,"instrumental_db":0},
+            "foundation":{"stages":[],"evidence":{"response":{"leveling_below_gate_dbfs":-36.03}}}
+        });
+        let text = summary(&value).join("\n");
+        assert!(text.contains("Skipped despite repeated peaks") && text.contains("-36.03 dBFS"));
+        assert!(text.contains("below -36 dBFS") && !text.contains("ReaComp leveling"));
+        value["foundation"]["evidence"]["response"] = json!({"peak_windows":0});
+        assert!(!summary(&value).join("\n").contains("Skipped despite repeated peaks"));
     }
 
     #[test]

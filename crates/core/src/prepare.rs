@@ -1,7 +1,7 @@
 //! AA v1. All time coordinates below are samples at 48 kHz, except Source.frames.
 use crate::{
-    dsp::{Audio, HOP, SR},
-    features::track,
+    dsp::{Audio, HOP, SR, T},
+    features::{Track, track},
     stats::{db, median},
 };
 use serde::{Deserialize, Serialize};
@@ -136,6 +136,88 @@ fn rounded(db: f64) -> f64 {
 }
 
 pub fn plan(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<MixPlan, String> {
+    analyze(v, b, vocal, instrumental, neutral).map(|(plan, _)| plan)
+}
+
+/// Input measurements only. These listening cues never become plan actions.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Placement {
+    pub start: usize,
+    pub end: usize,
+    pub kind: &'static str,
+    pub confidence: &'static str,
+    pub vocal_minus_bed_db: f64,
+    pub shared_percent: f64,
+    pub cue: &'static str,
+}
+
+fn placement(phrases: &[[usize; 2]], vocal: &Track, backing: &Track, gate: f64) -> Vec<Placement> {
+    let mut notes = Vec::new();
+    for &[start, end] in phrases {
+        let stop = end.div_ceil(HOP).min(backing.k.len()).min(vocal.k.len());
+        for first in (start / HOP..stop).step_by(200) {
+            let last = (first + 200).min(stop);
+            let mut levels = Vec::new();
+            let mut overlap = Vec::new();
+            for i in first..last {
+                let v = db(vocal.k[i] as f64);
+                let b = db(backing.k[i] as f64);
+                if v < gate || v <= -85. || b <= -75. {
+                    continue;
+                }
+                // Intersection of normalized spectra. A gain change alone cannot increase it.
+                let mut shared = 0.;
+                for (j, &hz) in T.centers.iter().enumerate() {
+                    if (250.0..=4000.0).contains(&hz) {
+                        let fraction = |x: &Track| x.bands[i][j] as f64 * T.k_band[j] / x.k[i] as f64;
+                        shared += fraction(vocal).min(fraction(backing));
+                    }
+                }
+                levels.push(v - b);
+                overlap.push(shared.min(1.));
+            }
+            if levels.len() < 50 || levels.len() * 4 < (last - first) * 3 {
+                continue;
+            }
+            let difference = median(&levels);
+            let shared = median(&overlap);
+            let (kind, cue, count) = if (-12.0..=-5.0).contains(&difference) {
+                (
+                    "low_vocal",
+                    "Compare the proposed fader with unity in the full mix. Check whether words still recede.",
+                    levels.iter().filter(|&&d| (-12.0..=-5.0).contains(&d)).count(),
+                )
+            } else if difference.abs() <= 3. && shared >= 0.60 {
+                (
+                    "possible_masking",
+                    "Listen for words obscured by the backing at similar levels. Compare with the vocal solo before changing EQ.",
+                    levels.iter().zip(&overlap).filter(|(d, s)| d.abs() <= 3. && **s >= 0.60).count(),
+                )
+            } else {
+                continue;
+            };
+            if count * 4 < levels.len() * 3 {
+                continue;
+            }
+            notes.push(Placement {
+                start: first * HOP,
+                end: end.min(last * HOP),
+                kind,
+                confidence: if count * 10 >= levels.len() * 9 {
+                    "consistent"
+                } else {
+                    "tentative"
+                },
+                vocal_minus_bed_db: rounded(difference),
+                shared_percent: rounded(shared * 100.),
+                cue,
+            });
+        }
+    }
+    notes
+}
+
+pub fn analyze(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: bool) -> Result<(MixPlan, Vec<Placement>), String> {
     for (x, s) in [(v, &vocal), (b, &instrumental)] {
         if x.is_empty() || x.0[1].len() != x.len() || s.rate == 0 || x.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
             return Err("invalid decoded audio".into());
@@ -164,11 +246,13 @@ pub fn plan(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: 
     }
     if neutral {
         p.reasons.push("Neutral requested. Check summed peaks before playback.".into());
-        return Ok(p);
+        return Ok((p, vec![]));
     }
-    let levels = |x: &Audio| track(x, false).k.iter().map(|&k| db((k as f64).max(1e-20))).collect::<Vec<_>>();
-    let voice = levels(v);
-    let bed = levels(b);
+    let levels = |x: &Track| x.k.iter().map(|&k| db((k as f64).max(1e-20))).collect::<Vec<_>>();
+    let vt = track(v, false);
+    let bt = track(b, false);
+    let voice = levels(&vt);
+    let bed = levels(&bt);
     let gate = voice.iter().copied().fold(f64::NEG_INFINITY, f64::max) - 28.;
     let limit = v
         .len()
@@ -262,5 +346,6 @@ pub fn plan(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: 
     }
     p.actions = p.action_index();
     p.validate()?;
-    Ok(p)
+    let notes = placement(&p.phrases, &vt, &bt, gate);
+    Ok((p, notes))
 }

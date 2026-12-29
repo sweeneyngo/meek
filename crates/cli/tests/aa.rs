@@ -102,6 +102,33 @@ fn two_files() {
     );
 }
 #[test]
+fn placement_report() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "聲 音.wav", "aevalsrc=0.08*sin(2*PI*1000*t):s=48000:d=2");
+    fixture(d, "bed.flac", "aevalsrc=0.08*sin(2*PI*1020*t):s=48000:d=2");
+    let out = args(d).arg("report").output().unwrap();
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let stored: Value = serde_json::from_slice(&fs::read(d.join("report/report.json")).unwrap()).unwrap();
+    assert_eq!(report, stored);
+    assert_eq!(report["placement"][0]["kind"], "possible_masking");
+    assert!(report["plan"].get("placement").is_none());
+    let human = cli()
+        .current_dir(d)
+        .args(["prepare", "--vocal", "聲 音.wav", "--inst", "bed.flac", "--out", "text"])
+        .output()
+        .unwrap();
+    assert!(human.status.success());
+    let text = String::from_utf8(human.stdout).unwrap();
+    assert!(text.contains("Possible masking") && text.contains("spectral overlap"));
+    assert_eq!(
+        fs::read(d.join("report/plan.json")).unwrap(),
+        fs::read(d.join("text/plan.json")).unwrap()
+    );
+}
+
+#[test]
 fn arguments() {
     for name in ["prepare", "finish", "check", "baseline", "reference", "retained"] {
         assert!(cli().args([name, "--help"]).output().unwrap().status.success())

@@ -1,2 +1,3 @@
 crates/core/src/prepare.rs	rounded(delta.clamp(-6., 6.))	rounded(-delta.clamp(-6., 6.))	AA reverses the fader correction	aa::clean_and_scaled
 crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::two_files
+crates/core/src/prepare.rs	shared >= 0.60	shared < 0.60	AA misses competing frequency bands	aa::placement_evidence

@@ -1,6 +1,6 @@
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{MixPlan, Source, plan},
+    prepare::{MixPlan, Source, analyze},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -162,7 +162,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
     if v.hash == b.hash {
         return Err("vocal and instrumental are identical".into());
     }
-    let p = plan(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
+    let (p, placement) = analyze(&v.audio, &b.audio, v.source, b.source, o.neutral)?;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
             "-{:x}",
@@ -196,7 +196,7 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
         dir.join("Snapshot.lua"),
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
-    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"unsupported":["FX","mastering"]});
+    let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"unsupported":["FX","mastering"]});
     write(dir.join("report.json"), &report)?;
     Ok(report)
 }
@@ -221,6 +221,29 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             }
             for s in p["reasons"].as_array().unwrap() {
                 lines.push(s.as_str().unwrap().into())
+            }
+            let notes = value["placement"].as_array().unwrap();
+            if !notes.is_empty() {
+                lines.push("Listen in context (input levels before the suggested changes):".into());
+                for n in notes.iter().take(3) {
+                    lines.push(format!(
+                        "{:.2}–{:.2} s · {} ({}) · vocal {:+.1} dB vs backing · {:.0}% spectral overlap. {}",
+                        n["start"].as_f64().unwrap() / SR as f64,
+                        n["end"].as_f64().unwrap() / SR as f64,
+                        if n["kind"] == "low_vocal" {
+                            "Low vocal"
+                        } else {
+                            "Possible masking"
+                        },
+                        n["confidence"].as_str().unwrap(),
+                        n["vocal_minus_bed_db"].as_f64().unwrap(),
+                        n["shared_percent"].as_f64().unwrap(),
+                        n["cue"].as_str().unwrap()
+                    ));
+                }
+                if notes.len() > 3 {
+                    lines.push(format!("See report.json for all {} passages.", notes.len()));
+                }
             }
             lines.push(format!(
                 "No FX or mastering. In a new blank REAPER project run {}",

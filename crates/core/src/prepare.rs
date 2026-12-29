@@ -18,6 +18,16 @@ pub struct Ride {
     pub end: usize,
     pub gain_db: f64,
 }
+/// Ordered index of applied and bypassed changes. IDs survive a folder move.
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct Action {
+    id: String,
+    stage: String,
+    unit: String,
+    bypass: bool,
+    confidence: String,
+    reason: String,
+}
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct MixPlan {
     pub schema: u32,
@@ -31,9 +41,53 @@ pub struct MixPlan {
     pub rides: Vec<Ride>,
     pub reasons: Vec<String>,
     pub neutral: bool,
+    pub actions: Vec<Action>,
 }
 
 impl MixPlan {
+    fn action_index(&self) -> Vec<Action> {
+        let mut actions: Vec<_> = self
+            .rides
+            .iter()
+            .map(|r| Action {
+                id: format!("vocal.pre_fx.{}", r.start),
+                stage: "pre_fx".into(),
+                unit: "dB".into(),
+                bypass: false,
+                confidence: "provisional".into(),
+                reason: "isolated_jump".into(),
+            })
+            .collect();
+        for (role, db) in [("vocal", self.vocal_db), ("instrumental", self.instrumental_db)] {
+            let relative = role == "vocal" && self.vocal_db != self.instrumental_db;
+            let reason = if self.neutral {
+                "neutral"
+            } else if relative {
+                "active_balance"
+            } else if db != 0. {
+                "headroom"
+            } else {
+                "unity"
+            };
+            actions.push(Action {
+                id: format!("{role}.fader"),
+                stage: "fader".into(),
+                unit: "dB".into(),
+                bypass: self.neutral,
+                confidence: if relative {
+                    "provisional"
+                } else if db == 0. {
+                    "none"
+                } else {
+                    "peak_bound"
+                }
+                .into(),
+                reason: reason.into(),
+            });
+        }
+        actions
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let valid =
             |s: &Source| (8000..=192000).contains(&s.rate) && (1..=2).contains(&s.channels) && (1..=900 * s.rate).contains(&s.frames);
@@ -59,10 +113,13 @@ impl MixPlan {
         }
         last = 0;
         for r in &self.rides {
-            if r.start < last || r.end <= r.start || r.end - r.start < 6 * HOP || r.end > limit || !(-3.0..0.0).contains(&r.gain_db) {
+            if r.start <= last || r.end <= r.start || r.end - r.start < 6 * HOP || r.end > limit || !(-3.0..0.0).contains(&r.gain_db) {
                 return Err("invalid ride".into());
             }
             last = r.end;
+        }
+        if self.actions != self.action_index() {
+            return Err("inconsistent AA action IDs or settings".into());
         }
         Ok(())
     }
@@ -96,8 +153,15 @@ pub fn plan(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: 
         rides: vec![],
         reasons: vec![],
         neutral,
+        actions: vec![],
     };
+    p.actions = p.action_index();
     p.validate()?;
+    for (x, s) in [(v, &p.vocal), (b, &p.instrumental)] {
+        if x.len().abs_diff((s.frames as u64 * SR as u64).div_ceil(s.rate as u64) as usize) > 1 {
+            return Err("analysis length does not match source".into());
+        }
+    }
     if neutral {
         p.reasons.push("Neutral requested. Check summed peaks before playback.".into());
         return Ok(p);
@@ -196,6 +260,7 @@ pub fn plan(v: &Audio, b: &Audio, vocal: Source, instrumental: Source, neutral: 
         p.reasons
             .push("Both faders lowered for 1 dB estimated sample headroom. Check rendered peaks.".into());
     }
+    p.actions = p.action_index();
     p.validate()?;
     Ok(p)
 }

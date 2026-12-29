@@ -62,3 +62,15 @@ fn isolated_jump_only() {
     p.rides[0].end = p.rides[0].start;
     assert!(p.validate().is_err());
 }
+
+#[test]
+fn schema_one_examples() {
+    for raw in [include_str!("plans/neutral.json"), include_str!("plans/adjusted.json")] {
+        let p: MixPlan = serde_json::from_str(raw).unwrap();
+        p.validate().unwrap();
+        assert_eq!(serde_json::to_string_pretty(&p).unwrap(), raw.replace("\r\n", "\n"));
+        let mut bad = serde_json::to_value(&p).unwrap();
+        bad["actions"][1]["id"] = bad["actions"][0]["id"].clone();
+        assert!(serde_json::from_value::<MixPlan>(bad).unwrap().validate().is_err());
+    }
+}

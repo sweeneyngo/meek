@@ -135,12 +135,28 @@ fn input(path: &Path, role: &str, stage: &Path) -> Result<Input> {
 }
 
 fn export(o: &Options) -> Result<Value> {
-    if o.out.as_os_str().is_empty() || o.out.symlink_metadata().is_ok() {
+    publish(&o.out, |dir| build_bundle(o, dir))
+}
+
+fn publish(out: &Path, build: impl FnOnce(&Path) -> Result<Value>) -> Result<Value> {
+    if out.as_os_str().is_empty() || out.symlink_metadata().is_ok() {
         return Err("choose a new output folder".into());
     }
-    let parent = o.out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let temp = tempfile::Builder::new().prefix(".meek-").tempdir_in(parent)?;
     let dir = temp.path();
+    let report = build(dir)?;
+    if out.symlink_metadata().is_ok() {
+        return Err("destination occupied".into());
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    rustix::fs::renameat_with(rustix::fs::CWD, dir, rustix::fs::CWD, out, rustix::fs::RenameFlags::NOREPLACE)?;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fs::rename(dir, out)?;
+    let _ = temp.keep();
+    Ok(report)
+}
+fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
     let v = input(&o.vocal, "vocal", dir).map_err(|e| format!("vocal: {e}"))?;
     let b = input(&o.inst, "instrumental", dir).map_err(|e| format!("instrumental: {e}"))?;
     if v.hash == b.hash {
@@ -182,14 +198,6 @@ fn export(o: &Options) -> Result<Value> {
     )?;
     let report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"unsupported":["FX","mastering"]});
     write(dir.join("report.json"), &report)?;
-    if o.out.symlink_metadata().is_ok() {
-        return Err("destination occupied".into());
-    }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    rustix::fs::renameat_with(rustix::fs::CWD, dir, rustix::fs::CWD, &o.out, rustix::fs::RenameFlags::NOREPLACE)?;
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    fs::rename(dir, &o.out)?;
-    let _ = temp.keep();
     Ok(report)
 }
 pub fn run(o: Options) -> std::result::Result<String, String> {
@@ -281,4 +289,47 @@ fn compare(bundle: &Path, snapshot: &Path) -> Result<Value> {
     Ok(
         json!({"run":m["run"],"vocal":fader("vocal",p.vocal_db),"instrumental":fader("instrumental",p.instrumental_db),"rides":rides,"fx":"unplanned"}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn interrupted_or_full_disk_preserves_destination() -> Result<()> {
+        let parent = tempfile::tempdir()?;
+        let out = parent.path().join("take");
+        for error in [std::io::ErrorKind::StorageFull, std::io::ErrorKind::Interrupted] {
+            assert!(
+                publish(&out, |stage| {
+                    fs::write(stage.join("partial"), "unfinished")?;
+                    Err(std::io::Error::from(error).into())
+                })
+                .is_err()
+            );
+            assert_eq!(fs::read_dir(parent.path())?.count(), 0);
+        }
+        publish(&out, |stage| {
+            fs::write(stage.join("complete"), "ready")?;
+            Ok(Value::Null)
+        })?;
+        assert!(out.join("complete").is_file());
+        let late = parent.path().join("late");
+        assert!(
+            publish(&late, |_| {
+                fs::create_dir(&late)?;
+                fs::write(late.join("edits"), "mine")?;
+                Ok(Value::Null)
+            })
+            .is_err()
+        );
+        assert_eq!(fs::read_to_string(late.join("edits"))?, "mine");
+        #[cfg(unix)]
+        {
+            let link = parent.path().join("link");
+            std::os::unix::fs::symlink(parent.path().join("absent"), &link)?;
+            assert!(publish(&link, |_| Ok(Value::Null)).is_err());
+            assert!(link.is_symlink());
+        }
+        Ok(())
+    }
 }

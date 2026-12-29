@@ -1,11 +1,12 @@
 /** The commands for the blocks: open one, set it, match it, switch it off, and the way back. */
 import { BLOCKS, type Setting, cameOf, changesFrom, isNew, settingsOf, wentTo, whyNot } from './blocks'
 import { blockIn, evenedIn, ID, ownOf, ridden, setIn, turnedOff } from './chain'
+import { isForForm, mixNew } from './covering'
 import { type Desk, UNITS, deskOf } from './desk'
 import { same } from './goal'
 import { ALL } from './kinds/all'
 import { type Command, listed } from './line'
-import { type Page, firstForBlocks, picks } from './page'
+import { type Page, first, firstForBlocks, picks } from './page'
 import { type Rack, type Setup, isSame } from './rack'
 import type { Unit } from './types'
 import { called } from './verdict'
@@ -202,11 +203,28 @@ function match(page: Page): Command {
   }
 }
 
+/** Where all blocks stand, from whatever lies over them. */
+const mix = (page: Page): Command => ({
+  verb: 'mix',
+  about: 'how it is mixed: every block',
+  needs() {
+    if (isForForm(page)) return page.adding.tray.stands()
+    return page.view.value.kind === 'song' ? undefined : first(page)
+  },
+  run() {
+    if (isForForm(page)) return mixNew(page)
+    page.layouts.goTo('chain')
+    if (page.adding.shown.value) page.adding.close()
+    return undefined
+  },
+})
+
 export function mixing(page: Page): Command[] {
   const rack = () => (page.opened.value.kind === 'ready' ? page.opened.value.rack : null)
   const units = () => rack()?.units ?? []
   return [
     match(page),
+    mix(page),
     ...UNITS.map((unit) => block(unit, page)),
     picks(
       {

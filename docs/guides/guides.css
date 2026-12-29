@@ -1136,6 +1136,15 @@ main {
   .line__did {
     grid-column: 3;
   }
+  /* Give function names their own row beside the rail on phones. */
+  .way li > :nth-child(4) {
+    grid-column: 3 / -1;
+    padding-right: 0;
+    overflow-wrap: anywhere;
+  }
+  .rail {
+    grid-row: 1 / span 3;
+  }
 }
 @media (max-width: 370px) {
   .lines__parts {
@@ -1144,12 +1153,6 @@ main {
   /* "-121" is a little wider than its column. */
   .files td {
     letter-spacing: -1px;
-  }
-  .way li > :nth-child(4) {
-    grid-column: 3 / -1;
-  }
-  .rail {
-    grid-row: 1 / span 3;
   }
 }
 @media (prefers-reduced-motion: reduce) {

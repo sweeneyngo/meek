@@ -158,13 +158,20 @@ describe('without a song', () => {
     const lost: View = { kind: 'failed', message: 'nobody answers' }
     const views: View[] = [{ kind: 'loading' }, { kind: 'empty' }, lost]
     for (const view of views) {
-      for (const { verb } of page(view, []).commands) expect(page(view, []).type(`${verb} nothing like it`), `${verb}, ${view.kind}`).toMatch(/^! \w+: \w/)
+      for (const { verb } of page(view, []).commands) expect(page(view, []).type(`${verb} nothing like it`), `${verb}, ${view.kind}`).toMatch(/^! [\w-]+: \w/)
     }
     const says = (view: View, opened: string | null) => ['play', 'song Night train'].map((text) => page(view, [], opened).type(text))
     const add = ['! play: add a song with new song', '! song: add a song with new song']
     expect(says({ kind: 'empty' }, null)).toEqual(add)
     expect(says(lost, 'Night train'), 'only the song in the address isn’t there').toEqual(add)
     expect(says(lost, null), 'the list of songs never came').toEqual(['! play: reload this page', '! song: reload this page'])
+  })
+
+  it('has a form with nothing behind it that is played or turned, only colors', () => {
+    const { type, isForm, sound, layouts } = page()
+    isForm.value = true
+    expect(['play', 'hear original', 'match', 'comp ratio 3', 'layout focus', 'undo'].filter((text) => !type(text).endsWith(': close the new song first'))).toEqual([])
+    expect([sound.playing.value, type('layout look'), layouts.name.value]).toEqual([false, 'layout look', 'look'])
   })
 })
 

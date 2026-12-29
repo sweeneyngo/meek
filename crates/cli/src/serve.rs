@@ -75,7 +75,7 @@ fn kind_of(path: &str) -> &'static str {
     }
 }
 
-pub(crate) fn decode(s: &str) -> Option<String> {
+fn decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -98,7 +98,7 @@ pub(crate) fn decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn song_name(s: &str) -> Result<String, (u16, String)> {
+pub fn song_name(s: &str) -> Result<String, (u16, String)> {
     let dir = store::song_dir(s).map_err(bad(400))?;
     // A nested name of an older version has no folder of its own to be found under.
     let found = (dir.file_name() == Path::new(s).file_name()).then(|| store::there(s)).flatten();
@@ -338,6 +338,13 @@ pub(crate) fn detail(name: &str) -> Answer {
             "fps": ENVELOPE_FPS,
             "orig": store::envelope(&ref_k),
             "yours": check.as_ref().map(|c| &c.envelope),
+            "inst": store::envelope(&inst.k),
+        },
+        // What the person calls the files it is made from.
+        "files": {
+            "original": store::called(name, &meta.full),
+            "inst": store::called(name, &meta.inst),
+            "vocal": check.as_ref().and_then(|c| store::called(name, &c.input)),
         },
         "audio": {
             "original": { "available": exists(&meta.full), "offset": -meta.lag_ms / 1000.0 },
@@ -473,7 +480,17 @@ fn upload(name: &str, role: &str, query: &str, length: Option<usize>, body: &mut
     let path = dir.join(next_name(name, role, &ext));
     let size = receive(&path, length, u64::MAX, body)?;
     tidy(name, role, Some(&path))?;
+    // An older page doesn't say what the file is called.
+    if let Some(own) = own_name(query) {
+        store::call(name, &path, &own).map_err(bad(500))?;
+    }
     ok_json(&json!({ "role": role, "bytes": size }))
+}
+
+/// What the person calls the file that comes, only ever to be shown.
+pub(crate) fn own_name(query: &str) -> Option<String> {
+    let name = query.split('&').find_map(|kv| kv.strip_prefix("name=")).and_then(decode)?;
+    Some(name.chars().filter(|c| !c.is_control()).take(200).collect())
 }
 
 /// What the next upload for `role` is called.
@@ -826,7 +843,9 @@ fn route(req: &mut Request, port: u16) -> Answer {
         (Method::Post, ["api", "songs", name, "parts"]) => set_parts(&song_name(name)?, req.as_reader()),
         (Method::Delete, ["api", "songs", name]) => delete(&song_name(name)?),
         (Method::Post, ["api", "deleted", name, "restore"]) => restore(name, req.as_reader()),
-        (Method::Get, ["api", "new"]) => tray::shown(),
+        // It throws away what is old and hears what is new, so it is no `GET`.
+        (Method::Post, ["api", "new", "look"]) => tray::shown(),
+        (Method::Post, ["api", "new", "again"]) => tray::again(req.as_reader()),
         (Method::Put, ["api", "new", n]) => {
             let length = req.body_length();
             tray::put(n, query, length, req.as_reader())

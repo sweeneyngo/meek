@@ -16,10 +16,10 @@ function download(file: Blob, name: string) {
 const calledNow = ({ file, song }: Made, name = song) => (file.startsWith(song) ? name + file.slice(song.length) : file)
 
 /** Hands the file out, and what the one button says before and after that. */
-export function createSaving({ api, refreshList, hand = download }: Given, { song, made, fits, isComing }: Kept) {
+export function createSaving({ api, refreshList, hand = download }: Given, { song, made, about, fits, isComing }: Kept) {
   /** The songs that were handed out while meek didn't answer. It hears of them with the next press. */
   const untold = new Set<string>()
-  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : ''))
+  const file = computed(() => (made.value ? calledNow(made.value, song.value?.name) : (about.value?.file ?? '')))
   /** What the one button does. */
   const word = computed(() => (fits.value || isComing.value ? 'save' : 'finish'))
   /** Whether it has been handed out, so that nothing is left to do. */

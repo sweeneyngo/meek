@@ -22,21 +22,21 @@ export const MIX = new Map<string, LittlePane>([['chain', 'chain'], ['readings',
 const isMix = (at: At) => [...MIX.values()].some((one) => one === at)
 
 /** These lie over the rest. They have a cross, and going on from one closes it. */
-const OVER: Partial<Record<At, string>> = { song: 'song', look: 'look', songs: 'songs', new: 'new song', finished: 'finished' }
+const OVER: Partial<Record<At, string>> = { song: 'song', look: 'look', songs: 'songs', new: 'new song' }
 const isAt = (spot: string): spot is At => isLittle(spot) || ['songs', 'new', 'vocal', 'finished'].includes(spot)
 const isAdding = (spot: string): spot is Adding => isAt(spot) && !isLittle(spot)
 
 const unitOf = (spot: string): Unit | undefined => UNITS.find((one) => BLOCKS[one].name === spot)
-const isOfSong = (spot: string) => unitOf(spot) !== undefined || isMixed(spot)
+const isOfSong = (spot: string) => unitOf(spot) !== undefined || isMixed(spot) || spot === 'finished'
 
 type Given = {
   isNarrow: Readonly<Ref<boolean>>
   view: Readonly<Ref<View>>
   selected: Readonly<Ref<string | null>>
   layouts: Layouts
-  adding: Pick<AddingState, 'shown' | 'open' | 'close'>
+  adding: Pick<AddingState, 'shown' | 'open' | 'close' | 'isForm' | 'tray' | 'name'>
   opened: Readonly<Ref<Opened>>
-  finishing: Pick<Finishing, 'hasPane' | 'title' | 'isThere' | 'isComing' | 'first' | 'word' | 'text'>
+  finishing: Pick<Finishing, 'hasPane' | 'isThere' | 'isComing' | 'first' | 'word' | 'text'>
   line: Pick<Line, 'typed' | 'said' | 'open' | 'close' | 'act'>
   /** Where to read what meek is, for someone who only has the demo. */
   about: (() => void) | null
@@ -65,7 +65,7 @@ function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Gi
     return isLittle(to) ? to : HOME
   }
   /** Whether it is only there once its song is. */
-  const isAhead = (to: string, isNext: boolean) => (to === 'finished' ? isNext || isOpening() : isOfSong(to) && (isNext || rack() === null))
+  const isAhead = (to: string, isNext: boolean) => (to === 'finished' ? isNext || (isOpening() && !finishing.hasPane.value) : isOfSong(to) && (isNext || rack() === null))
   function goTo(to: string, isNext: boolean) {
     const waits = isAhead(to, isNext)
     if (isAdding(to) && isThere(to) && !waits) {
@@ -89,8 +89,8 @@ function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Gi
     if (to === null || isOpening()) return
     awaited.value = null
     if (rack() === null || !isThere(to)) return
-    if (isAdding(to)) adding.open(to)
-    else layouts.open.value = show(to)
+    if (!isAdding(to)) layouts.open.value = show(to)
+    else if (adding.shown.value !== to) adding.open(to)
   })
   watch(adding.shown, (now) => isNarrow.value && now === 'vocal' && (layouts.open.value = HOME), { flush: 'sync' })
   // The blocks of another take are other blocks.
@@ -105,7 +105,9 @@ function createPlaces({ isNarrow, view, layouts, adding, opened, finishing }: Gi
     isAgain: isNarrow.value,
   }, window)
   onBeforeUnmount(trail.end)
-  return { at, close: trail.close }
+  /** Whether there is somewhere to go once the song is open. The finished song opens by itself. */
+  const isGoing = () => awaited.value !== null && awaited.value !== 'finished'
+  return { at, isGoing, close: trail.close }
 }
 
 /** What was typed or picked from the list gets its whole answer, and so does what was refused, until the next press. */
@@ -158,7 +160,7 @@ function listOf({ opened, line: { act, open }, about, finishing }: Given, at: At
   }
   const ofSong = () => [
     ...(rack ? other(rack) : []),
-    ...(finishing.hasPane.value ? [does('finished', 'finished')] : []),
+    ...(finishing.hasPane.value && at !== 'finished' ? [does('finished', 'finished')] : []),
     does('songs', 'songs'),
     does('look', 'show', 'look'),
     ...(about ? [{ name: 'get meek', onPick: about }] : []),
@@ -175,12 +177,18 @@ export function createPhone(given: Given) {
     isListed.value = false
     line.close()
   }
-  const { at, close } = createPlaces(given, isOpen, shut)
+  const { at, isGoing, close } = createPlaces(given, isOpen, shut)
   const rack = computed(() => (opened.value.kind === 'ready' ? opened.value.rack : null))
   const unit = computed(() => (at.value === 'block' && rack.value ? rack.value.open.value : null))
+  /** A new song is called as its file is, as soon as that is there. */
+  function titleOfNew() {
+    const { isForm, tray, name } = given.adding
+    if (!isForm.value) return name.value
+    return tray.title.value || (view.value.kind === 'empty' ? 'meek' : 'new song')
+  }
   const title = computed(() => {
-    if (at.value === 'finished') return given.finishing.title.value
     if (unit.value) return BLOCKS[unit.value].name
+    if (at.value === 'new') return titleOfNew()
     return OVER[at.value] ?? (at.value === 'vocal' ? 'vocal' : (selected.value ?? 'meek'))
   })
 
@@ -204,5 +212,5 @@ export function createPhone(given: Given) {
     if (name === 'mix') line.act('show', HOME)
     else line.act(name)
   }
-  return { at, close, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
+  return { at, isGoing, close, isListed, top, path, follow, room: useWindow(), ...createAnswer(line) }
 }

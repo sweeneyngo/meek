@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { Refused, type api as realApi } from './api'
-import type { Bin, Damaged, Song, SongSummary, Source } from './types'
+import type { Bin, Damaged, Doubt, Song, SongSummary, Source } from './types'
 
 export type View = { kind: 'loading' } | { kind: 'empty' } | { kind: 'song'; song: Song } | { kind: 'failed'; message: string }
 
@@ -17,6 +17,22 @@ type Player = { load: (song: Song | null) => void }
 /** What is wrong with a song or its last check, and what to do about it. */
 export const wrongWith = ({ what }: Damaged) =>
   what === 'song' ? 'This song is damaged. Add it again under the same name, with its original and off-vocal.' : 'Its last check is damaged. Drop your vocal or your mix again.'
+
+/** What comes of going on with a file that looks wrong. */
+export const ANYWAY: Record<Doubt['kind'] | 'piece' | 'you', string> = {
+  strangers: 'did you sing over this one? meek can still make the cover on it, and guesses how the singer was mixed',
+  swapped: 'only if meek is wrong. if it isn’t, the other singer is in your song too',
+  twins: 'only if meek is wrong. if it isn’t, there is no singer to set yours by',
+  piece: 'meek can still try, but it only hears how the singer was mixed in this piece',
+  you: 'meek can still make the cover. what else is in this file is then in your song twice',
+  mixed: 'meek can still make the cover. what else is in this file is then in your song twice',
+  nowhere: 'meek can still make the cover, and puts your voice where it fits best',
+}
+/** What a new take takes the place of. */
+export const LOST = {
+  song: 'this replaces the finished one, not saved yet',
+  blocks: 'your blocks start again from this one',
+}
 
 function message(e: unknown) {
   if (e instanceof Refused && e.damaged) return wrongWith(e.damaged)

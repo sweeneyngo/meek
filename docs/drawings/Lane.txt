@@ -1,0 +1,3 @@
+lane original: the song, with its singer
+lane you Voice Memo 14.m4a: a voice alone
+lane off-vocal karaoke.mp3: ! this is other music than the original's

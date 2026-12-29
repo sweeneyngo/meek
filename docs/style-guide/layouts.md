@@ -2,7 +2,7 @@
 
 A layout is rows of columns of panes. The person can drag the edges, turn a pane into any other kind, open one beside or below it, and close it. The six layouts are starting points for one kind of work each. [On a phone](#on-a-phone) there is one pane at a time.
 
-`bench`, `focus`, `review` and `console` are on [meek's page](https://ifuxyl.dev/meek/). `library` and `look` aren't there yet, and neither is opening a pane beside another or closing one. Of the panes, `routes`, `patch file`, `your songs`, `blocks`, `block file`, `color` and `type` come later. Until then the close up stands where `routes` will be in `bench`, and `takes` shows how close each check came, without a way back to it.
+All of them but `library` are on [meek's page](https://ifuxyl.dev/meek/). Opening a pane beside another and closing one aren't there yet. Of the panes, `routes`, `patch file`, `your songs`, `blocks` and `block file` come later. Until then the close up stands where `routes` will be in `bench`, and `takes` shows how close each check came, without a way back to it.
 
 | Layout | For | Panes, row by row |
 |---|---|---|
@@ -11,7 +11,7 @@ A layout is rows of columns of panes. The person can drag the edges, turn a pane
 | `review` | Going through what meek suggests, one block at a time. | suggestions, block, against the original, takes. song |
 | `console` | Working by typing. The record of commands is the main pane. | console, block, against the original. song |
 | `library` | Looking up what a block does, and moving a chain to your DAW. | chain. blocks, patch file, block file, in your DAW, your songs |
-| `look` | Changing colors and faces on the screen you work with. | chain. color, type, block |
+| `look` | Changing colors and faces on the screen you work with. | chain. color over type, block |
 
 ### `bench`
 
@@ -45,7 +45,11 @@ Looking up what a block does, and moving a chain to your DAW.
 
 ### `look`
 
-Changing colors and faces on the screen you work with.
+Changing colors and faces on the screen you work with. It is behind the word `look` at the right end of the header, and so are the names of the other layouts. A second press leads back to the one you were in, and so does a reload.
+
+Where there are no blocks to stand beside, or a pane lies over them, `color` and `type` stand in one row above what is there. So a form keeps its files, and shows what you pick.
+
+On the page, `color` stands over `type`: side by side, both would be half empty without the picker for colors of your own, which isn't there yet.
 
 <img src="pictures/layout-look.png" alt="Colors and faces, changed on the working screen.">
 
@@ -71,6 +75,50 @@ Changing colors and faces on the screen you work with.
 | `color` | themes, and a color picker |
 | `type` | pairs of faces, dither and dot size |
 
+## A new song
+
+One form for somebody's first song and for the next hundred. It has the whole screen.
+
+| Where | What |
+|---|---|
+| Top | one large line that says where you are, a small one, and the one thing to press in your color: `pick files`, the file that is missing, or `finish`. Beside it, plain, `mix` for the blocks without a finished song, and `sing later` while only your voice is missing. At the right end, small, are `name and parts` and `start over`, which takes all files out again. A name that you typed stays in view |
+| Three lanes | `original`, `off-vocal` and `you`. Without a file, a lane says in plain words what belongs there, over the outline of a made-up song. With one, it has your name for the file, what meek takes it for and why, `change`, and the file's own outline, which appears from its start to its end |
+| Help | `where to get one` and `a good recording` take the place of the outline. The first is open by itself beside an off-vocal that doesn't fit |
+
+- Files can be dropped anywhere and in any order. What a file sounds like and is called counts more than the lane it fell on, because the lanes are nearly all of the page. One that you pick for a lane stays there.
+- A file is heard before it takes the place of another. If it is of no use, the one that was there stays, and the top says why the new one went.
+- Three at once are another song. So is whatever is dropped on the blocks or the finished song while three files wait here.
+- Each is heard as it lands. What nobody can tell yet stands at the top with its outline, and so does a question, with the files' names as its answers.
+- A wrong file is named in its own lane, and the others stay. Going on with it is in that lane too, plain.
+- The same two files as before are the next take of their song, and the form says what that takes the place of. With another name typed, they are a song of their own. A name that is taken gets a number, and the field for it is open.
+- With songs in the list, the form has a cross, and `songs` in the header. The cross leads back to where you came from. Nothing behind the form plays or turns.
+- `another take` is this form with the two files of the open song in it.
+- After a reload, or the next day, it is open again if it was open with files in it. A cover that was being made is made. Whoever leaves meanwhile gets it too.
+- A song that is there gets other files in the form from before, one row for each: `other files`, under the list of songs.
+- The demo takes no files. It says so at the top of the form, with `get meek`, over the lanes that show what meek needs.
+
+## The finished song
+
+What came out has the whole screen, and the blocks are one press away.
+
+| Where | What |
+|---|---|
+| Top | what it is and how long, `play`, and `save` in your color. Once it is saved, nothing has that |
+| Middle | the whole song, the original above and you below. Beside each half stands who that is, with `hear it`: the original, your cover, and you before. All three run along, so a press changes what you hear at the same moment. They are as loud as each other, because the louder one always seems better |
+| Under it | what meek can’t change, the worst first: two lines, or one on a phone. The rest is behind `3 more`, and at its end, in `dim`, what the blocks play otherwise than the file. The last line asks you to listen |
+| Files | the three files it was made from, each by the name you gave it, and `another take`, which opens [the form](#a-new-song) with this song's files in it. A file dropped on this page goes there too. A phone has no room for their names and has only the button |
+| Last | `how it is mixed`, and the chain as a line of text. Every word leads to its block, and `mix` to all of them |
+
+- It opens after the first `finish` of a take, and whenever a finished song is opened again. Whoever has gone on to the blocks stays there, also after the next `finish` and after a reload.
+- When there is no song, the same page says why, with one button in your color for the way on. The file that it is about looks like a block that is off.
+
+## The bars
+
+- The header and the bar under it have only what you do with a song: which one, `play`, whose voice you hear, `songs`, `vocal`, `match` and `finish`. How meek looks and is laid out is behind `look`.
+- The form for a new song has no bars, and the last line only shows `/`. With no song yet, the header says what meek is for.
+- The finished song has no bars. The header has `songs`, `new song` and `look`, and what played in it is on the page.
+- When something moves out of a bar, say once in the last line where it went, to those who had used it.
+
 ## Building one
 
 - Lead with the pane the work happens in, and give it the most room. Five of the six layouts keep the open block in view.
@@ -88,6 +136,7 @@ Changing colors and faces on the screen you work with.
 | The open block lower than 400px | the picture may shrink to 92px |
 | The readings wide and low | the rows run in two columns |
 | The window narrower than 1260px | the bar beside the score goes, the number stays |
+| The window narrower than 1300px | the last line leaves out the keys for the next block, the one before and `bypass`, so that an answer stays on one line |
 | The window lower than 640px | it scrolls |
 | The window narrower than 1080px | one pane at a time, as [on a phone](#on-a-phone) |
 
@@ -103,10 +152,10 @@ From top to bottom:
 
 | Line | What is in it |
 |---|---|
-| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `finish`. `match` is first in that list, or second in a block, after `match <block>`. While there is a finished song, or a reason why there is none, `finished` comes next on the chain. |
+| Title | What is open. Press it for a list of everything that can be done with it. Beside it stand the word for how the block compares and its switch, then the score and `finish`. `match` is first in that list, or second in a block, after `match <block>`. While there is a finished song, or a reason why there is none, `finished` comes next on the chain. Over the finished song itself, only the title is there. |
 | Pane | One pane, with all the room that is left. |
 | Chain | `vocal \| eq \| comp > verb > echo \| fader = mix`, as you would type it. Every word is a place to go. |
-| Song | `play`, the whole song, and whose voice you hear. Press the song to open it. |
+| Song | `play`, the whole song, and whose voice you hear. Press the song to open it. The finished song has its own, so there this line goes. |
 | Last line | What just happened, and `undo`. An answer longer than the line gets more lines, over what is above, until the next press. |
 
 What a thumb needs least is lowest, because a browser keeps presses at the very edge for its own bars.
@@ -120,6 +169,7 @@ What a thumb needs least is lowest, because a browser keeps presses at the very 
 | `against the original` | `mix`, then `readings` |
 | `in your DAW` | `mix`, then `in your DAW`: every plug-in, track by track |
 | `song` | the strip under the chain, or larger when pressed |
+| the finished song | a place of its own, by `finished` in the list under the title |
 | `takes` | `vocal`, where a new one is added |
 | `blocks` | `+ add a block` under the rows, or `+ before` and `+ after` in the list under a block's title |
 | `color`, `type` | `look`, in the list under the title of `mix` |

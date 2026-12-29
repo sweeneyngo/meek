@@ -15,11 +15,11 @@ beforeAll(drawPane)
 afterAll(() => void vi.unstubAllGlobals())
 
 it('a song is added and a vocal checked without leaving the page, and what is refused is said on its own row', async () => {
-  const songs: Record<string, Partial<Song>> = {}
-  const meek = fakeMeek(songs)
-  const page = await paneOn(meek)
+  const meek = fakeMeek({ 'night-train': {} })
+  const page = await paneOn(meek, 'night-train')
 
-  // With no song there is, a new one is what there is to do. Two files beside the rows are told where to go.
+  // A song that is there gets other files. Two of them beside the rows are told where to go.
+  await page.act('new', 'song night-train')
   expect([await drag('dragover', file('a.wav')), await drag('drop', file('night-train.wav'), file('off.wav'))]).toEqual([true, true])
   expect(page.text()).toContain('Drop each on its own row.')
   await page.type(1, '0:00 intro')
@@ -41,13 +41,13 @@ it('a song is added and a vocal checked without leaving the page, and what is re
 
   await meek.done('reference', 'night-train', { check: null, unheard: { short: 'unsure', full: 'meek can not hear it in these files.' } })
   expect(page.adding.songs.value.map(({ name }) => name)).toEqual(['night-train'])
-  expect(page.text()).toContain('Your vocal for night-train')
+  expect(page.text()).toContain('only your voice for night-train')
   // What the files keep from meek is said as soon as they are measured, where they were added.
   expect(page.text()).toContain('meek can not hear it in these files.')
   await page.press('add it again')
   expect([page.adding.shown.value, page.adding.name.value]).toEqual(['new', 'night-train'])
   await page.act('vocal')
-  expect(page.text()).not.toContain('Your blocks start again from this one.')
+  expect(page.text()).not.toContain('your blocks start again from this one')
 
   // Beside the part it is held, so that you can say first that it is your whole mix.
   expect(await drag('drop', file('take-02.wav'))).toBe(true)
@@ -63,7 +63,7 @@ it('a song is added and a vocal checked without leaving the page, and what is re
 it('wrong files are named where they were added, and one press puts them right or goes on', async () => {
   const swapped = { kind: 'swapped', why: 'the voice is in the off-vocal', hint: 'the original has the singer' } as const
   const strangers = { kind: 'strangers', why: 'not the music of this original', hint: 'the original stays' } as const
-  const songs: Record<string, Partial<Song>> = { one: {} }
+  const songs: Record<string, Partial<Song>> = { one: {}, two: {}, three: {}, four: {} }
   const meek = fakeMeek(songs)
   const page = await paneOn(meek, 'one')
   await page.act('new', 'song two')
@@ -113,7 +113,7 @@ it('wrong files are named where they were added, and one press puts them right o
   await page.escape()
   songs['four'] = { check: mixed }
   await page.act('song', 'four')
-  expect(page.text()).toBe('! the music is in your vocal drop another vocal')
+  expect(page.text()).toBe('! the music is in your vocal pick another vocal')
   songs['five'] = { check: mixed, finished: { id: 'x', seconds: 1, file: '', loud: '', live: '', chain: { steps: [], sends: [], fader: { id: 5, on: true, lock: false, kind: 'fader', set: { level: 0, moves: [] } } }, says: [] } }
   await page.act('song', 'five')
   expect(page.text()).toBe('')
@@ -129,12 +129,12 @@ it('wrong files are named where they were added, and one press puts them right o
 
 it('what meek is at and how it came out are said wherever you have gone, and take you nowhere', async () => {
   const last = (source: Source) => ({ check: { time: 'v0', input: 'x.wav', source, lag_ms: 0, corr: 1 } })
-  const songs: Record<string, Partial<Song>> = { one: last('vocal'), two: { check: null }, old: last('mix') }
+  const songs: Record<string, Partial<Song>> = { one: last('vocal'), two: { check: null }, three: {}, old: last('mix') }
   const meek = fakeMeek(songs)
   const page = await paneOn(meek, 'one')
 
   await drag('drop', file('take.wav'))
-  expect(page.text()).toContain('Your blocks start again from this one.')
+  expect(page.text()).toContain('your blocks start again from this one')
   await page.press('my whole mix')
   await page.press('listen to it')
   await page.escape()
@@ -159,9 +159,9 @@ it('what meek is at and how it came out are said wherever you have gone, and tak
   await page.act('new', 'song three')
   await page.listen('a.wav', 'b.wav')
   await page.act('song', 'two')
-  // Another song closes the form, which keeps its files, also when it is opened again without a name.
+  // Another song closes the form, which keeps its files.
   expect([page.adding.shown.value, page.text().includes('listening to three')]).toEqual([null, true])
-  await page.act('new', 'song')
+  await page.act('new', 'song three')
   expect([page.saidIn('a.wav')[0], page.saidIn('b.wav')[1]]).toEqual([true, true])
   await page.escape()
 
@@ -183,7 +183,7 @@ it('one more take of your vocal is listened to at once, unless that would lose w
   const page = await paneOn(meek, 'one')
   page.props['isUnsaved'] = true
   await drag('drop', file('take-02.wav'))
-  expect([meek.calls, page.text().includes('listen to it'), page.text().includes('which isn’t saved yet')], 'a song or a block of yours would be gone').toEqual([[], true, true])
+  expect([meek.calls, page.text().includes('listen to it'), page.text().includes('this replaces the finished one, not saved yet')], 'a song or a block of yours would be gone').toEqual([[], true, true])
   // The place for a vocal is where you say what it is, so there it waits too.
   page.props['isFree'] = true
   await drag('drop', file('take-02.wav'))
@@ -214,7 +214,7 @@ it('a damaged song and a damaged check each say what to do, and doing it puts th
   await page.escape()
   await page.press('add it again')
   await page.pick(0, 'a.wav')
-  await page.act('new', 'song')
+  await page.act('new', 'song kite')
   await tick()
   expect(page.saidIn('a.wav')[0]).toBe(true)
   expect(page.tagged('div').find((one) => String(one.on['class']).startsWith('adding'))?.focus).toHaveBeenCalled()
@@ -240,10 +240,14 @@ it('a damaged song and a damaged check each say what to do, and doing it puts th
   listed.value = [{ name: 'kite', phrases: 0, checked: null, level: null, fixes: null, damaged: { what: 'song', why: '' } }]
   expect(commands.find(({ verb }) => verb === 'song')?.choices?.()).toEqual([{ name: 'kite', about: 'damaged' }])
   const demo = createLine(addingCommands({ view: page.session.view, adding: createAdding({ api: meek.server, session: page.session, goTo: () => {}, demo: 'read only' }) }))
-  demo.act('new', 'song x')
-  expect(demo.said.value.text).toBe('new: read only')
+  demo.act('swap')
+  expect(demo.said.value.text).toBe('swap: read only')
   // Its one check can be looked at there, and nothing asks for a file.
   const shown = ref<Song | null>(blank('demo', { report: report({ level: 2 }) }))
   const read = mounted(AddPane, { adding: { ...page.adding, demo: 'read only', shown: ref('vocal'), song: shown }, care: {}, takes: createTakes(shown), line: demo })
   expect(read.text()).toMatch(/^vocal × as dropped, before your blocks take 1 the first, .* 1 off$/)
+  // It says so where a new song would go in.
+  read.props['adding'] = { ...page.adding, demo: 'read only', shown: ref('new'), isForm: ref(true) }
+  await tick()
+  expect(read.text()).toMatch(/^your cover × this demo takes no files meek mixes your cover on your own computer get meek original the song, with its singer/)
 })

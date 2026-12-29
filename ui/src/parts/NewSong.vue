@@ -34,7 +34,8 @@ export const part: Part = {
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import { SONG_NAME, songName, songThere } from '../format'
+import { NAME_RULE, SONG_NAME, songName, songThere } from '../format'
+import { ANYWAY } from '../session'
 import Button from './Button.vue'
 import FileDrop from './FileDrop.vue'
 
@@ -91,7 +92,7 @@ const longest = computed(() => Math.max(64, ...(props.existing ?? []).map((name)
 const wrongName = computed(() => {
   const name = typed.value.trim()
   if (name === '') return missing.value.name
-  return isName(name) ? undefined : "Use letters, digits, spaces and - _ . ( ) ' ! &"
+  return isName(name) ? undefined : NAME_RULE
 })
 const replaces = computed(() => {
   const old = there(typed.value.trim())
@@ -107,12 +108,6 @@ function wrongAt(slot: Slot): string | undefined {
 const MENDS: Partial<Record<Slot, string>> = { full: 'the one there is', inst: 'from the same release' }
 const hintAt = (slot: Slot) => (isMended.value ? MENDS[slot] : undefined)
 
-/** What comes of going on with wrong files. */
-const ANYWAY: Partial<Record<Doubt['kind'], string>> = {
-  strangers: 'If you sang over this one, go on: meek then guesses how the singer was mixed.',
-  swapped: 'Go on only if meek is wrong. If it isn’t, the other singer is in your song too.',
-  twins: 'Go on only if meek is wrong. If it isn’t, it has no singer to set yours by.',
-}
 
 /** On a low screen, the row that something is wrong with may be away from the button that was pressed. */
 const rows = useTemplateRef('rows')

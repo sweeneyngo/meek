@@ -2,7 +2,7 @@
 
 Everything on this page works in `prototype/index.html`. What each part takes is in [`prototype/meek.d.ts`](prototype/meek.d.ts).
 
-[Screens](#screens) · [Look](#look) · [Frames](#frames) · [Small controls](#small-controls) · [Chain](#chain) · [One block](#one-block) · [Against the original](#against-the-original) · [Song and commands](#song-and-commands) · [On a phone](#on-a-phone)
+[Screens](#screens) · [Look](#look) · [Frames](#frames) · [Small controls](#small-controls) · [Chain](#chain) · [One block](#one-block) · [Against the original](#against-the-original) · [A new song](#a-new-song) · [Song and commands](#song-and-commands) · [On a phone](#on-a-phone)
 
 ## Screens
 
@@ -432,6 +432,20 @@ A table of five shades, woven like the pictures, for a habit that shows over man
 
 - `cells` are 0 (nothing) to 4 (a lot), one per column.
 - Use it to compare many songs at a glance. For one song, use `Readings`.
+
+## A new song
+
+### Lane
+
+<img src="https://ifuxyl.dev/meek/pictures/Lane.png" width="740" alt="Three lanes. The first has no file and says what belongs there. The second has a voice and its outline. The third has a file that is wrong, and says why.">
+
+One file of a new song: what belongs there, or what meek takes it for and why.
+
+- Without a file, `about` is large and the outline is a made-up one in `line`. With one, the outline is the file's own: music in `dim`, and a voice over it in the color of whoever sings.
+- `wrong` stands under the file's name and starts with `!`. The other lanes stay as they are.
+- `notes` are a few rows of help. They take the place of the outline, by a press, or with `isHelp` by themselves.
+- What can be done with the file goes inside, and what comes of going on with a wrong one at the bottom.
+- Put it in a pane that fills. A narrow one has the outline under the words, and there the notes only open by a press.
 
 ## Song and commands
 

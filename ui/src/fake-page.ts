@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { Adding, AddingState } from './adding'
+import { createTray } from './tray'
 import { createFinishing } from './finishing'
 import type { api as realApi } from './api'
 import { createCare } from './care'
@@ -51,7 +52,9 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   const daw = createDawPage()
   const layouts = createLayouts(ref(false))
   const review = createReview(opened, computed(() => layouts.panes.value.includes('suggestions')), 0)
-  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref(''), noSwap: computed(() => 'not now'), swap: async () => null }
+  /** Whether the form for a new song is open. */
+  const isForm = ref(false)
+  const adding = { demo: undefined, shown: ref<Adding | null>(null), open: (what: string) => void went.value.push(what), close: nothing, goBack: nothing, phase: ref<AddingState['phase']['value']>({ kind: 'idle' }), reading: ref(''), noSwap: computed(() => 'not now'), swap: async () => null, isForm: computed(() => isForm.value), isMaking: computed(() => false), doing: shallowRef(null), tray: createTray({ api: { tray: unasked, again: unasked, hold: unasked, say: unasked, leave: unasked, empty: unasked, make: unasked }, songs }), make: async () => null, resume: async () => null, checkNew: async () => undefined, settle: nothing }
   const bin = ref<Bin>({ deleted: [], folder: 'deleted' })
   const meek = meekOf()
   const care = createCare({
@@ -62,12 +65,14 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
   })
   const takes = createTakes(computed(() => (view.value.kind === 'song' ? view.value.song : null)))
   const saved = ref<string[]>([])
+  /** The take whose blocks were there when the page was loaded anew. */
+  const blocksOf = ref('')
   /** The takes that were left with something turned. */
   const left = new Set<string>()
   const finishing = createFinishing({
     api: { finish: (name, wanted) => meek.api.finish(name, wanted), finished: (name, id) => meek.api.finished(name, id), saved: (name, which) => meek.api.saved(name, which), song: (name) => meek.api.song(name) },
     heardAgain: (one) => meek.heardAgain(one), retell: (one) => void (view.value = { kind: 'song', song: one }), left, refreshList: () => meek.refreshList(),
-    view, opened, adding, review, sound, isTyping: () => line.typed.value !== null, tell: (text) => void (line.said.value = { text, isWrong: false }),
+    view, opened, adding, review, sound, isBusy: () => line.typed.value !== null, wasAtBlocks: (take) => take === blocksOf.value, tell: (text) => void (line.said.value = { text, isWrong: false }),
     hand: (_, name) => void saved.value.push(name),
     demo: mix.demo,
   })
@@ -83,5 +88,5 @@ export function page(shown: View = { kind: 'song', song: night }, names: readonl
     ear: sound.ear.value, alone: sound.alone.value, time: sound.time.value, loop: sound.loop.value, playing: sound.playing.value,
     look: [look.theme.value, look.faces.value, look.dither.value, look.dots.value], tried: look.tried.value, song: selected.value, went: went.value,
   })
-  return { commands, line, type, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, opened }
+  return { commands, line, type, isForm, sound, look, state, went, view, songs, selected, bin, meek, care, adding, takes, daw, layouts, review, finishing, saved, left, blocksOf, opened }
 }

@@ -205,7 +205,8 @@ fn the_page_measures_an_original_and_checks_a_render() {
     let server = Server::start(&dir.join("home"));
 
     assert_eq!(server.get("/api/songs").json()["songs"], Value::Array(Vec::new()));
-    assert_eq!(server.put_file("/api/songs/Test%20song/files/full?ext=wav", &full).status, 200);
+    let named = "/api/songs/Test%20song/files/full?ext=wav&name=..%2FNight%20Train%20(1).wav";
+    assert_eq!(server.put_file(named, &full).status, 200);
     assert_eq!(server.put_file("/api/songs/Test%20song/files/inst?ext=wav", &inst).status, 200);
     let made = server.post("/api/songs/Test%20song/reference", r#"{"sections":"0:00 Verse, 0:20 Chorus"}"#);
     assert_eq!(made.status, 200, "{}", String::from_utf8_lossy(&made.body));
@@ -213,6 +214,12 @@ fn the_page_measures_an_original_and_checks_a_render() {
     assert_eq!(song["report"], Value::Null);
     assert_eq!(song["sections"][1][2], "Chorus");
     assert!(song["phrases"].as_array().is_some_and(|p| p.len() >= 5));
+    // Its own name is only shown, and never the name of a file. Of one that came without, nobody knows it.
+    assert_eq!(
+        song["files"],
+        json!({ "original": "../Night Train (1).wav", "inst": null, "vocal": null })
+    );
+    assert!(dir.join("home/songs/Test song/files/full.1.wav").is_file());
 
     assert_eq!(server.put_file("/api/songs/Test%20song/files/yours?ext=wav", &yours).status, 200);
     let checked = server.post("/api/songs/Test%20song/check", r#"{"source":"vocal"}"#);
@@ -1367,6 +1374,11 @@ fn dropped(server: &Server, n: usize, name: &str, file: &Path) -> Value {
     reply.json()
 }
 
+/// The files that wait, as a page that was loaded again asks for them.
+fn looked(server: &Server) -> Value {
+    server.post("/api/new/look", "").json()
+}
+
 /// What meek takes each file for, by its place.
 fn taken_for(tray: &Value) -> Vec<Value> {
     let files = tray["files"].as_array().expect("files");
@@ -1410,7 +1422,7 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     assert_eq!(tray["files"][2]["says"], "the singer is in this one");
     let picture = tray["files"][0]["outline"].as_array().map(Vec::len);
     assert!(picture.is_some_and(|n| n.abs_diff(800) < 5), "20 a second: {picture:?}");
-    assert_eq!(server.get("/api/new").json(), tray);
+    assert_eq!(looked(&server), tray);
     // What you say counts, and two files swap their places. No song is made of that by accident.
     let swapped = server.post("/api/new/3", r#"{"is":"off-vocal"}"#).json();
     assert_eq!(taken_for(&swapped), ["you", "original", "off-vocal"]);
@@ -1442,7 +1454,7 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     let song = finished(&server, "Night%20Train", &made["check"]["time"], json!({}));
     assert_eq!(song.status, 200, "{}", error(&song));
     assert_eq!(song.json()["file"], "Night Train take 1 finished.wav");
-    assert_eq!(taken_for(&server.get("/api/new").json()), Vec::<Value>::new());
+    assert_eq!(taken_for(&looked(&server)), Vec::<Value>::new());
 
     // The same two files again, whatever they are called, are its next take.
     dropped(&server, 1, "a.wav", &t.inst);
@@ -1453,7 +1465,7 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     // What else you give is not dropped without a word: the singer alone, and the parts.
     dropped(&server, 4, "d.wav", &singer);
     let again = server.post("/api/new/4", r#"{"is":"singer"}"#).json()["id"].clone();
-    let again = json!({ "id": again, "known": server.get("/api/new").json()["known"] });
+    let again = json!({ "id": again, "known": looked(&server)["known"] });
     assert_eq!(again["known"], "Night Train");
     // A meek that is stopped here has the files and the take, and a second press makes no other one.
     let (new, aside) = (home.join("new"), dir.join("aside"));
@@ -1476,6 +1488,29 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
             all(&aside, &new);
         }
     }
+
+    // Another take asks for no file but yours. If you want that, the same two are a song of their own, here without a take.
+    let next = server.post("/api/new/again", r#"{"song":"Night Train"}"#).json();
+    assert_eq!(
+        (taken_for(&next), &next["says"], &next["known"], &next["files"][0]["file"]),
+        (
+            vec!["original".into(), "off-vocal".into()],
+            &"only your voice is missing".into(),
+            &"Night Train".into(),
+            &"c.wav".into()
+        )
+    );
+    let next = dropped(&server, 3, "memo.wav", &t.vocal);
+    let own = make(&server, &next, json!({ "name": "Slow", "own": true, "unsung": true }));
+    assert_eq!(
+        (own.status, &own.json()["name"], &own.json()["check"]),
+        (200, &"Slow".into(), &Value::Null),
+        "{}",
+        error(&own)
+    );
+    let next = server.post("/api/new/again", r#"{"song":"Slow"}"#).json();
+    assert_eq!(next["known"], "Slow", "and it has a next take too");
+    server.send("DELETE", "/api/new", &[], b"");
 
     // Another song of that name is not written over it. Without a vocal it waits in the list for one.
     let (full, inst) = (dir.join("full2.wav"), dir.join("inst2.wav"));
@@ -1510,7 +1545,7 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     let mut reply = String::new();
     slow.read_to_string(&mut reply).expect("a reply");
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
-    assert_eq!(taken_for(&server.get("/api/new").json()), ["you"]);
+    assert_eq!(taken_for(&looked(&server)), ["you"]);
     server.send("DELETE", "/api/new", &[], b"");
     // The singer alone waits for your take, because what was made of the song goes when it is measured again.
     let parts = server.post("/api/songs/Tomorrow/parts", r#"{"sections":"0:00 one, 0:20 two"}"#);
@@ -1531,13 +1566,13 @@ fn three_files_without_names_become_a_finished_song_and_the_next_take_of_it() {
     assert_ne!(make(&server, &same, json!({})).status, 200);
     assert!(std::fs::read(&about).expect("saved") != before && !voice.exists());
     std::fs::remove_dir(&tracks).expect("the folder");
-    let same = server.get("/api/new").json();
+    let same = looked(&server);
     let whole = make(&server, &same, json!({}));
     assert_eq!((&same["known"], whole.status), (&"Tomorrow".into(), 200), "{}", error(&whole));
     assert_eq!(whole.json()["sections"][1][2], "two");
     assert!(voice.is_file());
     let songs = server.get("/api/songs").json();
-    assert_eq!(songs["songs"].as_array().map(Vec::len), Some(2));
+    assert_eq!(songs["songs"].as_array().map(Vec::len), Some(3));
     assert_eq!(listed(&songs, "Tomorrow")["checked"], Value::Null);
 }
 
@@ -1581,7 +1616,7 @@ fn a_file_without_a_song_stays_in_its_folder_and_goes_after_a_day() {
         .expect("the list");
     let long_ago = std::time::SystemTime::now() - Duration::from_secs(25 * 3600);
     list.set_modified(long_ago).expect("a day ago");
-    assert_eq!(server.get("/api/new").json()["files"], json!([]));
+    assert_eq!(looked(&server)["files"], json!([]));
     assert!(!home.join("new").exists());
 }
 
@@ -1650,6 +1685,12 @@ fn a_wrong_file_is_named_when_it_is_added_and_the_others_stay() {
     let song = checked(&server, "one", &t.vocal, "vocal").json();
     let made = finished(&server, "one", &song["check"]["time"], json!({}));
     assert_eq!(made.status, 200, "{}", error(&made));
+    // And the next take doesn't either.
+    let next = server.post("/api/new/again", r#"{"song":"one"}"#).json();
+    assert_eq!(
+        (&next["wrong"], &next["says"]),
+        (&Value::Null, &"only your voice is missing".into())
+    );
 }
 
 #[test]

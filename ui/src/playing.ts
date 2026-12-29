@@ -1,9 +1,11 @@
 /** The commands for the song: play it, go somewhere in it, and what you hear of it. */
 import { clock, readTime } from './format'
-import { type Command, OFF } from './line'
-import { type Page, choices, first, picks } from './page'
+import { type Command, OFF, listed } from './line'
+import { type Page, choices, first, inForm, picks } from './page'
 
 const EARS = choices({ original: 'the original song', you: 'your vocal on the off-vocal' })
+/** There to be set beside a finished song, and as loud as that. */
+const BEFORE = choices({ before: 'your take as it came, on the off-vocal' })
 const MUSIC = choices({ on: 'a voice in the music', off: 'a voice alone' })
 
 export function playing(page: Page): Command[] {
@@ -24,7 +26,7 @@ export function playing(page: Page): Command[] {
     {
       verb: 'play',
       about: 'play the song',
-      needs,
+      needs: () => inForm(page) ?? needs(),
       run: () => (sound.playing.value ? undefined : void sound.play()),
       keys: [{ key: ' ', name: 'space', text: 'play', isOn: () => !sound.playing.value }],
     },
@@ -68,38 +70,57 @@ export function playing(page: Page): Command[] {
   ]
 }
 
-export const hearing = ({ view, sound, songs, selected, goTo }: Page): Command[] => [
-  picks(
-    {
-      verb: 'hear',
-      takes: '<what>',
-      about: 'original or you',
-      choices: () => EARS,
-      now: () => sound.ear.value,
-      keys: [{ key: 'a', name: 'a', text: 'original / you', value: () => (sound.ear.value === 'you' ? 'original' : 'you') }],
+function hear(page: Page): Command {
+  const { sound, finishing, songs, selected, view } = page
+  /** Also while its file is on the way. If the word came with it, those beside it would move. */
+  const isFinished = () => finishing.about.value !== null || (view.value.kind === 'loading' && Boolean(songs.value.find(({ name }) => name === selected.value)?.finished))
+  const ears = () => (isFinished() ? [...EARS, ...BEFORE] : EARS)
+  return {
+    verb: 'hear',
+    takes: '<what>',
+    about: 'original, you, or before: your take as it came',
+    choices: ears,
+    now: () => sound.ear.value,
+    needs: () => inForm(page),
+    run(name) {
+      if (name === 'before' && finishing.made.value === null) return isFinished() ? 'wait until your song is here' : 'type finish first. before is what it is held against'
+      if (name !== 'original' && name !== 'you' && name !== 'before') return listed(ears().map((one) => one.name))
+      sound.hear(name)
+      return undefined
     },
-    (name) => sound.hear(name === 'you' ? 'you' : 'original'),
-  ),
-  picks(
-    {
-      verb: 'music',
-      takes: '<on>',
-      about: 'the music on or off, to hear a voice alone',
-      choices: () => MUSIC,
-      now: () => (sound.alone.value ? 'off' : 'on'),
-      keys: [{ key: 'v', name: 'v', text: 'voice only', value: () => (sound.alone.value ? 'on' : 'off') }],
-    },
-    (name) => sound.solo(name === 'off'),
-  ),
-  picks(
-    {
-      verb: 'song',
-      takes: '<name>',
-      about: 'open another song',
-      needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
-      choices: () => songs.value.map(({ name, damaged }) => ({ name, about: damaged ? 'damaged' : '' })),
-      now: () => selected.value ?? undefined,
-    },
-    goTo,
-  ),
-]
+    keys: [
+      { key: 'a', name: 'a', text: 'original / you', value: () => (sound.ear.value === 'you' ? 'original' : 'you') },
+      { key: 'y', name: 'y', text: 'you / before', value: () => (sound.ear.value === 'before' ? 'you' : 'before'), isOn: isFinished },
+    ],
+  }
+}
+
+export const hearing = (page: Page): Command[] => {
+  const { view, sound, songs, selected, goTo } = page
+  return [
+    hear(page),
+    picks(
+      {
+        verb: 'music',
+        takes: '<on>',
+        about: 'the music on or off, to hear a voice alone',
+        choices: () => MUSIC,
+        now: () => (sound.alone.value ? 'off' : 'on'),
+        needs: () => inForm(page),
+        keys: [{ key: 'v', name: 'v', text: 'voice only', value: () => (sound.alone.value ? 'on' : 'off') }],
+      },
+      (name) => sound.solo(name === 'off'),
+    ),
+    picks(
+      {
+        verb: 'song',
+        takes: '<name>',
+        about: 'open another song',
+        needs: () => (songs.value.length > 0 ? undefined : first({ songs, selected, view })),
+        choices: () => songs.value.map(({ name, damaged }) => ({ name, about: damaged ? 'damaged' : '' })),
+        now: () => selected.value ?? undefined,
+      },
+      goTo,
+    ),
+  ]
+}

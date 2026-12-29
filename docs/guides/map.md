@@ -24,7 +24,7 @@ flowchart LR
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
 
-The page is put together from parts, and [the parts page](https://ifuxyl.dev/meek/parts/) shows every one of them by itself. On a wide screen its panes come in four layouts, and a phone shows one of them at a time. Everything you can press can be typed too.
+The page is put together from parts, and [the parts page](https://ifuxyl.dev/meek/parts/) shows every one of them by itself. On a wide screen its panes come in five layouts, and a phone shows one of them at a time. Everything you can press can be typed too.
 
 ## What each file does
 
@@ -36,8 +36,10 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [SongCare](../../ui/src/SongCare.vue) | under the list of songs: the open one’s name and parts, delete, and what was deleted |
 | [PhonePane](../../ui/src/PhonePane.vue) | on a narrow screen: the one pane that is open |
 | [AddPane](../../ui/src/AddPane.vue) | the songs, a new one and your vocal, and where a dropped file goes |
-| [FinishedPane](../../ui/src/FinishedPane.vue) | the finished song: play it, save it, and what meek can’t change. Or why there is none |
+| [CoverPane](../../ui/src/CoverPane.vue) | the form for a new song: three lanes for its files, and one thing to press at a time |
+| [FinishedPane](../../ui/src/FinishedPane.vue) | the finished song on the whole screen: play it, save it, hear it beside the original and your take as it came, and what meek can’t change. Or why there is none |
 | [MixerPane](../../ui/src/MixerPane.vue) | your settings as a mixer, in the DAW you mix in |
+| [LookPane](../../ui/src/LookPane.vue) | every theme and pair of typefaces as tiles, the weave and the size of the dots |
 | [ReviewPane](../../ui/src/ReviewPane.vue) | what meek would change as cards, with take it or keep mine, and what only you can change |
 | [TakesPane](../../ui/src/TakesPane.vue) | those checks as rows, and what was off in the one you open, right under its row |
 | [commands](../../ui/src/commands.ts) | everything you can do on the page: to press, to type, and by key |
@@ -45,7 +47,12 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [mixing](../../ui/src/mixing.ts) | the commands for the blocks, `match`, the way back and `reset` |
 | [page](../../ui/src/page.ts) | what all of these are given, and what they say when something has to be done first |
 | [adding](../../ui/src/adding.ts) | where meek is with a new song and a vocal, what puts wrong files right, and the commands for them |
+| [cover-words](../../ui/src/cover-words.ts) | what the form for a new song says, and what is the next thing to press |
+| [making](../../ui/src/making.ts) | has a song made of the files in that form, and opens it |
+| [covering](../../ui/src/covering.ts) | one press from that form to the finished cover or to the blocks, and what can be typed for its files |
 | [finishing](../../ui/src/finishing.ts) | has meek make the finished song, knows whether it still fits your blocks, and the commands `finish`, `finished` and `save` |
+| [opening](../../ui/src/opening.ts) | when the finished song opens by itself, and when you are left where you are |
+| [away](../../ui/src/away.ts) | has the finished song made of a new take whose form you have left |
 | [saving](../../ui/src/saving.ts) | hands the finished song to the browser, and tells meek that you have it |
 | [reopening](../../ui/src/reopening.ts) | opens a finished song as it was left: its blocks, its file to play and to save, and one step back to your take |
 | [care](../../ui/src/care.ts) | renaming a song, its parts, deleting it and bringing it back |
@@ -77,7 +84,8 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [Select](../../ui/src/parts/Select.vue) | the same for a long list |
 | [Menu](../../ui/src/parts/Menu.vue) | a boxed list with a line about each |
 | [FileDrop](../../ui/src/parts/FileDrop.vue) | a place to drop or pick one file, which says what is wrong with it |
-| [NewSong](../../ui/src/parts/NewSong.vue) | the files of a new song, its name and its parts, and which file is the wrong one |
+| [Lane](../../ui/src/parts/Lane.vue) | one file of a new song: what belongs there, or what meek takes it for and why, beside its outline |
+| [NewSong](../../ui/src/parts/NewSong.vue) | other files for a song there is, its name and its parts, and which file is the wrong one |
 | [YourVocal](../../ui/src/parts/YourVocal.vue) | where your vocal or your whole mix goes in |
 | [SongList](../../ui/src/parts/SongList.vue) | the songs there are, and which one is damaged or has wrong files |
 | [Knob](../../ui/src/parts/Knob.vue) | a dial with its value, and where meek would put it |
@@ -98,7 +106,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [wear](../../ui/src/parts/wear.ts) | hands a look to everything inside |
 | [screen](../../ui/src/parts/screen.ts) | the dots that pictures are made of |
 | [paints](../../ui/src/parts/paints.ts) | three pictures that are ready to use |
-| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, or a part of it up close |
+| [voices](../../ui/src/parts/voices.ts) | the two voices as pictures: the whole song, a part of it up close, or what is in a file |
 | [stamps](../../ui/src/parts/stamps.ts) | each block as it stands on the screen, with a small picture of what it does |
 | [drawn-blocks](../../ui/src/parts/drawn-blocks.ts) | blocks for the parts page, from a typed line |
 | [seek](../../ui/src/parts/seek.ts) | a press or a drag in a picture of time |
@@ -121,16 +129,18 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [main](../../ui/src/main.ts) | starts the page |
 | [address](../../ui/src/address.ts) | the song in the address, for links and reloads |
 | [session](../../ui/src/session.ts) | which song is open, and which check is running |
+| [tray](../../ui/src/tray.ts) | the files of a new song: what meek takes each for, what the song is called, and what is still missing |
+| [landing](../../ui/src/landing.ts) | those files on their way in: one after another, each into its lane, and which one stays where two want the same |
 | [rack](../../ui/src/rack.ts) | the chain as it is set, what of it your hand turned last, what a match does next, and what it can't do |
 | [goal](../../ui/src/goal.ts) | what meek finds out about a vocal before anyone turns a knob, and where it would take every unit |
 | [wanted](../../ui/src/wanted.ts) | your blocks on their way to a finished song and back: which are yours, which you keep, and how the song left them |
-| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload |
+| [left](../../ui/src/left.ts) | the takes you left with something turned that is in no song, also after a reload, whether you were at the blocks before it, and what the form for a new song was at |
 | [racks](../../ui/src/racks.ts) | opens the rack of the song that is open, with its own way back |
 | [undo](../../ui/src/undo.ts) | the way back through every change, and on again |
 | [blocks](../../ui/src/blocks.ts) | what can be typed for a block, what changed in one, and what only you can put right |
 | [open-page](../../ui/src/open-page.ts) | the open block: what is done in it is typed into the line, and a drag is one step |
 | [daw-page](../../ui/src/daw-page.ts) | which DAW you mix in |
-| [layouts](../../ui/src/layouts.ts) | which pane stands where: the four layouts, what was dragged or turned in them, and the one pane of a narrow screen |
+| [layouts](../../ui/src/layouts.ts) | which pane stands where: the layouts, what was dragged or turned in them, the way to `look` and back, and the one pane of a narrow screen |
 | [trail](../../ui/src/trail.ts) | the way back on a phone, through the places you came by |
 | [review](../../ui/src/review.ts) | what meek would change, best first, and what you keep |
 | [record](../../ui/src/record.ts) | every command and what came of it |
@@ -157,6 +167,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [verdict](../../ui/src/verdict.ts) | one word per unit, or the one part of the song that is off, and what to change in your project |
 | [readings](../../ui/src/readings.ts) | what core measured, as twelve rows and as sentences |
 | [sound](../../ui/src/sound.ts) | plays the original and you side by side |
+| [loudness](../../ui/src/loudness.ts) | how loud a sound is to an ear, so that what you compare is as loud |
 | [timeline](../../ui/src/timeline.ts) | a song's parts by name, and which one the close-up shows |
 | [graph](../../ui/src/graph.ts) | the browser's own EQ, gain, reverb and echo |
 | [fade](../../ui/src/fade.ts) | swaps a sound without a click |
@@ -182,7 +193,7 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 | [tray](../../crates/cli/src/tray.rs) | holds the files of a new song before it has a name, says what each one is, and makes a song and a take of them |
 | [apart](../../crates/cli/src/apart.rs) | does the server's heavy work in a second meek, which gives its memory back when it ends |
 | [door](../../crates/cli/src/door.rs) | makes the finished song that the page asks for, keeps it beside its take, and says why when it can't |
-| [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own |
+| [store](../../crates/cli/src/store.rs) | keeps each song in a folder of its own, and what you call its files |
 | [care](../../crates/cli/src/care.rs) | renames a song, gives it other parts, deletes it and brings it back |
 | [logo](../../crates/cli/src/logo.rs) | the star in plain characters, above the help |
 
@@ -228,22 +239,27 @@ The page is put together from parts, and [the parts page](https://ifuxyl.dev/mee
 
 ### add a song
 
-1. [NewSong](../../ui/src/parts/NewSong.vue) `pick` you drop the original and its off-vocal
-2. [AddPane](../../ui/src/AddPane.vue) `NewSong` hands them on once you press `listen to it`
-3. [adding](../../ui/src/adding.ts) `listen` one file after another
-4. [api](../../ui/src/api.ts) `upload` `reference` sends the files, then asks for a measurement
-5. [serve](../../crates/cli/src/serve.rs) `run_reference` one at a time, and only for this computer
-6. [main](../../crates/cli/src/main.rs) `reference` reads the files with ffmpeg
-7. [align](../../crates/core/src/align.rs) `separate` lays them on top of each other
-8. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
-9. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
-10. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
-11. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
-12. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
+1. [AddPane](../../ui/src/AddPane.vue) `take` you drop its files, all at once or one by one
+2. [CoverPane](../../ui/src/CoverPane.vue) `land` writes it down as a command
+3. [landing](../../ui/src/landing.ts) `hear` `settle` one file after another, each into its lane
+4. [api](../../ui/src/api.ts) `hold` sends it
+5. [serve](../../crates/cli/src/serve.rs) `route` only for this computer
+6. [tray](../../crates/cli/src/tray.rs) `put` `listen` has it heard, and lays it on the others
+7. [sort](../../crates/core/src/sort.rs) `sort` says which is the original, its off-vocal and your voice, or asks
+8. [cover-words](../../ui/src/cover-words.ts) `stepOf` puts that in words, with one thing to press next
+9. [covering](../../ui/src/covering.ts) `finishNew` you press `finish`
+10. [making](../../ui/src/making.ts) `make` asks for the song and opens it
+11. [tray](../../crates/cli/src/tray.rs) `make` a song of two files, and a take of your voice
+12. [main](../../crates/cli/src/main.rs) `reference` reads the files with ffmpeg
+13. [dsp](../../crates/core/src/dsp.rs) `subtract` original minus off-vocal: the voice is left
+14. [features](../../crates/core/src/features.rs) `profile` finds the lines and measures each
+15. [space](../../crates/core/src/space.rs) `reverb` `echo` listens to the rests
+16. [sections](../../crates/core/src/sections.rs) `detect` finds where the music changes
+17. [store](../../crates/cli/src/store.rs) `save_reference` one folder per song
 
-If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
+Then your take is heard, as below, and the song is finished, as after that. If you drop the singer's own track too, `align_to` lines it up, and there is nothing to take out.
 
-Whether the two files belong together is worked out in step 6 (`wrong` in files.rs). The answer to step 5 says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again. If the two are swapped or the same recording, the finished song still says so (`gone_on`), and `swap` still works.
+A song that is there gets other files in [NewSong](../../ui/src/parts/NewSong.vue), each on a row of its own. They go by `listen` in adding.ts to `run_reference` in serve.rs. Whether the two belong together is then worked out in `reference` (`wrong` in files.rs). The answer says it in the words of `doubt_of_song` in door.rs, and so does the song each time it opens. `swap` and another off-vocal go through `reference` once more, and what isn't sent stays, your vocal too. `go on anyway` is written down with the song, and `finish` doesn't ask again. If the two are swapped or the same recording, the finished song still says so (`gone_on`), and `swap` still works.
 
 ### drop your vocal
 
@@ -317,7 +333,7 @@ If the vocal has the music in it, or fits the song nowhere, the answer says so (
 11. [rack](../../ui/src/rack.ts) `go` every block goes where the song has it. It is one step to undo
 12. [sound](../../ui/src/sound.ts) `finished` `you` is the file, until a knob turns
 13. [graph](../../ui/src/graph.ts) `standIn` the file takes the place of your vocal and the music, at the same moment
-14. [FinishedPane](../../ui/src/FinishedPane.vue) `made` `save`, and what meek can’t change
+14. [opening](../../ui/src/opening.ts) `show` the finished song has the screen, unless you were at the blocks, and [FinishedPane](../../ui/src/FinishedPane.vue) `hear` holds it against the original and your take as it came
 15. [saving](../../ui/src/saving.ts) `download` hands the same file to the browser, and tells meek so, for the list of songs
 
 A take that an older meek heard is listened to once more on the way (`listen_again` in main.rs). Then the page has its sound and its numbers anew (`hear` in finishing.ts).
@@ -418,8 +434,6 @@ Until the style guide's prototype is gone, `docs/style-guide/prototype/look.js` 
 4. [sort](../../crates/core/src/sort.rs) `words` `question` `needs` what is said about each file, what is asked, and what is missing
 5. [tray](../../crates/cli/src/tray.rs) `LARGEST` `LONGEST` `KEPT` how large and how long a file may be, and when it goes
 
-No page asks for this yet: [tray](../../crates/cli/src/tray.rs) answers under `/api/new`.
-
 ### how a finished song ends up
 
 1. [finish](../../crates/core/src/finish.rs) `finish` the steps, and their order. `Yours` is what you have set of the fader
@@ -463,7 +477,7 @@ Then give it a row in [Commands and keys](../style-guide/commands.md). A test as
 ### a pane or a layout
 
 1. [layouts](../../ui/src/layouts.ts) `PANES` `STRIPS` its name and what it shows, and its height if it is a strip
-2. [layouts](../../ui/src/layouts.ts) `LAYOUTS` `LAYOUT_ABOUTS` where it stands. The next number key is for the next layout
+2. [layouts](../../ui/src/layouts.ts) `LAYOUTS` `LAYOUT_ABOUTS` where it stands. Its number key goes by its place. `look` has the 6 in `lookCommand`
 3. [Workbench](../../ui/src/Workbench.vue) `titleOf` what is drawn in it, under the name of the pane
 
 ### the look

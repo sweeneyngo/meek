@@ -11,20 +11,24 @@ import buttonText from './parts/Button.vue?raw'
 import Pane from './parts/Pane.vue'
 import paneText from './parts/Pane.vue?raw'
 
-beforeEach(() => void installAudio(60))
+beforeEach(() => {
+  installAudio(60)
+  // The pictures ask for their size.
+  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+})
 afterEach(() => void vi.unstubAllGlobals())
 drawable([[FinishedPane, finishedText], [Button, buttonText], [Pane, paneText]])
 const drawn: Component = FinishedPane
 
 it('an echo that only the chorus has is off there too once you turn it off, and the pane says so', async () => {
-  const { type, line, asked, answer, finishing } = await bench()
-  const pane = () => renderToString(h(drawn, { finishing, line, song: 'night-train', parts: [], voices: {}, head: 0, isNarrow: true, isPlaying: false }))
+  const { type, line, asked, answer, finishing, view } = await bench()
+  const pane = () => renderToString(h(drawn, { finishing, line, song: view.value.kind === 'song' ? view.value.song : undefined, level: 0, head: 0, ear: 'you', isNarrow: true, isPlaying: false, isLoading: false, isAlone: false }))
   type('finish')
   await answer('own echo')
-  expect(await pane()).toContain('What meek can’t change')
+  expect(await pane()).not.toContain('from the song before')
   expect(type('echo send off')).toBe('echo  send off, in the Chorus too')
   const text = await pane()
-  for (const words of ['What you turned in echo now counts in the Chorus too', 'What meek said of the song before']) expect(text).toContain(words)
+  for (const words of ['what you turned in echo now counts in the Chorus too', 'what meek can’t change is from the song before']) expect(text).toContain(words)
   expect([type('undo'), finishing.word.value]).toEqual(['undo  echo in the Chorus', 'save'])
 
   type('echo send -12')

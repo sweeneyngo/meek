@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Screen } from './screen'
 import { type Color, THEMES } from './themes'
-import { LEVELS, momentsOf, songOf, voicesOf } from './voices'
+import { LEVELS, fileOf, momentsOf, songOf, voicesOf } from './voices'
 
 const { colors } = THEMES[0]
 /** The original at 20 dB all the way. Yours is as loud in the first half, and 12 dB quieter in the second. */
@@ -75,5 +75,15 @@ describe('the close-up', () => {
   it('show only their stretch of the song', () => {
     const [little, much] = [second, first].map((stretch) => drawn(momentsOf(voices, stretch, 'you'))('you', { from: 0, to: 1 }))
     expect(little).toBeLessThan(much ?? 0)
+  })
+})
+
+describe('a file', () => {
+  it('has its music all through, and the voice over it only where somebody sings', () => {
+    const music = Array.from({ length: 100 }, () => -12)
+    const voice = music.map((db, i) => (i < 50 ? db : -90))
+    const count = drawn(fileOf({ music, voice, color: 'original' }))
+    expect([count('dim', second) > 0, count('original', first) > count('dim', first), count('original', second)]).toEqual([true, true, 0])
+    expect(drawn(fileOf({ voice, color: 'you' }))('dim', first), 'a voice alone has none').toBe(0)
   })
 })

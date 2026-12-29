@@ -41,6 +41,53 @@ it('`you` is the file until a knob turns, `save` hands out that one, and what yo
   expect(type('save'), 'renamed since').toBe('save  in your downloads now: day-train take 2 finished 2.wav')
 })
 
+it('the finished song opens by itself, also when it is opened again, and never over blocks you went on to from it', async () => {
+  const here = await bench()
+  const { type, answer, view, went, sound, finishing } = here
+  const shown = here.adding.shown
+  here.adding.open = (what: string) => {
+    went.value.push(what)
+    if (what === 'finished') shown.value = what
+  }
+  here.adding.close = () => void (shown.value = null)
+  expect(type('hear before')).toMatch('! hear: type finish first')
+  type('hear original')
+  type('finish')
+  await answer('finished')
+  expect([shown.value, sound.ear.value], 'it is what there is to hear').toEqual(['finished', 'you'])
+  expect([type('hear before'), sound.ear.value]).toEqual(['hear before', 'before'])
+  // Any way to the blocks leads out of it, and what is only there beside the song stays behind.
+  const ways = ['comp', 'show console', 'layout review', 'mix'].map((way) => {
+    shown.value = 'finished'
+    type(way)
+    return shown.value
+  })
+  await settle()
+  expect([ways, sound.ear.value]).toEqual([[null, null, null, null], 'you'])
+  type('comp ratio 2')
+  type('finish')
+  await answer('finished 2')
+  expect([shown.value, finishing.fits.value], 'whoever turns knobs stays there').toEqual([null, true])
+
+  // Opened again it is what there is to see, unless this window was at its blocks when it was loaded anew.
+  const kept = view.value
+  const again = async () => {
+    here.opened.value = { kind: 'none' }
+    view.value = { kind: 'loading' }
+    await settle()
+    view.value = kept
+    here.opened.value = { kind: 'opening' }
+    await settle()
+    return [shown.value, finishing.about.value?.id]
+  }
+  expect(await again(), 'before its file is here').toEqual(['finished', 'finished 2'])
+  here.opened.value = { kind: 'failed' }
+  await settle()
+  expect(shown.value, 'without its blocks there is nothing to read').toBe(null)
+  here.blocksOf.value = 'v2'
+  expect(await again()).toEqual([null, 'finished 2'])
+})
+
 it('an answer that is late changes nothing, and says why', async () => {
   const { type, answer, answers, turn, you, view, finishing, went, line, fader, meek } = await bench()
   type('finish')

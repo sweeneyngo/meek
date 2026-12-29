@@ -42,6 +42,90 @@
     "new": ""
   },
   {
+    "name": "of several files that are dropped, every one is taken",
+    "file": "ui/src/CoverPane.vue",
+    "old": "done: tray.land(files, how).then(",
+    "new": "done: tray.land(files.slice(0, 1), how).then("
+  },
+  {
+    "name": "a wrong file is named in its own lane",
+    "file": "ui/src/tray.ts",
+    "old": "return file.wrong ?? (file.is === null ? file.says : null) ?? undefined",
+    "new": "return undefined"
+  },
+  {
+    "name": "a file that you pick for a lane stays there",
+    "file": "ui/src/landing.ts",
+    "old": "    if (isPicked) return true\n",
+    "new": ""
+  },
+  {
+    "name": "the form stays until the finished song is there",
+    "file": "ui/src/making.ts",
+    "old": "doing.value = { name: tray.title.value, anyway: how.anyway === true, isFinishing }",
+    "new": ""
+  },
+  {
+    "name": "whoever leaves while a new song is made stays where they are",
+    "file": "ui/src/making.ts",
+    "old": "if (!isForm.value) tell({ pane: 'new', name })\n    else if (selected.value !== name) goTo(name)",
+    "new": "if (selected.value !== name) goTo(name)"
+  },
+  {
+    "name": "a dropped file of no use never takes the place of a right one",
+    "file": "ui/src/landing.ts",
+    "old": "if (isUnreadable && goes.old) await refuse(heard, goes)",
+    "new": "if (isUnreadable && goes.old) await leave(goes.old.n)"
+  },
+  {
+    "name": "the cover is made also for somebody who has left the form",
+    "file": "ui/src/covering.ts",
+    "old": "await page.finishing.finishAway(made.song, anyway)",
+    "new": "null"
+  },
+  {
+    "name": "one more take says what it takes the place of",
+    "file": "ui/src/cover-words.ts",
+    "old": "isTouched && known === selected ?",
+    "new": "false ?"
+  },
+  {
+    "name": "why a new song isn’t made stands in the form",
+    "file": "ui/src/cover-words.ts",
+    "old": "return why === undefined ? now :",
+    "new": "return now ??"
+  },
+  {
+    "name": "the name of a new song goes with its files",
+    "file": "ui/src/landing.ts",
+    "old": "if (isOther) await empty(api.empty, true)",
+    "new": "if (isOther) await take(api.empty())"
+  },
+  {
+    "name": "a cover that was being made is made after a reload",
+    "file": "ui/src/covering.ts",
+    "old": "if (made && was.isFinishing && made.song.check)",
+    "new": "if (made && was.anyway && made.song.check)"
+  },
+  {
+    "name": "the cross leads back to the finished song",
+    "file": "ui/src/adding.ts",
+    "old": "if (isThere) opened.value = 'finished'",
+    "new": ""
+  },
+  {
+    "name": "nothing behind the form is played or turned",
+    "file": "ui/src/page.ts",
+    "old": "if (!adding.isForm.value) return undefined",
+    "new": "if (!adding.isForm.value || songs.value.length > 0) return undefined"
+  },
+  {
+    "name": "files that look wrong are only finished if you say so",
+    "file": "ui/src/tray.ts",
+    "old": "!anyway && places.doubt.value ?",
+    "new": "anyway && places.doubt.value ?"
+  },
+  {
     "name": "a vocal with the music in it is named at its check",
     "file": "ui/src/AddPane.vue",
     "old": "(song.value?.finished ? undefined : song.value?.check?.wrong)",
@@ -152,8 +236,8 @@
   {
     "name": "only one of the two is heard",
     "file": "ui/src/graph.ts",
-    "old": "glide(inst.gain, mine && !alone ? 1 : 0)",
-    "new": "glide(inst.gain, alone ? 0 : 1)"
+    "old": "glide(inst.gain, mine * music)",
+    "new": "glide(inst.gain, music)"
   },
   {
     "name": "echoes repeat by the feedback",
@@ -1254,6 +1338,24 @@
     "new": "() => false)"
   },
   {
+    "name": "dither is reached by look",
+    "file": "ui/src/layouts.ts",
+    "old": "  look: 'chain; 1: color 5, type 7 | 1.3: block',",
+    "new": "  look: 'chain; 1: color | 1.3: block',"
+  },
+  {
+    "name": "what is shown while the look is open leaves the themes where they are",
+    "file": "ui/src/layouts.ts",
+    "old": "!panes.value.includes(what)) isLook.value = false",
+    "new": "false) isLook.value = false"
+  },
+  {
+    "name": "where the look went is said once",
+    "file": "ui/src/layouts.ts",
+    "old": "  if (told.value !== 'no') return null\n",
+    "new": ""
+  },
+  {
     "name": "a suggestion is what a match would do now",
     "file": "ui/src/rack.ts",
     "old": "const goes = await belongs(unit)",
@@ -1454,8 +1556,8 @@
   {
     "name": "a knob that counts in the chorus too isn't said to in the pane",
     "file": "ui/src/FinishedPane.vue",
-    "old": "in finishing.evened.value\"",
-    "new": "in []\""
+    "old": "[...evened.value, ...lines]",
+    "new": "lines"
   },
   {
     "name": "a finish that only gave the chorus a reverb of its own is no step to undo",
@@ -1474,5 +1576,35 @@
     "file": "ui/src/session.ts",
     "old": "{ ...one, checked: song.check?.time ?? null } : one",
     "new": "one : one"
+  },
+  {
+    "name": "what you were before is your take as it came, and not your blocks",
+    "file": "ui/src/graph.ts",
+    "old": "run(tracks.vocal, input).connect(before)",
+    "new": "run(tracks.vocal, input)"
+  },
+  {
+    "name": "the word for what you were before is there before the file is",
+    "file": "ui/src/playing.ts",
+    "old": "finishing.about.value !== null",
+    "new": "finishing.made.value !== null"
+  },
+  {
+    "name": "what you were before is as loud as the finished song",
+    "file": "ui/src/graph.ts",
+    "old": "Number(ear === 'before') * amp(lift)",
+    "new": "Number(ear === 'before')"
+  },
+  {
+    "name": "whoever turns knobs stays at the blocks when the song is finished again",
+    "file": "ui/src/opening.ts",
+    "old": "if (!isFree() || (isSong && hasOpened)) return",
+    "new": "if (!isFree()) return"
+  },
+  {
+    "name": "a reload leads back to the blocks and not to the finished song",
+    "file": "ui/src/opening.ts",
+    "old": "if (!wasAtBlocks(open.check.time)) show(true)",
+    "new": "show(true)"
   }
 ]

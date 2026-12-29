@@ -124,7 +124,10 @@ export type Song = {
   tempo: Num
   sections: Section[]
   phrases: [number, number, number][]
-  envelope: { fps: number; orig: number[]; yours: number[] | null }
+  /** How loud each is, in dB. An older meek doesn't say it of the off-vocal. */
+  envelope: { fps: number; orig: number[]; yours: number[] | null; inst?: number[] }
+  /** What you call the files it is made from. Of one that an older meek took in, nobody knows. */
+  files?: { original: string | null; inst: string | null; vocal: string | null }
   audio: Record<AudioName, AudioInfo>
   rig: boolean
   check: CheckInfo | null
@@ -175,4 +178,23 @@ export type SongSummary = {
   source?: Source | null
   finished?: { no: number; saved: boolean } | null
   saved?: number | null
+}
+
+/** What a file of a new song is: one of the three that a cover needs, the original's voice alone, or your voice and the music in one file. */
+export type Is = 'original' | 'off-vocal' | 'you' | 'singer' | 'cover'
+/** A file that waits for its song. `is` is null while nobody can tell, and for a file that has no place. `says` is why, `wrong` why no song should be made with it, and `outline` how loud it is. */
+export type TrayFile = { n: number; file: string; is: Is | null; by: 'sound' | 'name' | 'you' | null; says: string | null; wrong: string | null; seconds: number | null; outline: number[] | null }
+/** The files of a new song, before it has a name. `name` is what it would be called, `taken` a song that is called so already, and `known` the one that was made of these two files. `lag` is where the original starts in its off-vocal, in seconds. */
+export type Tray = {
+  id: string
+  files: TrayFile[]
+  says: string
+  ask: { text: string; choices: { n: number; is: Is; text: string }[] } | null
+  missing: Is[]
+  wrong: 'strangers' | 'swapped' | 'twins' | null
+  name: string | null
+  taken: string | null
+  known: string | null
+  fps: number
+  lag: number | null
 }

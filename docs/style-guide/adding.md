@@ -13,7 +13,7 @@ Everything that can vary is a small description in one place, used by the screen
 | A DAW | the plug-in for each block, and its words | in your DAW |
 | A theme | four or five colors | theme list, `theme <name>` |
 | A pair of faces | a title face and a text face | type list, `font <name>` |
-| A layout | rows, columns and panes | the header, `layout <name>` |
+| A layout | rows, columns and panes | the names beside `look`, `layout <name>` |
 | A command | a verb, what it takes, one line of help | the last line, the console |
 
 ## A block

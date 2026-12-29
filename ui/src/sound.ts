@@ -2,10 +2,9 @@ import { computed, ref } from 'vue'
 import { api, ask } from './api'
 import type { Impulse } from './brain'
 import { BYPASS, type Chain, toSettings } from './chain'
-import { type Graph, type Loop, RATE, type Tracks, curveBuffer, lineUp, position, roomBuffer, wire } from './graph'
+import { type Ear, type Even, type Graph, HEADROOM, type Loop, RATE, type Tracks, curveBuffer, lineUp, position, roomBuffer, wire } from './graph'
+import { loudnessOf } from './loudness'
 import type { AudioName, Settings, Song } from './types'
-
-export type Ear = 'original' | 'you'
 
 const FIRST: AudioName[] = ['original', 'inst', 'vocal']
 
@@ -36,6 +35,16 @@ async function fetchTrack(song: Song, name: AudioName): Promise<AudioBuffer> {
   return lineUp(file, song.audio[name].offset, song.duration)
 }
 
+const AS_IT_IS: Even = { lift: 0, room: 0 }
+/** What makes your take as it came, on the off-vocal, as loud as the finished song. Otherwise the louder one seems better, whatever was done to it. */
+function evened(tracks: Tracks, done: AudioBuffer): Even {
+  const [cover, before] = [loudnessOf([done]), loudnessOf([tracks.inst, tracks.vocal].filter((one) => one !== undefined))]
+  const lift = cover.loudness - before.loudness
+  if (!Number.isFinite(lift)) return AS_IT_IS
+  // Nobody has held its peaks down, so it may be too much for the speakers. Then all of it is turned down, and what you compare stays as loud.
+  return { lift, room: Math.min(0, -20 * Math.log10(before.peak * 10 ** (lift / 20) * HEADROOM)) }
+}
+
 /** Plays the original and your vocal through its settings side by side, so switching never loses the place. */
 export function createSound() {
   const ear = ref<Ear>('you')
@@ -60,6 +69,9 @@ export function createSound() {
   let room: AudioBuffer | null = null
   /** The finished song, for as long as it is what your blocks are set to. */
   let done: AudioBuffer | null = null
+  /** How your take as it came stands beside it, and which two that was found from. It stays when a knob turns, or all of it would get louder. */
+  let even: Even = AS_IT_IS
+  let evenFor: readonly unknown[] = []
   let frame = 0
 
   const now = () => (context ? position(from + Math.max(0, context.currentTime - started), loop.value) : time.value)
@@ -85,6 +97,8 @@ export function createSound() {
   function start() {
     if (!context) return
     silence()
+    // It takes a moment, which the sound would begin without.
+    findEven()
     from = time.value
     graph = wire(context, tracks, { from, loop: loop.value })
     started = graph.when
@@ -148,6 +162,9 @@ export function createSound() {
     curve = null
     room = null
     done = null
+    even = AS_IT_IS
+    evenFor = []
+    if (ear.value === 'before') ear.value = 'you'
     loop.value = null
     error.value = null
     time.value = 0
@@ -171,9 +188,10 @@ export function createSound() {
   function retell(next: Song) {
     if (state.value === 'ready') song = next
     else {
-      const kept = done
+      const [kept, heard] = [done, ear.value]
       load(next)
       done = kept
+      ear.value = heard
     }
   }
 
@@ -199,8 +217,17 @@ export function createSound() {
     error.value = e instanceof Error ? e.message : String(e)
   }
 
+  /** Only found out once something plays: it takes a moment, and needs the sound of both. */
+  function findEven() {
+    if (done === null || !tracks.vocal || (evenFor[0] === done && evenFor[1] === tracks.vocal)) return
+    evenFor = [done, tracks.vocal]
+    even = evened(tracks, done)
+  }
+
   function mix() {
+    if (graph) findEven()
     graph?.finished(done)
+    graph?.even(even)
     graph?.mix(ear.value, alone.value)
   }
 

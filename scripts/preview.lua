@@ -33,11 +33,24 @@ local function check()
     get_action_context=function() return false,script end,
     ShowMessageBox=function(msg) error(msg) end
   },{__index=r})
-  assert(loadfile(script,"t",setmetatable({reaper=proxy},{__index=_G})))()
+  if not trial_db then
+    assert(loadfile(script,"t",setmetatable({reaper=proxy},{__index=_G})))()
+    r.Main_OnCommand(40023,0)
+  end
   local project=dir..entry..".rpp"
   assert(r.file_exists(project))
-  r.Main_OnCommand(40023,0)
   r.Main_openProject("noprompt:"..project)
+  if trial_db then
+    local target=dir.."Trial.rpp"
+    assert(not r.file_exists(target))
+    local v=r.GetTrack(0,0)
+    near(r.GetMediaTrackInfo_Value(v,"D_VOL"),10^(gain[1]/20))
+    assert(r.SetMediaTrackInfo_Value(v,"D_VOL",10^(trial_db/20)))
+    r.Main_SaveProjectEx(0,target,8)
+    assert(r.file_exists(target))
+    r.Main_openProject("noprompt:"..target)
+    gain[1]=trial_db
+  end
   assert(r.CountTracks(0)==2+#sends)
   assert(r.GetSetProjectInfo(0,"PROJECT_SRATE",0,false)==48000)
   assert(r.GetSetProjectInfo(0,"PROJECT_SRATE_USE",0,false)==1)
@@ -99,14 +112,15 @@ local function check()
   end
   -- Capture the reopened project before rendering. Suppress only the success prompt.
   local capture=dir.."Snapshot.lua"
+  local shot=trial_db and "snapshot-2.json" or "snapshot-1.json"
   proxy.get_action_context=function() return false,capture end
-  proxy.ShowMessageBox=function(msg) assert(msg=="Wrote snapshot-1.json",msg) end
+  proxy.ShowMessageBox=function(msg) assert(msg=="Wrote "..shot,msg) end
   assert(loadfile(capture,"t",setmetatable({reaper=proxy},{__index=_G})))()
-  assert(r.file_exists(dir.."snapshot-1.json"))
+  assert(r.file_exists(dir..shot))
 end
 
 local ok,err=pcall(check)
-local log=assert(io.open(dir.."host.txt","w"))
+local log=assert(io.open(dir..(trial_db and "trial-host.txt" or "host.txt"),"w"))
 log:write(ok and "7.76/x64 OK" or tostring(err))
 log:close()
 if r.IsProjectDirty(0)~=0 then r.Main_SaveProjectEx(0,dir.."discard.rpp",8) end

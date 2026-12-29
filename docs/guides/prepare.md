@@ -142,14 +142,28 @@ This optional Windows helper starts from the two aligned files. It runs the loca
 Use Windows x64 with English REAPER 7.76 in its standard Program Files location, Node 22 or later, PowerShell 7 in Program Files, FFmpeg and a local build of Meek. Use a dedicated initialized test profile in a folder named `reaper-test` or `aa-reaper-test`. Finish first-run prompts, scan bundled FX and close the test instance. Use factory defaults and no project template. Never point this at your everyday profile. Run from the repository root with trusted inputs and a new destination under an existing directory.
 
 ```powershell
-node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\trial --space --bpm 140
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\first-pass --space --bpm 140
 ```
 
 Omit the effect flags for faders and pre-FX rides alone. Choose `--neutral` for unity faders and no rides. With `--space`, `--foundation` or `--responsive`, the helper uses the most complete project supported by the evidence. Check the project field in `verified.json` for Space, Foundation or Meek. Open the corresponding .rpp in the session subfolder to edit. The lowercase mix, vocal and backing projects are disposable render copies with absolute output paths. Keep this directory private.
 
-Only use a print directory that contains a passing `verified.json`. The three WAVs start at zero and run five seconds beyond the longest item. The vocal includes its returns. Never feed it through the active chain again. The preview helper marks its three output WAVs with an anonymous RIFF chunk. The listening comparison tool also marks its excerpts. `prepare` and `prepare --inspect` reject these files in either input role even after a rename. The marker contains no path, song or run ID. Older exports, manual renders and files converted by tools that strip metadata may have no marker. Check the source before importing. The helper checks host controls, timing, summation and sample peaks, and rejects vocal signal above 0.00001 in the final second. It does no mastering or loudness matching.
+Only use a print directory that contains a passing `verified.json`. The three WAVs start at zero and run five seconds beyond the longest item. The vocal includes its returns. Never feed it through the active chain again. The preview helper marks its three output WAVs with an anonymous RIFF chunk. The listening comparison tool also marks its excerpts. `prepare` and `prepare --inspect` reject these files in either input role even after a rename. The marker contains no path, song or run ID. Older exports, manual renders and files converted by tools that strip metadata may have no marker. Check the source before importing. The helper checks host controls, timing, summation and sample peaks, and rejects vocal signal above 0.00001 in the final second. It also measures the full mix with FFmpeg's EBU R128 meter before any monitoring trim. The reported true peak must be below 0 dBTP. It does no mastering or loudness matching.
 
 Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.
+
+### Try a single vocal fader change
+
+If words disappear against the backing in several sections, try adding `--trial-vocal-db=0.5` to the preview command above. For a lead that sits too far forward, try `--trial-vocal-db=-0.5`. Use one change from 0.10 to 1.00 dB in either direction, within the existing fader and relative gain limits. Leave the flag off for a neutral print or when only one phrase needs help.
+
+The helper checks and saves the first mix before making a separate `session/Trial.rpp`. It reopens the copy and verifies that only the vocal fader changed. Any post-fader room and echo follow that move. Use the trial only if `trial/verified.json` passes. Its comparison lists the original and revised gains and the project to reopen if you prefer the original. The plan and first project stay intact.
+
+For an output folder named `first-pass`, compare the two prints over seconds 30–50 like this. Adjust both boundaries in 48 kHz frames to fit your song.
+
+```sh
+node scripts/compare.cjs first-pass/mix.wav first-pass/trial/mix.wav listen 1440000 2400000
+```
+
+[Listen at matched loudness](../qa/prepare-ab.md#prepare-a-blind-passage) to the weak line and a line you already like. Keep the copy only if the words improve without pushing an exposed line or its ambience too far forward. On a tie, new damage or a failed check, keep the original. A passing render leaves the listening decision pending. No further adjustment runs automatically.
 
 ### If the importer stops
 

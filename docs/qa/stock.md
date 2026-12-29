@@ -74,6 +74,18 @@ On Windows REAPER 7.76 x64 the first vocal sample above 0.00001 was frame 19201 
 
 CI runs `node --test scripts/preview.test.cjs` for project transformations and refusal cases, plus the Rust print tests for signal errors. Actual REAPER runs remain local.
 
+## Verify a single fader trial
+
+Use the [same isolated Windows profile](../guides/prepare.md#print-a-fresh-aa-session-offscreen) and a fresh folder. The generated fixture deliberately exceeds the true peak limit on a copy. Keep failed prints out of playback.
+
+```powershell
+node scripts/check-trial.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-trial
+```
+
+The first run puts a short 12 kHz burst between sample peaks. The original measured −0.4 dBTP in REAPER 7.76 x64 prints checked with FFmpeg. Raising the lead by 1 dB left the mix sample peak at 0.7782 and raised the measured true peak to +0.6 dBTP. The raw summation check passed. The preview refused to write a trial receipt and preserved the verified original. The separate attenuation run starts from the same inputs and checks a 0.5 dB reduction. It must reproduce the original verification results before the trial.
+
+For either direction the reopened trial must match the original snapshot apart from the fader. A passing trial also requires identical backing samples and absolute vocal error at most 0.00001 against the original vocal times the fader ratio, including returns. Separate generated room and echo checks at ±0.5 dB found maximum vocal errors below 0.00000001 in both directions. No listening judgment follows from these measurements.
+
 ## Moved bundle check
 
 Copy only the two media files, manifest, report, plan, Open Meek.lua, Snapshot.lua and saved Meek.rpp from the generated gain fixture into a different directory. Close the original first. Reopen the moved project and verify the resolved source paths point inside the new directory. Check both role IDs, source rates, channels, positions, lengths and envelope activation. Try importing again in the loaded project and in an empty tab with the existing .rpp. Both attempts should stop. Take two consecutive snapshots before making edits and run `meek retained` on the moved session.

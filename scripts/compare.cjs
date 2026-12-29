@@ -5,7 +5,7 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const { randomInt } = require('node:crypto')
 const markPrint = require('./print.cjs')
-const { blank } = require('./listen.cjs')
+const { blank, orderedSources } = require('./listen.cjs')
 
 function ffmpeg(args) {
   const job = spawnSync('ffmpeg',['-nostdin','-hide_banner','-nostats','-n',...args],
@@ -32,6 +32,11 @@ function compare(args) {
   assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
     end-start>=48000 && end-start<=48000*300, 'Choose a passage of 1 to 300 seconds')
   const inputs = args.slice(0,-3).map(file => path.resolve(file))
+  const stamp = file => {
+    const {dev,ino,size,mtimeNs,ctimeNs} = fs.statSync(file,{bigint:true})
+    return [dev,ino,size,mtimeNs,ctimeNs].join(':')
+  }
+  const initial = inputs.length===3 ? inputs.map(stamp) : null
   const frames = inputs.map(input => {
     const r = spawnSync('ffprobe',['-v','error','-show_streams','-of','json',input],
       { encoding:'utf8', windowsHide:true, timeout:30000 })
@@ -69,6 +74,10 @@ function compare(args) {
   assert(residual<=0.200001,'Residual exceeds 0.2 LU')
   const result = { start_frame:start, end_frame_exclusive:end, rate:48000,
     residual_lu:Number(residual.toFixed(2)) }
+  if (initial) {
+    result.source_set = orderedSources(inputs)
+    assert(inputs.every((file,i)=>stamp(file)===initial[i]),'Input changed during comparison')
+  }
   const key = {}
   labels.forEach((label,i) => {
     result[label] = levels[i]
@@ -80,7 +89,8 @@ function compare(args) {
   save('reveal.json',JSON.stringify(key)+'\n')
   save('rating.json',JSON.stringify(card,null,2)+'\n')
   save('monitor.json',JSON.stringify(result,null,2)+'\n')
-  return result
+  const {source_set,...summary} = result
+  return summary
 }
 module.exports = compare
 if (require.main === module) {

@@ -23,20 +23,27 @@ function read(dir,name) {
 
 const id = key => createHash('sha256').update(JSON.stringify(key)).digest('hex')
 
-// Bind the measurement to the clips and the actual playback script. Keep the
-// scratch buffer small even for a five-minute, three-take trial.
+// Stream whole prints and comparison clips alike, even for long recordings.
+function updateFile(hash,file) {
+  const buffer = Buffer.alloc(65536)
+  const fd = fs.openSync(file,'r')
+  try {
+    let n
+    while ((n=fs.readSync(fd,buffer))>0) hash.update(buffer.subarray(0,n))
+  } finally {
+    fs.closeSync(fd)
+  }
+  return hash
+}
+
+// Combine fixed-size digests in command order, independent of the random labels.
+function orderedSources(inputs) {
+  return id(inputs.map(file=>updateFile(createHash('sha256'),file).digest('hex')))
+}
+
 function fingerprint(dir,monitor,labels) {
   const hash = createHash('sha256').update(JSON.stringify(monitor))
-  const buffer = Buffer.alloc(65536)
-  for (const name of ['Compare.lua',...labels.map(k=>k+'.wav')]) {
-    const fd = fs.openSync(path.join(dir,name),'r')
-    try {
-      let n
-      while ((n=fs.readSync(fd,buffer))>0) hash.update(buffer.subarray(0,n))
-    } finally {
-      fs.closeSync(fd)
-    }
-  }
+  for (const name of ['Compare.lua',...labels.map(k=>k+'.wav')]) updateFile(hash,path.join(dir,name))
   return hash.digest('hex')
 }
 
@@ -54,6 +61,8 @@ function blank(dir,monitor,labels,key) {
 function inspect(dir) {
   const { check,...m } = read(dir,'monitor.json')
   const labels = Object.hasOwn(m,'C') ? ['A','B','C'] : ['A','B']
+  if (Object.hasOwn(m,'source_set')) requireValid(labels.length===3 && typeof m.source_set==='string' &&
+    /^[0-9a-f]{64}$/.test(m.source_set),'Invalid comparison sources')
   const { trial_id,start_frame,end_frame_exclusive,residual_lu } = m
   const frames = end_frame_exclusive-start_frame
   requireValid(m.rate===48000 && Number.isSafeInteger(start_frame) && start_frame>=0 &&
@@ -82,7 +91,8 @@ function inspect(dir) {
       'Leave an unknown repair null')
     if (damage===null) missing.push(k+'.damage')
   }
-  return { dir,labels,card,summary:{ start_frame,end_frame_exclusive,residual_lu,takes:labels.length,missing } }
+  return { dir,labels,card,sourceSet:m.source_set??null,
+    summary:{ start_frame,end_frame_exclusive,residual_lu,takes:labels.length,missing } }
 }
 
 function revealPassage({dir,labels,card,summary}) {
@@ -114,7 +124,7 @@ function review(dirs,reveal=false,validateRanges) {
   })
   const passages = trials.map(t=>t.summary)
   // Check the whole set on the same read, before opening any order keys.
-  if (validateRanges) validateRanges(passages)
+  if (validateRanges) validateRanges(passages,trials.map(t=>t.sourceSet))
   if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
   if (!reveal) return { status:'ready', passages }
   try {
@@ -124,7 +134,7 @@ function review(dirs,reveal=false,validateRanges) {
   }
 }
 
-module.exports = { blank, review, parseEvidence }
+module.exports = { blank, review, parseEvidence, orderedSources }
 if (require.main===module) {
   const args = process.argv.slice(2)
   const reveal = args[0]==='--reveal'

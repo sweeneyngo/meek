@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const compare = require('./compare.cjs')
-const { review } = require('./listen.cjs')
+const { blank, review } = require('./listen.cjs')
 
 // All decisions below are synthetic test data in disposable folders.
 const rating = 'rating.json', key = 'reveal.json'
@@ -135,6 +135,32 @@ test('three takes support unknown repairs and unsure votes but reject malformed 
   }
   write(dir,key,{...order,A_input:order.B_input,B_input:order.A_input})
   assert.throws(()=>review([dir],true))
+})
+
+test('ordered sources stay bound to playback and private even for mixed legacy reviews',t=>{
+  const make = fixture(t,3)
+  const a = make('new').dir, b = make('legacy').dir
+  const monitor = read(a,'monitor.json')
+  const identity = monitor.source_set
+  for (const source_set of [undefined,'invalid','0'.repeat(64)]) {
+    write(a,'monitor.json',{...monitor,source_set})
+    assert.throws(()=>review([a]),/Invalid comparison sources|Comparison files changed/)
+  }
+  write(a,'monitor.json',monitor)
+  // Recreate a valid earlier folder that predates the ordered source check.
+  const {source_set,trial_id,check,...older} = read(b,'monitor.json')
+  const order = read(b,key)
+  write(b,rating,blank(b,older,[...'ABC'],order))
+  write(b,key,order)
+  write(b,'monitor.json',older)
+  assert.equal(review([b]).status,'pending')
+  for (const dir of [a,b]) fs.renameSync(path.join(dir,key),path.join(dir,'hidden'))
+  let observed
+  const result = review([b,a],true,(_,sets)=>{ observed=sets })
+  assert.deepEqual(observed,[null,identity])
+  assert.equal(result.status,'pending')
+  assert(!JSON.stringify(result).includes(identity))
+  assert.doesNotMatch(JSON.stringify(result),/source_set|sourceSet/)
 })
 
 test('duplicate rating fields cannot silently overwrite a pending judgment',t=>{

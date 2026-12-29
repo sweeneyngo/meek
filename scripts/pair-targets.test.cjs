@@ -28,6 +28,35 @@ test('one median per recording, independent holdouts and no private identifiers'
   assert.doesNotMatch(JSON.stringify(result),/hidden|secret/i)
 })
 
+test('synthetic verse and chorus medians can reverse a change when different songs qualify',()=>{
+  const songs=Array.from({length:6},(_,i)=>{
+    const p=-8+2*i, d=-24+i
+    return [row('s'+i,p,d),row('s'+i,p-1,d-.5,'master','chorus')]
+  })
+  function compare(rows,count,status) {
+    const verse=pairTargets(rows,row('candidate',-10,-25,'personal','verse'))
+    const chorus=pairTargets(rows,row('candidate',-11,-25.5,'personal','chorus'))
+    return ['prominence','depth'].map(metric=>{
+      for (const result of [verse[metric],chorus[metric]]) {
+        assert.equal(result.count,count)
+        assert.equal(result.status,status)
+      }
+      return chorus[metric].groups[0].median_db-verse[metric].groups[0].median_db
+    })
+  }
+  assert.deepEqual(compare(songs.flat(),6,'descriptive'),[-1,-.5])
+  // Remove the two highest verses and two lowest choruses. Each section
+  // still has four songs, but only two recordings have both measurements.
+  const partial=songs.flatMap(([v,c],i)=>i<2?[v]:i<4?[v,c]:[c])
+  assert.deepEqual(compare(partial,4,'descriptive'),[3,1.5])
+  const shared=songs.filter(pair=>pair.every(r=>partial.includes(r)))
+  assert.deepEqual(compare(shared.flat(),2,'fallback'),[-1,-.5])
+  for (const [v,c] of shared) {
+    assert.equal(c.metrics.prominence_db-v.metrics.prominence_db,-1)
+    assert.equal(c.metrics.depth_db-v.metrics.depth_db,-.5)
+  }
+})
+
 test('source counts, conflicts before rounding, neutral ties and explicit filters',()=>{
   const candidate=row('candidate',0)
   const rows=[row('one',-.0001),row('ONE',.0001,0,'personal'),row('two',.0003,0,'personal')]

@@ -115,6 +115,14 @@ This example compares prominence. To check return level as well, supply both `--
 - For `prominence` and `depth` separately, read `delta_db` as the candidate minus the median of the reference songs. A positive prominence difference means a higher vocal-to-backing ratio. A positive depth difference means more return energy relative to the direct vocal. Neither value specifies a fader move.
 - One song has no range. Two or three show the observed limits. Four or more show the middle half. Conflicting groups, a direction reversal when dropping a song or estimates of one recording on opposite sides of the candidate trigger a fallback. Direction checks use unrounded values. A stable group of at least four finished mixes supports a descriptive comparison only. Personal baselines and estimates alone never set production targets.
 
+#### Comparing a verse with a chorus
+
+Two `compare-stems` reports can each be descriptive even when different recordings qualify. In a synthetic test, all six songs had 1 dB less vocal relative to the backing and 0.5 dB less return relative to the direct vocal in the chorus. Removing the two highest verses and two lowest choruses left four songs per section. Subtracting the verse median from the chorus median then suggested **increases of 3 dB and 1.5 dB**. Only two songs had both sections.
+
+For a manual check, use `list --pairs` to review the local records. Confirm the verse and chorus labels by listening or checking arrangement markers. Keep source categories separate and leave out the candidate song. For each metric, keep only recordings with usable measurements in both sections. Within each recording, take the median per passage, then the median of those passages per section. Subtract verse from chorus **within that recording**. Report the median of those differences and the number of matched songs. The CLI compares one section at a time and does not calculate this change.
+
+#### Manage paired measurements
+
 List, inspect or remove the saved measurement with `--pairs`. Local management output includes private keys. Comparisons omit IDs and filenames. Without this flag management continues to use the original single-signal library. Neither store changes the two-file plan.
 
 ```sh

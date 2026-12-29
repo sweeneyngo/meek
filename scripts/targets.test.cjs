@@ -1,0 +1,116 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const {targets,roles} = require('./targets.cjs')
+
+// Generate ratios from known energy and block-level changes, independently of the helper.
+function metrics(shift=0,gain=1) {
+  const total = gain**2
+  const ratio = power => Math.round(1000*10*Math.log10(power/total))/1000
+  return {
+    low_mid_db:ratio(total*10**((-10+shift)/10)),
+    high_db:ratio(total*10**((-20+shift)/10)),
+    dynamics_db:ratio(total*10**((6+shift)/10)),
+    side_db:-12
+  }
+}
+const candidate = {section:'verse',role:'mix',song:'private_take',metrics:metrics()}
+function record(song,shift,extra={}) {
+  return {version:2,id:'local_secret',song,type:'master',role:'mix',section:'verse',
+    start:0,end:20,metrics:metrics(shift),version_uncertainty:'private path',...extra}
+}
+
+test('empty and legacy libraries cannot silently become production targets', () => {
+  const {song,role,...legacy} = record('old',2)
+  legacy.version=1
+  for(const records of [[],[legacy]]) {
+    const result = targets(records,candidate)
+    assert.equal(result.status,'fallback')
+    assert.equal(result.reason,'no_comparable_songs')
+    assert.deepEqual(result.groups,[])
+    assert.equal(result.excluded.legacy,records.length)
+    assert.equal(result.prominence.status,'unavailable')
+    assert.equal(result.depth.status,'unavailable')
+  }
+})
+
+test('song grouping, same-song exclusion, known ranges, gain invariance and redaction', () => {
+  const records = [
+    record('private_song1',-5),record('PRIVATE_song1',-3),record('private_song1',-4),
+    record('private_song2',-3),record('private_song3',-2),record('private_song4',-1),
+    record('Private_Take',9),record('other_song',9,{role:'wet'}),
+    record('other_song',9,{section:'chorus'})
+  ]
+  const snapshot = structuredClone(records)
+  const result = targets(records,candidate)
+  assert.deepEqual(result,targets(records.toReversed(),{...candidate,metrics:metrics(0,.5)}))
+  assert.deepEqual(records,snapshot)
+  assert.equal(result.status,'descriptive')
+  assert.equal(result.count,4)
+  assert.deepEqual(result.excluded,{self:1,unmatched:2,legacy:0,invalid:0})
+  const [g] = result.groups
+  assert.equal(g.count,4)
+  assert.equal(g.interval,'middle_half')
+  assert.deepEqual(g.median,{low_mid_db:-12.5, high_db:-22.5, dynamics_db:3.5})
+  assert.deepEqual(g.range,{low_mid_db:[-13.25,-11.75], high_db:[-23.25,-21.75], dynamics_db:[2.75,4.25]})
+  assert.deepEqual(g.delta,{low_mid_db:2.5,high_db:2.5,dynamics_db:2.5})
+  assert.doesNotMatch(JSON.stringify(result),/private|local_secret|other_song|song1|take/i)
+  assert.equal(result.prominence.status,'unavailable')
+  assert.equal(result.depth.status,'unavailable')
+})
+
+test('one example has no range and sparse groups show only observed bounds', () => {
+  const records = [record('a',1),record('b',3),record('c',4)]
+  for(let n=1;n<=3;n++) {
+    const result = targets(records.slice(0,n),candidate)
+    assert.equal(result.status,'fallback')
+    const [g] = result.groups
+    assert.equal(g.interval,n===1?'single':'observed')
+    assert.deepEqual(g.range.dynamics_db,[null,null,[7,9],[7,10]][n])
+  }
+})
+
+test('group disagreements fall back without merging estimates or counting the same song twice', () => {
+  const records = [1,2,3,4].flatMap(i=>[
+    record('s'+i,2),
+    record('s'+i,-2,{type:'estimate'}),
+    record('s'+i,-1,{type:'personal'})
+  ])
+  const result = targets(records,candidate)
+  assert.equal(result.count,4)
+  assert.deepEqual(result.groups.map(g=>[g.type,g.count,g.median.high_db]),
+    [['master',4,-18],['personal',4,-21],['estimate',4,-22]])
+  assert.equal(result.status,'fallback')
+  assert.equal(result.reason,'conflicting_sources')
+  assert.deepEqual(result.conflicts,['low_mid_db','high_db','dynamics_db'])
+  const estimates = targets(records,{...candidate,type:'estimate'})
+  assert.equal(estimates.groups.length,1)
+  assert.equal(estimates.reason,'limited_reference_evidence')
+})
+
+test('estimator disagreement and a leave-one-song-out reversal both suppress direction', () => {
+  const readings=[record('song',1,{type:'estimate',role:'wet'}),record('song',-2,{type:'estimate',role:'wet'})]
+  const result=targets(readings,{...candidate,role:'wet'})
+  assert.equal(result.count,1)
+  assert.equal(result.reason,'unstable_direction')
+  assert.equal(result.depth.status,'unavailable')
+  assert.equal(result.prominence.status,'unavailable')
+  const split = [-4,-1,2,4].map((v,i)=>record('song'+i,v))
+  const unstable=targets(split,candidate)
+  assert.equal(unstable.reason,'unstable_direction')
+  assert(unstable.unstable.includes('dynamics_db'))
+})
+
+test('reject missing or malformed identity, role, schema and measurements', () => {
+  const bad = [{song:undefined},{song:'../private'},{role:'unknown'},{section:'unknown'},
+    {metrics:{...metrics(),high_db:Infinity}},{metrics:{...metrics(),dynamics_db:-5}},{type:'other'}]
+  for(const change of bad) {
+    assert.throws(()=>targets([],{...candidate,...change}))
+  }
+  const rows=bad.map(change=>record('private_ref',1,change))
+  rows.push(null,record('new',1,{version:99}))
+  assert.equal(targets(rows,candidate).excluded.invalid,rows.length)
+  for(const role of roles) {
+    const otherRoles = roles.filter(r=>r!==role).map(r=>record('foreign',1,{role:r}))
+    assert.equal(targets(otherRoles,{...candidate,role}).count,0)
+  }
+})

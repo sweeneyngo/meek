@@ -20,7 +20,7 @@ function fixture(t) {
     assert.equal(proc.status===0,ok,proc.stderr+proc.stdout)
     const result = JSON.parse(proc.stdout)
     assert.equal(result.ok,ok)
-    if (ok) assert.equal(result.version,1)
+    if (ok) assert.equal(result.version,args.includes('--song')||result.record?.song ? 2 : 1)
     else assert(result.error)
     if (!ok || args[0]==='compare') {
       assert.doesNotMatch(proc.stdout+proc.stderr, hidden)
@@ -141,4 +141,37 @@ test('unsafe IDs, silence, invalid sections and ranges leave no usable record', 
   fail('add','--id','ref-private-test','--type','invalid',...passage(input))
   fail('compare',...passage(input+'.missing'))
   assert.deepEqual(run('list').records,[])
+})
+
+test('song-aware CLI compares one role at a time, counts songs and omits private keys', t => {
+  const {run,fail,generate}=fixture(t)
+  const input=generate('candidate-secret.wav',1)
+  const add=(id,...labels)=>run('add','--id',id,'--type','master',...labels,...passage(input))
+  add('old')
+  const group=['--song','private-artist','--role','mix']
+  for (const id of ['one','two']) {
+    const {record}=add(id,...group)
+    assert.equal(record.version,2)
+    assert.deepEqual(record,run('inspect','--id',id).record)
+  }
+  add('three','--song','private-artist','--role','wet')
+  add('four','--song','candidate-secret','--role','mix')
+  const compare=(...labels)=>run('compare',...labels,...passage(input))
+  const result=compare('--song','Candidate-Secret','--role','mix')
+  assert.equal(result.count,1)
+  assert.deepEqual(result.excluded,{self:1,unmatched:1,legacy:1,invalid:0})
+  assert.equal(result.groups[0].count,1)
+  assert.equal(result.reason,'limited_reference_evidence')
+  assert.equal(result.prominence.status,'unavailable')
+  assert.equal(result.depth.status,'unavailable')
+  const legacy=compare()
+  assert.equal(legacy.count,1)
+  assert.equal(legacy.excluded_labelled,4)
+  assert.equal(run('list').records.length,5)
+  assert(run('remove','--id','three').removed)
+  for (const labels of [['--role','mix'],['--song','absent'],['--song','../bad','--role','wet'],['--song','ok','--role','invalid']]) {
+    fail('compare',...labels,...passage(input))
+    fail('add','--type','master','--id','oops',...labels,...passage(input))
+  }
+  assert.equal(run('list').records.length,4)
 })

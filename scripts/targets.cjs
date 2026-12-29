@@ -1,0 +1,100 @@
+// Pure comparison over validated local records. No paths, IDs or song keys leave this module.
+const roles = Object.freeze(['mix','backing','wet','direct','return'])
+const sections = ['verse','chorus','bridge','other']
+const types = ['master','personal','estimate']
+const fields = ['low_mid_db','high_db','dynamics_db']
+
+const key = x => typeof x === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(x) ? x.toLowerCase() : null
+const valid = x => fields.every(k => Number.isFinite(x?.[k]) && Math.abs(x[k])<=150) && x.dynamics_db>=0
+const rounded = x => Math.round(x*1000)/1000
+const opposite = (values,x) => values.some(v=>v<x) && values.some(v=>v>x)
+
+// Linear interpolation between sorted observations. Repeated sections and model runs
+// of one song contribute a single median to the distribution in their own source group.
+function quantile(sorted,p) {
+  const pos = p*(sorted.length-1), i = Math.floor(pos)
+  return sorted[i]+(pos-i)*(sorted[Math.ceil(pos)]-sorted[i])
+}
+function summarize(type,songs,candidate) {
+  const count = songs.size
+  const interval = count>=4 ? 'middle_half' : count>=2 ? 'observed' : 'single'
+  const median = {}, range = {}, delta = {}, unstable = []
+  for (const field of fields) {
+    const x = candidate[field]
+    const values = []
+    let split = false
+    for (const rows of songs.values()) {
+      const repeats = rows.map(row=>row[field]).sort((a,b)=>a-b)
+      if (type==='estimate' && opposite(repeats,x)) split = true
+      values.push(quantile(repeats,.5))
+    }
+    values.sort((a,b)=>a-b)
+    const center = quantile(values,.5)
+    median[field] = rounded(center)
+    delta[field] = rounded(x-center)
+    range[field] = count === 1 ? null : [
+      rounded(quantile(values,count>=4 ? .25 : 0)),
+      rounded(quantile(values,count>=4 ? .75 : 1))
+    ]
+    // Dropping an extreme gives the two limits of the leave-one-song-out median.
+    if (count>=4 && opposite([quantile(values.slice(1),.5),quantile(values.slice(0,-1),.5)],x)) split = true
+    if (split) unstable.push(field)
+  }
+  return {type,count,interval,median,range,delta,unstable}
+}
+
+function targets(records,{song,role,section,metrics,type}={}) {
+  const candidate = key(song)
+  if (!Array.isArray(records) || !candidate || !roles.includes(role) || !sections.includes(section) ||
+      !valid(metrics) || (type!==undefined && !types.includes(type))) {
+    throw Error('Expected a local song key, signal role, section and finite measurements')
+  }
+  const excluded = {legacy:0,invalid:0,self:0,unmatched:0}
+  const sources = new Map(types.map(t=>[t,new Map()]))
+  const unique = new Set()
+  for (const row of records) {
+    if (row?.version===1) { excluded.legacy++; continue }
+    const id = key(row?.song)
+    if (row?.version!==2 || !id || !roles.includes(row.role) || !sections.includes(row.section) ||
+        !sources.has(row.type) || !valid(row.metrics)) {
+      excluded.invalid++
+      continue
+    }
+    if (candidate===id) { excluded.self++; continue }
+    if (row.section!==section || row.role!==role || (type && type!==row.type)) {
+      excluded.unmatched++
+      continue
+    }
+    const songs = sources.get(row.type)
+    if (!songs.has(id)) songs.set(id,[])
+    songs.get(id).push(row.metrics)
+    unique.add(id)
+  }
+  const groups = []
+  for (const [kind,songs] of sources) {
+    if (songs.size) groups.push(summarize(kind,songs,metrics))
+  }
+  const conflicts = fields.filter(k=>opposite(groups.map(g=>g.delta[k]),0))
+  const unstable = fields.filter(k=>groups.some(g=>g.unstable.includes(k)))
+  // Display conventions only. Even four independent songs do not justify a fader or FX move.
+  let reason = null
+  if (!groups.length) reason = 'no_comparable_songs'
+  else if (conflicts.length) reason = 'conflicting_sources'
+  else if (unstable.length) reason = 'unstable_direction'
+  else if (!groups.some(g=>g.type==='master' && g.count>=4)) reason = 'limited_reference_evidence'
+
+  return {
+    version:2, section, role, count:unique.size, groups, excluded, conflicts, unstable,
+    status:reason ? 'fallback' : 'descriptive', reason,
+    prominence:{status:'unavailable',reason:'Requires a time-aligned vocal and backing on the same scale.'},
+    depth:{status:'unavailable',reason:'Requires direct and return evidence. Stereo width alone is insufficient.'},
+    limitations:[
+      'Source groups stay separate. Repeated passages count once per song within each group.',
+      'Edition, processing and section labels are unverified. Estimates may contain bleed or lose vocal detail.',
+      'Deltas are candidate minus reference median in dB. A range describes the selected passages. It cannot identify plugin settings.',
+      'Keep the two-file plan unchanged. Check the backing and compare at matched playback levels.'
+    ]
+  }
+}
+
+module.exports = {targets,roles}

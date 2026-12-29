@@ -85,6 +85,19 @@ for (let t=0; t<8*48000; t+=96000) {
   events.push({start_frame:a,end_frame:z,predicted_db:predicted,measured_db:measured,
     quiet_change_db:quiet,ridden_change_db:ridden})
 }
-const evidence = {host:verified.host,bypass_error:error,peak,events}
+// The first 40 ms after a peak can still be attenuated even when the
+// later quiet plateau recovers. Check the exact ranges shown by the CLI.
+const cue = report.foundation.evidence.response.leveling_check
+const crestEnd = boundary ? 33600 : 24000
+assert.deepEqual(cue.peak,[crestEnd-1920,crestEnd])
+assert.deepEqual(cue.recovery,[crestEnd,crestEnd+1920])
+assert.equal(cue.drop_db,boundary ? 9.54 : 15.56)
+const peak_db = reduction(...cue.peak)
+const recovery_db = reduction(...cue.recovery)
+assert(Math.abs(peak_db-events[0].measured_db)<0.05)
+assert(recovery_db>0 && recovery_db<peak_db)
+assert(boundary ? recovery_db<0.15 : recovery_db>2)
+const listening_check = {...cue,peak_db,recovery_db}
+const evidence = {host:verified.host,bypass_error:error,peak,events,listening_check}
 write('reduction.json',JSON.stringify(evidence,null,2)+'\n')
 console.log(JSON.stringify(evidence))

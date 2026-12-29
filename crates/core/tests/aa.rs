@@ -604,3 +604,78 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     }
     assert_eq!(inspect(&voice, &bed).room_gap, None);
 }
+
+#[test]
+fn leveling_recovery_can_cross_a_second_but_cannot_skip_a_gap() {
+    use meek_core::dsp::HOP;
+    // A 400 ms rise ends exactly on the boundary. The optional shoulder is
+    // below threshold, but only 3.52 dB quieter, so it cannot count as recovery.
+    for (shoulder_ms, gap) in [(0, false), (60, false), (70, false), (10, true)] {
+        let review = review_ride_cell(|ms| {
+            if (600..1000).contains(&ms) {
+                0.12
+            } else if (1000..1000 + shoulder_ms).contains(&ms) {
+                if gap { 0. } else { 0.08 }
+            } else {
+                0.04
+            }
+        });
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        assert_eq!(f.leveling_threshold_db, Some(-22.));
+        let r = f.response.unwrap();
+        assert_eq!(r.peak_windows, 4);
+        if gap || shoulder_ms > 60 {
+            assert!(r.leveling_check.is_none());
+        } else {
+            let cue = r.leveling_check.unwrap();
+            let quiet = SR + shoulder_ms * SR / 1000;
+            assert_eq!(cue.peak, [SR - 4 * HOP, SR]);
+            assert_eq!(cue.recovery, [quiet, quiet + 4 * HOP]);
+            assert!((cue.drop_db - 9.54).abs() < 0.01);
+        }
+    }
+}
+
+#[test]
+fn a_ridden_accent_cannot_supply_the_only_recovery_example() {
+    // The short accent drops immediately, but already has a pre-FX ride.
+    // A separate untreated crest supports leveling with no prompt recovery.
+    let review = review_ride_cell(|ms| match ms {
+        220..320 => 0.16,
+        600..1000 => 0.12,
+        1000..1100 => 0.08,
+        _ => 0.04,
+    });
+    assert_eq!(review.plan.rides.len(), 4);
+    let f = review.foundation.unwrap();
+    assert!(f.leveling_threshold_db.is_some());
+    let r = f.response.unwrap();
+    assert_eq!(r.peak_windows, 4);
+    assert!(r.leveling_check.is_none());
+}
+
+#[test]
+fn a_brief_peak_and_recovery_do_not_create_a_cue_without_leveling() {
+    let review = review_ride_cell(|ms| if (400..440).contains(&ms) { 0.12 } else { 0.04 });
+    let f = review.foundation.unwrap();
+    assert_eq!(f.leveling_threshold_db, None);
+    assert!(f.response.unwrap().leveling_check.is_none());
+}
+
+#[test]
+fn leveling_prefers_a_stronger_sustained_crest_over_an_earlier_instant_drop() {
+    use meek_core::dsp::HOP;
+    let review = review_ride_cell(|ms| match ms {
+        100..500 => 0.12,
+        1200..1600 => 0.125,
+        1600..1630 => 0.08,
+        _ => 0.04,
+    });
+    let r = review.foundation.unwrap().response.unwrap();
+    assert_eq!(r.peak_windows, 8);
+    let cue = r.leveling_check.unwrap();
+    assert_eq!(cue.peak, [156 * HOP, 160 * HOP]);
+    assert_eq!(cue.recovery, [163 * HOP, 167 * HOP]);
+    assert!((cue.drop_db - 9.90).abs() < 0.01);
+}

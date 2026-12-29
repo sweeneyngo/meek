@@ -9,6 +9,7 @@ enum Scene {
     QuietEntry,
     SharedAccent,
     IndependentLift,
+    StrongConsonant,
 }
 
 // Repeat the same second six times. Only the marked intervals switch to 7 kHz.
@@ -30,6 +31,7 @@ fn inspect(scene: Scene, bursts: bool) -> Foundation {
                 0.23,
             ),
             Scene::SharedAccent => ((400..560).contains(&ms), 0.08, 0.23),
+            Scene::StrongConsonant => ((700..760).contains(&ms), if (50..450).contains(&ms) { 0.2 } else { 0.08 }, 0.27),
             Scene::IndependentLift => ((700..860).contains(&ms), if (50..450).contains(&ms) { 0.2 } else { 0.08 }, 0.08),
         };
         let backing = if matches!(scene, Scene::SharedAccent) && event {
@@ -89,4 +91,13 @@ fn independent_body_peaks_still_support_leveling_in_the_same_second() {
     assert_eq!((r.peak_windows, r.active_windows), (6, 6));
     assert_eq!(r.leveling_ratio, control.response.unwrap().leveling_ratio);
     assert_eq!(r.leveling_ratio, Some(1.8));
+}
+
+#[test]
+fn a_louder_selected_consonant_cannot_replace_the_body_in_a_release_check() {
+    let r = inspect(Scene::StrongConsonant, true).response.unwrap();
+    assert_eq!(r.deess_spans.len(), 6);
+    let cue = r.leveling_check.unwrap();
+    assert_eq!(cue.peak, [410 * SR / 1000, 450 * SR / 1000]);
+    assert_eq!(cue.recovery, [450 * SR / 1000, 490 * SR / 1000]);
 }

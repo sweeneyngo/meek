@@ -184,6 +184,8 @@ Windows REAPER 7.76 x64 measured 3.204 dB reduction against 3.212 dB predicted o
 
 Append `--boundary` to the leveling check and choose a new output directory. The shorter accent now crosses a one-second boundary. The longer rise lasts 400 ms at a constant peak amplitude of 0.12. Removing each full second touched by a ride would leave no evidence for compression. Require four independent peak windows out of eight, the same four rides as in the accent-only control, and no leveling on that control.
 
+Check `listening_check` in `reduction.json` separately. The dry input drop and the two on-versus-bypass measurements use the exact 40 ms windows from the report. The first window ends at 0.500 s in the original fixture and 0.700 s in the boundary fixture. The second starts immediately afterward. The stronger crest should leave more than 2 dB of attenuation on that first soft sound, while the boundary fixture should leave less than 0.15 dB. The later quiet plateau must recover in both.
+
 The final 30 ms of the longer rise are steady here. Compare the estimated 0.28 dB reduction with the measured result to within 0.05 dB. In the original fixture the last 100 ms have a higher level than the rest of the rise. Its settled 30 ms reduction and the planner's 90th percentile estimate describe different parts of the signal.
 
 ## Selective de-essing

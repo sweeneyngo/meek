@@ -17,6 +17,9 @@ jobs:
       actions: read
       pages: write
       id-token: write
+    # Previous attempts of the same run can still have a Pages artifact.
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -27,8 +30,28 @@ jobs:
           path: guide
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
         with:
           path: guide
+          name: ${{ env.PAGES_ARTIFACT }}
+      - name: Wait for the uploaded guide to be visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPLOAD_ID: ${{ steps.upload.outputs.artifact_id }}
+        shell: bash
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT"
+          for delay in 2 4 8 16; do
+            sleep "$delay"
+            if id=$(gh api "$endpoint" --jq '.artifacts[] | select(.expired == false and .size_in_bytes > 0) | .id') &&
+               [[ -n "$UPLOAD_ID" && "$id" == "$UPLOAD_ID" ]]; then
+              exit 0
+            fi
+          done
+          echo "::error::Could not confirm the guide uploaded by this attempt."
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}

@@ -17,6 +17,10 @@ use Scene::*;
 // Six seconds at 48 kHz. The two backing choices have equal RMS over each
 // 50 ms period. Only the busy one has a component in the vocal's low mids.
 fn inspect(scene: impl Fn(usize) -> Scene, responsive: bool) -> Review {
+    inspect_scaled(scene, responsive, 1., 1.)
+}
+
+fn inspect_scaled(scene: impl Fn(usize) -> Scene, responsive: bool, common: f64, busy_bed: f64) -> Review {
     let src = Source {
         rate: SR,
         frames: 6 * SR,
@@ -33,15 +37,15 @@ fn inspect(scene: impl Fn(usize) -> Scene, responsive: bool) -> Review {
             _ => 0.08 * sine(350.) + 0.01 * (sine(200.) + sine(600.) + sine(2000.)),
         };
         let b = match passage {
-            Busy | Rest => 0.064 * sine(380.) + 0.048 * sine(1000.),
+            Busy | Rest => busy_bed * (0.064 * sine(380.) + 0.048 * sine(1000.)),
             Clear | ThinVowel => 0.08 * sine(1000.),
             Solo => 0.,
         };
         for ch in &mut vocal.0 {
-            ch[i] = v as f32;
+            ch[i] = (common * v) as f32;
         }
         for ch in &mut bed.0 {
-            ch[i] = b as f32;
+            ch[i] = (common * b) as f32;
         }
     }
     review_with_inserts(&vocal, &bed, src.clone(), src, false, responsive).unwrap()
@@ -76,6 +80,32 @@ fn a_static_low_mid_cut_has_busy_and_clear_auditions_without_gain_automation() {
             inside(early, 0, split);
             inside(late, split, 6 * SR);
             assert!(early[1] <= late[0]);
+        }
+    }
+}
+
+#[test]
+fn a_quiet_backing_under_a_strong_vowel_does_not_justify_a_static_cut() {
+    // Four clear seconds anchor the faders. Attenuating just the first two
+    // backing seconds by 40 dB leaves their low-mid fraction unchanged.
+    let scene = |i| if i < 2 * SR { Busy } else { Clear };
+    for responsive in [false, true] {
+        let quiet = inspect_scaled(scene, responsive, 1., 0.01);
+        assert_eq!((quiet.plan.vocal_db, quiet.plan.instrumental_db), (0., 0.));
+        let f = quiet.foundation.unwrap();
+        assert!(f.paired_frames >= 590);
+        assert!(f.low_mid_overlap_percent < 1.);
+        assert!(f.eq_gain_db.is_none() && f.eq_audition.is_none());
+
+        // Equal attenuation of both sources preserves the overlap.
+        for common in [1., 0.1] {
+            let matched = inspect_scaled(scene, responsive, common, 1.).foundation.unwrap();
+            assert_eq!(matched.paired_frames, f.paired_frames);
+            assert!((32.0..35.0).contains(&matched.low_mid_overlap_percent));
+            assert_eq!(matched.eq_gain_db, Some(-1.));
+            let cue = matched.eq_audition.unwrap();
+            inside(cue.overlap, 0, 2 * SR);
+            inside(cue.control.unwrap(), 2 * SR, 6 * SR);
         }
     }
 }

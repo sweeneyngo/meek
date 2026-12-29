@@ -611,6 +611,39 @@ fn check_bursts(hz: f64, level: f64, low: f64, count: usize) -> meek_core::prepa
 }
 
 #[test]
+fn ineligible_bursts_cannot_lower_the_threshold_to_recruit_a_third_event() {
+    // Two strong bursts and a quieter third leave only two above the median-based
+    // cutoff. Extra 0.02 bursts measure -36.99 dBFS, below even the -36 dBFS
+    // selection limit at the threshold floor. They must not change that decision.
+    for count in [3, 6] {
+        for third in [0.03, 0.08] {
+            let (mut voice, bed) = burst_signals(7000., 0.08, 0., count, 0.);
+            for ch in &mut voice.0 {
+                for i in 2..count {
+                    let peak = if i == 2 { third } else { 0.02 };
+                    for sample in &mut ch[i * SR + SR * 4 / 10..i * SR + SR * 56 / 100] {
+                        *sample *= peak / 0.08;
+                    }
+                }
+            }
+            let review = review_bursts(&voice, &bed, SR, true);
+            assert!(review.plan.rides.is_empty());
+            let f = review.foundation.unwrap();
+            let r = f.response.unwrap();
+            assert_eq!(f.sibilant_events, count);
+            assert_eq!(r.deess_range.threshold_floor_db, -38.);
+            if third == 0.08 {
+                assert_eq!(f.deess_threshold_db, Some(-29.));
+                assert_eq!(r.deess_spans.len(), 3);
+            } else {
+                assert_eq!((f.deess_threshold_db, r.deess_ratio), (None, None));
+                assert!(r.deess_spans.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
 fn quiet_export_consonants_alone_do_not_justify_leveling() {
     // A shared backing accent prevents rides. At -34.77 dBFS the six
     // 160 ms bursts clear the new threshold but belong to the de-esser.

@@ -242,6 +242,38 @@ function measureSendCues(before,after,muted,evidence) {
   return results
 }
 
+// Compare the same direct vocal with leveling enabled and bypassed. A positive
+// reading means the enabled chain was quieter over that entire stereo window.
+function measureLeveling(on,off,{peak,recovery,drop_db}) {
+  const valid = range=>Array.isArray(range) && range.length===2 &&
+    Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) &&
+    range[0]>=0 && range[1]-range[0]===1920 && range[1]<=on.length/8
+  assert(valid(peak) && valid(recovery) && peak[1]<=recovery[0] && Number.isFinite(drop_db),
+    'Invalid leveling cue')
+  const loud = [0,0], soft = [0,0]
+  let peak_difference = 0
+  eachBlock([on,off],([a,b],offset,n)=>{
+    for (let i=0;i<n;i+=4) {
+      const frame = Math.floor((offset+i)/8)
+      const x = a.readFloatLE(i), y = b.readFloatLE(i)
+      peak_difference = Math.max(peak_difference,Math.abs(y-x))
+      const energy = frame>=peak[0] && frame<peak[1] ? loud :
+        frame>=recovery[0] && frame<recovery[1] ? soft : null
+      if (energy) {
+        energy[0] += x*x
+        energy[1] += y*y
+      }
+    }
+    assert(Number.isFinite(peak_difference),'Invalid leveling sample')
+  })
+  assert(peak_difference>tolerance,'No measurable leveling change')
+  function reduction([enabled,bypassed]) {
+    assert(enabled>0 && bypassed>0,'Silent leveling cue')
+    return 10*Math.log10(bypassed/enabled)
+  }
+  return {peak_reduction_db:reduction(loud),recovery_reduction_db:reduction(soft),peak_difference}
+}
+
 function truePeak(file) {
   const meter = spawnSync('ffmpeg',['-nostdin','-nostats','-hide_banner','-xerror','-i',file,
     '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],
@@ -253,4 +285,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureLeveling, truePeak }

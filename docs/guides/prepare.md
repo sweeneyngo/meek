@@ -219,6 +219,20 @@ Only use a print directory that contains a passing `verified.json`. The three WA
 
 Windows launches one isolated REAPER job at a time on a separate desktop. This still uses CPU, memory and disk. If a prompt blocks the test instance it times out after 110 seconds. A failed run may leave partial files. Inspect `session/host.txt` locally if present, correct the profile or settings, and retry in a new destination. Do not run the internal PowerShell or Lua helpers directly on downloaded projects.
 
+### Hear what leveling does to a softer syllable
+
+Use a responsive Space mix with a planned leveling ReaComp, a peak and recovery cue, and at least one return. If AA skipped leveling or could not locate both sounds, the helper stops. Choose only one trial per run.
+
+```powershell
+node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\level-check --space --responsive --trial-bypass=leveling
+```
+
+Keep `session/Space.rpp` as the original. The helper bypasses only the leveling insert in `session/Trial.rpp`, even if another ReaComp handles sibilance. It checks both snapshots, verifies both full mixes and requires identical backing samples.
+
+Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Compare.lua` in an empty project tab. The script applies playback trims to randomized full-mix excerpts matched within 0.2 LU. The WAVs alone omit those trims. Compare the impact of the louder sound and the clarity of the next one. Record a preference or tie in the [listening card](../qa/prepare-ab.md) before looking at the order.
+
+In `comparison.leveling_check`, the estimated crest reduction describes the plan. The measured reductions compare stereo energy with leveling bypassed and enabled in two 40 ms windows. Positive values mean quieter with leveling. `direct` excludes returns and `wet` includes them. Both include any other vocal inserts, so the results describe the change at the chain output. They do not read the compressor meter. If a soft sound disappears, compare a higher threshold or bypass on a copy. Keep the original for rollback.
+
 ### Try less room or echo
 
 If a pause sounds washed out, try lowering the room send. If a repeat competes with the next word, try lowering the echo instead. Use the [offscreen setup](#print-a-fresh-aa-session-offscreen) and one new output folder per attempt.

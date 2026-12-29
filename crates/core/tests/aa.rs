@@ -1,3 +1,5 @@
+mod balance;
+
 use meek_core::{
     dsp::{Audio, SR},
     prepare::{MixPlan, Source, analyze, plan},

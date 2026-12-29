@@ -312,4 +312,5 @@ fn foundation_is_separate_and_evidence_gated() {
     assert!(!d.join("skip/Open Space.lua").exists());
 }
 
+mod fingerprints;
 mod prints;

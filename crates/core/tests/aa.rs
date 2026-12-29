@@ -1,4 +1,55 @@
 mod balance;
+#[path = "common/prepare.rs"]
+mod fixture;
+
+#[test]
+fn shared_passage_preserves_the_chorus() {
+    use meek_core::dsp::HOP;
+    let input = fixture::example();
+    let mut v = Audio::zeros(input.vocal_48k.len());
+    for ch in &mut v.0 {
+        ch.copy_from_slice(&input.vocal_48k);
+    }
+    let mut b = Audio::zeros(input.instrumental.len());
+    for (c, ch) in b.0.iter_mut().enumerate() {
+        for (x, frame) in ch.iter_mut().zip(&input.instrumental) {
+            *x = frame[c];
+        }
+    }
+    let run = || {
+        plan(
+            &v,
+            &b,
+            Source {
+                rate: fixture::VOCAL_RATE,
+                frames: input.vocal.len(),
+                channels: 1,
+            },
+            Source {
+                rate: SR,
+                frames: b.len(),
+                channels: 2,
+            },
+            false,
+        )
+        .unwrap()
+    };
+    let p = run();
+    assert_eq!(p, run());
+    let truth = input.truth;
+    assert_eq!(p.rides.len(), 1);
+    let ride = &p.rides[0];
+    assert!(ride.start.abs_diff(truth.jump.start) <= HOP && ride.end.abs_diff(truth.jump.end) <= HOP);
+    assert_eq!(ride.gain_db, -3.);
+    for region in truth
+        .untouched
+        .into_iter()
+        .chain(truth.breaths)
+        .chain([truth.chorus, truth.silence])
+    {
+        assert!(ride.end <= region.start || ride.start >= region.end);
+    }
+}
 
 use meek_core::{
     dsp::{Audio, SR},

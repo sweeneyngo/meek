@@ -40,12 +40,8 @@ local function configure(t,stages)
       end
       assert(display(10)=="-inf" and tonumber(display(11))==0,"Check ReaComp dry/wet")
     elseif fx=="ReaEQ" then
-      for _,i in ipairs({1,4,7,10,13,15}) do
-        assert(tonumber(display(i))==0,"Use factory ReaEQ defaults")
-      end
-      local _,band=r.TrackFX_GetNamedConfigParm(t,k,"BANDENABLED1")
-      local _,hp=r.TrackFX_GetNamedConfigParm(t,k,"BANDENABLED4")
-      assert(band=="1" and hp=="0","Use factory ReaEQ bands")
+      local kind,enabled=read_eq(t,k)
+      assert(kind==8 and enabled and tonumber(display(4))==0,"Unknown control layout. Use factory ReaEQ bands")
     else
       assert(fx=="ReaVerbate" or fx=="ReaDelay")
       assert(r.TrackFX_SetParamNormalized(t,k,0,0.5))
@@ -72,6 +68,10 @@ local function configure(t,stages)
         if read()<target then lo=mid else hi=mid end
       end
       assert(math.abs(read()-target)<=tolerance,"Cannot confirm "..label)
+    end
+    if fx=="ReaEQ" then
+      local kind,enabled=read_eq(t,k)
+      assert(kind==8 and enabled,"Unknown control state for ReaEQ Band 2")
     end
     if spec[4] then
       assert(role=="de_essing" and fx=="ReaComp","Unsupported Wet automation")

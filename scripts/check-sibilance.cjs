@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const checkComp = require('./check-comp.cjs')
+const checkInsert = require('./check-insert.cjs')
 const { run } = require('./preview.cjs')
 const [meek,ini,folder] = process.argv.slice(2)
 assert(meek && ini && folder, 'Supply meek.exe, test reaper.ini or -, and a new directory')
@@ -77,7 +77,7 @@ if (ini==='-') {
   process.exit(0)
 }
 const profile = fs.realpathSync(ini)
-const {verified,input,on,bypassed,fader} = checkComp({
+const {verified,input,on,bypassed,fader} = checkInsert({
   meek,profile,file,args,report,role:'de_essing',source:'series.wav'
 })
 let error=0, peak=0

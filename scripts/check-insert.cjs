@@ -1,11 +1,12 @@
-// Shared generated 8 s mono fixture and 5 s tail. One verified ReaComp only.
+// Shared generated 8 s mono fixture and 5 s tail. One verified vocal insert only.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { preview, launch, renderCopy } = require('./preview.cjs')
 
-module.exports = function checkComp({meek,profile,file,args,report,role,source}) {
+module.exports = function checkInsert({meek,profile,file,args,report,role,source,effect='ReaComp'}) {
+  assert(['ReaEQ','ReaComp'].includes(effect))
   const read = name => fs.readFileSync(file(name),'utf8')
   const write = (name,s) => fs.writeFileSync(file(name),s,{flag:'wx'})
   const controls = report.foundation.stages[0].controls
@@ -13,7 +14,7 @@ module.exports = function checkComp({meek,profile,file,args,report,role,source})
   const verified = JSON.parse(read('on/verified.json'))
   assert(verified.passed && verified.frames===13*48000)
   assert.deepEqual(verified.processing.stages.map(s=>[s.effect,s.role,s.status]),
-    [['ReaComp',role,'confirmed']])
+    [[effect,role,'confirmed']])
   for (const {label,value} of controls) {
     assert.equal(verified.processing.stages[0].controls.find(c=>c.label===label).planned,value)
   }
@@ -35,7 +36,7 @@ module.exports = function checkComp({meek,profile,file,args,report,role,source})
     '  r.Main_openProject("noprompt:"..dir.."Bypass.rpp")',
     '  local reopened=r.GetTrack(0,0)',
     '  assert(r.TrackFX_GetCount(reopened)==1 and not r.TrackFX_GetEnabled(reopened,0))',
-    '  assert(select(2,r.TrackFX_GetFXName(reopened,0,""))=="VST: ReaComp (Cockos)")'
+    '  assert(select(2,r.TrackFX_GetFXName(reopened,0,""))=="VST: ' + effect + ' (Cockos)")'
   ].join('\n')
   const inspect = read('on/session/inspect.lua').replace(/\r\n/g,'\n')
   assert(inspect.includes(hook))
@@ -57,5 +58,5 @@ module.exports = function checkComp({meek,profile,file,args,report,role,source})
   const on = samples('on/vocal.wav',2*verified.frames)
   const bypassed = samples('off/result.wav',on.length)
   const fader = 10**(report.plan.vocal_db/20)
-  return {verified,input,on,bypassed,fader}
+  return {verified,input,on,bypassed,fader,samples}
 }

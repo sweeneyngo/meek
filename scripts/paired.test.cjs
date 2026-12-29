@@ -355,15 +355,25 @@ test('one missing decision keeps all eligible songs blind without reading any or
   pending()
 })
 
-test('review allows overlapping passages but rejects the same range under two labels',t=>{
-  for (const start of [240000,0]) {
-    const dir=summaryPair(t,'private-overlap',(m,a)=>{
-      m.frames_48000.protected=a.frames_48000.protected=[start,start+480000]
-    })
-    const folders=[0,480000,start].map(i=>trialFolder(dir,i,[1,2,3],'tie'))
-    const review=()=>main(['review',dir,...folders])
-    if (start) assert.equal(review().overall.recordings,1)
-    else assert.throws(review,/Duplicate passage range/)
+test('timing and listening allow overlapping passages but reject duplicate worksheet ranges',t=>{
+  const {dir,manual,assisted,run}=fixture(t)
+  manual.material=assisted.material='reserved'
+  manual.frames_48000.protected=assisted.frames_48000.protected=[240000,720000]
+  assert.equal(run().status,'paired')
+  assert.equal(main(['summarize',dir]).eligible,1)
+  const folders=[0,480000,240000].map(i=>trialFolder(dir,i,[1,2,3],'tie'))
+  assert.equal(main(['review',dir,...folders]).overall.recordings,1)
+
+  const repeat=trialFolder(dir,0,[1,2,3],'tie')
+  const duplicated=[...folders.slice(0,2),repeat]
+  for (const repeated of [[manual,assisted],[manual],[assisted]]) {
+    for (const sheet of [manual,assisted]) {
+      sheet.frames_48000.protected=repeated.includes(sheet)?sheet.frames_48000.verse:[240000,720000]
+    }
+    assert.throws(run,/Duplicate passage range/)
+    assert.throws(()=>check(dir,duplicated),/Duplicate passage range/)
+    assert.throws(()=>main(['summarize',dir]),/Duplicate passage range/)
+    assert.throws(()=>main(['review',dir,...duplicated]),/Duplicate passage range/)
   }
 })
 
@@ -410,4 +420,19 @@ test('review uses summary exclusions before opening any excluded comparison fold
   assert.equal(result.overall.recordings,1)
   assert.equal(result.overall.passages,3)
   assert.doesNotMatch(JSON.stringify(result),privateReview)
+})
+
+test('duplicate time fields cannot silently replace missing measurements',t=>{
+  const {dir,run}=fixture(t)
+  assert.equal(run().status,'paired')
+  for (const name of ['manual','assisted']) {
+    const file=path.join(dir,name+'.json')
+    const original=fs.readFileSync(file,'utf8')
+    const duplicate=original.replace('"active_edit":0','"active_edit":null,"active_edit":0')
+    assert.notEqual(original,duplicate)
+    fs.writeFileSync(file,duplicate)
+    assert.throws(()=>check(dir),/duplicate fields/)
+    assert.throws(()=>main(['summarize',dir]),/duplicate fields/)
+    fs.writeFileSync(file,original)
+  }
 })

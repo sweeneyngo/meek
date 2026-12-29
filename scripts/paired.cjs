@@ -42,7 +42,12 @@ function pair(dir,folders=[]) {
   function read(run) {
     const file=path.join(dir,run+'.json')
     valid(fs.lstatSync(file).isFile(),'Check '+run+' worksheet')
-    const x=JSON.parse(fs.readFileSync(file,'utf8'))
+    let x
+    try {
+      x=require('./listen.cjs').parseEvidence(fs.readFileSync(file,'utf8'),'Duplicate field')
+    } catch {
+      throw new WorksheetError('Check JSON syntax and duplicate fields in '+run+' worksheet')
+    }
     valid(x.version===1 && x.run===run,'Wrong '+run+' worksheet')
     function need(name,value,test) {
       if (value==null) missing.push(run+'.'+name)
@@ -55,6 +60,9 @@ function pair(dir,folders=[]) {
       need(k,x[k],flag)
       if (x[k]===false) conflicts.push(run+'.'+k)
     }
+    // Enforce the same three distinct passages even when timing is checked
+    // before any listening folders exist. Blank ranges are still incomplete.
+    const seenRanges=new Set()
     for (const k of passages) {
       const range=x.frames_48000[k]
       valid(Array.isArray(range) && range.length===2,'Check '+run+'.'+k+' frame range')
@@ -63,6 +71,9 @@ function pair(dir,folders=[]) {
       if (range.every(count)) {
         const length=range[1]-range[0]
         valid(length>=48000 && length<=48000*300,'Choose 1 to 300 seconds for '+run+'.'+k)
+        const key=range.join(':')
+        valid(!seenRanges.has(key),'Duplicate passage range in '+run+' worksheet')
+        seenRanges.add(key)
       }
     }
     const times={}
@@ -233,7 +244,6 @@ function reviewPairs(args) {
     for (const [i,{ranges}] of included.entries()) {
       const group=trials.slice(3*i,3*i+3)
       checkRanges(ranges,group)
-      valid(new Set(group.map(p=>p.start_frame+':'+p.end_frame_exclusive)).size===3,'Duplicate passage range')
     }
   }
   const opened=review(folders,true,validate)

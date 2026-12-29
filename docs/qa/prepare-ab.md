@@ -34,6 +34,8 @@ Require a successful exit and a new `monitor.json`. It logs both boundaries, per
 
 Edit only `rating.json`. Leave an unplayed passage blank. For each letter, replace `damage` with `true` if you hear a new problem such as clipped consonants or a washed-out line, `false` if you checked and heard none, or `null` if you cannot decide yet. Put the first change you would make in `first_repair` as a quoted note or leave it `null`. A suggested fix is separate from an edit you actually made. Set `preferred` to a quoted letter, `"tie"` or `"unsure"` after listening. The initial `null` means no verdict.
 
+Replace each value in place. A repeated field in the same JSON object stops review, even if both values agree. If a rating is ambiguous, leave it `null` until you can check it again.
+
 From the checkout, check all related passages together. The names below refer to the comparison folders you created. Keep the input order consistent across passages.
 
 ```sh

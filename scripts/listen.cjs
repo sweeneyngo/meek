@@ -7,7 +7,20 @@ function requireValid(ok,message) {
   if (!ok) throw new Error(message)
 }
 
-const read = (dir,name) => JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'))
+function parseEvidence(text,message) {
+  const value = JSON.parse(text)
+  // JSON.parse silently keeps the last duplicate. In valid JSON each colon
+  // outside a quoted string represents one object member, even for escaped keys.
+  const members = json => json.replace(/"(?:[^"\\]|\\.)*"/g,'').split(':').length-1
+  requireValid(members(text)===members(JSON.stringify(value)),message)
+  return value
+}
+
+function read(dir,name) {
+  return parseEvidence(fs.readFileSync(path.join(dir,name),'utf8'),
+    name==='rating.json' ? 'Duplicate rating field' : 'Duplicate comparison field')
+}
+
 const id = key => createHash('sha256').update(JSON.stringify(key)).digest('hex')
 
 // Bind the measurement to the clips and the actual playback script. Keep the
@@ -111,7 +124,7 @@ function review(dirs,reveal=false,validateRanges) {
   }
 }
 
-module.exports = { blank, review }
+module.exports = { blank, review, parseEvidence }
 if (require.main===module) {
   const args = process.argv.slice(2)
   const reveal = args[0]==='--reveal'

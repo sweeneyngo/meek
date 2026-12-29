@@ -1,6 +1,14 @@
 # AA v1 preview
 
-Build locally with Rust 1.88 using `cargo build --locked -p meek`. The two AA commands are `prepare` and `retained`.
+Build locally with Rust 1.88 using `cargo build --locked -p meek`. Use `prepare` to inspect or create a session, `retained` to compare a snapshot and `verify-render` to check REAPER prints.
+
+## Inspect a plan without writing files
+
+```sh
+meek prepare --inspect --vocal "dry vocal.wav" --inst backing.flac --space --bpm 140 --json
+```
+
+Choose either `--inspect` or `--out`. Inspection reads the two local files and uses the same analysis, faders, rides and optional effect decisions as export. It requires ffmpeg and ffprobe. It never starts REAPER or writes a project, media copy, profile or history. A successful JSON response has `status` set to `planned` with no run ID or usable importer. Leave out `--json` for readable settings and listening times. Leave input files unchanged until the command exits.
 
 ## Make a session
 
@@ -9,6 +17,10 @@ Build locally with Rust 1.88 using `cargo build --locked -p meek`. The two AA co
 3. In a blank, unmodified English REAPER project choose Actions → Show action list → Main → New action → Load ReaScript. Load and run **Open Meek.lua** from the output folder. If import fails, discard the test tab and investigate the error before trying a new blank project. Use **Meek.rpp** after the first save. Move the complete closed folder together.
 4. Review relative levels and each reported jump at a comfortable listening level. Revert individual envelope points or disable the vocal pre-FX volume envelope. Reset both faders to 0 dB for the original relative level. Check peaks before playback. The optional `--neutral` flag suppresses every gain change, including headroom protection.
 5. Run **Snapshot.lua** from that folder in the opened project before and after editing. It writes a new numbered JSON file. Compare each with `meek retained --bundle cover --snapshot cover/snapshot-1.json`. REAPER stores the run and role in each track's extended data so renaming and reordering are safe. Snapshots include ordered FX IDs and enabled flags. FX are unplanned. Fader and ride results distinguish kept, adjusted, removed, bypassed and unknown where applicable. Missing or ambiguous tracks and automation items can give unknown. Changes to the shape or position of individual points can count as adjusted or removed. No training or scoring happens.
+
+### Compare two runs
+
+The manifest records separate hashes of the source copies, gain plan and settings. `settings_sha256` includes effective switches, requested tempo, native stage controls and return settings. Two exports can have the same gain plan and different effects. Each export gets a new run ID. Keep the original copies in the bundle unchanged. Before comparing a snapshot, `retained` checks the gain plan and both media hashes. These checks detect changes and cannot authenticate an untrusted bundle. Use a fresh export for replaced audio.
 
 ## Try the native vocal chain
 

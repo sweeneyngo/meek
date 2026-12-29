@@ -68,7 +68,7 @@ For example, if either signal is active in 11 blocks of 100 ms, both must be act
 Use `add-stems` to keep a passage's measured medians and activity counts in a local `.aa-pairs` store. Use `compare-stems` to measure another passage against those records without saving it. Both commands apply the checks above. A rejected selection returns a fallback without adding a record. Missing depth leaves a valid prominence measurement usable.
 
 ```sh
-node scripts/reference.cjs add-stems --library ./private --id old01 --song songA --type personal --section chorus --start 40 --end 55 --file ./old/mix.wav --vocal ./old/vocal.wav --backing ./old/backing.wav --direct ./old/direct.wav --returns ./old/returns.wav
+node scripts/reference.cjs add-stems --library ./private --id old01 --song songA --passage hook1 --type personal --section chorus --start 40 --end 55 --file ./old/mix.wav --vocal ./old/vocal.wav --backing ./old/backing.wav --direct ./old/direct.wav --returns ./old/returns.wav
 node scripts/reference.cjs compare-stems --library ./private --song songB --type personal --section chorus --start 60 --end 75 --file ./trial/mix.wav --vocal ./trial/vocal.wav --backing ./trial/backing.wav
 ```
 
@@ -87,15 +87,21 @@ node scripts/reference.cjs --library ./private inspect --pairs --id old01
 node scripts/reference.cjs --library ./private remove --pairs --id old01
 ```
 
-### Compare repeated vocal extractions
+### Give each passage equal weight
 
-When adding multiple estimates for the same excerpt, supply a private `--passage` key. Use a different `--id` per run. Give each different excerpt a different passage key, even if every cropped file starts at zero. Verify the edition and alignment yourself. The keys are case-insensitive within each song and section.
+When adding multiple excerpts or versions of one song, give each excerpt a private `--passage` key. Reuse that key for the same excerpt in alternate prints or extraction runs. Use a different `--id` for each record. Keys are case-insensitive within the same source type, song and section. Cropped files can all start at zero. Check the edition and alignment yourself.
+
+For example, suppose a chorus has two passages measured at −9 and +3 dB. Three prints of the quieter one and one print of the louder one give a raw median of −9 dB. With consistent keys the two passages get one vote each and the recording contributes −3 dB.
+
+AA takes the median per passage and then the median of those passages for the song. It checks prominence and return level separately. Read `passage_weighted_songs` alongside the group’s `count`. A missing key or inconsistent frame count for the same key leaves the original median over all runs for that song and metric. For known stems, `incomplete_passage_songs` counts such songs whose repeated readings differ. If any could bias an otherwise descriptive result, the status becomes `fallback` with reason `incomplete_passage_identity`. Check the labels before interpreting the direction.
+
+Only `add-stems` accepts `--passage`. Without a key it writes version 3. Keyed estimates use version 4 and keyed `master` or `personal` records use version 5. Existing records stay unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
+
+### Compare repeated vocal extractions
 
 ```sh
 node scripts/reference.cjs add-stems --library ./private --id run01 --song songA --passage hook1 --type estimate --section chorus --start 0 --end 15 --file ./hook/mix.wav --vocal ./hook/vocal.wav --backing ./hook/backing.wav
 ```
-
-AA takes the median of the estimates for each passage, then the median of those passages for the song. This gives each excerpt equal weight even if one has more runs. If a song has missing keys or inconsistent frame counts for a key, AA keeps the original median over all runs for that song. The `passage_weighted_songs` count shows how many songs qualified for equal passage weighting. AA checks prominence and return level separately.
 
 An estimate group’s `splits` counts songs with measurements on both sides of the candidate before rounding or taking medians. A tie alone does not count. These disagreements always trigger fallback.
 
@@ -105,7 +111,7 @@ An estimate group’s `splits` counts songs with measurements on both sides of t
 | `different_passages_only` | The disagreement occurs only across separate excerpts. Compare similar arrangements before attributing it to the extraction. |
 | `unresolved` | The passage keys are incomplete or durations conflict. AA cannot locate the disagreement. |
 
-Only `add-stems --type estimate` accepts `--passage`. Labelled records use version 4 in the same paired store. Existing version 3 records remain unchanged. Older readers may reject the labelled records. Comparisons report aggregate counts and omit private keys. Agreement cannot establish that either extraction is correct.
+Agreement between extractions cannot establish that either one is correct.
 
 ## Interpreting band measurements
 

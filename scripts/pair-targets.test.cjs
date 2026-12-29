@@ -17,7 +17,7 @@ test('one median per recording, independent holdouts and no private identifiers'
   assert.equal(p.count,4)
   assert.equal(p.excluded.self,2)
   assert.equal(p.excluded.unmatched,2)
-  assert.deepEqual(p.groups,[{type:'master',count:4,median_db:-4,delta_db:-1,
+  assert.deepEqual(p.groups,[{type:'master',count:4,passage_weighted_songs:0,incomplete_passage_songs:1,median_db:-4,delta_db:-1,
     range_db:[-6.5,-1.5],interval:'middle_half',unstable:true}])
   assert.equal(p.status,'fallback')
   assert.equal(p.reason,'unstable_direction')
@@ -107,6 +107,46 @@ function excerpt(song,passage,p,d=0,start=0,end=2) {
   return {...row(song,p,d,'estimate'),start,end,...(passage?{passage}:{})}
 }
 
+test('repeated known prints cannot reverse the direction when passages are identified',()=>{
+  const trial=row('held',-4,-4,'personal')
+  for(const type of ['master','personal']) {
+    const clip=(passage,p)=>({...excerpt('private-song',passage,p,p),type,version:5})
+    const cuts=[clip('private-a',-9),clip('private-b',3)]
+    const repeats=[...cuts,clip('PRIVATE-A',-9),clip('private-a',-9)]
+    const result=pairTargets(repeats,trial)
+    assert.deepEqual(result,pairTargets(cuts,trial))
+    assert.doesNotMatch(JSON.stringify(result),/private-/i)
+    for(const metric of [result.prominence,result.depth]) {
+      const [group]=metric.groups
+      assert.equal(group.count,1)
+      assert.equal(group.passage_weighted_songs,1)
+      assert.equal(group.median_db,-3)
+      assert.equal(group.delta_db,-1)
+      assert(!Object.hasOwn(group,'splits'))
+    }
+    // Equal clip times alone cannot establish that these are the same passage.
+    const legacy=repeats.map(({passage,...r})=>({...r,version:3}))
+    const [group]=pairTargets(legacy,trial).prominence.groups
+    assert.equal(group.passage_weighted_songs,0)
+    assert.equal(group.median_db,-9)
+    assert.equal(group.delta_db,5)
+  }
+})
+
+test('partial passage identity falls back per song and only for the affected metric',()=>{
+  const known=(song,key,p,d=p,end=2)=>({...excerpt(song,key,p,d,0,end),type:'personal',version:key?5:3})
+  const rows=[known('one','a',-9),known('ONE','A',-9),known('one','b',3),known('two','a',-2)]
+  for(const ambiguous of [known('one',null,-9,null),known('one','A',-9,null,2.01)]) {
+    const trial=row('held',-4,-4)
+    const result=pairTargets([...rows,ambiguous],trial)
+    const [p]=result.prominence.groups, [d]=result.depth.groups
+    assert.deepEqual([p.count,p.passage_weighted_songs,p.median_db],[2,1,-5.5])
+    assert.deepEqual([d.count,d.passage_weighted_songs,d.median_db],[2,2,-2.5])
+    assert.equal(result.depth.excluded.missing_components,1)
+    assert.deepEqual(pairTargets([ambiguous,...rows].reverse(),trial),result)
+  }
+})
+
 test('explicit passage keys give repeated estimates one vote per crop and one per recording',()=>{
   const trial=excerpt('private-trial','hidden-key',0)
   const rows=[excerpt('private-a','hidden-X',-8),excerpt('PRIVATE-A','HIDDEN-x',-4),
@@ -146,5 +186,29 @@ test('ambiguous passage identity preserves legacy weighting only for affected me
     assert.deepEqual(p.groups[0].splits,{same_passage:0,different_passages_only:0,unresolved:1})
     assert.equal(d.groups[0].median_db,-2)
     assert.deepEqual(d.groups[0].splits,{same_passage:0,different_passages_only:1,unresolved:0})
+  }
+})
+
+test('an unlabelled repeat can reverse a four-song comparison and partial keys require fallback',()=>{
+  const reference=(song,passage,value)=>({...excerpt(song,passage,value),type:'master',version:passage?5:3})
+  const trial=row('held',0)
+  const base=['one','two'].flatMap(song=>[reference(song,'x',-10),reference(song,'y',6)])
+    .concat(reference('three','x',-9),reference('four','x',8))
+  const repeated=['one','two'].map(song=>reference(song,'Y',6))
+  const known=pairTargets([...base,...repeated],trial).prominence
+  assert.equal(known.status,'descriptive')
+  assert.equal(known.groups[0].delta_db,2)
+  assert.deepEqual(known,pairTargets(base,trial).prominence)
+  const legacy=rows=>rows.map(({passage,...r})=>({...r,version:3}))
+  const raw=pairTargets(legacy([...base,...repeated]),trial).prominence
+  assert.equal(raw.groups[0].delta_db,-6)
+  assert.equal(raw.reason,'incomplete_passage_identity')
+  assert.equal(raw.status,'fallback')
+  for (const ambiguous of [legacy(repeated),repeated.map(r=>({...r,end:2.1}))]) {
+    const p=pairTargets([...base,...ambiguous],trial).prominence
+    assert.equal(p.status,'fallback')
+    assert.equal(p.reason,'incomplete_passage_identity')
+    assert.equal(p.groups[0].passage_weighted_songs,2)
+    assert.equal(p.groups[0].incomplete_passage_songs,2)
   }
 })

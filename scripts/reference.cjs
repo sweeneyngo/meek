@@ -48,7 +48,7 @@ function options(args) {
   const allowed = [...required]
   if (['list','inspect','remove'].includes(action)) allowed.push('pairs')
   if (action==='compare-stems') allowed.push('source')
-  if (action==='add-stems' && v.type==='estimate') {
+  if (action==='add-stems') {
     allowed.push('passage')
     if (v.passage!==undefined) check(validId(v.passage),'Supply a simple passage key')
   }
@@ -209,7 +209,7 @@ function pairRecord(opt,m) {
   const {id,song,type,section,start,end}=opt
   check(m.type===(type==='estimate'?'estimate':'known') && m.uncertain===(type==='estimate'),
     'Stem source label mismatch')
-  const identity=opt.passage===undefined?{version:3}:{version:4,passage:opt.passage}
+  const identity=opt.passage===undefined?{version:3}:{version:type==='estimate'?4:5,passage:opt.passage}
   return {...identity,id,song,type,section,start,end,metrics:{
     prominence_db:m.prominence_db.median,depth_db:m.depth_db?.median ?? null,
     depth_status:m.depth_status,active_blocks:m.active_blocks,paired_blocks:m.paired_blocks,
@@ -224,8 +224,10 @@ function validatePair(r,name) {
       keys.every(k=>Object.hasOwn(x,k))
   }
   const keys=['version','id','song','type','section','start','end','metrics']
-  if (r?.version===4) {
-    check(r.type==='estimate' && validId(r.passage),invalid)
+  if (r?.version===4 || r?.version===5) {
+    // Keep labelled estimates (v4) distinct from labelled known stems (v5).
+    const expectedVersion=r.type==='estimate'?4:5
+    check(r.version===expectedVersion && validId(r.passage),invalid)
     keys.push('passage')
   } else check(r?.version===3,invalid)
   check(exact(r,keys) && validId(r.id) && recordFile(r.id)===name && validId(r.song) &&
@@ -268,6 +270,7 @@ function pairedCommand(opt,dir) {
     ...pairTargets(records,candidate,opt.source),
     limitations:[type==='master'?'Component identity and mastering history are user-supplied.':uncertainty[type],
       'Each recording counts once per group. Deltas compare the candidate with the reference median in dB.',
+      'Compare passage_weighted_songs with count for each metric. Missing keys or inconsistent passage lengths leave repeated runs weighted individually within that recording.',
       ...(type==='estimate'?['Passage keys link repeated estimates. A split can reflect different excerpts or disagreement on the same audio.']:[]),
       'Return level measures energy relative to the direct vocal. Perceived depth also depends on timing and tone.',
       'Check comparable passages by ear. These values do not change the mix.']}

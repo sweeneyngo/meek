@@ -30,7 +30,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: aa-cli
-      - run: node --test scripts/preview.test.cjs scripts/compare.test.cjs scripts/listen.test.cjs scripts/paired.test.cjs scripts/reference.test.cjs scripts/targets.test.cjs scripts/pair-metrics.test.cjs scripts/paired-cli.test.cjs scripts/pair-targets.test.cjs scripts/paired-library.test.cjs scripts/bell-response.test.cjs
+      - run: node --test scripts/preview.test.cjs scripts/compare.test.cjs scripts/listen.test.cjs scripts/paired.test.cjs scripts/reference.test.cjs scripts/reference-timing.test.cjs scripts/reference-timing-cli.test.cjs scripts/targets.test.cjs scripts/pair-metrics.test.cjs scripts/paired-cli.test.cjs scripts/pair-targets.test.cjs scripts/paired-library.test.cjs scripts/bell-response.test.cjs
       - run: ./check.sh
   breaks:
     runs-on: ubuntu-latest

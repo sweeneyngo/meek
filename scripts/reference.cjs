@@ -40,10 +40,10 @@ function options(args) {
   const clip = ['file','section','start','end']
   const stemArgs = ['vocal','backing','type',...clip]
   const commands = {list:[],inspect:['id'],remove:['id'],add:['id','type',...clip],compare:clip,
-    stems:stemArgs,'add-stems':['id','song',...stemArgs],'compare-stems':['song',...stemArgs]}
+    timing:['file','backing','start','end'],stems:stemArgs,'add-stems':['id','song',...stemArgs],'compare-stems':['song',...stemArgs]}
   check(positionals.length === 1 && Object.hasOwn(commands,action),'Choose '+Object.keys(commands).join(', '))
   const paired = isPairCommand(action)
-  const required = action==='stems' ? [...stemArgs] : ['library', ...commands[action]]
+  const required = ['timing','stems'].includes(action) ? [...commands[action]] : ['library', ...commands[action]]
   if ((paired || action==='stems') && (v.direct!==undefined || v.returns!==undefined)) required.push('direct','returns')
   const allowed = [...required]
   if (['list','inspect','remove'].includes(action)) allowed.push('pairs')
@@ -67,7 +67,7 @@ function options(args) {
   if (v.id) check(validId(v.id),'Use a simple local ID of 1 to 64 letters, digits, underscores or hyphens')
   if (v.type !== undefined) check(kinds.includes(v.type),'Invalid source type')
   if (v.file) {
-    check(sections.includes(v.section),'Invalid section')
+    if (action!=='timing') check(sections.includes(v.section),'Invalid section')
     for (const k of ['start','end']) {
       check(/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(v[k]),'Invalid time in seconds')
       v[k] = Number(v[k])
@@ -157,7 +157,7 @@ function inspect(file) {
   check(streams.length===1 && [1,2].includes(s.channels) && Number(s.sample_rate)>=22050 &&
     (s.codec_name==='flac' || s.codec_name.startsWith('pcm_')),'Expected mono or stereo PCM/FLAC at 22.05 kHz or above')
 
-  return {input,stream:s}
+  return {source,input,stream:s}
 }
 
 function explain(d) {
@@ -179,20 +179,36 @@ function explain(d) {
   }
 }
 
+function decodeStereo({input}, start, frames) {
+  const proc=spawnSync('ffmpeg',['-nostdin','-v','error','-xerror','-threads','1',
+    '-ss',String(start),...input,'-map','0:a:0','-af','atrim=end_sample='+frames,
+    '-f','f32le','pipe:1'],{windowsHide:true,timeout:30000,maxBuffer:frames*8+65536})
+  check(proc.status===0 && proc.stdout.length===frames*8,'Incomplete or invalid audio selection')
+  const signal = new Float64Array(frames*2)
+  for(let i=0; i<signal.length; i++) signal[i]=proc.stdout.readFloatLE(i*4)
+  return signal
+}
+
+function timing({file,backing,start,end}) {
+  check(end<=86400 && Math.abs(end-start-15)<1e-9,'Choose exactly 15 seconds from the same timeline')
+  const sources=[file,backing].map(inspect)
+  const [a,b]=sources.map(s=>fs.statSync(s.source,{bigint:true}))
+  check(a.dev!==b.dev || a.ino!==b.ino,'Choose separate files for the mix and backing')
+  const rate=Number(sources[0].stream.sample_rate)
+  check([44100,48000].includes(rate) && sources.every(s=>
+    s.stream.channels===2 && Number(s.stream.sample_rate)===rate),'Use stereo files at the same 44.1 or 48 kHz sample rate')
+  const [mix,bed]=sources.map(s=>decodeStereo(s,start,15*rate))
+  return require('./reference-timing.cjs').checkTiming(mix,bed,rate)
+}
+
 function stems(opt) {
   const {type,section,start,end}=opt
   check(end-start<=30 && end<=86400,'Select at most 30 seconds from the same timeline')
   const frames=Math.round(end*48000)-Math.round(start*48000)
   function decode(file) {
-    const {input,stream}=inspect(file)
-    check(stream.channels===2 && Number(stream.sample_rate)===48000,'Use aligned stereo 48 kHz stems')
-    const proc=spawnSync('ffmpeg',['-nostdin','-v','error','-xerror','-threads','1',
-      '-ss',String(start),...input,'-map','0:a:0','-af','atrim=end_sample='+frames,
-      '-f','f32le','pipe:1'],{windowsHide:true,timeout:30000,maxBuffer:frames*8+65536})
-    check(proc.status===0 && proc.stdout.length===frames*8,'Incomplete or invalid audio selection')
-    const signal = new Float64Array(frames*2)
-    for(let i=0; i<signal.length; i++) signal[i]=proc.stdout.readFloatLE(i*4)
-    return signal
+    const source=inspect(file)
+    check(source.stream.channels===2 && Number(source.stream.sample_rate)===48000,'Use aligned stereo 48 kHz stems')
+    return decodeStereo(source,start,frames)
   }
   const data={type:type==='estimate'?'estimate':'known',mix:decode(opt.file)}
   for(const role of ['vocal','backing','direct','returns']) if(opt[role]) data[role]=decode(opt[role])
@@ -329,6 +345,7 @@ async function measure({file,start,end}) {
 
 async function main(args) {
   const opt = options(args)
+  if (opt.action==='timing') return timing(opt)
   if (opt.action==='stems') return stems(opt)
   const stemCommand=isPairCommand(opt.action)
   const paired=opt.pairs || stemCommand

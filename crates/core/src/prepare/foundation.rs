@@ -173,11 +173,11 @@ pub(super) fn suggest(
         deess_threshold_db: (bursts.len() >= 3 && p.vocal.rate >= 24000).then(|| (median(&bursts) - 4.).clamp(-36., -12.).round()),
     };
     if responsive {
-        let leveling = drive.evaluate();
-        result.leveling_threshold_db = leveling.threshold;
         let typical = median(&levels);
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
         let selection = super::deess::select(x, p, &events, typical);
+        let leveling = drive.evaluate(&selection);
+        result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));
         result.response = Some(Response {
@@ -188,7 +188,7 @@ pub(super) fn suggest(
             post_ride_range_db: leveling.range_db,
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
-            deess_spans: selection.spans,
+            deess_spans: selection.wet_spans(),
             leveling_ratio: leveling.ratio,
             deess_ratio: result
                 .deess_threshold_db

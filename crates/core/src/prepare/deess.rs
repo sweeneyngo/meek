@@ -5,7 +5,20 @@ use crate::dsp::{Framer, N};
 #[derive(Default)]
 pub(super) struct Selection {
     pub threshold: Option<f64>,
-    pub spans: Vec<[usize; 2]>,
+    events: Vec<[usize; 2]>,
+}
+
+impl Selection {
+    // Keep the complete selected events in timeline order. The dry margins
+    // are still part of each consonant when checking for independent peaks.
+    pub(super) fn covers(&self, start: usize) -> bool {
+        let next = self.events.partition_point(|&[_, end]| end <= start);
+        self.events.get(next).is_some_and(|&[a, _]| a <= start)
+    }
+
+    pub(super) fn wet_spans(self) -> Vec<[usize; 2]> {
+        self.events.into_iter().map(|[a, z]| [a + HOP, z - HOP]).collect()
+    }
 }
 
 // Two channels of one-sided, unnormalized power. The spectrum excludes DC and
@@ -39,7 +52,7 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
         let z = n.end / HOP - 1;
         let band = median(&(a..z).map(|i| band_level(&mut framer, i)).collect::<Vec<_>>());
         if band >= -42. {
-            candidates.push(([a * HOP, z * HOP], band));
+            candidates.push(([n.start, n.end], band));
         }
     }
     if candidates.len() < 3 {
@@ -48,16 +61,16 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
     let threshold = (median(&candidates.iter().map(|&(_, db)| db).collect::<Vec<_>>()) - 4.)
         .clamp(-36., -12.)
         .round();
-    let spans: Vec<_> = candidates
+    let selected: Vec<_> = candidates
         .into_iter()
         .filter(|(_, db)| *db >= threshold + 2.)
         .map(|(span, _)| span)
         .collect();
-    if spans.len() < 3 {
+    if selected.len() < 3 {
         return Selection::default();
     }
     Selection {
         threshold: Some(threshold),
-        spans,
+        events: selected,
     }
 }

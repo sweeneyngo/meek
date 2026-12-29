@@ -1,11 +1,11 @@
 //! Optional leveling looks at the signal after pre-FX rides and before inserts or faders.
-use super::{HOP, Ride, SR, median, rounded};
+use super::{HOP, Ride, SR, deess::Selection, median, rounded};
 use crate::stats::percentile;
 
 #[derive(Default)]
 pub(super) struct Drive {
     levels: Vec<f64>,
-    untreated: Vec<Vec<f64>>,
+    untreated: Vec<Vec<(usize, f64)>>,
 }
 
 #[derive(Default)]
@@ -38,10 +38,10 @@ impl Drive {
         self.levels.push(rms_db);
         let second = start / SR;
         self.untreated.resize_with(second + 1, Vec::new);
-        self.untreated[second].push(rms_db);
+        self.untreated[second].push((start, rms_db));
     }
 
-    pub fn evaluate(self) -> Leveling {
+    pub fn evaluate(self, deess: &Selection) -> Leveling {
         let mut result = Leveling {
             frames: self.levels.len(),
             ..Default::default()
@@ -54,13 +54,19 @@ impl Drive {
         result.range_db = Some(rounded(range));
         let threshold = (high - 1.).clamp(-32., -8.).round();
         let mut crests = vec![];
-        for (second, levels) in self.untreated.iter().enumerate() {
+        // Leveling precedes the de-esser, so its input spread includes the
+        // consonants. Only independent peaks can justify adding it.
+        for (second, frames) in self.untreated.iter().enumerate() {
+            let levels: Vec<_> = frames
+                .iter()
+                .filter_map(|&(start, db)| (!deess.covers(start)).then_some(db))
+                .collect();
             if levels.len() < 40 {
                 continue;
             }
             result.active += 1;
-            let crest = percentile(levels, 90.);
-            if crest - median(levels) >= 3. && crest > threshold {
+            let crest = percentile(&levels, 90.);
+            if crest - median(&levels) >= 3. && crest > threshold {
                 result.first_peak_start.get_or_insert(second * SR);
                 crests.push(crest);
             }

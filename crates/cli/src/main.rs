@@ -46,7 +46,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// AA v1: open two aligned files in an editable REAPER session
+    /// AA v1: prepare a REAPER session from two aligned files
     Prepare(prepare::Options),
     /// Compare a local REAPER snapshot with the original AA plan
     Retained {

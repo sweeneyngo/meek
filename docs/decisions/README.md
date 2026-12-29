@@ -1,5 +1,7 @@
 # Decisions
 
+The [AA v1 decision](aa.md) sets the current priorities. Earlier decisions below record how the reference workflow evolved.
+
 One short page for each big choice: the options, the pick and why. If a choice changes later, its page stays and says what replaced it.
 
 | Decided | Question | Pick |

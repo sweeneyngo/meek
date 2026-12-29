@@ -1,6 +1,6 @@
 # AA v1 preview
 
-The v0 baseline is commit 135a00f. AA adds two commands. The old reference, check, finish, baseline and serve commands remain available. For a CLI-only build run `cargo build --locked -p meek` with Rust 1.88. To embed the browser UI, follow the full build in the README before compiling the CLI.
+The v0 baseline is commit 135a00f. AA adds two commands. The old reference, check, finish, baseline and serve commands remain available. For a CLI-only build run `cargo build --locked -p meek` with Rust 1.88. To embed the browser UI, follow the [v0 build](../v0.md#get-it) before compiling the CLI.
 
 ## Make a session
 
@@ -24,4 +24,4 @@ Run `cargo run -p meek-core --example two_track` with an empty MEEK_HOME and `ca
 
 Windows REAPER 7.76 x64, English, action 40408. A synthetic 44.1 kHz mono voice and 48 kHz stereo FLAC opened with a +2.14 dB vocal fader, unity backing and one −3 dB pre-FX cut over 1.200–1.410 s. A moved project reopened with identical readback. Snapshot left the project hash and dirty flag unchanged. A 48 kHz render measured +2.1401 dB and −3.0001 dB using the 250 Hz component, within 0.01 dB. The 500 Hz backing continued alone through the fourth second. A neutral render preserved the 0.25 peak impulses at samples 12000 left, 24000 both and 132000 right, with zero sample error and a three-second tail.
 
-No real UTAU session or listener preference has been measured. Paired sample size is zero. Median time saved, retained real edits and listening preference remain unknown. Keep this a preview until the [manual baseline](../qa/prepare-baseline.md) and [paired check](../qa/prepare-ab.md) are complete. Defer optional processing until an identified repeat edit warrants it.
+No real UTAU session or listener preference has been measured. Paired sample size is zero. Median time saved, retained real edits and listening preference remain unknown. Keep [the AA release decision](https://github.com/sweeneyngo/meek/issues/151) open until the [manual baseline](../qa/prepare-baseline.md) and [paired check](../qa/prepare-ab.md) are complete. Defer optional processing until an identified repeat edit warrants it.

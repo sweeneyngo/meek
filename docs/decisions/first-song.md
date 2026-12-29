@@ -1,5 +1,7 @@
 # How does somebody's first song go?
 
+This is the v0 browser workflow. [AA](aa.md) starts with two files.
+
 Decided on 26 December 2026.
 
 **Pick:** drop three files in any order, press `finish`, and the finished cover has the whole screen. meek works out which file is which, what the song is called and how it is mixed. The desk with its blocks stays as it was, one press away.

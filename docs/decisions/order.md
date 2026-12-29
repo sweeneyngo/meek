@@ -1,5 +1,7 @@
 # What comes first?
 
+Historical v0 priorities. [AA v1](aa.md) supersedes this order.
+
 Decided on 23 December 2026.
 
 **Pick:** after the new look comes your own chain. Using meek without installing it comes after that.

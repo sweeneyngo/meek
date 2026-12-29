@@ -1,8 +1,6 @@
-# meek
+# Meek AA
 
-meek hears how a cover's vocal sits next to the original's and sets a rack of EQ, compressor, reverb, delay and level that gets it there. Rust listens and solves, a Vue page shows it, and all of it runs on the person's own computer.
-
-Read [the map of the code](docs/guides/map.md) before you change anything. It says what every file does and where to change what. "Negative results" in the [README](README.md) lists what was already tried and dropped.
+Start with [Contributing](CONTRIBUTING.md) and the [AA roadmap](docs/decisions/aa.md). Prioritize reversible two-track preparation, retained edits and real listening evidence. Keep the [v0 reference workflow](docs/v0.md) compatible. Its negative results apply to reference matching.
 
 ## Commands
 
@@ -11,14 +9,15 @@ Read [the map of the code](docs/guides/map.md) before you change anything. It sa
 | check a change | `/verify`: the tests for what you touched, then the real thing |
 | run every check | `./check.sh`. The breaks at its end take long, and GitHub runs them too |
 | run one Rust test | `cargo test -p meek-core --test behaviour <part of its name>` |
-| run one page test | `pnpm -C ui test <part of its file's name>` |
-| open meek | `cargo run --release -p meek -- serve`, then <http://127.0.0.1:7878> |
-| work on the page | the same, with `pnpm -C ui dev` beside it |
+| run one page test | `(cd ui && pnpm test <part of its file's name>)` |
+| check AA | `cargo test --locked --test aa` |
+| open the v0 page | `cargo run --release -p meek -- serve`, then <http://127.0.0.1:7878> |
+| work on the page | the same, with `(cd ui && pnpm dev)` beside it |
 
 ## Easy to miss
 
 - The page has its own copy of core. After a change in `crates/core` or `crates/web`, run `./scripts/wasm.sh`, or the page keeps the old rules.
-- The `meek` program has the built page inside. After a change in `ui`, run `pnpm -C ui build` before you build the program.
+- The `meek` program has the built page inside. After a change in `ui`, run `(cd ui && pnpm build)` before you build the program.
 - A changed rule needs a test that fails without it, and a line that breaks the rule on purpose: in `scripts/mutants.tsv` for Rust, in `scripts/ui-mutants.json` for the page.
 - A new, moved or renamed source file belongs in `docs/guides/map.md`. Numbers and words from the code also stand in `ears.md` and `trust.md` beside it. `map.mjs`, `ears.mjs` and `trust.mjs` say what no longer fits.
 - Core never touches a file or the network. `unsafe` is forbidden, and a clippy warning is an error.

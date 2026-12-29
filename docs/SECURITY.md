@@ -1,10 +1,16 @@
 # What meek trusts
 
+## AA session folders
+
+Prepare writes byte copies of both inputs, JSON reports and executable Lua scripts into a new folder you choose. Snapshots add local JSON files. Protect the entire folder like the recordings. Only run scripts you trust, and use a blank project for import. The manifest fingerprints describe the input copies and plan. They do not authenticate the scripts. Keep personal media and session folders outside version control.
+
+## Reference workflow
+
 meek is a program one person runs on their own computer. It has no accounts, and what you give it stays on your machine. This page says who can reach what, and which few lines hold that up, so that no change undoes one of them by accident.
 
 ## What is worth protecting
 
-- **Your recordings,** often songs nobody else has heard, and everything measured from them. They are in `~/.local/share/meek`.
+- **Your recordings,** often songs nobody else has heard, and everything measured from them. The v0 song library defaults to `~/.local/share/meek`. AA uses the output folder you select.
 - **The rest of your files.** What the page asks for is only ever written inside that folder.
 - **The hosted site,** because people open it without a second thought.
 

@@ -8,9 +8,9 @@
              :::::: ##############,,,,    "#      #" "####### "####### ##   "#,
 '''':::::::::::::: ######
           ''''':: ,#"""###                meek VERSION
-            .::'' ##     "#               Measure how a vocal sits on an
-          .:'    ##                       instrumental, against the original
-        .''     ,#"                       release.
+            .::'' ##     "#               Prepare an editable REAPER
+          .:'    ##                       session from a dry vocal and
+        .''     ,#"                       an instrumental.
                 ##
                 #
                ,"
@@ -18,6 +18,6 @@
 Usage: meek <COMMAND>
 
 Commands:
-  prepare    AA v1: open two aligned files in an editable REAPER session
+  prepare    AA v1: prepare a REAPER session from two aligned files
   retained   Compare a local REAPER snapshot with the original AA plan
   reference  measure the original: full version minus off-vocal

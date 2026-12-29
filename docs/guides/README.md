@@ -1,5 +1,7 @@
 # Guides
 
+Start with [AA session preparation](prepare.md) for the two-file CLI. The five hosted guides below describe the v0 reference workflow.
+
 All five are on one page, [ifuxyl.dev/meek/guides](https://ifuxyl.dev/meek/guides/), and it is rebuilt on every push to `master`.
 
 | Guide | Answers | Made from |

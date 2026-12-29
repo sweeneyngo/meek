@@ -113,19 +113,19 @@ jobs:
         if: matrix.half == 'guides'
       - run: node scripts/pictures.mjs ui/dist
         if: matrix.half == 'guides'
-      - run: node scripts/copies.mjs label ui/dist "$NUMBER" "$COMMIT"
+      - run: node scripts/copies.mjs label docs/site "$NUMBER" "$COMMIT"
         if: github.event_name == 'pull_request'
         env:
           NUMBER: ${{ github.event.pull_request.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
       - id: built
         run: echo "All of it is there. From here on every check runs, whatever the one before it found."
-      # Before the checks, so that you can also look at what they find.
+      # Publish only AA setup instructions. Browser regression builds stay in CI.
       - uses: actions/upload-artifact@v4
         if: matrix.half == 'guides'
         with:
           name: ${{ github.event_name == 'pull_request' && format('copy-{0}', github.event.pull_request.number) || 'site' }}
-          path: ui/dist
+          path: docs/site
       - run: node scripts/parts-check.mjs ui/dist/parts target/pictures/parts
         if: matrix.half == 'page'
       - run: node scripts/page-check.mjs ui/dist target/pictures/page

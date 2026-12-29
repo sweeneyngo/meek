@@ -1,4 +1,4 @@
-// The guide "What meek hears": its words from ears.md, held against the code.
+// The guide "What meek hears": its words from ears.txt, held against the code.
 //   node docs/guides/ears.mjs    says where the two no longer agree
 import { fileURLToPath } from 'node:url'
 import { pageModule } from './page-code.mjs'
@@ -33,7 +33,7 @@ function reading({ name, blocks: [listens, fields = '', ...more] }, group) {
 }
 
 const readWords = () => {
-  const page = read('docs/guides/ears.md')
+  const page = read('tests/contracts/ears.txt')
   return GROUPS.flatMap((group) => partsOf(page, group).map((part) => reading(part, group)))
 }
 
@@ -115,7 +115,7 @@ const [COMPARE, FEATURES, SPACE, SECTIONS, RECIPE, PARTS, TONE] = ['compare', 'f
   (name) => `crates/core/src/${name}.rs`,
 )
 const re = String.raw
-/** What ears.md says with a number of core's in it, for `staleNumbers`. */
+/** What ears.txt says with a number of core's in it, for `staleNumbers`. */
 const REPEATED = [
   ['more than # dB under where it should be', COMPARE, 'const MISSING: f64 = #'],
   ['no line # dB or more off', COMPARE, 'const RIDE_MIN: f64 = #'],
@@ -212,9 +212,9 @@ export async function readReadings() {
   const told = readings.flatMap(({ keys }) => keys)
   const wrong = [
     ...readings.flatMap((one) => gapsIn(one, code)),
-    ...code.rows.filter((key) => !told.includes(key)).map((key) => `core reads ${key}, and ears.md doesn't say so`),
+    ...code.rows.filter((key) => !told.includes(key)).map((key) => `core reads ${key}, and ears.txt doesn't say so`),
     ...countedRows(),
-    ...staleNumbers('docs/guides/ears.md', REPEATED),
+    ...staleNumbers('tests/contracts/ears.txt', REPEATED),
     // The page has this one for itself, for a tone that was turned too far by hand.
     ...staleNumbers('ui/src/kinds/eq.ts', [['const VOICES = #\n', TONE, 'pub const VOICES: f64 = #']]),
   ]
@@ -397,7 +397,7 @@ function smooth(curve) {
 
 export async function showEars(song) {
   const { readings, verdict, wrong } = await readReadings()
-  if (wrong.length) throw new Error(`ears.md and the code disagree:\n${wrong.join('\n')}`)
+  if (wrong.length) throw new Error(`ears.txt and the code disagree:\n${wrong.join('\n')}`)
   const { sounds, start, steps, clip } = song
   const last = steps.at(-1)
   const looks = whereCoreLooks()

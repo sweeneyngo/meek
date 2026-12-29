@@ -1,6 +1,6 @@
 # Two inputs are enough to estimate a gain change
 
-Investigation for #129 at 135a00f. The existing Rust engine measures each track independently. A new session can start at `dsp::Audio` and `features::track(audio, false)` without a stored song, reference profile, third audio input or mixer rig. Keep the original timeline. Leave the current reference workflow alone.
+Investigation for #129 at 135a00f. The existing Rust engine measures each track independently. A new session can start at `dsp::Audio` and `features::track(audio, false)` without a stored song, reference profile, third audio input or mixer rig. Keep the original timeline.
 
 ## Reproduce
 

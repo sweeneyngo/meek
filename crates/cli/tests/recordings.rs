@@ -1,5 +1,5 @@
 //! Real singers over a real song, mixed in a known way: how far off does meek read the mix?
-//! `./scripts/recordings.sh` fetches the recordings and runs this. Its limits are the table in docs/guides/trust.md.
+//! `./scripts/recordings.sh` fetches the recordings and runs this. Its limits are the table in tests/contracts/trust.txt.
 //! The right answer is what meek reads in the voice alone, so this shows what the music and the files do to a reading.
 //! A reading that is wrong for any voice is for core's own tests.
 
@@ -160,7 +160,7 @@ fn releases(&(_, clips, loud, decay, echo): &Song, music: &Audio, voices: &Path)
 }
 
 /* ---------- what meek makes of it ---------- */
-/// The rows of the table: a reading's name in docs/guides/ears.md, how many digits it gets, and whether the four songs are
+/// The rows of the table: a reading's name in tests/contracts/ears.txt, how many digits it gets, and whether the four songs are
 /// added up. If not, the worst of them counts.
 const ROWS: [(&str, usize, bool); 17] = [
     ("music left over, dB", 1, false),
@@ -352,19 +352,19 @@ fn read_all(song: &Song, music: &Audio, voices: &Path, work: &Path) -> Vec<(Vec<
         .collect()
 }
 
-/* ---------- the table in trust.md ---------- */
-const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/guides/trust.md");
+/* ---------- the table in trust.txt ---------- */
+const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/contracts/trust.txt");
 
 /// A row of the table in cells, without its name.
 fn cells<'a>(page: &'a str, name: &str) -> Vec<&'a str> {
     let row = page.lines().find_map(|line| line.strip_prefix(&format!("| {name} | ")));
-    let row = row.unwrap_or_else(|| panic!("trust.md has no row \"{name}\""));
+    let row = row.unwrap_or_else(|| panic!("trust.txt has no row \"{name}\""));
     let cells: Vec<&str> = row.trim_end_matches(" |").split(" | ").collect();
     let all = KINDS.len() + 1;
     assert_eq!(
         cells.len(),
         all,
-        "trust.md, \"{name}\": a number for each kind of file, and the room"
+        "trust.txt, \"{name}\": a number for each kind of file, and the room"
     );
     cells
 }
@@ -374,7 +374,7 @@ fn numbers(page: &str, name: &str) -> (Vec<Option<f64>>, f64) {
     let number = |cell: &str| {
         let cell = cell.trim_matches('*');
         let read = cell.parse().ok().filter(|by: &f64| by.is_finite());
-        (cell != "-").then(|| read.unwrap_or_else(|| panic!("trust.md, \"{name}\": {cell} is no number")))
+        (cell != "-").then(|| read.unwrap_or_else(|| panic!("trust.txt, \"{name}\": {cell} is no number")))
     };
     let mut row: Vec<Option<f64>> = cells(page, name).into_iter().map(number).collect();
     let room = row.pop().flatten().expect("the room at the end of a row");
@@ -409,7 +409,7 @@ fn breaks(now: Option<f64>, most: Option<f64>) -> bool {
 /// Prints the new numbers beside the most that each may be, and in words what changed. Gives back what breaks the table.
 fn show(page: &str, now: &[Vec<Option<Off>>]) -> Vec<String> {
     let (mut worse, mut new, mut better) = (Vec::new(), Vec::new(), Vec::new());
-    println!("\nHow far off at worst, and in brackets the most that docs/guides/trust.md allows:\n");
+    println!("\nHow far off at worst, and in brackets the most that tests/contracts/trust.txt allows:\n");
     println!("{:26}{}", "", KINDS.map(|kind| format!("{:>18}", kind.0)).concat());
     for ((name, digits, _), now) in ROWS.iter().zip(now) {
         let said = |x: Option<f64>| x.map_or("-".into(), |x| format!("{x:.digits$}"));
@@ -435,7 +435,7 @@ fn show(page: &str, now: &[Vec<Option<Off>>]) -> Vec<String> {
             println!("\n{title}\n{}", list.join("\n"));
         }
     };
-    print("Worse than docs/guides/trust.md allows:", &worse);
+    print("Worse than tests/contracts/trust.txt allows:", &worse);
     print(
         "meek reads this now, and the table has a dash. `./scripts/recordings.sh set` gives it a limit, but the room of its row was \
          only measured on other files:",
@@ -490,23 +490,23 @@ fn real_recordings_read_no_worse_than_trust_md_says() {
         .map(|row| (0..KINDS.len()).map(|kind| cell(row, kind)).collect())
         .collect();
 
-    let page = std::fs::read_to_string(PAGE).expect("trust.md");
+    let page = std::fs::read_to_string(PAGE).expect("trust.txt");
     let broken = show(&page, &now);
     if var("MEEK_SET").is_ok() {
-        std::fs::write(PAGE, with(&page, &now)).expect("trust.md");
-        println!("\nThe new numbers are in docs/guides/trust.md now. `git diff` shows what changed.");
+        std::fs::write(PAGE, with(&page, &now)).expect("trust.txt");
+        println!("\nThe new numbers are in tests/contracts/trust.txt now. `git diff` shows what changed.");
         return;
     }
     assert!(
         broken.is_empty(),
-        "meek no longer reads real recordings as docs/guides/trust.md says, see above.\n\
+        "meek no longer reads real recordings as tests/contracts/trust.txt says, see above.\n\
          If that is meant, `./scripts/recordings.sh set` makes the new numbers the limits."
     );
 }
 
 #[test]
 fn the_table_in_trust_md_is_whole_and_holds_meek_to_its_numbers() {
-    let page = std::fs::read_to_string(PAGE).expect("trust.md");
+    let page = std::fs::read_to_string(PAGE).expect("trust.txt");
     let columns = KINDS.map(|kind| kind.0).join(" | ");
     assert!(page.contains(&format!(" | {columns} | ")), "the kinds of files are {columns}");
     let off = |by: f64| Off { by, wrong: true, song: "" };

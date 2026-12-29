@@ -38,7 +38,7 @@ cpSync(from('../logo/icon.svg'), join(resolve(folder), 'logo/icon.svg'))
 for (const file of LOOK) cpSync(from(`../style-guide/prototype/${file}`), join(wears, file))
 
 const { files, places, happens, change, wrong } = readCode()
-if (wrong.length) throw new Error(`map.md and the code disagree:\n${wrong.join('\n')}`)
+if (wrong.length) throw new Error(`map.txt and the code disagree:\n${wrong.join('\n')}`)
 const code = {
   places,
   happens,

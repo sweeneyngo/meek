@@ -315,5 +315,5 @@ const trust = () =>
     step(1, 'It hears what your files let it hear', files()),
     step(2, 'It has five units, whatever the original was mixed with', chains()),
     step(3, 'Use your ears for the rest', yourEars()),
-    note('The same as a page to read, and a real song’s numbers: ', toSource('docs/guides/trust.md', 'in words'), '.'),
+    note('The same as a page to read, and a real song’s numbers: ', toSource('tests/contracts/trust.txt', 'in words'), '.'),
   )

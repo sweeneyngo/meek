@@ -1,4 +1,4 @@
-/* What meek hears: every reading on one line of the demo song. The words are ears.md's, the rest comes from ears.mjs. */
+/* What meek hears: every reading on one line of the demo song. The words are ears.txt's, the rest comes from ears.mjs. */
 const { readings: READINGS, line: LINE, seconds: SHOWN } = EARS
 const COLOR = { original: 'orig', you: 'you', set: 'you' }
 /** What meek's EQ does in the end. */
@@ -394,7 +394,7 @@ const ears = () => {
       ],
       ['parts', 'found in the off-vocal alone, wherever its sound changes for good. This song’s are named by hand.'],
     ),
-    note('The same as a page to read: ', toSource('docs/guides/ears.md', 'every reading in words'), '.'),
+    note('The same as a page to read: ', toSource('tests/contracts/ears.txt', 'every reading in words'), '.'),
   )
   state.pick('as it came')
   return body

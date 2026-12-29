@@ -1,12 +1,4 @@
-# What meek hears
-
-Every word on a block, and nearly every number in a report, comes from one of twelve readings. This page says what each one listens to.
-
-<a href="https://ifuxyl.dev/meek/guides/#ears"><img src="https://ifuxyl.dev/meek/pictures/ears.png" width="740" alt="One line of the original and of yours. A narrow strip just after it is lit: the original still rings there, and yours is silent."></a>
-
-**[Press it instead](https://ifuxyl.dev/meek/guides/#ears):** each reading drawn on the demo song like this one, the reverb, and played for both voices.
-
-Both voices are read where the original sings, and in the rests after its lines. Yours is then set against the original's.
+# Measurement expectations
 
 ## While someone sings
 
@@ -171,10 +163,8 @@ The first two count as one thing to do, and the last two as none. Above the open
 
 **Parts.** The song is split into parts from the off-vocal alone, wherever its sound or loudness changes for good. Cuts are picked at least 8 s apart, and one inside a sung line then moves to its nearer end. Parts that sound alike get the same letter, so verses and choruses usually repeat. Name them yourself if they are off: on the page under "Name the parts yourself", or with `--sections "0:00 Intro, 0:14 Verse 1, 0:45 Chorus"`.
 
-**Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Right after a line there can be more, because a limiter is still letting go. So for the readings there meek also counts how far off it may have been about the level of the music. Tone and the readings after a line say when that is too much for them. [How far to trust it](trust.md) shows how much is too much.
+**Music left over.** When meek has to take the off-vocal out of the full song, some music stays. It is measured in the quietest tenth of one-second windows, against the off-vocal. Right after a line there can be more, because a limiter is still letting go. So for the readings there meek also counts how far off it may have been about the level of the music. Tone and the readings after a line say when that is too much for them. [How far to trust it](trust.txt) shows how much is too much.
 
 ## On the command line
 
 `meek check` prints these readings under longer names, most of them with the original's number, yours and, from your second song on, the median of all your originals (`house`). It also writes `songs/<song>/timeline.html` in the data folder: each line's level against the original's, over the parts of the song.
-
-meek never guesses what a setting does to a reading. It works out what `check` would read from a render with those settings, and that is how it finds them. [How meek works](https://ifuxyl.dev/meek/guides/#how) shows it unit by unit.

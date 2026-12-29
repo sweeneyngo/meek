@@ -1,4 +1,4 @@
-# Meek AA
+# Meek AA v1
 
 **Start with a dry vocal and an instrumental. Get an editable REAPER session.** Meek estimates a starting balance, marks short level jumps and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move.
 
@@ -39,7 +39,3 @@ A useful first session saves editing time and preserves the parts you like. Wind
 | [Roadmap](docs/decisions/aa.md) | Current priorities and release gates |
 | [Private baseline](docs/qa/prepare-baseline.md) and [listening comparison](docs/qa/prepare-ab.md) | Test a cover locally |
 | [Contributing](CONTRIBUTING.md) | Build, test and review AA changes |
-
-## Existing reference projects
-
-The [v0 guide](docs/v0.md) covers the original singer workflow, `reference`, `check`, `finish`, `baseline`, `serve` and the hosted demo. The [v0 branch](https://github.com/sweeneyngo/meek/tree/v0) preserves the pre-AA baseline. Existing commands remain available. Build the browser assets first when you need the embedded page.

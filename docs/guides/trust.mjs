@@ -1,6 +1,6 @@
 // The guide "How far to trust it": what meek makes of worse and worse files, and of chains it doesn't have. Its words are
-// in trust.md.
-//   node docs/guides/trust.mjs             says where trust.md no longer agrees with core
+// in trust.txt.
+//   node docs/guides/trust.mjs             says where trust.txt no longer agrees with core
 //   node docs/guides/trust.mjs <folder>    and with what the build in that folder measured
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,7 +13,7 @@ import { run } from './sound.mjs'
 import { FILES, inTurns, tryFiles } from './try-files.mjs'
 import { read, report, staleNumbers } from './words.mjs'
 
-const PAGE = 'docs/guides/trust.md'
+const PAGE = 'tests/contracts/trust.txt'
 const TRY = fileURLToPath(new URL('./try-chain.mjs', import.meta.url))
 /** What try-chain.mjs cuts out of the song. */
 const CHAIN_HEARD = [20, 28]
@@ -110,7 +110,7 @@ export async function showTrust({ clip, sounds }, site) {
   return { files, chains, close, unnoticed: unnoticedIn({ chains, close }), lamps: LAMPS }
 }
 
-/* ---------- the same as text: for trust.md, and for the build's log ---------- */
+/* ---------- the same as text: for trust.txt, and for the build's log ---------- */
 const listed = (names) => (names.length ? names.join(', ') : 'nothing')
 const inState = ({ readings }, state) => readings.filter((one) => one.state === state).map(({ name }) => name)
 const lampsSaid = ({ lamps }) => {
@@ -127,7 +127,7 @@ const DONE = ['Match', 'Set']
 const unnoticedIn = ({ chains, close }) =>
   chains.filter(({ after, lamps }) => after > close && lamps.every((word) => DONE.includes(word))).map(({ name }) => name)
 
-/** The two tables of trust.md, and a sentence under the second, as this build measured them. */
+/** The two tables of trust.txt, and a sentence under the second, as this build measured them. */
 export function tablesOf({ files, chains, unnoticed }) {
   return {
     files: files.map(
@@ -157,7 +157,7 @@ const LAMP_OF = {
 }
 
 const cellsOf = (line) => line.replace(/^\| | \|$/g, '').split(' | ')
-/** The rows of the table under a heading of trust.md. */
+/** The rows of the table under a heading of trust.txt. */
 function tableUnder(heading) {
   const [, part = ''] = read(PAGE).split(`\n## ${heading}\n`)
   const lines = part.split('\n## ')[0].split('\n')
@@ -193,7 +193,7 @@ function fitsChain(line, now) {
   return same && [2, 3].every((i) => isNear(a[i], b[i], ROOM.chains))
 }
 
-/** What trust.md no longer says as this build measured it: its two tables, row by row, and what it says under the second. */
+/** What trust.txt no longer says as this build measured it: its two tables, row by row, and what it says under the second. */
 export function staleRows(trust) {
   const now = tablesOf(trust)
   const [files, chains] = [tableUnder('Files'), tableUnder('Mixes')]
@@ -228,7 +228,7 @@ export function sayTrust(trust) {
 /* ---------- the words, held against core ---------- */
 const re = String.raw
 const [COMPARE, SPACE] = ['compare', 'space'].map((name) => `crates/core/src/${name}.rs`)
-/** What trust.md says with a number of core's in it, for `staleNumbers`. */
+/** What trust.txt says with a number of core's in it, for `staleNumbers`. */
 const REPEATED = [
   ['at least # dB over the music left over', COMPARE, 'const REVERB_ROOM: f64 = #'],
   ['Its tone takes # dB', COMPARE, 'const TAIL_ROOM: f64 = #'],
@@ -250,7 +250,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const [, trust] = /^const TRUST = (.*)$/m.exec(readFileSync(join(built, 'guides/data.js'), 'utf8'))
     const rows = staleRows(JSON.parse(trust))
     if (rows.length)
-      wrong.push('trust.md no longer has what this build measured. This is what it should have:', ...rows)
+      wrong.push('trust.txt no longer has what this build measured. This is what it should have:', ...rows)
   }
-  report(wrong, `trust.md fits core: ${REPEATED.length} numbers${built ? ', and both tables' : ''}`)
+  report(wrong, `trust.txt fits core: ${REPEATED.length} numbers${built ? ', and both tables' : ''}`)
 }

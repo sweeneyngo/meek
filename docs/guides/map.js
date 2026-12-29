@@ -1,4 +1,4 @@
-/* Map of the code. The files and their uses are read from the source, and the words from map.md (map.mjs). */
+/* Map of the code. The files and their uses are read from the source, and the words from map.txt (map.mjs). */
 /** Which of the four parts of meek each place on the map belongs to, and how many stacks of files it gets. */
 const PARTS_OF_MEEK = ['the page', 'your computer', 'core, in the browser', 'core']
 const PLACES = CODE.places.map((place, i) => ({ ...place, part: [0, 0, 0, 1, 2, 3][i], stacks: [2, 6, 3, 1, 1, 3][i] }))
@@ -204,7 +204,7 @@ const map = () => {
     ),
     note(
       `Read from the source: ${Object.keys(FILES).length} files and the ${uses} ways they use each other. When a file moves or a step is gone, GitHub’s check fails until `,
-      toSource('docs/guides/map.md', 'the words'),
+      toSource('tests/contracts/map.txt', 'the words'),
       ' are right again.',
     ),
   )

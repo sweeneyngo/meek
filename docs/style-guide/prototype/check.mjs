@@ -1,5 +1,5 @@
 // Can every text be read in every theme, can your voice be told from the original's,
-// and do tokens.json and themes.md give the same colors as look.js?
+// and do tokens.json and themes.txt give the same colors as look.js?
 import { readFileSync } from 'node:fs'
 
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8')
@@ -7,7 +7,7 @@ const { THEMES, contrast, apart } = new Function(
   read('model.js') + '\n' + read('look.js') + '\nreturn { THEMES, contrast, apart }',
 )()
 const tokens = JSON.parse(read('../tokens.json')).color.tokens
-const table = read('../themes.md').split('\n')
+const table = read('../../../tests/contracts/themes.txt').split('\n')
 const NAMES = { orig: 'original', onbar: 'on-bar' }
 
 /** text, what it sits on, and the least contrast it needs */
@@ -45,7 +45,7 @@ for (const [name, , c] of THEMES) {
       found.push(`tokens.json has another ${k}`)
   const row = table.find((line) => line.startsWith(`| \`${name}\` |`)) ?? ''
   if (!['bg', 'ink', 'you', 'orig', 'bar'].every((k) => row.includes(c[k].toLowerCase())))
-    found.push('themes.md has other colors')
+    found.push('themes.txt has other colors')
   wrong += found.length
   console.log(name.padEnd(9), found.join('; ') || 'ok')
 }

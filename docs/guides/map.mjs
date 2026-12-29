@@ -1,4 +1,4 @@
-// Reads meek's source and the words about it in map.md, and says where the two no longer agree.
+// Reads meek's source and the words about it in map.txt, and says where the two no longer agree.
 //   node docs/guides/map.mjs
 import { existsSync, readdirSync } from 'node:fs'
 import { posix } from 'node:path'
@@ -14,7 +14,7 @@ const DOORS = [
 ]
 /** Where the page starts. */
 const FIRST_FILES = ['ui/src/main.ts']
-/** The places in map.md, in order, by the names its chart gives them. */
+/** The places in map.txt, in order, by the names its chart gives them. */
 const CHART = ['see', 'parts', 'knows', 'cli', 'web', 'core']
 
 /* ---------- the code ---------- */
@@ -141,13 +141,13 @@ function table({ name, blocks }) {
 }
 
 function readWords() {
-  const page = read('docs/guides/map.md')
+  const page = read('tests/contracts/map.txt')
   return {
     places: partsOf(page, 'What each file does').map(table),
     happens: partsOf(page, 'What happens when you').map(list),
     change: partsOf(page, 'Where to change').map(list),
     arrows: [...page.matchAll(/^ {2}(\w+) --(?: ".*" --)?> (\w+)$/gm)].map(([, from, to]) => `${from} → ${to}`),
-    links: [...page.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)].map(([, to]) => posix.join('docs/guides', to)),
+    links: [...page.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)].map(([, to]) => posix.join('tests/contracts', to)),
   }
 }
 

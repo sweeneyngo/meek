@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meek AA v1 · Prepare an editable REAPER session</title>
+<style>
+body{margin:0;background:#f6f3ea;color:#192925;font:1.1rem/1.6 system-ui,sans-serif}
+main{max-width:46rem;margin:auto;padding:clamp(1.3rem,6vw,5rem) 1.3rem}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem}
+header,footer{font:600 .88rem/1.6 monospace;letter-spacing:.04em;border-block-end:1px solid #acb5ac;padding-block:1.25rem}
+h1{font:500 clamp(2.5rem,7vw,4.7rem)/1.03 Georgia,serif;letter-spacing:-.045em;margin:3rem 0 1.4rem}
+a{color:#126456;text-underline-offset:.2em}strong{color:#a13719}
+pre{padding:1.3rem;background:#18362e;color:#fbf8ed;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:.5rem;font-size:.93rem}
+li{padding:.4rem 0}nav{justify-content:flex-start;margin:2rem 0}nav a:first-child{background:#126456;color:white;border-radius:2rem;padding:.65rem 1.25rem;text-decoration:none}
+footer{border-top:1px solid #acb5ac;border-bottom:0}
+</style>
+</head>
+<body>
+<main>
+<header><span>Meek AA / v1 preview</span><a href="https://github.com/sweeneyngo/meek">GitHub ↗</a></header>
+<h1>Two tracks. An editable session in REAPER.</h1>
+<p>Start with a dry vocal and an instrumental. Meek suggests a balance and smooths short level jumps. You can adjust either fader and every point on the vocal pre-FX envelope.</p>
+<nav><a href="https://github.com/sweeneyngo/meek#prepare-your-first-session">Build and install</a><a href="https://github.com/sweeneyngo/meek/blob/master/docs/guides/prepare.md">Read the session guide</a></nav>
+<ol>
+<li>Export both tracks from the same start time as PCM WAV or FLAC. Keep any silence at the beginning.</li>
+<li>Run this command locally with a new output folder.</li>
+</ol>
+<pre><code>meek prepare --vocal "dry.wav" --inst "backing.flac" --out cover</code></pre>
+<ol start="3">
+<li>In a blank REAPER project, load and run <b>cover/Open Meek.lua</b> once. Open <b>cover/Meek.rpp</b> for later edits.</li>
+<li>Check the first entry, a dense chorus and a passage you already like. Keep, edit or bypass the suggested moves.</li>
+</ol>
+<p><strong>Keep your audio private.</strong> All processing happens on your computer. Keep the project folder together and outside Git.</p>
+<footer><a href="https://github.com/sweeneyngo/meek/blob/master/docs/decisions/aa.md">Roadmap</a><a href="https://github.com/sweeneyngo/meek/blob/master/docs/qa/prepare-ab.md">Compare two mixes</a></footer>
+</main>
+</body>
+</html>

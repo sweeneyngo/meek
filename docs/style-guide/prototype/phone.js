@@ -1,6 +1,6 @@
 /* ---------- meek on a phone: one pane at a time ----------
  * Three ways to get from one pane to the next, around the same panes. `index.html?screen=phone` shows the pick and
- * `&way=words` another one, so this word is the whole pick. docs/decisions/phone.md says why it is this one. */
+ * `&way=words` another one, so this word is the whole pick. */
 const PICK = 'path'
 
 /** How much room an element has: in pixels, and across in digits of its own typeface. `lies` when its style sheet puts what

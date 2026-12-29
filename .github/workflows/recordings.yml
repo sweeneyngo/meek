@@ -1,10 +1,10 @@
 name: recordings
-# Every week meek reads 27 real singers over a real song, and may not do worse than the table in docs/guides/trust.md.
+# Every week meek reads 27 real singers over a real song, and may not do worse than the table in tests/contracts/trust.txt.
 # The recordings are only kept in the cache, so nobody can download them from a run.
 on:
   # Two days a week, because GitHub throws a cache away that nobody has used for seven days. So the sites are hardly ever
   # asked, and one of them being down doesn't stop this. GitHub stops it by itself after 60 days without a change to the
-  # repo. trust.md says how to start it again.
+  # repo. trust.txt says how to start it again.
   schedule:
     - cron: '23 4 * * 1,4'
   workflow_dispatch:
@@ -18,7 +18,7 @@ on:
       - crates/cli/tests/recordings.rs
       - crates/cli/tests/mixing/**
       - crates/core/tests/common/**
-      - docs/guides/trust.md
+      - tests/contracts/trust.txt
 permissions:
   contents: read
 concurrency:

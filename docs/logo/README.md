@@ -2,7 +2,7 @@
 
 <img src="star.svg" width="300" alt="meek's star. Its left half is orange, its right half is blue. Both have the same uneven rays with stepped edges, and a gap runs between them.">
 
-One star, twice. The left half is you, the right half is the original. They are the same half, turned around, and they have slipped a little apart. [Why it is this one](../decisions/logo.md)
+The two halves represent the vocal and instrumental.
 
 ## Files
 
@@ -15,7 +15,7 @@ One star, twice. The left half is you, the right half is the original. They are 
 | [banner.svg](banner.svg) | the top of the README |
 | [link.svg](link.svg) | what is shown beside a link to meek |
 
-GitHub turns the last two into [banner.png](https://ifuxyl.dev/meek/pictures/banner.png) and [link.png](https://ifuxyl.dev/meek/pictures/link.png), because a link can't show an SVG.
+
 
 `meek` types the star above its help, two dots in each character:
 

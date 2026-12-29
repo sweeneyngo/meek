@@ -1,4 +1,4 @@
-/* The values every part takes its sizes from, as in docs/style-guide/values.md. Colors and typefaces come from the look. */
+/* The values every part takes its sizes from, in the shared stylesheet. Colors and typefaces come from the look. */
 :root {
   --space-4: 4px;
   --space-6: 6px;

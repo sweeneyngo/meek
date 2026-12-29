@@ -2,8 +2,6 @@
 
 Where everything is, what happens when you use meek, and where to change it.
 
-**[Press it instead](https://ifuxyl.dev/meek/guides/#map):** the same map drawn, with every path lit up.
-
 ```mermaid
 flowchart LR
   see["<b>The page: what you see and do</b><br>ui/src"]
@@ -23,8 +21,6 @@ flowchart LR
 ```
 
 All listening and solving is in core. The command line and the page both ask it, so they get the same numbers. The page adds the words, and what it still calls close. Core never touches a file or the network. The page is Vue 3 and TypeScript, built with Vite, and nothing else runs in it.
-
-The page is put together from parts, and [the parts page](https://ifuxyl.dev/meek/parts/) shows every one of them by itself. On a wide screen its panes come in five layouts, and a phone shows one of them at a time. Everything you can press can be typed too.
 
 ## What each file does
 
@@ -474,7 +470,7 @@ Songs measured by an older meek have to keep opening, or say what to do instead.
 2. [Workbench](../../ui/src/Workbench.vue) `control` `act` the button or the list that runs it
 3. [line](../../ui/src/line.ts) `hintsFor` `answerOf` `press` how every line is read. A new command needs nothing here.
 
-Then give it a row in [Commands and keys](../style-guide/commands.md). A test asks for one.
+Then give it a row in [Commands and keys](commands.txt). A test asks for one.
 
 ### a pane or a layout
 
@@ -489,7 +485,7 @@ Then give it a row in [Commands and keys](../style-guide/commands.md). A test as
 3. [the EQ](../../ui/src/kinds/eq.ts) `stamp` the small picture on a block, in the file of its kind
 4. [curves](../../ui/src/parts/curves.ts) `compPaint` `tailPaint` `echoPaint` `linesPaint` the large ones
 
-Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each part keeps its own styles at its end. What all of it should look like is in the [style guide](../style-guide/README.md).
+Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each part keeps its own styles at its end.
 
 ### add a reading
 
@@ -528,17 +524,17 @@ Sizes and spaces that every part shares are in `ui/src/parts/base.css`. Each par
 | [demo.sh](../../scripts/demo.sh) | mixes that song, and has meek measure it |
 | [wasm.sh](../../scripts/wasm.sh) | builds core for the browser |
 | [copies.mjs](../../scripts/copies.mjs) | gives every open pull request a copy of the site to try |
-| [pictures.mjs](../../scripts/pictures.mjs) | takes the pictures that go online with the site, some of them from [drawings](../drawings/README.md) |
+| [pictures.mjs](../../scripts/pictures.mjs) | takes the pictures that go online with the site, some of them from drawings |
 | [chrome.mjs](../../scripts/chrome.mjs) | opens a built site in Chrome, for those pictures and for the checks |
 | [mutants.sh](../../scripts/mutants.sh), [mutants.tsv](../../scripts/mutants.tsv) | break the Rust code on purpose, one way at a time: the tests must notice |
 | [ui-mutants.mjs](../../scripts/ui-mutants.mjs), [ui-mutants.json](../../scripts/ui-mutants.json) | the same for the page |
 | [recordings.sh](../../scripts/recordings.sh), [recordings.tsv](../../scripts/recordings.tsv) | fetches real singers and a real song, and shows how well meek reads them |
-| [recordings.rs](../../crates/cli/tests/recordings.rs) | mixes them in known ways, and holds meek to the table in [trust.md](trust.md#real-recordings-every-week) |
+| [recordings.rs](../../crates/cli/tests/recordings.rs) | mixes them in known ways, and holds meek to the table in [trust.txt](trust.txt) |
 | [command.rs](../../crates/cli/tests/command.rs) | runs `meek finish` on a made-up song, and looks at what it prints |
 | [oracle.rs](../../crates/cli/tests/oracle.rs) | checks meek on a real song with a known answer. It needs your files. |
 | [mixing](../../crates/cli/tests/mixing/mod.rs) | the chain that makes an original out of a dry voice, for all three |
 | [page.rs](../../crates/web/tests/page.rs) | asks core the way the page does |
 | [heard.test.ts](../../ui/src/heard.test.ts), [fake-song.ts](../../ui/src/fake-song.ts) | types lines into the page with the real core behind it, and holds what is heard after each. The second one makes up its song. |
-| [Page.tla](../statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
+| [Page.tla](../../docs/statechart/Page.tla) | a model of the page: picking songs, checking and playing, in every order |
 | [build.rs](../../crates/cli/build.rs) | puts the built page inside the `meek` program |
 | [two-track probe](../../experiments/two_track/README.md) · [probe.rs](../../experiments/two_track/probe.rs) · [run.py](../../experiments/two_track/run.py) | checks how vocal gain responds to two inputs without a reference song |

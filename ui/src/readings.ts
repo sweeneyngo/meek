@@ -127,7 +127,7 @@ function swing(r: Report): Reading {
   return sticks === null ? { ...read, status: 'ok' } : { ...read, status: 'fix', sticks }
 }
 
-/** All twelve from docs/guides/ears.md, in the order the chain takes: tone, dynamics, space, level. */
+/** All twelve from tests/contracts/ears.txt, in the order the chain takes: tone, dynamics, space, level. */
 export const readings = (r: Report): Reading[] => [
   tone(r),
   moments(r, 'presence', 'presence_p10'),

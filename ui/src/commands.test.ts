@@ -18,7 +18,7 @@ const inUseAfter = (verb: string, name: string) => (verb === 'delete' ? undefine
 
 describe('the commands of the page', () => {
   it('stand in the style guide the way the list shows them, and so do their keys. What is not there yet says so', () => {
-    const guide = readFileSync(new URL('../../docs/style-guide/commands.md', import.meta.url), 'utf8')
+    const guide = readFileSync(new URL('../../tests/contracts/commands.txt', import.meta.url), 'utf8')
     const { commands, line } = page()
     // The guide has one line for all blocks.
     const blocks = Object.values(BLOCKS).map(({ name }) => name)

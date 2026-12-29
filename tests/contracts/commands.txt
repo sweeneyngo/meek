@@ -1,11 +1,5 @@
-# Commands and keys
-
-Everything on the screen can be typed. Press `/`, or click the last line. The list above the line shows what fits, and Tab fills it in.
-
 Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock`, `split`, `route`, `part`, `close`, `bpm`, `titles`, `text` and `scan`, keeping a chain as a take, a whole chain typed as one line, `hear dry`, and a theme of your own colors.
-
 ## Keys
-
 | Key | Does |
 |---|---|
 | `m` | match, or stop a match |
@@ -25,9 +19,7 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `6` | `look`, and back from there |
 | `/` | type a command |
 | `Esc` | close what is open. Backspace on an empty line does the same |
-
 ## Commands
-
 | Command | Does |
 |---|---|
 | `vocal \| eq \| fet 4:1 \| opto > plate 1.8s > 1/4` | type a whole chain as one line |
@@ -96,13 +88,4 @@ Not on the page yet: the keys `l` and `p`, the commands `add`, `rm`, `mv`, `lock
 | `parts <0:00 intro, …>` | the open song’s parts, by when each begins. `parts again` lets meek find them. Nothing is measured again |
 | `delete <name>` | delete a song. Its folder moves to `deleted` in meek’s home, which is emptied after 30 days |
 | `restore <name>` | bring a deleted song back. Right after deleting, so does `undo` |
-
-To add a band to an EQ: `eq.1 + bell 3.2k +2 q1.1` or `eq.1 + low cut 80`. To take one out: `eq.1 - 2`. Every line that a press leaves can be typed again. Of a setting, what stands after the arrow counts: `comp.1  ratio 4.0:1 → 3.0:1`. What came of any other command stands after two spaces and is only there to be read: `undo  comp.1 on`.
-
 ## Adding one
-
-- Start with a verb a mixer would say. Two words at most before the value.
-- When it picks from a list, show the list while typing. Try each look on the screen as it is passed. What is heard waits for Enter.
-- Give it a result line that says what changed: `comp.1  ratio 4.0:1 → 3.0:1`.
-- When it is refused, answer with what works.
-- Give it a single key only when it is used many times in a song.

@@ -1,16 +1,16 @@
-# What meek trusts
+# Meek AA security
 
 ## AA session folders
 
 Prepare writes byte copies of both inputs, JSON reports and executable Lua scripts into a new folder you choose. Snapshots add local JSON files. Protect the entire folder like the recordings. Only run scripts you trust, and use a blank project for import. The manifest fingerprints describe the input copies and plan. They do not authenticate the scripts. Keep personal media and session folders outside version control.
 
-## Reference workflow
+## Local server boundaries
 
 meek is a program one person runs on their own computer. It has no accounts, and what you give it stays on your machine. This page says who can reach what, and which few lines hold that up, so that no change undoes one of them by accident.
 
 ## What is worth protecting
 
-- **Your recordings,** often songs nobody else has heard, and everything measured from them. The v0 song library defaults to `~/.local/share/meek`. AA uses the output folder you select.
+- **Your recordings,** often songs nobody else has heard, and everything measured from them. The optional server library defaults to `~/.local/share/meek`. AA uses the output folder you select.
 - **The rest of your files.** What the page asks for is only ever written inside that folder.
 - **The hosted site,** because people open it without a second thought.
 
@@ -59,7 +59,7 @@ meek is a program one person runs on their own computer. It has no accounts, and
 
 - A route that changes something is never a `GET`. The server doesn't ask a `GET` where it comes from.
 - A route that takes a song's name gets it through `song_name`.
-- Listening on another address, letting another website in, or sending anything to a server is a big choice. It needs a page in [decisions](decisions/README.md) first.
+- Listening on another address, letting another website in, or sending anything to a server is a big choice. It needs a page in [decisions](decisions/aa.md) first.
 - A workflow that runs a pull request's code gets no right to write. That is why `closed.yml` does nothing itself.
 
 ## Found a hole?

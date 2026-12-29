@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "algorithm": "aa-1",
+  "clock": 48000,
+  "vocal": {
+    "rate": 44100,
+    "frames": 132300,
+    "channels": 1
+  },
+  "instrumental": {
+    "rate": 48000,
+    "frames": 192000,
+    "channels": 2
+  },
+  "phrases": [],
+  "vocal_db": 0.0,
+  "instrumental_db": 0.0,
+  "rides": [],
+  "reasons": [
+    "Neutral requested. Check summed peaks before playback."
+  ],
+  "neutral": true,
+  "actions": [
+    {
+      "id": "vocal.fader",
+      "stage": "fader",
+      "unit": "dB",
+      "bypass": true,
+      "confidence": "none",
+      "reason": "neutral"
+    },
+    {
+      "id": "instrumental.fader",
+      "stage": "fader",
+      "unit": "dB",
+      "bypass": true,
+      "confidence": "none",
+      "reason": "neutral"
+    }
+  ]
+}

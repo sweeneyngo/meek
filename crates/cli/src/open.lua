@@ -1,0 +1,64 @@
+-- Run once in an empty project. The .rpp is the entry point after the first save.
+local r=reaper
+local dir=select(2,r.get_action_context()):match("^(.*[/\\])")
+local project=dir.."Meek.rpp"
+local function check(ok,why) if not ok then error(why,0) end return ok end
+local function amp(db) return 10^(db/20) end
+local function import()
+  local _,path=r.EnumProjects(-1,"")
+  check(path=="" and r.CountTracks(0)==0 and r.IsProjectDirty(0)==0,"Use a fresh empty project")
+  check(not r.file_exists(project),"Open the existing Meek.rpp instead")
+  for _,name in ipairs(names) do check(r.file_exists(dir..name),"Missing "..name) end
+  if #points>0 then
+    local section=r.SectionFromUniqueID(0)
+    local found=false
+    for i=0,50000 do
+      local id,label=r.kbd_enumerateActions(section,i)
+      if not id or id==0 then break end
+      if id==40408 and label=="Track: Toggle track pre-FX volume envelope visible" then found=true;break end
+    end
+    check(found,"Cannot confirm pre-FX action 40408. Use English REAPER or prepare --neutral.")
+  end
+  r.GetSetProjectInfo(0,"PROJECT_SRATE",48000,true)
+  r.GetSetProjectInfo(0,"PROJECT_SRATE_USE",1,true)
+  for i,role in ipairs({"Vocal","Instrumental"}) do
+    r.InsertTrackAtIndex(i-1,false)
+    local t=r.GetTrack(0,i-1)
+    r.GetSetMediaTrackInfo_String(t,"P_NAME",role,true)
+    check(r.GetSetMediaTrackInfo_String(t,"P_EXT:meek",run.."/"..role,true),"Missing track ID")
+    r.SetMediaTrackInfo_Value(t,"D_VOL",amp(gains[i]))
+    r.SetMediaTrackInfo_Value(t,"C_BEATATTACHMODE",0)
+    local source=check(r.PCM_Source_CreateFromFile(dir..names[i]),"Unreadable media")
+    check(math.abs(r.GetMediaSourceLength(source)-lengths[i])<1/48000,"Length mismatch")
+    local item=r.AddMediaItemToTrack(t)
+    local take=r.AddTakeToMediaItem(item)
+    check(r.SetMediaItemTake_Source(take,source),"Cannot attach source")
+    r.SetMediaItemInfo_Value(item,"D_POSITION",0)
+    r.SetMediaItemInfo_Value(item,"D_LENGTH",lengths[i])
+    r.SetMediaItemInfo_Value(item,"D_FADEINLEN",0)
+    r.SetMediaItemInfo_Value(item,"D_FADEOUTLEN",0)
+    r.SetMediaItemInfo_Value(item,"B_LOOPSRC",0)
+    r.SetMediaItemTakeInfo_Value(take,"D_PLAYRATE",1)
+    r.SetMediaItemTakeInfo_Value(take,"D_STARTOFFS",0)
+  end
+  if #points>0 then
+    -- REAPER adds a first point at zero when the first ride starts later.
+    table.insert(points,1,{0,0})
+    local t=r.GetTrack(0,0)
+    r.SetOnlyTrackSelected(t)
+    r.Main_OnCommand(40408,0)
+    local env=check(r.GetTrackEnvelopeByChunkName(t,"<VOLENV"),"No pre-FX volume envelope")
+    r.DeleteEnvelopePointRange(env,-1,lengths[1]+1)
+    for _,p in ipairs(points) do
+      local v=r.ScaleToEnvelopeMode(r.GetEnvelopeScalingMode(env),amp(p[2]))
+      check(r.InsertEnvelopePoint(env,p[1]/48000,v,0,0,false,true),"Cannot write gain point")
+    end
+    r.Envelope_SortPoints(env)
+    check(r.CountEnvelopePoints(env)==#points,"Unexpected point count")
+  end
+  r.UpdateArrange()
+  r.Main_SaveProjectEx(0,project,8)
+  check(r.file_exists(project),"Cannot save project")
+end
+local ok,err=pcall(import)
+if not ok then r.ShowMessageBox(err,"Meek | Import stopped",0) end

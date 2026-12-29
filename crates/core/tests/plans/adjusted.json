@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "algorithm": "aa-1",
+  "clock": 48000,
+  "vocal": {
+    "rate": 44100,
+    "frames": 132300,
+    "channels": 1
+  },
+  "instrumental": {
+    "rate": 48000,
+    "frames": 192000,
+    "channels": 2
+  },
+  "phrases": [
+    [
+      18720,
+      144000
+    ]
+  ],
+  "vocal_db": 2.14,
+  "instrumental_db": 0.0,
+  "rides": [
+    {
+      "start": 57600,
+      "end": 67680,
+      "gain_db": -3.0
+    }
+  ],
+  "reasons": [
+    "Median K-weighted power difference over active frames, limited to 6 dB.",
+    "Short isolated jumps cut 3 dB before FX. Check word endings."
+  ],
+  "neutral": false,
+  "actions": [
+    {
+      "id": "vocal.pre_fx.57600",
+      "stage": "pre_fx",
+      "unit": "dB",
+      "bypass": false,
+      "confidence": "provisional",
+      "reason": "isolated_jump"
+    },
+    {
+      "id": "vocal.fader",
+      "stage": "fader",
+      "unit": "dB",
+      "bypass": false,
+      "confidence": "provisional",
+      "reason": "active_balance"
+    },
+    {
+      "id": "instrumental.fader",
+      "stage": "fader",
+      "unit": "dB",
+      "bypass": false,
+      "confidence": "none",
+      "reason": "unity"
+    }
+  ]
+}

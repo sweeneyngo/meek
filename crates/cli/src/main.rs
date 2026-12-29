@@ -3,6 +3,7 @@ mod care;
 mod door;
 mod finish;
 mod logo;
+mod prepare;
 mod serve;
 mod store;
 mod tray;
@@ -34,6 +35,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Parser)]
 #[command(
     name = "meek",
+    version,
     before_help = logo::banner(),
     help_template = "{before-help}{usage-heading} {usage}\n\n{all-args}"
 )]
@@ -44,6 +46,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// AA v1: open two aligned files in an editable REAPER session
+    Prepare(prepare::Options),
+    /// Compare a local REAPER snapshot with the original AA plan
+    Retained {
+        #[arg(long)]
+        bundle: std::path::PathBuf,
+        #[arg(long)]
+        snapshot: std::path::PathBuf,
+    },
     /// measure the original: full version minus off-vocal
     Reference {
         song: String,
@@ -573,6 +584,8 @@ fn baseline() -> Result<String, String> {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().cmd {
+        Cmd::Prepare(options) => prepare::run(options),
+        Cmd::Retained { bundle, snapshot } => prepare::retained(&bundle, &snapshot),
         Cmd::Reference {
             song,
             full,

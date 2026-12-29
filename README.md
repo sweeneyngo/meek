@@ -1,5 +1,19 @@
 <h1><a href="https://ifuxyl.dev/meek/"><img src="https://ifuxyl.dev/meek/pictures/banner.png" width="740" alt="meek"></a></h1>
 
+## AA v1 preview · Start a two-track REAPER session
+
+Export a dry vocal and instrumental from the same time zero, including any leading silence. With FFmpeg and ffprobe on PATH, run
+
+```sh
+meek prepare --vocal vocal.wav --inst backing.flac --out cover
+```
+
+In a blank English REAPER project, load and run `cover/Open Meek.lua` once. It saves `cover/Meek.rpp`. Open that project for subsequent edits. Use a fresh directory for every new run. Add `--neutral` for unchanged levels or `--json` for a machine-readable report.
+
+[AA guide and test evidence](docs/guides/prepare.md) · [Private listening protocol](docs/qa/prepare-ab.md)
+
+## v0 reference workflow
+
 Get your vocal to sit on the off-vocal the way the original singer's does, without having to know what every knob does first.
 
 [![The chain of blocks along the top, each with its word: the EQ and the compressor match, the reverb is dry. Below it the reverb is open with its knobs, beside twelve readings against the original. The song runs along the bottom.](https://ifuxyl.dev/meek/pictures/page.png)](https://ifuxyl.dev/meek/)

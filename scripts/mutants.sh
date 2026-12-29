@@ -100,7 +100,7 @@ esac
 
 suite() {
   case "$1" in
-    crates/cli/*) echo "-p meek --test serve --test command" ;;
+    crates/cli/*) echo "-p meek --test serve --test command --test aa" ;;
     crates/web/*) echo "-p meek-web" ;;
     *) echo "-p meek-core" ;;
   esac
@@ -138,7 +138,7 @@ worker() {
   local slot=$1 copy="$work/$1" n=0 file old new name test by crate programs
   mkdir -p "$copy"
   # One of the tests reads README.md and check.sh, and the logo is built into meek.
-  rsync -rcR --delete Cargo.toml Cargo.lock rust-toolchain.toml README.md check.sh crates docs/logo "$copy/"
+  rsync -rcR --delete Cargo.toml Cargo.lock rust-toolchain.toml README.md check.sh crates docs/logo experiments/two_track/probe.rs "$copy/"
   if [ -z "$part" ] || [ "$part" = sound ]; then
     for crate in crates/core crates/cli crates/web; do
       grep -q "^$crate/" "$work/list" || continue

@@ -1,3 +1,5 @@
+crates/core/src/prepare.rs	rounded(delta.clamp(-6., 6.))	rounded(-delta.clamp(-6., 6.))	AA reverses the fader correction	aa::clean_and_scaled
+crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::two_files
 crates/core/src/compare.rs	pairs.iter().map(|(a, b)| a[2] - b[2]).collect()	pairs.iter().map(|(a, b)| b[2] - a[2]).collect()	level sign	behaviour::gain
 crates/core/src/compare.rs	db: -(d - level_d),	db: d - level_d,	ride sign	behaviour::phrase_ride
 crates/core/src/compare.rs	kept.iter().map(|v| v - m).collect()	kept.iter().map(|v| v + 0.0 * m).collect()	eq shape-only fit	behaviour::eq_is_fitted_back

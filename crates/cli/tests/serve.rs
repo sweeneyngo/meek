@@ -767,8 +767,14 @@ fn every_listed_song_opens_and_no_name_leaves_the_songs_folder() {
     let dir = scratch("names");
     let (home, t) = (dir.join("home"), takes(&dir));
     let odd = [
+        #[cfg(not(windows))]
         ("START:DASH!!", "START%3ADASH!!"),
+        #[cfg(not(windows))]
         ("Hello, world?", "Hello%2C%20world%3F"),
+        #[cfg(windows)]
+        ("START#DASH!!", "START%23DASH!!"),
+        #[cfg(windows)]
+        ("Hello, world%", "Hello%2C%20world%25"),
         ("...Baby", "...Baby"),
     ];
     for (name, _) in odd {
@@ -854,31 +860,34 @@ fn a_failed_check_keeps_the_last_good_mix() {
         assert_eq!(server.get("/api/songs/x").json()["audio"]["vocal"]["available"], true);
     }
     // Nor does one that can't be written down.
-    let (good, takes) = (kept(), home.join("songs/x/takes"));
-    let may = |write: bool| {
-        let mut rights = std::fs::metadata(&takes).expect("the takes").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
-        std::fs::set_permissions(&takes, rights).expect("rights");
-    };
-    may(false);
-    let failed = checked(&server, "x", &t.full, "mix");
-    may(true);
-    assert_eq!(failed.status, 422, "{}", error(&failed));
-    assert!(kept() == good, "a check that failed left its sound beside the one before");
-    // Nor does one that something ends from outside, and that says nothing about the file.
-    assert_eq!(server.put_file("/api/songs/x/files/yours?ext=wav", &t.full).status, 200);
-    let ended = std::thread::scope(|s| {
-        let check = s.spawn(|| server.post("/api/songs/x/check", r#"{"source":"mix"}"#));
-        let mut helper = String::new();
-        while helper.is_empty() && !check.is_finished() {
-            let out = Command::new("pgrep").args(["-P", &server.child.id().to_string()]).output();
-            helper = String::from_utf8_lossy(&out.expect("pgrep").stdout).trim().into();
-        }
-        let _ = Command::new("kill").args(["-9", &helper]).status();
-        check.join().expect("an answer")
-    });
-    assert_eq!(ended.status, 500, "{}", error(&ended));
-    assert!(error(&ended).contains("try it again") && kept() == good, "{}", error(&ended));
+    #[cfg(unix)]
+    {
+        let (good, takes) = (kept(), home.join("songs/x/takes"));
+        let may = |write: bool| {
+            let mut rights = std::fs::metadata(&takes).expect("the takes").permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
+            std::fs::set_permissions(&takes, rights).expect("rights");
+        };
+        may(false);
+        let failed = checked(&server, "x", &t.full, "mix");
+        may(true);
+        assert_eq!(failed.status, 422, "{}", error(&failed));
+        assert!(kept() == good, "a check that failed left its sound beside the one before");
+        // Nor does one that something ends from outside, and that says nothing about the file.
+        assert_eq!(server.put_file("/api/songs/x/files/yours?ext=wav", &t.full).status, 200);
+        let ended = std::thread::scope(|s| {
+            let check = s.spawn(|| server.post("/api/songs/x/check", r#"{"source":"mix"}"#));
+            let mut helper = String::new();
+            while helper.is_empty() && !check.is_finished() {
+                let out = Command::new("pgrep").args(["-P", &server.child.id().to_string()]).output();
+                helper = String::from_utf8_lossy(&out.expect("pgrep").stdout).trim().into();
+            }
+            let _ = Command::new("kill").args(["-9", &helper]).status();
+            check.join().expect("an answer")
+        });
+        assert_eq!(ended.status, 500, "{}", error(&ended));
+        assert!(error(&ended).contains("try it again") && kept() == good, "{}", error(&ended));
+    }
     // One that stops between its three files leaves none: the new sound is never beside the numbers of the last take.
     let takes = || server.get("/api/songs/x").json()["takes"].as_array().map(Vec::len);
     let (pack, before) = (home.join("songs/x/rig.bin"), takes());
@@ -1307,15 +1316,18 @@ fn the_page_gets_the_song_that_the_command_makes_and_it_goes_with_its_take() {
         file.set_modified(if is_old { earlier } else { std::time::SystemTime::now() })
             .expect("a time");
     }
-    let may = |write: bool| {
-        let mut rights = std::fs::metadata(&folder).expect("the song").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
-        std::fs::set_permissions(&folder, rights).expect("rights");
-    };
-    may(false);
-    let failed = finished(&server, "one", take, json!({}));
-    may(true);
-    assert_eq!((failed.status, sound(&louder).status), (500, 200), "{}", error(&failed));
+    #[cfg(unix)]
+    {
+        let may = |write: bool| {
+            let mut rights = std::fs::metadata(&folder).expect("the song").permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut rights, if write { 0o755 } else { 0o555 });
+            std::fs::set_permissions(&folder, rights).expect("rights");
+        };
+        may(false);
+        let failed = finished(&server, "one", take, json!({}));
+        may(true);
+        assert_eq!((failed.status, sound(&louder).status), (500, 200), "{}", error(&failed));
+    }
 
     assert_eq!(finished(&server, "one", take, json!({})).status, 200);
     assert!(
@@ -1639,15 +1651,18 @@ fn a_wrong_file_is_named_when_it_is_added_and_the_others_stay() {
     assert_eq!(kind(listed(&list, "one")).as_deref(), Some("swapped"));
     let vocal = checked(&server, "one", &t.vocal, "vocal").json();
     // On a full disk the files stay as they are, and the vocal with them.
-    let limited = std::process::Command::new("sh")
-        .args(["-c", r#"ulimit -f 8192 && exec "$0" "$@""#, env!("CARGO_BIN_EXE_meek")])
-        .args(["reference", "one", "--full"])
-        .args([&t.full, Path::new("--inst"), &t.inst])
-        .env("MEEK_HOME", dir.join("home"))
-        .output()
-        .expect("a shell");
-    let still = server.get("/api/songs/one").json();
-    assert!(!limited.status.success() && kind(&still).is_some() && still["check"] == vocal["check"]);
+    #[cfg(unix)]
+    {
+        let limited = std::process::Command::new("sh")
+            .args(["-c", r#"ulimit -f 8192 && exec "$0" "$@""#, env!("CARGO_BIN_EXE_meek")])
+            .args(["reference", "one", "--full"])
+            .args([&t.full, Path::new("--inst"), &t.inst])
+            .env("MEEK_HOME", dir.join("home"))
+            .output()
+            .expect("a shell");
+        let still = server.get("/api/songs/one").json();
+        assert!(!limited.status.success() && kind(&still).is_some() && still["check"] == vocal["check"]);
+    }
     // Whoever goes on with them can still turn them round.
     let gone_on = server.post("/api/songs/one/anyway", "").json();
     assert!(gone_on["wrong"].is_null() && gone_on["swapped"] == true);

@@ -19,6 +19,7 @@ test('verified ratios, robust spread, and optional depth', () => {
   const x = fixture()
   const expected = 10*Math.log10((0.12**2+0.03**2)/0.06**2)
   const result = pairs(x)
+  assert.deepEqual(pairs.diagnose(x),{metrics:result,diagnostic:null})
   assert.equal(result.uncertain,false)
   assert.equal(result.paired_blocks,12)
   close(result.prominence_db.median,expected)
@@ -31,6 +32,7 @@ test('verified ratios, robust spread, and optional depth', () => {
     x.mix[i] = x.vocal[i]+x.backing[i]
   }
   const estimate = pairs(x)
+  assert.deepEqual(pairs.diagnose(x),{metrics:estimate,diagnostic:null})
   assert.equal(estimate.uncertain,true)
   assert.equal(estimate.depth_db,null)
   close(estimate.prominence_db.p10,expected-20*Math.log10(2))
@@ -81,4 +83,66 @@ test('sparse effects never bias the vocal-to-backing windows', () => {
   assert.equal(result.depth_status,'insufficient_overlap')
   assert.equal(result.depth_blocks,1)
   assert.deepEqual(result.prominence_db,pairs({...x,direct:null,returns:null}).prominence_db)
+  assert.deepEqual(pairs.diagnose(x),{metrics:result,diagnostic:null})
+})
+
+function rejected(x,code,details={}) {
+  assert.equal(pairs(x),null)
+  const {metrics,diagnostic} = pairs.diagnose(x)
+  assert.equal(metrics,null)
+  assert.equal(diagnostic.code,code)
+  for (const [key,value] of Object.entries(details)) assert.equal(diagnostic[key],value,key)
+  if (code!=='insufficient_overlap') {
+    for (const key of ['active_blocks','paired_blocks','required_blocks']) assert(!Object.hasOwn(diagnostic,key))
+  }
+}
+
+test('diagnostics cover invalid inputs and check the unscored partial tail by role', () => {
+  const x = fixture(12*block+2)
+  rejected({...x,type:'other'},'invalid_source')
+  rejected({...x,direct:null},'invalid_layout')
+  rejected({...x,backing:x.backing.subarray(2)},'invalid_layout')
+  for (const role of ['mix','vocal','backing','direct','returns']) {
+    const tail = value => ({...x,[role]:x[role].slice().fill(value,-1)})
+    rejected(tail(NaN),'non_finite',{role})
+    rejected(tail(-1),'clipping',{role})
+  }
+  x.mix[x.mix.length-1] += 0.99e-6
+  assert.equal(pairs.diagnose(x).metrics.blocks,12)
+  x.mix[x.mix.length-1] += 0.02e-6
+  rejected(x,'sum_mismatch',{pair:'vocal_backing'})
+})
+
+test('sum, cancellation and scaled-copy failures identify the affected decomposition', () => {
+  const x = fixture()
+  rejected({...x,returns:x.backing},'sum_mismatch',{pair:'direct_returns'})
+  for (const [scale,code] of [[-0.75,'cancellation'],[0.5,'proportional']]) {
+    const backing = x.vocal.map(v=>v*scale)
+    rejected({...x,backing,mix:x.vocal.map((v,i)=>v+backing[i])},code,{pair:'vocal_backing'})
+    const direct = x.vocal.map(v=>v/(1+scale))
+    const returns = x.vocal.map((v,i)=>v-direct[i])
+    rejected({...x,direct,returns},code,{pair:'direct_returns'})
+  }
+})
+
+test('overlap reports the stricter minimum, while weak returns only withhold depth', () => {
+  for (const [active,required] of [[8,5],[11,6]]) {
+    const x = fixture(active*block)
+    x.backing.fill(0,required*block)
+    x.mix = x.vocal.map((v,i)=>v+x.backing[i])
+    assert.equal(pairs.diagnose(x).metrics.paired_blocks,required)
+    x.backing.fill(0,(required-1)*block)
+    x.mix = x.vocal.map((v,i)=>v+x.backing[i])
+    rejected(x,'insufficient_overlap',{pair:'vocal_backing',active_blocks:active,paired_blocks:required-1,required_blocks:required})
+  }
+  const x = fixture()
+  x.returns = x.returns.map(v=>v*0.001)
+  x.vocal = x.direct.map((v,i)=>v+x.returns[i])
+  x.mix = x.vocal.map((v,i)=>v+x.backing[i])
+  const result = pairs(x)
+  assert.deepEqual(pairs.diagnose(x),{metrics:result,diagnostic:null})
+  assert.equal(result.paired_blocks,12)
+  assert.equal(result.depth_status,'insufficient_overlap')
+  assert.equal(result.depth_blocks,0)
+  assert.equal(result.depth_db,null)
 })

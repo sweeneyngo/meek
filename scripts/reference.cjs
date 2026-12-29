@@ -140,6 +140,25 @@ function inspect(file) {
   return {input,stream:s}
 }
 
+function explain(d) {
+  if (!d) return null
+  const parts = d.pair==='direct_returns' ? 'Direct vocal and returns' : 'Vocal and backing'
+  switch (d.code) {
+    case 'insufficient_overlap':
+      if (!d.active_blocks) return 'Neither signal passed the activity gate. Choose a passage with both singing and backing.'
+      return `Both signals were active in ${d.paired_blocks} of ${d.active_blocks} active ${d.block_ms} ms blocks. At least ${d.required_blocks} are required. Choose a passage with more simultaneous singing and backing.`
+    case 'clipping': return `The ${d.role} signal reaches full scale. Check peaks and reprint all parts with matching headroom.`
+    case 'non_finite': return `The ${d.role} signal contains an invalid sample. Check the export.`
+    case 'sum_mismatch': {
+      const sum = d.pair==='direct_returns' ? 'processed vocal' : 'mix'
+      return `${parts} do not sum to the ${sum}. Check alignment, gain and processing on the summed signal.`
+    }
+    case 'cancellation': return `${parts} cancel strongly in at least one block. Check polarity and routing.`
+    case 'proportional': return `${parts} appear to be scaled copies. Check the exported tracks.`
+    default: return 'Check the source category and lengths of the aligned stereo exports.'
+  }
+}
+
 function stems(opt) {
   const {type,section,start,end}=opt
   check(end-start<=30 && end<=86400,'Select at most 30 seconds from the same timeline')
@@ -157,10 +176,10 @@ function stems(opt) {
   }
   const data={type:type==='estimate'?'estimate':'known',mix:decode(opt.file)}
   for(const role of ['vocal','backing','direct','returns']) if(opt[role]) data[role]=decode(opt[role])
-  const metrics=pairs(data)
+  const {metrics,diagnostic}=pairs.diagnose(data)
   const status=!metrics?'fallback':metrics.uncertain?'estimate':'measured'
-  return {version:2,section,type,status,metrics,
-    reason:metrics?null:'Check alignment, gain, clipping, cancellation and simultaneous activity.',
+  return {version:2,section,type,status,metrics,diagnostic,
+    reason:explain(diagnostic),
     limitations:[uncertainty[type],'Compare only like sections. These measurements do not change the plan.']}
 }
 

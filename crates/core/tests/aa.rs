@@ -250,32 +250,40 @@ fn schema_one_examples() {
     }
 }
 
-#[test]
-fn sustained_backing_changes_are_auditions_only() {
-    use meek_core::prepare::review_inputs;
-    let mut base = Audio::zeros(SR * 24);
+fn section_tone(seconds: usize) -> Audio {
+    let mut base = Audio::zeros(SR * seconds);
     for ch in &mut base.0 {
         for (i, x) in ch.iter_mut().enumerate() {
             *x = (0.06 * (std::f64::consts::TAU * 300. * i as f64 / SR as f64).sin()) as f32;
         }
     }
-    let change = |factor: f32, start: usize| {
-        let mut x = base.clone();
-        for ch in &mut x.0 {
-            for y in &mut ch[start * SR..] {
-                *y *= factor;
-            }
+    base
+}
+
+fn section_change(base: &Audio, factor: f32, start: usize) -> Audio {
+    let mut x = base.clone();
+    for ch in &mut x.0 {
+        for y in &mut ch[start * SR..] {
+            *y *= factor;
         }
-        x
+    }
+    x
+}
+
+fn inspect_section(v: &Audio, b: &Audio, neutral: bool) -> meek_core::prepare::Review {
+    let src = Source {
+        rate: SR,
+        frames: v.len(),
+        channels: 2,
     };
-    let inspect = |v: &Audio, b: &Audio, neutral| {
-        let src = Source {
-            rate: SR,
-            frames: base.len(),
-            channels: 2,
-        };
-        review_inputs(v, b, src.clone(), src, neutral).unwrap()
-    };
+    meek_core::prepare::review_inputs(v, b, src.clone(), src, neutral).unwrap()
+}
+
+#[test]
+fn sustained_backing_changes_are_auditions_only() {
+    let base = section_tone(24);
+    let change = |factor, start| section_change(&base, factor, start);
+    let inspect = inspect_section;
     let louder = change(2., 16);
     let r = inspect(&base, &louder, false);
     assert_eq!(r.sections.len(), 1);
@@ -289,6 +297,30 @@ fn sustained_backing_changes_are_auditions_only() {
     assert!(inspect(&base, &louder, true).sections.is_empty());
     assert!(inspect(&base, &change(0.1, 16), false).sections.is_empty());
     assert!(inspect(&base, &change(0., 16), false).sections.is_empty());
+}
+
+#[test]
+fn sustained_vocal_changes_are_opposite_auditions_only() {
+    // Four unchanged cells establish the baseline even for a three-cell shift.
+    let base = section_tone(28);
+    let change = |db: f32, start| section_change(&base, 10_f32.powf(db / 20.), start);
+    for (db, start) in [(3., 20), (-3., 16)] {
+        let r = inspect_section(&change(db, start), &base, false);
+        assert_eq!((r.plan.vocal_db, r.plan.instrumental_db), (0., 0.));
+        assert!(r.plan.rides.is_empty());
+        assert_eq!(r.sections.len(), 1);
+        let note = &r.sections[0];
+        assert_eq!((note.start, note.end), (start * SR, 28 * SR));
+        assert_eq!((note.vocal_change_db, note.backing_change_db), (f64::from(db), 0.));
+        assert!(note.audition_db * f64::from(db) < 0. && note.audition_db.abs() <= 1.5);
+    }
+    let shared = change(3., 20);
+    assert!(inspect_section(&shared, &shared, false).sections.is_empty());
+    assert!(inspect_section(&shared, &base, true).sections.is_empty());
+    for (db, start) in [(3., 24), (-20., 20), (1., 20)] {
+        assert!(inspect_section(&change(db, start), &base, false).sections.is_empty());
+    }
+    assert!(inspect_section(&section_change(&base, 0., 20), &base, false).sections.is_empty());
 }
 
 #[test]

@@ -74,8 +74,39 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
         "{text}"
     );
     assert!(text.contains("--trial-section=1"));
+    assert!(!text.contains("may be expressive"));
     assert!(inspect(&["--space"]).contains("--trial-section=1"));
     assert!(!inspect(&["--neutral"]).contains("--trial-section"));
+}
+
+#[test]
+fn vocal_section_cautions_against_flattening_an_intentional_lift() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(
+        d,
+        "lead.wav",
+        r"aevalsrc=0.06*sin(2*PI*300*t)*if(between(t\,16\,27.99999)\,1.41253754\,1):s=48000:d=44",
+    );
+    fixture(d, "bed.wav", "aevalsrc=0.06*sin(2*PI*350*t):s=48000:d=44");
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
+    let human = cmd.output().unwrap();
+    let machine = cmd.arg("--json").output().unwrap();
+    assert!(human.status.success() && machine.status.success());
+    let text = String::from_utf8(human.stdout).unwrap();
+    let report: Value = serde_json::from_slice(&machine.stdout).unwrap();
+    let sections = report["sections"].as_array().unwrap();
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0]["basis"], "vocal");
+    let amount = sections[0]["audition_db"].as_f64().unwrap();
+    assert!(amount < 0.);
+    assert!(text.contains("Section 1 | 16.00-28.00 s"), "{text}");
+    assert!(text.contains(&format!("vocal +3.0 dB | try {amount:+.2} dB")), "{text}");
+    assert!(text.contains("Unapplied") && text.contains("--trial-section=1"));
+    assert!(text.contains("may be expressive") && text.contains("unchanged mix") && text.contains("Keep the original"));
+    assert_eq!(report["plan"]["rides"], serde_json::json!([]));
 }
 
 #[test]

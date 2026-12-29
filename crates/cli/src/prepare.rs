@@ -499,6 +499,12 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         index+1,
                         n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
                         n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
+                    if n["basis"] == "vocal" {
+                        lines.push(
+                            "  The vocal shift may be expressive. Compare with the unchanged mix. Keep the original if phrasing suffers."
+                                .into(),
+                        );
+                    }
                 }
                 lines.push("Try one section in the Windows preview helper (scripts/preview.cjs --trial-section=1 for the first). Listen across both 600 ms ramps.".into());
                 if sections.len() > 3 {

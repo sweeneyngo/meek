@@ -12,7 +12,7 @@ To compare variable EQ depth, compression and de-essing ratios, add [`--responsi
 
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 
-Use [`meek verify-render`](docs/qa/stock.md#check-three-raw-prints) to check a REAPER mix against its wet vocal and backing prints.
+Windows users can [print an optional preview offscreen](docs/guides/prepare.md#print-a-fresh-aa-session-offscreen). Use [`meek verify-render`](docs/qa/stock.md#check-three-raw-prints) to check a REAPER mix against its wet vocal and backing prints.
 
 [Read the six-stage roadmap](docs/decisions/aa.md)
 

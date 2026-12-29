@@ -53,3 +53,17 @@ meek verify-render --mix mix.wav --vocal vocal.wav --backing backing.wav
 Exit zero requires equal nonzero lengths, finite samples, signal above 0.00001 in each file, all sample peaks below 1 and absolute mix minus summed stems at most 0.00001 per sample on both channels (-100 dBFS). This allows float rounding. The JSON includes linear sample peaks and RMS, zero-based first frame above that threshold on either channel, mix minus sum onset and RMS differences, first residual above tolerance and maximum errors overall and over the last second. Null indicates no crossing. Malformed files and failed checks return nonzero. Reports omit paths.
 
 A pass checks consistency. Shared mistakes such as a trimmed decay, identical timing errors or the wrong fader on every print can pass. Check the saved controls and decay separately. This does not measure true peaks or listening quality. Nonlinear processing on the master or variable FX across renders can break summation. Never feed a processed print through the same chain again.
+
+## Offscreen host regression
+
+Run the [Windows preview setup](../guides/prepare.md#print-a-fresh-aa-session-offscreen) first. From the checkout use a new fixture directory.
+
+```powershell
+node scripts/check-preview.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-prints
+```
+
+The fixture generates a mono 48 kHz WAV with one jump and an asymmetric stereo FLAC. It checks unity, fader only, pre-FX envelope only and both. It also substitutes a wrong fader and requires host readback to reject it. The expected level is +1.34 dB outside the ride with the fader enabled. The ride alone cuts 3 dB on its plateau. For the two 20 ms ramps the test queries REAPER's Envelope_Evaluate and ScaleFromEnvelopeMode. Interpolating amplitudes directly would ignore REAPER's fader scaling.
+
+On Windows REAPER 7.76 x64 the first vocal sample above 0.00001 was frame 19201 in all cases. Absolute plateau error was below 0.001 dB. Maximum residual was below 0.00001 including ramps and the last second. One-return and two-return stock FX trials separately passed host readback and stem summation. These checks establish timing and consistency. No listening preference is inferred.
+
+CI runs `node --test scripts/preview.test.cjs` for project transformations and refusal cases, plus the Rust print tests for signal errors. Actual REAPER runs remain local.

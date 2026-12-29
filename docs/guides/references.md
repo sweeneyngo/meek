@@ -27,6 +27,26 @@ Version 2 comparisons exclude the candidate song, different roles, different sec
 
 Each song contributes one median per source group. Two or three independent songs show observed limits. Four or more show the middle half. A single song has no range. These are display conventions. The CLI falls back when fewer than four masters qualify, source groups disagree on direction, estimates straddle the candidate or leaving one song out reverses direction. Source directions are compared before rounding for display. A very small disagreement can therefore trigger fallback even if a displayed difference is zero. This says nothing about whether anyone can hear that difference. All comparisons leave the two-file plan unchanged.
 
+## Check timing before comparing editions
+
+If you have a finished mix and a separate instrumental, first check whether the same backing events line up. Pick exactly 15 seconds with a clear backing. Use two stereo WAV or FLAC files at the same native rate of 44.1 or 48 kHz. The command reads the same time range in each file. It writes no library entry and makes no edits.
+
+```sh
+node scripts/reference.cjs timing --file ./mix.flac --backing ./instrumental.flac --start 40 --end 55
+```
+
+| Status | What to check |
+| --- | --- |
+| `consistent` | No offset detected in the passage. Check the attacks by ear in a second passage. |
+| `offset` | Read `lag_frames` and `lag_ms`. A positive lag means a backing event occurs **later in the mix**. Check another passage before adjusting timing. |
+| `review` | Both lag fields are null. Read `reasons` and inspect any marked intervals. This is a completed check with `ok: true`. Invalid input returns `ok: false`. |
+
+The check searches up to one second in either direction. Three half-second windows in different parts of the backing must agree in both channels. Repetition, weak matches, full-scale samples, identical audio or changes in gain can make timing inconclusive. A second pass looks for short disruptions in the overlapping audio. It can miss brief edits.
+
+Frame numbers start at zero at the beginning of the selected **backing** passage. Divide by `sample_rate` and add `--start` for file time. Each interval includes `start_frame` and excludes `end_frame`. For `possible_shift`, `change_frames` is the signed change relative to the provisional lag within this passage. Do not apply it to the whole track. Inspect `channel_conflict` for disagreement between channels and `weak_support` for unreliable matches.
+
+If passages disagree, leave the pair out of timing-sensitive comparisons. Even repeated agreement cannot establish the edition, isolate a vocal or validate a mix target.
+
 ## Check aligned stems
 
 The optional `stems` command reads one passage locally without saving a library entry. To store or compare paired measurements, see [Compare aligned stems across songs](#compare-aligned-stems-across-songs). Use synchronized stereo 48 kHz PCM WAV or FLAC prints on the same gain scale. Select 1 to 30 seconds with both voice and backing active. Use `personal` for your own prints. Use `estimate` whenever separation was involved, even when the parts recombine perfectly.

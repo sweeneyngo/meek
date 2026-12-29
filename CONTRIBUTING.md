@@ -15,7 +15,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-These focused checks need no browser assets. Run the full checks in `./check.sh` for shared or browser changes. Use an empty temporary MEEK_HOME for tests involving the reference library.
+Run ./check.sh to verify the CLI and its AA engine. Run python3 scripts/check-aa.py to confirm that the AA tests reject planted faults, and python3 scripts/check-docs.py to verify the command examples and links. Use Python 3.9 or newer.
 
 ## Follow a change through the project
 
@@ -26,10 +26,10 @@ These focused checks need no browser assets. Run the full checks in `./check.sh`
 | Session creation and readback | [Importer](crates/cli/src/open.lua) and [snapshot](crates/cli/src/snapshot.lua) | Save, move, reopen, render and compare snapshots in a blank test profile |
 
 
-Keep file access in the CLI. Core takes decoded audio and metadata. Preserve input bytes, common zero, channel layout and unequal tails. Give every planned change a stable identity, unit and reason. Add a generated fault and an unchanged control for a new rule, then update the mutation checks. Keep the source map in tests/contracts/map.txt current.
+Keep file access in the CLI. Core takes decoded audio and metadata. Preserve input bytes, common zero, channel layout and unequal tails. Give every planned change a stable identity, unit and reason. Add a generated fault and an unchanged control for a new rule, then update the mutation checks.
 
 ## Before merging
 
 Describe the user-visible result, the issues addressed, checks run and evidence still missing. Keep private audio, absolute paths, exported sessions and personal timing notes out of issues and commits. Use generated fixtures for CI. Report the REAPER version when claiming host behavior. A listening claim needs a listener.
 
-Wait for the required test, site and breaks checks. Keep existing regression checks even when a change only needs a focused local test.
+The required checks cover command behavior (test), the published CLI instructions (site) and fault detection (breaks). Only the static setup guide is published.

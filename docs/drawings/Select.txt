@@ -1,1 +1,0 @@
-select theme signal [amber] phosphor ice cobalt violet dusk

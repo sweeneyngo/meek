@@ -84,7 +84,7 @@ impl Does {
         }
     }
 
-    /// Whether it changes nothing that anyone could hear. The page goes by the same limits, in `ui/src/kinds`.
+    /// Whether it changes nothing that anyone could hear.
     pub fn rests(&self) -> bool {
         match self {
             // Every kind of band by its name, so that a new one doesn't build before somebody says when it is flat.
@@ -352,7 +352,7 @@ impl Chain {
     }
 }
 
-/// The page still has one field for each of meek's five. Here they are blocks.
+/// Convert the five settings to blocks.
 impl From<&Settings> for Chain {
     fn from(s: &Settings) -> Chain {
         let set = [

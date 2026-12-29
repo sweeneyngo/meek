@@ -103,7 +103,7 @@ fn two_files() {
 }
 #[test]
 fn arguments() {
-    for name in ["prepare", "finish", "serve", "retained"] {
+    for name in ["prepare", "finish", "check", "baseline", "reference", "retained"] {
         assert!(cli().args([name, "--help"]).output().unwrap().status.success())
     }
     for extra in ["--vocal", "--full", "--unknown"] {
@@ -117,4 +117,17 @@ fn arguments() {
         );
     }
     assert!(!cli().arg("prepare").output().unwrap().status.success())
+}
+
+#[test]
+fn cli_only() {
+    let help = cli().arg("--help").output().unwrap();
+    assert!(help.status.success());
+    let text = String::from_utf8(help.stdout).unwrap();
+    assert!(text.contains("prepare") && text.contains("retained"));
+    for removed in ["serve", "work"] {
+        let result = cli().args([removed, "--help"]).output().unwrap();
+        assert_eq!(result.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("unrecognized subcommand"));
+    }
 }

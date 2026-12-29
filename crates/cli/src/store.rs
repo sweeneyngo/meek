@@ -4,12 +4,10 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use meek_core::chain::Chain;
-use meek_core::compare::{Band, House};
+use meek_core::compare::House;
 use meek_core::dsp::{FPS, NB};
 use meek_core::features::{Profile, SCALARS, Track};
 use meek_core::files::Wrong;
-use meek_core::mixer::Rig;
 use meek_core::music::Music;
 use meek_core::stats::{db, mean32, nanmedian};
 use meek_core::take::Found;
@@ -86,34 +84,7 @@ pub struct Check {
     pub mixed: Option<Mixed>,
 }
 
-/// A moment of an envelope is another one if it is further off than this, in dB. An envelope is kept to a tenth.
-const ANOTHER: f32 = 0.15;
-/// So many moments may be others in the same take, half a second in all: a voice that is cut off is faded after it is measured.
-const FADED: usize = ENVELOPE_FPS / 2;
-
 impl Check {
-    /// Whether `k` is the loudness of the voice that was checked, frame by frame.
-    pub fn is_of(&self, k: &[f32]) -> bool {
-        self.is_like(k, |_| true)
-    }
-
-    /// The same for the numbers of it, in which its pauses are silent, see `take::Pauses`. Its picture still has what lies in them.
-    pub fn is_in(&self, rig: &Rig) -> bool {
-        self.is_like(&rig.play(&Chain::usual()).track.k, |frames| !frames.contains(&0.0))
-    }
-
-    fn is_like(&self, k: &[f32], counts: impl Fn(&[f32]) -> bool) -> bool {
-        let heard = envelope(k);
-        let both = heard.iter().zip(&self.envelope).zip(k.chunks(FPS as usize / ENVELOPE_FPS));
-        let others = both.filter(|((a, b), frames)| counts(frames) && (*a - *b).abs() > ANOTHER);
-        heard.len() == self.envelope.len() && others.count() <= FADED
-    }
-
-    /// meek's own EQ, if this vocal was rendered with meek's settings.
-    pub fn has(&self) -> Option<&[Band]> {
-        self.mixed.as_ref()?.has.as_deref()
-    }
-
     /// Whether it can be set beside others: not if it was made over other lines of the original, or against another off-vocal.
     /// That happens when other files are measured under the same name.
     pub fn is_beside(&self, original: &Profile, inst: &Track) -> bool {
@@ -246,39 +217,10 @@ fn damaged(name: &str, file: &str, why: impl std::fmt::Display) -> String {
     format!("'{name}' is damaged ({file}: {why}). Measure the original again to replace it.")
 }
 
-/// A file meek makes for the page: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
+/// A file stored with a song: `voice.wav` (the original's voice alone), `vocal.wav` (yours, in time with
 /// the song), `rig.bin` (what trying settings on yours needs) and `notes.bin` (the notes the original sings).
 pub fn song_file(name: &str, file: &str) -> Result<PathBuf, String> {
     Ok(song_dir(name)?.join(file))
-}
-
-/// What the person calls the files of a song, by the names that meek keeps them under. It lies beside them, and is only ever shown.
-fn names(name: &str) -> Result<(PathBuf, Map<String, Value>), String> {
-    let path = song_file(name, "files")?.join("names.json");
-    let all = fs::read(&path).ok().and_then(|text| serde_json::from_slice(&text).ok());
-    Ok((path, all.unwrap_or_default()))
-}
-
-/// Notes what a file that has just come is called, and forgets those that are gone.
-pub fn call(name: &str, kept: &Path, own: &str) -> Result<(), String> {
-    let (path, mut all) = names(name)?;
-    all.retain(|file, _| path.with_file_name(file).is_file());
-    if let Some(file) = kept.file_name().and_then(|file| file.to_str()) {
-        all.insert(file.into(), own.into());
-    }
-    write(&path, Value::from(all).to_string())
-}
-
-/// What the person calls the file that a song was measured from. Of one that an older meek took in, nobody knows.
-pub fn called(name: &str, path: &str) -> Option<String> {
-    let kept = Path::new(path).file_name()?.to_str()?;
-    let folder = |path: &Path| fs::canonicalize(path.parent()?).ok();
-    let (list, all) = names(name).ok()?;
-    // A file that the command was given stays where it is, under its own name.
-    if folder(Path::new(path)) != folder(&list) {
-        return Some(kept.into());
-    }
-    all.get(kept)?.as_str().map(String::from)
 }
 
 pub const ENVELOPE_FPS: usize = 20;
@@ -286,20 +228,6 @@ pub const ENVELOPE_FPS: usize = 20;
 pub fn envelope(k: &[f32]) -> Vec<f32> {
     let step = FPS as usize / ENVELOPE_FPS;
     k.chunks(step).map(|c| (10.0 * db(mean32(c)) as f32).round() / 10.0).collect()
-}
-
-pub fn load_check(name: &str) -> Result<Option<Check>, String> {
-    let broken = |e: &dyn std::fmt::Display| format!("'{name}' has a damaged last check (check.json: {e}). Check your mix again.");
-    let dir = song_dir(name)?;
-    match fs::read_to_string(dir.join("check.json")) {
-        Ok(text) => {
-            let mut check: Check = serde_json::from_str(&text).map_err(|e| broken(&e))?;
-            found(&dir, &mut check.input);
-            Ok(Some(check))
-        }
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(broken(&e)),
-    }
 }
 
 /// Tells one off-vocal from another by its loudness. The sum is FNV-1a, written out here because it is saved, and Rust's
@@ -490,11 +418,6 @@ pub struct Made {
 
 const MADE: &str = "made.json";
 
-/// The takes of a song that became one, in that order. It is written whole, so one that can't be read is one nobody has written.
-pub fn made(name: &str) -> Vec<Made> {
-    song_dir(name).map_or_else(|_| Vec::new(), |dir| made_in(&dir))
-}
-
 /// What is written down, and the take of the finished song there is: an older meek, or one that was ended right after it made that
 /// song, has not written that one down.
 fn made_in(dir: &Path) -> Vec<Made> {
@@ -516,11 +439,6 @@ fn now_finished(dir: &Path) -> Option<[String; 2]> {
     Some([words["take"].as_str()?.into(), words["id"].as_str()?.into()])
 }
 
-/// The number of a take, or the one it gets once it is a song.
-pub fn number(made: &[Made], take: &str) -> usize {
-    1 + made.iter().position(|one| one.take == take).unwrap_or(made.len())
-}
-
 /// Writes down the take of the finished song, which has its number for good then. That is asked for once there is one, and again before
 /// it goes.
 fn count(dir: &Path) {
@@ -534,43 +452,6 @@ fn keep_made(dir: &Path, made: &[Made]) -> Result<(), String> {
     write(&dir.join(MADE), serde_json::to_string(made).map_err(io)?)
 }
 
-/// Writes down that the page has handed out a song of this take. False if no song was made of it.
-pub fn saved(name: &str, take: &str, id: &str) -> Result<bool, String> {
-    let dir = song_dir(name)?;
-    let mut made = made_in(&dir);
-    let Some(one) = made.iter_mut().find(|one| one.take == take) else {
-        return Ok(false);
-    };
-    // Another window may still hand out an older song of this take. The one there is now stays saved.
-    let now = now_finished(&dir).map(|[_, id]| id);
-    if one.saved.is_none() || one.saved != now {
-        one.saved = Some(id.into());
-    }
-    keep_made(&dir, &made).map(|()| true)
-}
-
-/// Keeps a finished song in the place of the one before. The old words go right before the new sound comes, so that they are never
-/// beside each other, wherever this stops. Without room for both, the one before stays. Ended between the two, there is none, and
-/// `finish` makes it again.
-pub fn save_finished(name: &str, about: &str, fill: impl FnOnce(&Path, &Path) -> Result<(), String>) -> Result<(), String> {
-    let [sound, words] = FINISHED.map(|file| song_file(name, file));
-    let (sound, words, dir) = (sound?, words?, song_dir(name)?);
-    tidy(&dir);
-    count(&dir);
-    replace(&words, |tmp| {
-        fs::write(tmp, about).map_err(|e| cant_save(&words, e))?;
-        replace(&sound, |tmp| {
-            fill(&sound, tmp)?;
-            match fs::remove_file(&words) {
-                Err(e) if e.kind() != ErrorKind::NotFound => Err(cant_save(&words, e)),
-                _ => Ok(()),
-            }
-        })
-    })?;
-    count(&dir);
-    Ok(())
-}
-
 /// A finished song goes with the take it was made from, which keeps its number.
 fn unfinished(dir: &Path) {
     count(dir);
@@ -580,7 +461,7 @@ fn unfinished(dir: &Path) {
 }
 
 /// Writes down where a song's two files are now, each only if it is gone from where it was: that may be the song's own upload, which
-/// the page throws away once nothing names it.
+/// can be removed once nothing names it.
 pub fn moved(name: &str, was: &Meta, full: &str, inst: &str) -> Result<(), String> {
     let mut gone = [("full", &was.full, full), ("inst", &was.inst, inst)]
         .into_iter()
@@ -600,11 +481,6 @@ pub fn completed(name: &str, now: &Meta) -> Result<(), String> {
             .iter()
             .for_each(|key| meta[*key] = now[*key].clone())
     })
-}
-
-/// Writes down that somebody goes on with a song's files, whatever meek thinks of them.
-pub fn go_on(name: &str) -> Result<(), String> {
-    note(name, |meta| meta["anyway"] = true.into())
 }
 
 /// Changes what is written down about a song's files, and leaves all the rest as it is.

@@ -8,7 +8,6 @@ use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analys
 use meek_core::dsp::{Audio, BINS, Framer, HOP, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
 use meek_core::mixer::{Checked, Rig, Settings};
-use meek_core::plot::timeline;
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
 use meek_core::stats::{db, nanmedian, percentile};
@@ -828,15 +827,6 @@ fn section_ride() {
     let chorus = row(&text, "Chorus");
     assert!(chorus.contains("lower this section 3.0 dB"), "{chorus}");
     assert!(row(&text, "Verse").ends_with("ok"));
-}
-
-#[test]
-fn timeline_has_a_marker_per_phrase_per_series() {
-    let s = &*SONG;
-    let prof = profile(&track(&s.vocal, true), &s.it, -120.0, None, Some(&s.reference)).unwrap();
-    let page = timeline("test", &analyse(&s.reference, &prof, None, 0, 0.0, 1.0));
-    assert_eq!(page.matches("<circle").count(), 2 * s.reference.phrases.len());
-    assert_eq!(page.matches("data-tip=").count(), s.reference.phrases.len());
 }
 
 #[test]

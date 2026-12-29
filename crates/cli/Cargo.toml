@@ -10,7 +10,6 @@ anstream.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tiny_http = "0.12"
 sha2 = "0.10"
 tempfile = "3"
 

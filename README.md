@@ -4,6 +4,8 @@
 
 AA v1 is a local preview. You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 
+[Read the four-stage roadmap](docs/decisions/aa.md)
+
 ## Prepare your first session
 
 Install Rust 1.88 and put FFmpeg and ffprobe on your PATH. From this checkout, run
@@ -30,6 +32,8 @@ meek retained --bundle cover --snapshot cover/snapshot-1.json
 The report distinguishes retained, adjusted, bypassed, removed and unknown changes. It does not rate your choices. Keep generated folders and private recordings outside Git.
 
 ## What counts as progress
+
+The current planner uses fixed rules. Snapshots record edits locally. Learning from approved mixes is a proposed later stage.
 
 A useful first session saves editing time and preserves the parts you like. Windows tests verified synthetic timing, level changes, portability and edit readback in REAPER 7.76. Real-cover listening and time savings are still open questions.
 

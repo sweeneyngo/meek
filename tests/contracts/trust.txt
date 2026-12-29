@@ -86,7 +86,7 @@ The first two rows are rms over thirds of an octave from 400 Hz to 6.3 kHz, and 
 - **Very wet voices.** Lines less than about a second apart can run together under a long reverb, and then there is no rest to read it in.
 - **The singer.** The tone is only compared from 1.5 times the higher of the two middle pitches. Below that you hear the singer and not the mix, and yours stays yours. Only the original's low cut reaches lower. From there up meek [goes a part of the way](#another-singer), and what is left may be your voice.
 
-## Real recordings, every week
+## Manual recording regression limits
 
 Both tests above are on a made-up song. This one is on real recordings: 27 singers, trained and untrained, recorded on different devices, laid over one real song and mixed in four known ways. Each mix goes to meek as four kinds of files. This is how far off it reads them at worst, against the same voice alone:
 
@@ -116,7 +116,7 @@ A number in **bold** would be more than what counts as close enough, so meek wou
 - **The files:** WAVs with 24 bits, and mp3s with 320k. Only the first column is as it was mixed. The other three went 6 dB hotter into a limiter, as a loud master does, so both kinds with mp3s are loud too.
 - **16 bits, as on a CD, are not in the table.** On 25 December 2026 meek read the reverb up to 11 dB off from such files, and the decay up to 1.8 s. This song used to be an mp3, so its quiet parts have nothing at all in the treble, and there the rounding to 16 bits drowns out the rest. With a faint hiss in the music, as most masters have, 16 bits were as good as 24 in all but the reverb's tone, which was 2.5 dB off instead of 0.6.
 
-GitHub runs this every Monday and Thursday, and on every pull request that changes meek's core or this test. It fails when a number gets worse by more than the room at the end of its row. It also fails when meek goes silent where a number is, or says something where a dash is. Only the worst of the four mixes counts, so one that gets worse and still isn't the worst goes unnoticed.
+The manual test fails when a number gets worse by more than the room at the end of its row. It also fails when meek goes silent where a number is, or says something where a dash is. Only the worst of the four mixes counts, so one that gets worse and still isn't the worst goes unnoticed.
 
 To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two minutes. It fetches 67 MB the first time:
 
@@ -131,7 +131,7 @@ To run it yourself you need ffmpeg, unzip, 7 GB of free memory and about two min
 
 A dash has no room. Instead, every mix is at least 1 dB away from where meek goes silent: at 6, 12 and 16 dB of reverb over the music left over, and at 6 dB for its sides. The first lines that the command prints say how much each mix has. When a change in meek brings one closer, change how loud it is in `SONGS` first, or its numbers will come and go with the computer.
 
-After 60 days without a change to the repo, GitHub stops running it. [Its page](https://github.com/sweeneyngo/meek/actions/workflows/recordings.yml) then has a button to start it again.
+
 
 **Whose recordings these are.** Both are free to share and to change with credit, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For this test they are cut, mixed with each other and sent through effects. None of them is in the code or on the site.
 

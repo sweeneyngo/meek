@@ -484,28 +484,105 @@ fn required_duration_excludes_unknown_ride_ramps() {
 }
 
 // Generated bursts sit inside otherwise steady passages. All levels are peak amplitudes.
-fn check_bursts(hz: f64, level: f64, low: f64, count: usize) -> meek_core::prepare::Review {
-    use meek_core::prepare::review_with_inserts;
-    let src = Source {
-        rate: SR,
-        frames: 6 * SR,
-        channels: 2,
-    };
-    let mut voice = Audio::zeros(src.frames);
-    let mut bed = Audio::zeros(src.frames);
+fn burst_signals(hz: f64, level: f64, low: f64, count: usize, trim: f64) -> (Audio, Audio) {
+    let gain = 10_f64.powf(trim / 20.);
+    let mut voice = Audio::zeros(6 * SR);
+    let mut bed = Audio::zeros(6 * SR);
     for (v, b) in voice.0.iter_mut().zip(&mut bed.0) {
         for (i, (sample, backing)) in v.iter_mut().zip(b).enumerate() {
             let t = std::f64::consts::TAU * i as f64 / SR as f64;
-            *backing = (0.12 * (800. * t).sin()) as f32;
+            *backing = (gain * 0.12 * (800. * t).sin()) as f32;
             let event = i / SR < count && (SR * 4 / 10..SR * 56 / 100).contains(&(i % SR));
-            *sample = if event {
+            let lead = if event {
                 level * (hz * t).sin() + low * (1000. * t).sin()
             } else {
                 0.08 * (1000. * t).sin()
-            } as f32;
+            };
+            *sample = (gain * lead) as f32;
         }
     }
-    review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap()
+    (voice, bed)
+}
+
+fn review_bursts(voice: &Audio, bed: &Audio, rate: usize, responsive: bool) -> meek_core::prepare::Review {
+    let source = |rate| Source {
+        rate,
+        frames: 6 * rate,
+        channels: 2,
+    };
+    meek_core::prepare::review_with_inserts(voice, bed, source(rate), source(SR), false, responsive).unwrap()
+}
+
+fn check_bursts(hz: f64, level: f64, low: f64, count: usize) -> meek_core::prepare::Review {
+    let (voice, bed) = burst_signals(hz, level, low, count, 0.);
+    review_bursts(&voice, &bed, SR, true)
+}
+
+#[test]
+fn responsive_deesser_tracks_common_trim_without_moving_or_strengthening_the_wet_spans() {
+    use meek_core::dsp::HOP;
+    let expected: Vec<_> = (0..4).map(|n| [n * SR + 42 * HOP, n * SR + 55 * HOP]).collect();
+    for (trim, floor) in [(6., -32.), (0., -38.), (-6., -44.), (-12., -48.), (-15., -48.)] {
+        let (voice, bed) = burst_signals(7000., 0.05, 0., 4, trim);
+        let review = review_bursts(&voice, &bed, SR, true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        assert_eq!(f.deess_threshold_db, Some(-33. + trim));
+        let response = f.response.unwrap();
+        assert_eq!(response.deess_ratio, Some(1.35));
+        assert_eq!(response.deess_spans, expected);
+        assert_eq!(response.deess_range.threshold_floor_db, floor);
+        assert_eq!(response.deess_range.event_floor_db, (floor - 6.).min(-42.));
+        if trim == -12. {
+            let fixed = review_bursts(&voice, &bed, SR, false).foundation.unwrap();
+            assert_eq!(fixed.deess_threshold_db, Some(-36.));
+            assert!(fixed.response.is_none());
+        }
+    }
+}
+
+#[test]
+fn a_louder_export_does_not_promote_weak_high_band_bursts() {
+    for trim in [0., 6., 12.] {
+        // Each burst is about 12 dB below the surrounding tone. A fixed
+        // detector floor would promote the same bursts on the hotter copy.
+        let (voice, bed) = burst_signals(7000., 0.02, 0., 4, trim);
+        let f = review_bursts(&voice, &bed, SR, true).foundation.unwrap();
+        assert_eq!(f.sibilant_events, 4);
+        assert!(f.deess_threshold_db.is_none() && f.response.unwrap().deess_spans.is_empty());
+    }
+}
+
+#[test]
+fn responsive_deesser_requires_usable_level_source_rate_and_brief_events() {
+    fn dry(voice: &Audio, bed: &Audio, rate: usize) {
+        let f = review_bursts(voice, bed, rate, true).foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((f.deess_threshold_db, r.deess_ratio), (None, None));
+        assert!(r.deess_spans.is_empty());
+    }
+    let (mut held, bed) = burst_signals(7000., 0.05, 0., 4, 0.);
+    dry(&held, &bed, 22050);
+    // The detector must still skip weak or ridden consonants on a quieter
+    // export. A 0.05 burst at -18 dB trim misses the required 2 dB margin.
+    for (peak, trim) in [(0.015, -6.), (0.015, -12.), (0.23, -12.), (0.05, -18.)] {
+        let (voice, bed) = burst_signals(7000., peak, 0., 4, trim);
+        let review = review_bursts(&voice, &bed, SR, true);
+        let f = review.foundation.unwrap();
+        assert_eq!(f.sibilant_events, 4);
+        assert_eq!(review.plan.rides.len(), if peak > 0.2 { 4 } else { 0 });
+        assert!(f.deess_threshold_db.is_none() && f.response.unwrap().deess_spans.is_empty());
+    }
+    // A 36 dB common trim leaves an active voice but puts the bursts below detector reach.
+    let (quiet, quiet_bed) = burst_signals(7000., 0.05, 0., 4, -36.);
+    dry(&quiet, &quiet_bed, SR);
+    for ch in &mut held.0 {
+        for (i, sample) in ch.iter_mut().enumerate() {
+            *sample = (0.05 * (std::f64::consts::TAU * 7000. * i as f64 / SR as f64).sin()) as f32;
+        }
+    }
+    dry(&held, &bed, SR);
+    assert!(review_bursts(&Audio::zeros(6 * SR), &bed, SR, true).foundation.is_none());
 }
 
 #[test]

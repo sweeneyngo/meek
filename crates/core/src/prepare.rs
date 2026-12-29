@@ -10,6 +10,7 @@ pub use ambience::{Ambience, SpaceCheck, ambience};
 mod compression;
 pub use compression::LevelingCheck;
 mod deess;
+pub use deess::DeessRange;
 mod foundation;
 pub use foundation::{EqAudition, Foundation, Response};
 mod resonance;

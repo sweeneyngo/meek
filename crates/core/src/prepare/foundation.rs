@@ -1,6 +1,6 @@
 //! Dry-input evidence for an optional audition. Never infer a target from another mixer.
 use super::compression::{Drive, LevelingCheck};
-use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, T, Track, db, median, rounded};
+use super::{Audio, DeessRange, HOP, MixPlan, Observation, SR, Serialize, T, Track, db, median, rounded};
 use crate::stats::percentile;
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -31,6 +31,7 @@ pub struct Response {
     pub burst_relative_db: Option<f64>,
     pub leveling_ratio: Option<f64>,
     pub deess_ratio: Option<f64>,
+    pub deess_range: DeessRange,
     pub deess_spans: Vec<[usize; 2]>,
 }
 
@@ -146,6 +147,11 @@ pub(super) fn suggest(
     let high = percentile(&levels, 85.);
     let range = high - percentile(&levels, 20.);
     let share = 100. * overlap as f64 / levels.len() as f64;
+    let detector = responsive.then(|| {
+        let typical = median(&levels);
+        (typical, DeessRange::new(typical))
+    });
+    let event_floor = detector.as_ref().map_or(-42., |(_, range)| range.event_floor_db);
     let events: Vec<_> = notes
         .iter()
         .filter(|n| n.kind == "possible_sibilance")
@@ -155,7 +161,7 @@ pub(super) fn suggest(
                 return None;
             }
             let level = median(&frames.map(rms).collect::<Vec<_>>());
-            (level >= -42.).then_some((n, level))
+            (level >= event_floor).then_some((n, level))
         })
         .collect();
     let bursts: Vec<_> = events.iter().map(|&(_, level)| level).collect();
@@ -174,10 +180,9 @@ pub(super) fn suggest(
         leveling_threshold_db: (range >= 5. && high >= -36.).then(|| (high - 1.).clamp(-32., -8.).round()),
         deess_threshold_db: (bursts.len() >= 3 && p.vocal.rate >= 24000).then(|| (median(&bursts) - 4.).clamp(-36., -12.).round()),
     };
-    if responsive {
-        let typical = median(&levels);
+    if let Some((typical, deess_range)) = detector {
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
-        let selection = super::deess::select(x, p, &events, typical);
+        let selection = super::deess::select(x, p, &events, typical, &deess_range);
         let leveling = drive.evaluate(&selection, bed_end);
         result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
@@ -191,6 +196,7 @@ pub(super) fn suggest(
             post_ride_range_db: leveling.range_db,
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
+            deess_range,
             deess_spans: selection.wet_spans(),
             leveling_ratio: leveling.ratio,
             deess_ratio: result

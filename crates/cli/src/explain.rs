@@ -159,8 +159,20 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
         ),
     );
 
-    // Prioritize distinct risks. Several similar events can otherwise hide a later issue.
     let observations = rows(&value["observations"]);
+    let range = &evidence["response"]["deess_range"];
+    if range.is_object() && observations.iter().any(|event| event["kind"] == "possible_sibilance") {
+        let outcome = if evidence["deess_threshold_db"].is_number() {
+            "Compare the selected consonants at matched loudness."
+        } else {
+            "No de-esser proposed. Check the marked sounds with the backing."
+        };
+        notes.push(format!(
+            "De-essing | Median active vocal {} dBFS. Minimum burst level {} dBFS. Lowest allowed threshold {} dB. {outcome}",
+            range["vocal_median_db"], range["event_floor_db"], range["threshold_floor_db"]
+        ));
+    }
+    // Prioritize distinct risks. Several similar events can otherwise hide a later issue.
     let mut checks = 0;
     for (kind, listen) in [
         ("possible_ambience", "Solo the gap for an existing tail before adding space."),
@@ -189,6 +201,25 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn distinguish_deesser_limits_from_a_planned_threshold() {
+        let mut value = json!({
+            "plan":{"clock":48000,"vocal_db":0,"instrumental_db":0},
+            "observations":[{"kind":"possible_sibilance","start":24000,"end":28800,"confidence":"tentative"}],
+            "foundation":{"stages":[],"evidence":{"response":{"deess_range":{
+                "vocal_median_db":-36.95,"event_floor_db":-54,"threshold_floor_db":-48
+            }}}}
+        });
+        let text = summary(&value).join("\n");
+        assert!(text.contains("-36.95 dBFS") && text.contains("-54 dBFS") && text.contains("-48 dB"));
+        assert!(text.contains("No de-esser proposed") && !text.contains("ReaComp"));
+        value["foundation"]["evidence"]["deess_threshold_db"] = json!(-45);
+        value["foundation"]["evidence"]["response"]["deess_spans"] = json!([[24480, 28320]]);
+        value["foundation"]["stages"] = json!([{"role":"de_essing","wet_points":[[0,0]]}]);
+        let text = summary(&value).join("\n");
+        assert!(text.contains("ReaComp de-essing") && !text.contains("No de-esser proposed"));
+    }
 
     #[test]
     fn distinguish_post_ride_predictions_from_reaper_readback() {

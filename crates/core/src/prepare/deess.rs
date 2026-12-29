@@ -1,6 +1,28 @@
 //! Restrict the optional responsive detector to supported consonant interiors.
-use super::{Audio, HOP, MixPlan, Observation, SR, db, median};
+use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, db, median, rounded};
 use crate::dsp::{Framer, N};
+
+/// Detection limits on the pre-insert vocal. No gain is applied to the audio.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct DeessRange {
+    pub vocal_median_db: f64,
+    pub event_floor_db: f64,
+    pub threshold_floor_db: f64,
+}
+
+impl DeessRange {
+    pub(super) fn new(typical: f64) -> Self {
+        // A further 2 dB above threshold keeps selected high bands within
+        // about 11 dB of the active voice, even on a louder export. Leave
+        // the initial screen at -42 dBFS unless the input needs more range.
+        let floor = (typical - 13.).clamp(-48., -12.).round();
+        Self {
+            vocal_median_db: rounded(typical),
+            event_floor_db: (floor - 6.).min(-42.),
+            threshold_floor_db: floor,
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Selection {
@@ -35,7 +57,7 @@ fn band_level(framer: &mut Framer<'_>, i: usize) -> f64 {
     db(power / (3. * (N * N) as f64 / 8.))
 }
 
-pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typical_db: f64) -> Selection {
+pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typical_db: f64, range: &DeessRange) -> Selection {
     if events.len() < 3 || p.vocal.rate < 24000 {
         return Selection::default();
     }
@@ -51,7 +73,7 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
         let a = n.start / HOP + 1;
         let z = n.end / HOP - 1;
         let band = median(&(a..z).map(|i| band_level(&mut framer, i)).collect::<Vec<_>>());
-        if band >= -42. {
+        if band >= range.event_floor_db {
             candidates.push(([n.start, n.end], band));
         }
     }
@@ -59,7 +81,7 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
         return Selection::default();
     }
     let threshold = (median(&candidates.iter().map(|&(_, db)| db).collect::<Vec<_>>()) - 4.)
-        .clamp(-36., -12.)
+        .clamp(range.threshold_floor_db, -12.)
         .round();
     let selected: Vec<_> = candidates
         .into_iter()

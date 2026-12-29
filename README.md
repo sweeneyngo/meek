@@ -1,10 +1,12 @@
 # Meek AA v1
 
-**Start with a dry vocal and an instrumental. Get an editable REAPER session.** Meek estimates a starting balance, marks short level jumps and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move.
+**The goal is a mix you could publish from a dry vocal and the official instrumental.** AA should give you an editable mix, the exact settings behind it and a short list of passages to check. Work in the CLI and listen in REAPER.
 
-AA v1 is a local preview. You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
+**Today’s preview** estimates a starting balance, marks short level jumps and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move.
 
-[Read the four-stage roadmap](docs/decisions/aa.md)
+You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
+
+[Read the six-stage roadmap](docs/decisions/aa.md)
 
 ## Prepare your first session
 
@@ -33,7 +35,7 @@ The report distinguishes retained, adjusted, bypassed, removed and unknown chang
 
 ## What counts as progress
 
-The current planner uses fixed rules. Snapshots record edits locally. Learning from approved mixes is a proposed later stage.
+The current planner uses fixed rules. Snapshots record edits locally. Reference analysis, an editable processing chain, render evaluation and personal learning are planned.
 
 A useful first session saves editing time and preserves the parts you like. Windows tests verified synthetic timing, level changes, portability and edit readback in REAPER 7.76. Real-cover listening and time savings are still open questions.
 

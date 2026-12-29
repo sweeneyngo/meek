@@ -31,6 +31,12 @@ pub struct Options {
     /// Also offer a separate stock vocal FX audition when evidence supports it
     #[arg(long, conflicts_with = "neutral")]
     foundation: bool,
+    /// Include a separate Foundation audition with wet-only vocal returns
+    #[arg(long, conflicts_with = "neutral")]
+    space: bool,
+    /// Eighth-note delay tempo, otherwise use a short 120 ms reflection
+    #[arg(long, requires="space", value_parser=clap::value_parser!(u16).range(40..=240))]
+    bpm: Option<u16>,
     /// Emit a single JSON object, including on runtime failure
     #[arg(long)]
     json: bool,
@@ -204,14 +210,14 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
     );
     fs::write(
         dir.join("Open Meek.lua"),
-        format!("{config}local foundation=nil\n{}", include_str!("open.lua")),
+        format!("{config}local foundation,space=nil,nil\n{}", include_str!("open.lua")),
     )?;
     fs::write(
         dir.join("Snapshot.lua"),
         format!("local run='{id}'\n{}", include_str!("snapshot.lua")),
     )?;
     let mut report = json!({"ok":true,"run":id,"entry":"Open Meek.lua","plan":p,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
-    if o.foundation {
+    if o.foundation || o.space {
         let stages = foundation.as_ref().map(native::stages).unwrap_or_default();
         let mut entry = None;
         if !stages.is_empty() {
@@ -223,6 +229,25 @@ fn build_bundle(o: &Options, dir: &Path) -> Result<Value> {
             entry = Some(file);
         }
         report["foundation"] = json!({"entry":entry,"evidence":foundation,"stages":stages,"status":if entry.is_some() {"audition_only"}else{"insufficient_evidence"}});
+        if o.space {
+            let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
+            let routes = if foundation.is_some() {
+                let file = "Open Space.lua";
+                fs::write(
+                    dir.join(file),
+                    format!(
+                        "{config}{}\n{}\n{}",
+                        native::script(&stages),
+                        native::space_script(delay_ms),
+                        include_str!("open.lua")
+                    ),
+                )?;
+                json!({"entry":file,"status":"audition_only","source":"Vocal","mode":"post_fader","wet_only":true,"bpm":o.bpm,"returns":native::returns(delay_ms)})
+            } else {
+                json!({"entry":null,"status":"insufficient_evidence","returns":[]})
+            };
+            report["space"] = routes;
+        }
         report["unsupported"] = json!(["mastering"]);
     }
     write(dir.join("report.json"), &report)?;
@@ -314,7 +339,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 "Balance only. No FX or mastering. In a new blank REAPER project run {}",
                 o.out.join("Open Meek.lua").display()
             ));
-            if o.foundation {
+            if o.foundation || o.space {
                 if let Some(entry) = value["foundation"]["entry"].as_str() {
                     lines.push(format!(
                         "Optional vocal FX audition in a separate empty project: {}",
@@ -335,7 +360,25 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         ));
                     }
                 } else {
-                    lines.push("No FX audition. Insufficient evidence for a change.".into());
+                    lines.push("No vocal insert audition. Insufficient evidence for a change.".into());
+                }
+            }
+            if o.space {
+                if let Some(file) = value["space"]["entry"].as_str() {
+                    lines.push(format!(
+                        "Separate ambience audition: {}. Mute returns to compare. Check peaks.",
+                        o.out.join(file).display()
+                    ));
+                    for route in value["space"]["returns"].as_array().unwrap() {
+                        lines.push(format!(
+                            "Vocal post-fader | {} {} dB wet only | {}",
+                            route["effect"].as_str().unwrap(),
+                            route["send_db"],
+                            route["summary"].as_str().unwrap()
+                        ));
+                    }
+                } else {
+                    lines.push("No ambience audition. Insufficient paired activity or uncertain balance.".into());
                 }
             }
             Ok(lines.join("\n"))

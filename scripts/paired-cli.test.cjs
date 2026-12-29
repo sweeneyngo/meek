@@ -53,6 +53,10 @@ test('stems measures aligned passages privately and fails closed on unusable evi
     assert.equal(proc.status===0,ok,proc.stdout+proc.stderr)
     const result = JSON.parse(proc.stdout)
     assert.equal(result.ok,ok)
+    if (ok && result.status!=='fallback') {
+      assert.equal(result.reason,null)
+      assert.equal(result.diagnostic,null)
+    }
     return result
   }
   const close = (value,ratio)=>assert(Math.abs(value-20*Math.log10(ratio))<.02,String(value))
@@ -72,13 +76,38 @@ test('stems measures aligned passages privately and fails closed on unusable evi
   }
   fs.writeFileSync(name('late'),wav(i=>i<816?0:vocal(i-816),.25))
   fs.writeFileSync(name('silent'),wav(()=>0,.25))
-  // Even a perfect sum with no vocal signal cannot establish prominence.
   fs.writeFileSync(name('bed-only'),wav(backing,.25))
-  for (const changes of [{vocal:name('late')},{file:name('bed-only'),vocal:name('silent')}]) {
+  function fallback(changes,code,source) {
     const result = run(changes)
     assert.equal(result.status,'fallback')
     assert.equal(result.metrics,null)
+    assert.equal(typeof result.reason,'string')
+    assert(result.reason.trim().length>0)
+    assert.equal(result.diagnostic.code,code)
+    assert.equal(result.diagnostic.pair,source)
+    return result.diagnostic
   }
+  fallback({vocal:name('late')},'sum_mismatch','vocal_backing')
+  fallback({...pair,returns:name('silent')},'sum_mismatch','direct_returns')
+  // Even a perfect sum with no vocal signal cannot establish prominence.
+  const silent = fallback({file:name('bed-only'),vocal:name('silent')},
+    'insufficient_overlap','vocal_backing')
+  assert.equal(silent.active_blocks,10)
+  assert.equal(silent.paired_blocks,0)
+  assert.equal(silent.required_blocks,5)
+  const quiet = run({file:name('silent'),backing:name('silent'),vocal:name('silent')})
+  assert.equal(quiet.diagnostic.active_blocks,0)
+  assert.match(quiet.reason,/Neither signal/)
+
+  // A silent return can sum correctly. Withhold depth without losing prominence.
+  const partial = run({type:'estimate',direct:name('vocal'),returns:name('silent')})
+  assert.equal(partial.status,'estimate')
+  assert.equal(partial.metrics.uncertain,true)
+  close(partial.metrics.prominence_db.median,.5)
+  assert.equal(partial.metrics.depth_db,null)
+  assert.equal(partial.metrics.depth_status,'insufficient_overlap')
+  assert.equal(partial.metrics.depth_active_blocks,10)
+  assert.equal(partial.metrics.depth_blocks,0)
   fs.writeFileSync(name('short'),wav(backing,.25,rate/2))
   for (const changes of [{backing:name('short')},{file:name('missing')},{vocal:null},
     {direct:pair.direct},{returns:pair.returns},{role:'wet'},{type:'unknown'},{end:.5}]) {

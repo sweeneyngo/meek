@@ -41,6 +41,20 @@ Add `--direct ./direct.wav --returns ./returns.wav` together for a separate esti
 - `prominence_db` describes the vocal-to-backing RMS ratio in 100 ms blocks. `depth_db` describes the return-to-direct RMS ratio in independently gated blocks. Sparse or absent returns give no depth value. Check `depth_status` for insufficient overlap or missing components. The 10th percentile, median and 90th percentile describe only active blocks.
 - Each pair needs five simultaneous blocks and at least half of its active blocks in common. The activity gate uses the higher of −60 dBFS and 30 dB below that stem’s strongest block. These engineering limits reject weak comparisons. They cannot confirm separation quality, perceived clarity, distance or a particular processor setting.
 
+### Why a passage returned no measurement
+
+For valid audio with insufficient evidence, `status` is `fallback`, `metrics` is null and `reason` suggests a next step. The first failed check appears in `diagnostic.code`. The report names only a signal role or component pair. A missing or unreadable file still fails the command.
+
+| Code | What to check |
+| --- | --- |
+| `insufficient_overlap` | Compare `paired_blocks` with `required_blocks`. Pick a passage where both parts play together. |
+| `sum_mismatch` | Check timing, relative gain and processing after summing. The affected pair is vocal plus backing or direct vocal plus returns. |
+| `cancellation` | Check polarity and routing. The signal lost too much power in at least one block. |
+| `proportional` | Verify that the two parts are independent exports. Scaled copies can sum correctly. |
+| `clipping` or `non_finite` | Check the named signal for full-scale peaks or invalid samples. Preserve relative gain when reprinting. |
+
+For example, if either signal is active in 11 blocks of 100 ms, both must be active in at least six. With only eight active blocks, the five-block minimum still applies. An incomplete last block is checked for signal problems but excluded from these counts. If vocal and backing pass and the returns are too sparse, the report keeps prominence and explains the missing depth in `metrics.depth_status`.
+
 ## Interpreting band measurements
 
 The 250–500 Hz and 5–10 kHz measurements compare filtered RMS to full-band RMS, in dB. These filters have gradual slopes. Side level compares half the stereo difference to the full signal. A mono input has no side energy. The floor is −120 dB. Dynamics uses the 90th minus the 10th percentile of non-overlapping 100 ms block levels within 60 dB of the strongest block. Constant gain cancels from these measurements. The generated tests check a 6.02 dB change to within 0.1 dB.

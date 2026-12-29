@@ -153,3 +153,50 @@ test('leveling requires complete audible cues, finite prints and measurable chan
     assert.throws(()=>measureLeveling(on,off,{...cue,...patch}))
   }
 })
+
+test('de-essing measures both channels across blocks and allows signed event changes',t=>{
+  const {measureDeess} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const spans = [[0,2],[8191,8193],[8199,8200]]
+  const on = print([0,0,.25],[8191,.125,0],[8192,0,-.125],[8199,0,.125])
+  const off = print([0,0,.125],[8191,.25,0],[8192,0,-.125],[8199,0,.5])
+  const events = spans.map(([start_frame,end_frame],i)=>({
+    start_frame,end_frame,reduction_db:10*Math.log10([.25,2.5,16][i])
+  }))
+  assert.deepEqual(measureDeess(on,off,spans,true),{events,outside_peak_difference:0,peak_difference:.375})
+})
+
+test('de-essing gaps are exact on direct prints, while wet tails and silence are reported',t=>{
+  const {measureDeess} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const spans = [[3,6],[9,12]]
+  const on = print([3,.25,0],[9,0,.25])
+  for (const extra of [[2,0,-0],[6,1e-7,0],[8199,0,.5]]) {
+    const off = print([3,.5,0],[9,0,.25],extra)
+    assert.throws(()=>measureDeess(on,off,spans,true),/outside/)
+  }
+  const tail = print([3,.5,0],[8199,0,-.5])
+  const wet = measureDeess(on,tail,spans,false)
+  assert.equal(wet.peak_difference,.5)
+  assert.equal(wet.outside_peak_difference,.5)
+  assert.equal(wet.events[1].reduction_db,null)
+  const missing = print([3,.5,0])
+  assert.throws(()=>measureDeess(on,missing,spans,true),/Silent/)
+  assert.throws(()=>measureDeess(missing,on,spans,true),/Silent/)
+  assert.throws(()=>measureDeess(on,on,spans,true),/measurable/)
+  assert.deepEqual(measureDeess(missing,missing,spans,false).events.map(e=>e.reduction_db),[0,null])
+})
+
+test('de-essing rejects ambiguous windows, invalid modes and nonfinite tails',t=>{
+  const {measureDeess} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const on = print([1,.25,0]), off = print([1,.5,0])
+  for (const spans of [null,[],[null],[[0,1,2]],[[0,0]],[[0,1.5]],[[-1,2]],[[1,8201]],
+    [[1,3],[3,5]],[[1,4],[3,5]],[[4,6],[1,3]]]) {
+    assert.throws(()=>measureDeess(on,off,spans,false))
+  }
+  assert.throws(()=>measureDeess(on,off,[[1,3]],1))
+  assert.throws(()=>measureDeess(on,{...off,length:length-8},[[1,3]],false))
+  assert.throws(()=>measureDeess(on,print([1,.5,0],[8199,0,Infinity]),[[1,3]],false))
+  assert.throws(()=>measureDeess(print([1,NaN,0]),off,[[1,3]],true))
+})

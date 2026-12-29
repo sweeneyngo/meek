@@ -274,6 +274,45 @@ function measureLeveling(on,off,{peak,recovery,drop_db}) {
   return {peak_reduction_db:reduction(loud),recovery_reduction_db:reduction(soft),peak_difference}
 }
 
+// A direct, final de-esser must leave the gaps untouched. Post-fader returns
+// can carry a change beyond its source event, so measure those gaps separately.
+function measureDeess(on,off,spans,direct) {
+  assert(typeof direct==='boolean' && Array.isArray(spans) && spans.length>0,'Missing de-essing spans or mode')
+  let last = -1
+  for (const span of spans) {
+    assert(Array.isArray(span) && span.length===2 && Number.isSafeInteger(span[0]) &&
+      Number.isSafeInteger(span[1]) && span[0]>last && span[1]>span[0] && span[1]<=on.length/8,
+      'Invalid de-essing span')
+    last=span[1]
+  }
+  const energy = spans.map(()=>[0,0])
+  let index=0, outside_peak_difference=0, peak_difference=0
+  eachBlock([on,off],([a,b],offset,n)=>{
+    for (let i=0;i<n;i+=4) {
+      const frame = Math.floor((offset+i)/8)
+      const x = a.readFloatLE(i), y = b.readFloatLE(i), diff = Math.abs(x-y)
+      peak_difference = Math.max(peak_difference,diff)
+      if (index<spans.length && frame>=spans[index][1]) index++
+      if (index<spans.length && frame>=spans[index][0]) {
+        energy[index][0] += x*x
+        energy[index][1] += y*y
+      } else {
+        outside_peak_difference = Math.max(outside_peak_difference,diff)
+        if (direct) assert(a.readUInt32LE(i)===b.readUInt32LE(i),'Direct vocal changed outside de-essing spans')
+      }
+    }
+    assert(Number.isFinite(peak_difference),'Invalid de-essing sample')
+  })
+  const events = spans.map(([start_frame,end_frame],i)=>{
+    const [enabled,bypassed] = energy[i]
+    const reduction_db = enabled && bypassed ? 10*Math.log10(bypassed/enabled) : null
+    if (direct) assert(reduction_db!==null,'Silent direct de-essing span')
+    return {start_frame,end_frame,reduction_db}
+  })
+  if (direct) assert(peak_difference>tolerance,'No measurable de-essing change')
+  return {events,outside_peak_difference,peak_difference}
+}
+
 function truePeak(file) {
   const meter = spawnSync('ffmpeg',['-nostdin','-nostats','-hide_banner','-xerror','-i',file,
     '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],
@@ -285,4 +324,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureLeveling, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureLeveling, measureDeess, truePeak }

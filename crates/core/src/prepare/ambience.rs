@@ -8,9 +8,61 @@ pub struct Ambience {
     pub echo_db: Option<f64>,
     pub room_exposure_db: Option<f64>,
     pub echo_exposure_db: Option<f64>,
+    pub room_gap: Option<SpaceCheck>,
+    pub echo_entry: Option<SpaceCheck>,
     pub tested_starts: usize,
     pub overlapping_starts: usize,
     pub reason: &'static str,
+}
+
+/// A comparison on the 48 kHz plan clock, not a measurement of a wet return.
+/// The earlier dry window has the same length as [start, end).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct SpaceCheck {
+    pub source_start: usize,
+    pub start: usize,
+    pub end: usize,
+    pub dry_gap_db: f64,
+}
+
+impl SpaceCheck {
+    fn consider(best: &mut Option<Self>, earlier: usize, start: usize, len: usize, gap: f64) {
+        let dry_gap_db = rounded(gap);
+        if best.as_ref().is_none_or(|old| dry_gap_db > old.dry_gap_db) {
+            *best = Some(Self {
+                source_start: earlier * HOP,
+                start: start * HOP,
+                end: (start + len) * HOP,
+                dry_gap_db,
+            });
+        }
+    }
+}
+
+fn level(power: &[f64]) -> f64 {
+    db(power.iter().sum::<f64>() / power.len() as f64)
+}
+
+// Look for a pause with a real backing to compare against. The +100 ms
+// offset is a listening window, not ReaVerbate's onset or decay time.
+fn room_gap(p: &MixPlan, active: &[bool], voice: &[f64], bed: &[f64]) -> Option<SpaceCheck> {
+    let mut best = None;
+    for &[a, z] in &p.phrases {
+        let end = z / HOP;
+        if end < a / HOP + 10 || end + 10 > voice.len().min(bed.len()) {
+            continue;
+        }
+        let source = end - 10;
+        if active[source..end].iter().filter(|&&on| on).count() < 5 || active[end..end + 10].contains(&true) {
+            continue;
+        }
+        let last_word = level(&voice[source..end]);
+        let backing = level(&bed[end..end + 10]) + p.instrumental_db;
+        if backing > -65. && level(&voice[end..end + 10]) <= last_word - 12. {
+            SpaceCheck::consider(&mut best, source, end, 10, last_word + p.vocal_db - backing);
+        }
+    }
+    best
 }
 
 fn power(x: &Audio) -> Vec<f64> {
@@ -28,6 +80,8 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
         echo_db: None,
         room_exposure_db: None,
         echo_exposure_db: None,
+        room_gap: None,
+        echo_entry: None,
         tested_starts: 0,
         overlapping_starts: 0,
         reason: "insufficient_activity",
@@ -66,6 +120,8 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
     let Some(room) = result.room_exposure_db else { return result };
     let reduction = |x: f64| ((x - 4.) * 0.65).round().clamp(0., 6.);
     result.room_db = Some(-21. - reduction(room));
+    result.room_gap = room_gap(p, &active, &voice, &bed);
+    let mut echo_entry = None;
     // Count distinct returns into the first 80 ms of a new phrase, never the same sustained note.
     for pair in p.phrases.windows(2) {
         let i = pair[1][0] / HOP;
@@ -74,7 +130,15 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
         }
         result.tested_starts += 1;
         if active[i - delay..i - delay + 8].contains(&true) {
-            result.overlapping_starts += 1
+            result.overlapping_starts += 1;
+            // Keep the broad policy count above. Only point to a specific
+            // entry if both sides are active together for at least 20 ms.
+            let shared = |j: usize| active[j] && active[j - delay];
+            if (i..i + 7).any(|j| shared(j) && shared(j + 1)) && level(&bed[i..i + 8]) + p.instrumental_db > -65. {
+                let earlier = i - delay;
+                let gap = level(&voice[earlier..earlier + 8]) - level(&voice[i..i + 8]);
+                SpaceCheck::consider(&mut echo_entry, earlier, i, 8, gap);
+            }
         }
     }
     result.reason = "few_phrase_starts";
@@ -83,6 +147,7 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
         result.reason = if share >= 0.75 {
             "echo_overlaps_entries"
         } else if let Some(echo) = result.echo_exposure_db {
+            result.echo_entry = echo_entry;
             result.echo_db = Some((-28. - reduction(echo) - (share * 6.).round()).max(-36.));
             "filtered_room_and_echo"
         } else {

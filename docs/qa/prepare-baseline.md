@@ -1,6 +1,6 @@
 # Manual UTAU baseline · #130
 
-**Waiting for source files and a listener.** This sheet is for a private session. Keep song titles, paths, voicebank identifiers, lyrics, projects and recordings out of public reports.
+Use a private session for each recording and mixer. Keep song titles, paths, voicebank identifiers, lyrics, projects and recordings out of public reports.
 
 ## Inputs
 
@@ -36,6 +36,29 @@ Identify a sparse verse, a dense chorus and one passage the singer likes as it s
 | 1 | | | | |
 | 2 | | | | |
 | 3 | | | | |
+
+## Check a manual and assisted pair
+
+From the checkout with Node 22 or later, choose a new private folder outside the repository. The first command creates blank `manual.json` and `assisted.json` worksheets. It refuses an existing folder. The second checks both without changing them.
+
+```sh
+node scripts/paired.cjs init ../session-log
+node scripts/paired.cjs check ../session-log
+```
+
+1. Use local codes for `recording` and `mixer`. Record the REAPER version and whether the material is `reserved`, `familiar` or `generated`. Both copies of `prior_aa_exposure` refer to hearing an AA version of that recording **before either run**. Use the same three start and exclusive end frames on the 48 kHz comparison clock. The protected line can overlap a verse or chorus.
+2. Complete and save the manual sheet before hearing the AA mix. Use seconds. Enter zero only if measured. Leave unknowns as `null`. For each run count all necessary repairs, and describe the first three in order, or fewer if that is all you made. Use active editing seconds so far for `elapsed`. The init command lists the allowed passage and problem names. Record values before and after, the unit, why you made the change and whether you kept it.
+3. For the assisted run, confirm the manual sheet was saved first, the inputs and monitoring matched, and the untouched AA mix was preserved. For both runs, record whether you reached the same stopping point and whether any further work stands between the mix and publication. Save the reason and any unresolved concerns in `private_notes`.
+
+Only `paired` results report differences. Negative `assisted_minus_manual.active` means less active time with AA. Active time combines setup and editing. Waiting is separate. CLI and import elapsed times can overlap those clocks. An incomplete sheet or incomparable pair yields no difference. The report omits names, codes, setting values, reasons and free text.
+
+To check [blind playback](prepare-ab.md#record-decisions-before-looking-up-the-order) alongside timing, pass three comparison folders in verse, chorus, protected order. Use the same input order for all three.
+
+```sh
+node scripts/paired.cjs check ../session-log verse chorus control
+```
+
+The helper checks each three-take comparison against both sheets' sample ranges and reports `listening` separately. A value of `null` means no folders were supplied. Neither `pending` nor `ready` reveals the keys. Matching ranges cannot establish source identity, session order or audible benefit. Check those separately. Exclude generated signals, familiar material and prior exposure from claims about unseen songs.
 
 ## Decision
 

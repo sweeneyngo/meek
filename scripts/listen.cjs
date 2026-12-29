@@ -69,7 +69,7 @@ function inspect(dir) {
       'Leave an unknown repair null')
     if (damage===null) missing.push(k+'.damage')
   }
-  return { dir,labels,card,summary:{ start_frame,end_frame_exclusive,residual_lu,missing } }
+  return { dir,labels,card,summary:{ start_frame,end_frame_exclusive,residual_lu,takes:labels.length,missing } }
 }
 
 function revealPassage({dir,labels,card,summary}) {

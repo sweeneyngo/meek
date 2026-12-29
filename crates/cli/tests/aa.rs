@@ -446,3 +446,73 @@ fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
     assert_eq!(balance["plan"], trial["plan"]);
     assert!(balance["foundation"].is_null());
 }
+
+#[test]
+fn retained_fader_difference_requires_two_static_readings() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "聲 音.wav", "aevalsrc=0.04*sin(2*PI*300*t):s=48000:d=2");
+    fixture(d, "bed.flac", "aevalsrc=0.12*sin(2*PI*300*t):s=48000:d=2");
+    let out = args(d).arg("session").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let p = &report["plan"];
+    let vocal = p["vocal_db"].as_f64().unwrap();
+    let bed = p["instrumental_db"].as_f64().unwrap();
+    assert_eq!(vocal - bed, 6.);
+    let read = |bundle: &str, s: &Value, flags: &[&str]| {
+        fs::write(d.join("snap.json"), s.to_string()).unwrap();
+        let out = cli()
+            .current_dir(d)
+            .args(["retained", "--bundle", bundle, "--snapshot", "snap.json"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let balance = |s: &Value| {
+        let result: Value = serde_json::from_str(&read("session", s, &[])).unwrap();
+        result.get("fader_balance").unwrap().clone()
+    };
+    let base = json!({"schema":1,"run":report["run"],
+        "vocal":{"db":vocal-4.,"static_fader":true,"active":true,"points":[]},
+        "instrumental":{"db":bed-4.,"static_fader":true}});
+    for (v, b, delta) in [(0., 0., 0.), (0.5, 0., 0.5), (0., 1., -1.)] {
+        let mut s = base.clone();
+        s["vocal"]["db"] = json!(vocal - 4. + v);
+        s["instrumental"]["db"] = json!(bed - 4. + b);
+        assert_eq!(balance(&s), json!({"planned_db":6.0,"measured_db":6.0+delta,"delta_db":delta}));
+        if v == 0.5 {
+            assert!(
+                read("session", &s, &["--text"])
+                    .lines()
+                    .any(|line| line.contains("Fader difference") && line.contains("+0.50 dB"))
+            );
+        }
+    }
+    for role in ["vocal", "instrumental"] {
+        let mut s = base.clone();
+        s.as_object_mut().unwrap().remove(role);
+        assert!(balance(&s).is_null());
+        for bad in [
+            json!({"db":0}),
+            json!({"db":0,"static_fader":false}),
+            json!({"db":0,"static_fader":1}),
+            json!({"static_fader":true}),
+            json!({"db":-150.1,"static_fader":true}),
+            json!({"db":24.1,"static_fader":true}),
+        ] {
+            s[role] = bad;
+            assert!(balance(&s).is_null(), "{s}");
+        }
+    }
+    let out = args(d).args(["neutral", "--neutral"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let neutral: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut s = base.clone();
+    s["run"] = neutral["run"].clone();
+    let result: Value = serde_json::from_str(&read("neutral", &s, &[])).unwrap();
+    assert_eq!(result.get("fader_balance"), Some(&Value::Null));
+}

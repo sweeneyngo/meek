@@ -116,7 +116,7 @@ fn stopped_import_belongs_to_one_run() {
     });
     fs::write(d.join("manifest.json"), manifest.to_string()).unwrap();
     let check = |run: &str, muted: bool| {
-        let snap = json!({"schema":1,"run":run,"vocal":{"db":0.},"instrumental":{"db":0.},
+        let snap = json!({"schema":1,"run":run,"vocal":{"db":0.,"static_fader":true},"instrumental":{"db":0.,"static_fader":true},
             "import_stopped":{"reason":"unsupported_control","muted_and_bypassed":muted}});
         fs::write(d.join("snap.json"), snap.to_string()).unwrap();
         cli()
@@ -132,6 +132,7 @@ fn stopped_import_belongs_to_one_run() {
         assert!(out.status.success(), "{out:?}");
         let result: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(result["status"], "import_stopped");
+        assert_eq!(result.get("fader_balance"), Some(&Value::Null));
         assert_eq!(result["muted_and_bypassed"], muted);
         assert_eq!(result["vocal"], "unknown");
         assert_eq!(result["fx"], "unavailable");

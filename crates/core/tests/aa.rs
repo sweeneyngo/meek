@@ -261,3 +261,49 @@ fn ambience_responds_to_spacing_and_exposure() {
     assert_eq!(inspect(&Audio::zeros(SR), 120.).room_db, None);
     assert_eq!(inspect(&bed, f64::NAN).room_db, None);
 }
+
+#[test]
+fn responsive_inserts_distinguish_section_lifts_from_repeated_peaks() {
+    use meek_core::prepare::review_with_inserts;
+    let src = Source {
+        rate: SR,
+        frames: 8 * SR,
+        channels: 2,
+    };
+    let audio = |level: fn(usize) -> f64| {
+        let mut a = Audio::zeros(src.frames);
+        for ch in &mut a.0 {
+            for (i, sample) in ch.iter_mut().enumerate() {
+                *sample = (level(i) * (std::f64::consts::TAU * 350. * i as f64 / SR as f64).sin()) as f32;
+            }
+        }
+        a
+    };
+    let bed = audio(|_| 0.08);
+    let inspect = |x: &Audio, enabled| review_with_inserts(x, &bed, src.clone(), src.clone(), false, enabled).unwrap();
+    let lift = audio(|i| if i < 4 * SR { 0.05 } else { 0.13 });
+    let old = inspect(&lift, false);
+    let new = inspect(&lift, true);
+    assert_eq!(old.plan, new.plan);
+    assert!(old.foundation.unwrap().leveling_threshold_db.is_some());
+    let settings = new.foundation.unwrap();
+    assert_eq!(settings.eq_gain_db, Some(-1.5));
+    assert!(settings.leveling_threshold_db.is_none());
+    assert_eq!(settings.response.unwrap().peak_windows, 0);
+    let repeated = audio(|i| if i % SR < SR * 4 / 10 { 0.11 } else { 0.05 });
+    let f = inspect(&repeated, true).foundation.unwrap();
+    let r = f.response.unwrap();
+    assert!(r.peak_windows >= 3);
+    assert!((1.5..2.).contains(&r.leveling_ratio.unwrap()));
+    assert_eq!(r.deess_ratio, None);
+    let isolated = audio(|i| {
+        if (SR * 4 / 10..SR * 6 / 10).contains(&(i % SR)) {
+            0.14
+        } else {
+            0.05
+        }
+    });
+    let reviewed = inspect(&isolated, true);
+    assert!(!reviewed.plan.rides.is_empty());
+    assert!(reviewed.foundation.unwrap().leveling_threshold_db.is_none());
+}

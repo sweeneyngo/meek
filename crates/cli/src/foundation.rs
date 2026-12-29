@@ -33,9 +33,12 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
             ],
         });
     }
+    let response = f.response.as_ref();
+    let leveling = response.and_then(|x| x.leveling_ratio).unwrap_or(2.);
+    let deess = response.and_then(|x| x.deess_ratio).unwrap_or(1.35);
     for (role, threshold, ratio, attack, release, rms, low, high) in [
-        ("leveling", f.leveling_threshold_db, 2., 18., 125., 5., 0., 20000.),
-        ("de_essing", f.deess_threshold_db, 1.35, 0.5, 35., 2., 5000., 10000.),
+        ("leveling", f.leveling_threshold_db, leveling, 18., 125., 5., 0., 20000.),
+        ("de_essing", f.deess_threshold_db, deess, 0.5, 35., 2., 5000., 10000.),
     ] {
         if let Some(db) = threshold {
             stages.push(Stage {

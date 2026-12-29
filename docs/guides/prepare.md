@@ -24,6 +24,18 @@ The trial requires a reliable balance and at least 300 paired active 10 ms frame
 
 Both compressors leave auto makeup off. Render the same passage twice, match listening levels, check peaks and toggle each stage separately. The gain plan does not predict processed peaks. Keep an effect only if it helps the words in context.
 
+## Compare insert strength
+
+Run `meek prepare --vocal dry.wav --inst backing.wav --responsive --out trial`. This includes the Foundation audition when supported. To keep the same room and echo settings, use the same `--space` and tempo arguments in both trials. Use different output folders. The comparison leaves the faders, pre-FX rides and send settings alone. The processed audio feeding a send can still change. The flag conflicts with `--neutral`.
+
+The existing evidence gates and thresholds still apply. Three optional adjustments change the amount of processing.
+
+- ReaEQ keeps the same band. For qualifying overlap below 30%, try a 0.5 dB cut. From 30% to below 50%, try 1 dB. At 50% or above, try 1.5 dB. Bypass if vowels lose body.
+- ReaComp checks one-second windows with at least 400 ms of qualified paired activity. Exclude windows touched by a planned pre-FX ride. The 90th percentile must exceed the median by at least 3 dB in three windows and at least 10% of usable windows. Otherwise skip leveling. The ratio starts at 1.5:1 and increases by 0.1 for each dB of active range above 5 dB, capped at 2:1. Check strong accents and the release into quiet words.
+- Compare the median of qualifying consonant event levels with the median active vocal level. Below −18 dB relative, skip de-essing. At −5 dB or stronger, keep 1.35:1. For weaker events reduce the ratio by 0.015 per dB down to 1.2:1. Check that words still read clearly.
+
+See `foundation.evidence.response` in report.json. These are input-based suggestions. Compare the saved projects at matched listening levels before choosing one. A sustained section lift alone should not trigger compression.
+
 ## Audition room and echo
 
 Run `meek prepare --vocal dry.wav --inst backing.wav --out trial --space --bpm 140`. Replace 140 with a known whole-number tempo between 40 and 240. Without `--bpm`, AA uses one short 120 ms tap. It does not detect tempo or change the project grid. With a tempo the tap is 30,000 divided by BPM in milliseconds, rounded to 0.1 ms. It stays fixed through tempo changes.

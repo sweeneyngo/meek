@@ -8,6 +8,8 @@ Add `--foundation` for a [separate vocal FX audition](docs/guides/prepare.md#try
 
 For per-song room and echo sends that account for backing level and phrase spacing, use [`--space`](docs/guides/prepare.md#audition-room-and-echo). Include `--bpm 140` for a fixed eighth-note tap at 140 BPM or omit tempo for 120 ms.
 
+To compare variable EQ depth, compression and de-essing ratios, add [`--responsive`](docs/guides/prepare.md#compare-insert-strength). This opt-in trial keeps the balance and any requested sends unchanged.
+
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 
 [Read the six-stage roadmap](docs/decisions/aa.md)

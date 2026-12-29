@@ -527,10 +527,16 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             let observations = value["observations"].as_array().unwrap();
             if !observations.is_empty() {
                 lines.push("Dry vocal listening checks (before processing):".into());
-                for n in observations.iter().take(3) {
+                let mut shown = 0;
+                for n in observations {
+                    if shown >= 3 && n["kind"] != "stationary_peak" {
+                        continue;
+                    }
+                    shown += 1;
                     let unit = match n["metric"].as_str() {
                         Some("high_band_percent") => "% of weighted energy near 5–10 kHz",
                         Some("presence_band_percent") => "% of weighted energy near 2–4 kHz",
+                        Some("frequency_hz") => " Hz",
                         Some("tail_decay_db") => " dB decay",
                         _ => " dB above surrounding levels",
                     };
@@ -544,8 +550,22 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         unit,
                         n["cue"].as_str().unwrap()
                     ));
+                    if let Some(support) = n["support"].as_array() {
+                        let times = support
+                            .iter()
+                            .map(|note| {
+                                format!(
+                                    "{:.2}–{:.2} s ({:.0} Hz pitch)",
+                                    note["start"].as_f64().unwrap() / SR as f64,
+                                    note["end"].as_f64().unwrap() / SR as f64,
+                                    note["pitch_hz"].as_f64().unwrap()
+                                )
+                            })
+                            .collect::<Vec<_>>();
+                        lines.push(format!("Compare notes at {}.", times.join(", ")));
+                    }
                 }
-                if observations.len() > 3 {
+                if observations.len() > shown {
                     lines.push(format!("See {detail} for all {} vocal checks.", observations.len()));
                 }
             }

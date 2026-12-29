@@ -88,7 +88,7 @@ Within each detected phrase, AA examines windows up to two seconds long. It requ
 
 ## Review the dry vocal
 
-The terminal shows the first three dry vocal checks. The `observations` array in `report.json` and `--json` contains the full list, ordered by time. Divide `start` and `end` by the plan clock (48000) to get seconds. Each entry includes a measured value, its metric, confidence and a listening cue. The observations describe the input and never change the plan. Neutral runs skip these checks.
+The terminal shows the first three dry vocal checks and any stationary peak. The `observations` array in `report.json` and `--json` contains the full list, ordered by time. Divide `start` and `end` by the plan clock (48000) to get seconds. Each entry includes a measured value, its metric, confidence and a listening cue. The observations describe the input and never change the plan. Neutral runs skip these checks.
 
 | Observation | What triggered it | What to check in REAPER |
 | --- | --- | --- |
@@ -97,8 +97,11 @@ The terminal shows the first three dry vocal checks. The `observations` array in
 | Sustained brightness | At least 60% of weighted energy in bands centered around 2–4 kHz for at least 600 ms | Compare vowels at matched loudness. Brightness alone does not establish harshness. |
 | Possible sibilance | At least 55% near 5–10 kHz for 50–280 ms, with less high-frequency energy on both sides | Listen for a distracting consonant in the mix before reaching for a de-esser. |
 | Possible ambience | After a sharp drop, a stereo tail falls at least 5 dB over part of a 300 ms window | Solo the gap. Breath, noise or room sound can resemble an effect tail. |
+| Stationary peak | A narrow line between 1 and 4.5 kHz recurs on three pitches at least three semitones apart | Solo the three notes. If you hear a whistle at the same frequency, check whether it distracts in the mix. Preserve vowel tone. This check adds no EQ. |
 
-These provisional thresholds use 10 ms analysis frames. A consistent reading means a measured pattern persisted. A tentative interpretation needs a listener. AA cannot identify a room, infer an effect setting, detect all mono reverberation or determine artistic intent from these measurements. A blank report does not guarantee a clean recording.
+The stationary peak check samples spectra every 40 ms and requires six successive readings spanning 200 ms on each pitch. It skips likely harmonics, checks the backing for a competing line and screens for interference in unpitched passages. The upper limit drops on low-rate inputs. At most one tentative cue appears. Its `support` array gives the three intervals, estimated `pitch_hz` and peak `frequency_hz`, strongest example first. Singing with strong vibrato or a weak fundamental can escape detection.
+
+The other provisional thresholds use 10 ms analysis frames. A consistent reading means a measured pattern persisted. A tentative interpretation needs a listener. AA cannot identify a room, infer an effect setting, detect all mono reverberation or determine artistic intent from these measurements. A blank report does not guarantee a clean recording.
 
 ## What travels with the project
 

@@ -10,6 +10,8 @@ pub struct Observation {
     pub confidence: &'static str,
     pub metric: &'static str,
     pub value: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub support: Vec<super::PeakSupport>,
     pub cue: &'static str,
 }
 
@@ -64,6 +66,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
             continue;
         }
         out.push(Observation {
+            support: vec![],
             start: a * HOP,
             end: z * HOP,
             kind: "possible_sibilance",
@@ -78,6 +81,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
             continue;
         }
         out.push(Observation {
+            support: vec![],
             start: a * HOP,
             end: z * HOP,
             kind: "sustained_brightness",
@@ -120,6 +124,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
                 _ => continue,
             };
             out.push(Observation {
+                support: vec![],
                 start: s * HOP,
                 end: e * HOP,
                 kind,
@@ -144,6 +149,7 @@ pub(super) fn listen(track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: u
         let wide = (i + 4..i + 30).filter(|&j| track.side[j] > 0.1 * track.mid[j]).count();
         if wide >= 20 && fall >= 5. && tail.iter().all(|&x| x > -85. && (8.0..=45.0).contains(&(previous - x))) {
             out.push(Observation {
+                support: vec![],
                 start: i * HOP,
                 end: (i + 30) * HOP,
                 kind: "possible_ambience",

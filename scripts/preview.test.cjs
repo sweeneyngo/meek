@@ -318,7 +318,7 @@ test('send trials require exactly one existing post-fader return and preserve th
 test('insert bypass requires responsive Space and a single trial',()=>{
   const {preview} = require('./preview.cjs')
   // Stop at required inputs, before resolving a profile or starting the host.
-  for (const role of ['leveling','de_essing']) {
+  for (const role of ['leveling','de_essing','low_mid']) {
     const trial = ['--space','--responsive','--trial-bypass='+role]
     assert.throws(()=>preview(trial),/Missing --vocal/)
     for (const missing of ['--space','--responsive'])
@@ -454,4 +454,43 @@ test('leveling comparisons keep both readings even at the edges of a print',()=>
   assert.deepEqual(at(958080),[384000,960000])
   assert.deepEqual(at(48000,96000),[0,96000])
   assert.throws(()=>at(959000))
+})
+
+test('low-mid comparison keeps a confirmed bell, its bypass and only a safe fader alternative',()=>{
+  const {eqTrial,checkEqTrial} = require('./preview.cjs')
+  const band = {index:1,type:8,enabled:true}
+  const eq = {role:'low_mid',effect:'ReaEQ',eq_band:band,
+    controls:[350,-1,1].map((value,i)=>({index:3+i,value}))}
+  const stages = [eq,{role:'leveling',effect:'ReaComp'}]
+  const cue = {overlap:[0,24000],control:[24000,48000]}
+  const select = (chain=stages,eq_audition=cue,db=-1)=>eqTrial({...report,
+    plan:{...report.plan,vocal_db:db},foundation:{stages:chain,evidence:{eq_gain_db:-1,eq_audition}}})
+  const trial = select()
+  assert.equal(trial.lift,-.5)
+  assert.equal(select(stages,{...cue,control:null},4).lift,null)
+  assert.throws(()=>select(stages,{...cue,overlap:[0,23999]}))
+  assert.throws(()=>select(stages,{...cue,control:[12000,48000]}))
+  assert.throws(()=>select(stages,{...cue,control:[24000,48001]}))
+  assert.throws(()=>select([...stages,eq]))
+  assert.throws(()=>select([{...eq,eq_band:{...band,type:2}}]))
+  assert.throws(()=>select([{...eq,controls:[{index:3,value:350}]}]))
+  const initial = bypassFixture(stages,0)
+  for (const snapshot of [initial.before,initial.after]) snapshot.native[0].eq_band = band
+  const stage = initial.processing.stages[0]
+  stage.eq_band = {planned:band,measured:band}
+  stage.controls = eq.controls.map(({index,value})=>({index,planned:value,measured:value}))
+  const check = ({before,after,processing})=>checkEqTrial(before,after,processing,trial)
+  const result = check(initial)
+  assert.equal(result.stages[0].status,'bypassed')
+  assert.equal(result.stages[1].status,'confirmed')
+  for (const change of [
+    f=>{f.processing.stages[0].controls[2].measured=1.1},
+    f=>{f.processing.stages[0].eq_band.measured={...band,enabled:false}},
+    f=>{f.after.vocal.db+=.5},
+    f=>{f.after.native[1].enabled=false}
+  ]) {
+    const bad=structuredClone(initial)
+    change(bad)
+    assert.throws(()=>check(bad))
+  }
 })

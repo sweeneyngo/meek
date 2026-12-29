@@ -200,3 +200,16 @@ test('de-essing rejects ambiguous windows, invalid modes and nonfinite tails',t=
   assert.throws(()=>measureDeess(on,print([1,.5,0],[8199,0,Infinity]),[[1,3]],false))
   assert.throws(()=>measureDeess(print([1,NaN,0]),off,[[1,3]],true))
 })
+
+test('low-mid change uses only the marked wet vocal including both channels',t=>{
+  const {measureEq} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const on=print([3,1,0],[4,0,.25],[8192,.125,0],[8193,0,.9])
+  const off=print([4,0,.5],[8192,.25,0])
+  assert.deepEqual(measureEq(on,off,[4,8193]),{wet_change_db:10*Math.log10(.25),peak_difference:.25})
+  assert.throws(()=>measureEq(on,on,[4,8193]))
+  assert.deepEqual(measureEq(on,on,[4,8193],false),{wet_change_db:0,peak_difference:0})
+  assert.throws(()=>measureEq(on,off,[5,8192]))
+  assert.throws(()=>measureEq(on,off,[4,8201]))
+  assert.throws(()=>measureEq(on,print([6,NaN,.25]),[4,8]))
+})

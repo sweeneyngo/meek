@@ -265,7 +265,7 @@ local function check()
     local verify
     if trial_bypass~=nil then
       assert(not trial_send and not trial_db and not trial_section and space and r.GetPlayState()==0)
-      assert(chains[1][trial_bypass+1][1]=="ReaComp")
+      assert(chains[1][trial_bypass+1][1]==(trial_eq and "ReaEQ" or "ReaComp"))
       verify_project(false)
       r.TrackFX_SetEnabled(v,trial_bypass,false)
       bypassed=trial_bypass
@@ -299,6 +299,21 @@ local function check()
   proxy.ShowMessageBox=function(msg) assert(msg=="Wrote "..shot,msg) end
   assert(loadfile(capture,"t",setmetatable({reaper=proxy},{__index=_G})))()
   assert(r.file_exists(dir..shot))
+  if trial_lift then
+    assert(trial_eq and bypassed==0 and r.GetPlayState()==0)
+    near(trial_lift,gain[1]+0.5)
+    local target=dir.."Lift.rpp"
+    assert(not r.file_exists(target))
+    assert(r.SetMediaTrackInfo_Value(vocal,"D_VOL",10^(trial_lift/20)))
+    r.Main_SaveProjectEx(0,target,8)
+    assert(r.file_exists(target))
+    r.Main_openProject("noprompt:"..target)
+    gain[1]=trial_lift
+    verify_project(false)
+    shot="snapshot-3.json"
+    assert(loadfile(capture,"t",setmetatable({reaper=proxy},{__index=_G})))()
+    assert(r.file_exists(dir..shot))
+  end
 end
 
 local ok,err=pcall(check)

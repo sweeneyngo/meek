@@ -79,8 +79,22 @@ node scripts/reference.cjs stems --type personal --section verse --start 20 --en
 Add `--direct ./direct.wav --returns ./returns.wav` together for a separate estimate of the effects level. Direct is the post-insert and post-fader vocal with no returns. Returns is the summed wet path. A stereo master by itself supplies neither measurement.
 
 - The mix must equal the processed vocal plus backing. If supplied, direct plus returns must equal the processed vocal. The maximum sample error is 0.000001. Clipping, effectively proportional stems, strong cancellation or insufficient overlap with the backing suppress results.
-- `prominence_db` describes the vocal-to-backing RMS ratio in 100 ms blocks. `depth_db` describes the return-to-direct RMS ratio in independently gated blocks. Sparse or absent returns give no depth value. Check `depth_status` for insufficient overlap or missing components. The 10th percentile, median and 90th percentile describe only active blocks.
+- `prominence_db` describes the vocal-to-backing RMS ratio in 100 ms blocks. `depth_db` describes the return-to-direct RMS ratio in independently gated blocks. Sparse or absent returns give no depth value. Check `depth_status` for insufficient overlap or missing components. The 10th percentile, median and 90th percentile use only blocks where both members of the corresponding pair qualify.
 - Each pair needs five simultaneous blocks and at least half of its active blocks in common. The activity gate uses the higher of −60 dBFS and 30 dB below that stem’s strongest block. These engineering limits reject weak comparisons. They cannot confirm separation quality, perceived clarity, distance or a particular processor setting.
+
+### Check which blocks contribute to depth
+
+With both components supplied, `stems` reports three counts in `metrics`. Their sum is `depth_active_blocks`, the number of complete 100 ms blocks where either component reaches its own activity gate.
+
+| Field | Components reaching their gates |
+| --- | --- |
+| `depth_blocks` | Both direct and returns. Only these blocks contribute to the depth ratio. |
+| `direct_only_blocks` | Direct alone |
+| `returns_only_blocks` | Returns alone |
+
+The split remains available with `insufficient_overlap`. Without the components, the two new counts are null. Saved records from older versions omit them. An unknown split cannot be recovered from the totals. Use `inspect --pairs` to check an individual saved passage.
+
+In a generated two-second control, ten shared blocks gave the same −12.04 dB median whether the remaining ten contained a fading direct signal or a fading return. The counts distinguish these cases. They cannot establish the order of the blocks, how much energy was excluded, decay duration or audibility. A return can reach its gate before the direct signal does.
 
 ### When the estimated vocal contains backing
 
@@ -138,7 +152,7 @@ This example compares prominence. To check return level as well, supply both `--
 
 #### Check recording labels in stem comparisons
 
-In `compare-stems`, each source group under `prominence` or `depth` can include a `reuse_warning`. It checks eligible readings in the same section for exact agreement on start and end seconds, both unrounded medians, depth availability and all activity and overlap counts. Passage keys can differ. A reading without depth can contribute only to the prominence warning.
+In `compare-stems`, each source group under `prominence` or `depth` can include a `reuse_warning`. It checks eligible readings in the same section for exact agreement on start and end seconds, both unrounded medians, depth availability and all activity and overlap counts. Readings with a measured activity split cannot match older readings without one. Passage keys can differ. A reading without depth can contribute only to the prominence warning.
 
 - `peer_matches` counts song keys matching another key in that group.
 - `candidate_matches` counts song keys matching the current candidate or a saved reading of the excluded candidate in that source group.
@@ -171,7 +185,7 @@ For example, suppose a chorus has two passages measured at −9 and +3 dB. Three
 
 AA takes the median per passage and then the median of those passages for the song. It checks prominence and return level separately. Read `passage_weighted_songs` alongside the group’s `count`. A missing key or inconsistent frame count for the same key leaves the original median over all runs for that song and metric. For known stems, `incomplete_passage_songs` counts such songs whose repeated readings differ. If any could bias an otherwise descriptive result, the status becomes `fallback` with reason `incomplete_passage_identity`. Check the labels before interpreting the direction.
 
-For paired measurements, only `add-stems` accepts `--passage`. Known components use version 3 without a key and version 5 with one. New estimates use version 6 with or without a key. Existing records stay unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
+For paired measurements, only `add-stems` accepts `--passage`. New records use version 8 for known components and version 9 for checked estimates, with or without a passage key. Existing known records (versions 3 and 5) and checked estimates (version 6) remain eligible and unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
 
 Version 3 and 4 estimates can still be listed, inspected or removed. They lack the new stability check, so comparisons exclude them and count otherwise eligible entries in `excluded.unchecked_estimates` for each metric. Rerun `add-stems` on the original components with a fresh ID to include a checked estimate. Stored medians alone cannot support the check.
 

@@ -115,6 +115,12 @@ test('source filtering, whole candidate exclusion and missing depth are independ
   assert.equal(estimate.prominence.median_change_db,-8)
   assert.equal(estimate.excluded_records.unchecked_estimates,2)
   assert.equal(estimate.prominence.reason,'estimates_only')
+  const checked=pair('new',-8,'estimate')
+  checked[1].version=9
+  const mixed=sections(checked,{...options,source:'estimate'})
+  assert.equal(mixed.excluded_records.unchecked_estimates,0)
+  assert.equal(mixed.depth.median_change_db,1)
+  assert.equal(mixed.depth.reason,'estimates_only')
   const split=sections([pair('x',1)[0],pair('x',1,'personal')[1]],options)
   assert.equal(split.prominence.median_change_db,null)
   assert.equal(split.prominence.reason,'no_matched_recordings')

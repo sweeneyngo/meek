@@ -46,6 +46,7 @@ test('stems measures aligned passages privately and fails closed on unusable evi
     assert.equal(result.status,'measured')
     close(result.metrics.prominence_db.median,.5)
     close(result.metrics.depth_db.median,5/12)
+    assert.deepEqual([result.metrics.direct_only_blocks,result.metrics.returns_only_blocks],[0,0])
     for (const check of Object.values(result.metrics.mono)) {
       assert.equal(check.cancellation,null)
       close(check.change_db.median,1)
@@ -57,6 +58,7 @@ test('stems measures aligned passages privately and fails closed on unusable evi
     if (type==='estimate') assert.equal(result.metrics.uncertain,true)
     close(result.metrics.prominence_db.median,.5)
     assert.equal(result.metrics.depth_db,null)
+    assert.deepEqual([result.metrics.direct_only_blocks,result.metrics.returns_only_blocks],[null,null])
   }
   fs.writeFileSync(name('late'),wav(i=>i<816?0:vocal(i-816),.25))
   fs.writeFileSync(name('silent'),wav(()=>0,.25))
@@ -92,6 +94,7 @@ test('stems measures aligned passages privately and fails closed on unusable evi
   assert.equal(partial.metrics.depth_status,'insufficient_overlap')
   assert.equal(partial.metrics.depth_active_blocks,10)
   assert.equal(partial.metrics.depth_blocks,0)
+  assert.deepEqual([partial.metrics.direct_only_blocks,partial.metrics.returns_only_blocks],[10,0])
   assert.equal(partial.metrics.mono.depth,null)
   fs.writeFileSync(name('short'),wav(backing,.25,rate/2))
   for (const changes of [{backing:name('short')},{file:name('missing')},{vocal:null},

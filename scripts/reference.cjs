@@ -279,7 +279,8 @@ function stems(opt) {
   const status=!metrics?'fallback':metrics.uncertain?'estimate':'measured'
   return {version:2,section,type,status,metrics,diagnostic,
     reason:explain(diagnostic),
-    limitations:[uncertainty[type],'Compare only like sections. These measurements do not change the plan.']}
+    limitations:[uncertainty[type],'Block counts cannot establish event order or audible decay.',
+      'Compare only like sections. These measurements do not change the plan.']}
 }
 
 // The paired store has a separate marker and schema. Only explicit local
@@ -288,12 +289,13 @@ function pairRecord(opt,m) {
   const {id,song,type,section,start,end}=opt
   check(m.type===(type==='estimate'?'estimate':'known') && m.uncertain===(type==='estimate'),
     'Stem source label mismatch')
-  const identity={version:type==='estimate'?6:opt.passage===undefined?3:5}
+  const identity={version:type==='estimate'?9:8}
   if (opt.passage!==undefined) identity.passage=opt.passage
   return {...identity,id,song,type,section,start,end,metrics:{
     prominence_db:m.prominence_db.median,depth_db:m.depth_db?.median ?? null,
     depth_status:m.depth_status,active_blocks:m.active_blocks,paired_blocks:m.paired_blocks,
-    depth_active_blocks:m.depth_active_blocks,depth_blocks:m.depth_blocks
+    depth_active_blocks:m.depth_active_blocks,depth_blocks:m.depth_blocks,
+    direct_only_blocks:m.direct_only_blocks,returns_only_blocks:m.returns_only_blocks
   }}
 }
 
@@ -304,8 +306,10 @@ function validatePair(r,name) {
       keys.every(k=>Object.hasOwn(x,k))
   }
   const keys=['version','id','song','type','section','start','end','metrics']
-  if (r?.version===6) {
-    check(r.type==='estimate',invalid)
+  const hasSplit=r?.version===8 || r?.version===9
+  if (hasSplit || r?.version===6) {
+    // Versions 6 and 9 carry checked estimates. Version 8 is for known stems.
+    check(r.version===8 ? r.type!=='estimate' : r.type==='estimate',invalid)
     if (Object.hasOwn(r,'passage')) {
       check(validId(r.passage),invalid)
       keys.push('passage')
@@ -320,8 +324,10 @@ function validatePair(r,name) {
     kinds.includes(r.type) && sections.includes(r.section) && validRange(r.start,r.end) &&
     r.end-r.start<=30 && r.end<=86400,invalid)
   const m=r.metrics
-  check(exact(m,['prominence_db','depth_db','depth_status','active_blocks','paired_blocks',
-    'depth_active_blocks','depth_blocks']),invalid)
+  const fields=['prominence_db','depth_db','depth_status','active_blocks','paired_blocks',
+    'depth_active_blocks','depth_blocks']
+  if (hasSplit) fields.push('direct_only_blocks','returns_only_blocks')
+  check(exact(m,fields),invalid)
   const frames=Math.round(r.end*48000)-Math.round(r.start*48000)
   const blocks=Math.floor(frames/4800)
   const validDb=x=>Number.isFinite(x) && Math.abs(x)<=60
@@ -335,6 +341,12 @@ function validatePair(r,name) {
   if (depth) check(m.depth_status==='available' && validDb(m.depth_db),invalid)
   else check(m.depth_db===null && (m.depth_status==='insufficient_overlap' ||
     (m.depth_status==='missing_components' && m.depth_active_blocks===0)),invalid)
+  if (hasSplit) {
+    const {direct_only_blocks:d,returns_only_blocks:w}=m
+    if (m.depth_status==='missing_components') check(d===null && w===null,invalid)
+    else check(Number.isInteger(d) && d>=0 && Number.isInteger(w) && w>=0 &&
+      d+w===m.depth_active_blocks-m.depth_blocks,invalid)
+  }
   return r
 }
 

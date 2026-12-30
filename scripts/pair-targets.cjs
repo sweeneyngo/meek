@@ -9,6 +9,7 @@ const {quantile,passageGroups,opposite,distribution,unstableSource} = require('.
 function readingKey({start,end,metrics:m}) {
   const values=[start,end,m.prominence_db,m.depth_db,m.depth_status,m.active_blocks,
     m.paired_blocks,m.depth_active_blocks,m.depth_blocks]
+  if (m.direct_only_blocks!=null) values.push(m.direct_only_blocks,m.returns_only_blocks)
   return values.includes(undefined)?null:values.join(',')
 }
 
@@ -77,7 +78,7 @@ function compare(records,candidate,source,field) {
     if (song===self) {
       excluded.self++
       // A saved edition of the candidate can also appear under another label.
-      if (row.section===candidate.section && (row.type!=='estimate' || row.version===6))
+      if (row.section===candidate.section && (row.type!=='estimate' || [6,9].includes(row.version)))
         candidateKeys.get(row.type).add(readingKey(row))
       continue
     }
@@ -88,7 +89,7 @@ function compare(records,candidate,source,field) {
     const value=row.metrics[field]
     if (value===null) { excluded[row.metrics.depth_status]++; continue }
     // Legacy estimates store only summaries, so they cannot be checked retrospectively.
-    if (estimate && row.version!==6) { excluded.unchecked_estimates++; continue }
+    if (estimate && ![6,9].includes(row.version)) { excluded.unchecked_estimates++; continue }
     const songs=sources.get(row.type)
     if (!songs.has(song)) songs.set(song,[])
     songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end,reading:readingKey(row)})

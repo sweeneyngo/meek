@@ -458,7 +458,7 @@ fn identity_is_all_ok() {
 fn gain() {
     let (_, text) = check(&scale(&SONG.vocal, 3.0));
     assert!(row(&text, "Level vs inst").contains("lower the vocal 3.0 dB"));
-    assert!(row(&text, "Esses").ends_with("ok"));
+    assert!(row(&text, "5-10 kHz").ends_with("ok"));
     assert!(row(&text, "Presence").ends_with("ok"));
 }
 
@@ -519,9 +519,10 @@ fn compression() {
     let squashed = compress(&s.vocal, db(p99) - 15.0, 6.0);
     let (prof, text) = check(&squashed);
     assert!(prof.micro < s.reference.micro - 1.0);
-    assert!(row(&text, "Syllable").contains("more compressed than the original"));
+    assert!(row(&text, "Syllable").contains("Narrower range. Compare syllable peaks"));
     let (_, text) = check_against(&s.vocal, &measure(&squashed, &s.it));
-    assert!(row(&text, "Syllable").contains("compress harder"));
+    assert!(row(&text, "Syllable").contains("Wider range. Compare syllable peaks"));
+    assert!(!text.contains("current ratio"));
 }
 
 #[test]
@@ -620,6 +621,45 @@ fn toned(by: impl Fn(f64) -> f64) -> Profile {
     p.lines.clear();
     p.tone.iter_mut().zip(T.centers).for_each(|(x, hz)| *x += by(hz));
     p
+}
+
+#[test]
+fn passage_percentiles_guide_listening_without_prescribing_treatment() {
+    let original = toned(|_| 0.0);
+    for change in [-6.0, 6.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut take = original.clone();
+        take.micro += change;
+        take.sib_peak += change;
+        take.presence_p10 -= change;
+        let report = analyse(&original, &take, None, 0, 0.0, 1.0);
+        let high = report.dynamics.iter().find(|r| r.key == "sib_peak").unwrap();
+        let text = render("test", &report);
+        assert!(!text.contains("lower is cleaner") && !text.contains("reference bleed:"));
+        assert!(!text.contains("de-ess more") && !text.contains("ease the de-esser") && !text.contains("duck the inst"));
+        let line = row(&text, "5-10 kHz vs inst p99");
+        let data = serde_json::to_value(&report).unwrap();
+        for key in ["micro", "sib_peak", "presence_p10"] {
+            let saved = data["dynamics"].as_array().unwrap().iter().find(|r| r["key"] == key).unwrap();
+            let note = saved["advice"].as_str().unwrap();
+            assert!(!note.is_empty() && text.contains(note));
+            if !change.is_finite() {
+                assert_eq!(note, "comparison unavailable");
+                assert_eq!(report.dynamics.iter().find(|r| r.key == key).unwrap().status, Status::Unknown);
+            } else if key == "micro" {
+                assert!(note.contains("before changing compression"));
+            }
+        }
+        if change.is_finite() {
+            assert_eq!(high.status, Status::Fix);
+            assert!((high.diff - change).abs() < 1e-6);
+            assert!(line.contains("Listen to consonants") && line.contains("cannot tell which sounds"));
+            assert!(row(&text, "Presence").contains("Compare quiet words"));
+        } else {
+            assert_eq!(high.status, Status::Unknown);
+            assert!(line.ends_with("comparison unavailable"));
+            assert!(row(&text, "Presence").ends_with("comparison unavailable"));
+        }
+    }
 }
 
 /// Octaves over `from`, and nothing below it.

@@ -449,7 +449,7 @@ fn state(key: &str, r: &Profile, u: &Profile) -> Why {
     }
 }
 
-fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
+fn advise(key: &str, d: f64, r: f64, why: Why) -> (Status, String) {
     match why {
         Why::Unmeasured => return (Status::Unknown, "can't measure (too few clean phrase gaps)".into()),
         Why::BothDry => return (Status::Ok, "ok (both dry)".into()),
@@ -471,6 +471,10 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
         }
         Why::Fine => {}
     }
+    // Keep the same evidence limits in serialized rows, the table and local exceptions.
+    if matches!(key, "sib_peak" | "presence_p10" | "micro") && !d.is_finite() {
+        return (Status::Unknown, "comparison unavailable".into());
+    }
     if d.abs() < tol(key) {
         return (Status::Ok, "ok".into());
     }
@@ -482,28 +486,12 @@ fn advise(key: &str, d: f64, r: f64, ratio: f64, why: Why) -> (Status, String) {
             "phrase levels swing more than the original: ride the phrases below",
             "phrase levels are flatter than the original: ease the leveling",
         ),
-        "micro" => {
-            if up {
-                format!(
-                    "compress harder: ~{}x your current ratio, or ~{} dB more gain reduction on peaks",
-                    num(ratio, 1),
-                    num(d, 0)
-                )
-            } else {
-                "more compressed than the original: ease ratio or threshold".into()
-            }
-        }
-        "presence_p10" => pick(
-            "pokes out of 1-5 kHz more than the original",
-            "buried in 1-5 kHz at its quietest moments: apply the EQ, then duck the inst's 1-5 kHz under the vocal",
+        "micro" => pick(
+            "Wider range. Compare syllable peaks and quiet words at matched levels before changing compression.",
+            "Narrower range. Compare syllable peaks and quiet words at matched levels before changing compression.",
         ),
-        "sib_peak" => {
-            if up {
-                format!("esses {} dB hotter than the original: de-ess more", num(d, 1))
-            } else {
-                "esses duller than the original: ease the de-esser or add air".into()
-            }
-        }
+        "presence_p10" => "Compare quiet words against the backing at matched levels. Check whether they are clear.".into(),
+        "sib_peak" => "Listen to consonants in the mix at matched levels. This percentile cannot tell which sounds need de-essing.".into(),
         "tail_early" => format!("{} reverb sends ~{} dB", pick("lower", "raise"), num(d.abs(), 0)),
         "tail_rt60" => format!("{} reverb decay to ~{} s", pick("shorten", "lengthen"), num(r, 1)),
         "tail_highs" => format!(
@@ -844,8 +832,7 @@ pub(crate) fn measured(
     (r, u): (&Profile, &Profile),
 ) -> Row {
     let diff = diff.unwrap_or(yours - orig);
-    let ratio = u.micro / pymax(r.micro, 0.1);
-    let (status, advice) = advise(key, diff, orig, ratio, state(key, r, u));
+    let (status, advice) = advise(key, diff, orig, state(key, r, u));
     Row {
         key,
         label,
@@ -970,8 +957,8 @@ pub(crate) fn report(
             None,
         ),
         stored("micro", "Syllable dynamics (p90-p10)", None),
-        beside("presence_p10", "Presence 1-5k, worst 10%, level-matched"),
-        beside("sib_peak", "Esses 5-10k vs inst p99, level-matched"),
+        beside("presence_p10", "Presence 1-5 kHz p10, level-matched"),
+        beside("sib_peak", "5-10 kHz vs inst p99, level-matched"),
     ];
     let space = vec![
         stored("tail_early", "Reverb level 0.1-0.3 s after phrase (dB)", None),
@@ -1081,7 +1068,6 @@ pub fn render(name: &str, rep: &Report) -> String {
             );
         }
     }
-    lines.push(format!("reference bleed: {} dB vs inst (lower is cleaner)", num(rep.bleed, 0)));
     lines.push(format!(
         "level difference before EQ: {} dB (95% interval {} to {})",
         signed(rep.level, 1),

@@ -24,6 +24,14 @@ A post-FX Volume envelope is tracked separately from pre-FX rides. A new non-def
 
 Read the fader difference alongside the planned rides and effects. **Changed** lists other settings that matched the plan at first and differed at the second reading. **Unknown** means the comparison lacks a reliable reading. **Different from plan at start** flags a mismatch in the first snapshot. Check that starting point before interpreting the second.
 
+If a capture ID or time is missing or invalid, review each snapshot separately. This also helps when a paired setting is **Unknown**. Run the command once per file, replacing the example snapshot name.
+
+```sh
+./target/debug/meek retained --bundle "../My mix" --snapshot "../My mix/snapshot-5.json" --text
+```
+
+Each reading compares one snapshot with the plan. A newer snapshot can show a post-FX Volume envelope even if the older one lacks that check. You cannot tell when the envelope appeared. Re-exporting an older snapshot cannot supply a missing capture ID or time.
+
 Both faders and every planned ride can match even with a muted item, a take gain change or an extra envelope point outside a ride. Check the indicated media, envelopes or effects in the project and listen with both tracks.
 
 ## Collect the two readings

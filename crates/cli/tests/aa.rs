@@ -49,6 +49,57 @@ fn repeated_consonants_do_not_hide_a_later_brightness_cue() {
 }
 
 #[test]
+fn first_dry_consonant_distinguishes_planned_wet_from_an_untreated_example() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "bed.wav", "aevalsrc=0.12*sin(2*PI*800*t):s=48000:d=8");
+    // The weak first burst still merits a dry check. The next three qualify for Wet in both exports.
+    for (name, first, selected) in [("weak", 0.015, false), ("strong", 0.05, true)] {
+        let lead = format!("{name}.wav");
+        fixture(
+            d,
+            &lead,
+            &format!(
+                r"aevalsrc=if(between(mod(t\,2)\,0.4\,0.56)\,if(lt(t\,2)\,{first}\,0.05)*sin(2*PI*7000*t)\,0.08*sin(2*PI*1000*t)):s=48000:d=8"
+            ),
+        );
+        let out = cli()
+            .current_dir(d)
+            .args(["prepare", "--vocal", &lead, "--inst", "bed.wav", "--responsive", "--out", name])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let report: Value = serde_json::from_slice(&fs::read(d.join(name).join("report.json")).unwrap()).unwrap();
+        let cues: Vec<_> = report["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "possible_sibilance")
+            .collect();
+        let wet = report["foundation"]["evidence"]["response"]["deess_spans"].as_array().unwrap();
+        assert_eq!(cues.len(), 4);
+        assert_eq!(wet.len(), if selected { 4 } else { 3 });
+        let seconds = |v: &Value| v.as_u64().unwrap() as f64 / 48000.;
+        let (a, z) = (seconds(&cues[0]["start"]), seconds(&cues[0]["end"]));
+        let (u, v) = (seconds(&wet[0][0]), seconds(&wet[0][1]));
+        assert_eq!(a < v && u < z, selected);
+        let text = String::from_utf8(out.stdout).unwrap();
+        let (summary, dry) = text.split_once("Dry vocal listening checks (before processing):").unwrap();
+        assert!(summary.contains(&format!("Check {u:.3}-{v:.3} s first.")), "{summary}");
+        assert!(!summary.contains("Compare the consonant with its neighboring vowel."), "{summary}");
+        let line = dry.lines().find(|s| s.contains("possible sibilance (tentative)")).unwrap();
+        assert!(line.starts_with(&format!("{a:.2}–{z:.2} s")), "{line}");
+        assert!(line.contains(cues[0]["cue"].as_str().unwrap()), "{line}");
+        let status = if selected {
+            "This cue overlaps a planned de-essing interval."
+        } else {
+            "No de-essing is planned here."
+        };
+        assert!(line.contains(status), "{line}");
+    }
+}
+
+#[test]
 fn sensitive_fader_trial_is_advice_in_the_selected_reason() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

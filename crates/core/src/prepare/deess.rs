@@ -1,6 +1,7 @@
 //! Restrict the optional responsive detector to supported consonant interiors.
 use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, db, median, rounded};
 use crate::dsp::{Framer, N};
+use std::ops::Range;
 
 /// Detection limits on the pre-insert vocal. No gain is applied to the audio.
 #[derive(Debug, Serialize, PartialEq)]
@@ -57,27 +58,37 @@ fn band_level(framer: &mut Framer<'_>, i: usize) -> f64 {
     db(power / (3. * (N * N) as f64 / 8.))
 }
 
+// Half-open ranges in 10 ms hops. A neighboring candidate can raise the
+// baseline even if it later fails selection. Keep the cue finder's minimum
+// of six frames per side, without borrowing frames across another burst.
+fn context_hops(start: usize, end: usize, previous_end: usize, next_start: usize) -> Option<(Range<usize>, Range<usize>)> {
+    let before = start.saturating_sub(10).max(previous_end)..start;
+    let after = end..(end + 10).min(next_start);
+    (before.len() >= 6 && after.len() >= 6).then_some((before, after))
+}
+
 pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typical_db: f64, range: &DeessRange) -> Selection {
     if events.len() < 3 || p.vocal.rate < 24000 {
         return Selection::default();
     }
     let mut framer = Framer::new(x);
     let mut candidates = vec![];
-    for &(n, level) in events {
+    for (i, &(n, level)) in events.iter().enumerate() {
         let next = p.rides.partition_point(|r| r.end <= n.start);
         if level < typical_db - 18. || p.rides.get(next).is_some_and(|r| r.start < n.end) {
             continue;
         }
-        // Keep one 10 ms hop dry inside each tentative edge. Cue detection
-        // already requires 50–280 ms, active context and a drop in brightness.
-        let a = n.start / HOP + 1;
-        let z = n.end / HOP - 1;
-        let band = median(&(a..z).map(|i| band_level(&mut framer, i)).collect::<Vec<_>>());
-        // A dip in the lower bands can increase the high-band share even
-        // when the detector input is steady. The cue finder guarantees
-        // 100 ms of context on each side. Require a local power rise too.
-        let mut context = |start| median(&(start..start + 10).map(|i| band_level(&mut framer, i)).collect::<Vec<_>>());
-        if band - context(n.start / HOP - 10).max(context(n.end / HOP)) < 3. {
+        let (start, end) = (n.start / HOP, n.end / HOP);
+        let previous_end = events[..i].last().map_or(0, |(prev, _)| prev.end / HOP);
+        let next_start = events.get(i + 1).map_or(x.len() / HOP, |(next, _)| next.start / HOP);
+        let Some((before, after)) = context_hops(start, end, previous_end, next_start) else {
+            continue;
+        };
+        // Keep one hop dry at each edge. Require a rise against both sides
+        // so a sustained level step or a dip in the lower bands stays dry.
+        let mut measure = |hops: Range<usize>| median(&hops.map(|h| band_level(&mut framer, h)).collect::<Vec<_>>());
+        let band = measure(start + 1..end - 1);
+        if band - measure(before).max(measure(after)) < 3. {
             continue;
         }
         // An event below the minimum possible selection cutoff cannot
@@ -103,5 +114,63 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
     Selection {
         threshold: Some(threshold),
         events: selected,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prepare::{Source, review_with_inserts};
+
+    #[test]
+    fn context_stops_at_neighbors_and_requires_six_hops_on_each_side() {
+        assert_eq!(context_hops(10, 20, 0, 30), Some((0..10, 20..30)));
+        assert_eq!(context_hops(20, 30, 0, 50), Some((10..20, 30..40)));
+        assert_eq!(context_hops(20, 30, 14, 36), Some((14..20, 30..36)));
+        assert_eq!(context_hops(20, 30, 15, 40), None);
+        assert_eq!(context_hops(20, 30, 10, 35), None);
+        assert_eq!(context_hops(5, 15, 0, 25), None);
+    }
+
+    #[test]
+    fn close_pairs_keep_their_wet_spans_across_a_half_hop_shift() {
+        let src = Source {
+            rate: SR,
+            frames: 9 * SR / 2,
+            channels: 2,
+        };
+        // Each group has two pairs of 100 ms pulses with 60 and 70 ms gaps.
+        // A full 100 ms baseline used to reject the closer pair at zero shift.
+        for (shift, rise, expected) in [(0., 3.5, 12), (5., 3.5, 12), (0., 0., 0)] {
+            let mut voice = Audio::zeros(src.frames);
+            let mut bed = Audio::zeros(src.frames);
+            let base = 0.044 * 10_f64.powf(-rise / 20.);
+            for i in 0..src.frames {
+                let t = std::f64::consts::TAU * i as f64 / SR as f64;
+                let ms = i as f64 * 1000. / SR as f64 - 400. - shift;
+                let pulse = if (0.0..3690.0).contains(&ms) {
+                    [50., 210., 660., 830.]
+                        .into_iter()
+                        .map(|center| ((50. - (ms % 1230. - center).abs()) / 10.).clamp(0., 1.))
+                        .sum::<f64>()
+                } else {
+                    0.
+                };
+                let body = (0.08 - 0.06 * pulse) * (3000. * t).sin();
+                let high = (base + (0.044 - base) * pulse) * (7000. * t).sin();
+                for ch in &mut voice.0 {
+                    ch[i] = (body + high) as f32;
+                }
+                for ch in &mut bed.0 {
+                    ch[i] = (0.12 * (800. * t).sin()) as f32;
+                }
+            }
+            let review = review_with_inserts(&voice, &bed, src.clone(), src.clone(), false, true).unwrap();
+            assert!(review.plan.rides.is_empty());
+            let f = review.foundation.unwrap();
+            assert!(f.sibilant_events >= 3);
+            let spans = f.response.unwrap().deess_spans;
+            assert_eq!(spans.len(), expected, "shift {shift} ms, rise {rise} dB");
+        }
     }
 }

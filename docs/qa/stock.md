@@ -274,7 +274,7 @@ Use a new directory and the isolated Windows test profile. For planning checks a
 node scripts/check-space.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-space
 ```
 
-The generated lead contains eight 450 ms tones over a steady backing. At 40 BPM, a 750 ms repeat overlaps all seven later entries and the planner leaves out echo. At 120 BPM, a 250 ms repeat clears every entry and the planner offers a −21 dB room send and a −28 dB echo send.
+The generated lead contains eight 450 ms tones over a steady backing. At 40 BPM, a 750 ms repeat overlaps all seven later entries and the planner leaves out echo. At 120 BPM, a 250 ms repeat clears every entry and the planner offers a −18 dB room send and a −26 dB echo send.
 
 The test verifies the reopened Space mix and then mutes the two sends separately and together in disposable copies. Subtract the direct signal to measure each return. Repeat with the vocal fader at half its original gain. Each return should fall 6.02 dB within 0.01 dB. A pre-fader send would fail this test. The test also changes tap volume and return gain and simulates an unexpected parameter count. Each case must prevent echo confirmation while leaving room confirmed. Check restoration after each change.
 
@@ -282,9 +282,9 @@ Windows REAPER 7.76 x64 produced these measurements in `returns.json`. The last 
 
 | Isolated return | Relative to direct | Onset after direct | Tail | Mono change | Fader change |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Room | −30.92 dB | 50.85 ms | 344.06 ms | −1.21 dB | −6.02 dB |
-| Echo | −27.61 dB | 250.04 ms | 251.65 ms | 0.00 dB | −6.02 dB |
+| Room | −27.92 dB | 50.85 ms | 344.06 ms | −1.21 dB | −6.02 dB |
+| Echo | −25.61 dB | 250.04 ms | 251.65 ms | 0.00 dB | −6.02 dB |
 
-The room used a 25 ms pre-delay. Its measured onset includes the reverb response. In the first 80 ms of the seven later entries, room measured −50.33 dB relative to the direct vocal. Echo had zero energy there, so its ratio is null. Both returns were silent in the last second. Muting both sends recovered the direct vocal exactly. Adding the isolated returns back differed from the enabled vocal by less than 0.000000004 at peak.
+The room used a 25 ms pre-delay. Its measured onset includes the reverb response. In the first 80 ms of the seven later entries, room measured −47.33 dB relative to the direct vocal. Echo had zero energy there, so its ratio is null. Both returns were silent in the last second. Muting both sends recovered the direct vocal exactly. Adding the isolated returns back differed from the enabled vocal by less than 0.000000004 at peak.
 
 These checks establish signal behavior on generated tones. Listen for obscured words and distracting tails on real songs before deciding how much space to keep.

@@ -646,7 +646,7 @@ fn ambience_responds_to_spacing_and_exposure() {
     let clear = inspect(&bed, 120.);
     assert_eq!((clear.tested_starts, clear.overlapping_starts), (7, 0));
     assert_eq!((clear.coincident_starts, clear.sustained_coincident_starts), (0, 0));
-    assert_eq!((clear.room_db, clear.echo_db), (Some(-21.), Some(-28.)));
+    assert_eq!((clear.room_db, clear.echo_db), (Some(-18.), Some(-26.)));
     assert_eq!(clear, inspect(&bed, 120.));
     // An exposed opening has no preceding backing to trigger a transition.
     // Use the same backing floor as for an almost silent opening.
@@ -655,7 +655,7 @@ fn ambience_responds_to_spacing_and_exposure() {
         ch[..2 * SR].fill(0.);
     }
     let silent = inspect(&opening, 120.);
-    assert_eq!((silent.room_db, silent.echo_db), (Some(-27.), Some(-34.)));
+    assert_eq!((silent.room_db, silent.echo_db), (Some(-22.), Some(-28.)));
     for ch in &mut opening.0 {
         ch[..2 * SR].fill(0.0002);
     }
@@ -678,7 +678,7 @@ fn ambience_responds_to_spacing_and_exposure() {
         ch[4 * SR..].fill(0.01);
     }
     let exposed = inspect(&bed, 120.);
-    assert_eq!((exposed.room_db, exposed.echo_db), (Some(-27.), Some(-34.)));
+    assert_eq!((exposed.room_db, exposed.echo_db), (Some(-22.), Some(-28.)));
     assert_eq!(inspect(&Audio::zeros(SR), 120.).room_db, None);
     assert_eq!(inspect(&bed, f64::NAN).room_db, None);
 }
@@ -713,7 +713,7 @@ fn echo_entry_counts_distinguish_a_glancing_repeat_from_sustained_activity() {
     let before = ambience(&voice, &bed, &p, &[], 250.);
     assert_eq!((before.tested_starts, before.overlapping_starts), (8, 5));
     assert_eq!((before.coincident_starts, before.sustained_coincident_starts), (5, 5));
-    assert_eq!((before.room_db, before.echo_db), (Some(-21.), Some(-32.)));
+    assert_eq!((before.room_db, before.echo_db), (Some(-18.), Some(-26.)));
 
     let edge = p.phrases[5][1];
     p.phrases[5][1] = edge + 8 * HOP;
@@ -1896,9 +1896,9 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     p.phrases = phrases;
     p.vocal_db = 0.;
     p.instrumental_db = 0.;
-    // Straddle the former whole-dB exposure step. The 0.65 slope gives
-    // 0.494 and 0.507 dB, while one overlap in seven still costs 1 dB.
-    for (offset, room, echo) in [(4.76, -21.49, -29.49), (4.78, -21.51, -29.51)] {
+    // Straddle a whole-dB exposure step below both caps. The 0.65 slope gives
+    // 3.497 and 3.510 dB, while one overlap in seven still costs 1 dB.
+    for (offset, room, echo) in [(9.38, -19.5, -26.5), (9.4, -19.51, -26.51)] {
         p.vocal_db = offset;
         let result = ambience(&voice, &bed, &p, &[], 250.9);
         assert_eq!((result.room_exposure_db, result.echo_exposure_db), (Some(offset), Some(offset)));
@@ -1913,7 +1913,7 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     assert_eq!(actual, inspect(&voice, &bed));
     assert_eq!((actual.tested_starts, actual.overlapping_starts), (7, 1));
     assert_eq!((actual.coincident_starts, actual.sustained_coincident_starts), (1, 1));
-    assert_eq!((actual.room_db, actual.echo_db), (Some(-21.), Some(-29.)));
+    assert_eq!((actual.room_db, actual.echo_db), (Some(-18.), Some(-26.)));
     let gap = actual.room_gap.unwrap();
     assert_eq!((gap.source_start, gap.start, gap.end), (360 * HOP, 370 * HOP, 380 * HOP));
     assert_eq!(gap.dry_gap_db, 18.06);
@@ -1931,7 +1931,7 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     let separate = inspect(&voice, &bed);
     assert_eq!(separate.overlapping_starts, 1);
     assert_eq!((separate.coincident_starts, separate.sustained_coincident_starts), (0, 0));
-    assert_eq!(separate.echo_db, Some(-29.));
+    assert_eq!(separate.echo_db, Some(-26.));
     assert_eq!(separate.echo_entry, None);
     for ch in &mut bed.0 {
         for &[_, z] in &p.phrases {
@@ -1995,7 +1995,7 @@ fn echo_entry_ranks_the_exported_tap_without_changing_grid_evidence() {
         (grid.tested_starts, grid.overlapping_starts, grid.sustained_coincident_starts),
         (8, 2, 2)
     );
-    assert_eq!((grid.room_db, grid.echo_db), (Some(-21.), Some(-30.)));
+    assert_eq!((grid.room_db, grid.echo_db), (Some(-18.), Some(-26.)));
     let cue = grid.echo_entry.take().unwrap();
     assert_eq!((cue.source_start, cue.start, cue.dry_gap_db), (130560, 148800, -7.96));
     // 78 and 79 BPM both round to 380 ms for activity and routing.

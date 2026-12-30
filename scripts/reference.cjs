@@ -353,7 +353,10 @@ async function measure({file,start,end}) {
     'Decode failed or selection extends outside the source')
   check([total,low,high,side].every(Number.isFinite) && total/frames>1e-12,'Silent or invalid passage')
   const gate = Math.max(...blocks)*1e-6
-  const active = blocks.filter(x=>x>gate)
+  // Float32 rounding after gain can move a -60 dB tie across the gate.
+  // Keep ties inactive within one part per million of the cutoff power.
+  const tolerance = gate*1e-6
+  const active = blocks.filter(x=>x>gate+tolerance)
   check(active.length>=2,'Insufficient active audio')
   const ratio = power => rounded(10*Math.log10(Math.max(1e-12,power/total)))
   return {

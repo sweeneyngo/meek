@@ -126,6 +126,58 @@ test('comparison ignores gain, distinguishes passages and keeps source types sep
   assert(Math.abs(combined.delta.high_db-(result.metrics.high_db-expected))<0.1)
 })
 
+// Ten 100 ms blocks. Round to float before applying a whole-file gain to
+// the same samples. Opposite channel signs change width but preserve power.
+function gateInput(library,depth,gainDb,strong=2,peak=.125) {
+  const {wav,rate}=require('./paired-fixture.cjs')
+  const file=path.join(path.dirname(library),'candidate-secret.wav')
+  const quiet=peak*10**(depth/20)
+  const data=wav(i=>{
+    const level=i<strong*rate/10?peak:quiet
+    return Math.fround(i%48<24?level:-level)
+  },10**(gainDb/20))
+  for(let i=0;i<rate;i++) {
+    const right=data.length-8*(rate-i)+4
+    if (i%24<12) data.writeFloatLE(-data.readFloatLE(right),right)
+  }
+  fs.writeFileSync(file,data)
+  return passage(file,'verse',0,1)
+}
+
+test('float32 gain changes keep ties at the relative activity gate out of dynamics',t=>{
+  const {library,run,fail}=fixture(t)
+  const read=(depth,gain)=>run('compare',...gateInput(library,depth,gain)).metrics
+  // At unity gain the quantized ratio lies just above the cutoff. At -11 dB
+  // it lies just below. Neither should add eight quiet blocks to the spread.
+  const original=read(-60,0)
+  assert.equal(original.dynamics_db,0)
+  for (const gain of [0,-11,-94]) {
+    if (gain!==0) assert.deepEqual(read(-60,gain),original)
+    assert.equal(read(-59.99,gain).dynamics_db,59.99)
+    assert.equal(read(-60.01,gain).dynamics_db,0)
+  }
+  // Bracket the one-ppm power tolerance with 0.5 and 1.5 ppm offsets.
+  assert.equal(read(-60+10*Math.log10(1+.5e-6),0).dynamics_db,0)
+  assert.equal(read(-60+10*Math.log10(1+1.5e-6),0).dynamics_db,60)
+  // The absolute silence floor still applies to the entire passage.
+  assert.match(fail('compare',...gateInput(library,-60,-100)).error,/Silent/)
+})
+
+test('one strong block plus threshold ties cannot establish activity or alter saved records',t=>{
+  const {library,run,fail}=fixture(t)
+  const add=(id,...clip)=>['add','--id',id,'--type','master',...clip]
+  const saved=run(...add('saved',...gateInput(library,-59.99,0,1))).record
+  const stored=path.join(library,'.aa-references','ref-saved.json')
+  const bytes=fs.readFileSync(stored)
+  // 1000/8192 and 1/8192 are exactly representable in the input.
+  for (const [gain,peak] of [[0,1000/8192],[0,.125],[-11,.125]]) {
+    const args=gateInput(library,-60,gain,1,peak)
+    assert.equal(fail(...add('weak',...args)).error,'Insufficient active audio')
+  }
+  assert.deepEqual(run('list').records,[saved])
+  assert.deepEqual(fs.readFileSync(stored),bytes)
+})
+
 test('unsafe IDs, silence, invalid sections and ranges leave no usable record', t => {
   const { generate,run,fail } = fixture(t)
   const input = generate('candidate-secret.wav',1)

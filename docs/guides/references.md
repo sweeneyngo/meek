@@ -165,6 +165,10 @@ Agreement between extractions cannot establish that either one is correct.
 
 ## Interpreting band measurements
 
-The 250–500 Hz and 5–10 kHz measurements compare filtered RMS to full-band RMS, in dB. These filters have gradual slopes. Side level compares half the stereo difference to the full signal. A mono input has no side energy. The floor is −120 dB. Dynamics uses the 90th minus the 10th percentile of non-overlapping 100 ms block levels within 60 dB of the strongest block. Constant gain cancels from these measurements. The generated tests check a 6.02 dB change to within 0.1 dB.
+The 250–500 Hz and 5–10 kHz measurements compare filtered RMS to full-band RMS, in dB. These filters have gradual slopes. Side level compares half the stereo difference to the full signal. A mono input has no side energy. The floor is −120 dB. Band and side ratios use the whole passage. Constant gain cancels from these ratios apart from rounding.
+
+For single-signal measurements, dynamics is the ratio in dB of the 90th to the 10th percentile of active, non-overlapping 100 ms block powers. The cutoff is 60 dB below the strongest block. A block must exceed that cutoff by more than one part per million of the cutoff power (about 0.0000043 dB). This keeps exact ties and small float32 rounding differences after a gain change inactive. A block 59.99 dB down qualifies and one 60.01 dB down does not.
+
+At least two blocks must qualify and the whole passage must exceed −120 dBFS RMS. Very quiet exports can still fail that absolute check. The tolerance cannot account for larger changes from quantization or processing. Existing records retain their original measurements. For a comparison sensitive to this boundary, measure both passages again under fresh IDs in a separate library. Paired stem checks use their own activity rules.
 
 A positive high-band difference could come from percussion. Check the instrumental alone at the same times before changing the vocal. Stereo width alone cannot establish reverb depth. Editing, arrangement, mastering and uncertain release versions can all change the results. Check any suggested change at [matched listening levels](../qa/prepare-ab.md).

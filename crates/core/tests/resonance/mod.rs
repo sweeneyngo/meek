@@ -424,7 +424,7 @@ fn persistent_tone_is_a_listening_cue_without_three_sustained_notes() {
     let clean = short_pitch_probe(Probe::Clean);
     let marked = short_pitch_probe(Probe::Independent);
     assert_eq!(marked.plan, clean.plan);
-    assert_eq!((marked.plan.vocal_db, marked.plan.instrumental_db), (0., 0.));
+    assert_eq!((marked.plan.vocal_db, marked.plan.instrumental_db), (-1.5, 0.));
     assert!(marked.plan.rides.is_empty());
     assert!(
         clean

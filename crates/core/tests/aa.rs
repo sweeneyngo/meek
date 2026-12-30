@@ -91,7 +91,7 @@ fn placement_evidence() {
     assert!(notes[0].shared_percent > 90. && notes[0].vocal_minus_bed_db.abs() < 1.);
     assert!(notes[0].start.abs_diff(SR / 2) < SR / 25);
     assert!(notes.iter().all(|n| n.end <= voice.len() && n.start < n.end));
-    assert_eq!(p.vocal_db, 0.);
+    assert_eq!(p.vocal_db, -1.5);
     assert!(p.rides.is_empty());
     let quiet = tone(0.04, 1000.);
     let (_, notes) = inspect(&quiet, &similar, false);
@@ -211,7 +211,8 @@ fn clean_and_scaled() {
     assert_eq!(base.phrases.len(), 1);
     assert!(base.phrases[0][0].abs_diff(SR / 2) < SR / 25);
     let clean = measure(&voice, &voice);
-    assert_eq!((clean.vocal_db, clean.instrumental_db), (0., 0.));
+    // A matched voice still steps back to where finished records keep it.
+    assert_eq!((clean.vocal_db, clean.instrumental_db), (-1.5, 0.));
     let silent = measure(&signal(0.), &bed);
     assert!(silent.phrases.is_empty() && silent.rides.is_empty() && silent.vocal_db == 0.);
     let hot = measure(&signal(0.8), &signal(0.8));
@@ -353,7 +354,7 @@ fn sustained_backing_changes_are_auditions_only() {
     assert_eq!((note.start, note.end, note.audition_db), (16 * SR, 24 * SR, 1.5));
     // Both blocks have the same gap. Keep the earliest listening point.
     assert_eq!((note.min_gap_db, note.min_gap_start), (6.02, 16 * SR));
-    assert_eq!(r.plan.vocal_db, 0.);
+    assert_eq!(r.plan.vocal_db, -1.5);
     assert!(r.plan.rides.is_empty());
     assert_eq!(inspect(&base, &change(0.5, 16), false).sections[0].audition_db, -1.5);
     assert!(inspect(&louder, &louder, false).sections.is_empty());
@@ -434,7 +435,7 @@ fn section_reversal_uses_consecutive_paired_audio_across_block_boundaries() {
             ch[center - gap..center + gap].fill(0.);
         }
         let r = inspect_section(&voice, &bed, false);
-        assert_eq!(r.plan.vocal_db, f64::from(offset));
+        assert_eq!(r.plan.vocal_db, f64::from(offset) - 1.5);
         assert!(r.plan.rides.is_empty());
         r.sections
     };
@@ -479,7 +480,7 @@ fn section_audition_is_limited_by_the_weakest_post_fader_gap() {
         let lead = section_change(&voice, gain(1.4), 20);
         let inspect = |last| inspect_section(&lead, &section_change(&first, gain(last - 4.), 20), false);
         let r = inspect(2.643);
-        assert_eq!(r.plan.vocal_db - r.plan.instrumental_db, -8. * dir);
+        assert_eq!(r.plan.vocal_db - r.plan.instrumental_db, -8. * dir - 1.5);
         assert_eq!(r.sections.len(), 1);
         let note = &r.sections[0];
         assert_eq!((note.min_gap_db, note.min_gap_start), (1.24, 20 * SR));
@@ -496,7 +497,7 @@ fn sustained_vocal_changes_are_opposite_auditions_only() {
     let change = |db: f32, start| section_change(&base, 10_f32.powf(db / 20.), start);
     for (db, start) in [(3., 20), (-3., 16)] {
         let r = inspect_section(&change(db, start), &base, false);
-        assert_eq!((r.plan.vocal_db, r.plan.instrumental_db), (0., 0.));
+        assert_eq!((r.plan.vocal_db, r.plan.instrumental_db), (-1.5, 0.));
         assert!(r.plan.rides.is_empty());
         assert_eq!(r.sections.len(), 1);
         let note = &r.sections[0];
@@ -601,7 +602,7 @@ fn adjacent_mild_and_strong_vocal_shifts_offer_half_the_weaker_change() {
     for sign in [-1_f32, 1.] {
         for (a, b) in [(1.4, 2.9), (2.9, 1.4)] {
             let r = inspect_section(&pair(sign * a, sign * b), &base, false);
-            assert_eq!((r.plan.vocal_db, r.plan.instrumental_db), (0., 0.));
+            assert_eq!((r.plan.vocal_db, r.plan.instrumental_db), (-1.5, 0.));
             assert!(r.plan.rides.is_empty());
             assert_eq!(r.sections.len(), 1, "sign={sign}, first={a}");
             let note = &r.sections[0];
@@ -1344,7 +1345,7 @@ fn ramped_holds_do_not_supply_multiple_leveling_peaks() {
         };
         let review = review_timed_export(6, voice, |_| 0.04, 0., true);
         assert_eq!(review.plan.phrases, [[0, 6 * SR]]);
-        assert_eq!((review.plan.vocal_db, review.plan.instrumental_db), (0., 0.));
+        assert_eq!((review.plan.vocal_db, review.plan.instrumental_db), (-1.5, 0.));
         assert_eq!(review.plan.rides.len(), if accent { 2 } else { 0 });
         for (i, ride) in review.plan.rides.iter().enumerate() {
             assert_eq!(ride.gain_db, -3.);

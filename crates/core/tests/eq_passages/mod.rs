@@ -66,7 +66,7 @@ fn a_static_low_mid_cut_has_busy_and_clear_auditions_without_gain_automation() {
         let responsive = inspect(scene, true);
         assert_eq!(fixed.plan, responsive.plan);
         assert!(fixed.plan.rides.is_empty());
-        assert_eq!((fixed.plan.vocal_db, fixed.plan.instrumental_db), (0., 0.));
+        assert_eq!((fixed.plan.vocal_db, fixed.plan.instrumental_db), (-1.5, 0.));
         for (report, gain) in [(fixed, -1.), (responsive, -1.5)] {
             let f = report.foundation.unwrap();
             assert!(serde_json::to_value(&f).unwrap().get("eq_control_candidate").is_none());
@@ -92,7 +92,7 @@ fn a_quiet_backing_under_a_strong_vowel_does_not_justify_a_static_cut() {
     let scene = |i| if i < 2 * SR { Busy } else { Clear };
     for responsive in [false, true] {
         let quiet = inspect_scaled(scene, responsive, 1., 0.01);
-        assert_eq!((quiet.plan.vocal_db, quiet.plan.instrumental_db), (0., 0.));
+        assert_eq!((quiet.plan.vocal_db, quiet.plan.instrumental_db), (-1.5, 0.));
         let f = quiet.foundation.unwrap();
         assert!(f.paired_frames >= 590);
         assert!(f.low_mid_overlap_percent < 1.);

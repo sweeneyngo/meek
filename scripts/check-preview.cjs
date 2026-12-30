@@ -31,7 +31,7 @@ for (const part of ['mix','vocal','backing']) {
 
 const session = 'both/session/'
 const plan = JSON.parse(read(session+'plan.json'))
-assert.equal(plan.vocal_db,1.01)
+assert.equal(plan.vocal_db,-0.49)
 assert.equal(plan.instrumental_db,0)
 assert.deepEqual(plan.rides,[{ start:57600, end:67680, gain_db:-3 }])
 const oracle = String.raw`  if #rides>0 then

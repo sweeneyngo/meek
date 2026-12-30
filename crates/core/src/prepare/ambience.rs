@@ -138,7 +138,9 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
     let Some(room) = result.room_exposure_db else { return result };
     // A whole-dB step here can change a later tail for a 0.01 dB exposure shift.
     let reduction = |x: f64| ((x - 4.) * 0.65).clamp(0., 6.);
-    result.room_db = Some(rounded(-21. - reduction(room)));
+    // Five dB below this, a listener could not tell the returns from no returns.
+    // A fixed -18 dB room sometimes sounded too wet, so no song goes above it.
+    result.room_db = Some(rounded((-16. - reduction(room)).min(-18.)));
     result.room_gap = room_gap(p, &active, &voice, &bed);
     let mut echo_entry = None;
     // Count distinct returns into the first 80 ms of a new phrase, never the same sustained note.
@@ -184,7 +186,7 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
             "echo_overlaps_entries"
         } else if let Some(echo) = result.echo_exposure_db {
             result.echo_entry = echo_entry;
-            result.echo_db = Some(rounded((-28. - reduction(echo) - (share * 6.).round()).max(-36.)));
+            result.echo_db = Some(rounded((-22. - reduction(echo) - (share * 6.).round()).clamp(-30., -26.)));
             "filtered_room_and_echo"
         } else {
             "insufficient_echo_overlap"

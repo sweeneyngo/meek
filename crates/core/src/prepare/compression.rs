@@ -63,6 +63,28 @@ fn release_check(untreated: Vec<Vec<(usize, f64)>>, qualifies: &[bool], threshol
     best
 }
 
+// Only discount a crest if every strong hop rises with the backing.
+// Keep the original vocal distribution for drive, thresholds and ratios.
+fn shared_crest(frames: &[(usize, f64)], typical: f64, threshold: f64, backing: &[f32], bed_end: usize) -> bool {
+    if frames.last().is_none_or(|f| f.0 + HOP > bed_end) {
+        return false;
+    }
+    // Drive receives only hops that passed the paired activity gate.
+    let bed: Vec<_> = frames.iter().map(|f| super::db(f64::from(backing[f.0 / HOP]))).collect();
+    let baseline = median(&bed);
+    let mut count = 0;
+    for (&(_, vocal), level) in frames.iter().zip(bed) {
+        if vocal - typical >= 3. && vocal > threshold {
+            let rise = level - baseline;
+            if rise < 3. || vocal - typical - rise >= 3. {
+                return false;
+            }
+            count += 1;
+        }
+    }
+    count >= 4
+}
+
 impl Drive {
     pub fn push(&mut self, i: usize, rms_db: f64, rides: &[Ride]) {
         let start = i * HOP;
@@ -84,7 +106,7 @@ impl Drive {
         self.untreated[second].push((start, rms_db));
     }
 
-    pub fn evaluate(mut self, deess: &Selection, notes: &[Observation], bed_end: usize) -> Leveling {
+    pub fn evaluate(mut self, deess: &Selection, notes: &[Observation], bed_end: usize, backing: &[f32]) -> Leveling {
         let mut result = Leveling {
             frames: self.levels.len(),
             ..Default::default()
@@ -116,7 +138,8 @@ impl Drive {
             }
             result.active += 1;
             let crest = percentile(&levels, 90.);
-            if crest - median(&levels) >= 3. && crest > threshold {
+            let typical = median(&levels);
+            if crest - typical >= 3. && crest > threshold && !shared_crest(frames, typical, threshold, backing, bed_end) {
                 qualifies[second] = true;
                 result.first_peak_start.get_or_insert(second * SR);
                 crests.push(crest);

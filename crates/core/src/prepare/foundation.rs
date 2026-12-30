@@ -191,7 +191,7 @@ pub(super) fn suggest(
     if let Some((typical, deess_range)) = detector {
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
         let selection = super::deess::select(x, p, &events, typical, &deess_range);
-        let leveling = drive.evaluate(&selection, notes, bed_end);
+        let leveling = drive.evaluate(&selection, notes, bed_end, &b.k);
         result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));

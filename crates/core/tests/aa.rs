@@ -979,6 +979,43 @@ fn responsive_detector_uses_band_level_and_only_selects_recurring_cue_interiors(
 }
 
 #[test]
+fn responsive_deesser_distinguishes_high_band_bursts_from_dips_in_the_body() {
+    // Two pairs of 100 ms dips per phrase, with 10 ms ramps and 80 ms gaps.
+    // Only the burst control changes the 7 kHz level within each phrase.
+    for (held, expected) in [(false, 12), (true, 0)] {
+        let mut voice = Audio::zeros(6 * SR);
+        let mut bed = Audio::zeros(6 * SR);
+        for i in 0..6 * SR {
+            let t = std::f64::consts::TAU * i as f64 / SR as f64;
+            for ch in &mut bed.0 {
+                ch[i] = (0.12 * (800. * t).sin()) as f32;
+            }
+            let ms = (i % (2 * SR)) as f64 * 1000. / SR as f64;
+            if !(200.0..1800.0).contains(&ms) {
+                continue;
+            }
+            let gain = [0.85, 1., 1.15][i / (2 * SR)];
+            let pulse = [330., 510., 1490., 1670.]
+                .into_iter()
+                .map(|center| ((50. - (ms - center).abs()) / 10.).clamp(0., 1.))
+                .sum::<f64>();
+            let body = (0.08 - 0.06 * pulse) * (3000. * t).sin();
+            let high = 0.032 * (7000. * t).sin() * if held { 1. } else { pulse };
+            for ch in &mut voice.0 {
+                ch[i] = (gain * (body + high)) as f32;
+            }
+        }
+        let review = review_bursts(&voice, &bed, SR, true);
+        assert!(review.plan.rides.is_empty());
+        let cues: Vec<_> = review.observations.iter().filter(|n| n.kind == "possible_sibilance").collect();
+        assert_eq!(cues.len(), 12);
+        assert!(cues.iter().all(|n| n.confidence == "tentative"));
+        let spans = review.foundation.unwrap().response.unwrap().deess_spans;
+        assert_eq!(spans.len(), expected, "held 7 kHz = {held}");
+    }
+}
+
+#[test]
 fn responsive_deesser_skips_weak_out_of_band_ridden_or_infrequent_events() {
     for (hz, peak, count) in [(7000., 0.08, 2), (7000., 0.015, 6), (10900., 0.08, 6), (7000., 0.23, 6)] {
         let review = check_bursts(hz, peak, 0., count);

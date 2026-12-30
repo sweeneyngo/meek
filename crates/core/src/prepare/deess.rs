@@ -73,6 +73,13 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
         let a = n.start / HOP + 1;
         let z = n.end / HOP - 1;
         let band = median(&(a..z).map(|i| band_level(&mut framer, i)).collect::<Vec<_>>());
+        // A dip in the lower bands can increase the high-band share even
+        // when the detector input is steady. The cue finder guarantees
+        // 100 ms of context on each side. Require a local power rise too.
+        let mut context = |start| median(&(start..start + 10).map(|i| band_level(&mut framer, i)).collect::<Vec<_>>());
+        if band - context(n.start / HOP - 10).max(context(n.end / HOP)) < 3. {
+            continue;
+        }
         // An event below the minimum possible selection cutoff cannot
         // receive Wet. Do not let it lower the median for other events.
         if band >= range.threshold_floor_db + 2. {

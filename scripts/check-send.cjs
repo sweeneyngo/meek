@@ -70,10 +70,11 @@ function check(name,bpm,effects) {
   const original = read('verified.json'), trial = read('trial/verified.json')
   assert.deepEqual([original.project,trial.project],['Space','Trial'])
   const selected = space.returns.at(-1)
+  const target = (Math.round(selected.send_db*100)-300)/100
   for (const print of [original,trial]) {
     assert(print.passed && print.mix_true_peak_dbtp<0)
     for (const r of space.returns) {
-      const expected = r.send_db - (print===trial && r===selected ? 3 : 0)
+      const expected = print===trial && r===selected ? target : r.send_db
       const stage = print.processing.stages.find(s=>s.effect===r.effect)
       assert.equal(stage.status,'confirmed')
       const route = stage.routing
@@ -85,7 +86,7 @@ function check(name,bpm,effects) {
   const c = trial.comparison
   assert.deepEqual([c.rollback_project,c.backing_identical,c.listening],['Space',true,'pending'])
   assert.deepEqual([c.trial_send,c.original_send_db,c.trial_send_db,c.change_db],
-    [name,selected.send_db,selected.send_db-3,-3])
+    [name,selected.send_db,target,-3])
   const result = c.send_check
   checkCues(dir,space.evidence,result.cues)
   const notes = fs.readFileSync(path.join(dir,'trial/listen.txt'),'utf8')

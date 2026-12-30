@@ -341,6 +341,29 @@ test('send trials require exactly one existing post-fader return and preserve th
   assert.throws(()=>renderCopy(template(3),'without-echo','copy',{entry:'Space',tracks:3,frames:288000},receipt))
 })
 
+test('hundredth-dB send trials keep measured values distinct from the decimal target',()=>{
+  const {sendTrial,checkSendTrial,sendNotes} = require('./preview.cjs')
+  const room = {effect:'ReaVerbate',send_db:-21,routed:true}
+  const echo = {effect:'ReaDelay',send_db:-29.01,routed:true}
+  const space = {entry:'Open Space.lua',source:'Vocal',mode:'post_fader',wet_only:true,returns:[room,echo]}
+  const send = sendTrial({...report,space},'echo')
+  assert.equal(send.target,-32.01)
+  const shot = send_db=>({native:[room,{...echo,send_db}]})
+  const check = (from,to)=>{
+    const routing = {routed:true,planned_send_db:echo.send_db,measured_send_db:from}
+    const fx = {stages:[{effect:echo.effect,role:'echo',routing}]}
+    return checkSendTrial(shot(from),shot(to),fx,send).stages[0].routing
+  }
+  assert.equal(check(-29.01,-32.01).planned_send_db,-32.01)
+  assert.equal(check(-29.0100000001,-32.0099999999).measured_send_db,-32.0099999999)
+  for (const delta of [-0.01,-0.001,0.001,0.01]) {
+    assert.throws(()=>check(-29.01+delta,-32.01))
+    assert.throws(()=>check(-29.01,-32.01+delta))
+  }
+  const notes = sendNotes({trial_send:'echo',original_send_db:send.db,trial_send_db:send.target,send_check:{cues:[]}})
+  assert(notes.includes('send from -29.01 to -32.01 dB'))
+})
+
 test('insert bypass requires responsive Space and a single trial',()=>{
   const {preview} = require('./preview.cjs')
   // Stop at required inputs, before resolving a profile or starting the host.

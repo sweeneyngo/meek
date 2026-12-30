@@ -497,6 +497,15 @@ impl Prepared {
         report
     }
 }
+
+fn control_unit<'a>(value: &Value, unit: &'a str) -> &'a str {
+    if unit == "octaves" && value.as_f64() == Some(1.) {
+        "octave"
+    } else {
+        unit
+    }
+}
+
 pub fn run(o: Options) -> std::result::Result<String, String> {
     match export(&o) {
         Ok(value) if o.json => Ok(value.to_string()),
@@ -684,7 +693,10 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                             .as_array()
                             .unwrap()
                             .iter()
-                            .map(|c| format!("{} {} {}", c["label"].as_str().unwrap(), c["value"], c["unit"].as_str().unwrap()))
+                            .map(|c| {
+                                let unit = control_unit(&c["value"], c["unit"].as_str().unwrap());
+                                format!("{} {} {unit}", c["label"].as_str().unwrap(), c["value"])
+                            })
                             .collect::<Vec<_>>();
                         lines.push(format!(
                             "{} | {} | {}",

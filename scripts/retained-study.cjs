@@ -134,6 +134,36 @@ function compare({controls,context,fader_balance},report,before,after,variant) {
     const start=state(before), end=state(after)
     context[k][start==='changed'?'baseline_mismatch':start==='unknown'?'unknown':end]++
   }
+  return {planned,changed}
+}
+
+// Link either input across all eligible bundles before counting. A bundle
+// without a comparison can still connect two otherwise disjoint source pairs.
+function countSourceGroups(rows,controls) {
+  const links=new Map()
+  for (const row of rows) for (const hash of row.hashes) {
+    if (!links.has(hash)) links.set(hash,[])
+    links.get(hash).push(row)
+  }
+  const seen=new Set()
+  for (const start of rows) {
+    if (seen.has(start)) continue
+    const queue=[start], planned=new Set(), changed=new Set()
+    while (queue.length) {
+      const row=queue.pop()
+      if (seen.has(row)) continue
+      seen.add(row)
+      for (const hash of row.hashes) {
+        for (const other of links.get(hash)??[]) queue.push(other)
+        links.delete(hash)
+      }
+      if (!row.comparison) continue
+      for (const k of row.comparison.planned) planned.add(k)
+      for (const k of row.comparison.changed) changed.add(k)
+    }
+    for (const k of planned) controls[k].source_groups_planned++
+    for (const k of changed) controls[k].source_groups_changed++
+  }
 }
 
 // IDs belong to snapshot writes, not exports. A shared clock second cannot
@@ -161,10 +191,10 @@ function main(args) {
   const coverage={compared:0,missing:0,import_stopped:0,unverified_variant:0,
     unverified_capture:0,reused_capture:0,unordered_capture:0}
   const controls=Object.fromEntries(categories.map(k=>[k,{planned:0,kept:0,adjusted:0,removed:0,bypassed:0,
-    unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0}]))
+    unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0,source_groups_planned:0,source_groups_changed:0}]))
   const context=Object.fromEntries(contexts.map(k=>[k,{matched:0,changed:0,unknown:0,baseline_mismatch:0}]))
   const fader_balance={shared_trim:0,vocal_higher:0,vocal_lower:0,unchanged:0,unknown:0}
-  const runs=new Set(), sources=new Set(), captures=new Set()
+  const runs=new Set(), sources=new Set(), captures=new Set(), rows=[]
   for (const {dir,bundle} of eligibleLogs(logs,summary)) {
     const m=read(bundle,'manifest.json'), report=read(bundle,'report.json',m.report_sha256)
     check(m.schema===1 && typeof m.run==='string' && m.run.trim() && report.ok===true &&
@@ -175,6 +205,8 @@ function main(args) {
     check(!runs.has(m.run) && !sources.has(source),'Repeated run or source pair among eligible recordings')
     runs.add(m.run)
     sources.add(source)
+    const row={hashes}
+    rows.push(row)
     const pair=['retained-before.json','retained-after.json'].map(file=>{
       let x
       try { x=read(dir,file) }
@@ -193,15 +225,17 @@ function main(args) {
     check(a===b,'Use the same project variant before and after editing')
     const gap=captureGap(pair,captures)
     if (gap) { coverage[gap]++; continue }
-    compare({controls,context,fader_balance},report,...pair,a)
+    row.comparison=compare({controls,context,fader_balance},report,...pair,a)
     coverage.compared++
   }
+  countSourceGroups(rows,controls)
   const repeated_changes=categories.filter(k=>controls[k].recordings_changed>=2)
     .sort((a,b)=>controls[b].recordings_changed-controls[a].recordings_changed)
   return {submitted,eligible,excluded,coverage,controls,context,fader_balance,repeated_changes,
     limitations:['Check worksheet and bundle pairing and snapshot order privately.',
       'Both faders can change together. Check fader_balance before inferring a relative move.',
-      'Repeated changes count distinct recordings. Check coverage, reversals and blind listening before deciding.']}
+      'Repeated changes count recording codes. Check source_groups_changed for shared inputs. Separate groups cannot establish independent songs.',
+      'Check coverage, reversals and blind listening before deciding.']}
 }
 
 module.exports={main}

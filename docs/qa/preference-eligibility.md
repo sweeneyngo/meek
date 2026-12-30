@@ -41,6 +41,8 @@ Only for a candidate the mixer has authorized for this purpose, use a direct sub
 
 Use [two independent captures](retained-study.md#collect-the-two-readings) from the current snapshot writer. Check that the finish falls in a later clock second. The retained JSON preserves the original capture ID and time across exports. Neither field establishes consent. Older reports remain readable for individual review but cannot qualify without capture evidence. Never backfill missing IDs or times. New observations require fresh approval and matching hashes.
 
+Check `item_placement` in both retained reports. For both `vocal` and `instrumental`, each of `position`, `length`, `offset`, `playrate` and `source_path` must be `matched`. A shifted or trimmed take can change the balance even when its gain stays fixed. A matching path confirms only the expected location. Older reports without placement remain readable and cannot establish an isolated balance edit. Leave missing readings absent.
+
 Verify the dry source, snapshot order, unchanged monitoring and absence of other changes outside the measured controls. Leave ambiguous cases unapproved. Set `dry_vocal_verified` to `true` only after checking the source. Record the private reason for the relative level change in `reason`. Record `personal_balance` as `approved` only with the mixer's explicit opt-in to use this particular change for a personal vocal balance preference.
 
 Bind the decision to the exact bytes of the manifest, before report and after report via the three corresponding hash fields. The manifest already binds `report.json`. For example, from the case folder in PowerShell, run the following and use the lowercase hashes in file order. Changes to the approved evidence require a fresh review.
@@ -68,7 +70,7 @@ Each group contributes once to `held_out`, `eligible` or one reason in `excluded
 | `split_conflict` | A candidate links to a holdout. Quarantine the entire group and resolve the split before evaluating anything. |
 | `withdrawn`, `not_approved` | Any withdrawal takes priority over an earlier approval. Otherwise every row needs explicit approval and a nonblank reason. |
 | `conflicting_examples` | Linked candidate rows differ. Reconcile the history privately without picking a favorable revision. |
-| `context` | Dry source unverified, or a mismatch or gap in the media, pre-FX envelopes, rides, inserts, returns or variant. Gain-only projects require the explicit unplanned FX result. |
+| `context` | Dry source unverified, or a mismatch or gap in item placement, media controls, pre-FX envelopes, rides, inserts, returns or variant. Gain-only projects require the explicit unplanned FX result. |
 | `unverified_evidence` | Missing, unreadable or inconsistent evidence, a neutral plan, a stopped import or a failed hash or run check. |
 | `unverified_capture` | Either endpoint lacks a valid capture ID or timestamp, including legacy reports. |
 | `reused_capture` | Both endpoints identify the same capture, even if the readings differ. |

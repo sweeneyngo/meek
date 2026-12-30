@@ -11,6 +11,7 @@ const {main} = require('./preference-eligibility.cjs')
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const identity=id=>({song:'private-song-'+id,vocal_sha256:hash('voice'+id),instrumental_sha256:hash('backing'+id)})
 const capture=(id,seconds)=>({id:'afbf3000-1200-4ddd-9000-'+String(id).padStart(12,'0'),unix_s:1700000000+seconds})
+const placement=()=>({position:'matched',length:'matched',offset:'matched',playrate:'matched',source_path:'matched'})
 function fixture(t) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-study-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
@@ -29,6 +30,7 @@ function fixture(t) {
     const report={run,ok:true,plan:{neutral:false,vocal_db:-2,instrumental_db:-4,rides:[{start:48000}]}}
     const before={run,vocal:'kept',instrumental:'kept',fx:'unplanned',rides:[{start:48000,status:'kept'}],
       fader_balance:{planned_db:2,measured_db:2,delta_db:0},
+      item_placement:{vocal:placement(),instrumental:placement()},
       edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',vocal_return_fx:'matched',
         instrumental_fx:'matched',vocal_media:{status:'matched',changes:{}},instrumental_media:{status:'matched',changes:{}}}}
     const after=structuredClone(before)
@@ -175,6 +177,35 @@ test('unknown or changed dry, media, envelope and wet evidence cannot support at
     x=>{x.rides=[]}, x=>{x.fx='unavailable'}
   ]) for (const side of ['before','after']) {
     assert.equal(run(candidate(1,x=>edit(x[side]))).excluded.context,1)
+  }
+})
+
+test('isolated balance requires every placement check on both tracks at both captures',t=>{
+  const {run,candidate}=fixture(t)
+  for (const side of ['before','after']) for (const role of ['vocal','instrumental']) {
+    for (const key of Object.keys(placement())) for (const value of ['changed','unknown',undefined]) {
+      // Undefined drops the field before hashing the generated report.
+      const result=run(candidate(1,x=>{x[side].item_placement[role][key]=value}))
+      assert.equal(result.eligible,0,[side,role,key,value].join(' '))
+      assert.equal(result.excluded.context,1)
+    }
+  }
+})
+
+test('reports with missing or malformed placement count as context gaps without excluding an independent song',t=>{
+  const {run,candidate}=fixture(t)
+  const valid=candidate(1)
+  for (const edit of [
+    ({before,after})=>{delete before.item_placement;delete after.item_placement},
+    ({before})=>{before.item_placement=null},
+    ({after})=>{delete after.item_placement.instrumental},
+    ({before})=>{before.item_placement.vocal={}},
+    ({after})=>{after.item_placement.vocal.source_path=true},
+    ({before})=>{before.item_placement.instrumental.source_path='private-path'}
+  ]) {
+    const result=run(valid,candidate(2,edit))
+    assert.equal(result.eligible,1)
+    assert.equal(result.excluded.context,1)
   }
 })
 

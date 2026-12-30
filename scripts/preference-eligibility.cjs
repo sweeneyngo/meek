@@ -55,6 +55,11 @@ function groups(records) {
 
 function matchedContext(x,plan) {
   const c=x.edit_context
+  // A move, trim or replacement can leave every gain and envelope unchanged.
+  const placement=['position','length','offset','playrate','source_path']
+  for (const role of ['vocal','instrumental']) {
+    if (!placement.every(k=>x.item_placement?.[role]?.[k]==='matched')) return false
+  }
   return ['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx'].every(k=>c?.[k]==='matched') &&
     ['vocal_media','instrumental_media'].every(k=>{
       const media=c[k]

@@ -91,9 +91,13 @@ function diagnose(input) {
   const ratio = (a,b,sum) => {
     const active = rows.filter(({power}) => power[a]>=gates[a] || power[b]>=gates[b])
     const paired = active.filter(({power}) => power[a]>=gates[a] && power[b]>=gates[b])
+    // In the active union, falling below b's gate means only a qualified.
+    // These counts describe coverage, without classifying the order of blocks.
+    const aOnly = active.filter(({power}) => power[b]<gates[b]).length
     const required = requiredBlocks(active.length)
     const supported = paired.length >= required
-    return {active:active.length, paired:paired.length, required, rows:paired,
+    return {active:active.length, paired:paired.length, aOnly, bOnly:active.length-paired.length-aOnly,
+      required, rows:paired,
       db:supported ? distribution(paired.map(({power}) => 10*Math.log10(power[a]/power[b]))) : null,
       mono:supported ? foldChange(paired,roles,a,b,sum) : null}
   }
@@ -115,6 +119,7 @@ function diagnose(input) {
     paired_blocks:prominence.paired, prominence_db:prominence.db, depth_db:depth?.db ?? null,
     mono:{prominence:prominence.mono,depth:depth?.mono ?? null},
     depth_blocks:depth?.paired ?? 0, depth_active_blocks:depth?.active ?? 0,
+    direct_only_blocks:depth?.bOnly ?? null, returns_only_blocks:depth?.aOnly ?? null,
     depth_status:!depth ? 'missing_components' : !depth.db ? 'insufficient_overlap' : 'available', limits }
   if (sensitivity) metrics.estimate_check=sensitivity
   return {metrics,diagnostic:null}

@@ -61,7 +61,7 @@ function sections(records,{song,source}) {
     if (row.type!==source || !['verse','chorus'].includes(row.section)) continue
     const key = row.song.toLowerCase()
     if (key===self) { excluded_records.self++; continue }
-    if (source==='estimate' && row.version!==6) { excluded_records.unchecked_estimates++; continue }
+    if (source==='estimate' && ![6,9].includes(row.version)) { excluded_records.unchecked_estimates++; continue }
     if (!songs.has(key)) songs.set(key,{verse:[],chorus:[]})
     songs.get(key)[row.section].push(row)
   }

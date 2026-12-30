@@ -62,14 +62,15 @@ test('paired references save only valid measurements and compare privately acros
   assert(!fs.existsSync(library))
 
   const saved = run('add-stems',add)
-  assert.equal(saved.version,3)
+  assert.equal(saved.version,8)
   assert.equal(saved.saved,true)
   const recordFile = path.join(store,'ref-'+id+'.json')
   const bytes = fs.readFileSync(recordFile)
   assert(bytes.length<4096)
   assert.doesNotMatch(bytes.toString(),hidden)
   const record = JSON.parse(bytes)
-  assert.equal(record.version,3)
+  assert.equal(record.version,8)
+  assert.deepEqual([record.metrics.direct_only_blocks,record.metrics.returns_only_blocks],[0,0])
   assert.equal(record.id,id)
   assert.equal(record.song,ref.song)
   assert.equal(record.type,'personal')
@@ -88,7 +89,8 @@ test('paired references save only valid measurements and compare privately acros
   delete dry.direct
   delete dry.returns
   assert.equal(run('add-stems',{...dry,id:second}).saved,true)
-  assert.equal(run('inspect',{pairs:true,id:second}).record.metrics.depth_db,null)
+  const missing=run('inspect',{pairs:true,id:second}).record.metrics
+  assert.deepEqual([missing.depth_db,missing.direct_only_blocks,missing.returns_only_blocks],[null,null,null])
   const compare = {...candidate,song:candidate.song.toUpperCase(),type:'master',source:'personal'}
   const result = run('compare-stems',compare)
   assert.equal(result.version,3)
@@ -123,9 +125,9 @@ test('paired references save only valid measurements and compare privately acros
   const estimated = {...candidate,type:'estimate'}
   assert.equal(run('compare-stems',estimated).prominence.reason,'no_comparable_songs')
   run('compare-stems',{...estimated,source:'master'},false)
-  assert.equal(run('add-stems',{...ref,id:second,type:'estimate'}).version,6)
+  assert.equal(run('add-stems',{...ref,id:second,type:'estimate'}).version,9)
   const unlabelled=run('inspect',{pairs:true,id:second}).record
-  assert.equal(unlabelled.version,6)
+  assert.equal(unlabelled.version,9)
   assert(!Object.hasOwn(unlabelled,'passage'))
   const separated = run('compare-stems',estimated)
   assert.equal(separated.uncertain,true)
@@ -139,10 +141,10 @@ test('paired references save only valid measurements and compare privately acros
   const marked={...ref,id:third,type:'estimate',passage}
   run('add-stems',{...marked,passage:'invalid/key'},false)
   run('compare-stems',{...estimated,passage},false)
-  assert.equal(run('add-stems',marked).version,6)
+  assert.equal(run('add-stems',marked).version,9)
   const labelled=run('inspect',{pairs:true,id:third}).record
   assert.equal(labelled.passage,passage)
-  assert.equal(labelled.version,6)
+  assert.equal(labelled.version,9)
   const loud=fixture('four',300,1,.065)
   const other={...loud,song:ref.song,id:'secret-id-four',type:'estimate',passage:passage.toUpperCase()}
   assert.equal(run('add-stems',other).saved,true)
@@ -151,8 +153,16 @@ test('paired references save only valid measurements and compare privately acros
   assert.equal(mixed.passage_weighted_songs,0)
   assert.deepEqual(mixed.splits,{same_passage:0,different_passages_only:0,unresolved:1})
   const entry=path.join(store,'ref-'+third+'.json')
-  // Legacy estimates remain available for local administration only.
-  const old3={...unlabelled,version:3}, old4={...labelled,version:4}
+  // Older records omit the split. Checked v6 estimates remain eligible.
+  function old(r,version) {
+    const {direct_only_blocks,returns_only_blocks,...metrics}=r.metrics
+    return {...r,version,metrics}
+  }
+  const old6=old(labelled,6)
+  fs.writeFileSync(entry,JSON.stringify(old6))
+  assert.deepEqual(run('inspect',{pairs:true,id:third}).record,old6)
+  assert.deepEqual(stats().groups[0],mixed)
+  const old3=old(unlabelled,3), old4=old(labelled,4)
   fs.writeFileSync(path.join(store,'ref-'+second+'.json'),JSON.stringify(old3))
   fs.writeFileSync(entry,JSON.stringify(old4))
   const filtered=run('compare-stems',estimated)
@@ -179,14 +189,13 @@ test('paired references save only valid measurements and compare privately acros
   }
   fs.writeFileSync(entry,JSON.stringify(labelled))
 
-  // Keyed known stems have their own version. The legacy personal passage
-  // prevents deduplication for that recording in the personal group only.
+  // The unkeyed personal passage prevents deduplication in that group only.
   for(const type of ['personal','master']) {
     const known={...ref,type,id:'secret-id-'+type,passage}
     run('add-stems',{...known,passage:'secret-passage/broken'},false)
-    assert.equal(run('add-stems',known).version,5)
+    assert.equal(run('add-stems',known).version,8)
     const stored=run('inspect',{pairs:true,id:known.id}).record
-    assert.equal(stored.version,5)
+    assert.equal(stored.version,8)
     assert.equal(stored.type,type)
     assert.equal(stored.passage,passage)
   }
@@ -199,6 +208,10 @@ test('paired references save only valid measurements and compare privately acros
   run('compare-stems',{...candidate,passage},false)
   const knownFile=path.join(store,'ref-secret-id-master.json')
   const knownRecord=JSON.parse(fs.readFileSync(knownFile))
+  const old5=old(knownRecord,5)
+  fs.writeFileSync(knownFile,JSON.stringify(old5))
+  assert.deepEqual(run('inspect',{pairs:true,id:knownRecord.id}).record,old5)
+  assert.equal(run('compare-stems',candidate).depth.count,1)
   for(const bad of [{version:4},{type:'estimate'},{passage:null},{passage:'secret-passage/broken'}]) {
     fs.writeFileSync(knownFile,JSON.stringify({...knownRecord,...bad}))
     run('list',{pairs:true},false)
@@ -206,7 +219,25 @@ test('paired references save only valid measurements and compare privately acros
   fs.writeFileSync(knownFile,JSON.stringify(knownRecord))
   assert.deepEqual(fs.readFileSync(recordFile),bytes)
 
+  // Keep a real one-sided split even when no blocks overlap. The old
+  // aggregate counts alone cannot tell which signal was active.
+  const silent=path.join(root,'private-silent.wav')
+  fs.writeFileSync(silent,wav(()=>0,1))
+  const sparse={...ref,id:'secret-id-sparse',direct:silent,returns:ref.vocal}
+  assert(run('add-stems',sparse).saved)
+  const inspectSparse=()=>run('inspect',{pairs:true,id:sparse.id}).record
+  const current=inspectSparse(), m=current.metrics
+  assert.equal(m.depth_status,'insufficient_overlap')
+  assert.deepEqual([m.depth_blocks,m.direct_only_blocks,m.returns_only_blocks],[0,0,10])
+  const sparseFile=path.join(store,'ref-'+sparse.id+'.json')
+  const legacy=old(current,3)
+  fs.writeFileSync(sparseFile,JSON.stringify(legacy))
+  assert.deepEqual(inspectSparse(),legacy)
+  assert.deepEqual(JSON.parse(fs.readFileSync(sparseFile)),legacy)
+
   for (const bad of [{depth_status:'missing_components'},{depth_db:null},{depth_blocks:-1},
+    {direct_only_blocks:undefined},{returns_only_blocks:null},{direct_only_blocks:1},
+    {direct_only_blocks:-1,returns_only_blocks:1},{direct_only_blocks:.5,returns_only_blocks:-.5},
     {active_blocks:1},{paired_blocks:0},{prominence_db:'private-metadata'}]) {
     fs.writeFileSync(recordFile,JSON.stringify({...record,metrics:{...record.metrics,...bad}}))
     run('list',{pairs:true},false)

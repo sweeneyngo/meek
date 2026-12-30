@@ -24,6 +24,7 @@ test('verified ratios, robust spread, and optional depth', () => {
   assert.equal(result.paired_blocks,12)
   close(result.prominence_db.median,expected)
   close(result.depth_db.median,20*Math.log10(0.25))
+  assert.deepEqual([result.direct_only_blocks,result.returns_only_blocks],[0,0])
   delete x.direct
   delete x.returns
   x.type = 'estimate'
@@ -35,6 +36,7 @@ test('verified ratios, robust spread, and optional depth', () => {
   assert.deepEqual(pairs.diagnose(x),{metrics:estimate,diagnostic:null})
   assert.equal(estimate.uncertain,true)
   assert.equal(estimate.depth_db,null)
+  assert.deepEqual([estimate.direct_only_blocks,estimate.returns_only_blocks],[null,null])
   close(estimate.prominence_db.p10,expected-20*Math.log10(2))
   close(estimate.prominence_db.median,expected)
   close(estimate.prominence_db.p90,expected)
@@ -82,8 +84,51 @@ test('sparse effects never bias the vocal-to-backing windows', () => {
   assert.equal(result.depth_db,null)
   assert.equal(result.depth_status,'insufficient_overlap')
   assert.equal(result.depth_blocks,1)
+  assert.deepEqual([result.direct_only_blocks,result.returns_only_blocks],[11,0])
   assert.deepEqual(result.prominence_db,pairs({...x,direct:null,returns:null}).prominence_db)
   assert.deepEqual(pairs.diagnose(x),{metrics:result,diagnostic:null})
+})
+
+test('identical wet signals can have opposite unpaired activity at the overlap threshold',()=>{
+  function fade(held) {
+    const x=fixture(20*block)
+    for(let i=10*block;i<x.direct.length;i++) {
+      const sample=x.returns[i]*10**(-1.5*(1+Math.floor(i/block)-10)/20)
+      x.direct[i]=held?sample:0
+      x.returns[i]=held?0:sample
+      x.vocal[i]=sample
+      x.mix[i]=sample+x.backing[i]
+    }
+    return x
+  }
+  const dry=fade(true), wet=fade(false)
+  assert.deepEqual(dry.mix,wet.mix)
+  const a=pairs(dry), b=pairs(wet)
+  assert.equal(a.depth_status,'available')
+  assert.deepEqual([a.depth_active_blocks,a.depth_blocks],[20,10])
+  assert.deepEqual([a.direct_only_blocks,a.returns_only_blocks],[10,0])
+  assert.deepEqual(b,{...a,direct_only_blocks:0,returns_only_blocks:10})
+  close(b.depth_db.median,20*Math.log10(.25))
+  // Moving the unpaired blocks to the beginning must give the same counts.
+  for(const key of ['direct','returns','vocal','mix','backing']) {
+    const samples=wet[key]
+    wet[key]=samples.map((_,i)=>samples[(i+10*block)%samples.length])
+  }
+  assert.deepEqual(pairs(wet),b)
+})
+
+test('below-gate audio, joint inactivity and a partial block do not inflate the split',()=>{
+  const x=fixture(10*block+block/2)
+  for(let i=0;i<x.vocal.length;i++) {
+    const b=Math.floor(i/block)
+    if(b===6 || b===9 || b===10) x.direct[i]*=.01
+    if(b===7 || b===8 || b===9) x.returns[i]*=.01
+    x.vocal[i]=x.direct[i]+x.returns[i]
+    x.mix[i]=x.vocal[i]+x.backing[i]
+  }
+  const m=pairs(x)
+  assert.deepEqual([m.blocks,m.depth_active_blocks,m.depth_blocks],[10,9,6])
+  assert.deepEqual([m.direct_only_blocks,m.returns_only_blocks],[2,1])
 })
 
 function rejected(x,code,details={}) {

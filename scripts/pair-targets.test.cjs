@@ -398,6 +398,19 @@ test('current and stored candidate matches count once and unchecked estimates st
   assert.deepEqual(checked.groups[0].reuse_warning,p.groups[0].reuse_warning)
 })
 
+test('opposite unpaired activity distinguishes otherwise identical recording summaries',()=>{
+  const trial=reading('trial',-10)
+  const split=(song,d)=>{
+    const r=reading(song,-5)
+    return {...r,version:8,metrics:{...r.metrics,direct_only_blocks:d,returns_only_blocks:1-d}}
+  }
+  const a=split('a',1), b=split('b',0)
+  const result=pairTargets([a,b],trial).depth
+  assert.equal(result.count,2)
+  assert(!result.groups[0].reuse_warning)
+  assert.equal(pairTargets([a,split('c',1)],trial).depth.groups[0].reuse_warning.peer_matches,2)
+})
+
 test('different generated stems with identical readings keep both votes',()=>{
   const measure=require('./pair-metrics.cjs')
   // Orthogonal square waves at different frequencies, with equal block powers.

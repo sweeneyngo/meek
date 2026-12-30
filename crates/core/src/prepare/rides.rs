@@ -1,7 +1,7 @@
 //! Confirm short pre-FX cuts on nearby analysis grids before writing automation.
 
 use super::{Audio, HOP, MixPlan, Ride, SR, db, median};
-use crate::{dsp::Framer, features::band_power};
+use crate::dsp::{Framer, T};
 
 // Search one phrase. Use identical duration, level and backing checks on
 // every grid. Only the original grid supplies times to the project.
@@ -58,8 +58,28 @@ fn jumps(
     out
 }
 
-fn level(framer: &mut Framer<'_>, at: usize) -> f64 {
-    db(f64::from(band_power(framer.at_sample(at)).0).max(1e-20))
+// Shifted checks only need K power. Match features::band_power's f32 products,
+// bin order, f64 sum and final f32 rounding. Check channel identity once, on
+// the first candidate, so a later stereo passage cannot be mistaken for mono.
+fn levels(audio: &Audio) -> impl FnMut(usize) -> f64 + '_ {
+    let [left, right] = &audio.0;
+    let identical = left.len() == right.len() && left.iter().zip(right).all(|(l, r)| l.to_bits() == r.to_bits());
+    let mut framer = Framer::new(audio);
+    let weights = &T.k_weight;
+    move |at| {
+        let (left, right) = if identical {
+            let one = framer.left_at_sample(at);
+            (one, one)
+        } else {
+            let [l, r] = framer.at_sample(at);
+            (l.as_slice(), r.as_slice())
+        };
+        let mut k = 0f64;
+        for ((l, r), w) in left.iter().zip(right).zip(weights) {
+            k += f64::from((l.norm_sqr() + r.norm_sqr()) * w);
+        }
+        db(f64::from(k as f32).max(1e-20))
+    }
 }
 
 pub(super) fn plan(p: &mut MixPlan, vocal: &Audio, backing: &Audio, voice: &[f64], bed: &[f64], gate: f64) {
@@ -85,16 +105,16 @@ pub(super) fn plan(p: &mut MixPlan, vocal: &Audio, backing: &Audio, voice: &[f64
         // across a cutoff. Keep the original phrase and activity gate,
         // but remeasure it every 0.5 ms within a hop. A second grid can
         // only veto an edit. Test half a hop first for a quick rejection.
-        let (v, b) = frames.get_or_insert_with(|| (Framer::new(vocal), Framer::new(backing)));
+        let (v, b) = frames.get_or_insert_with(|| (levels(vocal), levels(backing)));
         let step = SR / 2000;
         let offsets = (step..HOP).step_by(step).filter(|&offset| offset != HOP / 2);
         for offset in std::iter::once(HOP / 2).chain(offsets) {
-            let shifted: Vec<_> = (a..z).map(|i| level(v, i * HOP + offset)).collect();
+            let shifted: Vec<_> = (a..z).map(|i| v(i * HOP + offset)).collect();
             let matches = jumps(
                 &shifted,
                 |j| {
                     let at = (a + j) * HOP + offset;
-                    (at <= backing.len()).then(|| level(b, at))
+                    (at <= backing.len()).then(|| b(at))
                 },
                 gate,
                 start + offset,
@@ -114,5 +134,40 @@ pub(super) fn plan(p: &mut MixPlan, vocal: &Audio, backing: &Audio, voice: &[f64
             }
         }
         p.rides.extend(cuts);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::band_power;
+
+    #[test]
+    fn shifted_levels_match_full_band_analysis_bit_for_bit() {
+        let mut audio = Audio::zeros(13 * HOP + 37);
+        let mut seed = 7_u32;
+        for i in 0..audio.len() {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let sample = (seed as i32) as f32 / i32::MAX as f32;
+            audio.0[0][i] = sample;
+            audio.0[1][i] = sample;
+        }
+        let check = |audio: &Audio| {
+            let mut original = Framer::new(audio);
+            let mut shifted = levels(audio);
+            for at in (0..audio.len())
+                .step_by(SR / 2000)
+                .chain([audio.len(), audio.len() + crate::dsp::N])
+            {
+                let expected = db(f64::from(band_power(original.at_sample(at)).0).max(1e-20));
+                assert_eq!(shifted(at).to_bits(), expected.to_bits(), "at sample {at}");
+            }
+        };
+        check(&audio);
+        // A single unequal sample at the very end must take the stereo path.
+        *audio.0[1].last_mut().unwrap() = 0.;
+        check(&audio);
+        audio.0[1].fill(0.);
+        check(&audio);
     }
 }

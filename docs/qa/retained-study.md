@@ -18,6 +18,8 @@ Add `--text` for a short review in plain English.
 node scripts/retained-study.cjs --snapshots --text --meek ./target/debug/meek "../My mix" "../My mix/snapshot-2.json" "../My mix/snapshot-5.json"
 ```
 
+When relative balance changes, **Vocal minus backing** shows the measured difference between faders at each snapshot. Equal trims can leave that difference unchanged. **Room send** and **Echo send** show measured changes only when both readings have verified routing and active returns. A return can be adjusted through its plugin alone.
+
 Read the fader difference alongside the planned rides and effects. **Changed** lists other settings that matched the plan at first and differed at the second reading. **Unknown** means the comparison lacks a reliable reading. **Different from plan at start** flags a mismatch in the first snapshot. Check that starting point before interpreting the second.
 
 Both faders and every planned ride can match even with a muted item, a take gain change or an extra envelope point outside a ride. Check the indicated media, envelopes or effects in the project and listen with both tracks.

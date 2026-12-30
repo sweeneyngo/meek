@@ -287,7 +287,7 @@ function snapshotFixture(t) {
   const cli=t.mock.method(require('node:child_process'),'spawnSync',(_tool,argv)=>({
     status:0,stdout:JSON.stringify(reports[files.indexOf(argv[4])]),stderr:'private-diagnostic'
   }))
-  return {...x,files,shots,args,write,cli}
+  return {...x,files,shots,args,writeBundle:x.write,write,cli}
 }
 
 test('two explicit snapshots give anonymous counts without a worksheet or a decision',t=>{
@@ -388,15 +388,105 @@ test('snapshot text describes relative fader movement and shared trim without in
   x.write()
   const text=()=>main([...x.args,'--text'])
   x.after.vocal=x.after.instrumental='adjusted'
-  assert.match(text(),/same trim on both faders within tolerance/)
+  const trim=text()
+  assert.match(trim,/same trim on both faders within tolerance/)
+  assert.doesNotMatch(trim,/dB/)
   x.after.instrumental='kept'
   x.after.fader_balance={planned_db:2.15,measured_db:2.65,delta_db:0.5}
-  assert.match(text(),/vocal higher relative to backing/)
+  assert.match(text(),/vocal higher relative to backing\nVocal minus backing \| \+2\.150 dB to \+2\.650 dB/)
   x.after.vocal='removed'
   x.after.fader_balance={planned_db:2.15,measured_db:1,delta_db:-1.15}
   const reset=text()
   assert.match(reset,/vocal at unity, backing matched\nFader difference \| vocal lower relative to backing/)
-  assert.doesNotMatch(reset,/louder|quieter|Planned effects|private|2\.15/)
+  assert.match(reset,/Vocal minus backing \| \+2\.150 dB to \+1\.000 dB/)
+  assert.doesNotMatch(reset,/louder|quieter|Planned effects|private/)
+})
+
+test('snapshot text uses verified relative readings only and does not recover individual levels',t=>{
+  const x=snapshotFixture(t)
+  x.shots[0].vocal={static_fader:true,db:1.154}
+  x.shots[1].vocal={static_fader:true,db:-1.75}
+  x.write()
+  x.before.fader_balance={planned_db:2.15,measured_db:2.154,delta_db:0.004}
+  x.after.vocal='adjusted'
+  x.after.fader_balance={planned_db:2.15,measured_db:-0.75,delta_db:-2.9}
+  const text=()=>main([...x.args,'--text'])
+  const result=text()
+  assert.match(result,/Vocal minus backing \| \+2\.154 dB to -0\.750 dB/)
+  assert.doesNotMatch(result,/1\.154|1\.750|private|capture|\.json|unix_s/)
+  assert.equal(x.cli.mock.callCount(),2)
+  x.after.instrumental='unknown'
+  assert.doesNotMatch(text(),/dB/)
+  x.after.instrumental='kept'
+  x.after.fader_balance.measured_db='private-reading'
+  assert.doesNotMatch(text(),/dB|private/)
+})
+
+function spaceSnapshots(t) {
+  const x=snapshotFixture(t)
+  const returns=[{effect:'ReaVerbate',send_db:-21},{effect:'ReaDelay',send_db:-30}]
+  x.report.space={entry:'Open Space.lua',mode:'post_fader',wet_only:true,returns}
+  x.writeBundle()
+  x.shots.forEach(s=>{s.variant='Space'})
+  x.write()
+  for (const r of [x.before,x.after]) {
+    r.fx.variant='Space'
+    returns.forEach(({effect,send_db},i)=>r.fx.stages.push({
+      role:i?'echo':'room',track:i?'Vocal Echo':'Vocal Room',slot:0,effect,status:'confirmed',
+      controls:[{label:'private-control',planned:37,measured:37}],
+      routing:{routed:true,planned_send_db:send_db,measured_send_db:send_db}
+    }))
+  }
+  return x
+}
+
+test('snapshot text prints actual Room and Echo sends without changing JSON or disclosing extra data',t=>{
+  const x=spaceSnapshots(t)
+  x.before.fx.stages[2].routing.measured_send_db=-21.006
+  const [room,echo]=x.after.fx.stages.slice(2)
+  room.status=echo.status='adjusted'
+  room.routing.measured_send_db=-24.5
+  echo.routing.measured_send_db=-29.99
+  const counts=main(x.args)
+  const result=main([...x.args,'--text'])
+  assert.match(result,/Room send \| -21\.006 dB to -24\.500 dB\nEcho send \| -30\.000 dB to -29\.990 dB/)
+  assert.doesNotMatch(result,/private|ReaDelay|ReaVerbate|capture|\.json|unix_s|37/)
+  assert.equal(counts.controls.room.adjusted,1)
+  assert.equal(counts.controls.echo.adjusted,1)
+  assert.doesNotMatch(JSON.stringify(counts),/send_db|measured|dB|-21\.006|-24\.5|-29\.99/)
+  assert.deepEqual(main(x.args),counts)
+  assert.equal(x.cli.mock.callCount(),6)
+})
+
+test('snapshot text withholds send values on non-gain edits, ambiguous routing and unverified stages',t=>{
+  const x=spaceSnapshots(t)
+  const room=x.after.fx.stages[2]
+  room.status='adjusted'
+  room.controls[0].measured=38
+  const text=()=>main([...x.args,'--text'])
+  assert.match(text(),/room adjusted/)
+  for (const db of [-21,-21.009,null,'private-value']) {
+    room.routing.measured_send_db=db
+    assert.doesNotMatch(text(),/dB|private/)
+  }
+  room.routing.measured_send_db=-24
+  for (const change of [
+    s=>{s.status='bypassed'},s=>{s.status='unavailable'},s=>{s.unavailable_reason='offline'},
+    s=>{s.effect='private-replacement'},s=>{s.track='private-track'},s=>{s.slot=1},
+    s=>{s.routing.routed=false},s=>{s.routing.planned_send_db=-20},s=>{delete s.routing}
+  ]) {
+    const stage=structuredClone(room)
+    change(stage)
+    x.after.fx.stages[2]=stage
+    assert.doesNotMatch(text(),/dB|private/)
+  }
+  x.after.fx.stages[2]=room
+  x.before.fx.stages[2].status='adjusted'
+  assert.doesNotMatch(text(),/dB/)
+  x.before.fx.stages[2].status='confirmed'
+  x.before.fx.stages[2].routing.measured_send_db=-21.008
+  room.routing.measured_send_db=-21.012
+  assert.doesNotMatch(text(),/dB/)
 })
 
 test('snapshot mode requires two ordered captures from the verified run and variant',t=>{

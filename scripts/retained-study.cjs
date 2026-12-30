@@ -220,7 +220,7 @@ function sameVariant(pair) {
 
 // A single observation pair has no worksheet eligibility or recurrence.
 // Only the explicitly supplied local CLI can produce the two readbacks.
-function snapshots(args) {
+function snapshots(args,text=false) {
   check(args.length===6 && args[1]==='--meek' && args.slice(2).every(x=>x.trim()),
     'Use --snapshots --meek EXECUTABLE BUNDLE BEFORE AFTER')
   const [meek,bundle,...files]=args.slice(2).map(x=>path.resolve(x))
@@ -253,11 +253,29 @@ function snapshots(args) {
   for (const [key,{planned,kept,adjusted,removed,bypassed,unknown,baseline_mismatch}] of Object.entries(counts.controls)) {
     counts.controls[key]={planned,matched:kept,adjusted,removed,bypassed,unknown,baseline_mismatch}
   }
-  return counts
+  return text?snapshotText(counts,pair,report):counts
 }
 
-// Format only the verified counts. Never interpolate snapshot or worksheet data.
-function snapshotText({controls,context,fader_balance}) {
+function gainRange(before,after) {
+  const db=n=>(n>=0?'+':'')+n.toFixed(3)+' dB'
+  return db(before)+' to '+db(after)
+}
+
+// An adjusted return can be a plugin edit alone. Check both actual sends
+// against the same plan and each other using retained's strict dB tolerance.
+function sendChange(pair,spec,role,label) {
+  const valid=n=>Number.isFinite(n) && n>=-240 && n<=24
+  const same=(a,b)=>Math.abs(a-b)<0.01-4*Number.EPSILON*Math.max(1,Math.abs(a),Math.abs(b))
+  const planned=spec.send_db
+  const stages=pair.map(x=>x.fx.stages.find(s=>s.role===role))
+  if (!valid(planned) || !stages.every(s=>s.track==='Vocal '+label && s.slot===0 && s.effect===spec.effect &&
+    s.routing?.routed===true && s.routing.planned_send_db===planned && valid(s.routing.measured_send_db))) return
+  const [a,b]=stages.map(s=>s.routing.measured_send_db)
+  if (same(a,planned) && !same(b,planned) && !same(a,b)) return gainRange(a,b)
+}
+
+// Only fixed labels, verified counts and measured numeric readbacks are public.
+function snapshotText({controls,context,fader_balance},pair,report) {
   const labels={
     matched:'matched',adjusted:'adjusted',removed:'removed',bypassed:'bypassed',
     unknown:'unknown',baseline_mismatch:'different from plan at start'
@@ -273,11 +291,18 @@ function snapshotText({controls,context,fader_balance}) {
     'Faders | vocal '+fader(controls.vocal)+', backing '+fader(controls.instrumental),
     'Fader difference | '+difference[Object.keys(difference).find(k=>fader_balance[k])]
   ]
+  if (fader_balance.vocal_higher || fader_balance.vocal_lower)
+    lines.push('Vocal minus backing | '+gainRange(...pair.map(x=>x.fader_balance.measured_db)))
   const rides=Object.keys(labels).filter(k=>controls.rides[k]).map(k=>controls.rides[k]+' '+labels[k])
   if (rides.length) lines.push('Pre-FX rides | '+rides.join(', '))
   const effects={low_mid:'low-mid EQ',leveling:'leveling',de_essing:'de-essing',room:'room',echo:'echo'}
   const planned=Object.keys(effects).filter(k=>controls[k].planned)
   if (planned.length) lines.push('Planned effects | '+planned.map(k=>effects[k]+' '+status(controls[k])).join(', '))
+  for (const [role,label,index] of [['room','Room',0],['echo','Echo',1]]) {
+    if (!controls[role].adjusted) continue
+    const range=sendChange(pair,report.space.returns[index],role,label)
+    if (range) lines.push(label+' send | '+range)
+  }
 
   const names={
     vocal_pre_fx:'vocal pre-FX envelope',instrumental_pre_fx:'backing pre-FX envelope',
@@ -299,7 +324,7 @@ function main(args) {
     try {
       if (!args.includes('--text')) return snapshots(args)
       check(args.indexOf('--text')===args.lastIndexOf('--text'),'Use --text once')
-      return snapshotText(snapshots(args.filter(arg=>arg!=='--text')))
+      return snapshots(args.filter(arg=>arg!=='--text'),true)
     }
     catch (e) {
       if (e instanceof StudyError) throw e

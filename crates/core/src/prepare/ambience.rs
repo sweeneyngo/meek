@@ -11,7 +11,11 @@ pub struct Ambience {
     pub room_gap: Option<SpaceCheck>,
     pub echo_entry: Option<SpaceCheck>,
     pub tested_starts: usize,
+    /// Both windows contain activity, possibly at different offsets. Drives the send policy.
     pub overlapping_starts: usize,
+    /// Subsets with activity at matching offsets in one or more hops, then two consecutive hops.
+    pub coincident_starts: usize,
+    pub sustained_coincident_starts: usize,
     pub reason: &'static str,
 }
 
@@ -84,6 +88,8 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
         echo_entry: None,
         tested_starts: 0,
         overlapping_starts: 0,
+        coincident_starts: 0,
+        sustained_coincident_starts: 0,
         reason: "insufficient_activity",
     };
     if p.neutral || !(120.0..=750.0).contains(&delay_ms) || p.phrases.is_empty() {
@@ -139,10 +145,19 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
         result.tested_starts += 1;
         if active[i - delay..i - delay + 8].contains(&true) {
             result.overlapping_starts += 1;
-            // Keep the broad policy count above. Only point to a specific
-            // entry if both sides are active together for at least 20 ms.
+            // Rounding the delay can put a brief collision on opposite sides
+            // of a hop boundary. Report stronger evidence without relaxing
+            // onset protection. Count each entry once, even if echo is omitted.
             let shared = |j: usize| active[j] && active[j - delay];
-            if (i..i + 7).any(|j| shared(j) && shared(j + 1)) && level(&bed[i..i + 8]) + p.instrumental_db > -65. {
+            if !(i..i + 8).any(shared) {
+                continue;
+            }
+            result.coincident_starts += 1;
+            if !(i..i + 7).any(|j| shared(j) && shared(j + 1)) {
+                continue;
+            }
+            result.sustained_coincident_starts += 1;
+            if level(&bed[i..i + 8]) + p.instrumental_db > -65. {
                 let earlier = i - delay;
                 let gap = level(&voice[earlier..earlier + 8]) - level(&voice[i..i + 8]);
                 SpaceCheck::consider(&mut echo_entry, earlier, i, 8, gap);

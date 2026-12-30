@@ -175,6 +175,8 @@ fn vocal_observations() {
     let decision = meek_core::prepare::ambience(&tail, &signal(0.08), &r.plan, &r.observations, 120.);
     assert_eq!(decision.reason, "check_existing_tail");
     assert!(decision.room_db.is_none() && decision.echo_db.is_none());
+    assert_eq!(decision.tested_starts, 0);
+    assert_eq!((decision.coincident_starts, decision.sustained_coincident_starts), (0, 0));
     tail.0[1] = tail.0[0].clone();
     assert!(review(&tail, false).observations.is_empty());
     // The same dry decay has substantial side energy when panned, even
@@ -489,6 +491,7 @@ fn ambience_responds_to_spacing_and_exposure() {
     let inspect = |bed: &Audio, ms| ambience(&voice, bed, &p, &[], ms);
     let clear = inspect(&bed, 120.);
     assert_eq!((clear.tested_starts, clear.overlapping_starts), (7, 0));
+    assert_eq!((clear.coincident_starts, clear.sustained_coincident_starts), (0, 0));
     assert_eq!((clear.room_db, clear.echo_db), (Some(-21.), Some(-28.)));
     assert_eq!(clear, inspect(&bed, 120.));
     // An exposed opening has no preceding backing to trigger a transition.
@@ -511,6 +514,7 @@ fn ambience_responds_to_spacing_and_exposure() {
     assert_eq!((sparse.room_db, sparse.echo_db), (None, None));
     let clash = inspect(&bed, 300.);
     assert_eq!(clash.overlapping_starts, 7);
+    assert_eq!((clash.coincident_starts, clash.sustained_coincident_starts), (7, 7));
     assert_eq!(clash.reason, "echo_overlaps_entries");
     assert_eq!(clash.echo_db, None);
     assert_eq!(clash.echo_entry, None);
@@ -523,6 +527,63 @@ fn ambience_responds_to_spacing_and_exposure() {
     assert_eq!((exposed.room_db, exposed.echo_db), (Some(-27.), Some(-34.)));
     assert_eq!(inspect(&Audio::zeros(SR), 120.).room_db, None);
     assert_eq!(inspect(&bed, f64::NAN).room_db, None);
+}
+
+#[test]
+fn echo_entry_counts_distinguish_a_glancing_repeat_from_sustained_activity() {
+    use meek_core::{dsp::HOP, prepare::ambience};
+    let mut voice = Audio::zeros(9 * SR);
+    let mut bed = Audio::zeros(voice.len());
+    let mut phrases = vec![];
+    for ch in &mut bed.0 {
+        ch.fill(0.08);
+    }
+    // At a 250 ms tap the first five repeats cover the full entry. Leave
+    // the sixth at the boundary and the last two well clear.
+    for (i, hops) in [83, 83, 83, 83, 83, 75, 65, 65, 65].into_iter().enumerate() {
+        let end = i * SR + hops * HOP;
+        phrases.push([i * SR, end]);
+        for ch in &mut voice.0 {
+            ch[i * SR..end].fill(0.08);
+        }
+    }
+    let src = Source {
+        rate: SR,
+        frames: voice.len(),
+        channels: 2,
+    };
+    let mut p = plan(&voice, &bed, src.clone(), src, false).unwrap();
+    p.phrases = phrases;
+    p.vocal_db = 0.;
+    p.instrumental_db = 0.;
+    let before = ambience(&voice, &bed, &p, &[], 250.);
+    assert_eq!((before.tested_starts, before.overlapping_starts), (8, 5));
+    assert_eq!((before.coincident_starts, before.sustained_coincident_starts), (5, 5));
+    assert_eq!((before.room_db, before.echo_db), (Some(-21.), Some(-32.)));
+
+    let edge = p.phrases[5][1];
+    p.phrases[5][1] = edge + 8 * HOP;
+    // A repeat in the first hop can finish just as the new voice starts
+    // in the second. Two separate matches still need not be consecutive.
+    for (offsets, first, counts) in [
+        (&[0][..], 0., (5, 5)),
+        (&[0][..], 0.08, (6, 5)),
+        (&[0, 7][..], 0.08, (6, 5)),
+        (&[6, 7][..], 0.08, (6, 6)),
+    ] {
+        for ch in &mut voice.0 {
+            ch[6 * SR..6 * SR + HOP].fill(first);
+            ch[edge..edge + 8 * HOP].fill(0.);
+            for &offset in offsets {
+                ch[edge + offset * HOP..edge + (offset + 1) * HOP].fill(0.08);
+            }
+        }
+        let result = ambience(&voice, &bed, &p, &[], 250.);
+        assert_eq!((result.tested_starts, result.overlapping_starts), (8, 6));
+        assert_eq!((result.coincident_starts, result.sustained_coincident_starts), counts);
+        assert_eq!(result.reason, "echo_overlaps_entries");
+        assert_eq!((result.room_db, result.echo_db, result.echo_entry), (before.room_db, None, None));
+    }
 }
 
 #[test]
@@ -1348,6 +1409,7 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     let actual = inspect(&voice, &bed);
     assert_eq!(actual, inspect(&voice, &bed));
     assert_eq!((actual.tested_starts, actual.overlapping_starts), (7, 1));
+    assert_eq!((actual.coincident_starts, actual.sustained_coincident_starts), (1, 1));
     assert_eq!((actual.room_db, actual.echo_db), (Some(-21.), Some(-29.)));
     let gap = actual.room_gap.unwrap();
     assert_eq!((gap.source_start, gap.start, gap.end), (360 * HOP, 370 * HOP, 380 * HOP));
@@ -1362,6 +1424,7 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     }
     let separate = inspect(&voice, &bed);
     assert_eq!(separate.overlapping_starts, 1);
+    assert_eq!((separate.coincident_starts, separate.sustained_coincident_starts), (0, 0));
     assert_eq!(separate.echo_db, Some(-29.));
     assert_eq!(separate.echo_entry, None);
     for ch in &mut bed.0 {
@@ -1409,6 +1472,48 @@ fn leveling_recovery_can_cross_a_second_but_cannot_skip_a_gap() {
             assert_eq!(cue.recovery, [quiet, quiet + 4 * HOP]);
             assert!((cue.drop_db - 9.54).abs() < 0.01);
         }
+    }
+}
+
+#[test]
+fn leveling_retries_only_the_missing_audition_on_shifted_seconds() {
+    // The first second qualifies for leveling but its shoulder delays recovery.
+    // Two separate accents in the next second raise its median to the crest.
+    // The half-second grid isolates the first accent from the other two.
+    for (shoulder, shared, blip_bed, expected_ms) in [
+        (true, false, None, Some(1340)),
+        (true, true, None, None),
+        // Identical vocal. Changing only the backing under a separate 10 ms
+        // accent must never make the later shared peak eligible.
+        (true, true, Some(0.12), None),
+        (true, true, Some(0.04), None),
+        (false, false, None, Some(440)),
+    ] {
+        let accent = |ms| matches!(ms, 1000..1380 | 1600..1980);
+        let voice = |ms| match ms {
+            80..480 => 0.115,
+            480..580 if shoulder => 0.08,
+            700..710 if blip_bed.is_some() => 0.12,
+            _ if accent(ms) => 0.12,
+            _ => 0.04,
+        };
+        let bed = |ms| match ms {
+            700..710 => blip_bed.unwrap_or(0.04),
+            _ if shared && accent(ms) => 0.12,
+            _ => 0.04,
+        };
+        let review = review_paired_export(voice, bed, 0., true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((r.active_windows, r.peak_windows), (8, 4));
+        assert_eq!((f.leveling_threshold_db, r.leveling_ratio), (Some(-22.4), Some(1.95)));
+        // A valid original cue wins even when the shifted peak is stronger.
+        let expected = expected_ms.map(|ms| {
+            let a = ms * SR / 1000;
+            ([a, a + SR / 25], [a + SR / 25, a + 2 * SR / 25])
+        });
+        assert_eq!(r.leveling_check.map(|c| (c.peak, c.recovery)), expected);
     }
 }
 

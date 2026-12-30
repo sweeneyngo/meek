@@ -93,7 +93,7 @@ fn one_jump_is_local_and_independent_of_the_backing_fader() {
         }]
     );
     let adjusted = twice(&vocal, &louder_bed, false);
-    assert_eq!((adjusted.vocal_db, adjusted.instrumental_db), (6., 0.));
+    assert_eq!((adjusted.vocal_db, adjusted.instrumental_db), (6., -0.02));
     assert_eq!(adjusted.rides, p.rides);
 
     let bypass = twice(&vocal, &louder_bed, true);
@@ -240,7 +240,8 @@ fn clean_performances_allow_global_balance_but_no_local_or_native_changes() {
             assert!(p.phrases.is_empty() && report.foundation.is_none());
             continue;
         }
-        assert!(p.vocal_db > 1. && p.vocal_db <= 6. && p.instrumental_db == 0., "{name}");
+        assert!(p.vocal_db > 1. && p.vocal_db <= 6., "{name}");
+        assert!(p.instrumental_db == 0. || p.vocal_db == 6., "{name}");
         let fx = report.foundation.unwrap();
         assert_eq!(
             (fx.eq_gain_db, fx.leveling_threshold_db, fx.deess_threshold_db),

@@ -470,20 +470,21 @@ fn uneven_section_reversal_withholds_both_lifts_and_cuts() {
 fn section_audition_is_limited_by_the_weakest_post_fader_gap() {
     let voice = section_tone(24);
     for dir in [-1., 1.] {
-        // The 6 dB fader limit leaves 2 dB opposing the backing shift.
-        // A 4 dB shift clears it by 2 dB, then the last cell limits the trial.
+        // The fader matches the original 8 dB gap. In the last cell the voice
+        // follows the backing by 1.4 dB, so the remaining gap limits the trial.
         let gain = |db: f64| 10_f64.powf(dir * db / 20.) as f32;
         let bed = section_change(&voice, gain(-8.), 0);
         let first = section_change(&bed, gain(4.), 16);
-        let inspect = |last| inspect_section(&voice, &section_change(&first, gain(last - 4.), 20), false);
-        let r = inspect(3.243);
-        assert_eq!(r.plan.vocal_db - r.plan.instrumental_db, -6. * dir);
+        let lead = section_change(&voice, gain(1.4), 20);
+        let inspect = |last| inspect_section(&lead, &section_change(&first, gain(last - 4.), 20), false);
+        let r = inspect(2.643);
+        assert_eq!(r.plan.vocal_db - r.plan.instrumental_db, -8. * dir);
         assert_eq!(r.sections.len(), 1);
         let note = &r.sections[0];
         assert_eq!((note.min_gap_db, note.min_gap_start), (1.24, 20 * SR));
         assert_eq!(note.audition_db, 1.24 * dir);
         // A 0.99 dB residual leaves only one qualifying four-second cell.
-        assert!(inspect(2.99).sections.is_empty());
+        assert!(inspect(2.39).sections.is_empty());
     }
 }
 

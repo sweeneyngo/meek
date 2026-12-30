@@ -10,7 +10,7 @@ function trialLevel(plan,raw) {
     Math.abs(delta)>=0.1 && Math.abs(delta)<=1,
     'Use one vocal trial of 0.10 to 1.00 dB in either direction on a non-neutral preview')
   const level = Number((plan.vocal_db+delta).toFixed(2))
-  assert(level>=-60 && level<=6 && Math.abs(level-plan.instrumental_db)<=6.001,
+  assert(level>=-60 && level<=6 && Math.abs(level-plan.instrumental_db)<=24.001,
     'Vocal trial exceeds the fader or relative level limit')
   return level
 }

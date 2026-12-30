@@ -476,6 +476,8 @@ test('excluded pairs cannot turn missing evidence into a measured tie',t=>{
   const result=main(['summarize',...dirs])
   assert.equal(result.submitted,5)
   assert.equal(result.eligible,0)
+  assert.equal(result.edited_outcomes.manual.publication.unknown,0)
+  assert.equal(result.edited_outcomes.assisted.remaining_repairs.total,null)
   assert.equal(result.active_percent.pairs+result.active_percent.zero_manual+result.active_percent.unrepresentable,0)
   assert.deepEqual(result.excluded,{duplicate:0,incomplete:1,incomparable:1,generated:1,familiar:1,prior_exposure:1})
   for(const change of Object.values(result.changes)) {
@@ -562,6 +564,101 @@ test('all tied recurring categories survive, with a clear denominator and no lis
   assert.deepEqual(main(['summarize',dirs[0]]).most_repeated_kept_assisted,[])
 })
 
+test('finished edits have separate denominators for remaining repairs and publication',t=>{
+  const rows=[
+    [3,'hold',0,'publish'],[0,'publish',1,'hold'],[0,'unsure',0,'unsure'],
+    [null,'hold',2,null],[null,null,null,null]
+  ]
+  const dirs=rows.map(([m,md,a,ad],i)=>summaryPair(t,'private-outcome-'+i,(manual,assisted)=>{
+    for (const [x,n,d] of [[manual,m,md],[assisted,a,ad]]) {
+      x.still_needs_work=n>0
+      x.remaining_repairs=n
+      x.publication_decision=d
+      x.publication_reason=d?'private-reason':null
+    }
+  }))
+  const result=main(['summarize',...dirs])
+  assert.equal(result.timing.included,5)
+  assert.deepEqual(result.edited_outcomes,{
+    manual:{
+      remaining_repairs:{known:3,unknown:2,invalid:0,zero:2,total:3},
+      publication:{known:4,unknown:1,invalid:0,publish:1,hold:2,unsure:1}
+    },
+    assisted:{
+      remaining_repairs:{known:4,unknown:1,invalid:0,zero:2,total:3},
+      publication:{known:3,unknown:2,invalid:0,publish:1,hold:1,unsure:1}
+    },
+    paired_remaining:{pairs:3,fewer:1,same:1,more:1}
+  })
+  assert.equal(result.listening,null)
+  assert.doesNotMatch(JSON.stringify(result),/private-|publication_reason/)
+  assert.deepEqual(main(['summarize',...dirs.reverse()]),result)
+})
+
+test('old sheets stay unknown and measured zero stays distinct from absent outcomes',t=>{
+  const {dir,manual,assisted,run}=fixture(t)
+  manual.material=assisted.material='reserved'
+  run()
+  const summary=()=>main(['summarize',dir])
+  const empty=summary()
+  for (const x of [manual,assisted]) {
+    delete x.remaining_repairs
+    delete x.publication_decision
+    delete x.publication_reason
+  }
+  assert.equal(run().status,'paired')
+  assert.deepEqual(summary(),empty)
+  assert.equal(empty.edited_outcomes.manual.remaining_repairs.total,null)
+  assert.equal(empty.edited_outcomes.assisted.publication.unknown,1)
+  manual.remaining_repairs=0
+  run()
+  const out=summary().edited_outcomes
+  assert.equal(out.manual.remaining_repairs.total,0)
+  assert.equal(out.paired_remaining.pairs,0)
+  assert.equal(out.paired_remaining.same,0)
+})
+
+test('inconsistent optional answers never supply counts or change the blind review',t=>{
+  const group=reviewPair(t,'private-decisions')
+  const file=path.join(group[0],'assisted.json')
+  const x=JSON.parse(fs.readFileSync(file))
+  const review=()=>main(['review',...group])
+  const original=review()
+  for (const [work,n,choice,reason,badCount,badDecision] of [
+    [false,1,'publish','private-why',1,1],[true,0,'hold','private-why',1,0],
+    [true,1,'publish','private-why',0,1],[false,0,'hold','  ',0,1],
+    [false,-1,'unsure',null,1,1],[false,0.5,null,'private-orphan',1,1],
+    [false,'0','private-choice','private-why',1,1],[false,null,'publish',false,0,1],
+    [false,Number.MAX_SAFE_INTEGER+1,null,null,1,0],[false,0,'publish','private-why',0,0]
+  ]) {
+    Object.assign(x,{still_needs_work:work,remaining_repairs:n,publication_decision:choice,publication_reason:reason})
+    fs.writeFileSync(file,JSON.stringify(x))
+    const single=check(group[0]), result=main(['summarize',group[0]])
+    assert.equal(single.status,'paired')
+    assert.equal(result.timing.included,1)
+    const {remaining_repairs:r,publication:p}=result.edited_outcomes.assisted
+    assert.equal(r.invalid,badCount)
+    assert.equal(p.invalid,badDecision)
+    assert.equal(r.known+r.unknown+r.invalid,1)
+    assert.equal(p.known+p.unknown+p.invalid,1)
+    assert.equal(p.publish+p.hold+p.unsure,p.known)
+    assert.deepEqual(review(),original)
+    assert.doesNotMatch(JSON.stringify([single,result]),/private-|publication_reason/)
+  }
+})
+
+test('large remaining repair counts preserve paired comparisons without an unsafe total',t=>{
+  const dirs=[1,2].map(i=>summaryPair(t,'large-'+i,(m,a)=>{
+    m.still_needs_work=true
+    m.remaining_repairs=Number.MAX_SAFE_INTEGER
+    a.remaining_repairs=0
+  }))
+  const out=main(['summarize',...dirs]).edited_outcomes
+  assert.equal(out.manual.remaining_repairs.known,2)
+  assert.equal(out.manual.remaining_repairs.total,null)
+  assert.equal(out.paired_remaining.fewer,2)
+})
+
 test('a stopped import cannot reverse the median or contribute repairs, even with complete worksheets',t=>{
   const good=summaryPair(t,'private-good',(m,a)=>{
     m.seconds.active_edit=100
@@ -574,6 +671,7 @@ test('a stopped import cannot reverse the median or contribute repairs, even wit
     a.repairs=1
     a.first_repairs=[{elapsed:9,passage:'verse',problem:'tone',kept:true,before:0,after:1,unit:'dB',why:'private-fix'}]
     a.still_needs_work=true
+    Object.assign(a,{remaining_repairs:2,publication_decision:'hold',publication_reason:'private-stop'})
   })
   const summarize=(...dirs)=>main(['summarize',...dirs])
   const baseline=summarize(good)
@@ -589,7 +687,7 @@ test('a stopped import cannot reverse the median or contribute repairs, even wit
   assert.equal(result.eligible,2) // retained-study still needs to report the stop in coverage
   assert.deepEqual(result.timing,{included:1,import_stopped:1})
   assert.equal(result.changes.active.median,1)
-  for (const key of ['changes','active_percent','first_repair','early_repairs','assisted_cli_seconds','still_needs_work'])
+  for (const key of ['changes','active_percent','first_repair','early_repairs','assisted_cli_seconds','still_needs_work','edited_outcomes'])
     assert.deepEqual(result[key],baseline[key])
   assert.deepEqual(summarize(stopped,good),result)
   assert.doesNotMatch(JSON.stringify([result,single]),/private-/)
@@ -628,7 +726,10 @@ test('either optional endpoint can flag a stop after duplicate and worksheet exc
 })
 
 test('summary leaves listening keys sealed and refuses malformed private input as a whole',t=>{
-  const dir=summaryPair(t,'private-key')
+  const dir=summaryPair(t,'private-key',m=>{
+    m.publication_decision='publish'
+    m.publication_reason='private-publication'
+  })
   assert.throws(()=>main(['summarize']))
   assert.throws(()=>main(['summarize',dir,' ']))
   const {spawnSync}=require('node:child_process')
@@ -638,6 +739,7 @@ test('summary leaves listening keys sealed and refuses malformed private input a
   const valid=invoke()
   assert.equal(valid.status,0)
   assert.equal(JSON.parse(valid.stdout).eligible,1)
+  assert.equal(JSON.parse(valid.stdout).edited_outcomes.manual.publication.publish,1)
   fs.writeFileSync(path.join(dir,'manual.json'),'{ "private-invalid": ')
   const invalid=invoke()
   assert.equal(invalid.status,1)

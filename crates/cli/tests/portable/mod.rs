@@ -18,6 +18,7 @@ fn relocated_importers_share_the_plan_and_only_local_media() {
         ("balance", &[][..]),
         ("foundation", &["--foundation"][..]),
         ("space", &["--space", "--fixed-space"][..]),
+        ("capture", &["--space", "--fixed-space", "--capture-import"][..]),
     ] {
         let out = args(d).arg(name).args(options).output().unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -35,8 +36,12 @@ fn relocated_importers_share_the_plan_and_only_local_media() {
             "Snapshot.lua",
         ]);
         for (key, script, enabled) in [
-            ("foundation", "Open Foundation.lua", matches!(name, "foundation" | "space")),
-            ("space", "Open Space.lua", name == "space"),
+            (
+                "foundation",
+                "Open Foundation.lua",
+                matches!(name, "foundation" | "space" | "capture"),
+            ),
+            ("space", "Open Space.lua", matches!(name, "space" | "capture")),
         ] {
             assert_eq!(report[key]["entry"].as_str(), enabled.then_some(script));
             if enabled {
@@ -91,8 +96,26 @@ fn relocated_importers_share_the_plan_and_only_local_media() {
             }
             if file.starts_with("Open ") {
                 assert!(body.starts_with(&header), "Wrong importer configuration in {file}");
+                let (_, tail) = body.split_once(include_str!("../../src/open.lua")).unwrap();
+                if name == "capture" {
+                    assert!(tail.trim_start().starts_with("if ok then"));
+                    assert!(tail.contains("pcall(function()") && tail.contains("assert(capture())"));
+                    assert!(tail.contains(include_str!("../../src/snapshot.lua")));
+                    assert!(tail.contains(include_str!("../../src/snapshot-write.lua")));
+                    assert_eq!(tail.matches("Wrote snapshot-").count(), 1);
+                    assert!(!tail.contains("TrackFX_SetEnabled") && !tail.contains("SetMediaTrackInfo_Value"));
+                } else {
+                    assert!(tail.is_empty());
+                }
             }
         }
         assert!(read("Snapshot.lua").starts_with(&format!("{run}local names={{'vocal.wav','instrumental.flac'}}\n")));
+        if name == "capture" {
+            let normal = fs::read_to_string(destination.path().join("移動 space/Snapshot.lua")).unwrap();
+            assert_eq!(
+                normal.lines().skip(1).collect::<Vec<_>>(),
+                read("Snapshot.lua").lines().skip(1).collect::<Vec<_>>()
+            );
+        }
     }
 }

@@ -141,6 +141,8 @@ node scripts/paired.cjs review ../log-a a/verse a/chorus a/control ../log-b b/ve
 
 Read `preferred` alongside `damage`. A listener can prefer a take and still flag a new problem. Ties and uncertainty count separately. `aa_only_damage` counts passages where the AA take alone had a damage flag. Investigate any such protected line before keeping a revision. Use `passages` as the denominator for these counts and report `recordings` alongside it. Three passages from one recording share a performance and a mixer.
 
+Completed reviews include `verse_chorus_overlap`. Read `overlapping_recordings` out of `recordings` to see how often the verse and chorus shared any frames. Touching boundaries count as zero. For each recording, the command divides the shared frame count by the length of the shorter passage. `maximum_fraction_of_shorter` reports the largest of these fractions. An exact 1 means full containment. A one-frame shift can also round to 100% on display. Check the passages privately before drawing conclusions about sparse and dense sections. Protected lines can sit inside either passage and do not affect this measure. Overlap does not change eligibility.
+
 After a complete reveal, compare the same passage in `damage_pairs.neutral` and `damage_pairs.manual`. Each comparison counts `aa_only`, `other_only`, `both` and `neither` within that pair. These four counts add to the passage count. For example, when AA and manual are flagged but neutral is clear, the neutral comparison counts `aa_only`, the manual comparison counts `both`, and the three-way `aa_only_damage` count stays unchanged. The two comparisons share the same passages. Do not add them or infer the cause of a flag.
 
 ## Decision

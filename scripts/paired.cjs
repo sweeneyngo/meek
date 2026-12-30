@@ -396,6 +396,20 @@ function summarize(dirs) {
   }
 }
 
+// Both sheets already match the linked passages. Ends are exclusive and a
+// protected line can deliberately sit inside either range.
+function verseChorusOverlap(included) {
+  let overlapping_recordings=0, maximum_fraction_of_shorter=0
+  for (const {ranges} of included) {
+    const {verse:[v0,v1],chorus:[c0,c1]}=ranges[0]
+    const shared=Math.min(v1,c1)-Math.max(v0,c0)
+    if (shared<=0) continue
+    overlapping_recordings++
+    maximum_fraction_of_shorter=Math.max(maximum_fraction_of_shorter,shared/Math.min(v1-v0,c1-c0))
+  }
+  return {recordings:included.length,overlapping_recordings,maximum_fraction_of_shorter}
+}
+
 function reviewPairs(args) {
   valid(args.length%4===0 && args.every(text),'Supply groups of PAIR VERSE CHORUS PROTECTED')
   const dirs=args.filter((_,i)=>i%4===0)
@@ -451,7 +465,7 @@ function reviewPairs(args) {
       }
     }
   }
-  return {...result,status:'reviewed',overall,by_passage}
+  return {...result,status:'reviewed',overall,by_passage,verse_chorus_overlap:verseChorusOverlap(included)}
 }
 
 function prepare(dir,args) {

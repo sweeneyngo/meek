@@ -94,8 +94,8 @@ fn deep_drops(levels: &[(usize, f64, f64, f64)], typical_v: f64, typical_b: f64,
         let first = i;
         let next_to = |a: usize, b: usize| levels.get(b).is_some_and(|x| x.0 == levels[a].0 + b - a);
         while i < levels.len() && next_to(first, i) {
-            let bridge = i > first && low(&levels[i]) && next_to(first, i + 1) && supported(&levels[i + 1]);
-            if !supported(&levels[i]) && !(bridge && supported(&levels[i - 1])) {
+            let bridge = || i > first && low(&levels[i]) && supported(&levels[i - 1]) && next_to(first, i + 1) && supported(&levels[i + 1]);
+            if !(supported(&levels[i]) || bridge()) {
                 break;
             }
             i += 1;

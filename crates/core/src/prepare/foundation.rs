@@ -206,7 +206,7 @@ pub(super) fn suggest(
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
             deess_range,
-            deess_spans: selection.wet_spans(),
+            deess_spans: selection.wet_spans(x),
             leveling_ratio: leveling.ratio,
             deess_ratio: result
                 .deess_threshold_db

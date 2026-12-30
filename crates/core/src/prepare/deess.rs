@@ -1,7 +1,9 @@
 //! Restrict the optional responsive detector to supported consonant interiors.
 use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, db, median, rounded};
 use crate::dsp::{Framer, N};
+use realfft::{RealFftPlanner, RealToComplex};
 use std::ops::Range;
+use std::sync::{Arc, LazyLock};
 
 /// Detection limits on the pre-insert vocal. No gain is applied to the audio.
 #[derive(Debug, Serialize, PartialEq)]
@@ -39,9 +41,88 @@ impl Selection {
         self.events.get(next).is_some_and(|&[a, _]| a <= start)
     }
 
-    pub(super) fn wet_spans(self) -> Vec<[usize; 2]> {
-        self.events.into_iter().map(|[a, z]| [a + HOP, z - HOP]).collect()
+    pub(super) fn wet_spans(self, x: &Audio) -> Vec<[usize; 2]> {
+        self.events
+            .into_iter()
+            .map(|[a, z]| [a + HOP, wet_end(x, a + HOP, z - HOP)])
+            .collect()
     }
+}
+
+// Mean power and first-difference power in the same stereo window. At
+// 48 kHz the latter is about 0.017 times the former for a 1 kHz sine and
+// 0.78 times for 7 kHz. Keep both measurements inside the window.
+fn local_power(x: &Audio, start: usize, len: usize) -> (f64, f64) {
+    let (mut power, mut change) = (0., 0.);
+    for channel in &x.0 {
+        let samples = &channel[start..start + len];
+        power += samples.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+        for w in samples.windows(2) {
+            change += (f64::from(w[1]) - f64::from(w[0])).powi(2);
+        }
+    }
+    (power / (2 * len) as f64, change / (2 * (len - 1)) as f64)
+}
+
+// A low tone can dominate a 1 ms block at some phases even while the high
+// tail continues. Require less than 1% of the windowed power in the detector
+// band (-20 dB relative) over the proposed trim and the following dry hop.
+fn clear_of_highs(x: &Audio, start: usize, end: usize) -> bool {
+    static FFT: LazyLock<Arc<dyn RealToComplex<f32>>> = LazyLock::new(|| RealFftPlanner::new().plan_fft_forward(HOP));
+    static WINDOW: LazyLock<[f32; HOP]> =
+        LazyLock::new(|| std::array::from_fn(|i| (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / HOP as f64).cos()) as f32));
+    let mut wave = FFT.make_input_vec();
+    let mut spectrum = FFT.make_output_vec();
+    let mut scratch = FFT.make_scratch_vec();
+    // Overlap so a short return of high energy cannot hide at the join
+    // of two tapered windows. Always include the following dry hop.
+    for at in (start..end).step_by(HOP / 2).chain(std::iter::once(end)) {
+        let (mut total, mut high) = (0., 0.);
+        for channel in &x.0 {
+            for (i, sample) in wave.iter_mut().enumerate() {
+                *sample = channel[at + i] * WINDOW[i];
+                total += f64::from(*sample).powi(2);
+            }
+            if FFT.process_with_scratch(&mut wave, &mut spectrum, &mut scratch).is_err() {
+                return false;
+            }
+            for bin in &spectrum[(5000 * HOP).div_ceil(SR)..=10000 * HOP / SR] {
+                high += f64::from(bin.norm_sqr());
+            }
+        }
+        // Unnormalized real FFT. Double the positive-frequency band power.
+        if 2. * high >= 0.01 * HOP as f64 * total {
+            return false;
+        }
+    }
+    true
+}
+
+// A centered spectrum can still see the burst after a quieter vowel starts.
+// Trim only a contiguous quiet, lower-frequency ending supported by the
+// following dry hop. Keep the full cue for leveling and at least 30 ms of Wet.
+fn wet_end(x: &Audio, start: usize, end: usize) -> usize {
+    const MS: usize = SR / 1000;
+    if end <= start + 3 * HOP {
+        return end;
+    }
+    let earliest = (start + 3 * HOP).max(end - 2 * HOP);
+    let (burst, change) = local_power(x, end - 3 * HOP, HOP);
+    if change < 0.25 * burst {
+        return end;
+    }
+    let softer = |at, len| {
+        let (power, change) = local_power(x, at, len);
+        power > 0. && 4. * power <= burst && change <= 0.1 * power
+    };
+    if !softer(end, HOP) {
+        return end;
+    }
+    let mut stop = end;
+    while stop >= earliest + MS && softer(stop - MS, MS) {
+        stop -= MS;
+    }
+    if stop < end && clear_of_highs(x, stop, end) { stop } else { end }
 }
 
 // Two channels of one-sided, unnormalized power. The spectrum excludes DC and
@@ -121,6 +202,130 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
 mod tests {
     use super::*;
     use crate::prepare::{Source, review_with_inserts};
+    use std::f64::consts::TAU;
+
+    #[test]
+    fn mixed_high_tails_keep_the_planned_end_across_lower_tone_phases() {
+        let src = Source {
+            rate: SR,
+            frames: 8 * SR,
+            channels: 2,
+        };
+        let mut voice = Audio::zeros(src.frames);
+        let mut bed = Audio::zeros(src.frames);
+        let body = 10_f64.powf(-0.9);
+        let tail = body * 10_f64.powf(-0.5);
+        // The 7 kHz tone falls to 10 dB below the 250 Hz tone but continues
+        // for 100 ms. Try a held and a rising body, each at four phases.
+        for i in 0..src.frames {
+            let second = i / SR;
+            let ms = (i % SR) as f64 * 1000. / SR as f64 - 560.;
+            let low = (TAU * (ms / 4. + (second % 4) as f64 / 8.)).sin();
+            let sample = if (-160.0..100.0).contains(&ms) {
+                let high = (tail + (1. - tail) * (-ms / 5.).clamp(0., 1.)).min((ms + 160.) / 5.);
+                let rise = if second < 4 { 1. } else { (ms / 5.).clamp(0., 1.) };
+                high * (TAU * 7. * ms).sin() + body * rise * low
+            } else {
+                low
+            };
+            for ch in &mut voice.0 {
+                ch[i] = (0.08 * sample) as f32;
+            }
+            for ch in &mut bed.0 {
+                ch[i] = (0.12 * (TAU * 800. * i as f64 / SR as f64).sin()) as f32;
+            }
+        }
+        let review = review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap();
+        assert!(review.plan.rides.is_empty());
+        let spans = review.foundation.unwrap().response.unwrap().deess_spans;
+        let cues: Vec<_> = review.observations.iter().filter(|n| n.kind == "possible_sibilance").collect();
+        assert_eq!((cues.len(), spans.len()), (8, 8));
+        for (i, [start, end]) in spans.into_iter().enumerate() {
+            assert_eq!([start, end], [cues[i].start + HOP, cues[i].end - HOP]);
+            assert_eq!(end, i * SR + 57 * HOP);
+        }
+    }
+
+    #[test]
+    fn wet_ends_at_the_quieter_tone_even_between_hops() {
+        let src = Source {
+            rate: SR,
+            frames: 6 * SR,
+            channels: 2,
+        };
+        let shifts = [0, 1, 3, 5, 7, 9];
+        let mut voice = Audio::zeros(src.frames);
+        let mut bed = Audio::zeros(src.frames);
+        let ms = SR / 1000;
+        for i in 0..src.frames {
+            let t = TAU * i as f64 / SR as f64;
+            let at = (i % SR) as f64 / ms as f64 - (400 + shifts[i / SR]) as f64;
+            // A 160 ms burst with 5 ms fades, then 100 ms at -18 dB relative.
+            let sample = if (0.0..160.0).contains(&at) {
+                (7000. * t).sin() * (at.min(160. - at) / 5.).min(1.)
+            } else {
+                let gain = if (160.0..260.0).contains(&at) { 10_f64.powf(-0.9) } else { 1. };
+                gain * (1000. * t).sin()
+            };
+            for ch in &mut voice.0 {
+                ch[i] = (0.08 * sample) as f32;
+            }
+            for ch in &mut bed.0 {
+                ch[i] = (0.12 * (800. * t).sin()) as f32;
+            }
+        }
+        let review = review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap();
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        assert_eq!(f.deess_threshold_db, Some(-29.));
+        let spans = f.response.unwrap().deess_spans;
+        let cues: Vec<_> = review.observations.iter().filter(|n| n.kind == "possible_sibilance").collect();
+        assert_eq!((cues.len(), spans.len()), (6, 6));
+        for (i, [start, end]) in spans.into_iter().enumerate() {
+            let transition = i * SR + (560 + shifts[i]) * ms;
+            assert_eq!(start, cues[i].start + HOP);
+            assert!(start <= transition - 120 * ms);
+            assert_eq!(end, transition);
+            assert!(end < cues[i].end - HOP);
+        }
+    }
+
+    #[test]
+    fn wet_end_protects_short_spans_and_high_or_unconfirmed_endings() {
+        let mut voice = Audio::zeros(8 * HOP);
+        let end = 7 * HOP;
+        for (hz, level, expected) in [(1000., 0.01, 6 * HOP), (7000., 0.01, end), (1000., 0.08, end), (1000., 0., end)] {
+            for (i, sample) in voice.0[0].iter_mut().enumerate() {
+                let (freq, amp) = if i < 6 * HOP { (7000., 0.08) } else { (hz, level) };
+                *sample = (amp * (TAU * freq * i as f64 / SR as f64).sin()) as f32;
+            }
+            assert_eq!(wet_end(&voice, HOP, end), expected);
+            assert_eq!(wet_end(&voice, 4 * HOP, end), end);
+            // A brief dip before the original end lacks support if highs resume.
+            voice.0[0].copy_within(5 * HOP..6 * HOP, end);
+            assert_eq!(wet_end(&voice, HOP, end), end);
+        }
+    }
+
+    #[test]
+    fn high_energy_at_a_window_join_keeps_the_original_end() {
+        let mut voice = Audio::zeros(8 * HOP);
+        let end = 7 * HOP;
+        for (i, sample) in voice.0[0].iter_mut().enumerate() {
+            let ms = (i as f64 - end as f64) * 1000. / SR as f64;
+            let high = (TAU * 7. * ms).sin();
+            let edge = (2. - ms.abs()).clamp(0., 1.);
+            *sample = if ms < -10. {
+                (0.08 * high) as f32
+            } else {
+                (0.01 * ((TAU * ms).sin() + 0.28 * edge * high)) as f32
+            };
+        }
+        assert!(clear_of_highs(&voice, end - HOP, end - HOP));
+        assert!(clear_of_highs(&voice, end, end));
+        assert!(!clear_of_highs(&voice, end - HOP, end));
+        assert_eq!(wet_end(&voice, HOP, end), end);
+    }
 
     #[test]
     fn context_stops_at_neighbors_and_requires_six_hops_on_each_side() {

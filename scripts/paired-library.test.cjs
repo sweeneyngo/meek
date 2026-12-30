@@ -212,6 +212,19 @@ test('paired references save only valid measurements and compare privately acros
   fs.writeFileSync(knownFile,JSON.stringify(old5))
   assert.deepEqual(run('inspect',{pairs:true,id:knownRecord.id}).record,old5)
   assert.equal(run('compare-stems',candidate).depth.count,1)
+  // Same five input prints remeasured under another label after migration.
+  const alias={...ref,id:'secret-id-new',song:'secret-song-new',type:'master'}
+  const live=run('compare-stems',{...ref,song:alias.song,source:'master'})
+  assert.equal(live.depth.groups[0].legacy_reuse_warning.candidate_matches,1)
+  assert.equal(run('add-stems',alias).version,8)
+  const peers=run('compare-stems',{...candidate,source:'master'})
+  for (const metric of [peers.prominence,peers.depth]) {
+    assert.equal(metric.count,2)
+    assert.equal(metric.groups[0].legacy_reuse_warning.peer_matches,2)
+    assert(!metric.groups[0].reuse_warning)
+  }
+  assert.deepEqual(run('inspect',{pairs:true,id:knownRecord.id}).record,old5)
+  assert(run('remove',{pairs:true,id:alias.id}).removed)
   for(const bad of [{version:4},{type:'estimate'},{passage:null},{passage:'secret-passage/broken'}]) {
     fs.writeFileSync(knownFile,JSON.stringify({...knownRecord,...bad}))
     run('list',{pairs:true},false)

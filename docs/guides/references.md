@@ -172,12 +172,17 @@ This example compares prominence. To check return level as well, supply both `--
 
 #### Check recording labels in stem comparisons
 
-In `compare-stems`, each source group under `prominence` or `depth` can include a `reuse_warning`. It checks eligible readings in the same section for exact agreement on start and end seconds, both unrounded medians, depth availability and all activity and overlap counts. Readings with a measured activity split cannot match older readings without one. Passage keys can differ. A reading without depth can contribute only to the prominence warning.
+In `compare-stems`, each source group under `prominence` or `depth` can include two recording label warnings. Both check eligible readings in the same section for exact agreement on start and end seconds, both unrounded medians, depth availability and the activity and overlap counts shared by both records. Passage keys can differ. A reading without depth can contribute only to the prominence warning.
+
+- `reuse_warning` requires all readings to match, including any measured direct-only and returns-only counts.
+- `legacy_reuse_warning` flags a match between a reading with a measured split and an older one without it. The older split remains unknown. Two measured splits that disagree cannot trigger this warning on their own. Unchecked estimates remain excluded.
+
+Both warnings report anonymous counts.
 
 - `peer_matches` counts song keys matching another key in that group.
 - `candidate_matches` counts song keys matching the current candidate or a saved reading of the excluded candidate in that source group.
 
-Each key counts once per category. The counts can overlap. The warning leaves votes, holdouts and status unchanged. In a generated example, five extra labels for one recording moved the prominence difference from +2 to −4 dB. Omitting any single label still gave −4 dB.
+Each key counts once per category across the two warnings. An exact match takes precedence in that category. Peer and candidate counts can overlap. The warnings leave votes, holdouts and status unchanged. In a generated test, remeasuring one of three recordings under a new label after migration gave four apparent songs and changed the status from `fallback` to `descriptive`.
 
 Check the recording labels privately. Independent stems can yield identical summaries, and different windows or readings can hide reuse. The report includes no matching keys or times.
 

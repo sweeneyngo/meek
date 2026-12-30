@@ -10,7 +10,7 @@ The command reads only `verified.json` and `vocal.wav` in each folder and prints
 
 ## Read one window at a time
 
-- `overlap` uses the saved sustained cue. If present, `control` gets a separate fit. Otherwise a trial without an overlap uses `measured_window`, the half second the preview selected for the largest eligible difference. That selection favors large changes. Do not extrapolate it to the whole recording.
+- `overlap` uses the saved sustained cue. A trial without that cue uses `measured_window`, the half second the preview selected for the largest eligible difference. That selection favors large changes. Do not extrapolate it to the whole recording. Either kind of trial can include a separate fit for a saved `control`.
 - Frame positions use 48 kHz and exclude the end frame. The wet prints include downstream processing and returns, before playback trims. The helper never reads the lift, listening order or ratings.
 - `bell_gain_db` is the planned bell setting. `wet_change_db` compares enabled RMS with bypass RMS. `difference_dbfs` gives the RMS level of the sample difference, with null for exact equality. Check that scale before comparing fractions.
 - `fit.gain_db` describes the best positive constant multiplier on the bypassed print. It can fall outside the allowed fader range. It is independent of the optional +0.5 dB listening take.

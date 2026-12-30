@@ -12,6 +12,9 @@ pub struct Foundation {
     pub eq_gain_db: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eq_audition: Option<EqAudition>,
+    /// A dry control to check against a later wet comparison when there is no sustained overlap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_control_candidate: Option<[usize; 2]>,
     pub leveling_threshold_db: Option<f64>,
     pub deess_threshold_db: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -174,6 +177,8 @@ pub(super) fn suggest(
         .collect();
     let bursts: Vec<_> = events.iter().map(|&(_, level)| level).collect();
     let eq_gain_db = (share >= 15.).then_some(-1.);
+    let overlap = eq_gain_db.and(busy.interval());
+    let control = eq_gain_db.and(clear.interval());
     let mut result = Foundation {
         response: None,
         paired_frames: levels.len(),
@@ -181,10 +186,8 @@ pub(super) fn suggest(
         active_range_db: rounded(range),
         sibilant_events: bursts.len(),
         eq_gain_db,
-        eq_audition: eq_gain_db.and(busy.interval()).map(|overlap| EqAudition {
-            overlap,
-            control: clear.interval(),
-        }),
+        eq_audition: overlap.map(|overlap| EqAudition { overlap, control }),
+        eq_control_candidate: control.filter(|_| overlap.is_none()),
         leveling_threshold_db: (range >= 5. && high >= -36.).then(|| (high - 1.).clamp(-32., -8.).round()),
         deess_threshold_db: (bursts.len() >= 3 && p.vocal.rate >= 24000).then(|| (median(&bursts) - 4.).clamp(-36., -12.).round()),
     };

@@ -114,12 +114,12 @@ test('quiet or absent low mids on either side give no change estimate',()=>{
   assert.throws(()=>lowMidShare(x.subarray(0,4800),x.subarray(0,4800)))
 })
 
-function fixture(t) {
+function fixture(t,frames=55000,control=[28800,52800]) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aa-contrast-'))
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
   const trial=path.join(dir,'trial')
   fs.mkdirSync(trial)
-  const overlap=[4800,28800], control=[28800,52800], frames=55000
+  const overlap=[4800,28800]
   function print(folder,enabled) {
     const file=path.join(folder,'vocal.wav')
     const signal=i=>enabled && i>=overlap[0] && i<overlap[1] ? .875*tone(i) : tone(i)
@@ -170,6 +170,50 @@ test('preserves the measured fallback label without inferring an overlap or cont
   const result=main([dir])
   assert.deepEqual(result.windows.map(w=>w.cue),['measured_window'])
   near(result.windows[0].fit.gain_db,db(.875))
+})
+
+test('a measured window can share its monitor with an adjacent unchanged control',t=>{
+  const {dir,trial,bypass,save}=fixture(t)
+  const c=bypass.comparison, eq=c.eq_check
+  eq.measured_window=eq.overlap
+  eq.overlap=null
+  c.monitor={start_frame:0,end_frame_exclusive:bypass.frames,residual_lu:0}
+  save(trial,bypass)
+  const result=main([dir])
+  assert.deepEqual(result.windows.map(w=>w.cue),['measured_window','control'])
+  assert.equal(result.windows[1].reason,'negligible_difference')
+  for (const edit of [
+    a=>a.control=a.measured_window,a=>a.control=[28320,52800],a=>a.control=[28801,52801],
+    a=>a.measured_window=[5280,29280],a=>a.control_monitor=c.monitor,
+    a=>delete a.control_change,a=>a.control_change.peak_difference=.01
+  ]) {
+    const changed=structuredClone(bypass)
+    edit(changed.comparison.eq_check)
+    save(trial,changed)
+    assert.throws(()=>main([dir]),String(edit))
+  }
+})
+
+test('the separate measured control must match a disjoint saved excerpt',t=>{
+  const {dir,trial,bypass,save}=fixture(t,24*rate,[19*rate,19.5*rate])
+  const c=bypass.comparison, eq=c.eq_check
+  eq.measured_window=eq.overlap
+  eq.overlap=null
+  const monitor=(a,z)=>({start_frame:a*rate,end_frame_exclusive:z*rate,residual_lu:0})
+  c.monitor=monitor(0,12)
+  eq.control_monitor=monitor(12,24)
+  save(trial,bypass)
+  assert.deepEqual(main([dir]).windows.map(w=>w.cue),['measured_window','control'])
+  for (const edit of [
+    (a,b)=>b.monitor.start_frame++,a=>delete a.control_monitor,a=>a.control_monitor.end_frame_exclusive--,
+    a=>{a.control=[13*rate,13.5*rate];a.control_monitor=monitor(7.25,19.25)},
+    a=>{a.control=null;delete a.control_change}
+  ]) {
+    const changed=structuredClone(bypass)
+    edit(changed.comparison.eq_check,changed.comparison)
+    save(trial,changed)
+    assert.throws(()=>main([dir]),/control/i)
+  }
 })
 
 test('rejects ambiguous, stale and inconsistent trial evidence',t=>{

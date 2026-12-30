@@ -50,7 +50,7 @@ Both compressors leave auto makeup off. Render the same passage twice, match lis
 
 When AA offers the bell, the text report can point to a short passage where voice and backing share low mids. Loop a few seconds around it with the backing on. Compare three versions at matched listening loudness. Start with Band 2 bypassed, then try a small vocal fader move with it still bypassed. Restore the fader before enabling the bell. If the words are equally clear with a level move, or vowels lose body with the bell, leave the bell off.
 
-In `foundation.evidence.eq_audition`, `overlap` is the start and exclusive end in samples. Divide by `plan.clock` for seconds. The optional `control` points to a second passage where the vocal still meets the 25% threshold and the active backing has at most 5% of its weighted power in that band. Check vowel body there too. Each cue uses the longest uninterrupted run of at least 50 qualifying 10 ms frames, centered and limited to two seconds. Without such a run for overlap, AA omits the cues even when shorter events added up to a proposed cut. These cues never change the settings.
+In `foundation.evidence.eq_audition`, `overlap` is the start and exclusive end in samples. Divide by `plan.clock` for seconds. The optional `control` points to a second passage where the vocal still meets the 25% threshold and the active backing has at most 5% of its weighted power in that band. Check vowel body there too. Each cue uses the longest uninterrupted run of at least 50 qualifying 10 ms frames, centered and limited to two seconds. If AA proposes a cut without sustained overlap, it omits `eq_audition` and may save a qualifying dry passage as `foundation.evidence.eq_control_candidate`. These cues never change the settings.
 
 ## Compare insert strength
 
@@ -252,7 +252,7 @@ Try this when responsive Space includes a low-mid ReaEQ cut. Use one trial at a 
 node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\eq-check --space --responsive --trial-bypass=low_mid
 ```
 
-Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Compare.lua` in an empty REAPER tab. Playback is randomized and matched within 0.2 LU. Listen for clearer words without losing the body of the vowels. If the backing gets less crowded, check that passage too. A separate `trial/control` comparison has its own order and rating card when the control falls outside the first excerpt.
+Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Compare.lua` in an empty REAPER tab. Playback is randomized and matched within 0.2 LU. Listen for clearer words without losing the body of the vowels. Check vowel body at any marked control too. A separate `trial/control` comparison has its own order and rating card.
 
 Use **Excerpt** times in the comparison tab. A separate control starts its own clock at zero. **Project** times locate the same passage in the full session, including when AA uses a measured change as a fallback. Record your blind choices before opening the source projects.
 
@@ -266,7 +266,7 @@ AA omits Lift when the move would exceed the fader or relative balance limit. A 
 
 AA uses the sustained overlap in `foundation.evidence.eq_audition` first. If that cue is absent, AA compares the printed vocals including returns. It selects the half second with the highest RMS of the difference signal between EQ enabled and bypassed. The earliest tie wins. All five consecutive 100 ms blocks must fall within one phrase, avoid rides and de-essing, and each exceed −60 dBFS RMS in both vocal prints and the backing. Without a qualifying passage, AA cannot verify the comparison.
 
-In this fallback, `comparison.eq_check.overlap` is `null` and `measured_window` gives the start and exclusive end in 48 kHz frames. There is no control passage. The selected window shows where the prints differ most among eligible passages. It cannot establish masking or audibility.
+In this fallback, `comparison.eq_check.overlap` is `null` and `measured_window` gives the start and exclusive end in 48 kHz frames. The selected window cannot establish masking or audibility. AA keeps this window even if it falls inside the dry control candidate. It adds the candidate as `control` only when the cues share no frames and the control fits wholly inside the main excerpt or in a separate excerpt with no shared playback frames.
 
 Under `comparison.eq_check`, `gain_db` is the planned bell gain. `wet_change_db` compares stereo vocal levels including returns during the selected passage, enabled minus bypassed. A negative value means the processed vocal was quieter. It cannot tell you which version sounds clearer. If bypass works just as well, leave the insert off. These take roles differ from a neutral, manual and AA timing study. Keep these cards separate.
 

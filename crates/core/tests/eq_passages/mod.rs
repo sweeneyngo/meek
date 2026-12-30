@@ -69,6 +69,7 @@ fn a_static_low_mid_cut_has_busy_and_clear_auditions_without_gain_automation() {
         assert_eq!((fixed.plan.vocal_db, fixed.plan.instrumental_db), (0., 0.));
         for (report, gain) in [(fixed, -1.), (responsive, -1.5)] {
             let f = report.foundation.unwrap();
+            assert!(serde_json::to_value(&f).unwrap().get("eq_control_candidate").is_none());
             assert_eq!(f.eq_gain_db, Some(gain));
             assert_eq!((f.leveling_threshold_db, f.deess_threshold_db), (None, None));
             let cue = f.eq_audition.unwrap();
@@ -130,10 +131,27 @@ fn scattered_overlap_cannot_supply_a_sustained_example_or_create_a_new_cut() {
             .unwrap();
         assert!(f.eq_gain_db.is_some());
         assert!(f.eq_audition.is_none());
+        assert!(f.eq_control_candidate.is_none());
     }
     // A 600 ms example in six seconds is long enough to hear but below 15%.
     for busy_frames in [0, 3 * SR / 5] {
         let f = inspect(|i| if i < busy_frames { Busy } else { Clear }, false).foundation.unwrap();
         assert!(f.eq_gain_db.is_none() && f.eq_audition.is_none());
+        assert!(f.eq_control_candidate.is_none());
+    }
+}
+
+#[test]
+fn scattered_overlap_can_leave_a_dry_control_for_a_later_wet_comparison() {
+    let scene = |i| if i < 3 * SR && i % (SR / 2) < 3 * SR / 10 { Busy } else { Clear };
+    for responsive in [false, true] {
+        let f = inspect(scene, responsive).foundation.unwrap();
+        let json = serde_json::to_value(&f).unwrap();
+        assert!(f.eq_gain_db.is_some());
+        assert!(json.get("eq_audition").is_none());
+        let control = f.eq_control_candidate.unwrap();
+        assert_eq!(json["eq_control_candidate"], serde_json::json!(control));
+        inside(control, 3 * SR, 6 * SR);
+        assert_eq!(control[1] - control[0], 2 * SR);
     }
 }

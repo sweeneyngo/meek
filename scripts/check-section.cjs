@@ -83,6 +83,6 @@ const loudness = (start,length) => {
 assert(Math.abs(loudness(9,10)-loudness(2,4)+3)<=0.11,'The automatic lift is missing from the print')
 check('first',tone('ride','0.045*sin(2*PI*300*t)*if(between(t,12,12.21-0.00001),3,1)'),
   tone('early',bed+'if(between(t,0,8-0.00001),2,1)'),0)
-const x = '0.327*cos(PI*n/2+PI/4)'
+const x = '0.346*cos(PI*n/2+PI/4)'
 check('overload',tone('burst',x,true),tone('hot',x+'*(1+clip(min(t-16,24-t)*4,0,1))',true),16,1.5)
 console.log('Section lift, cut, mild and automatic buried vocal, start-of-project ride and intersample rejection passed.')

@@ -178,11 +178,30 @@ pub(super) fn labels(stages: &[Stage], sends: &[Return]) -> String {
         .map(|s| (s.effect, &s.controls))
         .chain(sends.iter().map(|r| (r.effect, &r.controls)))
     {
-        out.push_str(&format!("labels.{effect}={{"));
+        // Two stages can share an effect and use different controls.
+        out.push_str(&format!("labels.{effect}=labels.{effect} or {{}}\n"));
         for c in controls {
-            out.push_str(&format!("[{}]='{}',", c.index, c.label));
+            out.push_str(&format!("labels.{effect}[{}]='{}'\n", c.index, c.label));
         }
-        out.push_str("}\n");
     }
     out
+}
+
+pub(super) fn shelf(tone: &meek_core::prepare::Tone) -> Option<Stage> {
+    let gain = tone.shelf_gain_db?;
+    Some(Stage {
+        role: "tone",
+        effect: "ReaEQ",
+        eq_band: Some(EqBand {
+            index: 3,
+            kind: 1,
+            enabled: true,
+        }),
+        wet_points: vec![],
+        controls: vec![
+            control(9, "Freq-High Shelf 4", tone.shelf_hz, "Hz"),
+            control(10, "Gain-High Shelf 4", gain, "dB"),
+            control(11, "BW-High Shelf 4", 0.8, "octaves"),
+        ],
+    })
 }

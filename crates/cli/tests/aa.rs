@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_meek"))
@@ -901,4 +901,36 @@ fn retained_fader_difference_requires_two_static_readings() {
     s["run"] = neutral["run"].clone();
     let result: Value = serde_json::from_str(&read("neutral", &s, &[])).unwrap();
     assert_eq!(result.get("fader_balance"), Some(&Value::Null));
+}
+
+#[test]
+fn tone_adds_one_final_editable_shelf_and_nothing_else() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "lead.wav", "aevalsrc=0.08*sin(2*PI*400*t)+0.004*sin(2*PI*3200*t):s=48000:d=8");
+    fixture(d, "bed.wav", "aevalsrc=0.1*sin(2*PI*700*t):s=48000:d=8");
+    let run = |name: &str, flags: &[&str]| -> Value {
+        let out = cli()
+            .current_dir(d)
+            .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--json", "--out", name])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let plain = run("plain", &["--foundation"]);
+    let toned = run("toned", &["--tone"]);
+    assert_eq!(plain["plan"], toned["plan"]);
+    assert!(plain["foundation"].get("tone").is_none());
+    let mut stages = toned["foundation"]["stages"].as_array().unwrap().clone();
+    let shelf = stages.pop().unwrap();
+    assert_eq!(Some(&stages), plain["foundation"]["stages"].as_array());
+    assert_eq!(
+        (&shelf["role"], &shelf["effect"], &shelf["eq_band"]["type"]),
+        (&json!("tone"), &json!("ReaEQ"), &json!(1))
+    );
+    assert_eq!(shelf["controls"][1]["value"], toned["foundation"]["tone"]["shelf_gain_db"]);
+    let script = fs::read_to_string(d.join("toned/Open Foundation.lua")).unwrap();
+    assert!(script.contains("{10,'Gain-High Shelf 4',4}"));
 }

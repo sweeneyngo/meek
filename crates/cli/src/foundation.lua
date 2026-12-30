@@ -78,8 +78,9 @@ local function configure(t,stages)
       assert(tune() or (fx=="ReaEQ" and tune()),"Cannot confirm "..label)
     end
     if fx=="ReaEQ" then
-      local kind,enabled=read_eq(t,k)
-      assert(kind==8 and enabled,"Unknown control state for ReaEQ Band 2")
+      local shelf=role=="tone"
+      local kind,enabled=read_eq(t,k,shelf)
+      assert(kind==(shelf and 1 or 8) and enabled,"Unknown control state for ReaEQ "..(shelf and "shelf" or "Band 2"))
     end
     if spec[4] then
       assert(role=="de_essing" and fx=="ReaComp","Unsupported Wet automation")

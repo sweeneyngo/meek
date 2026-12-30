@@ -2,6 +2,7 @@ mod balance;
 mod eq_passages;
 #[path = "common/prepare.rs"]
 mod fixture;
+mod tone;
 
 #[test]
 fn shared_passage_preserves_the_chorus() {

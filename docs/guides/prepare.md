@@ -91,6 +91,14 @@ The responsive option adjusts three inserts. Each can be omitted independently.
 
 See `foundation.evidence.response` in report.json. These are input-based suggestions. Compare the saved projects at matched listening levels before choosing one. A sustained section lift alone should not trigger compression.
 
+## Try a brighter vocal
+
+Add `--tone` to any insert audition. It is experimental and off by default. AA compares typical 2 to 6.3 kHz power with 250 to 800 Hz power across paired active frames. Most of those frames are vowels, so a few sharp consonants cannot set the result. Below −10.5 dB, AA adds a second ReaEQ after the other inserts with a high shelf at 3500 Hz.
+
+The gain is the smallest half-decibel step that reaches −10.5 dB, from 1 to 4 dB. The faders and the other inserts stay the same. Sends follow the brighter voice. The reading is saved in `foundation.tone`. AA skips this check under three seconds of paired activity or below a 32 kHz sample rate.
+
+The cutoff is the darkest quarter of 39 excerpts from finished records with estimated vocal stems. Those stems include effects and backing vocals. The number cannot say how bright one singer should be. Bypass only this insert to compare. Lower the shelf if consonants turn sharp or noise rises between words.
+
 ## Audition room and echo
 
 Run `meek prepare --vocal dry.wav --inst backing.wav --out trial --space --bpm 140`. Replace 140 with a known whole-number tempo between 40 and 240. Without `--bpm`, AA uses one short 120 ms tap. It does not detect tempo or change the project grid. With a tempo the tap is 30,000 divided by BPM in milliseconds, rounded to 0.1 ms. It stays fixed through tempo changes.

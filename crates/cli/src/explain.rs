@@ -80,6 +80,13 @@ fn eq_check(evidence: &Value, clock: f64) -> String {
     text
 }
 
+fn tone_check(tone: &Value) -> String {
+    format!(
+        "Experimental. Typical 2-6 kHz energy reads {} dB against the low mids. Finished records rarely fall below {} dB. The shelf adds {} dB from {} Hz. Compare with this insert bypassed. Lower it if consonants turn sharp or noise rises between words.",
+        tone["presence_db"], tone["edge_db"], tone["shelf_gain_db"], tone["shelf_hz"]
+    )
+}
+
 fn deess_decision(plan: &Value, evidence: &Value, cues: usize) -> String {
     let response = &evidence["response"];
     let confirmed = response["deess_confirmed"].as_u64();
@@ -140,6 +147,7 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     for (index, stage) in stages.iter().enumerate() {
         let (label, why) = match stage["role"].as_str() {
             Some("low_mid") => ("ReaEQ", eq_check(evidence, clock)),
+            Some("tone") => ("ReaEQ high shelf", tone_check(&value["foundation"]["tone"])),
             Some("leveling") if evidence["response"].is_object() => ("ReaComp leveling", leveling_check(&evidence["response"], clock)),
             Some("leveling") => (
                 "ReaComp leveling",

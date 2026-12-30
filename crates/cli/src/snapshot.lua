@@ -227,6 +227,12 @@ local function eq_band(t,slot)
   return ('{"index":1,"type":%d,"enabled":%s}'):format(kind,tostring(enabled))
 end
 
+-- Nil on every other ReaEQ, including one whose Band 2 has moved.
+local function eq_shelf(t,slot)
+  local kind,enabled=read_eq(t,slot,true)
+  return kind and (',"eq_shelf":{"index":3,"type":%d,"enabled":%s}'):format(kind,tostring(enabled)) or ""
+end
+
 local function slot_record(role,t,i)
   local fx=identify(t,i)
   local id=guid(t,i)
@@ -262,6 +268,10 @@ local function slot_record(role,t,i)
   elseif role=="Vocal" and fx=="ReaEQ" and matched and not offline then
     local ok,data=pcall(eq_band,t,i)
     extra=',"eq_band":'..(ok and data or "null")
+    if labels.ReaEQ[10] then
+      local read,more=pcall(eq_shelf,t,i)
+      if read then extra=extra..more end
+    end
   end
   -- Only fixed role and effect labels and numeric displays enter the snapshot.
   return ('{"track":"%s","slot":%d,"effect":%s,"matched":%s,"enabled":%s,"offline":%s,'..

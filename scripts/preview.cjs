@@ -458,7 +458,7 @@ function preview(args) {
   const options = {}
   for (const key of ['trial-vocal-db','trial-section','trial-send','trial-bypass']) options[key] = { type:'string', multiple:true }
   for (const key of ['vocal','inst','out','profile','meek','bpm']) options[key] = { type: 'string' }
-  for (const key of ['neutral','space','foundation','responsive']) options[key] = { type: 'boolean' }
+  for (const key of ['neutral','space','foundation','responsive','tone']) options[key] = { type: 'boolean' }
   const { values: v } = parseArgs({ args, options })
   const move = v['trial-vocal-db']
   const pick = v['trial-section']
@@ -478,7 +478,7 @@ function preview(args) {
   assert(!/["$\r\n]/.test(dest), 'Unsupported render directory')
   fs.mkdirSync(dest)
   const dir = path.join(dest,'session')
-  const flags = ['neutral','space','foundation','responsive'].filter(k => v[k]).map(k => '--'+k)
+  const flags = ['neutral','space','foundation','responsive','tone'].filter(k => v[k]).map(k => '--'+k)
   if (v.bpm) flags.push('--bpm',v.bpm)
   const report = JSON.parse(run(meek, ['prepare','--vocal',path.resolve(v.vocal),'--inst',
     path.resolve(v.inst),'--out',dir,'--json',...flags]))

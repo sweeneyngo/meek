@@ -118,7 +118,9 @@ fn unavailable_reason(snapshot: &Value, track: &str, slot: usize, effect: &str, 
         || fx.get("effect") != Some(&Value::Null)
         || !fx["enabled"].is_boolean()
         || !fx["controls"].as_object()?.is_empty()
-        || ["eq_band", "wet_envelope", "static_wet"].iter().any(|key| !fx[*key].is_null())
+        || ["eq_band", "eq_shelf", "wet_envelope", "static_wet"]
+            .iter()
+            .any(|key| !fx[*key].is_null())
     {
         return None;
     }
@@ -191,15 +193,20 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         result["host_wet_percent"] = json!({"planned":100,"measured":measured});
     }
     if let Some(planned) = spec.get("eq_band") {
-        if role != "low_mid" || effect != "ReaEQ" || track != "Vocal" || planned != &json!({"index":1,"type":8,"enabled":true}) {
+        let (key, index, kind) = match role {
+            "low_mid" => ("eq_band", 1, 8),
+            "tone" => ("eq_shelf", 3, 1),
+            _ => return None,
+        };
+        if effect != "ReaEQ" || track != "Vocal" || planned != &json!({"index":index,"type":kind,"enabled":true}) {
             return None;
         }
         // A disabled or reshaped band can still display the planned Hz, gain and width.
         let measured = actual.and_then(|fx| {
-            let band = &fx["eq_band"];
+            let band = &fx[key];
             let kind = band["type"].as_u64()?;
             let enabled = band["enabled"].as_bool()?;
-            (band["index"] == 1).then(|| json!({"index":1,"type":kind,"enabled":enabled}))
+            (band["index"] == index).then(|| json!({"index":index,"type":kind,"enabled":enabled}))
         });
         complete &= measured.is_some();
         adjusted |= measured.as_ref().is_some_and(|band| band != planned);
@@ -251,10 +258,10 @@ fn band_setting(band: &Value) -> String {
     let (Some(kind), Some(on)) = (band["type"].as_u64(), band["enabled"].as_bool()) else {
         return "unavailable".into();
     };
-    let shape = if kind == 8 {
-        "bell (type 8)".into()
-    } else {
-        format!("type {kind}")
+    let shape = match kind {
+        1 => "high shelf (type 1)".into(),
+        8 => "bell (type 8)".into(),
+        _ => format!("type {kind}"),
     };
     format!("{shape}, switch {}", if on { "on" } else { "off" })
 }
@@ -303,6 +310,13 @@ pub(super) fn text(result: &Value) -> Vec<String> {
             if name("status") == "bypassed" {
                 lines.push("  ReaEQ or track FX bypassed. The band switch alone cannot enable processing.".into());
             }
+        }
+        if name("role") == "tone" {
+            lines.push(format!(
+                "  Band 4 | planned {} | snapshot {}",
+                band_setting(&fx["eq_band"]["planned"]),
+                band_setting(&fx["eq_band"]["measured"])
+            ));
         }
         if let Some(wet) = fx.get("host_wet_percent") {
             lines.push(format!("  Host Wet | import 100% | snapshot {}", display(&wet["measured"], "%")));
@@ -548,6 +562,28 @@ mod tests {
         assert!(!review(&result).contains("bypassed"));
         s["native"][0]["matched"] = json!(false);
         assert!(check(&spec, &s)["eq_band"]["measured"].is_null());
+    }
+
+    #[test]
+    fn the_shelf_needs_its_own_band_reading() {
+        let shelf = json!({"index":3,"type":1,"enabled":true});
+        let mut spec = json!({"controls":[{"index":10,"label":"Gain-High Shelf 4","unit":"dB","value":4}],
+            "effect":"ReaEQ","role":"tone","eq_band":shelf});
+        let mut s = json!({"native":[{"track":"Vocal","slot":0,"effect":"ReaEQ","matched":true,
+            "enabled":true,"offline":false,"controls":{"10":4},"eq_band":shelf}]});
+        let status = |spec: &Value, s: &Value| stage(s, spec, "Vocal", 0, "tone", None).unwrap()["status"].clone();
+        assert_eq!(status(&spec, &s), "unavailable");
+        s["native"][0]["eq_shelf"] = shelf.clone();
+        assert_eq!(status(&spec, &s), "confirmed");
+        let lines = text(&json!({"stages":[stage(&s, &spec, "Vocal", 0, "tone", None).unwrap()]})).join("\n");
+        assert!(lines.contains("Band 4 | planned high shelf (type 1), switch on | snapshot high shelf (type 1), switch on"));
+        s["native"][0]["controls"]["10"] = json!(2);
+        assert_eq!(status(&spec, &s), "adjusted");
+        s["native"][0]["controls"]["10"] = json!(4);
+        s["native"][0]["eq_shelf"]["enabled"] = json!(false);
+        assert_eq!(status(&spec, &s), "adjusted");
+        spec["eq_band"]["index"] = json!(1);
+        assert!(stage(&s, &spec, "Vocal", 0, "tone", None).is_none());
     }
 
     #[test]

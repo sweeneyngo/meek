@@ -199,10 +199,17 @@ function sendNotes({trial_send,original_send_db,trial_send_db,send_check}) {
   if (active) {
     const reading = x=>x.median_db===null ? 'unavailable ('+x.reason.replaceAll('_',' ')+')' : x.median_db.toFixed(2)+' dB'
     lines.push('', 'Direct vocal active in '+active.active_blocks+' of '+active.complete_blocks+' complete 100 ms blocks.',
-      'Median original '+trial_send+' return relative to direct vocal | stereo '+reading(active.stereo)+' | mono '+reading(active.mono),
-      'Compare the space around a sung word with the tail in the next pause.')
+      'Median original '+trial_send+' return relative to direct vocal | stereo '+reading(active.stereo)+' | mono '+reading(active.mono))
   }
-  if (!send_check.cues.length) lines.push('', 'No marked pause or entry. Compare a phrase ending and the next word.')
+  if (trial_send==='room') {
+    const ending = send_check.cues.some(c=>c.cue==='room_gap')
+      ? 'Compare a fading sung word outside the marked pause.'
+      : 'No marked pause. Compare a fading sung word.'
+    lines.push(ending+' Is the next word clearer with less Room?')
+  } else {
+    if (active) lines.push('Compare the space around a sung word with the tail in the next pause.')
+    if (!send_check.cues.length) lines.push('', 'No marked pause or entry. Compare a phrase ending and the next word.')
+  }
   for (const c of send_check.cues) {
     const gap = c.cue==='room_gap'
     const time = frame => (frame/48000).toFixed(2)

@@ -95,6 +95,14 @@ function balanceChange(plan,before,after) {
   return moved===2?'shared_trim':moved===0?'unchanged':'unknown'
 }
 
+// Older reports omit static host Wet. A contradictory reading cannot
+// confirm the leveler or the chain, and doesn't establish an edit either.
+function conflictingWet(stage) {
+  const wet=stage.host_wet_percent
+  return stage.role==='leveling' && stage.status==='confirmed' && Object.hasOwn(stage,'host_wet_percent') &&
+    (wet?.planned!==100 || wet?.measured!==100)
+}
+
 function compare({controls,context,fader_balance},report,before,after,variant) {
   const planned=new Set(), changed=new Set()
   function record(key,start,end,allowed) {
@@ -118,7 +126,8 @@ function compare({controls,context,fader_balance},report,before,after,variant) {
       x.fx.stages.every((s,i)=>s.role===roles[i]),'Check planned stage order')
   }
   rides.forEach((_,i)=>record('rides',before.rides[i].status,after.rides[i].status,[...faders,'bypassed']))
-  roles.forEach((role,i)=>record(role,before.fx.stages[i].status,after.fx.stages[i].status,stages))
+  const status=s=>conflictingWet(s)?'unavailable':s.status
+  roles.forEach((role,i)=>record(role,status(before.fx.stages[i]),status(after.fx.stages[i]),stages))
   for (const k of planned) controls[k].recordings_planned++
   for (const k of changed) controls[k].recordings_changed++
 
@@ -129,6 +138,7 @@ function compare({controls,context,fader_balance},report,before,after,variant) {
       const field=x.edit_context?.[k]
       const value=(k.endsWith('_media')?field?.status:field)??'unknown'
       check(['matched','changed','unknown'].includes(value),'Check retained edit context')
+      if (k==='vocal_return_fx' && value==='matched' && x.fx.stages?.some(conflictingWet)) return 'unknown'
       return value
     }
     const start=state(before), end=state(after)

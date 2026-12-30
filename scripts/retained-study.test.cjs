@@ -91,6 +91,38 @@ test('count departures only from verified starts and count a recording once acro
   assert.deepEqual(main([...b.write(),...a.write()]),result)
 })
 
+test('a confirmed leveler needs consistent host Wet when supplied at either endpoint',t=>{
+  const a=fixture(t,1), read=()=>main(a.write())
+  const legacy=read()
+  assert.equal(legacy.controls.leveling.kept,1)
+  const start=a.before.fx.stages[1], end=a.after.fx.stages[1]
+  const full={planned:100,measured:100}
+  start.host_wet_percent=end.host_wet_percent=full
+  assert.deepEqual(read(),legacy)
+  for (const stage of [start,end]) {
+    for (const wet of [null,{planned:100},{planned:100,measured:null},{planned:100,measured:0},
+      {planned:100,measured:75},{planned:0,measured:100},{planned:100,measured:'private-reading'}]) {
+      stage.host_wet_percent=wet
+      const result=read()
+      assert.deepEqual(result.controls.leveling,{...legacy.controls.leveling,kept:0,unknown:1})
+      assert.deepEqual(result.context.vocal_return_fx,{matched:0,unknown:1,changed:0,baseline_mismatch:0})
+      assert.equal(result.controls.low_mid.kept,1)
+      assert.equal(result.coverage.compared,1)
+      assert.doesNotMatch(JSON.stringify(result),/host_wet_percent|private-reading/)
+    }
+    stage.host_wet_percent=full
+  }
+  end.status='adjusted'
+  a.after.edit_context.vocal_return_fx='changed'
+  for (const measured of [0,100]) {
+    end.host_wet_percent={planned:100,measured}
+    const result=read()
+    assert.equal(result.controls.leveling.adjusted,1)
+    assert.equal(result.controls.leveling.source_groups_changed,1)
+    assert.equal(result.context.vocal_return_fx.changed,1)
+  }
+})
+
 test('keep recording recurrence and count source groups separately for each planned control',t=>{
   const a=fixture(t,1,'A','X'), b=fixture(t,2,'B','Y'), c=fixture(t,3,'C','Z')
   a.after.vocal=b.after.vocal='adjusted'

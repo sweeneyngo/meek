@@ -244,6 +244,60 @@ function measureSendCues(before,after,muted,evidence) {
 
 // Compare the same direct vocal with leveling enabled and bypassed. A positive
 // reading means the enabled chain was quieter over that entire stereo window.
+// Look for attenuation on a quiet sound after a louder one. Keep the planned
+// cue separate. Direct stems set the time, then read only that part of the mix.
+function measureRecovery(directOn,directOff,wetOn,wetOff,mixOn,mixOff,report) {
+  const {phrases,rides,vocal_db} = report.plan
+  const {leveling_threshold_db:threshold,response} = report.foundation.evidence
+  const size = 1920
+  validateRanges([directOn,directOff,wetOn,wetOff,mixOn,mixOff])
+  assert(Number.isFinite(vocal_db) && Number.isFinite(threshold),'Invalid recovery levels')
+  const avoid = [...rides.map(r=>[r.start,r.end]),...response.deess_spans].sort((a,b)=>a[0]-b[0])
+  let phrase = 0, skip = 0, prior = null, best = null, drops = 0
+  function consider(start,on,off) {
+    const end = start+size
+    while (phrase<phrases.length && phrases[phrase][1]<=start) phrase++
+    while (skip<avoid.length && avoid[skip][1]<=start) skip++
+    const range = phrases[phrase]
+    const level = 10*Math.log10(off/(2*size))-vocal_db
+    if (!range || start<range[0] || end>range[1] || avoid[skip]?.[0]<end || level<=-60) {
+      prior = null
+      return
+    }
+    if (prior?.phrase===phrase && prior.level>threshold && level<threshold && prior.level-level>=6) {
+      drops++
+      const reduction = on>0 ? 10*Math.log10(off/on) : 0
+      if (reduction>(best?.direct_db ?? 0)) best = {start_frame:start,direct_db:reduction}
+    }
+    prior = {phrase,level}
+  }
+  // Carry partial 40 ms blocks across file reads.
+  let enabled = 0, bypassed = 0, start = 0
+  eachBlock([directOn,directOff],([a,b],offset,n)=>{
+    for (let i=0;i<n;i+=4) {
+      enabled += a.readFloatLE(i)**2
+      bypassed += b.readFloatLE(i)**2
+      if (offset+i+4===(start+size)*8) {
+        assert(Number.isFinite(enabled+bypassed),'Invalid recovery sample')
+        consider(start,enabled,bypassed)
+        start += size
+        enabled = bypassed = 0
+      }
+    }
+  })
+  if (!best) return null
+  const window = [wetOn,wetOff,mixOn,mixOff].map(f=>({...f,offset:f.offset+best.start_frame*8,length:size*8}))
+  const energy = [0,0,0,0]
+  eachBlock(window,(buffers,offset,n)=>{
+    for (const [j,buf] of buffers.entries()) {
+      for (let i=0;i<n;i+=4) energy[j] += buf.readFloatLE(i)**2
+    }
+  })
+  assert(energy.every(Number.isFinite),'Invalid recovery sample')
+  const reduction = (a,b)=>a>0 && b>0 ? 10*Math.log10(b/a) : null
+  return {...best,eligible_drops:drops,wet_db:reduction(energy[0],energy[1]),mix_db:reduction(energy[2],energy[3])}
+}
+
 function measureLeveling(on,off,{peak,recovery,drop_db}) {
   const valid = range=>Array.isArray(range) && range.length===2 &&
     Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) &&
@@ -344,4 +398,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureLeveling, measureDeess, measureEq, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureRecovery, measureLeveling, measureDeess, measureEq, truePeak }

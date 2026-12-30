@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { measureEq, measureDeess, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
+const { measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -359,7 +359,8 @@ function checkBypass(before,after,processing,index,role) {
   return revised
 }
 
-function verifyBypass(job,receipt,before,after,{cue,estimate,index,spans}) {
+function verifyBypass(job,receipt,original,trial,{cue,estimate,index,spans},report) {
+  const before = original.vocal, after = trial.vocal
   const check = {...job,dest:path.join(job.dest,'trial',spans?'deess-check':'leveling-check')}
   fs.mkdirSync(check.dest)
   const direct = renderStem(check,read(path.join(job.dir,'Space.rpp')),'direct')
@@ -372,7 +373,8 @@ function verifyBypass(job,receipt,before,after,{cue,estimate,index,spans}) {
     return {slot:index,direct:dry,wet,audition_frame:event.start_frame}
   }
   return {slot:index,estimated_crest_reduction_db:estimate,cue,
-    direct:measureLeveling(direct,bypass,cue),wet:measureLeveling(before,after,cue)}
+    direct:measureLeveling(direct,bypass,cue),wet:measureLeveling(before,after,cue),
+    measured_recovery:measureRecovery(direct,bypass,before,after,original.mix,trial.mix,report)}
 }
 
 function listeningWindow(frame,frames) {
@@ -389,6 +391,7 @@ function levelingWindow({peak,recovery},frames) {
 
 function compareBypass(job,trial,comparison) {
   const deess = comparison.deess_check
+  const measured = comparison.leveling_check?.measured_recovery
   const cue = comparison.leveling_check?.cue
   const frame = deess ? deess.audition_frame : cue.peak[0]
   const [start,end] = deess ? listeningWindow(frame,job.spec.frames) : levelingWindow(cue,job.spec.frames)
@@ -402,7 +405,10 @@ function compareBypass(job,trial,comparison) {
     deess ? 'Is the sharp edge softer without a lisp or a missing consonant? A tie is useful.' :
       'Does either take lose impact, hide the next syllable or pump? A tie is useful.',
     'Only the playback script applies the matching trims. Listening is pending.',
-    'Record your choice in listen/rating.json before checking the order.',''
+    'Record your choice in listen/rating.json before checking the order.',
+    ...(measured ? ['After rating, compare the full projects at '+(measured.start_frame/48000).toFixed(2)+
+      ' s from project start. Does the softer sound after the accent stay clear?'] : []),
+    ''
   ].join('\n'))
   return {start_frame:start,end_frame_exclusive:end,residual_lu:monitor.residual_lu}
 }
@@ -493,7 +499,7 @@ function preview(args) {
       if (insert) {
         comparison.trial_bypass = bypass[0]
         if (eq) comparison.eq_check = verifyEq(job,receipt,processing,pcm,alt,insert,shot)
-        else comparison[deess?'deess_check':'leveling_check'] = verifyBypass(job,receipt,pcm.vocal,alt.pcm.vocal,insert)
+        else comparison[deess?'deess_check':'leveling_check'] = verifyBypass(job,receipt,pcm,alt.pcm,insert,report)
       } else {
         const delta = send ? -3 : section ? section.delta : Number(move[0])
         const curve = section && JSON.parse(read(path.join(dir,'section-curve.json')))

@@ -6,6 +6,57 @@ const os = require('node:os')
 const path = require('node:path')
 const markPrint = require('./print.cjs')
 
+test('recovery ranks paired bypass drops before the fader and measures the same wet and mix frames',t=>{
+  const { measureRecovery } = require('./trial.cjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-recovery-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const block = 1920
+  const levels = [.125,.03125,.03125,.125,.03125,.125,.03125]
+  let id = 0
+  function print(values) {
+    const file = path.join(root,String(++id)), offset = 12, length = values.length*block*8
+    const data = Buffer.alloc(offset+length)
+    for (const [i,value] of values.entries()) {
+      for (let j=0;j<block;j++) {
+        const pos = offset+(i*block+j)*8
+        data.writeFloatLE(value,pos)
+        data.writeFloatLE(-value,pos+4)
+      }
+    }
+    fs.writeFileSync(file,data)
+    return {file,offset,length}
+  }
+  const off = print(levels)
+  const on = print(levels.map((v,i)=>v/([4,6].includes(i)?4:i===1?2:1)))
+  const wet = print(levels.map((v,i)=>i===4?v/2:v))
+  const mix = print(levels.map((v,i)=>i===4?v*2:v))
+  const plan = {phrases:[[0,7*block]],rides:[],vocal_db:-12}
+  const evidence = {leveling_threshold_db:-12,response:{deess_spans:[]}}
+  const run = (direct=on,bypass=off)=>measureRecovery(direct,bypass,wet,off,mix,off,{plan,foundation:{evidence}})
+  // Block 4 straddles the 8192-frame read boundary and ties block 6.
+  const best = run(), db = 20*Math.log10(2)
+  assert.equal(best.start_frame,4*block)
+  assert.equal(best.eligible_drops,3)
+  assert(Math.abs(best.direct_db-2*db)<1e-6)
+  assert(Math.abs(best.wet_db-db)<1e-6)
+  assert(Math.abs(best.mix_db+db)<1e-6)
+  const silence = print(levels.map(()=>0))
+  const quiet = measureRecovery(on,off,silence,off,mix,silence,{plan,foundation:{evidence}})
+  assert.equal(quiet.wet_db,null)
+  assert.equal(quiet.mix_db,null)
+  assert.equal(run(off,off),null)
+  assert.equal(run(off,on),null)
+  // A shallow crossing, a below-floor recovery and a drop below the threshold throughout.
+  const invalid = [.07,.055,.125,.0001,.045,.01,.01]
+  assert.equal(run(print(invalid.map(v=>v/2)),print(invalid)),null)
+  plan.rides = [{start:2*block,end:3*block+1}]
+  assert.equal(run().start_frame,6*block)
+  evidence.response.deess_spans = [[6*block,6*block+1440]]
+  assert.equal(run().start_frame,block)
+  plan.phrases = [[0,block],[block,7*block]]
+  assert.equal(run(),null)
+})
+
 const source = { frames: 44100, rate: 44100 }
 const manifest = { schema: 1, run: 'a', vocal: { file: 'vocal.wav' }, instrumental: { file: 'instrumental.flac' } }
 const report = { ok: true, run: 'a', plan: { schema: 1, clock: 48000, vocal: source,

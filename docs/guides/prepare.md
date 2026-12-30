@@ -263,6 +263,12 @@ Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Co
 
 In `comparison.leveling_check`, the estimated crest reduction describes the plan. The measured reductions compare stereo energy with leveling bypassed and enabled in two 40 ms windows. Positive values mean quieter with leveling. `direct` excludes returns and `wet` includes them. Both include any other vocal inserts, so the results describe the change at the chain output. They do not read the compressor meter. If a soft sound disappears, compare a higher threshold or bypass on a copy. Keep the original for rollback.
 
+The planned listening clip stays the same. After rating the clip, look in `trial/listen.txt` for a separate timestamp on the full project timeline. It marks the softer block where leveling reduced the direct vocal most. Compare that sound with the one immediately before it. This check makes no changes and leaves the listening decision to you.
+
+`comparison.leveling_check.measured_recovery` is `null` if no positive reduction is measurable. Otherwise, `start_frame` locates the softer block at 48 kHz from project start. `eligible_drops` counts pairs of consecutive 40 ms blocks on the project grid within one phrase, excluding rides and de-essing spans. After undoing the vocal fader gain, both blocks of the bypassed direct vocal must exceed −60 dBFS RMS. The level must drop at least 6 dB from strictly above the compressor threshold to strictly below it.
+
+For the selected softer block, `direct_db`, `wet_db` and `mix_db` give the bypassed level minus the enabled level for the direct vocal, vocal with returns and full mix. A silent wet vocal or mix gives `null` for that reading.
+
 ### Check a sharp consonant against bypass
 
 Use a new folder for this trial. It requires responsive Space with at least one return and a planned de-esser. If the analysis skipped de-essing, the command stops without adding an insert.

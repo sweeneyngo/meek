@@ -15,7 +15,7 @@ fn relocated_importers_share_the_plan_and_only_local_media() {
     let destination = tempfile::tempdir().unwrap();
     for (name, options) in [
         ("neutral", &["--neutral"][..]),
-        ("balance", &[][..]),
+        ("balance", &["--light"][..]),
         ("foundation", &["--foundation"][..]),
         ("space", &["--space", "--fixed-space"][..]),
         ("capture", &["--space", "--fixed-space", "--capture-import"][..]),

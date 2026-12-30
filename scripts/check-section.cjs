@@ -22,7 +22,7 @@ function check(name,vocal,bed,start,db) {
   const dir = path.join(root,name)
   const file = part=>path.join(dir,part)
   const read = part=>JSON.parse(fs.readFileSync(file(part),'utf8'))
-  const attempt = ()=>preview(['--meek',meek,'--profile',profile,'--vocal',vocal,
+  const attempt = ()=>preview(['--light','--meek',meek,'--profile',profile,'--vocal',vocal,
     '--inst',bed,'--out',dir,'--trial-section=1'])
   if (name==='overload') assert.throws(attempt,/keep session\/Meek\.rpp.*true peak headroom/)
   else attempt()

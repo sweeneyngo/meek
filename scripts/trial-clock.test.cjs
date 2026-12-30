@@ -242,7 +242,7 @@ test('automatic launch requires assisted mode, a local meek executable and unamb
     ['manual',...prepare.slice(1)],altered('other.exe'),altered('meek.cmd'),altered('//remote/meek.exe'),
     altered('meek.exe && other'),prepare.slice(0,7),[...prepare,'--out','private-extra'],
     [...prepare,'--inspect'],[...prepare,'--neutral'],[...prepare,'--help'],[...prepare,'--private'],
-    [...prepare.slice(0,-1),'121;other'],[...prepare.slice(0,9),'--bpm','120']
+    [...prepare.slice(0,-1),'121;other'],[...prepare.slice(0,9),'--light','--bpm','120'],[...prepare,'--light']
   ]) {
     await assert.rejects(session(args,Readable.from(['run\nfinish\n']),()=>0n,()=>{},()=>calls++),
       /Choose manual or assisted|Check assisted prepare options/)

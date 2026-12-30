@@ -19,8 +19,8 @@ make('0.08*sin(2*PI*250*t)*gt(t\\,0.4)*(1+2*between(t\\,1.2\\,1.4)):s=48000:d=3'
 make('0.1*sin(2*PI*500*t)|0.08*sin(2*PI*700*t):s=48000:d=4','bed.flac')
 const args = ['--meek',meek,'--profile',profile,'--vocal',file('lead.wav'),'--inst',file('bed.flac')]
 preview([...args,'--out',file('dry'),'--neutral'])
-preview([...args,'--out',file('both')])
-assert.throws(() => preview([...args,'--out',file('both')]), {code:'EEXIST'})
+preview([...args,'--light','--out',file('both')])
+assert.throws(() => preview([...args,'--light','--out',file('both')]), {code:'EEXIST'})
 
 // Exercise the marker across both tools after renaming each print.
 for (const part of ['mix','vocal','backing']) {

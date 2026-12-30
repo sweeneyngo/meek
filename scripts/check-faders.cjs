@@ -15,7 +15,7 @@ function tone(name,level,hz) {
     'aevalsrc='+level+'*sin(2*PI*'+hz+'*t):s=48000:d=4','-c:a','pcm_f32le',wav])
   return wav
 }
-const report = JSON.parse(run(cli,['prepare','--vocal',tone('lead',0.08,500),
+const report = JSON.parse(run(cli,['prepare','--light','--vocal',tone('lead',0.08,500),
   '--inst',tone('bed',0.1,520),'--out',dir,'--json']))
 const spec = expectations(report,json('manifest.json'))
 assert.equal(spec.entry,'Meek')

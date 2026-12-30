@@ -17,7 +17,7 @@ function make(name,wave) {
 }
 make('lead.wav','0.04*cos(2*PI*1000*t)*(1-'+env+')+0.88*cos(PI*n/2+PI/4)*'+env)
 make('bed.wav','(0.04+0.04*'+env+')*cos(2*PI*800*t)')
-const attempt = (name,db) => preview(['--meek',meek,'--profile',profile,'--vocal',file('lead.wav'),
+const attempt = (name,db) => preview(['--light','--meek',meek,'--profile',profile,'--vocal',file('lead.wav'),
   '--inst',file('bed.wav'),'--out',file(name),'--trial-vocal-db='+db])
 assert.throws(()=>attempt('prints',1),/keep session\/Meek\.rpp.*true peak headroom/)
 const before = json('prints/verified.json')

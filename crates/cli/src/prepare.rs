@@ -40,23 +40,26 @@ pub struct Options {
     /// Leave both faders at unity, omit automation and warn about full-scale peaks
     #[arg(long)]
     neutral: bool,
-    /// Also offer a separate stock vocal FX audition when evidence supports it
+    /// Level and headroom only, without EQ, compression, room or echo
+    #[arg(long, conflicts_with_all = ["foundation", "responsive", "tone", "space", "bpm"])]
+    light: bool,
+    /// Only the fixed-strength stock vocal FX audition, unless combined with other switches
     #[arg(long, conflicts_with = "neutral")]
     foundation: bool,
-    /// Audition variable EQ depth, compression and de-essing ratios
+    /// Only variable EQ depth, compression and de-essing ratios, unless combined
     #[arg(long, conflicts_with = "neutral")]
     responsive: bool,
-    /// Add an experimental level-matched shelf when the voice is darker than finished records
+    /// Only the shelf for a voice darker than finished records, unless combined
     #[arg(long, conflicts_with = "neutral")]
     tone: bool,
-    /// Include a separate Foundation audition with wet-only vocal returns
+    /// Only the stock vocal FX with wet-only room and echo returns, unless combined
     #[arg(long, conflicts_with = "neutral")]
     space: bool,
     /// Reproduce the original fixed sends instead of estimating levels
     #[arg(long, requires = "space")]
     fixed_space: bool,
     /// Eighth-note delay tempo, otherwise use a short 120 ms reflection
-    #[arg(long, requires="space", value_parser=clap::value_parser!(u16).range(40..=240))]
+    #[arg(long, conflicts_with = "neutral", value_parser=clap::value_parser!(u16).range(40..=240))]
     bpm: Option<u16>,
     /// Emit a single JSON object, including on runtime failure
     #[arg(long)]
@@ -64,6 +67,17 @@ pub struct Options {
 }
 
 impl Options {
+    // With no processing switch, prepare applies everything AA recommends.
+    // Naming any switch keeps the exact set that was asked for.
+    fn resolve(mut self) -> std::result::Result<Self, String> {
+        if !(self.neutral || self.light || self.inserts()) {
+            (self.responsive, self.tone, self.space) = (true, true, true);
+        }
+        if self.bpm.is_some() && !self.space {
+            return Err("--bpm needs --space when you choose individual switches".into());
+        }
+        Ok(self)
+    }
     fn inserts(&self) -> bool {
         self.foundation || self.space || self.responsive || self.tone
     }
@@ -515,6 +529,14 @@ impl Prepared {
         if let Some(run) = id {
             report["run"] = json!(run);
             report["entry"] = json!("Open Meek.lua");
+            // The fullest session this export can offer.
+            report["start"] = json!(if !self.sends.is_empty() {
+                "Open Space.lua"
+            } else if self.stages.is_empty() {
+                "Open Meek.lua"
+            } else {
+                "Open Foundation.lua"
+            });
         } else {
             report["status"] = json!("planned");
         }
@@ -569,6 +591,12 @@ fn echo_boundary(evidence: &Value) -> Option<&'static str> {
 }
 
 pub fn run(o: Options) -> std::result::Result<String, String> {
+    let json = o.json;
+    let o = o.resolve().inspect_err(|e| {
+        if json {
+            println!("{}", json!({"ok":false,"error":e}));
+        }
+    })?;
     match export(&o) {
         Ok(value) if o.json => Ok(value.to_string()),
         Ok(value) => {
@@ -741,10 +769,20 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 }
             }
             if let Some(out) = &o.out {
-                lines.push(format!(
-                    "Balance only. No FX or mastering. In a new blank REAPER project run {}",
-                    out.join("Open Meek.lua").display()
-                ));
+                let balance = out.join("Open Meek.lua");
+                let start = value["start"].as_str().unwrap_or("Open Meek.lua");
+                if start == "Open Meek.lua" {
+                    lines.push(format!(
+                        "Balance only. No FX or mastering. In a new blank REAPER project run {}",
+                        balance.display()
+                    ));
+                } else {
+                    lines.insert(
+                        1,
+                        format!("Start here | In a new blank REAPER project run {}", out.join(start).display()),
+                    );
+                    lines.push(format!("Balance only, without FX: {}", balance.display()));
+                }
             } else {
                 lines.insert(0, "Planned only. No session written.".into());
             }
@@ -766,7 +804,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 if !value["foundation"]["stages"].as_array().unwrap().is_empty() {
                     if let Some(out) = &o.out {
                         lines.push(format!(
-                            "Optional vocal FX audition in a separate empty project: {}",
+                            "Vocal FX without room or echo, in its own empty project: {}",
                             out.join("Open Foundation.lua").display()
                         ));
                     }
@@ -826,7 +864,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 if !value["space"]["returns"].as_array().unwrap().is_empty() {
                     if let Some(out) = &o.out {
                         lines.push(format!(
-                            "Separate ambience audition: {}. Mute returns to compare. Check peaks.",
+                            "Vocal FX with room and echo, in its own empty project: {}. Mute returns to compare. Check peaks.",
                             out.join("Open Space.lua").display()
                         ));
                     }

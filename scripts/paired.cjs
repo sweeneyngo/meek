@@ -195,10 +195,19 @@ function pair(dir,folders=[],manualOnly=false) {
   return {keys,report,ranges,edited:{manual:editedOutcome(m),assisted:editedOutcome(a)}}
 }
 
-// A retained report is optional. An explicit stop contradicts completion even
-// if the other endpoint is absent. Only the full retained study checks bundles.
-function stoppedImport(dir) {
+// A raw snapshot saved in a report slot can also record an explicit stop.
+const reportsStop=x=>x?.status==='import_stopped' || (x!=null && Object.hasOwn(x,'import_stopped'))
+function captureId(c) {
+  const valid=typeof c?.id==='string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.id) &&
+    /[1-9a-f]/i.test(c.id) && Number.isSafeInteger(c.unix_s) && c.unix_s>0
+  return valid?c.id.toLowerCase():null
+}
+
+// Neither endpoint is required. Only the retained study checks the bundle
+// and distinguishes one reused capture within a folder from two observations.
+function retainedEvidence(dir) {
   let stopped=false, run
+  const captures=new Set()
   for (const file of ['retained-before.json','retained-after.json']) {
     const name=path.join(dir,file)
     try {
@@ -209,22 +218,20 @@ function stoppedImport(dir) {
       const x=require('./listen.cjs').parseEvidence(raw,'Duplicate field')
       valid(text(x.run) && (!run || run===x.run),'Check retained run')
       run=x.run
-      // A raw snapshot saved by mistake can also record an explicit stop.
-      if (Object.hasOwn(x,'import_stopped')) stopped=true
-      if (Object.hasOwn(x,'status')) {
-        valid(x.status==='import_stopped','Check retained status')
-        stopped=true
-      }
+      valid(!Object.hasOwn(x,'status') || x.status==='import_stopped','Check retained status')
+      if (reportsStop(x)) stopped=true
+      const id=captureId(x.capture)
+      if (id) captures.add(id)
     } catch {
       throw new WorksheetError('Check retained reports, run IDs and status in the worksheet folder')
     }
   }
-  return stopped
+  return {stopped,run,captures}
 }
 
 function check(dir,folders=[]) {
   const {report}=pair(dir,folders)
-  if (stoppedImport(dir)) {
+  if (retainedEvidence(dir).stopped) {
     report.conflicts.push('assisted.import_stopped')
     report.status='incomparable'
     report.assisted_minus_manual=null
@@ -261,7 +268,22 @@ function cohort(dirs) {
     else if (r.prior_aa_exposure) excluded.prior_exposure++
     else included.push({index,report:r,ranges,edited})
   }
-  return {included,excluded}
+  // Only worksheet-eligible folders can conflict. Never select a winner
+  // when the same run or snapshot is offered under different codes.
+  const runs=new Set(), captures=new Set()
+  const completed=included.filter(({index})=>{
+    const evidence=retainedEvidence(dirs[index])
+    if (evidence.run) {
+      valid(!runs.has(evidence.run),'Repeated retained run across recordings')
+      runs.add(evidence.run)
+    }
+    for (const id of evidence.captures) {
+      valid(!captures.has(id),'Repeated capture across recordings')
+      captures.add(id)
+    }
+    return !evidence.stopped
+  })
+  return {included,excluded,completed}
 }
 
 function changeStats(values) {
@@ -329,10 +351,7 @@ function editedOutcomes(completed) {
 }
 
 function summarize(dirs) {
-  const {included,excluded}=cohort(dirs)
-  // Keep worksheet eligibility stable for retained-study's coverage counts.
-  // Apply the stop check after exclusions and before any clocks or repairs.
-  const completed=included.filter(p=>!stoppedImport(dirs[p.index]))
+  const {included,excluded,completed}=cohort(dirs)
   const reports=completed.map(p=>p.report)
   const timing={included:reports.length,import_stopped:included.length-reports.length}
   const changes={}
@@ -413,7 +432,7 @@ function verseChorusOverlap(included) {
 function reviewPairs(args) {
   valid(args.length%4===0 && args.every(text),'Supply groups of PAIR VERSE CHORUS PROTECTED')
   const dirs=args.filter((_,i)=>i%4===0)
-  const {included,excluded}=cohort(dirs)
+  const {included,excluded,completed}=cohort(dirs)
   const input_roles=['neutral','manual','aa']
   const result={
     submitted:dirs.length,eligible:included.length,excluded,input_roles,
@@ -424,7 +443,7 @@ function reviewPairs(args) {
     ]
   }
   if (!included.length) return result
-  valid(!included.some(p=>stoppedImport(dirs[p.index])),'Resolve stopped imports before revealing listening results')
+  valid(completed.length===included.length,'Resolve stopped imports before revealing listening results')
   const folders=included.flatMap(({index})=>args.slice(index*4+1,index*4+4))
   const {review}=require('./listen.cjs')
   // Validate the entire cohort before reading any key, including duplicate
@@ -487,7 +506,7 @@ function prepare(dir,args) {
   valid(names.every(k=>values[k]?.length===1 && text(values[k][0])),
     'Supply --neutral WAV --manual WAV --aa WAV --out NEW_FOLDER once each')
   const {report,ranges}=pair(dir)
-  valid(!stoppedImport(dir),'Resolve stopped import before playback')
+  valid(!retainedEvidence(dir).stopped,'Resolve stopped import before playback')
   valid(!report.conflicts.length && safeguards.every(k=>!report.missing.includes('assisted.'+k)),
     'Resolve worksheet conflicts and confirm assisted safeguards before playback')
   valid(ranges.every(r=>passages.every(k=>r[k].every(count))),'Complete both passage lists')
@@ -518,7 +537,7 @@ function main([action,dir,...extra]) {
   for (const run of ['manual','assisted']) fs.writeFileSync(path.join(dir,run+'.json'),JSON.stringify(template(run),null,2)+'\n',{flag:'wx',mode:0o600})
   return {status:'created',first:'Save manual.json before hearing AA. Then fill assisted.json.',passages:[...passages,'global'],problems}
 }
-module.exports = {template,check,main}
+module.exports = {template,check,main,reportsStop,captureId}
 if (require.main===module) {
   try { console.log(JSON.stringify({ok:true,...main(process.argv.slice(2))})) }
   catch (e) {

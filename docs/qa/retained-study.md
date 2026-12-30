@@ -27,6 +27,7 @@ Each new `Snapshot.lua` write requests a fresh GUID from REAPER and records the 
 ## Read the counts
 
 - Compare `submitted`, `eligible` and `excluded` with the timing summary. The counts in `coverage` sum to `eligible`. A stopped import takes precedence over a missing reading, then an unavailable project variant. Even a missing reading needs its original bundle for the source and run checks.
+- Both summaries count an explicit `import_stopped` marker even if a raw snapshot was saved in a report slot by mistake. A stop supplies no control observations. Check both files and use the original `meek retained` JSON. Conflicting run IDs and invalid statuses still block the study.
 - `unverified_capture` includes older snapshots or reports and missing or invalid capture metadata. Individual review still works. Never invent a capture ID or time. File names and modification times cannot establish the original observations.
 - `reused_capture` means both readings have the same capture ID. `unordered_capture` means distinct captures have tied or reversed timestamps. Check the original endpoints and the host clock. Only `compared` pairs with distinct IDs and increasing times contribute to the counts below. Identical settings are valid.
 - For each row of `controls`, `planned` counts suggestions across compared recordings. Each fader counts once per recording. Each ride counts once per interval. Each native stage counts only in variants that planned it. A confirmed stage counts as kept. An unplanned effect contributes nothing.

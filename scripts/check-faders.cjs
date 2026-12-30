@@ -157,6 +157,22 @@ const hook = String.raw`
   save(22,0.5)
   reopen(adjustedFile)
   save(23,0.5)
+  -- Keep both faders steady. Geometry must survive a save and reopen.
+  roundtrip(24,function(j,t,item,take)
+    if j==1 then
+      assert(r.SetMediaItemInfo_Value(item,"D_POSITION",1/48000))
+      assert(r.SetMediaItemInfo_Value(item,"D_LENGTH",4-1/48000))
+    else
+      assert(r.SetMediaItemTakeInfo_Value(take,"D_STARTOFFS",1/48000))
+      assert(r.SetMediaItemTakeInfo_Value(take,"D_PLAYRATE",0.99))
+    end
+  end)
+  roundtrip(26,function(j,t,item,take)
+    if j==1 then
+      local src=assert(r.PCM_Source_CreateFromFile(dir.."instrumental.wav"))
+      assert(r.SetMediaItemTake_Source(take,src))
+    end
+  end)
 `
 const base = fs.readFileSync(path.join(__dirname,'preview.lua'),'utf8').replace(/\r\n/g,'\n')
 const end = '\nend\n\nlocal ok,err'
@@ -185,7 +201,7 @@ function media(i,track,sign) {
   return {status:Object.keys(changes).length?'changed':'matched',changes}
 }
 const captures=new Set()
-for (let i=1;i<=23;i++) {
+for (let i=1;i<=27;i++) {
   const name = 'snapshot-'+i+'.json'
   const shot = json(name)
   const state = JSON.parse(run(cli,['retained','--bundle',dir,'--snapshot',file(name)]))
@@ -208,6 +224,17 @@ for (let i=1;i<=23;i++) {
     vocal_pre_fx:i===11||i===12?'changed':'matched',instrumental_pre_fx:'matched',
     vocal_return_fx:'matched',instrumental_fx:i===12?'changed':'matched'
   })
+  for (const role of ['vocal','instrumental']) {
+    const lead = role==='vocal'
+    const ambiguous = i===22 || (i===21 && lead)
+    const changed = i===24 || i===25 ? (lead ? ['position','length'] : ['offset','playrate']) :
+      i>=26 && lead ? ['source_path'] : []
+    const keys = ['position','length','offset','playrate','source_path']
+    const expected = keys.map(k=>[k,ambiguous?'unknown':changed.includes(k)?'changed':'matched'])
+    assert.deepEqual(state.item_placement[role],Object.fromEntries(expected),'placement '+i+' '+role)
+    assert.equal(shot[role].placement===null,ambiguous)
+  }
+  assert(!/vocal\.wav|instrumental\.wav/i.test(JSON.stringify(shot)))
   const balance = state.fader_balance
   if (!leadStatic || !backingStatic) assert.equal(balance,null)
   else {

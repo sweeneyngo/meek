@@ -412,9 +412,10 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
         })
         .collect::<Vec<_>>()
         .join(",");
+    let sources = format!("local run='{id}'\nlocal names={{'{}','{}'}}\n", v.name, b.name);
     let config = format!(
-        "local run='{id}'\nlocal names={{'{}','{}'}}\nlocal gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\n",
-        v.name, b.name, p.vocal_db, p.instrumental_db, p.vocal.frames, p.vocal.rate, p.instrumental.frames, p.instrumental.rate
+        "{sources}local gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\n",
+        p.vocal_db, p.instrumental_db, p.vocal.frames, p.vocal.rate, p.instrumental.frames, p.instrumental.rate
     );
     fs::write(
         dir.join("Open Meek.lua"),
@@ -423,7 +424,7 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     fs::write(
         dir.join("Snapshot.lua"),
         format!(
-            "local run='{id}'\n{}{}",
+            "{sources}{}{}",
             native::labels(&result.stages, &result.sends),
             include_str!("snapshot.lua")
         ),
@@ -819,7 +820,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
         return Ok(
             json!({"run":m["run"],"capture":snapshot_capture(&s),"status":"import_stopped","reason":reason,"muted_and_bypassed":bypassed,
-             "vocal":"unknown","instrumental":"unknown","fader_balance":null,"edit_context":null,"rides":[],"fx":"unavailable"})
+             "vocal":"unknown","instrumental":"unknown","fader_balance":null,"edit_context":null,"item_placement":null,"rides":[],"fx":"unavailable"})
             .to_string(),
         );
     }
@@ -897,14 +898,20 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     }
     let fx = readback::compare(bundle, &m, &s);
     let context = edit_context::compare(&p.rides, &s, &fx);
+    let placement = json!({
+        "vocal":edit_context::placement(&p.vocal, &s["vocal"]),
+        "instrumental":edit_context::placement(&p.instrumental, &s["instrumental"])
+    });
     if text {
         lines.push(edit_context::text(&context));
+        lines.push(edit_context::placement_text("Vocal", &placement["vocal"]));
+        lines.push(edit_context::placement_text("Backing", &placement["instrumental"]));
         lines.extend(readback::text(&fx));
         return Ok(lines.join("\n"));
     }
     let faders = balance.map(|[planned, measured, delta]| json!({"planned_db":planned,"measured_db":measured,"delta_db":delta}));
     let result = json!({"run":m["run"],"capture":snapshot_capture(&s),"vocal":vocal,"instrumental":instrumental,
-        "fader_balance":faders,"edit_context":context,"rides":rides,"fx":fx});
+        "fader_balance":faders,"edit_context":context,"item_placement":placement,"rides":rides,"fx":fx});
     Ok(result.to_string())
 }
 

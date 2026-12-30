@@ -58,11 +58,40 @@ end
 
 -- The importer creates a single item and take per source. Never pick one
 -- after a split or comp, even if the active take looks like the original.
-local function media(t)
+local function single_take(t)
   if r.CountTrackMediaItems(t)~=1 then return end
   local item=r.GetTrackMediaItem(t,0)
   if not item or r.CountTakes(item)~=1 then return end
   local take=r.GetActiveTake(item)
+  if not take then return end
+  return item,take
+end
+
+-- Compare the full expected location locally. Never serialize a source path.
+local function source_matches(take,name)
+  local source=r.GetMediaItemTake_Source(take)
+  if not source then return end
+  local path=r.GetMediaSourceFileName(source,"")
+  if not path or path=="" then return end
+  local expected=dir..name
+  if package.config:sub(1,1)=="\\" then
+    path=path:lower():gsub("\\","/")
+    expected=expected:lower():gsub("\\","/")
+    if not (path:match("^%a:/") or path:match("^//")) then return end
+  elseif path:sub(1,1)~="/" then return end
+  return path==expected
+end
+
+local function placement(item,take,name)
+  if not take then return end
+  local ok,same=pcall(source_matches,take,name)
+  return ('{"position_s":%s,"length_s":%s,"offset_s":%s,"playrate":%s,"source_path_matches":%s}'):format(
+    number(r.GetMediaItemInfo_Value(item,"D_POSITION")),number(r.GetMediaItemInfo_Value(item,"D_LENGTH")),
+    number(r.GetMediaItemTakeInfo_Value(take,"D_STARTOFFS")),number(r.GetMediaItemTakeInfo_Value(take,"D_PLAYRATE")),
+    ok and type(same)=="boolean" and tostring(same) or "null")
+end
+
+local function media(t,item,take)
   if not take then return end
   local mute=r.GetMediaItemInfo_Value(item,"B_MUTE")
   if mute~=0 and mute~=1 then return end
@@ -75,7 +104,7 @@ local function media(t)
     tostring(mute==1),tostring(not (pre and post)),r.CountTakeEnvelopes(take),r.TakeFX_GetCount(take))
 end
 
-local function describe(t)
+local function describe(t,name)
   if not t then return "null" end
   local fx,points={},{}
   local count=r.TrackFX_GetCount(t)
@@ -103,9 +132,12 @@ local function describe(t)
     and r.GetMediaTrackInfo_Value(t,"I_SOLO")==0
     and unused(t,"<VOLENV2")==true
     and unused(t,"<MUTEENV")==true
-  local ok,details=pcall(media,t)
-  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s}'):format(
-    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),count,table.concat(fx,","),ok and details or "null")
+  local found,item,take=pcall(single_take,t)
+  local ok,details=pcall(media,t,item,take)
+  local valid,state=pcall(placement,item,take,name)
+  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s,"placement":%s}'):format(
+    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),count,table.concat(fx,","),
+    found and ok and details or "null",found and valid and state or "null")
 end
 
 local vocal=tracks.Vocal
@@ -247,7 +279,7 @@ local function native()
   return label,"["..table.concat(slots,",").."]"
 end
 
-local a,b=describe(vocal),describe(tracks.Instrumental)
+local a,b=describe(vocal,names[1]),describe(tracks.Instrumental,names[2])
 if a=="null" and b=="null" then r.ShowMessageBox("No matching AA tracks","Meek",0);return end
 -- A failed import must never be scored as retained. Check the current state
 -- again in case a track or an effect has been re-enabled since the error.

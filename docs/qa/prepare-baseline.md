@@ -2,7 +2,9 @@
 
 Use a private session for each recording and mixer. Keep song titles, paths, voicebank identifiers, lyrics, projects and recordings out of public reports.
 
-The optional [trial clock](trial-clock.md) records setup, waiting and editing in the terminal. Use a fresh clock for each run. Leave missed measurements blank.
+The optional [trial clock](trial-clock.md) records setup, waiting and editing in the terminal. Use a fresh clock for each run. Immediately before copying seconds and repair marks, check the recording code and confirm that the open worksheet matches the manual or assisted run. Transfer the readings before starting another run. Leave missed measurements blank.
+
+Only the assisted worksheet uses `seconds.cli_elapsed`. A value on the manual sheet, including zero, stops the check. Verify the entire set of readings before correcting the sheet. Omitted or null CLI fields are allowed on the manual sheet. The clock cannot detect a swap between recordings.
 
 ## Inputs
 

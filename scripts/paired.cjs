@@ -109,6 +109,9 @@ function pair(dir,folders=[],manualOnly=false) {
       }
     }
     const times={}
+    // A pasted assisted clock would otherwise lose its CLI reading silently.
+    if (run==='manual') valid(x.seconds?.cli_elapsed==null,
+      'Check manual.seconds.cli_elapsed. CLI timing belongs only on the assisted worksheet.')
     for (const k of timesFor(run)) {
       times[k]=x.seconds[k]??null
       need('seconds.'+k,times[k],seconds)

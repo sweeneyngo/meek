@@ -25,6 +25,9 @@ enum Sound {
     TwoNotes,
     Interference,
     Backing,
+    PannedBacking,
+    PannedLeft,
+    PannedNeighbor,
 }
 
 fn inspect(sound: Sound, pitches: [f64; 3], hz: f64, gain: f64, neutral: bool) -> Review {
@@ -104,8 +107,15 @@ fn inspect(sound: Sound, pitches: [f64; 3], hz: f64, gain: f64, neutral: bool) -
         for channel in &mut voice.0 {
             channel[i] = (gain * 0.08 * vocal) as f32;
         }
-        for channel in &mut bed.0 {
-            channel[i] = (gain * backing) as f32;
+        for (index, channel) in bed.0.iter_mut().enumerate() {
+            let sample = match (sound, index) {
+                // Pooling both channels can mask a matching peak on the quieter side.
+                (Sound::PannedBacking | Sound::PannedNeighbor, 0) | (Sound::PannedLeft, 1) => 4. * backing,
+                (Sound::PannedBacking, 1) | (Sound::PannedLeft, 0) => backing + 0.008 * line,
+                (Sound::PannedNeighbor, 1) => backing + 0.008 * (TAU * (hz + 4. * BIN) * time).sin(),
+                _ => backing,
+            };
+            channel[i] = (gain * sample) as f32;
         }
     }
     review_inputs(&voice, &bed, src.clone(), src, neutral).unwrap()
@@ -174,6 +184,26 @@ fn changing_harmonics_broad_vowels_and_ambiguous_lines_are_not_stationary_peak_e
             "{sound:?} {pitches:?}: {:?}",
             review.observations
         );
+    }
+}
+
+#[test]
+fn a_line_shared_by_only_the_quieter_backing_channel_is_ambiguous() {
+    for (sound, expected) in [(Sound::PannedNeighbor, 1), (Sound::PannedBacking, 0), (Sound::PannedLeft, 0)] {
+        let review = inspect(sound, PITCHES, LINE, 1., false);
+        let cues = review
+            .observations
+            .iter()
+            .filter(|o| matches!(o.kind, "stationary_peak" | "persistent_tone" | "local_tone"))
+            .collect::<Vec<_>>();
+        assert_eq!(cues.len(), expected, "{sound:?}: {cues:?}");
+        if let Some(cue) = cues.first() {
+            assert_eq!(
+                (cue.kind, cue.confidence, cue.metric),
+                ("stationary_peak", "tentative", "frequency_hz")
+            );
+            assert!((cue.value - LINE).abs() <= BIN);
+        }
     }
 }
 

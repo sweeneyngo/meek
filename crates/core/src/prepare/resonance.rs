@@ -139,9 +139,20 @@ fn backing_line(bed: &mut Framer<'_>, i: usize, hz: f64, power: &mut [f32]) -> b
     for (j, p) in power.iter_mut().enumerate() {
         *p = bins[0][j].norm_sqr() + bins[1][j].norm_sqr();
     }
-    let total = power.iter().map(|&p| f64::from(p)).sum::<f64>();
     let k = (hz / BIN).round() as usize;
-    total > 1e-8 && (k - 1..=k + 1).any(|j| narrow(power, j, total).is_some())
+    let shared = |spectrum: &[f32]| {
+        let total = spectrum.iter().map(|&p| f64::from(p)).sum::<f64>();
+        total > 1e-8 && (k - 1..=k + 1).any(|j| narrow(spectrum, j, total).is_some())
+    };
+    // A loud unrelated part on one side can mask a matching peak on the other.
+    // Keep the pooled check too, including its absolute power floor.
+    shared(power)
+        || bins.iter().any(|channel| {
+            for (p, bin) in power.iter_mut().zip(channel) {
+                *p = bin.norm_sqr();
+            }
+            shared(power)
+        })
 }
 
 fn stable(frames: &[Option<Hit>]) -> Vec<(PeakSupport, f64)> {

@@ -58,10 +58,10 @@ function prepare(files,jobs,batch,beforeWrite) {
     const {dev,ino,size,mtimeNs,ctimeNs} = stat
     return {fileId:dev+':'+ino,version:[dev,ino,size,mtimeNs,ctimeNs].join(':')}
   }
-  const initial = inputs.length===3 ? inputs.map(stamp) : null
+  const initial = inputs.map(stamp)
   if (batch) assert(new Set(initial.map(s=>s.fileId)).size===3,'Supply three distinct input files')
   function unchanged() {
-    if (initial) assert(inputs.every((file,i)=>stamp(file).version===initial[i].version),'Input changed during comparison')
+    assert(inputs.every((file,i)=>stamp(file).version===initial[i].version),'Input changed during comparison')
   }
   const frames = inputs.map(input => {
     const r = spawnSync('ffprobe',['-v','error','-show_streams','-of','json',input],
@@ -76,7 +76,7 @@ function prepare(files,jobs,batch,beforeWrite) {
   const shortest = Math.min(...frames)
   for (const {start,end} of jobs)
     assert(start<shortest && end<=(batch ? shortest : Math.max(...frames)),'Passage outside source')
-  const identity = initial && orderedSources(inputs)
+  const identity = orderedSources(inputs)
   unchanged()
   if (beforeWrite) {
     beforeWrite()
@@ -115,8 +115,7 @@ function passage(inputs,{out,start,end},batch,identity,unchanged) {
   const residual = Math.max(...loudness)-Math.min(...loudness)
   assert(residual<=0.200001,'Residual exceeds 0.2 LU')
   const result = { start_frame:start, end_frame_exclusive:end, rate:48000,
-    residual_lu:Number(residual.toFixed(2)) }
-  if (identity) result.source_set = identity
+    residual_lu:Number(residual.toFixed(2)), source_set:identity }
   unchanged()
   const key = {}
   labels.forEach((label,i) => {

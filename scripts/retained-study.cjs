@@ -96,17 +96,34 @@ function compare({controls,context},report,before,after,variant) {
   }
 }
 
+// IDs belong to snapshot writes, not exports. A shared clock second cannot
+// establish order, and unchanged controls alone say nothing about identity.
+function captureGap(pair,seen) {
+  const [start,end]=pair.map(x=>x.capture)
+  const valid=c=>typeof c?.id==='string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.id) &&
+    /[1-9a-f]/i.test(c.id) && Number.isSafeInteger(c.unix_s) && c.unix_s>0
+  if (!valid(start) || !valid(end)) return 'unverified_capture'
+  const first=start.id.toLowerCase(), last=end.id.toLowerCase()
+  check(!seen.has(first) && !seen.has(last),'Repeated capture across recordings')
+  seen.add(first)
+  seen.add(last)
+  if (first===last) return 'reused_capture'
+  if (start.unix_s>=end.unix_s) return 'unordered_capture'
+  return null
+}
+
 function main(args) {
   check(args.length && args.length%2===0,'Supply groups of PAIRED_FOLDER BUNDLE')
   const logs=[]
   for (let i=0;i<args.length;i+=2) logs.push({dir:args[i],bundle:args[i+1]})
   const summary=paired.main(['summarize',...logs.map(x=>x.dir)])
   const {submitted,eligible,excluded}=summary
-  const coverage={compared:0,missing:0,import_stopped:0,unverified_variant:0}
+  const coverage={compared:0,missing:0,import_stopped:0,unverified_variant:0,
+    unverified_capture:0,reused_capture:0,unordered_capture:0}
   const controls=Object.fromEntries(categories.map(k=>[k,{planned:0,kept:0,adjusted:0,removed:0,bypassed:0,
     unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0}]))
   const context=Object.fromEntries(contexts.map(k=>[k,{matched:0,changed:0,unknown:0,baseline_mismatch:0}]))
-  const runs=new Set(), sources=new Set()
+  const runs=new Set(), sources=new Set(), captures=new Set()
   for (const {dir,bundle} of eligibleLogs(logs,summary)) {
     const m=read(bundle,'manifest.json'), report=read(bundle,'report.json',m.report_sha256)
     check(m.schema===1 && typeof m.run==='string' && m.run.trim() && report.ok===true &&
@@ -133,6 +150,8 @@ function main(args) {
       return x.fx.variant
     })
     check(a===b,'Use the same project variant before and after editing')
+    const gap=captureGap(pair,captures)
+    if (gap) { coverage[gap]++; continue }
     compare({controls,context},report,...pair,a)
     coverage.compared++
   }

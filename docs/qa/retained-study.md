@@ -5,7 +5,7 @@ Use this check alongside the [paired editing study](prepare-baseline.md#summariz
 ## Collect the two readings
 
 1. Keep the original assisted bundle, paired worksheets, host version, private notes and snapshots outside Git. Verify privately that the bundle belongs to that recording. Use the non-neutral project variant the mixer actually edited.
-2. Save a [snapshot](../guides/prepare.md#review-your-edits) after import, before any edits, then another at the agreed finish. Record their order and which project was open. Keep any intermediate snapshots separate.
+2. Use a bundle generated with the current snapshot writer. Save a [snapshot](../guides/prepare.md#review-your-edits) after import, before any edits, then another at the agreed finish. Keep two separate captures even if you change nothing. The finish must fall in a later clock second. Record their order and which project was open. Keep any intermediate snapshots separate.
 3. In a shell with UTF-8 redirection, save the two JSON reports under the paired worksheet folder. Use fresh output names and substitute the actual snapshot numbers. The example uses a POSIX shell with overwrite protection.
 
 ```sh
@@ -20,11 +20,15 @@ Repeat for each recording. Supply the same worksheet folders as the timing summa
 node scripts/retained-study.cjs ../log-a ../cover-a ../log-b ../cover-b
 ```
 
-The study reads worksheets, saved retained JSON, bundle manifests and bundle reports. It never opens audio, projects or listening keys. The earlier `meek retained` commands check the media and plan. The study checks report hashes, run IDs, project variants, ride positions and planned stage order. It rejects a reused run or identical pair of source hashes across eligible recordings. The reports cannot prove snapshot order, link a worksheet to its bundle or recognize every re-export. Keep the raw reports private because run IDs can contain names.
+The study reads worksheets, saved retained JSON, bundle manifests and bundle reports. It never opens audio, projects or listening keys. The earlier `meek retained` commands check the media and plan. The study checks report hashes, run IDs, project variants, ride positions and planned stage order. It rejects a reused run, identical pair of source hashes or shared capture ID across recordings being compared.
+
+Each new `Snapshot.lua` write requests a fresh GUID from REAPER and records the computer's Unix time in seconds. The JSON from `meek retained` carries the original `capture.id` and `capture.unix_s`. Exporting a snapshot again preserves its identity. Keep these reports private. The aggregate omits IDs and timestamps. The checks can detect accidental reuse but cannot authenticate files, establish the accuracy of a clock, link a worksheet to its bundle or measure editing time.
 
 ## Read the counts
 
-- Compare `submitted`, `eligible` and `excluded` with the timing summary. Only eligible pairs enter `coverage`. A stopped import takes precedence over a missing reading, then an unavailable project variant. These three gaps and `compared` sum to `eligible`. Even a missing reading needs its original bundle for the source and run checks.
+- Compare `submitted`, `eligible` and `excluded` with the timing summary. The counts in `coverage` sum to `eligible`. A stopped import takes precedence over a missing reading, then an unavailable project variant. Even a missing reading needs its original bundle for the source and run checks.
+- `unverified_capture` includes older snapshots or reports and missing or invalid capture metadata. Individual review still works. Never invent a capture ID or time. File names and modification times cannot establish the original observations.
+- `reused_capture` means both readings have the same capture ID. `unordered_capture` means distinct captures have tied or reversed timestamps. Check the original endpoints and the host clock. Only `compared` pairs with distinct IDs and increasing times contribute to the counts below. Identical settings are valid.
 - For each row of `controls`, `planned` counts suggestions across compared recordings. Each fader counts once per recording. Each ride counts once per interval. Each native stage counts only in variants that planned it. A confirmed stage counts as kept. An unplanned effect contributes nothing.
 - A known departure at import counts as `baseline_mismatch`, regardless of the finish. An unreadable start or a matched start with an unreadable finish counts as `unknown`. Otherwise the final outcome is `kept`, `adjusted`, `removed` or `bypassed`. These six counts sum to `planned`. An unavailable stage can have several causes. Do not infer a removal.
 - Use `recordings_changed` out of `recordings_planned` for recurrence. Only an adjustment, removal or bypass from a confirmed start counts. Ten altered rides on one song contribute one recording. `repeated_changes` lists categories with at least two changed recordings in descending count, including ties. Report unknowns and baseline mismatches alongside this count. A higher count can reflect more opportunities.

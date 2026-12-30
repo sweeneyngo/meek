@@ -111,6 +111,13 @@ function verifiedBalance(x,planned) {
     Math.abs(f.measured_db-f.planned_db-f.delta_db)<=0.001001
 }
 
+// Same capture format as retained-study. The hash binds the approved file,
+// but cannot establish that its observation is independent or in order.
+function validCapture(c) {
+  return typeof c?.id==='string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.id) &&
+    /[1-9a-f]/i.test(c.id) && Number.isSafeInteger(c.unix_s) && c.unix_s>0
+}
+
 function evidence(root,r) {
   if (r.dry_vocal_verified!==true) return 'context'
   check(typeof r.folder==='string' && /^[a-zA-Z0-9_-]+$/.test(r.folder))
@@ -125,6 +132,10 @@ function evidence(root,r) {
   check(report.ok===true && report.run===m.run && plan.neutral===false &&
     Array.isArray(plan.rides) && [plan.vocal_db,plan.instrumental_db].every(Number.isFinite) &&
     [a,b].every(x=>x.run===m.run && !Object.hasOwn(x,'status')))
+  if (!validCapture(a.capture) || !validCapture(b.capture)) return 'unverified_capture'
+  const first=a.capture.id.toLowerCase(), last=b.capture.id.toLowerCase()
+  if (first===last) return 'reused_capture'
+  if (a.capture.unix_s>=b.capture.unix_s) return 'unordered_capture'
   if (![a,b].every(x=>matchedContext(x,plan) && matchedEffects(x.fx,report)) ||
     a.fx.variant!==b.fx.variant) return 'context'
   const planned=plan.vocal_db-plan.instrumental_db
@@ -132,7 +143,8 @@ function evidence(root,r) {
     a.fader_balance.delta_db!==0 || a.fader_balance.planned_db!==b.fader_balance.planned_db ||
     ![b.vocal,b.instrumental].every(x=>['adjusted','kept'].includes(x))) return 'ambiguous_balance'
   if (Math.abs(b.fader_balance.delta_db)<0.01) return 'no_relative_change'
-  return [b.vocal,b.instrumental].includes('adjusted')?'eligible':'ambiguous_balance'
+  if (![b.vocal,b.instrumental].includes('adjusted')) return 'ambiguous_balance'
+  return ['run:'+m.run,'capture:'+first,'capture:'+last]
 }
 
 function classify(root,group) {
@@ -153,8 +165,21 @@ function main(args) {
     Array.isArray(study.records) && study.records.some(r=>r.split==='holdout'))
   const songs=groups(study.records)
   const counts={held_out:0,eligible:0,split_conflict:0,withdrawn:0,not_approved:0,
+    unverified_capture:0,reused_capture:0,unordered_capture:0,shared_evidence:0,
     conflicting_examples:0,unverified_evidence:0,context:0,ambiguous_balance:0,no_relative_change:0}
-  for (const song of songs) counts[classify(root,song)]++
+  // Only otherwise eligible groups return private keys. Count all uses before
+  // admitting any group, so no ordering can select a winner in a collision.
+  const candidates=[], uses=new Map()
+  for (const song of songs) {
+    const result=classify(root,song)
+    if (typeof result==='string') { counts[result]++; continue }
+    candidates.push(result)
+    for (const key of result) uses.set(key,(uses.get(key)??0)+1)
+  }
+  for (const keys of candidates) {
+    if (keys.some(key=>uses.get(key)>1)) counts.shared_evidence++
+    else counts.eligible++
+  }
   const {held_out,eligible,...excluded}=counts
   return {submitted:study.records.length,groups:songs.length,held_out,eligible,excluded}
 }

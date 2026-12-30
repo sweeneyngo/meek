@@ -15,6 +15,17 @@ local function guid(t,i)
   if value and value:match("^%{[%x%-]+%}$") then return value end
 end
 
+-- Identify this observation, even when every control stayed unchanged.
+-- Filenames can be reused and exporting the same snapshot twice is one capture.
+local function capture()
+  local id=r.genGuid()
+  id=id:match("^%{([%x%-]+)%}$") or id
+  local a,b,c,d,e=id:match("^(%x+)%-(%x+)%-(%x+)%-(%x+)%-(%x+)$")
+  if not a or #a~=8 or #b~=4 or #c~=4 or #d~=4 or #e~=12 or not id:find("[1-9a-fA-F]") then return end
+  local now=os.time()
+  if now>0 then return ('{"id":"%s","unix_s":%d}'):format(id:lower(),now) end
+end
+
 local roles={"Vocal","Instrumental","Vocal Room","Vocal Echo"}
 local tracks={}
 local stopped
@@ -254,12 +265,14 @@ if stopped then
 end
 local ok,variant,slots=pcall(native)
 if not ok then variant,slots="null","null" end
+local identified,event=pcall(capture)
+if not identified then event=nil end
 assert(run:match("^[%w._%-]+$"))
 local i=1
 local function path() return dir.."snapshot-"..i..".json" end
 while r.file_exists(path()) do i=i+1 end
 local f=assert(io.open(path(),"w"))
-assert(f:write(('{"schema":1,"run":"%s","vocal":%s,"instrumental":%s,"variant":%s,"native":%s%s}\n')
-  :format(run,a,b,variant,slots,failure)))
+assert(f:write(('{"schema":1,"run":"%s","capture":%s,"vocal":%s,"instrumental":%s,"variant":%s,"native":%s%s}\n')
+  :format(run,event or "null",a,b,variant,slots,failure)))
 assert(f:close())
 r.ShowMessageBox("Wrote snapshot-"..i..".json","Meek",0)

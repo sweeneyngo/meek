@@ -10,6 +10,7 @@ const {main} = require('./preference-eligibility.cjs')
 // Generated JSON only. Approval flags below exercise the gate in disposable folders.
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const identity=id=>({song:'private-song-'+id,vocal_sha256:hash('voice'+id),instrumental_sha256:hash('backing'+id)})
+const capture=(id,seconds)=>({id:'afbf3000-1200-4ddd-9000-'+String(id).padStart(12,'0'),unix_s:1700000000+seconds})
 function fixture(t) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-study-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
@@ -31,6 +32,8 @@ function fixture(t) {
       edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',vocal_return_fx:'matched',
         instrumental_fx:'matched',vocal_media:{status:'matched',changes:{}},instrumental_media:{status:'matched',changes:{}}}}
     const after=structuredClone(before)
+    before.capture=capture(2*id,0)
+    after.capture=capture(2*id+1,10)
     after.vocal='adjusted'
     after.fader_balance={planned_db:2,measured_db:2.5,delta_db:0.5}
     edit({manifest,report,before,after})
@@ -44,7 +47,7 @@ function fixture(t) {
     save(root,'study',{version:1,records:[holdout,...records]})
     const result=main([root])
     assert.equal(result.groups,result.held_out+result.eligible+Object.values(result.excluded).reduce((a,b)=>a+b,0))
-    assert.doesNotMatch(JSON.stringify(result),/private-|[a-f0-9]{64}|delta_db|0\.5/)
+    assert.doesNotMatch(JSON.stringify(result),/private-|[a-f0-9]{64}|delta_db|0\.5|afbf3000|unix_s|17000000/i)
     return result
   }
   return {root,holdout,candidate,run}
@@ -105,6 +108,58 @@ test('whole-song split blocks new prints and transitive aliases before reading h
   fs.writeFileSync(path.join(root,a.folder,'retained-after.json'),'private-changed')
   assert.deepEqual(result,run(unrelated,bridge,a))
   assert.deepEqual(reads,[])
+})
+
+test('approval of exact bytes still needs two valid, distinct and ordered observations',t=>{
+  const {run,candidate}=fixture(t)
+  // Each change is made before recording the synthetic approval hashes.
+  for (const [reason,edit] of [
+    ['unverified_capture',(a,b)=>{delete a.capture;delete b.capture}],
+    ['unverified_capture',a=>{delete a.capture}],
+    ['unverified_capture',(_,b)=>{b.capture=null}],
+    ['unverified_capture',a=>{a.capture.id='invalid'}],
+    ['unverified_capture',a=>{a.capture.id='00000000-0000-0000-0000-000000000000'}],
+    ['unverified_capture',a=>{delete a.capture.unix_s}],
+    ['unverified_capture',a=>{a.capture.unix_s=0}],
+    ['unverified_capture',(_,b)=>{b.capture.unix_s=Number.MAX_SAFE_INTEGER+1}],
+    ['reused_capture',(a,b)=>{b.capture=a.capture}],
+    ['reused_capture',(a,b)=>{b.capture.id=a.capture.id.toUpperCase()}],
+    ['reused_capture',(a,b)=>Object.assign(b,a)],
+    ['unordered_capture',(a,b)=>{b.capture.unix_s=a.capture.unix_s}],
+    ['unordered_capture',(a,b)=>{b.capture.unix_s=a.capture.unix_s-1}],
+    ['unordered_capture',(a,b)=>{const original=structuredClone(a);Object.assign(a,b);Object.assign(b,original)}]
+  ]) {
+    const result=run(candidate(1,({before,after})=>edit(before,after)))
+    assert.equal(result.eligible,0)
+    assert.equal(result.excluded[reason],1)
+  }
+})
+
+test('withhold every group sharing a run or either capture regardless of inventory order',t=>{
+  const {run,candidate}=fixture(t)
+  const a=candidate(1), independent=candidate(4)
+  function sameRun({manifest,report,before,after}) {
+    manifest.run=report.run=before.run=after.run='private-run-1'
+  }
+  for (const edit of [
+    sameRun,
+    ({after})=>{after.capture.id=capture(2,0).id.toUpperCase()},
+    ({before})=>{before.capture.id=capture(3,0).id},
+    x=>{sameRun(x);x.before.capture=capture(2,0);x.after.capture=capture(3,10)}
+  ]) {
+    const b=candidate(2,edit)
+    const result=run(a,b,independent)
+    assert.equal(result.eligible,1)
+    assert.equal(result.excluded.shared_evidence,2)
+    assert.deepEqual(run(independent,b,a),result)
+  }
+  // B shares a run with A and a capture with C. All three must be withheld.
+  const b=candidate(2,sameRun)
+  const c=candidate(3,({after})=>{after.capture.id=capture(4,0).id})
+  const result=run(a,b,c)
+  assert.equal(result.eligible,0)
+  assert.equal(result.excluded.shared_evidence,3)
+  assert.deepEqual(run(c,b,a),result)
 })
 
 test('unknown or changed dry, media, envelope and wet evidence cannot support attribution',t=>{

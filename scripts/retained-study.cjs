@@ -233,7 +233,9 @@ function snapshots(args,text=false) {
     check(!paired.reportsStop(s),'Cannot compare a stopped import')
     return {capture:s.capture,variant:s.variant}
   })
-  check(!captureGap(shots,new Set()),'Use two distinct captures with the finish in a later clock second')
+  const gap=captureGap(shots,new Set())
+  check(gap!=='unverified_capture','Missing or invalid capture ID or time. Review each snapshot separately with meek retained --text.')
+  check(!gap,'Use two distinct captures with the finish in a later clock second')
   check(['Meek','Foundation','Space'].includes(shots[0].variant) && shots[0].variant===shots[1].variant,
     'Use two snapshots of the same project variant')
   const pair=files.map((file,i)=>{

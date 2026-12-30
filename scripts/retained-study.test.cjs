@@ -512,17 +512,48 @@ test('snapshot text withholds send values on non-gain edits, ambiguous routing a
   assert.doesNotMatch(text(),/dB/)
 })
 
+test('snapshot mode directs missing or invalid capture metadata to private individual review',t=>{
+  const x=snapshotFixture(t), [first,last]=x.shots
+  const guidance=/Missing or invalid capture ID or time.*each snapshot separately with meek retained --text/
+  for (const [start,end] of [
+    [undefined,last.capture],[first.capture,null],[undefined,undefined],
+    [{...first.capture,id:'private-invalid'},last.capture],[first.capture,{id:last.capture.id}]
+  ]) {
+    x.shots[0]={...first,capture:start}
+    x.shots[1]={...last,capture:end}
+    x.write()
+    assert.throws(()=>main(x.args),guidance)
+  }
+  assert.equal(x.cli.mock.callCount(),0)
+  for (const flags of [[],['--text']]) {
+    const result=spawnSync(process.execPath,[path.join(__dirname,'retained-study.cjs'),...x.args,...flags],
+      {encoding:'utf8',windowsHide:true,timeout:10000})
+    assert.equal(result.status,1)
+    assert.doesNotMatch(result.stdout+result.stderr,/private|\.json|unix_s|[a-f\d]{8}-|later clock second/i)
+    if (flags.length) {
+      assert.equal(result.stdout,'')
+      assert.match(result.stderr,guidance)
+    } else {
+      const error=JSON.parse(result.stdout)
+      assert.equal(error.ok,false)
+      assert.match(error.error,guidance)
+    }
+  }
+})
+
 test('snapshot mode requires two ordered captures from the verified run and variant',t=>{
   const x=snapshotFixture(t), [first,last]=x.shots
   assert.throws(()=>main(x.args.slice(0,-1)),/--snapshots/)
   assert.throws(()=>main([...x.args,x.files[1]]),/--snapshots/)
-  for (const patch of [
-    {run:'private-run-other'},{import_stopped:{}},{variant:'Meek'},{capture:null},{capture:{...first.capture,unix_s:last.capture.unix_s}},
-    {capture:{...last.capture,unix_s:first.capture.unix_s}},{capture:{...last.capture,unix_s:first.capture.unix_s-1}}
-  ]) {
+  for (const patch of [{run:'private-run-other'},{import_stopped:{}},{variant:'Meek'}]) {
     x.shots[1]={...last,...patch}
     x.write()
     assert.throws(()=>main(x.args))
+  }
+  for (const patch of [{id:first.capture.id},{unix_s:first.capture.unix_s},{unix_s:first.capture.unix_s-1}]) {
+    x.shots[1]={...last,capture:{...last.capture,...patch}}
+    x.write()
+    assert.throws(()=>main(x.args),/distinct captures.*later clock second/)
   }
   assert.equal(x.cli.mock.callCount(),0)
   x.shots[1]=last

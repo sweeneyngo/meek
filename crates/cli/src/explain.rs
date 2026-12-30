@@ -67,8 +67,10 @@ fn eq_check(evidence: &Value, clock: f64) -> String {
 
 fn deess_decision(plan: &Value, evidence: &Value, cues: usize) -> String {
     let response = &evidence["response"];
+    let confirmed = response["deess_confirmed"].as_u64();
     if evidence["deess_threshold_db"].is_number() {
-        return if response["deess_above_threshold"] == 3 && rows(&response["deess_spans"]).len() == 3 {
+        let eligible = confirmed.or_else(|| response["deess_above_threshold"].as_u64());
+        return if eligible == Some(3) && rows(&response["deess_spans"]).len() == 3 {
             let clock = plan["clock"].as_f64().unwrap();
             let starts: Vec<_> = rows(&response["deess_spans"])
                 .iter()
@@ -84,6 +86,9 @@ fn deess_decision(plan: &Value, evidence: &Value, cues: usize) -> String {
     }
     let reason = if plan["vocal"]["rate"].as_u64().is_some_and(|rate| rate < 24000) {
         "The vocal sample rate is below 24 kHz.".into()
+    } else if let Some(n) = confirmed {
+        let loud = &response["deess_above_threshold"];
+        format!("{n} of {loud} bursts still qualified after checking borderline edges at 1 ms spacing. AA needs at least three.")
     } else if let Some(n) = response["deess_above_threshold"].as_u64() {
         let candidates = &response["deess_candidates"];
         format!("{n} of {candidates} candidates cleared the final 2 dB margin. AA needs at least three.")
@@ -297,6 +302,13 @@ mod tests {
         assert!(deess_decision(&plan, &evidence, 8).contains("0.500, 1.500, 2.500 s"));
         evidence["response"]["deess_above_threshold"] = json!(4);
         assert!(!deess_decision(&plan, &evidence, 8).contains("Exactly three"));
+        evidence["response"]["deess_confirmed"] = json!(3);
+        assert!(deess_decision(&plan, &evidence, 8).contains("Exactly three"));
+        evidence["deess_threshold_db"] = Value::Null;
+        evidence["response"]["deess_spans"] = json!([]);
+        evidence["response"]["deess_confirmed"] = json!(1);
+        let text = deess_decision(&plan, &evidence, 8);
+        assert!(text.contains("No de-esser proposed") && text.contains("1 of 4 bursts") && text.contains("1 ms"));
     }
 
     #[test]

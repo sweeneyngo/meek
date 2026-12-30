@@ -1445,13 +1445,14 @@ fn distant_gain_rise_can_drop_marginal_cues_below_the_deesser_minimum() {
             }
         }
     };
-    for count in [3, 5] {
+    for (count, onset) in [(3, 33), (5, 33), (3, 34), (5, 34)] {
         let (mut voice, bed) = burst_signals(7000., 0.08, 0., count, 0.);
-        // Each burst starts at hop 40 of its second. Only the first two
-        // lead-ins have a sixth supporting hop close to the activity gate.
+        // Each burst starts at hop 40 of its second. The first two
+        // lead-ins pass the coarse screen at either onset. Only the
+        // earlier return has sufficient support at finer spacing.
         for start in [0, SR / HOP] {
-            scale(&mut voice, start + 26..start + 34, 0.025);
-            scale(&mut voice, start + 34..start + 36, 0.125);
+            scale(&mut voice, start + 26..start + onset, 0.025);
+            scale(&mut voice, start + onset..start + 36, 0.125);
         }
         // Set the loudest interval well after the last burst, at 5.4–5.9 s.
         scale(&mut voice, 540..590, 2.);
@@ -1470,14 +1471,24 @@ fn distant_gain_rise_can_drop_marginal_cues_below_the_deesser_minimum() {
         };
         let (before, threshold, spans) = inspect(&voice);
         assert_eq!(before.len(), count);
-        assert!(threshold.is_some());
-        assert_eq!(spans.len(), count);
+        if onset == 33 {
+            assert!(threshold.is_some());
+            assert_eq!(spans.len(), count);
+        } else {
+            assert_eq!(threshold.is_some(), count == 5);
+            assert_eq!(spans.len(), if count == 5 { 3 } else { 0 });
+        }
 
         // Raise the gate by 6 dB without touching any burst or its context.
         scale(&mut voice, 540..590, 2.);
         let (after, new_threshold, remaining) = inspect(&voice);
         assert_eq!(after, before[2..]);
-        if count == 5 {
+        if onset == 34 {
+            // Removing the unsupported dry observations cannot now
+            // change the insert, its threshold or any Wet interval.
+            assert_eq!(new_threshold, threshold);
+            assert_eq!(remaining, spans);
+        } else if count == 5 {
             assert_eq!(new_threshold, threshold);
             assert_eq!(remaining, spans[2..]);
         } else {

@@ -85,6 +85,58 @@ fn shared_crest(frames: &[(usize, f64)], typical: f64, threshold: f64, backing: 
     count >= 4
 }
 
+// Estimate the part of a crest's absolute level shared with a louder section.
+// Require two consecutive four-second blocks, as for section auditions, and
+// confirm backing activity in the peak second itself. Never adjust the audio.
+fn shared_lifts(seconds: &[Vec<(usize, f64)>], backing: &[f32], bed_end: usize) -> Vec<f64> {
+    let mut lifts = vec![0_f64; seconds.len()];
+    let bed = |start: usize| super::db(f64::from(backing[start / HOP]));
+    // Stagger the grid to avoid splitting a lift equally across two edges.
+    for offset in 0..seconds.len().min(4) {
+        let mut blocks = Vec::new();
+        for (index, group) in seconds[offset..].chunks_exact(4).enumerate() {
+            if (offset + (index + 1) * 4) * SR > bed_end {
+                break;
+            }
+            let vocal: Vec<_> = group.iter().flatten().map(|f| f.1).collect();
+            if vocal.len() < 4 * SR / HOP / 3 {
+                continue;
+            }
+            let levels: Vec<_> = group.iter().flatten().map(|f| bed(f.0)).collect();
+            blocks.push((index, median(&vocal), median(&levels)));
+        }
+        if blocks.len() < 5 {
+            continue;
+        }
+        let voice_ref = median(&blocks.iter().map(|b| b.1).collect::<Vec<_>>());
+        let bed_ref = median(&blocks.iter().map(|b| b.2).collect::<Vec<_>>());
+        let common = |(_, v, b): (usize, f64, f64)| {
+            let (voice, music) = (v - voice_ref, b - bed_ref);
+            ((2.0..=12.).contains(&voice) && (2.0..=12.).contains(&music) && (voice - music).abs() <= 1.5).then_some(voice.min(music))
+        };
+        for pair in blocks.windows(2) {
+            if pair[0].0 + 1 != pair[1].0 {
+                continue;
+            }
+            let (Some(a), Some(b)) = (common(pair[0]), common(pair[1])) else {
+                continue;
+            };
+            for (&block, amount) in pair.iter().zip([a, b]) {
+                let first = offset + block.0 * 4;
+                for i in first..first + 4 {
+                    if seconds[i].len() >= 40 {
+                        let rise = median(&seconds[i].iter().map(|f| bed(f.0)).collect::<Vec<_>>()) - bed_ref;
+                        if rise >= 2. {
+                            lifts[i] = lifts[i].max(amount.min(rise));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    lifts
+}
+
 impl Drive {
     pub fn push(&mut self, i: usize, rms_db: f64, rides: &[Ride]) {
         let start = i * HOP;
@@ -126,6 +178,7 @@ impl Drive {
         // A sustained rise straddling the second boundary can look like two peaks.
         // Keep it in the drive distribution but exclude it from crest evidence.
         let lifts: Vec<_> = notes.iter().filter(|n| n.kind == "sustained_lift").collect();
+        let common = shared_lifts(&self.untreated, backing, bed_end);
         let mut qualifies = vec![false; self.untreated.len()];
         for (second, frames) in self.untreated.iter_mut().enumerate() {
             frames.retain(|&(start, _)| {
@@ -139,7 +192,7 @@ impl Drive {
             result.active += 1;
             let crest = percentile(&levels, 90.);
             let typical = median(&levels);
-            if crest - typical >= 3. && crest > threshold && !shared_crest(frames, typical, threshold, backing, bed_end) {
+            if crest - typical >= 3. && crest - common[second] > threshold && !shared_crest(frames, typical, threshold, backing, bed_end) {
                 qualifies[second] = true;
                 result.first_peak_start.get_or_insert(second * SR);
                 crests.push(crest);

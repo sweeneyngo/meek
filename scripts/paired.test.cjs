@@ -266,6 +266,8 @@ test('fractional clock splits tied at input precision cannot invent an advantage
     Object.assign(a.seconds,{active_setup:.3,setup_wait:.1,edit_wait:.2})
   })
   const {changes}=main(['summarize',dir])
+  assert.equal(check(dir).assisted_minus_manual.active_percent,0)
+  assert.equal(main(['summarize',dir]).active_percent.same,1)
   for (const key of ['active','wait']) {
     assert.equal(changes[key].median,0)
     assert.equal(changes[key].same,1)
@@ -275,6 +277,64 @@ test('fractional clock splits tied at input precision cannot invent an advantage
     a.seconds.active_edit=60000.000001
   })
   assert.equal(main(['summarize',micro]).changes.active.more,1)
+})
+
+test('active percentages give each recording equal weight even when pooling seconds reverses the sign',t=>{
+  // The pooled change is +97 s, but two of three recordings were quicker.
+  const dirs=[[10,8],[10,9],[1000,1100]].map(([m,a],i)=>summaryPair(t,'pct-'+i,(manual,assisted)=>{
+    Object.assign(manual.seconds,{active_setup:4,active_edit:m-4})
+    Object.assign(assisted.seconds,{active_setup:2,active_edit:a-2,edit_wait:500,cli_elapsed:200})
+  }))
+  assert.deepEqual(dirs.map(dir=>check(dir).assisted_minus_manual.active_percent),[-20,-10,10])
+  const result=main(['summarize',...dirs])
+  assert.deepEqual(result.active_percent,{pairs:3,zero_manual:0,unrepresentable:0,
+    median:-10,minimum:-20,maximum:10,fewer:2,same:0,more:1,leave_one_out_median:{minimum:-15,maximum:0}})
+  assert.equal(result.listening,null)
+  assert.deepEqual(main(['summarize',...dirs.reverse()]),result)
+})
+
+test('zero manual clocks keep their seconds but cannot supply a percentage or a sensitivity bound',t=>{
+  const zero=[0,10].map((n,i)=>summaryPair(t,'zero-'+i,(m,a)=>{a.seconds.active_setup=n}))
+  for (const dir of zero) assert.equal(check(dir).assisted_minus_manual.active_percent,null)
+  const none=main(['summarize',...zero])
+  assert.equal(none.changes.active.median,5)
+  assert.deepEqual(none.active_percent,{pairs:0,zero_manual:2,unrepresentable:0,
+    median:null,minimum:null,maximum:null,fewer:0,same:0,more:0,leave_one_out_median:{minimum:null,maximum:null}})
+  const one=summaryPair(t,'one',m=>{m.seconds.active_edit=30})
+  const result=main(['summarize',one,...zero]).active_percent
+  assert.equal(result.pairs,1)
+  assert.equal(result.median,-100)
+  assert.equal(result.zero_manual,2)
+  assert.deepEqual(result.leave_one_out_median,{minimum:null,maximum:null})
+})
+
+test('leave-one-out bounds match explicit omissions for odd, even and tied samples',t=>{
+  const dirs=[20,-50,0,0,40,-25].map((change,i)=>summaryPair(t,'omit-'+i,(m,a)=>{
+    m.seconds.active_edit=100
+    a.seconds.active_edit=100+change
+  }))
+  const stats=list=>main(['summarize',...list]).active_percent
+  for (let n=2;n<=dirs.length;n++) {
+    const list=dirs.slice(0,n)
+    const medians=list.map((_,i)=>stats(list.filter((_,j)=>j!==i)).median)
+    assert.deepEqual(stats(list).leave_one_out_median,{minimum:Math.min(...medians),maximum:Math.max(...medians)})
+  }
+})
+
+test('extreme clocks distinguish ratio overflow from zero and keep finite midpoint estimates',t=>{
+  const dirs=[Number.MIN_VALUE,1e-306,8e-307,7e-307].map((baseline,i)=>summaryPair(t,'tiny-'+i,(m,a)=>{
+    m.seconds.active_edit=baseline
+    a.seconds.active_edit=1
+  }))
+  assert.equal(check(dirs[0]).assisted_minus_manual.active_percent,null)
+  const result=main(['summarize',...dirs])
+  const pct=result.active_percent
+  assert.deepEqual([pct.pairs,pct.zero_manual,pct.unrepresentable],[3,0,1])
+  assert.equal(result.changes.active.more,4)
+  const even=main(['summarize',...dirs.slice(1,3)]).active_percent
+  for (const n of [even.median,pct.median,pct.leave_one_out_median.minimum,pct.leave_one_out_median.maximum])
+    assert(Number.isFinite(n) && n>=1e308)
+  assert.equal(even.median,pct.leave_one_out_median.minimum)
 })
 
 test('summary takes medians of paired changes and keeps overlapping clocks separate',t=>{
@@ -351,6 +411,7 @@ test('duplicates precede eligibility checks even across mixers, exposure and mis
   assert.equal(result.submitted,3)
   assert.equal(result.eligible,1)
   assert.equal(result.excluded.duplicate,2)
+  assert.equal(result.active_percent.zero_manual,1)
   assert.equal(result.excluded.incomplete+result.excluded.prior_exposure,0)
   assert.equal(result.changes.active.same,1)
   assert.deepEqual(main(['summarize',...dirs.reverse()]),result)
@@ -368,6 +429,7 @@ test('excluded pairs cannot turn missing evidence into a measured tie',t=>{
   const result=main(['summarize',...dirs])
   assert.equal(result.submitted,5)
   assert.equal(result.eligible,0)
+  assert.equal(result.active_percent.pairs+result.active_percent.zero_manual+result.active_percent.unrepresentable,0)
   assert.deepEqual(result.excluded,{duplicate:0,incomplete:1,incomparable:1,generated:1,familiar:1,prior_exposure:1})
   for(const change of Object.values(result.changes)) {
     assert.deepEqual(change,{median:null,minimum:null,maximum:null,fewer:0,same:0,more:0})
@@ -479,7 +541,7 @@ test('a stopped import cannot reverse the median or contribute repairs, even wit
   assert.equal(result.eligible,2) // retained-study still needs to report the stop in coverage
   assert.deepEqual(result.timing,{included:1,import_stopped:1})
   assert.equal(result.changes.active.median,1)
-  for (const key of ['changes','first_repair','early_repairs','assisted_cli_seconds','still_needs_work'])
+  for (const key of ['changes','active_percent','first_repair','early_repairs','assisted_cli_seconds','still_needs_work'])
     assert.deepEqual(result[key],baseline[key])
   assert.deepEqual(summarize(stopped,good),result)
   assert.doesNotMatch(JSON.stringify([result,single]),/private-/)

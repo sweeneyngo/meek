@@ -302,6 +302,58 @@ fn sustained_backing_changes_are_auditions_only() {
 }
 
 #[test]
+fn section_reversal_uses_consecutive_paired_audio_across_block_boundaries() {
+    let voice = section_tone(24);
+    let gain = |db: f32| 10_f32.powf(db / 20.);
+    let center = 20 * SR;
+    // The backing rises 4 dB in the last two blocks. Center the excursion
+    // on their boundary so a shorter run in each block can add up.
+    let inspect = |offset: f32, local: f32, half_ms: usize, gap_ms: usize| {
+        let bed = section_change(&voice, gain(offset), 0);
+        let mut bed = section_change(&bed, gain(4.), 16);
+        let half = half_ms * SR / 1000;
+        let gap = gap_ms * SR / 1000;
+        for ch in &mut bed.0 {
+            for sample in &mut ch[center - half..center + half] {
+                *sample *= gain(local - offset - 4.);
+            }
+            ch[center - gap..center + gap].fill(0.);
+        }
+        let r = inspect_section(&voice, &bed, false);
+        assert_eq!(r.plan.vocal_db, f64::from(offset));
+        assert!(r.plan.rides.is_empty());
+        r.sections
+    };
+    assert!(inspect(0., -4., 500, 0).is_empty());
+    // The apparent direction of the raw gap reverses after the static fader.
+    assert!(inspect(2., 0.5, 400, 0).is_empty());
+    assert_eq!(inspect(-2., -0.5, 400, 0)[0].audition_db, 1.5);
+    for (db, half, gap) in [(-4., 50, 0), (-0.5, 400, 0), (-4., 400, 100), (4., 50, 50)] {
+        assert_eq!(inspect(0., db, half, gap)[0].audition_db, 1.5);
+    }
+}
+
+#[test]
+fn uneven_section_reversal_withholds_both_lifts_and_cuts() {
+    let base = section_tone(24);
+    for sign in [-1_f32, 1.] {
+        let gain = |db: f32| 10_f32.powf(sign * db / 20.);
+        let voice = section_change(&section_change(&base, gain(1.4), 16), gain(1.5), 20);
+        let clean = inspect_section(&voice, &base, false);
+        assert_eq!(clean.sections[0].audition_db, -0.7 * f64::from(sign));
+        let mut bed = base.clone();
+        for ch in &mut bed.0 {
+            for sample in &mut ch[20 * SR - SR / 2..20 * SR + SR / 2] {
+                *sample *= gain(6.);
+            }
+        }
+        let changed = inspect_section(&voice, &bed, false);
+        assert!(changed.sections.is_empty());
+        assert_eq!(changed.plan.rides, clean.plan.rides);
+    }
+}
+
+#[test]
 fn section_audition_is_limited_by_the_weakest_post_fader_gap() {
     let voice = section_tone(24);
     for dir in [-1., 1.] {

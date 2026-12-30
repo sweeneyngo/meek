@@ -116,7 +116,7 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
     }
     spans.sort_by_key(|s| s.0);
     let mut out = Vec::new();
-    for (first, i, vocal, dir, weaker) in spans {
+    'section: for (first, i, vocal, dir, weaker) in spans {
         let span = &levels[first..i];
         let backing_change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
         let vocal_change = median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v;
@@ -140,6 +140,24 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
             let floor = if weaker.is_some() { 1. } else { 2. };
             start += inset(&blocks[left], typical_v, dir, false, floor);
             end -= inset(&blocks[right], typical_v, dir, true, floor);
+        }
+        // Four-second medians can hide a word already on the wrong side of
+        // the proposed move. Require half a second of consecutive opposing
+        // evidence, crossing block edges but never bridging unpaired hops.
+        let mut opposed = 0;
+        let mut next = 0;
+        for (index, block) in blocks[left..=right].iter().enumerate() {
+            for &(voice, bed, offset) in block {
+                let frame = ((left + index) * WIDTH + offset) * HOP;
+                let gap = bed - voice - plan.vocal_db + plan.instrumental_db;
+                if (start..end).contains(&frame) && gap * dir <= -1. {
+                    opposed = if frame == next { opposed + HOP } else { HOP };
+                    if opposed >= SR / 2 {
+                        continue 'section;
+                    }
+                    next = frame + HOP;
+                }
+            }
         }
         let refined = (start, end) != (evidence_start, evidence_end);
         out.push(Section {

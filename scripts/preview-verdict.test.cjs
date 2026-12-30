@@ -128,6 +128,38 @@ test('opposite control order, independent damage flags and conflicting decisions
   }
 })
 
+for (const dir of ['listen','control']) test('saving the '+dir+' rating during review withholds stale advice',t=>{
+  const {file,rateCards,reveal,opened}=fixture(t,true)
+  const rating=file('trial/'+dir+'/rating.json')
+  const read=fs.readFileSync, open=fs.openSync
+  let saveDuring
+  function flagDamage() {
+    const card=JSON.parse(read(rating,'utf8'))
+    card[card.preferred].damage=true
+    fs.writeFileSync(rating,JSON.stringify(card))
+    saveDuring=null
+  }
+  t.mock.method(fs,'openSync',function(p,...args) {
+    if (saveDuring==='prints' && p===file('trial/mix.wav')) flagDamage()
+    return open.call(this,p,...args)
+  })
+  t.mock.method(fs,'readFileSync',function(p,...args) {
+    const data=read.call(this,p,...args)
+    if (saveDuring==='keys' && p===file('trial/control/reveal.json')) flagDamage()
+    return data
+  })
+  for (const stage of ['prints','keys']) {
+    rateCards([2],[2])
+    opened.length=0
+    saveDuring=stage
+    assert.deepEqual(reveal(),unverified)
+    assert.equal(saveDuring,null)
+    assert.equal(opened.length,stage==='prints'?0:2)
+    assert.deepEqual(reveal(),{status:'revealed',preference:'revision',
+      damage:{original:false,revision:true},recommendation:'reopen_original'})
+  }
+})
+
 test('missing, changed or swapped files prevent advice while ordinary review stays available',t=>{
   const {root,projects,manifest,rateCards,opened,reveal,file,save,hash}=fixture(t)
   rateCards([1])

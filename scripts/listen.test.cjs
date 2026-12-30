@@ -202,6 +202,13 @@ test('two-way source validation rejects missing or different prints before openi
   assert.throws(()=>review([dir],true,expected),/source/i)
   fs.writeFileSync(inputs[1],bytes)
   assert.equal(reads,0)
+  const unavailable={message:'Ratings changed or became unreadable. Finish saving and review again.'}
+  assert.throws(()=>review([dir],false,()=>write(dir,rating,{...card,preferred:null})),unavailable)
+  assert.equal(review([dir],true).status,'pending')
+  write(dir,rating,card)
+  assert.throws(()=>review([dir],true,()=>fs.unlinkSync(path.join(dir,rating))),unavailable)
+  assert.equal(reads,0)
+  write(dir,rating,card)
   const current=review([dir],true,expected)
   assert.equal(current.status,'revealed')
   assert(!JSON.stringify(current).includes(source_set))

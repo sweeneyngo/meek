@@ -612,13 +612,14 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         _ => " dB above surrounding levels",
                     };
                     lines.push(format!(
-                        "{:.2}–{:.2} s · {} ({}) · {:.1}{}. {}",
+                        "{:.2}–{:.2} s · {} ({}) · {:.1}{}.{} {}",
                         n["start"].as_f64().unwrap() / SR as f64,
                         n["end"].as_f64().unwrap() / SR as f64,
                         n["kind"].as_str().unwrap().replace('_', " "),
                         n["confidence"].as_str().unwrap(),
                         n["value"].as_f64().unwrap(),
                         unit,
+                        explain::deess_note(&value, n),
                         n["cue"].as_str().unwrap()
                     ));
                     if let Some(evidence) = n["tone_evidence"].as_object() {

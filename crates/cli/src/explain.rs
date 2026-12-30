@@ -10,6 +10,22 @@ fn span(event: &Value, clock: f64) -> String {
     format!("{:.3}-{:.3} s", seconds("start"), seconds("end"))
 }
 
+// The first dry warning can precede every selected consonant. Compare the
+// original half-open ranges before rounding either set of times for display.
+pub(super) fn deess_note(value: &Value, event: &Value) -> &'static str {
+    let spans = rows(&value["foundation"]["evidence"]["response"]["deess_spans"]);
+    if event["kind"] != "possible_sibilance" || spans.is_empty() {
+        return "";
+    }
+    let start = event["start"].as_u64().unwrap();
+    let end = event["end"].as_u64().unwrap();
+    if spans.iter().any(|s| start < s[1].as_u64().unwrap() && s[0].as_u64().unwrap() < end) {
+        " This cue overlaps a planned de-essing interval."
+    } else {
+        " No de-essing is planned here."
+    }
+}
+
 fn leveling_check(response: &Value, clock: f64) -> String {
     let cue = &response["leveling_check"];
     let where_to_listen = if cue.is_object() {
@@ -187,6 +203,10 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
         ("possible_masking", "Check the lyric with the backing, then solo."),
         ("sustained_brightness", "Check whether the bright vowel is intentional."),
     ] {
+        // The insert already points to Wet. Keep the dry example in its own section.
+        if kind == "possible_sibilance" && !rows(&evidence["response"]["deess_spans"]).is_empty() {
+            continue;
+        }
         if let Some(event) = observations.iter().chain(rows(&value["placement"])).find(|e| e["kind"] == kind) {
             notes.push(format!(
                 "Check {} | {} cue | {listen}",
@@ -219,11 +239,23 @@ mod tests {
         let text = summary(&value).join("\n");
         assert!(text.contains("-36.95 dBFS") && text.contains("-54 dBFS") && text.contains("-48 dB"));
         assert!(text.contains("No de-esser proposed") && !text.contains("ReaComp"));
+        assert!(text.contains("Compare the consonant") && deess_note(&value, &value["observations"][0]).is_empty());
         value["foundation"]["evidence"]["deess_threshold_db"] = json!(-45);
         value["foundation"]["evidence"]["response"]["deess_spans"] = json!([[24480, 28320]]);
         value["foundation"]["stages"] = json!([{"role":"de_essing","wet_points":[[0,0]]}]);
         let text = summary(&value).join("\n");
         assert!(text.contains("ReaComp de-essing") && !text.contains("No de-esser proposed"));
+    }
+
+    #[test]
+    fn dry_cue_must_overlap_wet_before_rounding() {
+        let value = json!({"foundation":{"evidence":{"response":{"deess_spans":[[24000,28320],[28800,33000]]}}}});
+        let mut cue = json!({"kind":"possible_sibilance","start":28320,"end":28800});
+        assert!(deess_note(&value, &cue).contains("No de-essing"));
+        cue["end"] = json!(28801);
+        assert!(deess_note(&value, &cue).contains("overlaps"));
+        cue["kind"] = json!("sustained_brightness");
+        assert!(deess_note(&value, &cue).is_empty());
     }
 
     #[test]

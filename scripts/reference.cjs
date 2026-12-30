@@ -32,20 +32,26 @@ function options(args) {
   const names = ['library','id','file','type','section','start','end','song','role','vocal','backing','direct','returns','source','passage']
   const spec = Object.fromEntries(names.map(k => [k,{type:'string'}]))
   spec.pairs={type:'boolean'}
+  spec['confirm-edition']={type:'boolean'}
   let parsed
   try { parsed = parseArgs({args,options:spec,allowPositionals:true,tokens:true}) }
   catch { throw new Invalid('Invalid command or option') }
   const {positionals,values:v,tokens} = parsed
   const action = positionals[0]
   const clip = ['file','section','start','end']
+  const interval = ['file','backing','start','end']
   const stemArgs = ['vocal','backing','type',...clip]
   const commands = {list:[],inspect:['id'],remove:['id'],add:['id','type',...clip],compare:clip,
-    timing:['file','backing','start','end'],stems:stemArgs,'add-stems':['id','song',...stemArgs],'compare-stems':['song',...stemArgs]}
+    timing:interval,edition:interval,stems:stemArgs,'add-stems':['id','song',...stemArgs],'compare-stems':['song',...stemArgs]}
   check(positionals.length === 1 && Object.hasOwn(commands,action),'Choose '+Object.keys(commands).join(', '))
   const paired = isPairCommand(action)
-  const required = ['timing','stems'].includes(action) ? [...commands[action]] : ['library', ...commands[action]]
+  const required = ['timing','edition','stems'].includes(action) ? [...commands[action]] : ['library', ...commands[action]]
   if ((paired || action==='stems') && (v.direct!==undefined || v.returns!==undefined)) required.push('direct','returns')
   const allowed = [...required]
+  if (action==='edition') {
+    check(v['confirm-edition']===true,'Edition confirmation required (--confirm-edition)')
+    allowed.push('confirm-edition')
+  }
   if (['list','inspect','remove'].includes(action)) allowed.push('pairs')
   if (action==='compare-stems') allowed.push('source')
   if (action==='add-stems' || action==='add') {
@@ -67,7 +73,7 @@ function options(args) {
   if (v.id) check(validId(v.id),'Use a simple local ID of 1 to 64 letters, digits, underscores or hyphens')
   if (v.type !== undefined) check(kinds.includes(v.type),'Invalid source type')
   if (v.file) {
-    if (action!=='timing') check(sections.includes(v.section),'Invalid section')
+    if (action!=='timing' && action!=='edition') check(sections.includes(v.section),'Invalid section')
     for (const k of ['start','end']) {
       check(/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(v[k]),'Invalid time in seconds')
       v[k] = Number(v[k])
@@ -199,7 +205,7 @@ function decodeStereo({input}, start, frames) {
   return signal
 }
 
-function timing({file,backing,start,end}) {
+function timingSelection({file,backing,start,end}) {
   check(end<=86400 && Math.abs(end-start-15)<1e-9,'Choose exactly 15 seconds from the same timeline')
   const sources=[file,backing].map(inspect)
   const [a,b]=sources.map(s=>fs.statSync(s.source,{bigint:true}))
@@ -207,8 +213,55 @@ function timing({file,backing,start,end}) {
   const rate=Number(sources[0].stream.sample_rate)
   check([44100,48000].includes(rate) && sources.every(s=>
     s.stream.channels===2 && Number(s.stream.sample_rate)===rate),'Use stereo files at the same 44.1 or 48 kHz sample rate')
-  const [mix,bed]=sources.map(s=>decodeStereo(s,start,15*rate))
+  return {rate,sources}
+}
+
+function timing(opt) {
+  const {rate,sources}=timingSelection(opt)
+  const [mix,bed]=sources.map(s=>decodeStereo(s,opt.start,15*rate))
   return require('./reference-timing.cjs').checkTiming(mix,bed,rate)
+}
+
+async function edition(opt) {
+  const {checkTiming}=require('./reference-timing.cjs')
+  const {rate,sources}=timingSelection(opt)
+  const start=Math.round(opt.start*rate)
+  const read=(source,frame)=>decodeStereo(source,(frame/rate).toFixed(6),15*rate)
+  const withheld=(reason,reasons=[])=>({status:'withheld',reason,reasons,metrics:null})
+  const mix=read(sources[0],start)
+  let bed=read(sources[1],start)
+  const first=checkTiming(mix,bed,rate)
+  if (!['consistent','offset'].includes(first.status) || !Number.isInteger(first.lag_frames))
+    return withheld('timing_review',first.reasons)
+
+  // Keep the complete mix interval. Positive lag means an event occurs
+  // later in the mix, so read the backing that many native frames earlier.
+  const lag=first.lag_frames
+  if (lag) {
+    const from=start-lag
+    if (from<0) return withheld('aligned_audio_unavailable')
+    try { bed=read(sources[1],from) }
+    catch (e) {
+      if (!(e instanceof Invalid)) throw e
+      return withheld('aligned_audio_unavailable')
+    }
+  }
+  const aligned=checkTiming(mix,bed,rate)
+  if (aligned.status!=='consistent' || aligned.lag_frames!==0)
+    return withheld('aligned_timing_review',aligned.reasons)
+
+  // Measure the very samples that passed, without another seek or a temporary file.
+  const measureSignal=signal=>{
+    const audio=Buffer.alloc(signal.length*4)
+    for (let i=0;i<signal.length;i++) audio.writeFloatLE(signal[i],4*i)
+    return measureInput(['-f','f32le','-ar',String(rate),'-ac','2','-i','pipe:0'],15,audio)
+  }
+  const full=await measureSignal(mix), backing=await measureSignal(bed)
+  const delta=Object.fromEntries(fields.map(k=>[k,rounded(full[k]-backing[k])]))
+  return {status:'measured',sample_rate:rate,lag_frames:lag,aligned_lag_frames:aligned.lag_frames,
+    metrics:{mix:full,backing,mix_minus_backing:delta},
+    limitations:['Positive lag means backing events occur later in the mix. The mix interval stays fixed.',
+      'One window cannot verify the edition or every event. These differences cannot isolate a vocal or identify processing.']}
 }
 
 function stems(opt) {
@@ -313,6 +366,10 @@ function pairedCommand(opt,dir) {
 
 async function measure({file,start,end}) {
   const {input} = inspect(file)
+  return measureInput(['-ss',String(start),'-t',String(end-start),...input],end-start)
+}
+
+async function measureInput(input,seconds,audio) {
   // Pack the original and two filtered stereo signals into six interleaved floats per frame.
   // Keep one 100 ms energy value per block, discarding audio immediately after measurement.
   const filters = [
@@ -322,13 +379,15 @@ async function measure({file,start,end}) {
     '[raw][body][air]join=inputs=3:channel_layout=5.1:map=0.0-FL|0.1-FR|1.0-FC|1.1-LFE|2.0-BL|2.1-BR[out]'
   ].join(';')
   const proc = spawn('ffmpeg',['-nostdin','-v','error','-xerror','-threads','1','-filter_complex_threads','1',
-    '-ss',String(start),'-t',String(end-start),...input,'-filter_complex',filters,'-map','[out]',
+    ...input,'-filter_complex',filters,'-map','[out]',
     '-threads','1','-c:a','pcm_f32le','-f','f32le','pipe:1'],
-    {windowsHide:true,stdio:['ignore','pipe','ignore'],timeout:120000})
+    {windowsHide:true,stdio:[audio?'pipe':'ignore','pipe','ignore'],timeout:120000})
   const status = new Promise(resolve => {
     proc.once('error',()=>resolve(-1))
+    if (audio) proc.stdin.once('error',()=>resolve(-1))
     proc.once('close',resolve)
   })
+  if (audio) proc.stdin.end(audio)
   let tail=Buffer.alloc(0), total=0, low=0, high=0, side=0, block=0, frames=0
   const blocks=[]
   for await (const chunk of proc.stdout) {
@@ -349,7 +408,7 @@ async function measure({file,start,end}) {
     }
     tail=data.subarray(limit)
   }
-  check(await status===0 && tail.length===0 && Math.abs(frames-48000*(end-start))<=2,
+  check(await status===0 && tail.length===0 && Math.abs(frames-48000*seconds)<=2,
     'Decode failed or selection extends outside the source')
   check([total,low,high,side].every(Number.isFinite) && total/frames>1e-12,'Silent or invalid passage')
   const gate = Math.max(...blocks)*1e-6
@@ -368,6 +427,7 @@ async function measure({file,start,end}) {
 async function main(args) {
   const opt = options(args)
   if (opt.action==='timing') return timing(opt)
+  if (opt.action==='edition') return edition(opt)
   if (opt.action==='stems') return stems(opt)
   const stemCommand=isPairCommand(opt.action)
   const paired=opt.pairs || stemCommand

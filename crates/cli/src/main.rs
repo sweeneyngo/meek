@@ -55,7 +55,7 @@ enum Cmd {
         #[arg(long)]
         text: bool,
     },
-    /// measure the original: full version minus off-vocal
+    /// measure a supplied stem or estimate the reference vocal by subtracting the off-vocal
     Reference {
         song: String,
         /// original full version
@@ -67,7 +67,7 @@ enum Cmd {
         /// original vocal stem, if you have it (skips subtraction)
         #[arg(long)]
         stem: Option<String>,
-        /// write the recovered original vocal here to listen to it
+        /// save the supplied stem or vocal estimate for review. Subtraction can leave backing or remove vocal detail
         #[arg(long)]
         save_vocal: Option<String>,
         /// name the sections yourself: '0:00 Intro, 0:14 Verse 1, 0:45 Chorus' (default: detected)
@@ -311,6 +311,19 @@ fn measured(
     })
 }
 
+// A supplied stem has a placeholder bleed value. Only the source tells us whether it was measured.
+fn reference_source(supplied: bool, bleed: f64) -> String {
+    if supplied {
+        return "supplied stem, bleed unmeasured".into();
+    }
+    let residual = if bleed.is_finite() {
+        format!("residual vs inst p10 {} dB", num(bleed, 0))
+    } else {
+        "residual level unavailable".into()
+    };
+    format!("vocal estimate by subtraction ({residual}). Backing may remain or vocal detail may be lost")
+}
+
 impl Original {
     /// Keeps it as `song`, and says what it is like.
     fn keep(&self, song: &str) -> Result<String, String> {
@@ -328,13 +341,13 @@ impl Original {
         })?;
         let warning = unheard(p).map_or_else(String::new, |found| format!("\n{}", found.full()));
         Ok(format!(
-            "{song}: full aligned {} ms, bleed {} dB, {} phrases, vocal {} dB vs inst, voice {}-{} Hz{warning}",
+            "{song}: full aligned {} ms, {} phrases, vocal {} dB vs inst, voice {}-{} Hz\nReference: {}{warning}",
             signed(self.meta.lag_ms, 1),
-            num(p.bleed, 0),
             p.phrases.len(),
             signed(p.level, 1),
             num(p.f0[0], 0),
-            num(p.f0[2], 0)
+            num(p.f0[2], 0),
+            reference_source(self.meta.stem.is_some(), p.bleed)
         ))
     }
 }
@@ -426,10 +439,11 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     }
     // Right under the heading: the numbers after it are of a voice that is in the middle and at its place.
     let told = placed.found.told(&file_name(path), placed.vocal.len());
+    let reference = reference_source(stored.meta.stem.is_some(), stored.profile.bleed);
     let (Heard { text, .. }, ()) = held(song, known, placed, path, source, store::utc_now(), |_| ())?;
     let (heading, rest) = text.split_once('\n').unwrap_or((&text, ""));
     let told: String = told.iter().map(|line| format!("\n  {line}")).collect();
-    Ok(format!("{heading}{told}\n{rest}"))
+    Ok(format!("{heading}{told}\nReference: {reference}\n{rest}"))
 }
 
 /// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from, and `time` tells
@@ -607,5 +621,29 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reference_source_uses_provenance_even_at_the_placeholder_level() {
+        assert_eq!(reference_source(true, -120.0), "supplied stem, bleed unmeasured");
+        assert_eq!(reference_source(true, -27.0), reference_source(true, -120.0));
+        let estimate = reference_source(false, -120.0);
+        assert!(estimate.contains("vocal estimate by subtraction"));
+        assert!(estimate.contains("residual vs inst p10 -120 dB"));
+        assert!(estimate.contains("Backing may remain"));
+        assert!(reference_source(false, f64::NAN).contains("residual level unavailable"));
+    }
+
+    #[test]
+    fn reference_help_explains_the_limits_of_subtraction() {
+        let help = Cli::try_parse_from(["meek", "reference", "--help"]).err().unwrap().to_string();
+        let text = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(text.contains("supplied stem or vocal estimate"));
+        assert!(text.contains("Subtraction can leave backing or remove vocal detail"));
     }
 }

@@ -11,11 +11,11 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const library=path.join(root,'private-library')
   const inputs=new Map()
-  function signals(bleed) {
+  function signals(bleed,quiet=false) {
     const options={}
     const buffers=['file','vocal','backing'].map(role=>{
       const bytes=wav(()=>0,1)
-      options[role]=path.join(root,'private-'+role+Number(bleed)+'.wav')
+      options[role]=path.join(root,'private-'+role+(quiet?'quiet':Number(bleed))+'.wav')
       inputs.set(options[role],bytes)
       return bytes
     })
@@ -29,7 +29,8 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
     }
     for(let i=0;i<rate;i++) {
       const j=offset+i*8, center=.3*noise()
-      const lead=bleed && i>=.4*rate ? 0 : center
+      let lead=bleed && i>=.4*rate ? 0 : center
+      if(quiet && i>=.4*rate) lead=i<.6*rate ? center*.04 : 0
       for(const k of [j,j+4]) {
         bed.writeFloatLE(noise(),k)
         voice.writeFloatLE(lead+(bleed && i && k===j ? .04*bed.readFloatLE(j-4) : 0),k)
@@ -38,7 +39,7 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
     }
     return options
   }
-  const bad=signals(true), clean=signals(false)
+  const bad=signals(true), clean=signals(false), marginal=signals(false,true)
   for(const [file,bytes] of inputs) fs.writeFileSync(file,bytes)
   function run(action,files,type='estimate') {
     const opts={...files,type,section:'verse',start:0,end:1}
@@ -59,7 +60,17 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
     assert.equal(result.status,'fallback')
     assert.equal(result.diagnostic.code,'shared_content')
     assert.equal(result.metrics,null)
+    assert.match(result.reason,/vocal estimate on its own at \d+ ms.*instruments in gaps/)
+    assert.doesNotMatch(result.reason,/isolated vocal/)
     return result
+  }
+  for(const action of ['stems','add-stems','compare-stems']) {
+    const result=run(action,marginal)
+    assert.equal(result.status,'fallback')
+    assert.equal(result.diagnostic.code,'gate_sensitive')
+    assert.equal(result.metrics,null)
+    assert.match(result.reason,/vocal estimate on its own at 400 ms.*quiet words/)
+    assert.doesNotMatch(result.reason,/isolated vocal|instruments in gaps/)
   }
   withheld('stems')
   assert.equal(withheld('add-stems').saved,false)

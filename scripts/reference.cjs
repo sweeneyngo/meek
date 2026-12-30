@@ -178,7 +178,9 @@ function explain(d) {
         'The estimated vocal depends on blocks close to the activity threshold.'
       const effect = d.failed==='overlap' ? 'Too few blocks remain for comparison.' :
         'The median vocal balance changes by more than 1 dB.'
-      return `${risk} ${effect} Listen to the isolated vocal at ${d.first_review_ms} ms from the passage start. Check for instruments in gaps and try a clearer passage.`
+      const review = d.code==='shared_content' ? 'Check for instruments in gaps and try a clearer passage.' :
+        'Check quiet words and try a passage with more simultaneous singing and backing.'
+      return `${risk} ${effect} Listen to the vocal estimate on its own at ${d.first_review_ms} ms from the passage start. ${review}`
     }
     case 'insufficient_overlap':
       if (!d.active_blocks) return 'Neither signal passed the activity gate. Choose a passage with both singing and backing.'

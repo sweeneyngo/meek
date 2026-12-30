@@ -640,9 +640,9 @@ fn only_in_the_file(rig: &Rig, chain: &Chain, music: &[f32], words: &Words, hush
 fn word(key: &str) -> &str {
     match key {
         "spread" => "swing",
-        "micro" => "evenness",
+        "micro" => "syllable range",
         "presence_p10" => "presence",
-        "sib_peak" => "esses",
+        "sib_peak" => "5-10 kHz vs inst p99",
         "tail_early" => "reverb",
         "tail_rt60" => "reverb decay",
         "tail_highs" => "reverb highs",

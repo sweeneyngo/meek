@@ -289,6 +289,8 @@ fn sustained_backing_changes_are_auditions_only() {
     assert_eq!(r.sections.len(), 1);
     let note = &r.sections[0];
     assert_eq!((note.start, note.end, note.audition_db), (16 * SR, 24 * SR, 1.5));
+    // Both blocks have the same gap. Keep the earliest listening point.
+    assert_eq!((note.min_gap_db, note.min_gap_start), (6.02, 16 * SR));
     assert_eq!(r.plan.vocal_db, 0.);
     assert!(r.plan.rides.is_empty());
     assert_eq!(inspect(&base, &change(0.5, 16), false).sections[0].audition_db, -1.5);
@@ -297,6 +299,27 @@ fn sustained_backing_changes_are_auditions_only() {
     assert!(inspect(&base, &louder, true).sections.is_empty());
     assert!(inspect(&base, &change(0.1, 16), false).sections.is_empty());
     assert!(inspect(&base, &change(0., 16), false).sections.is_empty());
+}
+
+#[test]
+fn section_audition_is_limited_by_the_weakest_post_fader_gap() {
+    let voice = section_tone(24);
+    for dir in [-1., 1.] {
+        // The 6 dB fader limit leaves 2 dB opposing the backing shift.
+        // A 4 dB shift clears it by 2 dB, then the last cell limits the trial.
+        let gain = |db: f64| 10_f64.powf(dir * db / 20.) as f32;
+        let bed = section_change(&voice, gain(-8.), 0);
+        let first = section_change(&bed, gain(4.), 16);
+        let inspect = |last| inspect_section(&voice, &section_change(&first, gain(last - 4.), 20), false);
+        let r = inspect(3.243);
+        assert_eq!(r.plan.vocal_db - r.plan.instrumental_db, -6. * dir);
+        assert_eq!(r.sections.len(), 1);
+        let note = &r.sections[0];
+        assert_eq!((note.min_gap_db, note.min_gap_start), (1.24, 20 * SR));
+        assert_eq!(note.audition_db, 1.24 * dir);
+        // A 0.99 dB residual leaves only one qualifying four-second cell.
+        assert!(inspect(2.99).sections.is_empty());
+    }
 }
 
 #[test]

@@ -52,11 +52,13 @@ fn repeated_consonants_do_not_hide_a_later_brightness_cue() {
 fn inspection_numbers_the_same_windows_as_the_section_trial() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
+    // Equal frequencies isolate the level difference. Only the second block
+    // of the first lift limits the trim: 20 log10(0.07 / 0.06) = 1.34 dB.
     fixture(d, "lead.wav", "aevalsrc=0.06*sin(2*PI*300*t):s=48000:d=44");
     fixture(
         d,
         "bed.wav",
-        r"aevalsrc=0.06*sin(2*PI*350*t)*(1+between(t\,8\,15.99999)-0.5*between(t\,28\,35.99999)):s=48000:d=44",
+        r"aevalsrc=sin(2*PI*300*t)*(0.055+0.055*between(t\,8\,11.99999)+0.015*between(t\,12\,15.99999)-0.0275*between(t\,28\,35.99999)):s=48000:d=44",
     );
     let inspect = |extra: &[&str]| {
         let out = cli()
@@ -74,6 +76,17 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
         "{text}"
     );
     assert!(text.contains("--trial-section=1"));
+    assert!(text.contains("at least 1 dB across paired frames, after planned faders and before FX or rides"));
+    assert!(
+        text.contains("Smallest median gap | 12.00-16.00 s | vocal 1.34 dB below backing"),
+        "{text}"
+    );
+    assert!(text.contains("try +1.34 dB") && text.contains("above backing"), "{text}");
+    assert_eq!(text.matches("uses the full gap").count(), 1);
+    assert!(text.contains("Listen for overcorrection"));
+    let report: Value = serde_json::from_str(&inspect(&["--json"])).unwrap();
+    assert_eq!(report["sections"][0]["min_gap_start"], 12 * 48000);
+    assert_eq!(report["sections"][0]["min_gap_db"], 1.34);
     assert!(!text.contains("may be expressive"));
     assert!(inspect(&["--space"]).contains("--trial-section=1"));
     assert!(!inspect(&["--neutral"]).contains("--trial-section"));
@@ -103,6 +116,7 @@ fn vocal_section_cautions_against_flattening_an_intentional_lift() {
     let amount = sections[0]["audition_db"].as_f64().unwrap();
     assert!(amount < 0.);
     assert!(text.contains("Section 1 | 16.00-28.00 s"), "{text}");
+    assert!(text.contains("above backing") && !text.contains("uses the full gap"));
     assert!(text.contains(&format!("vocal +3.0 dB | try {amount:+.2} dB")), "{text}");
     assert!(text.contains("Unapplied") && text.contains("--trial-section=1"));
     assert!(text.contains("may be expressive") && text.contains("unchanged mix") && text.contains("Keep the original"));

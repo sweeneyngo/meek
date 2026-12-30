@@ -12,6 +12,9 @@ pub struct Section {
     pub evidence_end: Option<usize>,
     pub backing_change_db: f64,
     pub vocal_change_db: f64,
+    /// First four-second block with the smallest gap after static faders.
+    pub min_gap_start: usize,
+    pub min_gap_db: f64,
     pub audition_db: f64,
 }
 
@@ -86,10 +89,11 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
             let backing_change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
             let vocal_change = median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v;
             let change = if vocal { vocal_change } else { backing_change };
-            let residual = span
+            let (weakest, residual) = span
                 .iter()
-                .map(|x| (x.3 - plan.vocal_db + plan.instrumental_db) * dir)
-                .fold(f64::INFINITY, f64::min);
+                .map(|x| (x.0, (x.3 - plan.vocal_db + plan.instrumental_db) * dir))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .expect("a section has at least two blocks");
             let trim = (change.abs() * 0.5).min(1.5).min(residual);
             let left = span[0].0;
             let right = span[span.len() - 1].0;
@@ -109,6 +113,8 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
                 evidence_end: refined.then_some(evidence_end),
                 backing_change_db: rounded(backing_change),
                 vocal_change_db: rounded(vocal_change),
+                min_gap_start: weakest * WIDTH * HOP,
+                min_gap_db: rounded(residual),
                 audition_db: rounded(trim * dir),
             });
         }

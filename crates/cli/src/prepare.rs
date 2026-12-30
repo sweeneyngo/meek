@@ -494,11 +494,27 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             let sections = value["sections"].as_array().unwrap();
             if !sections.is_empty() {
                 lines.push("Suggested section changes | Post-FX vocal volume | Unapplied".into());
+                lines.push(
+                    "Each 4 s block needs a median gap of at least 1 dB across paired frames, after planned faders and before FX or rides."
+                        .into(),
+                );
                 for (index, n) in sections.iter().take(3).enumerate() {
+                    let trim = n["audition_db"].as_f64().unwrap();
                     lines.push(format!("Section {} | {:.2}-{:.2} s | backing {:+.1} dB vs typical, vocal {:+.1} dB | try {:+.2} dB with gentle ramps. Check headroom and phrasing.",
                         index+1,
                         n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
-                        n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
+                        n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), trim));
+                    let first = n["min_gap_start"].as_f64().unwrap() / SR as f64;
+                    let gap = n["min_gap_db"].as_f64().unwrap();
+                    let direction = if trim > 0. { "below" } else { "above" };
+                    lines.push(format!(
+                        "  Smallest median gap | {first:.2}-{:.2} s | vocal {gap:.2} dB {direction} backing.",
+                        first + 4.
+                    ));
+                    // Both values are already rounded to hundredths in the report.
+                    if trim.abs() == gap {
+                        lines.push("  The suggested trim uses the full gap here. Listen for overcorrection.".into());
+                    }
                     if let (Some(a), Some(z)) = (n["evidence_start"].as_f64(), n["evidence_end"].as_f64()) {
                         lines.push(format!(
                             "  Measured across {:.2}-{:.2} s. The shorter trial leaves uncertain edges alone. Check the neighboring words.",

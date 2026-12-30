@@ -94,6 +94,51 @@ fn sensitive_fader_trial_is_advice_in_the_selected_reason() {
 }
 
 #[test]
+fn tied_omissions_offer_the_same_fader_trial_in_either_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "voice.wav", "aevalsrc=0.5*sin(2*PI*300*t):s=48000:d=20");
+    // Swap the first and third 4 s cells. Dropping 0–8 s or 4–12 s
+    // now leaves the same two zero-trim gaps in the opposite order.
+    for sign in [1., -1.] {
+        for (gap, expected) in [(-0.8, None), (-0.295, Some(0.94)), (0.25, Some(0.82))] {
+            for start in [1.25, 9.25] {
+                let bed = format!("bed-{sign}-{gap}-{start}.wav");
+                let end = start + 1.5;
+                let low = format!(r"between(t\,{start}\,{end})+between(t\,12\,16.75)");
+                fixture(
+                    d,
+                    &bed,
+                    &format!(r"aevalsrc=0.5*sin(2*PI*300*t)*10^({sign}*if({low}\,{gap}\,if(lt(t\,16.75)\,1.64\,0.8))/20):s=48000:d=20"),
+                );
+                let out = cli()
+                    .current_dir(d)
+                    .args(["prepare", "--vocal", "voice.wav", "--inst", &bed, "--inspect", "--json"])
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "{out:?}");
+                let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+                let plan = &report["plan"];
+                let backing = plan["instrumental_db"].as_f64().unwrap();
+                let relative = plan["vocal_db"].as_f64().unwrap() - backing;
+                assert!(backing < 0. && (relative - sign * 1.64).abs() < 1e-8, "{bed}");
+                let reasons = plan["reasons"].as_array().unwrap();
+                let cue = reasons
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .find(|r| r.starts_with("Balance sensitivity"))
+                    .unwrap();
+                assert!(cue.contains("Without 0-8 s") && cue.contains("to +0.00 dB"), "{bed} {cue}");
+                match expected {
+                    Some(step) => assert!(cue.contains(&format!("--trial-vocal-db={:+.2}", -sign * step)), "{bed} {cue}"),
+                    None => assert!(!cue.contains("--trial-vocal-db"), "{bed} {cue}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn inspection_numbers_the_same_windows_as_the_section_trial() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

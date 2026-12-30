@@ -244,7 +244,7 @@ test('Foundation requires the planned wet envelope and complete control readings
   ]) assert.equal(trial(edit).excluded.context,1)
 })
 
-test('a fader-only change requires consistent leveler host Wet at both endpoints when present',t=>{
+test('a fader-only change requires consistent leveler host Wet and no unavailable reason at either endpoint',t=>{
   const {run,candidate}=fixture(t)
   function trial(edit=()=>{}) {
     return run(candidate(1,({report,before,after})=>{
@@ -260,6 +260,12 @@ test('a fader-only change requires consistent leveler host Wet at both endpoints
   const full={planned:100,measured:100}
   assert.equal(trial(stages=>stages.forEach(s=>{s.host_wet_percent=full})).eligible,1)
   for (const i of [0,1]) {
+    const conflict=trial(stages=>{
+      stages[i].host_wet_percent=full
+      stages[i].unavailable_reason='offline'
+    })
+    assert.equal(conflict.excluded.context,1)
+    assert.doesNotMatch(JSON.stringify(conflict),/unavailable_reason|offline/)
     for (const wet of [null,{planned:100},{planned:100,measured:null},{planned:100,measured:0},
       {planned:100,measured:75},{planned:100,measured:'100'},{planned:0,measured:100}]) {
       assert.equal(trial(stages=>{stages[i].host_wet_percent=wet}).excluded.context,1)
@@ -283,6 +289,7 @@ test('Space requires a confirmed wet return on the same variant at both endpoint
   }
   assert.equal(trial().eligible,1)
   for (const edit of [
+    s=>{s.unavailable_reason='offline'},
     s=>{s.status='bypassed'}, s=>{s.routing.routed=false}, s=>{delete s.routing.measured_send_db},
     s=>{s.routing.measured_send_db=-18}, s=>{s.routing.measured_send_db=-19.99},
     (_,x)=>{x.fx='unplanned'}, (_,x)=>{x.fx.stages=[]},

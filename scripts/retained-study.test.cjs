@@ -123,6 +123,41 @@ test('a confirmed leveler needs consistent host Wet when supplied at either endp
   }
 })
 
+test('an unavailable reason cannot establish a kept stage or a recurring edit',t=>{
+  const a=fixture(t,1,'A','X'), b=fixture(t,2,'B','Y')
+  const read=()=>main([...a.write(),...b.write()])
+  for (const x of [a,b]) {
+    x.after.fx.stages[1].status='adjusted'
+    x.after.edit_context.vocal_return_fx='changed'
+  }
+  const adjusted=read()
+  assert.deepEqual(adjusted.repeated_changes,['leveling'])
+  assert.equal(adjusted.controls.leveling.source_groups_changed,2)
+  for (const x of [a,b]) x.after.fx.stages[1].unavailable_reason='empty_vocal_chain'
+  const result=read()
+  assert.deepEqual(result.repeated_changes,[])
+  assert.deepEqual(result.controls.leveling,{...adjusted.controls.leveling,adjusted:0,unknown:2,
+    recordings_changed:0,source_groups_changed:0})
+  assert.equal(result.controls.low_mid.kept,2)
+  assert.equal(result.context.vocal_return_fx.changed,2)
+  for (const status of ['bypassed','unavailable']) {
+    a.after.fx.stages[1].status=status
+    assert.deepEqual(read(),result)
+  }
+  a.after.fx.stages[1].status='removed'
+  assert.throws(read,/Check retained status for leveling/)
+
+  for (const endpoint of ['before','after']) {
+    const x=fixture(t,3)
+    x[endpoint].fx.stages[0].unavailable_reason='offline'
+    const r=main(x.write())
+    assert.equal(r.controls.low_mid.unknown,1)
+    assert.equal(r.controls.low_mid.kept,0)
+    assert.equal(r.context.vocal_return_fx.unknown,1)
+    assert.doesNotMatch(JSON.stringify(r),/unavailable_reason|offline/)
+  }
+})
+
 test('keep recording recurrence and count source groups separately for each planned control',t=>{
   const a=fixture(t,1,'A','X'), b=fixture(t,2,'B','Y'), c=fixture(t,3,'C','Z')
   a.after.vocal=b.after.vocal='adjusted'

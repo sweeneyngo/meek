@@ -9,7 +9,8 @@ const valid = x => fields.every(k => Number.isFinite(x?.[k]) && Math.abs(x[k])<=
 const rounded = x => Math.round(x*1000)/1000
 // Nested medians can miss a decimal tie by a few floating-point steps.
 // Ignore only arithmetic noise on the bounded dB scale, well below 0.001 dB.
-const opposite = (values,x) => values.some(v=>x-v>1e-12) && values.some(v=>v-x>1e-12)
+const tolerance = 1e-12
+const opposite = (values,x) => values.some(v=>x-v>tolerance) && values.some(v=>v-x>tolerance)
 
 // Linear interpolation between sorted observations. Repeated sections and model runs
 // of one song contribute a single median to the distribution in their own source group.
@@ -18,10 +19,36 @@ function quantile(sorted,p=.5) {
   return sorted[i]+(pos-i)*(sorted[Math.ceil(pos)]-sorted[i])
 }
 
-// Dropping either extreme bounds all leave-one-song-out medians. Even a
-// two-song secondary group can reverse direction alongside four masters.
-function unstableMedian(sorted,x) {
-  return sorted.length>=2 && opposite([quantile(sorted.slice(1)),quantile(sorted.slice(0,-1))],x)
+// Keep song keys only during comparison. After sorting once, skip the omitted
+// position when looking up the two middle values of each reduced sample.
+function distribution(votes,x) {
+  const sorted = [...votes].sort((a,b)=>a[1]-b[1])
+  const values = sorted.map(([,value])=>value)
+  const held = new Map()
+  const n = values.length
+  // A removed singleton contributes no direction to that comparison.
+  if (n===1) held.set(sorted[0][0],0)
+  else {
+    const lo = Math.floor((n-2)/2), hi = Math.ceil((n-2)/2)
+    sorted.forEach(([song],i)=>{
+      const a = values[lo+(i<=lo?1:0)], b = values[hi+(i<=hi?1:0)]
+      held.set(song,x-(a+(b-a)/2))
+    })
+  }
+  const center = quantile(values)
+  return {values,center,delta:x-center,held}
+}
+
+function unstableSource(group,groups) {
+  const {delta,held} = group
+  if (opposite([delta,...held.values()],0)) return true
+  // A neutral group can become directional against another source. Omit
+  // the same recording everywhere, including a singleton that disappears.
+  if (Math.abs(delta)>tolerance) return false
+  for (const [song,d] of held) {
+    if (groups.some(other=>other!==group && opposite([d,other.held.get(song) ?? other.delta],0))) return true
+  }
+  return false
 }
 
 // Different clips can start at zero. Require a complete set of explicit
@@ -40,34 +67,34 @@ function passageGroups(rows) {
   return [...groups.values()].map(group=>group.rows)
 }
 
-function summarize(type,songs,candidate) {
+function summarize(type,songs,candidate,checks) {
   const count = songs.size
   const interval = count>=4 ? 'middle_half' : count>=2 ? 'observed' : 'single'
   const median = {}, range = {}, delta = {}, unstable = []
-  const bySong = [...songs.values()].map(rows=>({rows,groups:passageGroups(rows)}))
+  const bySong = [...songs].map(([song,rows])=>({song,rows,groups:passageGroups(rows)}))
   const passage_weighted_songs = bySong.filter(s=>s.groups).length
   const incomplete_passage_songs = bySong.filter(({rows,groups})=>!groups &&
     fields.some(k=>rows.some(row=>row.metrics[k]!==rows[0].metrics[k]))).length
   for (const field of fields) {
     const x = candidate[field]
-    const values = []
+    const votes = new Map()
     let split = false
     const reading = row=>row.metrics[field]
     const centerOf = rows=>quantile(rows.map(reading).sort((a,b)=>a-b))
-    for (const {rows,groups} of bySong) {
+    for (const {song,rows,groups} of bySong) {
       // Keep disagreement visible even when a passage median hides it.
       if (type==='estimate' && opposite(rows.map(reading),x)) split = true
-      values.push(groups ? quantile(groups.map(centerOf).sort((a,b)=>a-b)) : centerOf(rows))
+      votes.set(song,groups ? quantile(groups.map(centerOf).sort((a,b)=>a-b)) : centerOf(rows))
     }
-    values.sort((a,b)=>a-b)
-    const center = quantile(values,.5)
+    checks[field] = distribution(votes,x)
+    const {values,center} = checks[field]
     median[field] = rounded(center)
-    delta[field] = x-center
+    delta[field] = checks[field].delta
     range[field] = count === 1 ? null : [
       rounded(quantile(values,count>=4 ? .25 : 0)),
       rounded(quantile(values,count>=4 ? .75 : 1))
     ]
-    if (split || unstableMedian(values,x)) unstable.push(field)
+    if (split) unstable.push(field)
   }
   return {type,count,interval,median,range,delta,unstable,passage_weighted_songs,incomplete_passage_songs}
 }
@@ -102,10 +129,17 @@ function targets(records,{song,role,section,metrics,type}={}) {
     songs.get(id).push(row)
     unique.add(id)
   }
-  const groups = []
+  const groups = [], checks = []
   for (const [kind,songs] of sources) {
-    if (songs.size) groups.push(summarize(kind,songs,metrics))
+    if (!songs.size) continue
+    const check = {}
+    groups.push(summarize(kind,songs,metrics,check))
+    checks.push(check)
   }
+  groups.forEach((group,i)=>{
+    group.unstable = fields.filter(k=>group.unstable.includes(k) ||
+      unstableSource(checks[i][k],checks.map(c=>c[k])))
+  })
   // Medians of two three-decimal measurements can lie halfway between display steps.
   const conflicts = fields.filter(k=>opposite(groups.map(g=>g.delta[k]),0))
   for (const g of groups) for (const k of fields) g.delta[k] = rounded(g.delta[k]) || 0
@@ -134,4 +168,4 @@ function targets(records,{song,role,section,metrics,type}={}) {
   }
 }
 
-module.exports = {targets,roles,quantile,passageGroups,opposite,unstableMedian}
+module.exports = {targets,roles,quantile,passageGroups,opposite,distribution,unstableSource}

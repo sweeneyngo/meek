@@ -85,6 +85,57 @@ fn catches_gain_timing_channel_and_tail_errors() {
 }
 
 #[test]
+fn neutral_headroom_advice_keeps_unity_and_render_checks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let lead = [[0.75, -0.75]; 256];
+    let bed = [[-0.75, -0.5]; 256];
+    fs::write(d.join("private lead.wav"), wav(&lead)).unwrap();
+    fs::write(d.join("bed.wav"), wav(&bed)).unwrap();
+    let prepare = |d: &Path, flags: &[&str]| {
+        let out = cli()
+            .current_dir(d)
+            .args(["prepare", "--vocal", "private lead.wav", "--inst", "bed.wav"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let inspect = |d: &Path| serde_json::from_str::<Value>(&prepare(d, &["--inspect", "--neutral", "--json"])).unwrap();
+    let planned = inspect(d);
+    let risk = &planned["neutral_headroom"];
+    assert_eq!(risk["sum_peak"], 1.25);
+    assert_eq!(risk["suggested_trim_db"], -2.94);
+    assert!(prepare(d, &["--inspect", "--neutral"]).contains("-2.94 dB"));
+    assert_eq!(fs::read_dir(d).unwrap().count(), 2);
+    let saved: Value = serde_json::from_str(&prepare(d, &["--out", "bundle", "--neutral", "--json"])).unwrap();
+    assert_eq!(saved["neutral_headroom"], *risk);
+    assert_eq!(saved["plan"], planned["plan"]);
+    for key in ["vocal_db", "instrumental_db"] {
+        assert_eq!(saved["plan"][key], 0.);
+    }
+    assert_eq!(saved["plan"]["rides"], serde_json::json!([]));
+    assert_eq!(fs::read(d.join("private lead.wav")).unwrap(), wav(&lead));
+    assert_eq!(fs::read(d.join("bed.wav")).unwrap(), wav(&bed));
+    assert_eq!(fs::read(d.join("bundle/vocal.wav")).unwrap(), wav(&lead));
+    assert_eq!(fs::read(d.join("bundle/instrumental.wav")).unwrap(), wav(&bed));
+    check(d, &[[0., -1.25]; 256], false);
+    let rejected: Value = serde_json::from_slice(&verify(d).stdout).unwrap();
+    assert_eq!(rejected["failures"], serde_json::json!(["no_sample_headroom"]));
+
+    // Use the suggested gain only on generated copies. Both stems and their
+    // sum must still pass the ordinary verifier with the same relative levels.
+    let gain = 10_f32.powf(risk["suggested_trim_db"].as_f64().unwrap() as f32 / 20.);
+    let copies = tempfile::tempdir().unwrap();
+    let d = copies.path();
+    fs::write(d.join("private lead.wav"), wav(&[[0.75 * gain, -0.75 * gain]; 256])).unwrap();
+    fs::write(d.join("bed.wav"), wav(&[[-0.75 * gain, -0.5 * gain]; 256])).unwrap();
+    check(d, &[[0., -1.25 * gain]; 256], true);
+    assert!(inspect(d).get("neutral_headroom").is_none());
+}
+
+#[test]
 fn exact_sum_still_requires_signal_and_headroom() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

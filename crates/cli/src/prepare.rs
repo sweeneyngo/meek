@@ -34,7 +34,7 @@ pub struct Options {
     /// Show planned decisions without writing a session or opening REAPER
     #[arg(long)]
     inspect: bool,
-    /// Leave both faders at unity and omit automation
+    /// Leave both faders at unity, omit automation and warn about full-scale peaks
     #[arg(long)]
     neutral: bool,
     /// Also offer a separate stock vocal FX audition when evidence supports it
@@ -293,6 +293,33 @@ struct Prepared {
     stages: Vec<native::Stage>,
     sends: Vec<native::Return>,
     estimate: Option<Ambience>,
+    neutral_headroom: Option<Value>,
+}
+
+// Estimate the three sample peaks checked by verify-render. Add aligned
+// channels at unity, including unmatched tails, without allocating a mix.
+fn neutral_headroom(vocal: &Audio, backing: &Audio) -> Option<Value> {
+    let mut voice = 0_f32;
+    let mut bed = 0_f32;
+    let mut sum = 0_f32;
+    for (v, b) in vocal.0.iter().zip(&backing.0) {
+        for i in 0..v.len().max(b.len()) {
+            let x = v.get(i).copied().unwrap_or_default();
+            let y = b.get(i).copied().unwrap_or_default();
+            voice = voice.max(x.abs());
+            bed = bed.max(y.abs());
+            sum = sum.max((x + y).abs());
+        }
+    }
+    let peak = voice.max(bed).max(sum);
+    if peak < 1. {
+        return None;
+    }
+    // Round toward more attenuation for 1 dB of estimated sample headroom.
+    let trim = ((-1. - 20. * f64::from(peak).log10()) * 100.).floor() / 100.;
+    Some(json!({
+        "vocal_peak":voice, "backing_peak":bed, "sum_peak":sum, "suggested_trim_db":trim
+    }))
 }
 
 fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
@@ -335,6 +362,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         stages,
         sends,
         estimate,
+        neutral_headroom: if o.neutral { neutral_headroom(&v.audio, &b.audio) } else { None },
     };
     if let Some(dir) = dir {
         save_session(dir, &result, &v, &b, o)
@@ -431,6 +459,9 @@ impl Prepared {
             foundation,
         } = &self.review;
         let mut report = json!({"ok":true,"plan":plan,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
+        if let Some(risk) = &self.neutral_headroom {
+            report["neutral_headroom"] = risk.clone();
+        }
         let status = |available: bool| {
             if !available {
                 "insufficient_evidence"
@@ -480,6 +511,11 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 if count == 1 { "" } else { "s" }
             )];
             lines.extend(explain::summary(&value));
+            if let Some(trim) = value["neutral_headroom"]["suggested_trim_db"].as_f64() {
+                lines.push(format!(
+                    "Neutral headroom warning | An input or the sum reaches full scale at 48 kHz. For 1 dB of estimated sample headroom, try {trim:.2} dB on separate copies of both inputs. No trim applied. Verify the render."
+                ));
+            }
             for r in p["rides"].as_array().unwrap() {
                 lines.push(format!(
                     "{:.3}-{:.3} s: {} dB",
@@ -875,6 +911,24 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn neutral_peaks_respect_alignment_polarity_and_unmatched_tails() {
+        let mut voice = Audio([vec![0.75, 0.], vec![0., 0.75]]);
+        let mut bed = Audio([vec![-0.5, 0.75, 0.], vec![0.75, 0., 0.]]);
+        assert!(neutral_headroom(&voice, &bed).is_none());
+        // A unity stem can fail verification even when its mix cancels.
+        voice.0[0][0] = 1.;
+        let stem = neutral_headroom(&voice, &bed).unwrap();
+        assert_eq!(stem["vocal_peak"], 1.);
+        assert_eq!(stem["sum_peak"], 0.75);
+        assert_eq!(stem["suggested_trim_db"], -1.);
+        bed.0[1][2] = -1.5;
+        let tail = neutral_headroom(&voice, &bed).unwrap();
+        assert_eq!(tail["backing_peak"], 1.5);
+        assert_eq!(tail["sum_peak"], 1.5);
+        assert_eq!(tail["suggested_trim_db"], -4.53);
+    }
+
     #[test]
     fn interrupted_or_full_disk_preserves_destination() -> Result<()> {
         let parent = tempfile::tempdir()?;

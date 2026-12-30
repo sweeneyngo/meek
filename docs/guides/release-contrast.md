@@ -19,6 +19,17 @@ Use known finished stereo releases labelled `--type master --role mix`. Keep a s
 
 Adjacent passages can share a key across sections and measure alike. Identical repeats under the same key within a section still have one vote.
 
+### Check recording labels
+
+An optional `reuse_warning` appears when different song keys share the same section, exact stored start and end times, and all four stored measurements. Passage keys are local to a song and can differ. The warning leaves votes, exclusions, medians and status unchanged.
+
+- `peer_matches` counts included song keys matching at least one other included key.
+- `candidate_matches` counts included keys matching a stored reading of the excluded candidate.
+
+Each key counts once per category, even across several excerpts. The counts can overlap. The top-level warning checks master mixes. With the optional backing check, `backing_context.reuse_warning` checks master backings separately on the matched subset.
+
+Check that alternate editions of one recording use one song key. A single-key omission can leave aliases behind. Independent waveforms can produce identical readings. A shifted time origin, changed measurements or absent candidate readings can hide reuse. The report exposes no keys or timestamps.
+
 ## Reading the results
 
 `count` is the number of matched recordings shared by all four metrics. The command takes the median per passage and then the median across passages in each section. It subtracts verse from chorus within each recording. Each recording contributes one change.

@@ -256,9 +256,51 @@ function snapshots(args) {
   return counts
 }
 
+// Format only the verified counts. Never interpolate snapshot or worksheet data.
+function snapshotText({controls,context,fader_balance}) {
+  const labels={
+    matched:'matched',adjusted:'adjusted',removed:'removed',bypassed:'bypassed',
+    unknown:'unknown',baseline_mismatch:'different from plan at start'
+  }
+  const status=row=>labels[Object.keys(labels).find(k=>row[k])]
+  const fader=row=>row.removed?'at unity':status(row)
+  const difference={
+    unchanged:'within tolerance of the first reading',shared_trim:'same trim on both faders within tolerance',
+    vocal_higher:'vocal higher relative to backing',vocal_lower:'vocal lower relative to backing',
+    unknown:'unknown'
+  }
+  const lines=[
+    'Faders | vocal '+fader(controls.vocal)+', backing '+fader(controls.instrumental),
+    'Fader difference | '+difference[Object.keys(difference).find(k=>fader_balance[k])]
+  ]
+  const rides=Object.keys(labels).filter(k=>controls.rides[k]).map(k=>controls.rides[k]+' '+labels[k])
+  if (rides.length) lines.push('Pre-FX rides | '+rides.join(', '))
+  const effects={low_mid:'low-mid EQ',leveling:'leveling',de_essing:'de-essing',room:'room',echo:'echo'}
+  const planned=Object.keys(effects).filter(k=>controls[k].planned)
+  if (planned.length) lines.push('Planned effects | '+planned.map(k=>effects[k]+' '+status(controls[k])).join(', '))
+
+  const names={
+    vocal_pre_fx:'vocal pre-FX envelope',instrumental_pre_fx:'backing pre-FX envelope',
+    vocal_return_fx:'vocal or return effects',instrumental_fx:'backing effects',
+    vocal_media:'vocal media or pan',instrumental_media:'backing media or pan',
+    vocal_item_timing:'vocal item placement or rate',instrumental_item_timing:'backing item placement or rate',
+    vocal_source_path:'vocal source location',instrumental_source_path:'backing source location'
+  }
+  for (const [key,title] of [['changed','Changed'],['unknown','Unknown'],['baseline_mismatch','Different from plan at start']]) {
+    const items=contexts.filter(k=>context[k][key]).map(k=>names[k])
+    if (items.length) lines.push(title+' | '+items.join(', '))
+  }
+  lines.push('Listen with both tracks. Fader positions alone cannot confirm the mix balance.')
+  return lines.join('\n')
+}
+
 function main(args) {
   if (args[0]==='--snapshots') {
-    try { return snapshots(args) }
+    try {
+      if (!args.includes('--text')) return snapshots(args)
+      check(args.indexOf('--text')===args.lastIndexOf('--text'),'Use --text once')
+      return snapshotText(snapshots(args.filter(arg=>arg!=='--text')))
+    }
     catch (e) {
       if (e instanceof StudyError) throw e
       throw new StudyError('Check the local meek executable, bundle and snapshot files')
@@ -309,9 +351,15 @@ function main(args) {
 
 module.exports={main}
 if (require.main===module) {
-  try { console.log(JSON.stringify({ok:true,...main(process.argv.slice(2))})) }
+  const args=process.argv.slice(2)
+  try {
+    const result=main(args)
+    console.log(typeof result==='string'?result:JSON.stringify({ok:true,...result}))
+  }
   catch (e) {
-    console.log(JSON.stringify({ok:false,error:e instanceof StudyError?e.message:'Check worksheets, bundles and retained JSON'}))
+    const error=e instanceof StudyError?e.message:'Check worksheets, bundles and retained JSON'
+    if (args[0]==='--snapshots' && args.includes('--text')) console.error(error)
+    else console.log(JSON.stringify({ok:false,error}))
     process.exitCode=1
   }
 }

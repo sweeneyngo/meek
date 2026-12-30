@@ -1,5 +1,10 @@
 use super::{HOP, SR, median, rounded};
 
+/// Largest measured gap AA corrects with the faders. Dry exports against a
+/// mastered backing regularly differ by more than 12 dB. Beyond this limit a
+/// wrong or damaged file is more likely, so AA leaves the balance alone.
+pub(super) const LIMIT_DB: f64 = 24.;
+
 // Join zero trim at 1 dB to full trim at 1.5 dB without a fader jump.
 pub(super) fn trim(delta: f64) -> f64 {
     if delta.abs() <= 1. {
@@ -7,7 +12,7 @@ pub(super) fn trim(delta: f64) -> f64 {
     } else if delta.abs() < 1.5 {
         rounded(3. * (delta.abs() - 1.) * delta.signum())
     } else {
-        rounded(delta.clamp(-6., 6.))
+        rounded(delta.clamp(-LIMIT_DB, LIMIT_DB))
     }
 }
 
@@ -59,7 +64,7 @@ pub(super) fn check(offsets: &[f64], hops: &[usize], samples: usize, full: f64, 
         let alternative = trim(delta);
         // Compare rounded changes, including equal moves in opposite directions.
         let change = ((alternative - planned).abs() * 100.).round() as i32;
-        if change < 100 || change < best || delta.abs() > 12. {
+        if change < 100 || change < best || delta.abs() > LIMIT_DB {
             continue;
         }
         let deviations: Vec<_> = offsets[..left].iter().chain(&offsets[right..]).map(|x| (x - delta).abs()).collect();

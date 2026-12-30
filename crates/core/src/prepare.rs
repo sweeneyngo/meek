@@ -117,7 +117,7 @@ impl MixPlan {
             || !valid(&self.instrumental)
             || !(-60.0..=6.0).contains(&self.vocal_db)
             || !(-60.0..=0.0).contains(&self.instrumental_db)
-            || (self.vocal_db - self.instrumental_db).abs() > 6.001
+            || (self.vocal_db - self.instrumental_db).abs() > sensitivity::LIMIT_DB + 0.001
             || (self.neutral && (self.vocal_db != 0. || self.instrumental_db != 0. || !self.rides.is_empty()))
         {
             return Err("invalid AA plan or version".into());
@@ -376,7 +376,7 @@ pub fn review_with_inserts(
     if peak(v) < 0.001 || peak(b) < 0.001 || offsets.len() < 50 {
         p.reasons
             .push("Insufficient sustained overlap. Check silence and start times.".into());
-    } else if delta.abs() > 12. || median(&spread) > 6. {
+    } else if delta.abs() > sensitivity::LIMIT_DB || median(&spread) > 6. {
         p.reasons.push("Inconsistent or extreme balance. Set the faders manually.".into());
     } else {
         p.vocal_db = sensitivity::trim(delta);
@@ -387,8 +387,9 @@ pub fn review_with_inserts(
                 "Median K-weighted power difference over active frames {delta:+.3} dB. Between 1 and 1.5 dB, the relative trim is three times the excess above 1 dB in the measured direction, rounded to 0.01 dB."
             ))
         } else {
-            p.reasons
-                .push("Median K-weighted power difference over active frames, limited to 6 dB.".into())
+            p.reasons.push(format!(
+                "Median K-weighted power difference over active frames {delta:+.2} dB. The relative trim follows it in full."
+            ))
         }
         if let Some(note) = sensitivity::check(&offsets, &paired_hops, v.len().min(b.len()), delta, p.vocal_db) {
             p.reasons.push(note);
@@ -411,6 +412,13 @@ pub fn review_with_inserts(
         p.vocal_db = rounded(p.vocal_db + trim);
         p.reasons
             .push("Both faders lowered for 1 dB estimated sample headroom. Check rendered peaks.".into());
+    }
+    // Keep the lead fader within its range. Lower the backing to hold the balance.
+    if p.vocal_db > 6. {
+        p.instrumental_db = rounded(p.instrumental_db - (p.vocal_db - 6.));
+        p.vocal_db = 6.;
+        p.reasons
+            .push("Vocal fader held at +6 dB. The backing fader is lowered to keep the same balance.".into());
     }
     p.actions = p.action_index();
     p.validate()?;

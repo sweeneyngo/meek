@@ -53,9 +53,10 @@ fn balance_sensitivity_reports_influence_without_moving_the_fader() {
     let bed = backing([0., 2., 4.]);
     assert!(!sensitive(&inspect(&bed, &bed)));
     assert!(!sensitive(&inspect_mode(&voice, &bed, true)));
-    let capped = inspect(&voice, &backing([7., 9., 11.]));
-    assert_eq!(capped.vocal_db, 6.);
-    assert!(!sensitive(&capped));
+    // A wide gap stays sensitive too. The lead fader stops at +6 dB.
+    let wide = inspect(&voice, &backing([7., 9., 11.]));
+    assert_eq!((wide.vocal_db, wide.instrumental_db), (6., -3.));
+    assert!(sensitive(&wide));
 
     // Neither remaining side supplies eight paired seconds once the
     // opposite side is omitted. Silence must not count as evidence.
@@ -175,6 +176,37 @@ fn silent_or_brief_backing_leaves_the_balance_alone() {
 }
 
 #[test]
+fn wide_gaps_between_a_dry_lead_and_a_mastered_backing_are_corrected_in_full() {
+    let amp = |db: f64| 10f64.powf(db / 20.);
+    // A quiet dry export under a loud backing, and the reverse.
+    for (lead, bed) in [(0.03, 0.8), (0.8, 0.03), (0.02, 0.2), (0.2, 0.02)] {
+        for gap in [7., 13., 20., 23.9] {
+            let (lead, bed) = if lead < bed {
+                (bed / amp(gap), bed)
+            } else {
+                (lead, lead / amp(gap))
+            };
+            let sign = if lead < bed { 1. } else { -1. };
+            let p = inspect(&stereo(SR, [lead; 2]), &stereo(SR, [bed; 2]));
+            let relative = p.vocal_db - p.instrumental_db;
+            assert!((relative - sign * gap).abs() <= 0.011, "{lead} {bed} {gap} {relative}");
+            assert!(p.vocal_db <= 6. && p.instrumental_db <= 0. && p.rides.is_empty());
+            assert!(lead * amp(p.vocal_db) + bed * amp(p.instrumental_db) <= amp(-1.));
+            p.validate().unwrap();
+        }
+    }
+    // With room to spare, hold the lead at +6 dB and lower the backing instead.
+    let p = inspect(&stereo(SR, [0.01; 2]), &stereo(SR, [0.04; 2]));
+    assert_eq!((p.vocal_db, p.instrumental_db), (6., -6.04));
+    // A gap this large more likely means a wrong or damaged file.
+    for (lead, bed) in [(0.02, 0.4), (0.4, 0.02)] {
+        let p = inspect(&stereo(SR, [lead; 2]), &stereo(SR, [bed; 2]));
+        assert_eq!(p.vocal_db, p.instrumental_db);
+        assert!(p.reasons.iter().any(|r| r.contains("extreme balance")));
+    }
+}
+
+#[test]
 fn gradual_trim_preserves_neutral_and_full_gain_on_both_sides() {
     for level in [0.08, 0.6] {
         let voice = stereo(SR, [level; 2]);
@@ -189,7 +221,6 @@ fn gradual_trim_preserves_neutral_and_full_gain_on_both_sides() {
                 (1.51, 1.51),
                 (2., 2.),
                 (2.01, 2.01),
-                (7., 6.),
             ] {
                 let backing = level * 10f64.powf(sign * gap / 20.);
                 if backing >= 1. {

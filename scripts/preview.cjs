@@ -250,7 +250,7 @@ function eqTrial(report) {
   assert([-0.5,-1,-1.5].includes(gain),'Unexpected low-mid gain')
   assert.deepEqual(stages[0].eq_band,{index:1,type:8,enabled:true})
   assert.deepEqual(stages[0].controls.map(c=>[c.index,c.value]),[[3,350],[4,gain],[5,1]])
-  const lift = plan.vocal_db<=5.5 && plan.vocal_db+0.5-plan.instrumental_db<=6.001
+  const lift = plan.vocal_db<=5.5 && plan.vocal_db+0.5-plan.instrumental_db<=24.001
     ? trialLevel(plan,'0.5') : null
   return {index:0,overlap,control,gain,lift,...(candidate ? {candidate} : {})}
 }

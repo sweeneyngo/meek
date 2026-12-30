@@ -231,8 +231,9 @@ test('one trial stays within the original vocal and relative fader limits', () =
   }
   for (const values of [
     { neutral:true }, { vocal_db:6, instrumental_db:0 },
-    { vocal_db:2, instrumental_db:-4 }
+    { vocal_db:2, instrumental_db:-22 }
   ]) assert.throws(() => trialLevel({...plan,...values},'0.5'),/trial/)
+  assert.equal(trialLevel({...plan,vocal_db:1.24,instrumental_db:-9.28},'0.5'),1.74)
   assert.throws(() => trialLevel({...plan, vocal_db:-60, instrumental_db:-58},'-1'),/trial/)
 })
 
@@ -780,8 +781,8 @@ test('low-mid comparison keeps a confirmed bell, its bypass and only a safe fade
     controls:[350,-1,1].map((value,i)=>({index:3+i,value}))}
   const stages = [eq,{role:'leveling',effect:'ReaComp'}]
   const cue = {overlap:[0,24000],control:[24000,48000]}
-  const select = (chain=stages,eq_audition=cue,db=-1)=>eqTrial({...report,
-    plan:{...report.plan,vocal_db:db},foundation:{stages:chain,evidence:{eq_gain_db:-1,eq_audition}}})
+  const select = (chain=stages,eq_audition=cue,db=-1,bed=report.plan.instrumental_db)=>eqTrial({...report,
+    plan:{...report.plan,vocal_db:db,instrumental_db:bed},foundation:{stages:chain,evidence:{eq_gain_db:-1,eq_audition}}})
   const trial = select()
   const fallback = eqTrial({...report,foundation:{stages,evidence:{eq_gain_db:-1}}})
   assert.equal(fallback.overlap,null)
@@ -789,7 +790,9 @@ test('low-mid comparison keeps a confirmed bell, its bypass and only a safe fade
   assert.throws(()=>select(stages,null))
   assert.throws(()=>select(stages,{}))
   assert.equal(trial.lift,-.5)
-  assert.equal(select(stages,{...cue,control:null},4).lift,null)
+  assert.equal(select(stages,{...cue,control:null},5.6).lift,null)
+  assert.equal(select(stages,cue,4,-19.5).lift,4.5)
+  assert.equal(select(stages,cue,4,-20).lift,null)
   assert.throws(()=>select(stages,{...cue,overlap:[0,23999]}))
   assert.throws(()=>select(stages,{...cue,control:[12000,48000]}))
   assert.throws(()=>select(stages,{...cue,control:[24000,48001]}))

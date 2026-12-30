@@ -841,7 +841,8 @@ fn retained_fader_difference_requires_two_static_readings() {
     let p = &report["plan"];
     let vocal = p["vocal_db"].as_f64().unwrap();
     let bed = p["instrumental_db"].as_f64().unwrap();
-    assert_eq!(vocal - bed, 6.);
+    let near = |x: &Value, y: f64| (x.as_f64().unwrap() - y).abs() < 0.0051;
+    assert!((vocal - bed - 9.54).abs() < 1e-9, "{vocal} {bed}");
     let read = |bundle: &str, s: &Value, flags: &[&str]| {
         fs::write(d.join("snap.json"), s.to_string()).unwrap();
         let out = cli()
@@ -864,7 +865,11 @@ fn retained_fader_difference_requires_two_static_readings() {
         let mut s = base.clone();
         s["vocal"]["db"] = json!(vocal - 4. + v);
         s["instrumental"]["db"] = json!(bed - 4. + b);
-        assert_eq!(balance(&s), json!({"planned_db":6.0,"measured_db":6.0+delta,"delta_db":delta}));
+        let b = balance(&s);
+        assert!(
+            near(&b["planned_db"], 9.54) && near(&b["measured_db"], 9.54 + delta) && near(&b["delta_db"], delta),
+            "{b}"
+        );
         if v == 0.5 {
             assert!(
                 read("session", &s, &["--text"])

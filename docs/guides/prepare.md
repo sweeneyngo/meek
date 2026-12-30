@@ -28,6 +28,14 @@ With at least 16 seconds on the shared timeline, AA recalculates the balance whi
 
 Before a neutral comparison, run `meek prepare --neutral --inspect --vocal "dry vocal.wav" --inst backing.flac`. If either input or their aligned sum reaches full scale, AA suggests a common trim for 1 dB of estimated sample headroom. In JSON, `neutral_headroom` gives the linear sample peaks at 48 kHz and `suggested_trim_db` for both tracks. The warning leaves both faders at unity. To try the trim, apply it equally to separate copies of both inputs and use those same copies for every version of the comparison. Keep the originals. Check the rendered files for clipping and true peaks even if there was no warning.
 
+### Capture the initial mix on import
+
+Add `--capture-import` to a non-neutral export, for example `meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover --capture-import`. This requires `--out` and cannot be combined with `--inspect` or `--neutral`. Preparing the bundle does not start REAPER.
+
+Each **Open** script in that bundle takes one snapshot after it successfully saves its project. Note the numbered file REAPER reports for the variant you edit. It records the live state at save time. To check the reopened project, run **Snapshot.lua** again after reopening. No background capture runs.
+
+If REAPER says the project was saved but the initial snapshot is unconfirmed, keep the project and run **Snapshot.lua** before editing. A stopped import still requires discarding the partial project. For a before-and-after comparison, save the edited copy, stop playback and run **Snapshot.lua** in the same variant in a later clock second.
+
 ### Compare two runs
 
 The manifest records separate hashes of the source copies, gain plan and settings. `settings_sha256` includes effective switches, requested tempo, native stage controls and return settings. Two exports can have the same gain plan and different effects. Each export gets a new run ID. Keep the original copies in the bundle unchanged. Before comparing a snapshot, `retained` checks the gain plan and both media hashes. These checks detect changes and cannot authenticate an untrusted bundle. Use a fresh export for replaced audio.

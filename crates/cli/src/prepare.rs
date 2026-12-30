@@ -34,6 +34,9 @@ pub struct Options {
     /// Show planned decisions without writing a session or opening REAPER
     #[arg(long)]
     inspect: bool,
+    /// Have each Open script take one initial snapshot after saving the project
+    #[arg(long, requires = "out", conflicts_with_all = ["inspect", "neutral"])]
+    capture_import: bool,
     /// Leave both faders at unity, omit automation and warn about full-scale peaks
     #[arg(long)]
     neutral: bool,
@@ -417,33 +420,51 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
         "{sources}local gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\n",
         p.vocal_db, p.instrumental_db, p.vocal.frames, p.vocal.rate, p.instrumental.frames, p.instrumental.rate
     );
-    fs::write(
-        dir.join("Open Meek.lua"),
-        format!("{config}local foundation,space=nil,nil\n{}", include_str!("open.lua")),
-    )?;
-    fs::write(
-        dir.join("Snapshot.lua"),
-        format!(
-            "{sources}{}{}",
-            native::labels(&result.stages, &result.sends),
-            include_str!("snapshot.lua")
-        ),
-    )?;
+    let reader = native::labels(&result.stages, &result.sends) + include_str!("snapshot.lua");
+    let writer = include_str!("snapshot-write.lua");
+    let manual = include_str!("snapshot-manual.lua");
+    fs::write(dir.join("Snapshot.lua"), format!("{sources}{reader}{manual}{writer}"))?;
+
+    // Run the embedded reader only after open.lua finishes its own pcall.
+    // A snapshot failure must never enter the failed-import mute/bypass path.
+    let mut open = include_str!("open.lua").to_owned();
+    if o.capture_import {
+        open.push_str(&format!(
+            r#"
+if ok then
+  local expected=variant
+  local captured=pcall(function()
+    assert(r.GetPlayState()==0)
+{reader}
+    assert(not stopped and a~="null" and b~="null")
+    local variant,slots=native()
+    assert(variant=='"'..expected..'"' and slots~="null")
+    local event=assert(capture())
+    local failure=""
+{writer}
+  end)
+  if not captured then
+    r.ShowMessageBox("Project saved. Initial snapshot unconfirmed. Run Snapshot.lua before editing.","Meek",0)
+  end
+end
+"#
+        ));
+    }
+    fs::write(dir.join("Open Meek.lua"), format!("{config}local foundation,space=nil,nil\n{open}"))?;
 
     if !result.stages.is_empty() {
         fs::write(
             dir.join("Open Foundation.lua"),
-            format!("{config}{}\n{}", native::script(&result.stages), include_str!("open.lua")),
+            format!("{config}{}\n{open}", native::script(&result.stages)),
         )?;
     }
     if !result.sends.is_empty() {
         fs::write(
             dir.join("Open Space.lua"),
             format!(
-                "{config}{}\n{}\n{}",
+                "{config}{}\n{}\n{open}",
                 native::script(&result.stages),
-                native::space_script(&result.sends),
-                include_str!("open.lua")
+                native::space_script(&result.sends)
             ),
         )?;
     }
@@ -805,9 +826,11 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 lines.push("After mixing, save your edited copy, stop playback and run Snapshot.lua in REAPER.".into());
                 lines.push("To compare with the plan, run this inside the output folder. Replace N with the number REAPER shows.".into());
                 lines.push("meek retained --bundle . --snapshot snapshot-N.json --text".into());
-                lines.push(
-                    "For a before-and-after check, also capture the untouched import. Snapshots cannot show editing time or intent.".into(),
-                );
+                lines.push(if o.capture_import {
+                    "Each Open script attempts an initial snapshot after saving. Note its number before editing.".into()
+                } else {
+                    "For a before-and-after check, also capture the untouched import. Snapshots cannot show editing time or intent.".into()
+                });
             }
             Ok(lines.join("\n"))
         }

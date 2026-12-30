@@ -62,6 +62,10 @@ fn post_mix_review_uses_the_number_shown_inside_the_written_bundle() {
     }
     let name = "mix & edits";
     let text = prepare(&["--out", name]);
+    let initial = prepare(&["--capture-import", "--out", "capture & edits"]);
+    assert!(initial.contains("attempts an initial snapshot after saving"));
+    assert!(!initial.contains("also capture the untouched import"));
+    assert!(!text.contains("attempts an initial snapshot"));
     let bundle = d.join(name);
     assert!(bundle.join("Snapshot.lua").is_file());
     assert!(text.contains("save your edited copy, stop playback and run Snapshot.lua"));
@@ -82,6 +86,22 @@ fn post_mix_review_uses_the_number_shown_inside_the_written_bundle() {
     assert!(review.status.success(), "{review:?}");
     let summary = String::from_utf8(review.stdout).unwrap();
     assert!(summary.contains("AA edit review | plan vs snapshot") && summary.contains("snapshot +1.00 dB"));
+}
+
+#[test]
+fn capture_import_requires_a_written_non_neutral_bundle() {
+    let tmp = tempfile::tempdir().unwrap();
+    for flags in [&["--inspect"][..], &["--neutral", "--out", "neutral"][..]] {
+        let out = cli()
+            .current_dir(tmp.path())
+            .args(["prepare", "--vocal", "voice.wav", "--inst", "bed.wav", "--capture-import"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--capture-import"));
+    }
+    assert!(!tmp.path().join("neutral").exists());
 }
 
 #[test]

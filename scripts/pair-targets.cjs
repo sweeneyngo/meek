@@ -65,6 +65,19 @@ function reuseWarning(songs,candidateRows) {
   return warnings
 }
 
+// Report only within-group direction changes. A singleton's internal zero
+// represents an empty comparison, not a measured delta.
+function holdoutReport({held,delta}) {
+  if (held.size<2) return {holdout_delta_range_db:null,holdout_reversal:null}
+  let low=Infinity, high=-Infinity
+  for (const d of held.values()) {
+    low=Math.min(low,d)
+    high=Math.max(high,d)
+  }
+  return {holdout_delta_range_db:[rounded(low),rounded(high)],
+    holdout_reversal:opposite([delta,low,high],0)}
+}
+
 function summarize(type,songs,candidate,checks,field) {
   const value=row=>row.metrics[field]
   const centers=new Map()
@@ -95,7 +108,7 @@ function summarize(type,songs,candidate,checks,field) {
   const interval=count>=4?'middle_half':count>=2?'observed':'single'
   const bounds=count>=4?[.25,.75]:[0,1]
   const range_db=count===1?null:bounds.map(p=>rounded(quantile(values,p)))
-  return {type,count,median_db:rounded(median),delta_db:check.delta,range_db,interval,unstable,
+  return {type,count,median_db:rounded(median),delta_db:check.delta,range_db,interval,unstable,...holdoutReport(check),
     passage_weighted_songs:weighted,...(type==='estimate'?{splits}:{incomplete_passage_songs:incomplete})}
 }
 

@@ -18,12 +18,15 @@ test('one median per recording, independent holdouts and no private identifiers'
   assert.equal(p.excluded.self,2)
   assert.equal(p.excluded.unmatched,2)
   assert.deepEqual(p.groups,[{type:'master',count:4,passage_weighted_songs:0,incomplete_passage_songs:1,median_db:-4,delta_db:-1,
-    range_db:[-6.5,-1.5],interval:'middle_half',unstable:true}])
+    range_db:[-6.5,-1.5],interval:'middle_half',unstable:true,
+    holdout_delta_range_db:[-3,1],holdout_reversal:true}])
   assert.equal(p.status,'fallback')
   assert.equal(p.reason,'unstable_direction')
   assert.equal(d.status,'descriptive')
   assert.equal(d.reason,null)
   assert.equal(d.groups[0].median_db,0)
+  assert.deepEqual(d.groups[0].holdout_delta_range_db,[0,0])
+  assert.equal(d.groups[0].holdout_reversal,false)
   assert.deepEqual(pairTargets([...rows,...Array(20).fill(rows[2])].reverse(),candidate),result)
   assert.doesNotMatch(JSON.stringify(result),/hidden|secret/i)
 })
@@ -102,7 +105,27 @@ test('decimal ties survive nested medians and leave-one-song-out checks',()=>{
   assert.equal(result.status,'descriptive')
   assert.equal(result.groups[1].delta_db,0)
   const tied=[-9.999,-9.997,-9.995].map((p,i)=>row('a'+i,p,0,'personal'))
-  assert.equal(pairTargets(tied,candidate).prominence.groups[0].unstable,false)
+  const group=pairTargets(tied,candidate).prominence.groups[0]
+  assert.equal(group.unstable,false)
+  assert.equal(group.holdout_reversal,false)
+  assert.deepEqual(group.holdout_delta_range_db,[-.002,0])
+})
+
+test('holdout signs use unrounded deltas and distinguish a tie from a reversal',()=>{
+  const compare=values=>pairTargets(values.map((p,i)=>row(String(i),p)),row('trial',0)).prominence
+  for(const [values,reversal] of [
+    [[-3,-.0003,-.0001,3],false],
+    [[-3,-.0003,0,3],false],
+    [[-3,-.0003,.0001,3],true],
+    [[-3,-.0001,.0001,3],true]
+  ]) {
+    const {groups:[g],status,reason}=compare(values)
+    assert.equal(g.delta_db,0)
+    assert.deepEqual(g.holdout_delta_range_db,[0,0])
+    assert.equal(g.holdout_reversal,reversal)
+    assert.equal(status,reversal?'fallback':'descriptive')
+    assert.equal(reason,reversal?'unstable_direction':null)
+  }
 })
 
 test('no pooling with separated sources, even for matching keys or complete sums',()=>{
@@ -112,6 +135,8 @@ test('no pooling with separated sources, even for matching keys or complete sums
   assert.equal(p.count,1)
   assert.equal(p.groups[0].type,'estimate')
   assert.equal(p.groups[0].unstable,true)
+  assert.equal(p.groups[0].holdout_delta_range_db,null)
+  assert.equal(p.groups[0].holdout_reversal,null)
   assert.equal(p.reason,'unstable_direction')
   assert.equal(d.reason,'estimates_only')
   assert.equal(d.status,'fallback')
@@ -129,10 +154,14 @@ test('missing depth and sparse returns never become zero or suppress prominence'
   const {prominence:p,depth:d}=pairTargets([missing,sparse,row('three',3,0)],candidate)
   assert.equal(p.count,3)
   assert.deepEqual(p.groups[0].range_db,[1,3])
+  assert.deepEqual(p.groups[0].holdout_delta_range_db,[-2.5,-1.5])
+  assert.equal(p.groups[0].holdout_reversal,false)
   assert.equal(d.count,1)
   assert.equal(d.excluded.missing_components,1)
   assert.equal(d.excluded.insufficient_overlap,1)
   assert.equal(d.groups[0].delta_db,0)
+  assert.equal(d.groups[0].holdout_delta_range_db,null)
+  assert.equal(d.groups[0].holdout_reversal,null)
   assert.equal(pairTargets([missing,sparse],candidate).depth.reason,'no_comparable_songs')
   for (const trial of [missing,sparse]) {
     const result=pairTargets([candidate],trial)
@@ -164,6 +193,27 @@ test('unknown sections keep both measured ranges without suggesting comparable s
 function excerpt(song,passage,p,d=0,start=0,end=2) {
   return {...row(song,p,d,'estimate'),start,end,...(passage?{passage}:{})}
 }
+
+test('identical quartiles and estimate splits can hide different recording sensitivity',()=>{
+  const candidate=excerpt('trial',null,-10)
+  function compare(offsets) {
+    // Split the first recording across the candidate while preserving its vote.
+    const rows=offsets.flatMap((v,i)=>(i===0?[2*v-1,1]:[v]).map(x=>excerpt(String(i),'a',-10+x)))
+    const {groups:[g],reason}=pairTargets(rows,candidate).prominence
+    assert.equal(reason,'unstable_direction')
+    assert.equal(g.unstable,true)
+    assert.equal(g.splits.same_passage,1)
+    assert.equal(g.delta_db,1)
+    assert.deepEqual(g.range_db,[-13,-9])
+    return g
+  }
+  const split=compare([-7.5,-1.5,-.5,5.5])
+  assert.deepEqual(split.holdout_delta_range_db,[.5,1.5])
+  assert.equal(split.holdout_reversal,false)
+  const both=compare([-5.88,-2.04,.04,3.88])
+  assert.deepEqual(both.holdout_delta_range_db,[-.04,2.04])
+  assert.equal(both.holdout_reversal,true)
+})
 
 test('unchecked estimates cannot alter song votes, splits or passage weighting',()=>{
   const trial=excerpt('hidden-held',null,0)
@@ -301,6 +351,8 @@ test('dropping a whole recording can expose a conflict behind a tied personal me
   assert.equal(compare(rows.slice(0,-3)).prominence.reason,'conflicting_sources')
   assert.equal(p.reason,'unstable_direction')
   assert.equal(p.groups[1].unstable,true)
+  assert.equal(p.groups[1].holdout_reversal,false)
+  assert.deepEqual(p.groups[1].holdout_delta_range_db,[0,1])
   assert.equal(p.groups[0].unstable,false)
   assert.equal(d.status,'descriptive')
   assert.equal(pairTargets(rows,candidate,'master').prominence.status,'descriptive')

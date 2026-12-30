@@ -106,6 +106,8 @@ test('paired references save only valid measurements and compare privately acros
     assert.equal(group.count,1)
     assert.equal(group.passage_weighted_songs,0)
     assert.equal(group.range_db,null)
+    assert.equal(group.holdout_delta_range_db,null)
+    assert.equal(group.holdout_reversal,null)
   }
   close(result.prominence.candidate_db,1)
   close(result.prominence.groups[0].median_db,.5)
@@ -181,6 +183,7 @@ test('paired references save only valid measurements and compare privately acros
   fs.writeFileSync(entry,JSON.stringify(labelled))
   const split=stats()
   assert.equal(split.reason,'unstable_direction')
+  assert.equal(split.groups[0].holdout_reversal,null)
   assert.equal(split.groups[0].passage_weighted_songs,1)
   assert.deepEqual(split.groups[0].splits,{same_passage:1,different_passages_only:0,unresolved:0})
   for (const bad of [{version:3},{version:7},{type:'master'},{passage:'secret-passage/broken'},{passage:null}]) {
@@ -220,10 +223,21 @@ test('paired references save only valid measurements and compare privately acros
   const peers=run('compare-stems',{...candidate,source:'master'})
   for (const metric of [peers.prominence,peers.depth]) {
     assert.equal(metric.count,2)
+    assert.deepEqual(metric.groups[0].holdout_delta_range_db,Array(2).fill(metric.groups[0].delta_db))
+    assert.equal(metric.groups[0].holdout_reversal,false)
     assert.equal(metric.groups[0].legacy_reuse_warning.peer_matches,2)
     assert(!metric.groups[0].reuse_warning)
   }
   assert.deepEqual(run('inspect',{pairs:true,id:knownRecord.id}).record,old5)
+  assert(run('remove',{pairs:true,id:alias.id}).removed)
+  // The two printed vocal-to-backing ratios now bracket the candidate.
+  assert(run('add-stems',{...loud,id:alias.id,type:'master'}).saved)
+  const bracket=run('compare-stems',{...candidate,source:'master'}).prominence
+  assert.equal(bracket.reason,'unstable_direction')
+  assert.equal(bracket.groups[0].holdout_reversal,true)
+  const [low,high]=bracket.groups[0].holdout_delta_range_db
+  close(low,.5)
+  close(high,2)
   assert(run('remove',{pairs:true,id:alias.id}).removed)
   for(const bad of [{version:4},{type:'estimate'},{passage:null},{passage:'secret-passage/broken'}]) {
     fs.writeFileSync(knownFile,JSON.stringify({...knownRecord,...bad}))

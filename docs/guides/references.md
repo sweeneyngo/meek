@@ -186,7 +186,15 @@ This example compares prominence. To check return level as well, supply both `--
 - Keep the same private song key across all passages, versions and separation runs of one recording. The comparison excludes that key without regard to capitalization. Different aliases can cause double counting.
 - Compare similar sections. AA uses the supplied section label. It cannot infer whether the passages have comparable arrangements. A song contributes one median to its own group for each available metric. Missing depth cannot turn into 0 dB.
 - For `prominence` and `depth` separately, read `delta_db` as the candidate minus the median of the reference songs. A positive prominence difference means a higher vocal-to-backing ratio. A positive depth difference means more return energy relative to the direct vocal. Neither value specifies a fader move.
-- One song has no range. Two or three show the observed limits. Four or more show the middle half. Conflicting groups, a direction reversal when dropping a song or estimates of one recording on opposite sides of the candidate trigger a fallback. Direction checks use unrounded values. A stable group of at least four finished mixes supports a descriptive comparison only. Personal baselines and estimates alone never set production targets.
+- `range_db` describes the reference levels. One song has no range. Two or three show the observed limits. Four or more show the middle half. A stable group of at least four finished mixes supports a descriptive comparison only. Personal baselines and estimates alone never set production targets.
+
+#### Check whether one recording changes the direction
+
+For each source group, `holdout_delta_range_db` gives the smallest and largest candidate-minus-median differences after leaving out each reference recording in turn. Each omission removes all its passages. `holdout_reversal` is true when the full comparison and omissions together include both positive and negative differences within that group. A tie alone is neutral. Both fields are null for one recording. If the metric is unavailable or no references qualify, there are no groups.
+
+Direction checks run before rounding to 0.001 dB. Even `[0, 0]` can hide a reversal. Read the flag and avoid assigning a direction to a displayed zero. A false flag says nothing about the size or audibility of a difference.
+
+An omission reversal triggers a fallback. A group can also be `unstable` because estimates of one recording straddle the candidate or an omission exposes a conflict with another source. Check `splits` for estimate disagreements and `reason` for the overall decision.
 
 #### Check recording labels in stem comparisons
 

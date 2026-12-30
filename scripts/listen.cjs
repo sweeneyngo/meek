@@ -158,7 +158,10 @@ function inspect(dir,clips) {
       'Leave an unknown repair null')
     if (damage===null) missing.push(k+'.damage')
   }
-  return { dir,labels,card,rating,check,sourceSet:m.source_set??null,
+  // Use the samples from the fingerprint read and the same verified monitor
+  // trims. Keep this out of passage summaries and the saved card format.
+  const distinctPair = clips?.length===2 && (clips[0]!==clips[1] || m.A.trim_db!==m.B.trim_db)
+  return { dir,labels,card,rating,check,sourceSet:m.source_set??null,distinctPair,
     summary:{ start_frame,end_frame_exclusive,residual_lu,takes:labels.length,missing } }
 }
 
@@ -207,7 +210,7 @@ function review(dirs,reveal=false,validateRanges,validateClips) {
   // Check the whole set on the same read, before opening any order keys.
   if (validateRanges) validateRanges(passages,trials.map(t=>t.sourceSet),
     trials.map(t=>({trial_id:t.card.trial_id,check:t.check})))
-  if (validateClips) validateClips(clipSets)
+  if (validateClips) validateClips(clipSets,trials.every(t=>t.distinctPair))
   checkRatings(trials)
   if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
   if (!reveal) return { status:'ready', passages }

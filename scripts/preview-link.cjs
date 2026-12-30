@@ -19,7 +19,7 @@ function seal(reports,prints,cards) {
   return digest(JSON.stringify(['aa-preview-link-v1',...values]))
 }
 
-function reviewPreview(dir,reveal=false) {
+function reviewPreview(dir,reveal=false,onPlayback) {
   try {
     check(typeof reveal==='boolean')
     const trial=path.join(dir,'trial')
@@ -51,7 +51,7 @@ function reviewPreview(dir,reveal=false) {
         ['start_frame','end_frame_exclusive','residual_lu'].every(k=>p[k]===monitors[i][k])))
       const prints=expected(passages,sets)
       check(token===seal(reports,prints,cards)+'\n')
-    })
+    },reveal && onPlayback ? (_,distinct)=>onPlayback(distinct) : undefined)
   } catch {
     throw new Error('Check the linked two-way preview, reports, prints and comparison folders')
   }

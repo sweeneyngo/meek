@@ -64,16 +64,16 @@ function consensus(passages) {
   return choices.has(1)?'original':'revision'
 }
 
-function verdict(passages) {
+function verdict(passages,distinct) {
   const preference=consensus(passages)
   const damage=new Set(passages.flatMap(p=>p.damaged_inputs))
   const original=damage.has(1), revision=damage.has(2)
-  // A clean preference needs unanimity. Damage to the revision alone is
-  // independent grounds to return to the original, even on a tie.
+  // Each preference needs distinct playback, including a separate EQ control.
+  // Damage to the revision alone remains independent grounds for rollback.
   let recommendation=null
   if (!original && preference!=='unsure' && preference!=='conflict') {
-    if (revision || preference==='original') recommendation='reopen_original'
-    else if (preference==='revision') recommendation='audition_revision'
+    if (revision || (distinct && preference==='original')) recommendation='reopen_original'
+    else if (distinct && preference==='revision') recommendation='audition_revision'
   }
   return {status:'revealed',preference,damage:{original,revision},recommendation}
 }
@@ -85,9 +85,10 @@ function main(args) {
     check(args.length===(reveal?2:1) && typeof root==='string' && root && !root.startsWith('--'))
     const unchanged=verifyProjects(root)
     unchanged()
-    const result=reviewPreview(root,reveal)
+    let distinct=false
+    const result=reviewPreview(root,reveal,value=>{ distinct=value })
     unchanged()
-    return reveal && result.status==='revealed' ? verdict(result.passages) : {status:result.status,recommendation:null}
+    return reveal && result.status==='revealed' ? verdict(result.passages,distinct) : {status:result.status,recommendation:null}
   } catch {
     return {status:'unverified',recommendation:null}
   }

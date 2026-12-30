@@ -71,7 +71,31 @@ function plannedRoles(report,variant) {
   return roles
 }
 
-function compare({controls,context},report,before,after,variant) {
+// Retained reports vocal minus backing, with plan, reading and delta each
+// rounded independently to 0.001 dB. Individual statuses alone cannot tell
+// a shared trim from a relative move.
+function balanceChange(plan,before,after) {
+  const roles=['vocal','instrumental']
+  if (roles.some(k=>before[k]!=='kept' || after[k]==='unknown') ||
+      ![plan.vocal_db,plan.instrumental_db].every(Number.isFinite)) return 'unknown'
+  const planned=plan.vocal_db-plan.instrumental_db
+  const a=before.fader_balance, b=after.fader_balance
+  const valid=f=>f && [f.planned_db,f.measured_db,f.delta_db].every(Number.isFinite) &&
+    Math.abs(f.planned_db-planned)<=0.000501 && Math.abs(f.measured_db)<=174 &&
+    Math.abs(f.measured_db-f.planned_db-f.delta_db)<=0.001001
+  if (!valid(a) || !valid(b) || a.planned_db!==b.planned_db || Math.abs(a.delta_db)>=0.01) return 'unknown'
+
+  // Use integer thousandths so a difference of exactly 0.01 dB counts.
+  const change=Math.round(b.delta_db*1000)-Math.round(a.delta_db*1000)
+  const moved=roles.filter(k=>after[k]!=='kept').length
+  if (Math.abs(change)>=10) {
+    if (!moved) return 'unknown'
+    return change>0?'vocal_higher':'vocal_lower'
+  }
+  return moved===2?'shared_trim':moved===0?'unchanged':'unknown'
+}
+
+function compare({controls,context,fader_balance},report,before,after,variant) {
   const planned=new Set(), changed=new Set()
   function record(key,start,end,allowed) {
     check(allowed.includes(start) && allowed.includes(end),'Check retained status for '+key)
@@ -84,6 +108,7 @@ function compare({controls,context},report,before,after,variant) {
     if (['adjusted','bypassed','removed'].includes(outcome)) changed.add(key)
   }
   for (const k of ['vocal','instrumental']) record(k,before[k],after[k],faders)
+  fader_balance[balanceChange(report.plan,before,after)]++
   const rides=report.plan.rides, roles=plannedRoles(report,variant)
   for (const x of [before,after]) {
     check(Array.isArray(x.rides) && x.rides.length===rides.length &&
@@ -138,6 +163,7 @@ function main(args) {
   const controls=Object.fromEntries(categories.map(k=>[k,{planned:0,kept:0,adjusted:0,removed:0,bypassed:0,
     unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0}]))
   const context=Object.fromEntries(contexts.map(k=>[k,{matched:0,changed:0,unknown:0,baseline_mismatch:0}]))
+  const fader_balance={shared_trim:0,vocal_higher:0,vocal_lower:0,unchanged:0,unknown:0}
   const runs=new Set(), sources=new Set(), captures=new Set()
   for (const {dir,bundle} of eligibleLogs(logs,summary)) {
     const m=read(bundle,'manifest.json'), report=read(bundle,'report.json',m.report_sha256)
@@ -167,13 +193,14 @@ function main(args) {
     check(a===b,'Use the same project variant before and after editing')
     const gap=captureGap(pair,captures)
     if (gap) { coverage[gap]++; continue }
-    compare({controls,context},report,...pair,a)
+    compare({controls,context,fader_balance},report,...pair,a)
     coverage.compared++
   }
   const repeated_changes=categories.filter(k=>controls[k].recordings_changed>=2)
     .sort((a,b)=>controls[b].recordings_changed-controls[a].recordings_changed)
-  return {submitted,eligible,excluded,coverage,controls,context,repeated_changes,
+  return {submitted,eligible,excluded,coverage,controls,context,fader_balance,repeated_changes,
     limitations:['Check worksheet and bundle pairing and snapshot order privately.',
+      'Both faders can change together. Check fader_balance before inferring a relative move.',
       'Repeated changes count distinct recordings. Check coverage, reversals and blind listening before deciding.']}
 }
 

@@ -134,11 +134,75 @@ function matchedPlacement() {
   return {vocal:track(),instrumental:track()}
 }
 
-function checkCoverage({coverage,eligible,context}) {
+function checkCoverage({coverage,eligible,context,fader_balance}) {
   const total=row=>Object.values(row).reduce((a,b)=>a+b,0)
   assert.equal(total(coverage),eligible)
+  assert.equal(total(fader_balance),coverage.compared)
   for (const [name,row] of Object.entries(context)) assert.equal(total(row),coverage.compared,name)
 }
+
+function balanceFixture(t,id,start=0,end=0) {
+  const x=fixture(t,id)
+  Object.assign(x.report.plan,{vocal_db:1.15,instrumental_db:-1})
+  const reading=delta_db=>({planned_db:2.15,measured_db:Number((2.15+delta_db).toFixed(3)),delta_db})
+  x.before.fader_balance=reading(start)
+  x.after.fader_balance=reading(end)
+  return x
+}
+
+test('two shared trims and two relative moves can have identical fader recurrence',t=>{
+  const rows=[1,2].map(id=>balanceFixture(t,id))
+  const study=()=>main(rows.flatMap(x=>x.write()))
+  for (const x of rows) x.after.vocal=x.after.instrumental='adjusted'
+  const trims=study()
+  assert.deepEqual(trims.repeated_changes,['vocal','instrumental'])
+  assert.equal(trims.controls.vocal.recordings_changed,2)
+  assert.equal(trims.controls.instrumental.recordings_changed,2)
+  assert.deepEqual(trims.fader_balance,{shared_trim:2,vocal_higher:0,vocal_lower:0,unchanged:0,unknown:0})
+  for (const x of rows) x.after.fader_balance={planned_db:2.15,measured_db:2.65,delta_db:0.5}
+  const moves=study()
+  assert.deepEqual(moves,{...trims,fader_balance:{...trims.fader_balance,shared_trim:0,vocal_higher:2}})
+  assert.doesNotMatch(JSON.stringify(moves),/private-|planned_db|measured_db|delta_db|2\.65|sha256/)
+})
+
+test('relative changes use both captures, including either exact 0.01 dB boundary',t=>{
+  const up=balanceFixture(t,1,0.001,0.011), down=balanceFixture(t,2,-0.001,-0.011)
+  const trim=balanceFixture(t,3,0.002,0.011), kept=balanceFixture(t,4,0,-0.009)
+  const reset=balanceFixture(t,5,0,-1.15), legacy=fixture(t,6), stopped=balanceFixture(t,7)
+  up.after.vocal=down.after.instrumental='adjusted'
+  trim.after.vocal=trim.after.instrumental='adjusted'
+  reset.after.vocal='removed'
+  stopped.after.status='import_stopped'
+  const rows=[up,down,trim,kept,reset,legacy,stopped]
+  const result=main(rows.flatMap(x=>x.write()))
+  checkCoverage(result)
+  assert.equal(result.coverage.import_stopped,1)
+  assert.deepEqual(result.fader_balance,{shared_trim:1,vocal_higher:1,vocal_lower:2,unchanged:1,unknown:1})
+  assert.deepEqual(main(rows.reverse().flatMap(x=>x.write())),result)
+})
+
+test('ambiguous or missing balance evidence stays unknown without losing individual readings',t=>{
+  for (const edit of [
+    x=>{x.before.vocal='adjusted'},x=>{x.before.instrumental='removed'},
+    x=>{x.after.instrumental='unknown'},x=>{x.before.fader_balance=null},
+    x=>{delete x.after.fader_balance},x=>{delete x.report.plan.instrumental_db},
+    x=>{x.after.fader_balance.planned_db=2.151},
+    x=>{x.report.plan.vocal_db++},x=>{x.after.fader_balance.delta_db='private-value'},
+    x=>{x.after.fader_balance.measured_db=2.15},
+    x=>{x.before.fader_balance={planned_db:2.15,measured_db:2.16,delta_db:0.01}},
+    x=>{x.after.fader_balance={planned_db:2.15,measured_db:175,delta_db:172.85}},
+    x=>{x.after.fader_balance=x.before.fader_balance},x=>{x.after.vocal='kept'}
+  ]) {
+    const x=balanceFixture(t,1,0,0.5)
+    x.after.vocal='adjusted'
+    edit(x)
+    const result=main(x.write())
+    checkCoverage(result)
+    assert.equal(result.fader_balance.unknown,1)
+    assert.equal(result.controls.vocal.planned,1)
+    assert.doesNotMatch(JSON.stringify(result),/private-/)
+  }
+})
 
 test('a shifted item can leave faders, rides and worksheet clocks unchanged',t=>{
   const x=fixture(t,1)

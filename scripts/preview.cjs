@@ -323,9 +323,8 @@ function eqNotes(check,start) {
     clocks(check.overlap ?? check.measured_window,start),
     'Can you hear each word without losing vowel body?',
     'Check the phrases either side for a lead that suddenly feels too thin or too loud.',...extra,
-    check.lift_vocal_db!==null ? 'One take raises the bypassed lead by 0.5 dB.' :
-      'The fader alternative exceeds the allowed range. Compare the two remaining takes.',
-    'A tie is useful. Record your response in listen/rating.json before revealing the order.',''
+    'A tie is useful. Record your response in listen/rating.json before revealing the order.',
+    'After rating every passage, see verified.json beside this note for the settings.',''
   ].join('\n')
 }
 

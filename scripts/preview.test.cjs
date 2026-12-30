@@ -716,19 +716,20 @@ test('EQ notes give both clocks for a measured change without claiming masking',
   const text = eqNotes(check,3088800)
   assert.match(text,/Excerpt 5\.75 to 6\.25 s \| Project 70\.10 to 70\.60 s/)
   assert.match(text,/No sustained overlap cue.*does not establish masking/)
-  assert.match(text,/two remaining takes/)
+  assert.match(text,/After rating every passage.*verified\.json/)
   assert.match(text,/before revealing the order/)
-  assert.doesNotMatch(text,/control\/|less crowded|NaN|undefined/)
+  assert.doesNotMatch(text,/control\/|less crowded|NaN|undefined|fader|bypass|\bdB\b/i)
 })
 
 test('EQ notes use the main excerpt clock for a control that fits inside it',()=>{
   const {eqNotes} = require('./preview.cjs')
-  const text = eqNotes({overlap:[16*48000,17*48000],control:[21*48000,22*48000],
-    lift_vocal_db:0},10*48000)
+  const check = {overlap:[16*48000,17*48000],control:[21*48000,22*48000],lift_vocal_db:0}
+  const text = eqNotes(check,10*48000)
   assert(text.includes('Excerpt 6.00 to 7.00 s | Project 16.00 to 17.00 s'))
   assert(text.includes('Excerpt 11.00 to 12.00 s | Project 21.00 to 22.00 s'))
-  assert.match(text,/One take raises/)
-  assert.doesNotMatch(text,/control\/|No sustained overlap/)
+  assert.match(text,/Can you hear each word without losing vowel body\?/)
+  assert.doesNotMatch(text,/control\/|No sustained overlap|raises|lift|fader|bypass|\bdB\b/i)
+  assert.equal(text,eqNotes({...check,lift_vocal_db:null},10*48000))
 })
 
 test('a separate EQ control has its own excerpt origin and keeps its independent order',()=>{

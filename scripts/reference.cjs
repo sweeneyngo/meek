@@ -352,6 +352,16 @@ function validatePair(r,name) {
   return r
 }
 
+// Report the current stability check without adding it to stored measurements.
+function candidateCheck(metrics) {
+  if (!metrics.estimate_check) return {}
+  const {retained_blocks,required_blocks,shared_blocks,marginal_blocks}=metrics.estimate_check
+  return {candidate_estimate_check:{
+    paired_blocks:metrics.paired_blocks,retained_blocks,required_blocks,shared_blocks,marginal_blocks,
+    interpretation:'Vocal balance uses all originally paired 100 ms blocks. Only the stability check sets aside shared blocks and blocks near the activity threshold. The estimate can still contain backing or lose vocal detail.'
+  }}
+}
+
 function pairedCommand(opt,dir) {
   const result=stems(opt)
   const save=opt.action==='add-stems'
@@ -362,11 +372,12 @@ function pairedCommand(opt,dir) {
     validatePair(candidate,name)
     const destination=path.join(dir || library(opt.library,true,true),name)
     fs.writeFileSync(destination,JSON.stringify(candidate,null,2)+'\n',{flag:'wx',mode:0o600})
-    return {version:candidate.version,saved:true}
+    return {version:candidate.version,saved:true,...candidateCheck(result.metrics)}
   }
   const records=allRecords(dir,true)
   const {section,type}=opt
   return {version:3,section,type,uncertain:type==='estimate',
+    ...candidateCheck(result.metrics),
     ...pairTargets(records,candidate,opt.source),
     limitations:[type==='master'?'Component identity and mastering history are user-supplied.':uncertainty[type],
       'Each recording counts once per group. Deltas compare the candidate with the reference median in dB.',

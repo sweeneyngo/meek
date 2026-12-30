@@ -140,7 +140,9 @@ Use `--type estimate` for separated audio or a signal obtained by subtracting an
 
 After verifying the sum and overlap, AA tests how much of the estimated vocal can be predicted from the backing in each paired 100 ms block. It tests both channels, their immediate neighbors in time and simple nonlinear changes in level. It fits on alternating 10 ms chunks and tests on the remaining chunks, then swaps them. It also checks short delayed copies within 20 ms using the middle 20 ms to find the delay and the rest of the block to test it.
 
-AA repeats the balance check without blocks where at least half the vocal power is predictable or the remaining power is below twice the original vocal activity threshold. The original minimum block count still applies. If too few blocks remain or the median changes by more than 1 dB, AA withholds the measurement. Otherwise it keeps the original values and reports the counts in `metrics.estimate_check`.
+AA repeats the balance check without blocks where at least half the vocal power is predictable or the remaining power is below twice the original vocal activity threshold. The original minimum block count still applies. If too few blocks remain or the median changes by more than 1 dB, AA withholds the measurement. Otherwise it keeps the original values. The `stems` command reports the check in `metrics.estimate_check`.
+
+When the current estimate passes, `add-stems` and `compare-stems` return `candidate_estimate_check`. The vocal balance median uses all `paired_blocks`. The stability check sets aside `shared_blocks` and quiet `marginal_blocks` near the activity threshold. Compare `retained_blocks` with the minimum `required_blocks` to see how much support remains. These counts describe the current input only. The library stores the original paired count without the check breakdown. An estimate comparison still falls back even when the current estimate passes.
 
 These are conservative stability checks. Shared notes can cause a warning. Other instruments, longer delays and mastering differences may go undetected. No result certifies a separation, identifies its source or changes a fader.
 

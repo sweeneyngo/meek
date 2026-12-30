@@ -6,16 +6,16 @@ const os = require('node:os')
 const {spawnSync} = require('node:child_process')
 const {rate,wav} = require('./paired-fixture.cjs')
 
-test('delayed cross-channel bleed withholds estimated measurements before storage or comparison',t=>{
+test('estimate checks explain withheld and accepted measurements during storage and comparison',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-session-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const library=path.join(root,'private-library')
   const inputs=new Map()
-  function signals(bleed,quiet=false) {
+  function signals(mode) {
     const options={}
     const buffers=['file','vocal','backing'].map(role=>{
       const bytes=wav(()=>0,1)
-      options[role]=path.join(root,'private-'+role+(quiet?'quiet':Number(bleed))+'.wav')
+      options[role]=path.join(root,'private-'+role+mode+'.wav')
       inputs.set(options[role],bytes)
       return bytes
     })
@@ -29,8 +29,11 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
     }
     for(let i=0;i<rate;i++) {
       const j=offset+i*8, center=.3*noise()
+      // The passing case has seven clean blocks, one marginal and two shared.
+      const bleed=mode==='bleed' || (mode==='partial' && i>=.8*rate)
       let lead=bleed && i>=.4*rate ? 0 : center
-      if(quiet && i>=.4*rate) lead=i<.6*rate ? center*.04 : 0
+      if(mode==='quiet' && i>=.4*rate) lead=i<.6*rate ? center*.04 : 0
+      if(mode==='partial' && i>=.7*rate && i<.8*rate) lead=center*.04
       for(const k of [j,j+4]) {
         bed.writeFloatLE(noise(),k)
         voice.writeFloatLE(lead+(bleed && i && k===j ? .04*bed.readFloatLE(j-4) : 0),k)
@@ -39,7 +42,7 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
     }
     return options
   }
-  const bad=signals(true), clean=signals(false), marginal=signals(false,true)
+  const bad=signals('bleed'), clean=signals('clean'), marginal=signals('quiet'), partial=signals('partial')
   for(const [file,bytes] of inputs) fs.writeFileSync(file,bytes)
   function run(action,files,type='estimate') {
     const opts={...files,type,section:'verse',start:0,end:1}
@@ -53,6 +56,8 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
     assert.equal(result.status,0)
     const body=JSON.parse(result.stdout)
     assert.equal(body.ok,true)
+    if(type!=='estimate' || action==='stems' || body.status==='fallback')
+      assert(!Object.hasOwn(body,'candidate_estimate_check'))
     return body
   }
   function withheld(action) {
@@ -88,5 +93,26 @@ test('delayed cross-channel bleed withholds estimated measurements before storag
   const result=withheld('compare-stems')
   for(const key of ['prominence','depth']) assert(!Object.hasOwn(result,key))
   assert.deepEqual(snapshot(),before)
+  const {metrics}=run('stems',partial)
+  const saved=run('add-stems',partial)
+  assert.equal(saved.version,9)
+  assert.equal(saved.saved,true)
+  const comparison=run('compare-stems',partial)
+  assert.equal(comparison.prominence.reason,'no_comparable_songs')
+  assert.equal(comparison.prominence.candidate_db,Math.round(metrics.prominence_db.median*1000)/1000)
+  const {interpretation,...counts}=saved.candidate_estimate_check
+  assert.deepEqual(counts,{paired_blocks:10,retained_blocks:7,required_blocks:5,shared_blocks:2,marginal_blocks:1})
+  for(const [key,value] of Object.entries(counts)) {
+    assert.equal(value,key==='paired_blocks'?metrics.paired_blocks:metrics.estimate_check[key])
+  }
+  assert.match(interpretation,/all originally paired.*stability check.*activity threshold.*estimate/)
+  assert.deepEqual(comparison.candidate_estimate_check,saved.candidate_estimate_check)
+  // A fresh measurement of the same recording must not inherit the saved check.
+  const fresh=run('compare-stems',clean).candidate_estimate_check
+  assert.deepEqual([fresh.retained_blocks,fresh.shared_blocks,fresh.marginal_blocks],[10,0,0])
+  const stored=JSON.parse(fs.readFileSync(path.join(store,'ref-private-entry-estimate.json')))
+  assert.equal(stored.metrics.prominence_db,metrics.prominence_db.median)
+  assert.equal(stored.metrics.paired_blocks,10)
+  assert.doesNotMatch(JSON.stringify(stored),/estimate_check|retained_blocks|review_ms/)
   for(const [file,bytes] of inputs) assert(fs.readFileSync(file).equals(bytes))
 })

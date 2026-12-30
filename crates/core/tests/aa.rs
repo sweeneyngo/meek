@@ -324,6 +324,33 @@ fn sustained_vocal_changes_are_opposite_auditions_only() {
 }
 
 #[test]
+fn vocal_section_auditions_stay_inside_the_shift_even_when_evidence_cells_extend_beyond_it() {
+    let base = section_tone(44);
+    for db in [-3.5_f32, 3.5] {
+        let mut shifted = base.clone();
+        let gain = 10_f32.powf(db / 20.);
+        for ch in &mut shifted.0 {
+            for sample in &mut ch[13 * SR..27 * SR] {
+                *sample *= gain;
+            }
+        }
+        let r = inspect_section(&shifted, &base, false);
+        assert_eq!(r.sections.len(), 1);
+        let note = &r.sections[0];
+        assert_eq!((note.evidence_start, note.evidence_end), (Some(12 * SR), Some(28 * SR)));
+        assert!(note.start >= 13 * SR && note.end <= 27 * SR && note.end >= note.start + 12 * SR);
+        assert_eq!((note.start % (SR / 2), note.end % (SR / 2)), (0, 0));
+        assert!(note.audition_db * f64::from(db) < 0.);
+
+        // A backing-only change retains the original four-second grid.
+        let backing = inspect_section(&base, &shifted, false);
+        assert_eq!(backing.sections.len(), 1);
+        let note = &backing.sections[0];
+        assert_eq!((note.start, note.end), (12 * SR, 28 * SR));
+    }
+}
+
+#[test]
 fn ambience_responds_to_spacing_and_exposure() {
     use meek_core::prepare::ambience;
     let n = 8 * SR;

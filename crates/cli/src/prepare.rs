@@ -499,6 +499,13 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         index+1,
                         n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
                         n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), n["audition_db"].as_f64().unwrap()));
+                    if let (Some(a), Some(z)) = (n["evidence_start"].as_f64(), n["evidence_end"].as_f64()) {
+                        lines.push(format!(
+                            "  Measured across {:.2}-{:.2} s. The shorter trial leaves uncertain edges alone. Check the neighboring words.",
+                            a / SR as f64,
+                            z / SR as f64
+                        ));
+                    }
                     if n["basis"] == "vocal" {
                         lines.push(
                             "  The vocal shift may be expressive. Compare with the unchanged mix. Keep the original if phrasing suffers."

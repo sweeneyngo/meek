@@ -6,6 +6,10 @@ pub struct Section {
     pub basis: &'static str,
     pub start: usize,
     pub end: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence_start: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence_end: Option<usize>,
     pub backing_change_db: f64,
     pub vocal_change_db: f64,
     pub audition_db: f64,
@@ -13,13 +17,28 @@ pub struct Section {
 
 const WIDTH: usize = 4 * SR / HOP;
 
+// Qualify on whole blocks first. At each outer edge, skip up to two
+// seconds in half-second steps until paired vocal activity supports the
+// same shift. Gaps keep their positions, even in a sparse phrase.
+fn inset(block: &[(f64, f64, usize)], typical: f64, direction: f64, from_end: bool) -> usize {
+    const STEP: usize = WIDTH / 8;
+    for step in 0..4 {
+        let slice = if from_end { 7 - step } else { step };
+        let voice: Vec<_> = block.iter().filter(|x| x.2 / STEP == slice).map(|x| x.0).collect();
+        if voice.len() * 3 >= STEP && (2.0..=12.0).contains(&((typical - median(&voice)) * direction)) {
+            return step * STEP * HOP;
+        }
+    }
+    4 * STEP * HOP
+}
+
 pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Section> {
     // Only use paired frames in accepted phrases. Gaps cannot count toward persistence.
     let mut blocks = vec![Vec::new(); v.len().min(b.len()) / WIDTH];
     for &[start, end] in &plan.phrases {
         for i in start / HOP..(end / HOP).min(blocks.len() * WIDTH) {
             if v[i] >= gate && v[i] > -85. && b[i] > -75. {
-                blocks[i / WIDTH].push((v[i], b[i]));
+                blocks[i / WIDTH].push((v[i], b[i], i % WIDTH));
             }
         }
     }
@@ -28,7 +47,7 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
         if block.len() < WIDTH / 3 {
             continue;
         }
-        let med = |f: fn(&(f64, f64)) -> f64| median(&block.iter().map(f).collect::<Vec<_>>());
+        let med = |f: fn(&(f64, f64, usize)) -> f64| median(&block.iter().map(f).collect::<Vec<_>>());
         levels.push((i, med(|x| x.0), med(|x| x.1), med(|x| x.1 - x.0)));
     }
     if levels.len() < 5 {
@@ -72,10 +91,22 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
                 .map(|x| (x.3 - plan.vocal_db + plan.instrumental_db) * dir)
                 .fold(f64::INFINITY, f64::min);
             let trim = (change.abs() * 0.5).min(1.5).min(residual);
+            let left = span[0].0;
+            let right = span[span.len() - 1].0;
+            let evidence_start = left * WIDTH * HOP;
+            let evidence_end = (right + 1) * WIDTH * HOP;
+            let (mut start, mut end) = (evidence_start, evidence_end);
+            if vocal {
+                start += inset(&blocks[left], typical_v, dir, false);
+                end -= inset(&blocks[right], typical_v, dir, true);
+            }
+            let refined = (start, end) != (evidence_start, evidence_end);
             out.push(Section {
                 basis: if vocal { "vocal" } else { "backing" },
-                start: span[0].0 * WIDTH * HOP,
-                end: (span[span.len() - 1].0 + 1) * WIDTH * HOP,
+                start,
+                end,
+                evidence_start: refined.then_some(evidence_start),
+                evidence_end: refined.then_some(evidence_end),
                 backing_change_db: rounded(backing_change),
                 vocal_change_db: rounded(vocal_change),
                 audition_db: rounded(trim * dir),

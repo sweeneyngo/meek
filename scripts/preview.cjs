@@ -103,9 +103,16 @@ function sectionTrial(report,raw) {
   assert(cue,'No such section. Check the suggested sections with prepare --inspect.')
   const {start,end,audition_db:delta} = cue
   const block = plan.clock*4
-  assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 &&
-    start%block===0 && end%block===0 && end-start>=2*block &&
-    [plan.vocal,plan.instrumental].every(s=>end<=Math.round(s.frames*plan.clock/s.rate)) &&
+  // The evidence stays on whole four-second blocks. Only a vocal cue can
+  // move either audition edge inward by up to four half-second steps.
+  const refined = Object.hasOwn(cue,'evidence_start') || Object.hasOwn(cue,'evidence_end')
+  const first = refined ? cue.evidence_start : start
+  const last = refined ? cue.evidence_end : end
+  const inset = n=>n>=0 && n<=2*plan.clock && n%(plan.clock/2)===0
+  assert([start,end,first,last].every(Number.isSafeInteger) && first>=0 &&
+    first%block===0 && last%block===0 && last-first>=2*block &&
+    (!refined || (cue.basis==='vocal' && inset(start-first) && inset(last-end))) &&
+    [plan.vocal,plan.instrumental].every(s=>last<=Math.round(s.frames*plan.clock/s.rate)) &&
     Number.isFinite(delta) && Math.abs(delta)>0 && Math.abs(delta)<=1.5,
     'Invalid section in the mix plan')
   return {number,start,end,delta,ramp:28800}

@@ -514,6 +514,46 @@ fn sustained_vocal_changes_are_opposite_auditions_only() {
 }
 
 #[test]
+fn a_buried_vocal_section_gets_most_of_its_drop_back_but_cuts_stay_small() {
+    let base = section_tone(28);
+    for (db, expected) in [(-10., 7.), (-8., 5.), (-3., 1.5), (10., -1.5)] {
+        let voice = section_change(&base, 10_f32.powf(db / 20.), 20);
+        let r = inspect_section(&voice, &base, false);
+        assert_eq!(r.sections.len(), 1, "{db}");
+        assert_eq!((r.sections[0].basis, r.sections[0].audition_db), ("vocal", expected));
+        assert!(r.plan.rides.is_empty());
+    }
+    // The same gap from a louder backing keeps the small limit.
+    let bed = section_change(&base, 10_f32.powf(8. / 20.), 20);
+    assert_eq!(inspect_section(&base, &bed, false).sections[0].audition_db, 1.5);
+}
+
+#[test]
+fn a_quiet_take_stays_one_section_through_backing_drift_and_one_break() {
+    let base = section_tone(60);
+    let gain = |x: &mut Audio, from: usize, to: usize, db: f32| {
+        for ch in &mut x.0 {
+            for y in &mut ch[from * SR..to * SR] {
+                *y *= 10_f32.powf(db / 20.);
+            }
+        }
+    };
+    let mut voice = base.clone();
+    gain(&mut voice, 8, 28, -10.);
+    let mut bed = base.clone();
+    gain(&mut bed, 8, 12, -2.5);
+    gain(&mut bed, 20, 24, -14.);
+    let r = inspect_section(&voice, &bed, false);
+    assert_eq!(r.sections.len(), 1);
+    let note = &r.sections[0];
+    assert_eq!((note.start, note.end, note.audition_db), (8 * SR, 28 * SR, 7.));
+    // A vocal that drops together with the backing is an arrangement change.
+    let mut shared = base.clone();
+    gain(&mut shared, 8, 28, -10.);
+    assert!(inspect_section(&voice, &shared, false).sections.is_empty());
+}
+
+#[test]
 fn adjacent_mild_and_strong_vocal_shifts_offer_half_the_weaker_change() {
     let base = section_tone(28);
     let pair = |first: f32, second: f32| {

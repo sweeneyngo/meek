@@ -87,7 +87,7 @@ const tolerance = 1e-5
 
 function checkSectionSamples(before,after,{start,end,delta,ramp},{up,down}) {
   assert(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start>=0 && end<=before.length/8 &&
-    ramp===28800 && end-start>2*ramp && Number.isFinite(delta) && delta!==0 && Math.abs(delta)<=1.5,
+    ramp===28800 && end-start>2*ramp && Number.isFinite(delta) && delta!==0 && delta>=-1.5 && delta<=9,
     'Invalid section bounds or gain')
   const gain = 10**(delta/20)
   // Both host tables run forward in time, including for a cut.

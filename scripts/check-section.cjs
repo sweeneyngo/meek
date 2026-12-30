@@ -66,8 +66,10 @@ const lead = tone('lead','0.06*sin(2*PI*300*t)')
 const bed = '0.06*sin(2*PI*350*t)*'
 check('lift',lead,tone('louder',bed+'if(between(t,16,24-0.00001),2,1)'),16,1.5)
 check('cut',lead,tone('quieter',bed+'if(between(t,16,24-0.00001),0.5,1)'),16,-1.5)
+check('buried',tone('hushed','0.06*sin(2*PI*300*t)*if(between(t,16,24-0.00001),0.31622777,1)'),
+  tone('steady',bed+'1'),16,7)
 check('first',tone('ride','0.045*sin(2*PI*300*t)*if(between(t,12,12.21-0.00001),3,1)'),
   tone('early',bed+'if(between(t,0,8-0.00001),2,1)'),0)
 const x = '0.327*cos(PI*n/2+PI/4)'
 check('overload',tone('burst',x,true),tone('hot',x+'*(1+clip(min(t-16,24-t)*4,0,1))',true),16,1.5)
-console.log('Section lift, cut, start-of-project ride and intersample rejection passed.')
+console.log('Section lift, cut, buried vocal, start-of-project ride and intersample rejection passed.')

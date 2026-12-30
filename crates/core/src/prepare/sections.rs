@@ -28,6 +28,10 @@ pub struct Section {
 }
 
 const WIDTH: usize = 4 * SR / HOP;
+const MAX_LIFT_DB: f64 = 9.;
+const DEEP_DB: f64 = 6.;
+// A deeper drop than this may be a different part or a missing take.
+const MAX_DROP_DB: f64 = 16.;
 
 // Select by position, not by paired-frame count. A gap must not pull
 // evidence from the next second into the ramp's listening cue.
@@ -49,7 +53,9 @@ fn inset(block: &[(f64, f64, usize)], typical: f64, direction: f64, from_end: bo
     for step in 0..4 {
         let slice = if from_end { 7 - step } else { step };
         let voice: Vec<_> = block.iter().filter(|x| x.2 / STEP == slice).map(|x| x.0).collect();
-        if voice.len() * 3 >= STEP && (floor..=12.0).contains(&((typical - median(&voice)) * direction)) {
+        if voice.len() * 3 >= STEP
+            && (floor..=if direction > 0. { MAX_DROP_DB } else { 12. }).contains(&((typical - median(&voice)) * direction))
+        {
             return step * STEP * HOP;
         }
     }
@@ -74,6 +80,32 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
         }
     }
     sections
+}
+
+// A take recorded much lower stays low while the backing drifts a little.
+// Join its blocks, plus any single block where the backing also breaks.
+// Lifting less than the full drop keeps it below the song's typical voice.
+fn deep_drops(levels: &[(usize, f64, f64, f64)], typical_v: f64, typical_b: f64, trim: f64) -> Vec<(usize, usize)> {
+    let low = |x: &(usize, f64, f64, f64)| (DEEP_DB..=MAX_DROP_DB).contains(&(typical_v - x.1));
+    let supported = |x: &(usize, f64, f64, f64)| low(x) && (x.2 - typical_b).abs() <= 3. && x.3 - trim >= 1.;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < levels.len() {
+        let first = i;
+        let next_to = |a: usize, b: usize| levels.get(b).is_some_and(|x| x.0 == levels[a].0 + b - a);
+        while i < levels.len() && next_to(first, i) {
+            let bridge = || i > first && low(&levels[i]) && supported(&levels[i - 1]) && next_to(first, i + 1) && supported(&levels[i + 1]);
+            if !(supported(&levels[i]) || bridge()) {
+                break;
+            }
+            i += 1;
+        }
+        if i - first >= 2 {
+            out.push((first, i));
+        }
+        i = i.max(first + 1);
+    }
+    out
 }
 
 fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Vec<Section> {
@@ -102,7 +134,13 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
     }
     let typical_v = median(&levels.iter().map(|x| x.1).collect::<Vec<_>>());
     let typical_b = median(&levels.iter().map(|x| x.2).collect::<Vec<_>>());
+    let mut occupied = vec![false; levels.len()];
     let mut spans = Vec::new();
+    let deep = deep_drops(&levels, typical_v, typical_b, plan.vocal_db - plan.instrumental_db);
+    for &(start, end) in &deep {
+        spans.push((start, end, true, 1., None));
+        occupied[start..end].fill(true);
+    }
     let mut i = 0;
     while i < levels.len() {
         let first = i;
@@ -119,7 +157,8 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
         let dir = shifts(levels[i].1, levels[i].2).0.signum();
         while let Some(&(index, voice, bed, gap)) = levels.get(i) {
             let (change, reference) = shifts(voice, bed);
-            if index != levels[first].0 + i - first
+            if occupied[i]
+                || index != levels[first].0 + i - first
                 || reference.abs() > 1.5
                 || !(2.0..=12.0).contains(&(change * dir))
                 || (gap - plan.vocal_db + plan.instrumental_db) * dir < 1.
@@ -136,7 +175,6 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
 
     // Keep the original sustained sections first. An isolated uneven pair
     // needs stable backing and a full 2 dB mean shift across both blocks.
-    let mut occupied = vec![false; levels.len()];
     for &(start, end, ..) in &spans {
         occupied[start..end].fill(true);
     }
@@ -165,15 +203,26 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
         let backing_change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
         let vocal_change = median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v;
         let change = if vocal { vocal_change } else { backing_change };
+        let is_deep = deep.contains(&(first, i));
         let (weakest, residual) = span
             .iter()
+            // A bridged backing break does not limit the lift around it.
+            .filter(|x| !is_deep || (x.2 - typical_b).abs() <= 3.)
             .map(|x| (x.0, (x.3 - plan.vocal_db + plan.instrumental_db) * dir))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .expect("a section has at least two blocks");
         let trim = if let Some(limit) = weaker {
             limit * 0.5
         } else {
-            (change.abs() * 0.5).min(1.5).min(residual)
+            // A long passage where only the voice drops can bury the words.
+            // Past 6 dB, leave 3 dB of the drop. Other moves stay small.
+            let half = change.abs() * 0.5;
+            let trim = if vocal && dir > 0. {
+                half.max(change.abs() - 3.).min(MAX_LIFT_DB)
+            } else {
+                half.min(1.5)
+            };
+            trim.min(residual)
         };
         let left = span[0].0;
         let right = span[span.len() - 1].0;
@@ -194,7 +243,7 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
             for &(voice, bed, offset) in block {
                 let frame = ((left + index) * WIDTH + offset) * HOP;
                 let gap = bed - voice - plan.vocal_db + plan.instrumental_db;
-                if (start..end).contains(&frame) && gap * dir <= -1. {
+                if !is_deep && (start..end).contains(&frame) && gap * dir <= -1. {
                     opposed = if frame == next { opposed + HOP } else { HOP };
                     if opposed >= SR / 2 {
                         continue 'section;

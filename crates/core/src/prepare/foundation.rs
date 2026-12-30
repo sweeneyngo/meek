@@ -38,6 +38,9 @@ pub struct Response {
     pub leveling_ratio: Option<f64>,
     pub deess_ratio: Option<f64>,
     pub deess_range: DeessRange,
+    /// None means the pass never ran. A measured zero is distinct.
+    pub deess_candidates: Option<usize>,
+    pub deess_above_threshold: Option<usize>,
     pub deess_spans: Vec<[usize; 2]>,
 }
 
@@ -209,6 +212,8 @@ pub(super) fn suggest(
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
             deess_range,
+            deess_candidates: selection.candidates,
+            deess_above_threshold: selection.above_threshold,
             deess_spans: selection.wet_spans(x),
             leveling_ratio: leveling.ratio,
             deess_ratio: result

@@ -30,6 +30,8 @@ impl DeessRange {
 #[derive(Default)]
 pub(super) struct Selection {
     pub threshold: Option<f64>,
+    pub candidates: Option<usize>,
+    pub above_threshold: Option<usize>,
     events: Vec<[usize; 2]>,
 }
 
@@ -178,8 +180,14 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
             candidates.push(([n.start, n.end], band));
         }
     }
+    // Keep the screening counts separate from the actual Wet events.
+    // A failed recurrence check must never reserve peaks for a missing insert.
+    let mut result = Selection {
+        candidates: Some(candidates.len()),
+        ..Selection::default()
+    };
     if candidates.len() < 3 {
-        return Selection::default();
+        return result;
     }
     let threshold = (median(&candidates.iter().map(|&(_, db)| db).collect::<Vec<_>>()) - 4.)
         .clamp(range.threshold_floor_db, -12.)
@@ -189,13 +197,12 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
         .filter(|(_, db)| *db >= threshold + 2.)
         .map(|(span, _)| span)
         .collect();
-    if selected.len() < 3 {
-        return Selection::default();
+    result.above_threshold = Some(selected.len());
+    if selected.len() >= 3 {
+        result.threshold = Some(threshold);
+        result.events = selected;
     }
-    Selection {
-        threshold: Some(threshold),
-        events: selected,
-    }
+    result
 }
 
 #[cfg(test)]

@@ -1200,10 +1200,13 @@ fn ineligible_bursts_cannot_lower_the_threshold_to_recruit_a_third_event() {
             let r = f.response.unwrap();
             assert_eq!(f.sibilant_events, count);
             assert_eq!(r.deess_range.threshold_floor_db, -38.);
+            assert_eq!(r.deess_candidates, Some(3));
             if third == 0.08 {
+                assert_eq!(r.deess_above_threshold, Some(3));
                 assert_eq!(f.deess_threshold_db, Some(-29.));
                 assert_eq!(r.deess_spans.len(), 3);
             } else {
+                assert_eq!(r.deess_above_threshold, Some(2));
                 assert_eq!((f.deess_threshold_db, r.deess_ratio), (None, None));
                 assert!(r.deess_spans.is_empty());
             }
@@ -1260,7 +1263,9 @@ fn a_louder_export_does_not_promote_weak_high_band_bursts() {
         let (voice, bed) = burst_signals(7000., 0.02, 0., 4, trim);
         let f = review_bursts(&voice, &bed, SR, true).foundation.unwrap();
         assert_eq!(f.sibilant_events, 4);
-        assert!(f.deess_threshold_db.is_none() && f.response.unwrap().deess_spans.is_empty());
+        let response = f.response.unwrap();
+        assert_eq!((response.deess_candidates, response.deess_above_threshold), (Some(0), None));
+        assert!(f.deess_threshold_db.is_none() && response.deess_spans.is_empty());
     }
 }
 
@@ -1271,9 +1276,12 @@ fn responsive_deesser_requires_usable_level_source_rate_and_brief_events() {
         let r = f.response.unwrap();
         assert_eq!((f.deess_threshold_db, r.deess_ratio), (None, None));
         assert!(r.deess_spans.is_empty());
+        assert_eq!((r.deess_candidates, r.deess_above_threshold), (None, None));
     }
     let (mut held, bed) = burst_signals(7000., 0.05, 0., 4, 0.);
     dry(&held, &bed, 22050);
+    let (few, few_bed) = burst_signals(7000., 0.05, 0., 2, 0.);
+    dry(&few, &few_bed, SR);
     // The detector must still skip weak or ridden consonants on a quieter
     // export. A 0.05 burst at -18 dB trim misses the required 2 dB margin.
     for (peak, trim) in [(0.015, -6.), (0.015, -12.), (0.23, -12.), (0.05, -18.)] {
@@ -1309,6 +1317,58 @@ fn responsive_detector_uses_band_level_and_only_selects_recurring_cue_interiors(
             .zip(review.observations.iter().filter(|x| x.kind == "possible_sibilance"))
         {
             assert_eq!(span, &[cue.start + 480, cue.end - 480]);
+        }
+    }
+}
+
+#[test]
+fn distant_gain_rise_can_drop_marginal_cues_below_the_deesser_minimum() {
+    use meek_core::dsp::HOP;
+    let scale = |voice: &mut Audio, hops: std::ops::Range<usize>, gain: f32| {
+        for channel in &mut voice.0 {
+            for sample in &mut channel[hops.start * HOP..hops.end * HOP] {
+                *sample *= gain;
+            }
+        }
+    };
+    for count in [3, 5] {
+        let (mut voice, bed) = burst_signals(7000., 0.08, 0., count, 0.);
+        // Each burst starts at hop 40 of its second. Only the first two
+        // lead-ins have a sixth supporting hop close to the activity gate.
+        for start in [0, SR / HOP] {
+            scale(&mut voice, start + 26..start + 34, 0.025);
+            scale(&mut voice, start + 34..start + 36, 0.125);
+        }
+        // Set the loudest interval well after the last burst, at 5.4–5.9 s.
+        scale(&mut voice, 540..590, 2.);
+        let inspect = |voice: &Audio| {
+            let review = review_bursts(voice, &bed, SR, true);
+            assert!(review.plan.rides.is_empty());
+            let cues: Vec<_> = review
+                .observations
+                .iter()
+                .filter(|n| n.kind == "possible_sibilance")
+                .map(|n| n.start)
+                .collect();
+            let f = review.foundation.unwrap();
+            assert_eq!(f.sibilant_events, cues.len());
+            (cues, f.deess_threshold_db, f.response.unwrap().deess_spans)
+        };
+        let (before, threshold, spans) = inspect(&voice);
+        assert_eq!(before.len(), count);
+        assert!(threshold.is_some());
+        assert_eq!(spans.len(), count);
+
+        // Raise the gate by 6 dB without touching any burst or its context.
+        scale(&mut voice, 540..590, 2.);
+        let (after, new_threshold, remaining) = inspect(&voice);
+        assert_eq!(after, before[2..]);
+        if count == 5 {
+            assert_eq!(new_threshold, threshold);
+            assert_eq!(remaining, spans[2..]);
+        } else {
+            assert_eq!(new_threshold, None);
+            assert!(remaining.is_empty());
         }
     }
 }

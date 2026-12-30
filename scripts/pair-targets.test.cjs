@@ -286,3 +286,37 @@ test('an unlabelled repeat can reverse a four-song comparison and partial keys r
     assert.equal(p.groups[0].incomplete_passage_songs,2)
   }
 })
+
+test('dropping a whole recording can expose a conflict behind a tied personal median',()=>{
+  const candidate=row('trial',0,0,'personal')
+  const masters=[1,2,3,4].map(i=>row('m'+i,2,2))
+  const personal=[row('low',-2,2,'personal'),row('tie',0,2,'personal'),
+    ...['a','a','b'].map((passage,i)=>({...row(i?'REPEAT':'repeat',i===2?1:-1,2,'personal'),
+      version:5,passage,start:0,end:1}))]
+  const rows=[...masters,...personal]
+  const compare=rows=>pairTargets(rows,candidate)
+  const {prominence:p,depth:d}=compare(rows)
+  assert.equal(p.groups[1].count,3)
+  assert.equal(p.groups[1].median_db,0)
+  assert.equal(compare(rows.slice(0,-3)).prominence.reason,'conflicting_sources')
+  assert.equal(p.reason,'unstable_direction')
+  assert.equal(p.groups[1].unstable,true)
+  assert.equal(p.groups[0].unstable,false)
+  assert.equal(d.status,'descriptive')
+  assert.equal(pairTargets(rows,candidate,'master').prominence.status,'descriptive')
+  assert.deepEqual(compare(rows.reverse()).prominence,p)
+})
+
+test('a held recording leaves every source together before directions are compared',()=>{
+  const masters=[row('one',0),row('two',0),row('A',2),row('B',2)]
+  const personal=[row('low',-2,0,'personal'),row('a',0,0,'personal'),row('b',0,0,'personal')]
+  const compare=rows=>pairTargets(rows,row('trial',0)).prominence
+  // Dropping A or B pulls the master median to zero as the personal median falls.
+  const rows=[...masters,...personal]
+  assert.equal(compare(rows).status,'descriptive')
+  for (const key of ['a','b']) {
+    const held=compare(rows.filter(r=>r.song.toLowerCase()!==key))
+    assert.deepEqual(held.groups.map(g=>g.median_db),[0,-1])
+  }
+  assert.equal(compare([...masters,...personal.slice(0,2),row('c',0,0,'personal')]).reason,'unstable_direction')
+})

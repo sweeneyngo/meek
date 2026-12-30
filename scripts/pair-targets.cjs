@@ -2,14 +2,14 @@
 const types = ['master','personal','estimate']
 const rounded = x => Math.round(x*1000)/1000 || 0
 const ascending = (a,b) => a-b
-const {quantile,passageGroups,opposite,unstableMedian} = require('./targets.cjs')
+const {quantile,passageGroups,opposite,distribution,unstableSource} = require('./targets.cjs')
 
-function summarize(type,songs,candidate) {
-  const values=[]
+function summarize(type,songs,candidate,checks) {
+  const centers=new Map()
   let unstable=false, weighted=0, incomplete=0
   const splits={same_passage:0,different_passages_only:0,unresolved:0}
   const crosses=sorted=>opposite([sorted[0],sorted.at(-1)],candidate)
-  for (const rows of songs.values()) {
+  for (const [song,rows] of songs) {
     const repeats=rows.map(r=>r.value).sort(ascending)
     const groups=passageGroups(rows)?.map(group=>group.map(r=>r.value).sort(ascending))
     // Check raw directions before aggregation. Even a median exactly on
@@ -24,15 +24,16 @@ function summarize(type,songs,candidate) {
     // Identical readings give the same median under any grouping.
     else if (type!=='estimate' && repeats[0]!==repeats.at(-1)) incomplete++
     const votes=groups?groups.map(group=>quantile(group)).sort(ascending):repeats
-    values.push(quantile(votes))
+    centers.set(song,quantile(votes))
   }
-  values.sort(ascending)
-  const count=values.length, median=quantile(values)
+  const check=distribution(centers,candidate)
+  checks.push(check)
+  const {values,center:median}=check
+  const count=values.length
   const interval=count>=4?'middle_half':count>=2?'observed':'single'
   const bounds=count>=4?[.25,.75]:[0,1]
   const range_db=count===1?null:bounds.map(p=>rounded(quantile(values,p)))
-  if (unstableMedian(values,candidate)) unstable=true
-  return {type,count,median_db:rounded(median),delta_db:candidate-median,range_db,interval,unstable,
+  return {type,count,median_db:rounded(median),delta_db:check.delta,range_db,interval,unstable,
     passage_weighted_songs:weighted,...(type==='estimate'?{splits}:{incomplete_passage_songs:incomplete})}
 }
 
@@ -60,7 +61,9 @@ function compare(records,candidate,source,field) {
     songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end})
     unique.add(song)
   }
-  for (const [type,songs] of sources) if (songs.size) groups.push(summarize(type,songs,x))
+  const checks=[]
+  for (const [type,songs] of sources) if (songs.size) groups.push(summarize(type,songs,x,checks))
+  groups.forEach((group,i)=>{ group.unstable ||= unstableSource(checks[i],checks) })
   let reason=null
   if (!groups.length) reason='no_comparable_songs'
   else if (opposite(groups.map(g=>g.delta_db),0)) reason='conflicting_sources'

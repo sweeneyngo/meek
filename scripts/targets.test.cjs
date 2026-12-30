@@ -217,3 +217,16 @@ test('decimal ties across passage medians do not create a source conflict',()=>{
   assert.deepEqual(result.conflicts,[])
   assert.equal(result.groups[1].delta.low_mid_db,0)
 })
+
+test('one recording holdout can expose opposing estimates behind a tied group median',()=>{
+  const masters=[1,2,3,4].map(i=>record('m'+i,2))
+  const estimates=['a','b','c','C'].map((song,i)=>record(song,i?0:-2,
+    {type:'estimate',version:7,passage:'crop'}))
+  const rows=[...masters,...estimates]
+  assert.equal(targets(rows.slice(0,-2),candidate).reason,'conflicting_sources')
+  const result=targets(rows,candidate)
+  assert.deepEqual(result.conflicts,[])
+  assert.equal(result.reason,'unstable_direction')
+  assert.deepEqual(result.groups[1].unstable,['low_mid_db','high_db','dynamics_db'])
+  assert.equal(targets(rows,{...candidate,type:'master'}).status,'descriptive')
+})

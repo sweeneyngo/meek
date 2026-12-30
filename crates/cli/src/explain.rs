@@ -26,6 +26,17 @@ pub(super) fn deess_note(value: &Value, event: &Value) -> &'static str {
     }
 }
 
+// Mirror the responsive count rule. Counts alone cannot tell us how close
+// any individual crest came to qualifying.
+fn leveling_count(response: &Value) -> Option<(u64, u64)> {
+    let active = response["active_windows"].as_u64()?;
+    let peaks = response["peak_windows"].as_u64()?;
+    if active < 3 || peaks > active || response["post_ride_frames"].as_u64()? < 300 || response["post_ride_range_db"].as_f64()? < 5. {
+        return None;
+    }
+    Some((peaks, active.div_ceil(10).max(3)))
+}
+
 fn leveling_check(response: &Value, clock: f64) -> String {
     let cue = &response["leveling_check"];
     let where_to_listen = if cue.is_object() {
@@ -40,8 +51,12 @@ fn leveling_check(response: &Value, clock: f64) -> String {
         let start = response["first_peak_start"].as_f64().unwrap() / clock;
         format!("Check {start:.2}-{:.2} s and the next soft sound.", start + 1.)
     };
+    let count = match leveling_count(response) {
+        Some((peaks, minimum)) if peaks == minimum => format!("Exactly {peaks} windows qualified, the minimum for this audition. "),
+        _ => String::new(),
+    };
     format!(
-        "{where_to_listen} After pre-FX rides the level spread is {} dB. Estimated steady reduction at a typical peak is {} dB. Match loudness and bypass only this insert. Listen for a flattened accent or a quieter syllable lost during release.",
+        "{count}{where_to_listen} After pre-FX rides the level spread is {} dB. Estimated steady reduction at a typical peak is {} dB. Match loudness and bypass only this insert. Listen for a flattened accent or a quieter syllable lost during release.",
         response["post_ride_range_db"], response["estimated_crest_reduction_db"]
     )
 }
@@ -161,6 +176,13 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     if let Some(high) = evidence["response"]["leveling_below_gate_dbfs"].as_f64() {
         notes.push(format!(
             "Leveling | Skipped despite repeated peaks. The post-ride 85th percentile (about {high:.2} dBFS) fell below -36 dBFS. Listen to the peaks against the backing before adding compression."
+        ));
+    } else if let Some((peaks, minimum)) = leveling_count(&evidence["response"])
+        && peaks == minimum - 1
+        && !stages.iter().any(|s| s["role"] == "leveling")
+    {
+        notes.push(format!(
+            "Leveling | {peaks} windows qualified, one short of the required {minimum}."
         ));
     }
     path.push("vocal fader");
@@ -333,6 +355,61 @@ mod tests {
         assert!(text.contains("below -36 dBFS") && !text.contains("ReaComp leveling"));
         value["foundation"]["evidence"]["response"] = json!({"peak_windows":0});
         assert!(!summary(&value).join("\n").contains("Skipped despite repeated peaks"));
+    }
+
+    #[test]
+    fn leveling_explains_the_count_boundary_once_and_keeps_the_listening_cue() {
+        for (active, minimum) in [(3, 3), (30, 3), (31, 4), (48, 5)] {
+            let mut value = json!({
+                "plan":{"clock":48000,"vocal_db":0,"instrumental_db":0},
+                "foundation":{"stages":[],"evidence":{"response":{
+                    "active_windows":active,"peak_windows":minimum-1,"post_ride_frames":active*100,
+                    "post_ride_range_db":8,"first_peak_start":48000
+                }}}
+            });
+            let text = summary(&value).join("\n");
+            let skipped = format!("Leveling | {} windows qualified, one short of the required {minimum}.", minimum - 1);
+            assert_eq!(text.matches(&skipped).count(), 1);
+            assert!(!text.contains("ReaComp leveling"));
+
+            value["foundation"]["stages"] = json!([{"role":"leveling"}]);
+            let response = &mut value["foundation"]["evidence"]["response"];
+            response["peak_windows"] = json!(minimum);
+            response["estimated_crest_reduction_db"] = json!(0.44);
+            let text = summary(&value).join("\n");
+            let planned = format!("Exactly {minimum} windows qualified, the minimum for this audition.");
+            assert_eq!(text.matches(&planned).count(), 1);
+            assert!(!text.contains("Leveling |"));
+            assert!(text.contains("Check 1.00-2.00 s") && text.contains("0.44 dB"));
+        }
+    }
+
+    #[test]
+    fn leveling_count_stays_quiet_outside_the_boundary_and_defers_to_low_input() {
+        let mut value = json!({
+            "plan":{"clock":48000,"vocal_db":0,"instrumental_db":0},
+            "foundation":{"stages":[],"evidence":{"response":{
+                "active_windows":48,"peak_windows":5,"post_ride_frames":4800,"post_ride_range_db":8,
+                "leveling_below_gate_dbfs":-36.03
+            }}}
+        });
+        let text = summary(&value).join("\n");
+        assert!(text.contains("below -36 dBFS") && !text.contains("windows qualified"));
+        for (active, peaks, frames, spread) in [
+            (2, 2, 300, 8),
+            (48, 3, 4800, 8),
+            (48, 4, 299, 8),
+            (48, 4, 4800, 4),
+            (48, 5, 4800, 4),
+            (48, 6, 4800, 8),
+        ] {
+            value["foundation"]["evidence"]["response"] = json!({
+                "active_windows":active,"peak_windows":peaks,"post_ride_frames":frames,"post_ride_range_db":spread,
+                "first_peak_start":48000,"estimated_crest_reduction_db":0.44
+            });
+            value["foundation"]["stages"] = if peaks == 6 { json!([{"role":"leveling"}]) } else { json!([]) };
+            assert!(!summary(&value).join("\n").contains("windows qualified"));
+        }
     }
 
     #[test]

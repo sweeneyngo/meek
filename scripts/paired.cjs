@@ -183,14 +183,38 @@ function cohort(dirs) {
   return {included,excluded}
 }
 
+function changeStats(values) {
+  return {...distribution(values),fewer:values.filter(x=>x<0).length,
+    same:values.filter(x=>x===0).length,more:values.filter(x=>x>0).length}
+}
+
+function firstRepair(reports) {
+  const counts=()=>Object.fromEntries(problems.map(p=>[p,{kept:0,undone:0}]))
+  const manual=counts(), assisted=counts()
+  const occurrence={manual_only:0,assisted_only:0,both:0,neither:0}
+  const elapsed=[]
+  for (const report of reports) {
+    // A tied clock still has a worksheet order. No repair has no elapsed time.
+    const m=report.manual.first_repairs[0], a=report.assisted.first_repairs[0]
+    if (m) manual[m.problem][m.kept?'kept':'undone']++
+    if (a) assisted[a.problem][a.kept?'kept':'undone']++
+    if (m && a) {
+      occurrence.both++
+      elapsed.push(difference(m.elapsed,a.elapsed))
+    } else if (m) occurrence.manual_only++
+    else if (a) occurrence.assisted_only++
+    else occurrence.neither++
+  }
+  return {occurrence,manual,assisted,elapsed_change_seconds:changeStats(elapsed)}
+}
+
 function summarize(dirs) {
   const {included,excluded}=cohort(dirs)
   const reports=included.map(p=>p.report)
   const changes={}
   for (const name of ['active','wait','repairs','reversed_edits',...clocks]) {
     const values=reports.map(({assisted_minus_manual:d})=>d[name]??d.seconds[name])
-    changes[name]={...distribution(values),fewer:values.filter(x=>x<0).length,
-      same:values.filter(x=>x===0).length,more:values.filter(x=>x>0).length}
+    changes[name]=changeStats(values)
   }
   const early_repairs={}
   function outcomes() {
@@ -223,7 +247,7 @@ function summarize(dirs) {
   return {
     submitted:dirs.length,eligible:reports.length,excluded,changes,
     assisted_cli_seconds:distribution(reports.map(r=>r.assisted.seconds.cli_elapsed)),
-    early_repairs,most_repeated_kept_assisted:repeated,
+    first_repair:firstRepair(reports),early_repairs,most_repeated_kept_assisted:repeated,
     runs_over_three_repairs:{
       manual:reports.filter(r=>r.manual.repairs>3).length,
       assisted:reports.filter(r=>r.assisted.repairs>3).length
@@ -236,6 +260,7 @@ function summarize(dirs) {
     listening:null,
     limitations:[
       'Timing changes are assisted minus manual. Manual-first practice may affect them.',
+      'First repair times compare only recordings with repairs in both runs. The problems can differ.',
       'Repeated repairs cover only the first three per run. A kept repair is a mixer edit.',
       'Kept counts include mixed outcomes. Check each category before prioritizing a change.',
       'These worksheets cannot establish a listening preference or verify retained AA settings.'

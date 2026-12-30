@@ -108,6 +108,50 @@ fn inspection_and_output_are_mutually_exclusive() {
 }
 
 #[test]
+fn echo_check_distinguishes_nearby_activity_from_matching_frames() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // Nine bursts, shifted by 1 ms. At 117 BPM the 256.4 ms tap is shorter
+    // than all eight gaps (five 260 ms, one 270 ms, two 320 ms).
+    fixture(
+        d,
+        "聲 音.wav",
+        r"aevalsrc=0.04*sin(2*PI*1000*t)*gte(n\,48)*lt(mod(n-48\,33600)\,if(lt(n\,168000)\,21120\,if(lt(n\,201600)\,20640\,18240))):s=48000:d=6.3",
+    );
+    fixture(d, "bed.flac", "aevalsrc=0.04*sin(2*PI*800*t):s=48000:d=6.3");
+    let text = |bpm: &str| {
+        let out = prepare(d)
+            .args(["--inspect", "--space", "--responsive", "--bpm", bpm])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let edge = text("117");
+    assert!(
+        edge.contains("both 80 ms windows (entry and one tap earlier) at 6 of 8 phrase starts"),
+        "{edge}"
+    );
+    assert!(
+        edge.contains("Shared active 10 ms frames at 5 of 8 starts. Consecutive matches at 0."),
+        "{edge}"
+    );
+    assert!(
+        edge.contains("Echo omitted. The 75% cutoff counts activity anywhere in both windows."),
+        "{edge}"
+    );
+    assert!(!edge.contains("Estimated echo overlap"));
+    let nearby = text("118");
+    assert!(nearby.contains("at 5 of 8 phrase starts") && nearby.contains("Timing estimate") && !nearby.contains("Echo omitted"));
+    for (bpm, count) in [("90", 8), ("140", 0)] {
+        let stable = text(bpm);
+        assert!(stable.contains(&format!("at {count} of 8 phrase starts")), "{stable}");
+        assert!(!stable.contains("Timing estimate"), "{stable}");
+        assert_eq!(stable.contains("Echo omitted"), count == 8);
+    }
+}
+
+#[test]
 fn return_checks_are_adaptive_and_match_the_export() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

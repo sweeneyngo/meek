@@ -24,6 +24,9 @@ pub(super) struct Leveling {
 
 /// Dry vocal ranges for checking release on the plan clock. The drop compares
 /// the quietest peak block to the loudest block of the softer sound.
+/// If no cue qualifies on whole seconds, the audition alone can recheck
+/// local contrast in a one-second window offset by half a second. All four
+/// peak hops must rise independently of the backing in this fallback.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct LevelingCheck {
     pub peak: [usize; 2],
@@ -34,15 +37,19 @@ pub struct LevelingCheck {
 // A 40 ms rise followed by 40 ms of softer singing within the 125 ms
 // release. Search across second boundaries but never across missing hops.
 // For equal peak floors (0.01 dB), try shorter transitions first, then earlier times.
-fn release_check(untreated: Vec<Vec<(usize, f64)>>, qualifies: &[bool], threshold: f64, bed_end: usize) -> Option<LevelingCheck> {
-    let frames: Vec<_> = untreated.into_iter().flatten().collect();
+fn release_check(
+    frames: &[(usize, f64)],
+    qualifies: impl Fn(&[(usize, f64)]) -> bool,
+    threshold: f64,
+    bed_end: usize,
+) -> Option<LevelingCheck> {
     let mut best = None;
     let mut strongest = f64::NEG_INFINITY;
     for gap in 0..=6 {
         for section in frames.windows(8 + gap) {
             let first = section[0].0;
             let next = section[4 + gap].0;
-            if section[7 + gap].0 != first + (7 + gap) * HOP || next + 4 * HOP > bed_end || !qualifies[section[3].0 / SR] {
+            if section[7 + gap].0 != first + (7 + gap) * HOP || next + 4 * HOP > bed_end {
                 continue;
             }
             let floor = section[..4].iter().map(|f| f.1).fold(f64::INFINITY, f64::min);
@@ -50,7 +57,7 @@ fn release_check(untreated: Vec<Vec<(usize, f64)>>, qualifies: &[bool], threshol
                 continue;
             }
             let ceiling = section[4 + gap..].iter().map(|f| f.1).fold(f64::NEG_INFINITY, f64::max);
-            if ceiling < threshold && floor - ceiling >= 6. {
+            if ceiling < threshold && floor - ceiling >= 6. && qualifies(&section[..4]) {
                 strongest = rounded(floor);
                 best = Some(LevelingCheck {
                     peak: [first, first + 4 * HOP],
@@ -207,6 +214,7 @@ impl Drive {
         let lifts: Vec<_> = notes.iter().filter(|n| n.kind == "sustained_lift").collect();
         let common = shared_lifts(&self.untreated, backing, bed_end);
         let mut qualifies = vec![false; self.untreated.len()];
+        let mut low_contrast = vec![false; self.untreated.len()];
         for (second, frames) in self.untreated.iter_mut().enumerate() {
             frames.retain(|&(start, _)| {
                 let next = lifts.partition_point(|n| n.end <= start);
@@ -219,6 +227,7 @@ impl Drive {
             result.active += 1;
             let crest = percentile(&levels, 90.);
             let typical = median(&levels);
+            low_contrast[second] = crest > threshold && crest - typical < 3.;
             if crest - typical >= 3.
                 && crest > threshold
                 && !shared_crest(frames, typical, threshold, crest, backing, bed_end, &common[second])
@@ -237,7 +246,45 @@ impl Drive {
             let ratio = rounded((1.5 + (range - 5.) / 10.).clamp(1.5, 2.));
             result.threshold = Some(threshold);
             result.ratio = Some(ratio);
-            result.leveling_check = release_check(self.untreated, &qualifies, threshold, bed_end);
+            let frames: Vec<_> = self.untreated.into_iter().flatten().collect();
+            result.leveling_check = release_check(&frames, |peak| qualifies[peak[3].0 / SR], threshold, bed_end).or_else(|| {
+                // Two loud sounds can raise the median of their project second.
+                // Retry only a contrast miss, never a rejected shared crest.
+                // Both halves must be clear of possible shared section lifts.
+                let shifted = |peak: &[(usize, f64)]| {
+                    let last = peak[3].0;
+                    if !low_contrast[last / SR] || last < SR / 2 {
+                        return false;
+                    }
+                    let second = (last - SR / 2) / SR;
+                    let start = second * SR + SR / 2;
+                    if start + SR > bed_end || common[second..].iter().take(2).any(|s| !s.is_empty()) {
+                        return false;
+                    }
+                    let a = frames.partition_point(|f| f.0 < start);
+                    let z = frames.partition_point(|f| f.0 < start + SR);
+                    let window = &frames[a..z];
+                    if window.len() < 40 {
+                        return false;
+                    }
+                    let levels: Vec<_> = window.iter().map(|f| f.1).collect();
+                    let typical = median(&levels);
+                    let crest = percentile(&levels, 90.);
+                    if crest - typical < 3. || crest <= threshold {
+                        return false;
+                    }
+                    // An unrelated independent hop elsewhere in the window
+                    // cannot establish that this particular peak is unshared.
+                    let bed = |frame: usize| super::db(f64::from(backing[frame / HOP]));
+                    let baseline = median(&window.iter().map(|f| bed(f.0)).collect::<Vec<_>>());
+                    peak.iter().all(|&(frame, level)| {
+                        let vocal_rise = level - typical;
+                        let bed_rise = bed(frame) - baseline;
+                        vocal_rise >= 3. && (bed_rise < 3. || vocal_rise - bed_rise >= 3.)
+                    })
+                };
+                release_check(&frames, shifted, threshold, bed_end)
+            });
             // Static transfer curve at a typical qualifying crest. REAPER's
             // detector, attack, release and any upstream EQ can change this.
             result.estimated_crest_reduction_db = Some(rounded((median(&crests) - threshold) * (1. - 1. / ratio)));

@@ -700,11 +700,27 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             if o.space {
                 let evidence = &value["space"]["evidence"];
                 if let Some(room) = evidence["room_exposure_db"].as_f64() {
-                    lines.push(format!("Room check | vocal vs later backing {room:+.1} dB at the 90th percentile. Estimated echo overlap at {} of {} phrase starts.",evidence["overlapping_starts"],evidence["tested_starts"]));
+                    lines.push(format!("Room check | vocal vs later backing {room:+.1} dB at the 90th percentile."));
+                    let tested = &evidence["tested_starts"];
+                    let both = &evidence["overlapping_starts"];
+                    let consecutive = &evidence["sustained_coincident_starts"];
+                    if tested != 0 {
+                        lines.push(format!(
+                            "Echo check | Vocal activity in both 80 ms windows (entry and one tap earlier) at {both} of {tested} phrase starts."
+                        ));
+                        if both != consecutive {
+                            lines.push(format!(
+                                "Timing estimate | Shared active 10 ms frames at {} of {tested} starts. Consecutive matches at {consecutive}.",
+                                evidence["coincident_starts"]
+                            ));
+                        }
+                    }
                 }
                 match evidence["reason"].as_str() {
                     Some("few_phrase_starts") => lines.push("Echo omitted. Fewer than five usable phrase starts.".into()),
-                    Some("echo_overlaps_entries") => lines.push("Echo omitted. The repeat could cover the next line.".into()),
+                    Some("echo_overlaps_entries") => {
+                        lines.push("Echo omitted. The 75% cutoff counts activity anywhere in both windows.".into())
+                    }
                     Some("insufficient_echo_overlap") => lines.push("Echo omitted. Insufficient backing at repeat time.".into()),
                     _ => {}
                 }

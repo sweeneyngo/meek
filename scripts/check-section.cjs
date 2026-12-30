@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { preview, run } = require('./preview.cjs')
-const { truePeak } = require('./trial.cjs')
+const { checkTrialSnapshot, truePeak } = require('./trial.cjs')
 const [meek,profile,folder] = process.argv.slice(2)
 assert(meek && profile && folder,'Supply meek.exe, test reaper.ini and a new test directory')
 const root = path.resolve(folder)
@@ -34,7 +34,7 @@ function check(name,vocal,bed,start,db) {
   const before = read('session/snapshot-1.json'), after = read('session/snapshot-2.json')
   assert.equal(before.vocal.static_fader,true)
   assert(Math.abs(before.vocal.db-plan.vocal_db)<0.001)
-  assert.deepEqual(after,{...before,vocal:{...before.vocal,static_fader:false}})
+  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,static_fader:false}})
   if (start===0) {
     assert(plan.vocal_db!==0 && plan.rides.length===1 && before.vocal.points.length>=4)
   }

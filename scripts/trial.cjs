@@ -14,10 +14,26 @@ function trialLevel(plan,raw) {
   return level
 }
 
+// A fresh capture records the observation, not a mixer control. Two automated
+// reads can finish in the same second. Keep all settings in the comparison.
+function checkTrialSnapshot(after,expected,message) {
+  if (Object.hasOwn(after,'capture') || Object.hasOwn(expected,'capture')) {
+    const ids=[after.capture,expected.capture].map(c=>{
+      assert(c && Object.keys(c).length===2 && typeof c.id==='string' &&
+        /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.id) && /[1-9a-f]/i.test(c.id) &&
+        Number.isSafeInteger(c.unix_s) && c.unix_s>0,'Invalid trial capture')
+      return c.id.toLowerCase()
+    })
+    assert(ids[0]!==ids[1],'Reused trial capture')
+    expected={...expected,capture:after.capture}
+  }
+  assert.deepEqual(after,expected,message)
+}
+
 function checkTrial(before,after,level) {
   assert(Number.isFinite(after.vocal.db) && Math.abs(after.vocal.db-level)<0.001,
     'Requested vocal fader level did not survive reopening')
-  assert.deepEqual(after,{...before,vocal:{...before.vocal,db:after.vocal.db}},
+  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,db:after.vocal.db}},
     'Additional settings changed in the trial')
 }
 
@@ -442,4 +458,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureRecovery, measureLeveling, measureDeess, findEqChange, measureEq, truePeak }
+module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureRecovery, measureLeveling, measureDeess, findEqChange, measureEq, truePeak }

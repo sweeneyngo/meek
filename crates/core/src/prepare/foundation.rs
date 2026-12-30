@@ -97,10 +97,19 @@ fn low_mid(t: &Track, i: usize) -> f64 {
         / f64::from(t.k[i])
 }
 
+pub(super) fn hop_rms(x: &Audio, start: usize) -> f64 {
+    let power =
+        x.0.iter()
+            .flat_map(|ch| &ch[start..start + HOP])
+            .map(|&s| f64::from(s).powi(2))
+            .sum::<f64>();
+    db(power / (2 * HOP) as f64)
+}
+
 pub(super) fn suggest(
     x: &Audio,
     v: &Track,
-    b: &Track,
+    (bed_audio, b): (&Audio, &Track),
     p: &MixPlan,
     gate: f64,
     notes: &[Observation],
@@ -115,14 +124,7 @@ pub(super) fn suggest(
     let active = |i: usize| {
         i < x.len() / HOP && i < v.k.len() && db(v.k[i] as f64) >= gate.max(-85.) && b.k.get(i).is_some_and(|&k| db(k as f64) > -75.)
     };
-    let rms = |i: usize| {
-        let power =
-            x.0.iter()
-                .flat_map(|ch| &ch[i * HOP..(i + 1) * HOP])
-                .map(|&s| f64::from(s).powi(2))
-                .sum::<f64>();
-        db(power / (2 * HOP) as f64)
-    };
+    let rms = |i: usize| hop_rms(x, i * HOP);
     for &[a, z] in &p.phrases {
         for i in a / HOP..z / HOP {
             if !active(i) {
@@ -200,7 +202,7 @@ pub(super) fn suggest(
     if let Some((typical, deess_range)) = detector {
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
         let selection = super::deess::select(x, v, gate, p, &events, typical, &deess_range);
-        let leveling = drive.evaluate(&selection, notes, bed_end, &b.k);
+        let leveling = drive.evaluate(&selection, notes, bed_end, &b.k, bed_audio);
         result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));

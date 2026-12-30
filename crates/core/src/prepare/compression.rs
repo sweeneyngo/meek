@@ -1,5 +1,5 @@
 //! Optional leveling looks at the signal after pre-FX rides and before inserts or faders.
-use super::{HOP, Observation, Ride, SR, Serialize, deess::Selection, median, rounded};
+use super::{Audio, HOP, Observation, Ride, SR, Serialize, deess::Selection, foundation::hop_rms, median, rounded};
 use crate::stats::percentile;
 
 #[derive(Default)]
@@ -79,6 +79,34 @@ struct SectionLift {
     amount: f64,
 }
 
+fn rises_together(vocal_rise: f64, bed_rise: f64) -> bool {
+    bed_rise >= 3. && vocal_rise - bed_rise < 3.
+}
+
+// Centered spectra can smear a sharp backing change into adjacent hops.
+// Compare the same complete 10 ms windows as the vocal, with a separate
+// baseline. Never combine votes from different measurements within a peak.
+fn aligned_crest(frames: &[(usize, f64)], typical: f64, threshold: f64, audio: &Audio, bed_end: usize) -> bool {
+    if frames.last().is_none_or(|f| f.0 + HOP > bed_end.min(audio.len())) {
+        return false;
+    }
+    let bed: Vec<_> = frames.iter().map(|f| hop_rms(audio, f.0)).collect();
+    let baseline = median(&bed);
+    if baseline <= -75. {
+        return false;
+    }
+    let mut count = 0;
+    for (&(_, vocal), level) in frames.iter().zip(bed) {
+        if vocal - typical >= 3. && vocal > threshold {
+            if !rises_together(vocal - typical, level - baseline) {
+                return false;
+            }
+            count += 1;
+        }
+    }
+    count >= 4
+}
+
 // Only discount a crest if every strong hop rises with the backing.
 // Keep the original vocal distribution for drive, thresholds and ratios.
 fn shared_crest(
@@ -102,7 +130,7 @@ fn shared_crest(
     for (&(_, vocal), level) in frames.iter().zip(bed) {
         if vocal - typical >= 3. && vocal > threshold {
             let rise = level - baseline;
-            shared_accent &= rise >= 3. && vocal - typical - rise < 3.;
+            shared_accent &= rises_together(vocal - typical, rise);
             bed_floor = bed_floor.min(level);
             count += 1;
         }
@@ -197,7 +225,7 @@ impl Drive {
         self.untreated[second].push((start, rms_db));
     }
 
-    pub fn evaluate(mut self, deess: &Selection, notes: &[Observation], bed_end: usize, backing: &[f32]) -> Leveling {
+    pub fn evaluate(mut self, deess: &Selection, notes: &[Observation], bed_end: usize, backing: &[f32], bed_audio: &Audio) -> Leveling {
         let mut result = Leveling {
             frames: self.levels.len(),
             ..Default::default()
@@ -241,7 +269,6 @@ impl Drive {
                 // Count a crest crossing a boundary only once. Its tail can
                 // still locate a release check. A gap or a fall below either
                 // level criterion separates the next qualifying excursion.
-                qualifies[second] = true;
                 let mut fresh = false;
                 for &(at, level) in frames.iter() {
                     if level > threshold && level - typical >= 3. {
@@ -249,6 +276,12 @@ impl Drive {
                         previous_end = Some(at + HOP);
                     }
                 }
+                // Retain continuity even for a shared rise. Its tail cannot
+                // become a new peak just because this check withheld it.
+                if aligned_crest(frames, typical, threshold, bed_audio, bed_end) {
+                    continue;
+                }
+                qualifies[second] = true;
                 if !fresh {
                     continue;
                 }

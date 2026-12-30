@@ -949,6 +949,66 @@ fn shared_short_accents_cannot_trigger_leveling_after_skipping_rides() {
 }
 
 #[test]
+fn a_shared_last_crest_stays_out_when_half_a_window_is_loud() {
+    use meek_core::dsp::HOP;
+    use std::f64::consts::TAU;
+    // A soft pickup anchors the bins 180 ms before the main phrase.
+    // The final window has 40 strong hops. Exactly 40 low ones leave
+    // both medians sensitive to smearing at the backing onset.
+    for (last, bed_lift, shared) in [
+        (79, 8., true),
+        (80, 8., true),
+        (81, 8., true),
+        (85, 8., true),
+        (86, 8., true),
+        (80, 0., false),
+        (85, 0., false),
+        (80, 5.99, false),
+        (80, 6.01, true),
+        (81, 4.99, false),
+        (81, 5.01, true),
+    ] {
+        let frames = (400 + last) * HOP;
+        let mut voice = Audio::zeros(frames);
+        let mut bed = Audio::zeros(frames);
+        for i in 0..frames {
+            let hop = i / HOP;
+            let t = TAU * i as f64 / SR as f64;
+            let loud = 0.04 * 10_f64.powf(0.4);
+            let accent = [161, 281, 401].into_iter().any(|s| (s..s + 40).contains(&hop));
+            let amp = |high| {
+                if hop < 18 {
+                    0.01
+                } else if high {
+                    loud
+                } else {
+                    0.04
+                }
+            };
+            for ch in &mut voice.0 {
+                ch[i] = (amp(accent) * (1000. * t).sin()) as f32;
+            }
+            for ch in &mut bed.0 {
+                let gain = if hop >= 401 && accent { 10_f64.powf(bed_lift / 20.) } else { 1. };
+                ch[i] = (amp(false) * gain * (800. * t).sin()) as f32;
+            }
+        }
+        let source = Source {
+            rate: SR,
+            frames,
+            channels: 2,
+        };
+        let review = meek_core::prepare::review_with_inserts(&voice, &bed, source.clone(), source, false, true).unwrap();
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(r.peak_windows, if shared { 2 } else { 3 }, "last {last} backing {bed_lift} dB");
+        assert_eq!(f.leveling_threshold_db, (!shared).then_some(-24.));
+        assert_eq!(r.leveling_ratio, (!shared).then_some(1.8));
+    }
+}
+
+#[test]
 fn a_sustained_lift_crossing_a_second_is_not_a_pair_of_crests() {
     // Shift the same four 720 ms lifts from one second into two adjacent seconds.
     for start in [200, 640] {

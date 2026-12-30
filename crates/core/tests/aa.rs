@@ -693,6 +693,17 @@ fn review_timed_export(
     trim_db: f64,
     responsive: bool,
 ) -> meek_core::prepare::Review {
+    review_timed_carrier(seconds, level, bed_level, |_| 800., trim_db, responsive)
+}
+
+fn review_timed_carrier(
+    seconds: usize,
+    level: impl Fn(usize) -> f64,
+    bed_level: impl Fn(usize) -> f64,
+    bed_hz: impl Fn(usize) -> f64,
+    trim_db: f64,
+    responsive: bool,
+) -> meek_core::prepare::Review {
     use meek_core::prepare::review_with_inserts;
     let gain = 10_f64.powf(trim_db / 20.);
     let src = Source {
@@ -706,7 +717,7 @@ fn review_timed_export(
         for (i, (lead, backing)) in v.iter_mut().zip(b).enumerate() {
             let phase = std::f64::consts::TAU * i as f64 / SR as f64;
             *lead = (gain * level(i) * (1000. * phase).sin()) as f32;
-            *backing = (gain * bed_level(i) * (800. * phase).sin()) as f32;
+            *backing = (gain * bed_level(i) * (bed_hz(i) * phase).sin()) as f32;
         }
     }
     review_with_inserts(&voice, &bed, src.clone(), src, false, responsive).unwrap()
@@ -769,6 +780,129 @@ fn split_crest_after_a_quiet_pickup_cannot_count_twice_for_leveling() {
         assert_eq!(r.post_ride_frames, 418);
         assert_eq!(r.peak_windows, 2);
         assert!(f.leveling_threshold_db.is_none());
+    }
+}
+
+#[test]
+fn a_counted_tail_cannot_hide_a_separate_crest_after_a_quiet_pickup() {
+    use meek_core::dsp::HOP;
+    // The window starting at hop 209 contains 11 hops of the first crest
+    // plus 40 of the next. At 210 it contains only 50 high hops in total.
+    for (pickup, first, second, shared, gap, peaks) in [
+        (9, 180..220, 257..297, false, None, 3),
+        (10, 180..220, 257..297, false, None, 3),
+        (9, 175..222, 250..288, false, None, 3),
+        (9, 180..220, 257..297, true, None, 2),
+        (9, 180..220, 257..297, false, Some(240), 2),
+        // An observed return just before the join breaks proof of continuity.
+        (9, 180..220, 257..297, false, Some(208), 2),
+        // One uninterrupted rise. Its continuation cannot supply a count.
+        (9, 180..220, 220..234, false, None, 2),
+        // A 70 ms blip clears the shortened window's P90. It follows
+        // closely enough that it is not isolated for a pre-FX ride.
+        (9, 195..253, 263..270, false, None, 2),
+    ] {
+        let high = 0.04 * 10_f64.powf(8. / 20.);
+        let voice = |i: usize| match i / HOP {
+            240 if gap == Some(240) => 0.,
+            208 if gap == Some(208) => 0.04,
+            t if first.contains(&t) || second.contains(&t) || (357..397).contains(&t) => high,
+            37..437 => 0.04,
+            t if (pickup..pickup + 18).contains(&t) => 0.01,
+            _ => 0.,
+        };
+        let bed = |i: usize| match i / HOP {
+            t if shared && second.contains(&t) => high,
+            9..28 => 0.01,
+            37..437 => 0.04,
+            _ => 0.,
+        };
+        let review = review_timed_export(5, voice, bed, 0., true);
+        assert!(review.plan.rides.is_empty(), "{pickup} {first:?} {second:?}");
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert!(r.deess_spans.is_empty());
+        assert_eq!(r.post_ride_frames, if gap == Some(240) { 417 } else { 418 });
+        assert_eq!(r.post_ride_range_db, Some(8.));
+        assert_eq!(
+            (r.active_windows, r.peak_windows),
+            (4, peaks),
+            "{pickup} {first:?} {second:?} shared={shared} gap={gap:?}"
+        );
+        assert_eq!(f.leveling_threshold_db, (peaks == 3).then_some(-24.));
+        assert_eq!(r.leveling_ratio, (peaks == 3).then_some(1.8));
+        // A count recovered from a prefix must not qualify that entire window
+        // for the release check. Prefer the ordinary later peak in that case.
+        let end = if pickup == 9 { 397 * HOP } else { 220 * HOP };
+        assert_eq!(
+            r.leveling_check.map(|c| (c.peak, c.recovery)),
+            (peaks == 3).then_some(([end - 4 * HOP, end], [end, end + 4 * HOP]))
+        );
+    }
+}
+
+#[test]
+fn a_mostly_shared_first_peak_cannot_supply_evidence_for_a_retry() {
+    use meek_core::dsp::HOP;
+    let high = 0.04 * 10_f64.powf(0.4);
+    for (delay, lift, count) in [(0, 8., 1), (2, 8., 2), (10, 8., 2), (29, 8., 3), (0, 4., 3)] {
+        let voice = |i: usize| match i / HOP {
+            180..220 | 257..297 | 357..397 => high,
+            37..437 => 0.04,
+            9..27 => 0.01,
+            _ => 0.,
+        };
+        let bed = |i: usize| match i / HOP {
+            t if (180 + delay..220).contains(&t) => 0.04 * 10_f64.powf(lift / 20.),
+            37..437 => 0.04,
+            9..28 => 0.01,
+            _ => 0.,
+        };
+        let review = review_timed_export(5, voice, bed, 0., true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert!(r.deess_spans.is_empty());
+        assert_eq!(r.peak_windows, count, "delay {delay}, backing {lift} dB");
+        assert_eq!(f.leveling_threshold_db, (count == 3).then_some(-24.));
+    }
+}
+
+#[test]
+fn changing_the_backing_tone_cannot_hide_an_aligned_rise_from_the_retry() {
+    use meek_core::dsp::HOP;
+    // At 50 Hz the centered K-weighted rise can fall below the shared
+    // threshold. Ten ms still spans one half-cycle at constant RMS.
+    for first in [169, 180] {
+        for bed_lift in [0., 4., 8.] {
+            let middle = |i: usize| (257..297).contains(&(i / HOP));
+            let voice = |i: usize| match i / HOP {
+                t if (first..first + 40).contains(&t) || middle(i) || (357..397).contains(&t) => 0.04 * 10_f64.powf(0.4),
+                37..437 => 0.04,
+                9..27 => 0.01,
+                _ => 0.,
+            };
+            let bed = |i: usize| match i / HOP {
+                257..297 => 0.04 * 10_f64.powf(bed_lift / 20.),
+                37..437 => 0.04,
+                9..28 => 0.01,
+                _ => 0.,
+            };
+            let hz = |i| if middle(i) { 50. } else { 800. };
+            let review = review_timed_carrier(5, voice, bed, hz, 0., true);
+            assert!(review.plan.rides.is_empty());
+            let f = review.foundation.unwrap();
+            let r = f.response.unwrap();
+            assert!(r.deess_spans.is_empty());
+            let independent = bed_lift < 8.;
+            assert_eq!(
+                r.peak_windows,
+                if independent { 3 } else { 2 },
+                "first {first}, backing {bed_lift} dB"
+            );
+            assert_eq!(f.leveling_threshold_db, independent.then_some(-24.));
+            assert_eq!(r.leveling_ratio, independent.then_some(1.8));
+        }
     }
 }
 

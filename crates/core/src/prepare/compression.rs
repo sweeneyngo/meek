@@ -202,6 +202,88 @@ fn shared_lifts(seconds: &[Vec<(usize, f64)>], origin: usize, backing: &[f32], b
     lifts
 }
 
+// A few unshared blocks can let a mostly shared peak pass the ordinary
+// veto. Before using it to justify a second count, require independent
+// support for more than the same top decile used for a new peak.
+fn independent_run(levels: &[f64], threshold: f64, start: usize, audio: &Audio, backing: &[f32]) -> bool {
+    let bed: Vec<_> = (0..levels.len()).map(|i| hop_rms(audio, start + i * HOP)).collect();
+    let weighted: Vec<_> = backing[start / HOP..start / HOP + levels.len()]
+        .iter()
+        .map(|&v| super::db(f64::from(v)))
+        .collect();
+    let baseline = median(&bed);
+    let weighted_base = median(&weighted);
+    let typical = median(levels);
+    let mut run = 0;
+    for (i, &level) in levels.iter().enumerate() {
+        let rise = level - typical;
+        if level <= threshold
+            || rise < 3.
+            || rises_together(rise, weighted[i] - weighted_base)
+            || (baseline > -75. && rises_together(rise, bed[i] - baseline))
+        {
+            run = 0;
+        } else {
+            run += 1;
+            if run > SR / HOP / 10 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// A previously counted crest can spill into the next second and raise its
+// median. Retry only with two complete, untreated windows and a single
+// uninterrupted high run across the join. Never shorten the drive timeline.
+fn crest_after_tail(previous: &[f64], levels: &[f64], threshold: f64, backing: &[f32]) -> Option<(usize, f64, f64)> {
+    const WINDOW: usize = SR / HOP;
+    if previous.len() != WINDOW || levels.len() != WINDOW {
+        return None;
+    }
+    let above = |&level: &f64| level > threshold;
+    let first = previous.iter().position(above)?;
+    let tail = levels.iter().take_while(|&&level| level > threshold).count();
+    let prior = median(previous);
+    let continued = previous[first..].iter().chain(&levels[..tail]);
+    if tail == 0 || continued.clone().any(|&v| v <= threshold || v - prior < 3.) {
+        return None;
+    }
+
+    let rest = &levels[tail..];
+    if rest.len() < 40 {
+        return None;
+    }
+    let crest = percentile(rest, 90.);
+    let typical = median(rest);
+    let a = rest.iter().position(above)?;
+    let z = rest.iter().rposition(above)? + 1;
+    // Require a fresh rise covering more than a full window's top decile,
+    // with at least a decile of observed return on each side.
+    if crest <= threshold || crest - typical < 3. || z - a <= WINDOW / 10 || a < WINDOW / 10 || rest.len() - z < WINDOW / 10 {
+        return None;
+    }
+    let floor = rest[a..z].iter().copied().fold(f64::INFINITY, f64::min);
+    let prior_floor = continued.copied().fold(f64::INFINITY, f64::min);
+    if floor <= threshold
+        || rest[..a].iter().any(|&v| prior_floor.min(floor) - v < 3.)
+        || rest[z..].iter().any(|&v| floor - v < 3.)
+        || (median(&rest[..a]) - median(&rest[z..])).abs() > 1.5
+    {
+        return None;
+    }
+    // Check the fresh rise alone. An independent tail cannot excuse a
+    // shared accent. Use the quieter backing flank as the reference.
+    let bed: Vec<_> = backing[tail..].iter().map(|&v| super::db(f64::from(v))).collect();
+    let baseline = median(&bed[..a]).min(median(&bed[z..]));
+    for i in a..z {
+        if rises_together(rest[i] - typical, bed[i] - baseline) {
+            return None;
+        }
+    }
+    Some((tail, typical, crest))
+}
+
 impl Drive {
     pub fn push(&mut self, i: usize, rms_db: f64, rides: &[Ride]) {
         let start = i * HOP;
@@ -241,6 +323,7 @@ impl Drive {
         let threshold = ((high - 1.).clamp(-37., -8.) * 10.).round() / 10.;
         let mut crests = vec![];
         let mut previous_end = None;
+        let mut credited: Option<Vec<f64>> = None;
         // Leveling precedes the de-esser, so its input spread includes the
         // consonants. Only independent peaks can justify adding it.
         // A sustained rise straddling the second boundary can look like two peaks.
@@ -250,6 +333,7 @@ impl Drive {
         let mut qualifies = vec![false; self.untreated.len()];
         let mut low_contrast = vec![false; self.untreated.len()];
         for (second, frames) in self.untreated.iter_mut().enumerate() {
+            let previous = credited.take();
             frames.retain(|&(start, _)| {
                 let next = lifts.partition_point(|n| n.end <= start);
                 !deess.covers(start) && lifts.get(next).is_none_or(|n| n.start >= start + HOP)
@@ -262,6 +346,22 @@ impl Drive {
             let crest = percentile(&levels, 90.);
             let typical = median(&levels);
             low_contrast[second] = crest > threshold && crest - typical < 3.;
+            let end = origin + (second + 1) * SR;
+            if let Some(prior) =
+                previous.filter(|_| low_contrast[second] && common[second].is_empty() && end <= bed_end.min(bed_audio.len()))
+            {
+                let bed = &backing[(end - SR) / HOP..end / HOP];
+                if let Some((tail, baseline, recovered)) = crest_after_tail(&prior, &levels, threshold, bed) {
+                    // A change of backing tone can conceal a matching rise in
+                    // the weighted check. Compare aligned blocks after the
+                    // same tail removal. Never expand release eligibility.
+                    if !aligned_crest(&frames[tail..], baseline, threshold, bed_audio, bed_end)
+                        && independent_run(&prior, threshold, end - 2 * SR, bed_audio, backing)
+                    {
+                        crests.push(recovered);
+                    }
+                }
+            }
             if crest - typical >= 3.
                 && crest > threshold
                 && !shared_crest(frames, typical, threshold, crest, backing, bed_end, &common[second])
@@ -287,6 +387,9 @@ impl Drive {
                 }
                 result.first_peak_start.get_or_insert(origin + second * SR);
                 crests.push(crest);
+                if common[second].is_empty() {
+                    credited = Some(levels);
+                }
             }
         }
         result.peaks = crests.len();

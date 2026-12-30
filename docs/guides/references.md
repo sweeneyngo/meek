@@ -238,4 +238,6 @@ For single-signal measurements, dynamics is the ratio in dB of the 90th to the 1
 
 At least two blocks must qualify and the whole passage must exceed −120 dBFS RMS. Very quiet exports can still fail that absolute check. The tolerance cannot account for larger changes from quantization or processing. Existing records retain their original measurements. For a comparison sensitive to this boundary, measure both passages again under fresh IDs in a separate library. Paired stem checks use their own activity rules.
 
+In a [generated control with fixed stems](mastering-controls.md), gentle compression of the sum reversed both band differences and the level spread. The timing checks still passed.
+
 A positive high-band difference could come from percussion. Check the instrumental alone at the same times before changing the vocal. Stereo width alone cannot establish reverb depth. Editing, arrangement, mastering and uncertain release versions can all change the results. Check any suggested change at [matched listening levels](../qa/prepare-ab.md).

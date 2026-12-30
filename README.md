@@ -2,13 +2,11 @@
 
 **The goal is a mix you could publish from a dry vocal and the official instrumental.** AA should give you an editable mix, the exact settings behind it and a short list of passages to check. Work in the CLI and listen in REAPER.
 
-**Today’s preview** estimates a starting balance and puts its suggested changes on the track faders and vocal pre-FX volume envelope. Keep, adjust or bypass each move. The CLI also flags passages to check for low vocal level, possible masking, dynamics, brightness, sibilance and stereo tails. These listening notes do not add effects.
+**By default AA builds a full first mix.** It balances the vocal against the instrumental, then adds the EQ, compression, de-essing, brightness, room and echo that your recording supports. AA skips a step when it lacks evidence. Every setting stays editable in REAPER, and you can bypass any effect. AA also lists passages to check by ear. The brightness step is experimental.
 
-Add `--foundation` for a [separate vocal FX audition](docs/guides/prepare.md#try-the-native-vocal-chain) using only bundled ReaEQ and ReaComp on Windows. AA can skip individual stages or the entire chain.
+Add `--bpm 140` to time the echo to your song. Without it, AA uses a short 120 ms echo.
 
-For per-song room and echo sends that account for backing level and phrase spacing, use [`--space`](docs/guides/prepare.md#audition-room-and-echo). Include `--bpm 140` for a fixed eighth-note tap at 140 BPM or omit tempo for 120 ms.
-
-To compare variable EQ depth, compression and de-essing ratios, add [`--responsive`](docs/guides/prepare.md#compare-insert-strength). This opt-in trial keeps the balance and any requested sends unchanged.
+For balance only, add [`--light`](docs/guides/prepare.md#choose-how-much-to-apply). To try one part, name it: `--foundation`, `--responsive`, `--tone` or `--space`. AA then applies only the parts you name.
 
 To see planned settings without exporting a session, use [`meek prepare --inspect`](docs/guides/prepare.md#inspect-a-plan-without-writing-files).
 
@@ -28,10 +26,10 @@ meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover
 ```
 
 1. Export both files from the same time zero, including rests. Use mono or stereo PCM WAV or FLAC. Choose a new output folder for each run.
-2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run **cover/Open Meek.lua** once.
-3. Open **cover/Meek.rpp** for later edits. Keep the whole folder together when moving it. Listen to the first entry, a dense chorus and a phrase you already like.
+2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run the file AA names under **Start here**, usually **cover/Open Space.lua**. The effects need Windows REAPER with its bundled plugins. **Open Meek.lua** gives you the balance alone as **Meek.rpp**.
+3. Open the project it saved, such as **cover/Space.rpp**, for later edits. Keep the whole folder together when moving it. Listen to the first entry, a dense chorus and a phrase you already like.
 
-Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. The default import is gain only. Neither version repairs sync, masters a track or limits peaks. Check levels before playback.
+Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. AA never repairs sync, masters a track or limits peaks. Check levels before playback.
 
 ## See what you changed
 

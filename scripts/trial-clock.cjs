@@ -70,7 +70,7 @@ function stopwatch(run,now=process.hrtime.bigint,notice=()=>{}) {
 // Build one fixed prepare invocation. Never parse terminal lines as argv.
 function prepareCommand(args) {
   const files=['prepare','vocal','inst','out']
-  const flags=['foundation','responsive','space','fixed-space']
+  const flags=['light','foundation','responsive','tone','space','fixed-space']
   const options=Object.fromEntries([...files,'bpm',...flags].map(k=>[k,{type:flags.includes(k)?'boolean':'string'}]))
   let parsed
   try { parsed=parseArgs({args,options,tokens:true}) }
@@ -79,7 +79,8 @@ function prepareCommand(args) {
   if (tokens.length!==Object.keys(v).length || !files.every(k=>v[k]?.trim()) ||
       /^[\\/]{2}/.test(v.prepare) || !/^meek(?:\.exe)?$/i.test(path.basename(v.prepare)) ||
       (v['fixed-space'] && !v.space) ||
-      (v.bpm!==undefined && (!v.space || !/^\d+$/.test(v.bpm) || +v.bpm<40 || +v.bpm>240)))
+      (v.light && ['foundation','responsive','tone','space'].some(k=>v[k])) ||
+      (v.bpm!==undefined && ((!v.space && ['light','foundation','responsive','tone'].some(k=>v[k])) || !/^\d+$/.test(v.bpm) || +v.bpm<40 || +v.bpm>240)))
     throw Error('Check assisted prepare options')
   const argv=['prepare','--json','--vocal',path.resolve(v.vocal),'--inst',path.resolve(v.inst),'--out',path.resolve(v.out)]
   for (const k of flags) if (v[k]) argv.push('--'+k)

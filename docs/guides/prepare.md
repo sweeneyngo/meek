@@ -18,11 +18,19 @@ The warning may include an **Optional vocal trial**. If several omissions tie fo
 
 With at least 16 seconds on the shared timeline, AA recalculates the balance while omitting one 8-second block at a time, starting every 4 seconds. It keeps the original activity gate and phrases. Each estimate needs at least 8 seconds of remaining paired frames, a median difference within ±24 dB and a median absolute deviation no greater than 6 dB. AA applies the same ±24 dB limit and rounds to 0.01 dB. It reports the largest change in relative trim of at least 1 dB, choosing the earliest block on a tie.
 
+## Choose how much to apply
+
+With no processing switch, AA applies everything it recommends. This matches `--space --responsive --tone`. `--light` keeps only the faders and short gain rides. Naming any of `--foundation`, `--responsive`, `--tone` or `--space` applies just the parts you name. The faders are the same every way.
+
+`--bpm` works with the default or with `--space`. Every export also includes **Open Meek.lua** for the balance alone. `start` in report.json names the fullest session available.
+
+Suggested section changes are never applied for you.
+
 ## Make a session
 
 1. Export the dry vocal and mastered backing from the same timeline start. Retain rests and tails. Use different files with one or two channels, PCM WAV or FLAC, 8–192 kHz, at most 900 seconds and 1.1 GB each. Install ffmpeg and ffprobe on PATH.
 2. Run `meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover`. The parent must exist. Use a new name for each revision. A valid neutral result can still be opened. Failures return nonzero. Add `--json` for structured success or runtime error output. Clap handles argument errors separately.
-3. In a blank, unmodified English REAPER project choose Actions → Show action list → Main → New action → Load ReaScript. Load and run **Open Meek.lua** from the output folder. If import fails, discard the test tab and investigate the error before trying a new blank project. Use **Meek.rpp** after the first save. Move the complete closed folder together.
+3. In a blank, unmodified English REAPER project choose Actions → Show action list → Main → New action → Load ReaScript. Load and run the file named under **Start here** from the output folder, usually **Open Space.lua**. **Open Meek.lua** opens the balance alone. If import fails, discard the test tab and investigate the error before trying a new blank project. Use the saved project after that, such as **Space.rpp**. Move the complete closed folder together.
 4. Review relative levels and each reported jump at a comfortable listening level. Revert individual envelope points or disable the vocal pre-FX volume envelope. Reset both faders to 0 dB for the original relative level. Check peaks before playback. The optional `--neutral` flag suppresses every gain change, including headroom protection.
 5. [Review your edits](#review-your-edits) with **Snapshot.lua**. For a before-and-after check, take a snapshot just after import as well as after editing. REAPER stores the run and role in each track's extended data so renaming and reordering are safe. In newly generated Foundation and Space projects, Snapshot.lua checks the planned slots, their enabled and offline states, and the room and echo routing. A confirmed stage matches the checked controls within tolerance. Unavailable means the snapshot cannot establish the match. The gain-only project has no planned effects. Listen to the printed result to judge the sound. Fader and ride results distinguish kept, adjusted, removed, bypassed and unknown where applicable. Missing or ambiguous tracks and automation items can give unknown. Changes to the shape or position of individual points can count as adjusted or removed. No training or scoring happens.
 
@@ -93,7 +101,7 @@ See `foundation.evidence.response` in report.json. These are input-based suggest
 
 ## Try a brighter vocal
 
-Add `--tone` to any insert audition. It is experimental and off by default. AA compares typical 2 to 6.3 kHz power with 250 to 800 Hz power across paired active frames. Most of those frames are vowels, so a few sharp consonants cannot set the result. Below −10.5 dB, AA adds a second ReaEQ after the other inserts with a high shelf at 3500 Hz.
+This experimental step is part of the default. Add `--tone` when you name switches yourself. AA compares typical 2 to 6.3 kHz power with 250 to 800 Hz power across paired active frames. Most of those frames are vowels, so a few sharp consonants cannot set the result. Below −10.5 dB, AA adds a second ReaEQ after the other inserts with a high shelf at 3500 Hz.
 
 The gain is the smallest half-decibel step that reaches −10.5 dB, from 1 to 4 dB. The faders and the other inserts stay the same. Sends follow the brighter voice. The reading is saved in `foundation.tone`. AA skips this check under three seconds of paired activity or below a 32 kHz sample rate.
 

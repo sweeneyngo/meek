@@ -30,7 +30,16 @@ fn readable(dir: &Path) -> String {
     let out = cli()
         .current_dir(dir)
         .env("MEEK_HOME", dir.join("unused"))
-        .args(["prepare", "--vocal", "聲 音.wav", "--inst", "bed.flac", "--out", "readable"])
+        .args([
+            "prepare",
+            "--vocal",
+            "聲 音.wav",
+            "--inst",
+            "bed.flac",
+            "--light",
+            "--out",
+            "readable",
+        ])
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -117,7 +126,7 @@ fn neutral_and_warning_only_exports_are_valid_even_at_unity() {
     assert_eq!(clean["observations"], json!([]));
     assert!(clean["plan"]["reasons"][0].as_str().unwrap().contains("Neutral requested"));
 
-    let warning = report(d, "warnings", &[], true);
+    let warning = report(d, "warnings", &["--light"], true);
     assert_eq!(warning["plan"]["neutral"], false);
     for body in [&clean, &warning] {
         assert_eq!(body["plan"]["vocal_db"], 0.);
@@ -151,7 +160,7 @@ fn ride_times_and_faders_agree_across_reports() {
         r"aevalsrc=0.08*sin(2*PI*250*t)*gt(t\,0.4)*(1+2*between(t\,1.2\,1.4)):s=48000:d=3",
     );
     fixture(d, "bed.flac", "aevalsrc=0.1*sin(2*PI*500*t)|0.08*sin(2*PI*700*t):s=48000:d=4");
-    let body = report(d, "jump", &[], true);
+    let body = report(d, "jump", &["--light"], true);
     let p = &body["plan"];
     assert_eq!(p["clock"], 48000);
     assert_eq!(p["rides"], json!([{"start":57600,"end":67680,"gain_db":-3.0}]));

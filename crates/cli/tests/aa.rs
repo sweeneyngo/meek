@@ -530,7 +530,7 @@ fn foundation_is_separate_and_evidence_gated() {
     assert_eq!(f["stages"][2]["controls"][1]["value"], 1.35);
     assert_eq!(f["stages"][2]["controls"][5]["value"], 5000.);
     assert!(d.join("fx/Open Foundation.lua").exists());
-    let baseline = args(d).arg("base").output().unwrap();
+    let baseline = args(d).args(["base", "--light"]).output().unwrap();
     assert!(baseline.status.success());
     assert_eq!(
         fs::read(d.join("base/plan.json")).unwrap(),
@@ -609,7 +609,7 @@ fn foundation_is_separate_and_evidence_gated() {
     let short: Value = serde_json::from_slice(&short.stdout).unwrap();
     assert_eq!(short["space"]["returns"][1]["controls"][0]["value"], 120.);
     for flags in [
-        vec!["--bpm", "140"],
+        vec!["--light", "--bpm", "140"],
         vec!["--fixed-space"],
         vec!["--space", "--neutral"],
         vec!["--space", "--bpm", "0"],
@@ -656,8 +656,15 @@ fn recurring_whistle_has_three_audition_times_and_no_processing_action() {
     fixture(d, "voice.wav", &format!("aevalsrc=0.08*({}):s=48000:d=4", terms.join("+")));
     fixture(d, "instrumental.wav", "aevalsrc=0.075*sin(2*PI*811*t):s=48000:d=4");
     let mut cmd = cli();
-    cmd.current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "instrumental.wav"]);
+    cmd.current_dir(d).args([
+        "prepare",
+        "--inspect",
+        "--vocal",
+        "voice.wav",
+        "--inst",
+        "instrumental.wav",
+        "--light",
+    ]);
     let out = cmd.output().unwrap();
     assert!(out.status.success(), "{out:?}");
     let text = String::from_utf8(out.stdout).unwrap();
@@ -702,7 +709,7 @@ fn local_tone_uses_absolute_reading_times_and_leaves_the_plan_alone() {
     fixture(d, "bed.wav", "aevalsrc=0.09*sin(2*PI*800*t):s=48000:d=15");
     let mut cmd = cli();
     cmd.current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav"]);
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav", "--light"]);
     let plain = cmd.output().unwrap();
     let json = cmd.arg("--json").output().unwrap();
     assert!(plain.status.success() && json.status.success(), "{plain:?} {json:?}");
@@ -752,7 +759,7 @@ fn persistent_tone_survives_the_text_limit_without_claiming_three_stable_notes()
     fixture(d, "bed.wav", "aevalsrc=0.09*sin(2*PI*800*t):s=48000:d=8");
     let mut cmd = cli();
     cmd.current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav"]);
+        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav", "--light"]);
     let plain = cmd.output().unwrap();
     let json = cmd.arg("--json").output().unwrap();
     assert!(plain.status.success() && json.status.success(), "{plain:?} {json:?}");
@@ -821,9 +828,16 @@ fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
     let width = &trial["foundation"]["stages"][0]["controls"][2];
     assert_eq!(width["value"], 1.);
     assert_eq!(width["unit"], "octaves");
-    let balance = run(cli()
-        .current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav", "--json"]));
+    let balance = run(cli().current_dir(d).args([
+        "prepare",
+        "--inspect",
+        "--vocal",
+        "voice.wav",
+        "--inst",
+        "backing.wav",
+        "--light",
+        "--json",
+    ]));
     assert_eq!(balance["plan"], trial["plan"]);
     assert!(balance["foundation"].is_null());
 }
@@ -933,4 +947,39 @@ fn tone_adds_one_final_editable_shelf_and_nothing_else() {
     assert_eq!(shelf["controls"][1]["value"], toned["foundation"]["tone"]["shelf_gain_db"]);
     let script = fs::read_to_string(d.join("toned/Open Foundation.lua")).unwrap();
     assert!(script.contains("{10,'Gain-High Shelf 4',4}"));
+}
+
+#[test]
+fn plain_prepare_applies_everything_and_light_keeps_only_the_balance() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "聲 音.wav", "aevalsrc=0.06*sin(2*PI*350*t)*(1+gt(mod(t\\,2)\\,1)):s=48000:d=12");
+    fixture(d, "bed.flac", "aevalsrc=0.09*sin(2*PI*380*t):s=48000:d=12");
+    let run = |name: &str, flags: &[&str]| {
+        let out = args(d).arg(name).args(flags).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let plain = run("plain", &["--bpm", "120"]);
+    let named = run("named", &["--space", "--responsive", "--tone", "--bpm", "120"]);
+    let light = run("light", &["--light"]);
+    for key in ["plan", "foundation", "space", "start"] {
+        assert_eq!(plain[key], named[key], "{key}");
+    }
+    assert!(!plain["foundation"]["stages"].as_array().unwrap().is_empty());
+    assert!(plain["foundation"].get("tone").is_some() && plain["space"]["bpm"] == 120);
+    let start = plain["start"].as_str().unwrap();
+    assert!(start != "Open Meek.lua" && d.join("plain").join(start).is_file());
+    // The simple version stays available, with the same faders.
+    assert!(d.join("plain/Open Meek.lua").is_file());
+    assert_eq!(light["plan"], plain["plan"]);
+    assert_eq!(light["start"], "Open Meek.lua");
+    assert!(light.get("foundation").is_none() && light.get("space").is_none());
+    assert!(!d.join("light/Open Space.lua").exists() && !d.join("light/Open Foundation.lua").exists());
+    // One named switch still means only that switch.
+    assert!(run("eq", &["--responsive"]).get("space").is_none());
+    let mixed = args(d).args(["mixed", "--foundation", "--bpm", "120"]).output().unwrap();
+    assert!(!mixed.status.success() && !d.join("mixed").exists());
+    let error: Value = serde_json::from_slice(&mixed.stdout).unwrap();
+    assert!(error["error"].as_str().unwrap().contains("--bpm needs --space"));
 }

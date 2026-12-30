@@ -15,7 +15,7 @@ In an empty temporary directory outside the checkout, use FFmpeg and the current
 ```sh
 ffmpeg -n -v error -f lavfi -i 'aevalsrc=0.08*sin(2*PI*250*t)*gt(t\,0.4)*(1+2*between(t\,1.2\,1.4)):s=44100:d=3' vocal.wav
 ffmpeg -n -v error -f lavfi -i 'aevalsrc=0.1*sin(2*PI*500*t)|0.1*sin(2*PI*500*t):s=48000:d=4' bed.flac
-meek prepare --vocal vocal.wav --inst bed.flac --out fixture
+meek prepare --light --vocal vocal.wav --inst bed.flac --out fixture
 ```
 
 1. Run the generated importer once in a blank project, then close the project. Inside the fixture folder, copy Meek.rpp to AA-stock-test.rpp. Copy [check-stock.lua](../../scripts/check-stock.lua) beside it.

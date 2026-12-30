@@ -15,7 +15,7 @@ for name in files.splitlines():
 
 for name in ("README.md", "docs/guides/prepare.md", "docs/site/index.html"):
     text = (root / name).read_text(encoding="utf8")
-    for phrase in ("meek prepare --vocal", "--inst", "--out", "Open Meek.lua", "Meek.rpp"):
+    for phrase in ("meek prepare --vocal", "--inst", "--out", "Open Space.lua", "Open Meek.lua", "Meek.rpp", "--light"):
         if phrase not in text:
             raise SystemExit(f"{name} is missing {phrase}")
     if "meek serve" in text:

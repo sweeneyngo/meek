@@ -98,7 +98,8 @@ fn inspection_and_output_are_mutually_exclusive() {
         &[][..],
         &["--inspect", "--out", "session"],
         &["--inspect", "--space", "--neutral"],
-        &["--inspect", "--bpm", "140"],
+        &["--inspect", "--light", "--bpm", "140"],
+        &["--inspect", "--light", "--space"],
         &["--inspect", "--space", "--bpm", "0"],
     ] {
         let out = prepare(d).args(flags).output().unwrap();

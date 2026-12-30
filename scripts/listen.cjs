@@ -37,8 +37,9 @@ function updateFile(hash,file) {
 }
 
 // Combine fixed-size digests in command order, independent of the random labels.
+const printDigest = file=>updateFile(createHash('sha256'),file).digest('hex')
 function orderedSources(inputs) {
-  return id(inputs.map(file=>updateFile(createHash('sha256'),file).digest('hex')))
+  return id(inputs.map(printDigest))
 }
 
 // Optional review callback for passages expected to share one ordered set.
@@ -49,10 +50,12 @@ function expectSources(inputs) {
   const files=inputs.map(file=>path.resolve(file))
   return (passages,sets)=>{
     requireValid(passages.every((p,i)=>p.takes===files.length && sets[i]),'Missing or incompatible source evidence')
-    let expected
-    try { expected=orderedSources(files) }
+    let digests
+    try { digests=files.map(printDigest) }
     catch { throw new Error('Cannot read source prints') }
+    const expected=id(digests)
     requireValid(sets.every(s=>s===expected),'Comparison sources differ from the expected prints')
+    return digests
   }
 }
 
@@ -114,7 +117,7 @@ function inspect(dir) {
       'Leave an unknown repair null')
     if (damage===null) missing.push(k+'.damage')
   }
-  return { dir,labels,card,sourceSet:m.source_set??null,
+  return { dir,labels,card,check,sourceSet:m.source_set??null,
     summary:{ start_frame,end_frame_exclusive,residual_lu,takes:labels.length,missing } }
 }
 
@@ -147,7 +150,8 @@ function review(dirs,reveal=false,validateRanges) {
   })
   const passages = trials.map(t=>t.summary)
   // Check the whole set on the same read, before opening any order keys.
-  if (validateRanges) validateRanges(passages,trials.map(t=>t.sourceSet))
+  if (validateRanges) validateRanges(passages,trials.map(t=>t.sourceSet),
+    trials.map(t=>({trial_id:t.card.trial_id,check:t.check})))
   if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
   if (!reveal) return { status:'ready', passages }
   try {
@@ -157,7 +161,7 @@ function review(dirs,reveal=false,validateRanges) {
   }
 }
 
-module.exports = { blank, review, parseEvidence, orderedSources, expectSources }
+module.exports = { blank, review, parseEvidence, orderedSources, expectSources, printDigest }
 if (require.main===module) {
   const args = process.argv.slice(2)
   const reveal = args[0]==='--reveal'

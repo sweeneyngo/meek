@@ -6,8 +6,8 @@ use crate::dsp::NB;
 /// Dark edge (25th percentile) on finished records. The typical one is about 2 dB brighter.
 const EDGE_DB: f64 = -10.5;
 const SHELF_HZ: f64 = 3500.;
-/// Every step also raises consonants. Stop well short of matching a record.
-const MOST_DB: f64 = 4.;
+/// Every step also raises consonants. A listener found 4 dB slightly too bright on a full mix.
+const MOST_DB: f64 = 2.5;
 
 /// Typical power relative to 250-800 Hz in paired active frames, before rides, inserts and faders.
 #[derive(Debug, Serialize, PartialEq)]

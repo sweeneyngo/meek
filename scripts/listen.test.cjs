@@ -182,6 +182,49 @@ test('duplicate rating fields cannot silently overwrite a pending judgment',t=>{
   }
 })
 
+test('a second spelling of a decision cannot hide damage or turn a missing vote into a tie',t=>{
+  const make=fixture(t,3)
+  const first=make('complete'), last=make('private-sentinel')
+  const dirs=[first.dir,last.dir]
+  for (const {dir,card} of [first,last]) {
+    card.preferred='tie'
+    for (const label of 'ABC') card[label].damage=false
+    write(dir,rating,card)
+  }
+  const {dir,card}=last
+  const order=read(dir,key)
+  const reads=[]
+  const original=fs.readFileSync
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (typeof file==='string' && path.basename(file)===key) reads.push(file)
+    return original.call(this,file,...args)
+  })
+  for (const bad of [
+    {...card,C:{...card.C,'damage ':true}},
+    {...card,Preferred:null},
+    {...card,c:{damage:true,first_repair:'private-sentinel'}},
+    {...card,'private-sentinel':true}
+  ]) {
+    write(dir,rating,bad)
+    assert.throws(()=>review(dirs,true),{message:'Passage 2 | Unexpected rating field'})
+    assert.deepEqual(reads,[])
+    assert.deepEqual(read(dir,rating),bad)
+  }
+  card.C.damage=true
+  card.preferred=null
+  write(dir,rating,card)
+  const pending=review(dirs,true)
+  assert.equal(pending.status,'pending')
+  assert.deepEqual(pending.passages[1].missing,['preferred'])
+  assert.deepEqual(reads,[])
+  for (const preferred of ['tie','unsure','C']) {
+    write(dir,rating,{...card,preferred})
+    const p=review(dirs,true).passages[1]
+    assert.equal(p.preferred_input,preferred==='C'?order.C_input:preferred)
+    assert.deepEqual(p.damaged_inputs,[order.C_input])
+  }
+})
+
 test('stale measurements or playback files stop review without exposing paths or notes',t=>{
   const {dir} = fixture(t,2)('private-sentinel')
   const m = read(dir,'monitor.json')

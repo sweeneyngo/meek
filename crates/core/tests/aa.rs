@@ -566,6 +566,42 @@ fn a_long_quiet_take_is_raised_through_backing_drift_and_one_break() {
 }
 
 #[test]
+fn the_vocal_follows_a_backing_that_falls_away_or_covers_it() {
+    let voice = section_tone(60);
+    let shaped = |db: f32| {
+        let mut bed = voice.clone();
+        for ch in &mut bed.0 {
+            for y in &mut ch[20 * SR..32 * SR] {
+                *y *= 10_f32.powf(db / 20.);
+            }
+        }
+        inspect_section(&voice, &bed, false)
+    };
+    // Up to 4 dB of wander is normal on records. Only the rest is ridden, up to 6 dB.
+    for (db, expected) in [(-7., -3.), (-9., -5.), (-14., -6.), (7., 3.)] {
+        let r = shaped(db);
+        let [ride] = &r.plan.rides[..] else {
+            panic!("{db} {:?}", r.plan.rides)
+        };
+        assert!((ride.gain_db - expected).abs() < 0.11, "{db} {ride:?}");
+        assert!(
+            ride.start.abs_diff(20 * SR) <= 3 * SR / 2 && ride.end.abs_diff(32 * SR) <= 3 * SR / 2,
+            "{ride:?}"
+        );
+        assert_eq!(ride.ramp(), 28_800);
+        assert!(r.sections.is_empty());
+        r.plan.validate().unwrap();
+    }
+    for db in [-5., 5., 0.] {
+        assert!(shaped(db).plan.rides.is_empty(), "{db}");
+    }
+    // Half a minute of singing is needed to know what is usual.
+    let short = section_tone(28);
+    let bed = section_change(&short, 0.3, 20);
+    assert!(inspect_section(&short, &bed, false).plan.rides.is_empty());
+}
+
+#[test]
 fn a_raised_passage_counts_toward_headroom() {
     let mut voice = section_tone(60);
     let bed = section_tone(60);

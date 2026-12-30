@@ -26,6 +26,8 @@ With no processing switch, AA applies everything it recommends. This matches `--
 
 AA applies one kind of section change. When the vocal drops at least 6 dB for about 12 seconds or longer and the backing holds steady, AA raises that passage on the pre-FX volume envelope, with 600 ms fades. It leaves about 3 dB of the drop and never lifts more than 9 dB. All four block alignments must agree. If the drop is deliberate, bypass the envelope or lower its points.
 
+AA also follows the backing through the song. Over four seconds, the voice usually stays within about 4 dB of its normal distance from the backing on finished records. Where it strays further, AA rides only the excess, by at most 6 dB, and changes gain at the quietest moment within a second. Most of these moves ease the voice down where the backing falls away. This needs at least 30 seconds of singing.
+
 Other suggested section changes are never applied for you.
 
 ## Make a session

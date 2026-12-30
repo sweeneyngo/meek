@@ -82,6 +82,106 @@ fn levels(audio: &Audio) -> impl FnMut(usize) -> f64 + '_ {
     }
 }
 
+/// Anything this long is a passage, not an accent.
+pub(super) const PASSAGE: usize = 4 * SR;
+/// Across 12 finished songs the voice typically stays within about 4 dB of its usual
+/// distance from the backing, measured over four seconds. Only the excess is ridden.
+const WANDER_DB: f64 = 4.;
+pub(super) const MOST_RIDE_DB: f64 = 6.;
+/// Smaller moves are hardly noticeable, so they stay suggestions.
+const LEAST_RIDE_DB: f64 = 1.5;
+
+/// Ease the voice down where the backing falls away, and up where it is still covered.
+pub(super) fn follow(p: &mut MixPlan, sections: &mut Vec<Section>, (voice, bed): (&[f64], &[f64]), gate: f64, limit: usize) {
+    const SECOND: usize = SR / HOP;
+    let count = voice.len().min(bed.len());
+    let mut gaps = vec![None; count];
+    for &[a, z] in &p.phrases {
+        for i in a / HOP..(z / HOP).min(count) {
+            if voice[i] >= gate && voice[i] > -85. && bed[i] > -75. {
+                let at = i * HOP;
+                let lift: f64 = p
+                    .rides
+                    .iter()
+                    .filter(|r| r.passage() && (r.start..r.end).contains(&at))
+                    .map(|r| r.gain_db)
+                    .sum();
+                gaps[i] = Some(voice[i] + lift - bed[i]);
+            }
+        }
+    }
+    let all: Vec<_> = gaps.iter().flatten().copied().collect();
+    // A short clip cannot show what is usual for the song.
+    if all.len() < 30 * SECOND {
+        return;
+    }
+    let usual = median(&all);
+    // One value per second, from the four seconds around it.
+    let need: Vec<f64> = (0..count / SECOND)
+        .map(|s| {
+            let from = (s * SECOND).saturating_sub(3 * SECOND / 2);
+            let near: Vec<_> = gaps[from..(from + 4 * SECOND).min(count)].iter().flatten().copied().collect();
+            let taken = p.rides.iter().any(|r| r.passage() && r.start < (s + 1) * SR && r.end > s * SR);
+            if near.len() * 3 < 4 * SECOND || taken {
+                return 0.;
+            }
+            let away = median(&near) - usual;
+            (away.clamp(-WANDER_DB, WANDER_DB) - away).clamp(-MOST_RIDE_DB, MOST_RIDE_DB)
+        })
+        .collect();
+    // Change gain at the quietest moment within a second, so it falls between words.
+    let quiet = |second: usize| {
+        let at = second * SECOND;
+        (at.saturating_sub(SECOND)..(at + SECOND).min(count))
+            .min_by(|&a, &b| voice[a].total_cmp(&voice[b]))
+            .unwrap_or(at)
+            * HOP
+    };
+    let mut s = 0;
+    while s < need.len() {
+        let first = s;
+        while s < need.len() && need[s] != 0. && need[s].signum() == need[first].signum() {
+            s += 1;
+        }
+        if s > first {
+            let gain = (median(&need[first..s]) * 10.).round() / 10.;
+            let floor = p
+                .rides
+                .iter()
+                .filter(|r| r.passage() && r.end <= (s + 1) * SR)
+                .map(|r| r.end + HOP)
+                .max()
+                .unwrap_or(HOP);
+            let ceiling = p
+                .rides
+                .iter()
+                .filter(|r| r.passage() && r.start > first * SR)
+                .map(|r| r.start - HOP)
+                .min()
+                .unwrap_or(limit);
+            let ride = Ride {
+                start: quiet(first).max(floor),
+                end: quiet(s).min(ceiling).min(limit),
+                gain_db: gain,
+            };
+            if gain.abs() >= LEAST_RIDE_DB && ride.end >= ride.start + PASSAGE {
+                p.rides.retain(|r| r.end <= ride.start || r.start >= ride.end);
+                sections.retain(|x| x.end <= ride.start || x.start >= ride.end);
+                p.reasons.push(format!(
+                    "{:.2}-{:.2} s. The voice {} here than usual for this song. Moved {gain:+.1} dB before FX. Lower or bypass the pre-FX envelope if that is deliberate.",
+                    ride.start as f64 / SR as f64,
+                    ride.end as f64 / SR as f64,
+                    if gain < 0. { "stands out further" } else { "sits further back" }
+                ));
+                p.rides.push(ride);
+            }
+        } else {
+            s += 1;
+        }
+    }
+    p.rides.sort_by_key(|r| r.start);
+}
+
 /// Smaller moves stay suggestions. A quieter passage is often deliberate.
 pub(super) const LEAST_LIFT_DB: f64 = 3.;
 

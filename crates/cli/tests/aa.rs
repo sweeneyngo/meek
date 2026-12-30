@@ -204,7 +204,7 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
     fixture(
         d,
         "bed.wav",
-        r"aevalsrc=sin(2*PI*300*t)*(0.055+0.055*between(t\,8\,11.99999)+0.015*between(t\,12\,15.99999)-0.0275*between(t\,28\,35.99999)):s=48000:d=44",
+        r"aevalsrc=sin(2*PI*300*t)*(0.055+0.045*between(t\,8\,11.99999)+0.015*between(t\,12\,15.99999)-0.022*between(t\,28\,35.99999)):s=48000:d=44",
     );
     let inspect = |extra: &[&str]| {
         let out = cli()
@@ -238,7 +238,7 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
     assert_eq!(report["sections"][0]["min_gap_db"], 1.34);
     let offsets = report["sections"][0]["shifted_auditions_db"].as_array().unwrap();
     assert_eq!(offsets.len(), 3);
-    assert_eq!(report["sections"][0]["shifted_auditions_db"], serde_json::json!([1.34, 1.5, 1.34]));
+    assert_eq!(report["sections"][0]["shifted_auditions_db"], serde_json::json!([1.34, null, 1.34]));
     assert!(!text.contains("3 of 3 shifted block alignments"));
     assert!(!text.contains("may be expressive"));
     assert!(inspect(&["--space"]).contains("--trial-section=1"));

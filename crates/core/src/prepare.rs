@@ -37,9 +37,12 @@ pub struct Ride {
     pub gain_db: f64,
 }
 impl Ride {
-    /// A lift spans a whole passage, so it fades in and out over 600 ms.
+    /// A whole passage fades in and out over 600 ms, a short accent over 20 ms.
     pub fn ramp(&self) -> usize {
-        if self.gain_db > 0. { SR * 3 / 5 } else { SR / 50 }
+        if self.passage() { SR * 3 / 5 } else { SR / 50 }
+    }
+    pub fn passage(&self) -> bool {
+        self.end - self.start >= rides::PASSAGE
     }
 }
 /// Ordered index of applied and bypassed changes. IDs survive a folder move.
@@ -82,7 +85,12 @@ impl MixPlan {
                 unit: "dB".into(),
                 bypass: false,
                 confidence: "provisional".into(),
-                reason: if r.gain_db > 0. { "buried_passage" } else { "isolated_jump" }.into(),
+                reason: match (r.passage(), r.gain_db > 0.) {
+                    (false, _) => "isolated_jump",
+                    (true, true) => "buried_passage",
+                    (true, false) => "exposed_passage",
+                }
+                .into(),
             })
             .collect();
         for (role, db) in [("vocal", self.vocal_db), ("instrumental", self.instrumental_db)] {
@@ -146,8 +154,15 @@ impl MixPlan {
         }
         last = 0;
         for r in &self.rides {
-            let gain = (-3.0..0.0).contains(&r.gain_db) || (rides::LEAST_LIFT_DB..=sections::MAX_LIFT_DB).contains(&r.gain_db);
-            if r.start <= last || r.end <= r.start || r.end - r.start < (6 * HOP).max(2 * r.ramp()) || r.end > limit || !gain {
+            if r.start <= last || r.end <= r.start {
+                return Err("invalid ride".into());
+            }
+            let gain = if r.passage() {
+                r.gain_db != 0. && (-rides::MOST_RIDE_DB..=sections::MAX_LIFT_DB).contains(&r.gain_db)
+            } else {
+                (-3.0..0.0).contains(&r.gain_db)
+            };
+            if r.end - r.start < 6 * HOP || r.end > limit || !gain {
                 return Err("invalid ride".into());
             }
             last = r.end;
@@ -407,6 +422,7 @@ pub fn review_with_inserts(
         sections = sections::compare(&p, &voice, &bed, gate);
         rides::plan(&mut p, v, b, &voice, &bed, gate);
         rides::lift(&mut p, &mut sections, limit);
+        rides::follow(&mut p, &mut sections, (&voice, &bed), gate, limit);
         p.vocal_db = rounded(p.vocal_db - sensitivity::UNDER_DB);
         p.reasons.push(format!(
             "The voice then sits {} dB under a matched balance, as on typical finished records.",
@@ -415,7 +431,7 @@ pub fn review_with_inserts(
     }
     if p.rides.is_empty() {
         p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())
-    } else if p.rides.iter().any(|r| r.gain_db < 0.) {
+    } else if p.rides.iter().any(|r| !r.passage()) {
         p.reasons
             .push("Short isolated jumps cut 3 dB before FX. Check word endings.".into())
     }

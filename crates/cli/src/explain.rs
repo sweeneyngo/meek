@@ -139,8 +139,13 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     let mut notes = vec![];
     if let Some(first) = rides.first() {
         path.push("pre-FX volume");
-        let why = if first["gain_db"].as_f64() > Some(0.) {
-            "Compare the raised passage with the lines around it. Bypass the pre-FX envelope if the drop is deliberate."
+        let why = if first["end"]
+            .as_u64()
+            .unwrap_or(0)
+            .saturating_sub(first["start"].as_u64().unwrap_or(0))
+            >= 192_000
+        {
+            "Compare the moved passage with the lines around it. Bypass the pre-FX envelope if the change is deliberate."
         } else {
             "Compare the isolated jump with the words on either side. Bypass the pre-FX envelope if the accent loses impact."
         };

@@ -1,5 +1,5 @@
 //! Evidence beside a fader reading. Only compare what the snapshot observes.
-use meek_core::prepare::Ride;
+use meek_core::prepare::{Ride, Source};
 use serde_json::{Value, json};
 
 pub(super) fn corners(r: &Ride) -> [(usize, f64); 4] {
@@ -164,12 +164,48 @@ fn media_text(media: &Value) -> String {
     format!("changed ({})", details.join(", "))
 }
 
-pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
-    let status = |matched| match matched {
+fn status(matched: Option<bool>) -> &'static str {
+    match matched {
         Some(true) => "matched",
         Some(false) => "changed",
         None => "unknown",
+    }
+}
+
+// Start and offset can be negative. Compare seconds within half a native
+// sample, independently of the 48 kHz project clock and of the other controls.
+pub(super) fn placement(source: &Source, track: &Value) -> Value {
+    let data = &track["placement"];
+    let seconds = |key: &str, frames: usize| {
+        let value = data[key].as_f64()?;
+        if key == "length_s" && value <= 0. {
+            return None;
+        }
+        Some((value * source.rate as f64 - frames as f64).abs() < 0.5)
     };
+    let rate = data["playrate"].as_f64().filter(|x| *x > 0.);
+    json!({
+        "position":status(seconds("position_s", 0)),
+        "length":status(seconds("length_s", source.frames)),
+        "offset":status(seconds("offset_s", 0)),
+        "playrate":status(rate.map(|x| (x - 1.).abs() < 1e-9)),
+        "source_path":status(data["source_path_matches"].as_bool())
+    })
+}
+
+pub(super) fn placement_text(role: &str, data: &Value) -> String {
+    let state = |key: &str| data[key].as_str().unwrap_or("unknown");
+    format!(
+        "{role} item | position {} | length {} | offset {} | playback rate {} | source path {}",
+        state("position"),
+        state("length"),
+        state("offset"),
+        state("playrate"),
+        state("source_path")
+    )
+}
+
+pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
     json!({
         "vocal_pre_fx":status(envelope(&snapshot["vocal"], rides)),
         "instrumental_pre_fx":status(envelope(&snapshot["instrumental"], &[])),

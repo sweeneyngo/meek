@@ -155,7 +155,11 @@ In JSON, `vocal_media` and `instrumental_media` inside `edit_context` each give 
 | `item_muted`, `pan_automation` | Item mute or a non-default pre-FX or post-FX pan envelope. A centered knob can coexist with pan automation. |
 | `take_envelopes`, `take_fx` | Counts on the take, including inactive envelopes or bypassed effects. Inspect them in REAPER. |
 
-These checks cover specific controls. They cannot confirm source identity, timing, pan law, all routing or master processing. AA neither approves an edit nor learns a preference from this report.
+**Vocal item** and **Backing item** compare the saved reading with the import plan. In JSON, `item_placement` gives separate `vocal` and `instrumental` results. Each check can be `matched`, `changed` or `unknown`. The expected position and take offset are zero, playback rate is 1 and item length is the source frame count divided by its native sample rate. Times must agree within half a source sample. A shifted item can leave every fader and ride unchanged.
+
+Snapshot.lua compares the take’s source path locally with the file expected for that role beside the script. It writes only the comparison result. A different path can point to an identical copy. A matching path cannot prove what audio played. Earlier snapshots, ambiguous tracks, splits and multiple takes give unknown placement. An unreadable path alone leaves the timing checks available. A stopped import gives `item_placement: null`.
+
+These checks cannot confirm stretch markers, pan law, all routing or master processing. A single snapshot shows the endpoint. It cannot establish which change came first, why it was made or how long it took. AA neither approves an edit nor learns a preference from this report.
 
 ## Listen for vocal placement
 

@@ -114,6 +114,20 @@ fn snapshot_bundle(d: &Path, bytes: &[u8]) {
     fs::write(d.join("manifest.json"), manifest.to_string()).unwrap();
 }
 
+fn read_snapshot(d: &Path, s: &Value, flags: &[&str]) -> String {
+    fs::write(d.join("snap.json"), s.to_string()).unwrap();
+    let out = cli()
+        .current_dir(d)
+        .args(["retained", "--bundle", ".", "--snapshot", "snap.json"])
+        .args(flags)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(!text.contains("private-marker"));
+    text
+}
+
 #[test]
 fn retained_edit_context_is_independent_of_fader_position() {
     use serde_json::json;
@@ -132,19 +146,7 @@ fn retained_edit_context_is_independent_of_fader_position() {
         "vocal":{"db":p["vocal_db"].as_f64().unwrap()+0.5,"static_fader":true,"active":true,"fx_count":0,"fx":[],
             "points":[[0,0,0],[start,0,0],[start+960,gain,0],[end-960,gain,0],[end,0,0]]},
         "instrumental":{"db":p["instrumental_db"],"static_fader":true,"active":true,"points":[],"fx_count":0,"fx":[]}});
-    let read = |s: &Value, flags: &[&str]| {
-        fs::write(d.join("snap.json"), s.to_string()).unwrap();
-        let out = cli()
-            .current_dir(d)
-            .args(["retained", "--bundle", ".", "--snapshot", "snap.json"])
-            .args(flags)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-        let text = String::from_utf8(out.stdout).unwrap();
-        assert!(!text.contains("private-marker"));
-        text
-    };
+    let read = |s: &Value, flags: &[&str]| read_snapshot(d, s, flags);
     let unknown = json!({"status":"unknown","changes":null});
     let check = |s: &Value, vocal: &str, bed: &str, chain: &str, backing: &str| {
         let result: Value = serde_json::from_str(&read(s, &[])).unwrap();
@@ -309,6 +311,54 @@ fn retained_edit_context_is_independent_of_fader_position() {
 }
 
 #[test]
+fn retained_checks_item_placement_per_role_without_exposing_sources() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // Different native clocks and durations: 132300/44100 and 192000/48000.
+    snapshot_bundle(d, include_bytes!("../../../core/tests/plans/neutral.json"));
+    let report = |s: &Value| serde_json::from_str::<Value>(&read_snapshot(d, s, &[])).unwrap();
+    let track = json!({"db":0,"static_fader":true,"media":{"item_gain":1,"take_gain":1,"track_pan":0,
+        "take_pan":0,"item_muted":false,"pan_automation":false,"take_envelopes":0,"take_fx":0}});
+    let mut s = json!({"schema":1,"run":"here","vocal":track,"instrumental":track});
+    let all = |status: &str| json!({"position":status,"length":status,"offset":status,"playrate":status,"source_path":status});
+    let old = report(&s);
+    assert_eq!(old["item_placement"]["vocal"], all("unknown"));
+    assert_eq!(old["edit_context"]["vocal_media"]["status"], "matched");
+    let original = |length: f64| json!({"position_s":0,"length_s":length,"offset_s":0,"playrate":1,"source_path_matches":true});
+    s["vocal"]["placement"] = original(3. + 0.49 / 44100.);
+    s["instrumental"]["placement"] = original(4.);
+    let same = report(&s);
+    for role in ["vocal", "instrumental"] {
+        assert_eq!(same["item_placement"][role], all("matched"));
+    }
+    s["vocal"]["placement"] = json!({"position_s":-0.125,"length_s":3.0 - 1.0 / 44100.0,
+        "offset_s":1.0 / 44100.0,"playrate":1.01,"source_path_matches":false,"file":"private-marker"});
+    let changed = report(&s);
+    assert_eq!(changed["item_placement"]["vocal"], all("changed"));
+    assert_eq!(changed["item_placement"]["instrumental"], all("matched"));
+    assert_eq!(changed["edit_context"], old["edit_context"]);
+    assert_eq!(changed["fader_balance"], old["fader_balance"]);
+    let text = read_snapshot(d, &s, &["--text"]);
+    assert!(
+        text.contains("Vocal item | position changed") && text.contains("source path changed"),
+        "{text}"
+    );
+
+    s["vocal"]["placement"] = Value::Null; // Missing item, split, or multiple takes.
+    s["instrumental"]["placement"] = json!({"position_s":0,"length_s":-1,"offset_s":0.25,
+        "playrate":0,"source_path_matches":"private-marker"});
+    let partial = report(&s);
+    assert_eq!(partial["item_placement"]["vocal"], all("unknown"));
+    assert_eq!(
+        partial["item_placement"]["instrumental"],
+        json!({
+            "position":"matched","length":"unknown","offset":"changed","playrate":"unknown","source_path":"unknown"
+        })
+    );
+}
+
+#[test]
 fn stopped_import_belongs_to_one_run() {
     use serde_json::json;
     let tmp = tempfile::tempdir().unwrap();
@@ -332,6 +382,7 @@ fn stopped_import_belongs_to_one_run() {
         let result: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(result["status"], "import_stopped");
         assert_eq!(result.get("fader_balance"), Some(&Value::Null));
+        assert_eq!(result.get("item_placement"), Some(&Value::Null));
         assert_eq!(result["muted_and_bypassed"], muted);
         assert_eq!(result["vocal"], "unknown");
         assert_eq!(result["fx"], "unavailable");

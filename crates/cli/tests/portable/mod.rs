@@ -93,6 +93,6 @@ fn relocated_importers_share_the_plan_and_only_local_media() {
                 assert!(body.starts_with(&header), "Wrong importer configuration in {file}");
             }
         }
-        assert!(read("Snapshot.lua").starts_with(&run));
+        assert!(read("Snapshot.lua").starts_with(&format!("{run}local names={{'vocal.wav','instrumental.flac'}}\n")));
     }
 }

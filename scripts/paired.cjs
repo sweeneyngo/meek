@@ -29,6 +29,17 @@ function template(run) {
   }
 }
 
+// Follow the template only. Extensions can contain unrelated field names.
+function checkFieldNames(value,fields,run) {
+  if (!value || typeof value!=='object' || !fields || typeof fields!=='object') return
+  for (const key of Object.keys(value)) {
+    const name=key.trim()
+    if (!Object.hasOwn(fields,name)) continue
+    valid(key===name,'Check whitespace in '+run+' worksheet field names')
+    checkFieldNames(value[key],fields[name],run)
+  }
+}
+
 function checkPassages(ranges,trials,sourceSets) {
   for (const [i,k] of passages.entries()) {
     const p=trials[i]
@@ -52,6 +63,8 @@ function pair(dir,folders=[],manualOnly=false) {
     } catch {
       throw new WorksheetError('Check JSON syntax and duplicate fields in '+run+' worksheet')
     }
+    const fields=template(run)
+    checkFieldNames(x,fields,run)
     valid(x.version===1 && x.run===run,'Wrong '+run+' worksheet')
     function need(name,value,test) {
       if (value==null) missing.push(run+'.'+name)
@@ -93,7 +106,7 @@ function pair(dir,folders=[],manualOnly=false) {
     for (let i=0;i<3;i++) {
       const fix=x.first_repairs[i], name='repair_'+(i+1)+'.'
       valid(fix==null || (typeof fix==='object' && !Array.isArray(fix)),'Check '+run+'.first_repairs')
-      const started=fix && Object.values(fix).some(v=>v!=null)
+      const started=fix && Object.keys(fields.first_repairs[i]).some(k=>fix[k]!=null)
       if (x.repairs!=null && i>=x.repairs) valid(!started,'Too many '+run+' repair entries')
       if (!started && i>=(x.repairs??0)) continue
       need(name+'elapsed',fix?.elapsed,seconds)

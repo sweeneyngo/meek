@@ -849,3 +849,50 @@ test('duplicate time fields cannot silently replace missing measurements',t=>{
     fs.writeFileSync(file,original)
   }
 })
+
+test('whitespace on known worksheet fields cannot hide unknowns behind measured values',t=>{
+  const {dir,manual,assisted,run}=fixture(t)
+  manual.material=assisted.material='reserved'
+  assisted.repairs=1
+  assisted.first_repairs[0]={elapsed:0,passage:'verse',problem:'tone',before:0,after:1,
+    unit:'dB',why:'private-reason',kept:true}
+  assert.equal(run().status,'paired')
+  for (const [record,key,value] of [
+    [assisted,'reversed_edits ',null],[manual,'\trepairs',null],
+    [manual.seconds,' active_edit',null],[assisted.seconds,'cli_elapsed\n',0],
+    [assisted.frames_48000,' protected ',[0,48000]],
+    [assisted.first_repairs[0],'kept\u00a0',null],[manual.first_repairs[2],' why',null],
+    [assisted,'first_mix_preserved ',false],[manual,'seconds ',null]
+  ]) {
+    record[key]=value
+    assert.throws(run,/whitespace/)
+    assert.throws(()=>main(['summarize',dir]),/whitespace/)
+    delete record[key]
+  }
+  manual[' private_notes']='private-sentinel'
+  assert.throws(run,/whitespace/)
+  const out=require('node:child_process').spawnSync(process.execPath,
+    [path.join(__dirname,'paired.cjs'),'manual',dir],{encoding:'utf8',windowsHide:true,timeout:10000})
+  assert.equal(out.status,1)
+  assert.equal(JSON.parse(out.stdout).ok,false)
+  assert.doesNotMatch(out.stdout+out.stderr,/private|aa-paired-/i)
+})
+
+test('field validation is local to the template and leaves extensions and missing values alone',t=>{
+  const {manual,assisted,run}=fixture(t)
+  const before=run()
+  manual[' private-extension ']={'reversed_edits ':null}
+  manual.seconds['cli_elapsed ']=3 // Only recognized on the assisted sheet.
+  assisted.seconds[' repairs ']=0
+  assisted.frames_48000['custom ']=[0,48000]
+  assisted.first_repairs[1]['legacy ']='private-note'
+  manual.private_notes={' kept':true}
+  assert.deepEqual(run(),before)
+  assisted.first_repairs[1].kept=false
+  assert.throws(run,/Too many assisted repair entries/)
+  assisted.first_repairs[1].kept=null
+  delete assisted.reversed_edits
+  const incomplete=run()
+  assert.equal(incomplete.status,'incomplete')
+  assert.deepEqual(incomplete.missing,['assisted.reversed_edits'])
+})

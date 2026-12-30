@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { createHash } = require('node:crypto')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
@@ -448,7 +449,8 @@ function preview(args) {
   if (v.bpm) flags.push('--bpm',v.bpm)
   const report = JSON.parse(run(meek, ['prepare','--vocal',path.resolve(v.vocal),'--inst',
     path.resolve(v.inst),'--out',dir,'--json',...flags]))
-  const spec = expectations(report, JSON.parse(read(path.join(dir,'manifest.json'))))
+  const manifest = JSON.parse(read(path.join(dir,'manifest.json')))
+  const spec = expectations(report,manifest)
   const level = move && trialLevel(report.plan,move[0])
   const section = pick && sectionTrial(report,pick[0])
   const send = trim && sendTrial(report,trim[0])
@@ -475,7 +477,7 @@ function preview(args) {
     state.fx.stages.every(s=>s.status==='confirmed'), 'Native processing unavailable or changed')
   const link = insert && (!eq || insert.lift===null)
   const job = { dir, dest, meek, spec, host, receipt, processing:state.fx, link }
-  const { evidence, pcm, mixDigest } = renderProject(job,spec.entry,'')
+  const { evidence, pcm, mixDigest, projectDigest } = renderProject(job,spec.entry,'')
   const originalReport = JSON.stringify(evidence,null,2)+'\n'
   write(path.join(dest,'verified.json'),originalReport)
   if (move || section || send || insert) {
@@ -535,6 +537,8 @@ function preview(args) {
       if (link) {
         const token = require('./preview-link.cjs').seal([originalReport,trialReport],[mixDigest,alt.mixDigest],cards)
         write(path.join(trial,'listen.sha256'),token+'\n')
+        const projects = require('./preview-verdict.cjs').sealProjects(token,projectDigest,alt.projectDigest,manifest)
+        write(path.join(trial,'projects.sha256'),projects+'\n')
       }
       write(path.join(trial,'verified.json'),trialReport)
       evidence.trial = comparison
@@ -580,7 +584,10 @@ function checkSectionReturns(job,script,trialReceipt,before,after,section,curve)
 
 function renderProject(job,project,prefix) {
   const {dir,dest,meek,spec,processing} = job
-  const template = read(path.join(dir,project+'.rpp'))
+  // Bind the bytes used for this render, before renderCopy rewrites settings.
+  const raw = fs.readFileSync(path.join(dir,project+'.rpp'))
+  const projectDigest = job.link ? createHash('sha256').update(raw).digest('hex') : undefined
+  const template = raw.toString('utf8')
   const wav = part => path.join(dest,part+'.wav')
   const pcm = {}
   for (const part of parts) pcm[part] = renderStem(job,template,part,prefix)
@@ -595,7 +602,7 @@ function renderProject(job,project,prefix) {
   const evidence = { ...check, host:'7.76/x64', project, processing, extra_seconds:5,
     final_second_peak:peak, mix_true_peak_dbtp:truePeak(pcm.mix.file) }
   const mixDigest = job.link ? require('./listen.cjs').printDigest(wav('mix')) : undefined
-  return { evidence, pcm, mixDigest }
+  return { evidence, pcm, mixDigest, projectDigest }
 }
 
 module.exports = { eqTrial, checkEqTrial, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }

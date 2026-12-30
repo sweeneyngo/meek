@@ -120,12 +120,16 @@ fn possible_harmony(power: &[f32], total: f64, hz: f64) -> bool {
         f <= 900.
             && partials.into_iter().all(|h| {
                 let expected = f * f64::from(h);
-                let k = (expected / BIN).round() as usize;
-                let share = f64::from(power[k - 1] + power[k] + power[k + 1]) / total;
-                share >= 0.003
-                    && power[k] > power[k - 1]
-                    && power[k] >= power[k + 1]
-                    && (frequency(power, k) - expected).abs() * n as f64 <= BIN * f64::from(h)
+                // Near a bin boundary, interpolation of the candidate can
+                // put the predicted partial on the other side of the peak.
+                let bin = expected / BIN;
+                (bin.floor() as usize..=bin.ceil() as usize).any(|k| {
+                    let share = f64::from(power[k - 1] + power[k] + power[k + 1]) / total;
+                    share >= 0.003
+                        && power[k] > power[k - 1]
+                        && power[k] >= power[k + 1]
+                        && (frequency(power, k) - expected).abs() * n as f64 <= BIN * f64::from(h)
+                })
             })
     })
 }

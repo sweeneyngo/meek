@@ -255,6 +255,7 @@ enum Probe {
     LaterBleed,
     NearHarmonic,
     UpperVoice,
+    UpperWithFixedLine,
     UpperFundamental,
     BareLine,
     Faint,
@@ -268,6 +269,10 @@ fn short_pitch_probe(case: Probe) -> Review {
 }
 
 fn pitch_probe(case: Probe, local: bool) -> Review {
+    motion_probe(case, local, 750., 0.)
+}
+
+fn motion_probe(case: Probe, local: bool, upper_hz: f64, depth_hz: f64) -> Review {
     // Each 480 ms word has three 160 ms pitch plateaus. Put transitions
     // halfway between the scheduled 40 ms analysis centers.
     const STEP: usize = 160 * SR / 1000;
@@ -280,9 +285,9 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
     let mut voice = Audio::zeros(src.frames);
     let mut bed = Audio::zeros(src.frames);
     let mut phase = 0.0_f64;
-    // Keep the test line halfway between lead harmonics on each plateau.
+    // Hold the lead pitches constant while moving the upper voice.
     let (hz, orders) = match case {
-        Probe::UpperVoice | Probe::UpperFundamental | Probe::BareLine => (1500., [5., 4., 3.]),
+        Probe::UpperVoice | Probe::UpperWithFixedLine | Probe::UpperFundamental | Probe::BareLine => (1500., [5., 4., 3.]),
         _ => (LINE, [11., 7., 5.]),
     };
     for i in 0..src.frames {
@@ -296,7 +301,12 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
             case
         };
         let t = TAU * i as f64 / SR as f64;
-        let line = (hz * t).sin();
+        // Integrate 5 Hz vibrato once so the partials follow the same pitch.
+        let p = upper_hz * t + depth_hz / 5. * (5. * t).sin();
+        let line = match case {
+            Probe::UpperVoice | Probe::UpperFundamental | Probe::BareLine => (2. * p).sin(),
+            _ => (hz * t).sin(),
+        };
         let shared = case == Probe::Shared && (local || i < 4 * PERIOD);
         let backing = 0.09 * (800. * t).sin() + if shared { 0.02 * line } else { 0. };
         let j = (i + PERIOD - 140 * SR / 1000) % PERIOD;
@@ -318,8 +328,8 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
             phase += TAU * hz / ((order + offset) * SR as f64);
             let body = phase.sin() + 0.5 * (2. * phase).sin() + 0.3 * (3. * phase).sin();
             let harmony = match case {
-                Probe::UpperVoice => 0.1 * (750. * t).sin() + 0.08 * (2250. * t).sin(),
-                Probe::UpperFundamental => 0.1 * (750. * t).sin(),
+                Probe::UpperVoice | Probe::UpperWithFixedLine => 0.1 * p.sin() + 0.08 * (3. * p).sin(),
+                Probe::UpperFundamental => 0.1 * p.sin(),
                 _ => 0.,
             };
             let level = match case {
@@ -345,23 +355,38 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
     review_inputs(&voice, &bed, src.clone(), src, false).unwrap()
 }
 
+fn upper_cue(case: Probe, upper: f64, depth: f64) -> Option<f64> {
+    let review = motion_probe(case, false, upper, depth);
+    let cue = review
+        .observations
+        .iter()
+        .find(|o| matches!(o.kind, "persistent_tone" | "stationary_peak" | "local_tone"))?;
+    assert_eq!(cue.kind, "persistent_tone", "{upper} Hz: {case:?}");
+    Some(cue.value)
+}
+
 #[test]
 fn second_harmonic_of_a_held_upper_voice_is_not_an_independent_tone() {
-    for case in [Probe::BareLine, Probe::UpperFundamental, Probe::UpperVoice] {
-        let review = short_pitch_probe(case);
-        let cue = review
-            .observations
-            .iter()
-            .find(|o| matches!(o.kind, "persistent_tone" | "stationary_peak" | "local_tone"));
-        if case == Probe::UpperVoice {
-            assert!(cue.is_none(), "{cue:?}");
-        } else {
+    // The two detuned notes put the third partial near opposite sides of a
+    // bin boundary. With vibrato, the fundamental crosses a boundary too.
+    for (upper, depth) in [(750., 0.), (746.1, 0.), (753.8, 0.), (761.5, 1.5)] {
+        assert_eq!(upper_cue(Probe::UpperVoice, upper, depth), None, "{upper} Hz");
+        for case in [Probe::BareLine, Probe::UpperFundamental] {
+            let cue = upper_cue(case, upper, depth);
             assert!(
-                cue.is_some_and(|o| o.kind == "persistent_tone" && (o.value - 1500.).abs() < 1.),
-                "{case:?}"
+                cue.is_some_and(|hz| (hz - 2. * upper).abs() < 1. + 2. * depth),
+                "{upper} Hz: {case:?} {cue:?}"
             );
         }
     }
+}
+
+#[test]
+fn upper_vibrato_does_not_hide_an_independent_fixed_line() {
+    // Replace the moving second harmonic with a fixed line at the same level.
+    assert_eq!(upper_cue(Probe::UpperVoice, 710., 12.), None);
+    let cue = upper_cue(Probe::UpperWithFixedLine, 710., 12.);
+    assert!(cue.is_some_and(|hz| (hz - 1500.).abs() < 1.), "{cue:?}");
 }
 
 #[test]

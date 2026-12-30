@@ -1,0 +1,153 @@
+// Compare two local "meek retained" reports per eligible assisted run.
+// Never expose run IDs (which can contain names), file hashes or worksheet text.
+const fs = require('node:fs')
+const path = require('node:path')
+const {createHash} = require('node:crypto')
+const {parseEvidence} = require('./listen.cjs')
+const paired = require('./paired.cjs')
+
+class StudyError extends Error {}
+function check(ok,message) {
+  if (!ok) throw new StudyError(message)
+}
+
+function read(dir,file,digest) {
+  const name=path.join(dir,file)
+  check(fs.lstatSync(name).isFile(),'Expected a regular file for '+file)
+  const bytes=fs.readFileSync(name)
+  if (file==='report.json') check(createHash('sha256').update(bytes).digest('hex')===digest,
+    'Bundle report differs from manifest')
+  return parseEvidence(bytes.toString('utf8').replace(/^\uFEFF/,''),'Duplicate field')
+}
+
+// The public paired summary intentionally omits recording identities. Recover
+// only the duplicate mask locally, including codes on incomplete worksheets.
+function eligibleLogs(logs,summary) {
+  if (summary.eligible===logs.length) return logs
+  if (!summary.eligible) return []
+  const seen=new Map()
+  const keys=logs.map(({dir})=>{
+    const codes=new Set(['manual.json','assisted.json'].map(file=>read(dir,file).recording?.trim().toLowerCase()).filter(Boolean))
+    for (const k of codes) seen.set(k,(seen.get(k)??0)+1)
+    return [...codes]
+  })
+  const included=logs.filter(({dir},i)=>keys[i].every(k=>seen.get(k)===1) && paired.main(['summarize',dir]).eligible)
+  check(included.length===summary.eligible,'Check paired eligibility')
+  return included
+}
+
+const inserts=['low_mid','leveling','de_essing']
+const categories=['vocal','instrumental','rides',...inserts,'room','echo']
+const contexts=['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx','vocal_media','instrumental_media']
+const faders=['kept','adjusted','removed','unknown']
+const stages=['confirmed','adjusted','bypassed','unavailable']
+
+function plannedRoles(report,variant) {
+  if (variant==='Meek') return []
+  const roles=report.foundation.stages.map(s=>s.role)
+  check(roles.every(r=>inserts.includes(r)) && new Set(roles).size===roles.length,'Check planned insert roles')
+  if (variant==='Foundation') {
+    check(report.foundation.entry==='Open Foundation.lua' && roles.length,'Missing Foundation plan')
+  } else {
+    const sends=report.space.returns
+    check(variant==='Space' && report.space.entry==='Open Space.lua' && sends.length>=1 && sends.length<=2 &&
+      sends.every((s,i)=>s.effect===['ReaVerbate','ReaDelay'][i]),'Check planned returns')
+    roles.push(...['room','echo'].slice(0,sends.length))
+  }
+  return roles
+}
+
+function compare({controls,context},report,before,after,variant) {
+  const planned=new Set(), changed=new Set()
+  function record(key,start,end,allowed) {
+    check(allowed.includes(start) && allowed.includes(end),'Check retained status for '+key)
+    const known=s=>s!=='unknown' && s!=='unavailable'
+    const outcome=!known(start) ? 'unknown' : start!==allowed[0] ? 'baseline_mismatch' :
+      !known(end) ? 'unknown' : end===allowed[0] ? 'kept' : end
+    controls[key].planned++
+    controls[key][outcome]++
+    planned.add(key)
+    if (['adjusted','bypassed','removed'].includes(outcome)) changed.add(key)
+  }
+  for (const k of ['vocal','instrumental']) record(k,before[k],after[k],faders)
+  const rides=report.plan.rides, roles=plannedRoles(report,variant)
+  for (const x of [before,after]) {
+    check(Array.isArray(x.rides) && x.rides.length===rides.length &&
+      x.rides.every((r,i)=>Number.isSafeInteger(r.start) && r.start===rides[i].start &&
+        (i===0 || r.start>x.rides[i-1].start)),'Check planned ride positions')
+    if (variant!=='Meek') check(Array.isArray(x.fx.stages) && x.fx.stages.length===roles.length &&
+      x.fx.stages.every((s,i)=>s.role===roles[i]),'Check planned stage order')
+  }
+  rides.forEach((_,i)=>record('rides',before.rides[i].status,after.rides[i].status,[...faders,'bypassed']))
+  roles.forEach((role,i)=>record(role,before.fx.stages[i].status,after.fx.stages[i].status,stages))
+  for (const k of planned) controls[k].recordings_planned++
+  for (const k of changed) controls[k].recordings_changed++
+
+  // An extra envelope point or a take edit can coexist with every ride kept.
+  for (const k of contexts) {
+    function state(x) {
+      const field=x.edit_context?.[k]
+      const value=(k.endsWith('_media')?field?.status:field)??'unknown'
+      check(['matched','changed','unknown'].includes(value),'Check retained edit context')
+      return value
+    }
+    const start=state(before), end=state(after)
+    context[k][start==='changed'?'baseline_mismatch':start==='unknown'?'unknown':end]++
+  }
+}
+
+function main(args) {
+  check(args.length && args.length%2===0,'Supply groups of PAIRED_FOLDER BUNDLE')
+  const logs=[]
+  for (let i=0;i<args.length;i+=2) logs.push({dir:args[i],bundle:args[i+1]})
+  const summary=paired.main(['summarize',...logs.map(x=>x.dir)])
+  const {submitted,eligible,excluded}=summary
+  const coverage={compared:0,missing:0,import_stopped:0,unverified_variant:0}
+  const controls=Object.fromEntries(categories.map(k=>[k,{planned:0,kept:0,adjusted:0,removed:0,bypassed:0,
+    unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0}]))
+  const context=Object.fromEntries(contexts.map(k=>[k,{matched:0,changed:0,unknown:0,baseline_mismatch:0}]))
+  const runs=new Set(), sources=new Set()
+  for (const {dir,bundle} of eligibleLogs(logs,summary)) {
+    const m=read(bundle,'manifest.json'), report=read(bundle,'report.json',m.report_sha256)
+    check(m.schema===1 && typeof m.run==='string' && m.run.trim() && report.ok===true &&
+      report.run===m.run && report.plan.neutral===false,'Check non-neutral assisted bundle')
+    const hashes=[m.vocal.sha256,m.instrumental.sha256]
+    check(hashes.every(s=>typeof s==='string' && /^[0-9a-f]{64}$/.test(s)),'Check bundle source hashes')
+    const source=hashes.join(':')
+    check(!runs.has(m.run) && !sources.has(source),'Repeated run or source pair among eligible recordings')
+    runs.add(m.run)
+    sources.add(source)
+    const pair=['retained-before.json','retained-after.json'].map(file=>{
+      let x
+      try { x=read(dir,file) }
+      catch (e) { if (e.code==='ENOENT') return null; throw e }
+      check(x.run===m.run && (!Object.hasOwn(x,'status') || x.status==='import_stopped'),'Check retained run and status')
+      return x
+    })
+    if (pair.some(x=>x?.status==='import_stopped')) { coverage.import_stopped++; continue }
+    if (pair.includes(null)) { coverage.missing++; continue }
+    if (pair.some(x=>x.fx==='unavailable')) { coverage.unverified_variant++; continue }
+    const [a,b]=pair.map(x=>{
+      if (x.fx==='unplanned') return 'Meek'
+      check(['Foundation','Space'].includes(x.fx?.variant),'Check retained project variant')
+      return x.fx.variant
+    })
+    check(a===b,'Use the same project variant before and after editing')
+    compare({controls,context},report,...pair,a)
+    coverage.compared++
+  }
+  const repeated_changes=categories.filter(k=>controls[k].recordings_changed>=2)
+    .sort((a,b)=>controls[b].recordings_changed-controls[a].recordings_changed)
+  return {submitted,eligible,excluded,coverage,controls,context,repeated_changes,
+    limitations:['Check worksheet and bundle pairing and snapshot order privately.',
+      'Repeated changes count distinct recordings. Check coverage, reversals and blind listening before deciding.']}
+}
+
+module.exports={main}
+if (require.main===module) {
+  try { console.log(JSON.stringify({ok:true,...main(process.argv.slice(2))})) }
+  catch (e) {
+    console.log(JSON.stringify({ok:false,error:e instanceof StudyError?e.message:'Check worksheets, bundles and retained JSON'}))
+    process.exitCode=1
+  }
+}

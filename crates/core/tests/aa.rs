@@ -591,11 +591,22 @@ fn review_paired_export(
     trim_db: f64,
     responsive: bool,
 ) -> meek_core::prepare::Review {
+    let ms = |i: usize| i % (2 * SR) * 1000 / SR;
+    review_timed_export(8, |i| level(ms(i)), |i| bed_level(ms(i)), trim_db, responsive)
+}
+
+fn review_timed_export(
+    seconds: usize,
+    level: impl Fn(usize) -> f64,
+    bed_level: impl Fn(usize) -> f64,
+    trim_db: f64,
+    responsive: bool,
+) -> meek_core::prepare::Review {
     use meek_core::prepare::review_with_inserts;
     let gain = 10_f64.powf(trim_db / 20.);
     let src = Source {
         rate: SR,
-        frames: 8 * SR,
+        frames: seconds * SR,
         channels: 2,
     };
     let mut voice = Audio::zeros(src.frames);
@@ -603,9 +614,8 @@ fn review_paired_export(
     for (v, b) in voice.0.iter_mut().zip(&mut bed.0) {
         for (i, (lead, backing)) in v.iter_mut().zip(b).enumerate() {
             let phase = std::f64::consts::TAU * i as f64 / SR as f64;
-            let ms = i % (2 * SR) * 1000 / SR;
-            *lead = (gain * level(ms) * (1000. * phase).sin()) as f32;
-            *backing = (gain * bed_level(ms) * (800. * phase).sin()) as f32;
+            *lead = (gain * level(i) * (1000. * phase).sin()) as f32;
+            *backing = (gain * bed_level(i) * (800. * phase).sin()) as f32;
         }
     }
     review_with_inserts(&voice, &bed, src.clone(), src, false, responsive).unwrap()
@@ -779,6 +789,153 @@ fn a_sustained_lift_crossing_a_second_is_not_a_pair_of_crests() {
             "lift at {start} ms"
         );
     }
+}
+
+// Gain in dB above the 0.04 baseline. The 720 ms plateau excludes both ramps.
+fn held_rise(ms: f64, center: usize, ramp: usize) -> f64 {
+    let edge = ((ms - center as f64).abs() - 360.).max(0.);
+    6. * (1. - edge / ramp as f64).max(0.)
+}
+
+#[test]
+fn ramped_holds_do_not_supply_multiple_leveling_peaks() {
+    use meek_core::dsp::HOP;
+    // Two 720 ms plateaus in one phrase. Only the separate 200 ms accents
+    // should receive rides. Moving the plateaus cannot create extra crests.
+    for (center, ramp, accent) in [
+        (1000, 100, true),
+        (1000, 150, false),
+        (900, 150, true),
+        (1100, 150, true),
+        (1500, 150, false),
+        (1500, 100, false),
+    ] {
+        let voice = |i: usize| {
+            let t = (i % (3 * SR)) as f64 * 1000. / SR as f64;
+            let db = if accent && (2300.0..2500.).contains(&t) {
+                6.
+            } else {
+                held_rise(t, center, ramp)
+            };
+            0.04 * 10_f64.powf(db / 20.)
+        };
+        let review = review_timed_export(6, voice, |_| 0.04, 0., true);
+        assert_eq!(review.plan.phrases, [[0, 6 * SR]]);
+        assert_eq!((review.plan.vocal_db, review.plan.instrumental_db), (0., 0.));
+        assert_eq!(review.plan.rides.len(), if accent { 2 } else { 0 });
+        for (i, ride) in review.plan.rides.iter().enumerate() {
+            assert_eq!(ride.gain_db, -3.);
+            assert_eq!(ride.start, i * 3 * SR + 231 * HOP);
+            assert_eq!(ride.end, i * 3 * SR + 250 * HOP);
+        }
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(r.post_ride_range_db, Some(6.));
+        assert_eq!((r.peak_windows, f.leveling_threshold_db), (0, None), "center={center}, ramp={ramp}");
+        let lifts: Vec<_> = review.observations.iter().filter(|n| n.kind == "sustained_lift").collect();
+        assert_eq!(lifts.len(), 2);
+        for (i, lift) in lifts.iter().enumerate() {
+            let middle = i * 3 * SR + center * SR / 1000;
+            assert!(lift.start <= middle - 36 * HOP && lift.end >= middle + 36 * HOP);
+            assert_eq!(lift.value, if ramp == 100 { 5.38 } else { 6. });
+        }
+    }
+}
+
+#[test]
+fn asymmetric_hold_cannot_supply_the_deciding_crest() {
+    // Only the hold moves. Two separate 400 ms peaks are insufficient,
+    // while adding a third should still enable leveling at the same settings.
+    for (center, slow_in) in [(3000, true), (3007, false), (3500, true)] {
+        for third in [false, true] {
+            let voice = |i: usize| {
+                let t = i as f64 * 1000. / SR as f64;
+                let peak = [1500., 7500.].iter().any(|&c| (t - c).abs() < 200.) || third && (5300.0..5700.).contains(&t);
+                let offset = t - f64::from(center);
+                let ramp = if (offset < 0.) == slow_in { 320. } else { 40. };
+                let edge = ((offset.abs() - 320.) / ramp).clamp(0., 1.);
+                let db = if peak {
+                    8.
+                } else {
+                    4. * (1. + (std::f64::consts::PI * edge).cos())
+                };
+                0.04 * 10_f64.powf(db / 20.)
+            };
+            let report = review_timed_export(9, voice, |_| 0.04, 0., true);
+            assert!(report.plan.rides.is_empty());
+            let f = report.foundation.unwrap();
+            let r = f.response.unwrap();
+            assert_eq!((r.post_ride_frames, r.post_ride_range_db), (900, Some(8.)));
+            assert_eq!(r.peak_windows, if third { 3 } else { 2 }, "center={center}, slow_in={slow_in}");
+            assert_eq!(f.leveling_threshold_db, third.then_some(-24.));
+            assert_eq!(r.leveling_ratio, third.then_some(1.8));
+            assert_eq!(report.observations.iter().filter(|n| n.kind == "sustained_lift").count(), 1);
+        }
+    }
+}
+
+#[test]
+fn independent_crests_survive_ramped_holds() {
+    // An independent 400 ms peak shares a second with a gradual rise.
+    // A second control places the independent accent on the hold itself.
+    for embedded in [false, true] {
+        let review = review_timed_export(
+            9,
+            |i| {
+                let t = (i % (3 * SR)) as f64 * 1000. / SR as f64;
+                let (peak, center) = if embedded { (1400.0..1600., 1500) } else { (100.0..500., 1250) };
+                let db = if peak.contains(&t) { 12. } else { held_rise(t, center, 150) };
+                0.04 * 10_f64.powf(db / 20.)
+            },
+            |_| 0.04,
+            0.,
+            true,
+        );
+        assert!(review.plan.rides.is_empty());
+        let lifts = review.observations.iter().filter(|n| n.kind == "sustained_lift").count();
+        assert_eq!(lifts, if embedded { 0 } else { 3 });
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(f.leveling_threshold_db, Some(-26.));
+        assert_eq!(r.peak_windows, 3);
+        assert_eq!(r.first_peak_start, Some(if embedded { SR } else { 0 }));
+    }
+}
+
+#[test]
+fn flat_shoulders_do_not_extend_the_lift_reference() {
+    // The 6 dB hold rises only 4 dB above its flat exit. A gradual
+    // entrance must not let the detector look past that exit.
+    for ramp_in in [false, true] {
+        let voice = |i: usize| {
+            let t = (i % (3 * SR)) as f64 * 1000. / SR as f64;
+            let db = if ramp_in && t < 1000. {
+                held_rise(t, 1000, 150)
+            } else if (640.0..1360.).contains(&t) {
+                6.
+            } else if (490.0..1510.).contains(&t) {
+                2.
+            } else {
+                0.
+            };
+            0.04 * 10_f64.powf(db / 20.)
+        };
+        let report = review_timed_export(6, voice, |_| 0.04, 0., true);
+        assert!(report.observations.iter().all(|n| n.kind != "sustained_lift"));
+    }
+
+    // Both contrasts clear 5 dB, but the two flat references disagree
+    // by 3 dB. That mismatch alone is not evidence of a ramp.
+    let uneven = |i: usize| {
+        let db = match i * 1000 / SR {
+            490..640 => 3.,
+            640..1360 => 9.,
+            _ => 0.,
+        };
+        0.04 * 10_f64.powf(db / 20.)
+    };
+    let report = review_timed_export(4, uneven, |_| 0.04, 0., true);
+    assert!(report.observations.iter().all(|n| n.kind != "sustained_lift"));
 }
 
 #[test]

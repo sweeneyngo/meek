@@ -363,7 +363,7 @@ pub fn review_with_inserts(
             p.reasons
                 .push("Median K-weighted power difference over active frames, limited to 6 dB.".into())
         }
-        if let Some(note) = sensitivity::check(&offsets, &paired_hops, v.len().min(b.len()), p.vocal_db) {
+        if let Some(note) = sensitivity::check(&offsets, &paired_hops, v.len().min(b.len()), delta, p.vocal_db) {
             p.reasons.push(note);
         }
         reliable = true;

@@ -282,6 +282,44 @@ test('summary takes medians of paired changes and keeps overlapping clocks separ
   assert.deepEqual(main(['summarize',...dirs.reverse()]),result)
 })
 
+test('first repair uses worksheet order and compares elapsed clocks only when both runs have a repair',t=>{
+  function fixes(run,elapsed) {
+    if (elapsed===null) return
+    run.seconds.active_edit=100
+    run.seconds.setup_wait=90
+    run.repairs=2
+    run.reversed_edits=1
+    run.first_repairs=['tone','balance'].map((problem,i)=>({
+      elapsed,problem,passage:'verse',kept:i===1,before:0,after:1,unit:'dB',why:'private-note'
+    }))
+  }
+  const dirs=[[10,0],[7,12],[20,20],[99,null],[null,1],[null,null],[1,99]].map(([m,a],i)=>
+    summaryPair(t,'private-first-'+i,(manual,assisted)=>{
+      fixes(manual,m)
+      fixes(assisted,a)
+      if (i===1) {
+        Object.assign(assisted.first_repairs[0],{problem:'space',kept:true})
+        assisted.reversed_edits=0
+      }
+      if (i===6) assisted.first_repairs[0].elapsed=null
+    }))
+  const result=main(['summarize',...dirs])
+  assert.equal(result.excluded.incomplete,1)
+  const first=result.first_repair
+  assert.deepEqual(first.occurrence,{manual_only:1,assisted_only:1,both:3,neither:1})
+  assert.deepEqual(first.elapsed_change_seconds,{median:0,minimum:-10,maximum:5,fewer:1,same:1,more:1})
+  assert.deepEqual(first.manual.tone,{kept:0,undone:4})
+  assert.deepEqual(first.assisted.tone,{kept:0,undone:3})
+  assert.deepEqual(first.assisted.space,{kept:1,undone:0})
+  for (const run of ['manual','assisted']) {
+    assert.deepEqual(first[run].balance,{kept:0,undone:0})
+    assert.equal(result.early_repairs.balance[run].kept_only,4)
+  }
+  assert(!JSON.stringify(first).includes('private-'))
+  assert.deepEqual(main(['summarize',...dirs.slice(3)]).first_repair.elapsed_change_seconds,
+    {median:null,minimum:null,maximum:null,fewer:0,same:0,more:0})
+})
+
 test('duplicates precede eligibility checks even across mixers, exposure and missing clocks',t=>{
   const dirs=[
     summaryPair(t,'private-repeat'),

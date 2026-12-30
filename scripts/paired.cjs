@@ -24,6 +24,7 @@ function template(run) {
     ...(run==='assisted' ? blank(safeguards) : {}),
     seconds:blank(timesFor(run)),
     repairs:null,reversed_edits:null,still_needs_work:null,
+    remaining_repairs:null,publication_decision:null,publication_reason:null,
     first_repairs:Array.from({length:3},()=>blank(['elapsed','passage','problem','before','after','unit','kept','why'])),
     private_notes:null
   }
@@ -50,6 +51,20 @@ function checkPassages(ranges,trials,sourceSets) {
     'Missing source evidence. Regenerate all three comparisons from the same ordered prints and rate them again')
   valid(new Set(sourceSets).size===1,'Use the same three input prints in the same order for all passages')
   return sourceSets[0]
+}
+
+// Optional answers describe the edited version. Keep them out of the timing
+// and listening eligibility checks and never forward the operator's reason.
+function editedOutcome(x) {
+  const {remaining_repairs:n,publication_decision:choice,publication_reason:reason}=x
+  let remaining='unknown'
+  if (n!=null) remaining=count(n) && (n>0)===x.still_needs_work ? n : 'invalid'
+  let publication='unknown'
+  if (choice!=null || reason!=null) {
+    const conflict=choice==='publish' && (x.still_needs_work || remaining==='invalid')
+    publication=['publish','hold','unsure'].includes(choice) && text(reason) && !conflict ? choice : 'invalid'
+  }
+  return {remaining,publication}
 }
 
 function pair(dir,folders=[],manualOnly=false) {
@@ -174,7 +189,7 @@ function pair(dir,folders=[],manualOnly=false) {
   const keys=[...new Set([m.recording,a.recording].filter(text).map(k=>k.trim().toLowerCase()))]
   const report={status,missing,conflicts,material:m.material??null,prior_aa_exposure:m.prior_aa_exposure??null,
     manual,assisted,assisted_minus_manual:delta,listening}
-  return {keys,report,ranges}
+  return {keys,report,ranges,edited:{manual:editedOutcome(m),assisted:editedOutcome(a)}}
 }
 
 // A retained report is optional. An explicit stop contradicts completion even
@@ -236,12 +251,12 @@ function cohort(dirs) {
   // exposed sheet, cannot be selected away by choosing a more favorable run.
   for (const {keys} of pairs) for (const k of keys) seen.set(k,(seen.get(k)??0)+1)
   const included=[]
-  for (const [index,{keys,report:r,ranges}] of pairs.entries()) {
+  for (const [index,{keys,report:r,ranges,edited}] of pairs.entries()) {
     if (keys.some(k=>seen.get(k)>1)) excluded.duplicate++
     else if (r.status!=='paired') excluded[r.status]++
     else if (r.material!=='reserved') excluded[r.material]++
     else if (r.prior_aa_exposure) excluded.prior_exposure++
-    else included.push({index,report:r,ranges})
+    else included.push({index,report:r,ranges,edited})
   }
   return {included,excluded}
 }
@@ -283,11 +298,39 @@ function firstRepair(reports) {
   return {occurrence,manual,assisted,elapsed_change_seconds:changeStats(elapsed)}
 }
 
+function editedOutcomes(completed) {
+  function arm(run) {
+    const remaining_repairs={known:0,unknown:0,invalid:0,zero:0,total:0}
+    const publication={known:0,unknown:0,invalid:0,publish:0,hold:0,unsure:0}
+    for (const {edited} of completed) {
+      const {remaining,publication:choice}=edited[run]
+      if (count(remaining)) {
+        remaining_repairs.known++
+        remaining_repairs.total+=remaining
+        if (remaining===0) remaining_repairs.zero++
+      } else remaining_repairs[remaining]++
+      publication[choice]++
+    }
+    if (!remaining_repairs.known || !count(remaining_repairs.total)) remaining_repairs.total=null
+    publication.known=publication.publish+publication.hold+publication.unsure
+    return {remaining_repairs,publication}
+  }
+  const paired_remaining={pairs:0,fewer:0,same:0,more:0}
+  for (const {edited:{manual,assisted}} of completed) {
+    if (!count(manual.remaining) || !count(assisted.remaining)) continue
+    paired_remaining.pairs++
+    const delta=assisted.remaining-manual.remaining
+    paired_remaining[delta<0?'fewer':delta>0?'more':'same']++
+  }
+  return {manual:arm('manual'),assisted:arm('assisted'),paired_remaining}
+}
+
 function summarize(dirs) {
   const {included,excluded}=cohort(dirs)
   // Keep worksheet eligibility stable for retained-study's coverage counts.
   // Apply the stop check after exclusions and before any clocks or repairs.
-  const reports=included.filter(p=>!stoppedImport(dirs[p.index])).map(p=>p.report)
+  const completed=included.filter(p=>!stoppedImport(dirs[p.index]))
+  const reports=completed.map(p=>p.report)
   const timing={included:reports.length,import_stopped:included.length-reports.length}
   const changes={}
   for (const name of ['active','wait','repairs','reversed_edits',...clocks]) {
@@ -327,6 +370,7 @@ function summarize(dirs) {
     active_percent:activePercent(reports),
     assisted_cli_seconds:distribution(reports.map(r=>r.assisted.seconds.cli_elapsed)),
     first_repair:firstRepair(reports),early_repairs,most_repeated_kept_assisted:repeated,
+    edited_outcomes:editedOutcomes(completed),
     runs_over_three_repairs:{
       manual:reports.filter(r=>r.manual.repairs>3).length,
       assisted:reports.filter(r=>r.assisted.repairs>3).length

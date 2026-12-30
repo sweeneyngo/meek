@@ -48,7 +48,7 @@ node scripts/paired.cjs check ../session-log
 
 1. Use local codes for `recording` and `mixer`. Record the REAPER version and whether the material is `reserved`, `familiar` or `generated`. Both copies of `prior_aa_exposure` refer to hearing an AA version of that recording **before either run**. Choose three distinct ranges on the 48 kHz comparison clock. Enter the same start and exclusive end frames on both sheets. The protected line can overlap a verse or chorus. Reusing an exact range under two labels stops both timing and listening summaries, even if both sheets agree.
 2. Complete and save the manual sheet before hearing the AA mix. Use seconds. Enter zero only if measured. Leave unknowns as `null`. Edit each field in place. Use the exact template names for clocks, passage ranges and repair entries. The check rejects duplicate fields and template names with whitespace at either end. For each run count all necessary repairs, and describe the first three in order, or fewer if that is all you made. Use active editing seconds so far for `elapsed`. The init command lists the allowed passage and problem names. Record values before and after, the unit, why you made the change and whether you kept it.
-3. For the assisted run, confirm the manual sheet was saved first, the inputs and monitoring matched, and the untouched AA mix was preserved. For both runs, record whether you reached the same stopping point and whether any further work stands between the mix and publication. Save the reason and any unresolved concerns in `private_notes`.
+3. For the assisted run, confirm the manual sheet was saved first, the inputs and monitoring matched, and the untouched AA mix was preserved. For both runs, record whether you reached the same stopping point and whether any further work stands between the mix and publication. Save unresolved concerns in `private_notes`.
 
 For each run, enter the total number of edits you undid in `reversed_edits`. Count each repair marked `"kept": false` once, even if several addressed the same problem. Include later undos beyond the first three repairs. Leave an unknown total or retention decision `null`. A total below the logged undos makes the pair `incomparable` and excludes it from paired summaries. Check the flagged `manual.reversed_edits` or `assisted.reversed_edits` against your notes.
 
@@ -104,6 +104,21 @@ The command reads the worksheets first. For worksheet-eligible pairs it checks e
 - `most_repeated_kept_assisted` lists all tied categories that appeared as a kept edit on the most assisted recordings, with at least two recordings required. Review those passages before deciding what to investigate. A missing category may have appeared later in the session.
 
 Working manually first gives the mixer practice on the song. The same mixer may also appear across multiple trials. A shorter clock cannot establish a better mix. The summary leaves `listening` null and never opens a playback key. Report the [listening decisions](prepare-ab.md#record-decisions-before-looking-up-the-order), control damage and retained AA settings separately.
+
+### What remains after editing?
+
+At the end of each run, the operator can answer two optional questions about **the version they just edited**. Reaching `ready_for_creative_mixing` only sets the timing endpoint. Keep these answers separate from the blind comparison of the untouched AA print.
+
+- How many further edits would you require before publication? Enter that whole number in `remaining_repairs`. Zero requires `still_needs_work` to be false. A positive count requires true. Keep completed repairs in `repairs`.
+- Would you publish this version as it stands? Set `publication_decision` to `"publish"`, `"hold"` or `"unsure"` and enter a short, nonblank `publication_reason` privately. Use `"publish"` only when no work remains. You can still decline to publish a version that needs no more edits.
+
+Leave an unanswered count or both publication fields null. Earlier sheets work without them. Only `summarize` reports these answers, as counts under `edited_outcomes`. It never prints reasons or draws a listening conclusion.
+
+For each run and question, `known`, `unknown` and `invalid` sum to `timing.included`. Check invalid entries privately. An inconsistent count or an incomplete decision and reason cannot contribute to the corresponding result. A conflicting repair count also withholds a publish decision. These checks leave the original timing and listening eligibility rules intact.
+
+- `remaining_repairs.zero` counts known runs with none left. `total` sums the remaining repairs across known runs. It stays null without a known count or if the sum exceeds the safe integer range.
+- `paired_remaining` compares the assisted count with the manual count only where both are known. `fewer`, `same` and `more` sum to `pairs`. Use this comparison when the two runs have different coverage.
+- The three `publication` choices sum to `known`. An explicit `unsure` differs from an unanswered question. No choice publishes anything.
 
 ## Count listening outcomes
 

@@ -9,7 +9,7 @@ const paired = require('./paired.cjs')
 const {main} = require('./retained-study.cjs')
 
 // Synthetic only. Exercise reserved-recording checks without media or host access.
-function fixture(t,id) {
+function fixture(t,id,vocal='voice-'+id,backing='shared backing') {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-study-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const log=path.join(root,'log'), bundle=path.join(root,'bundle')
@@ -29,7 +29,7 @@ function fixture(t,id) {
   }
   const manual=sheet('manual'), assisted=sheet('assisted')
   const digest=value=>createHash('sha256').update(value).digest('hex')
-  const manifest={schema:1,run,vocal:{sha256:digest(recording)},instrumental:{sha256:digest('shared backing')}}
+  const manifest={schema:1,run,vocal:{sha256:digest(vocal)},instrumental:{sha256:digest(backing)}}
   const report={ok:true,run,plan:{neutral:false,rides:[{start:5000},{start:19000}]},
     foundation:{entry:'Open Foundation.lua',stages:[{role:'low_mid'},{role:'leveling'}]}}
   const before={run,vocal:'kept',instrumental:'kept',rides:report.plan.rides.map(({start})=>({start,status:'kept'})),
@@ -79,7 +79,7 @@ test('count departures only from verified starts and count a recording once acro
   assert.equal(c.instrumental.unknown,1)
   assert.equal(c.instrumental.adjusted,1)
   assert.deepEqual(c.rides,{planned:4,kept:0,adjusted:1,removed:1,bypassed:1,unknown:1,
-    baseline_mismatch:0,recordings_planned:2,recordings_changed:2})
+    baseline_mismatch:0,recordings_planned:2,recordings_changed:2,source_groups_planned:1,source_groups_changed:1})
   assert.equal(c.low_mid.planned,1)
   assert.equal(c.low_mid.bypassed,1)
   assert.equal(c.leveling.unknown,1)
@@ -89,6 +89,59 @@ test('count departures only from verified starts and count a recording once acro
   assert.deepEqual(result.repeated_changes,['rides'])
   assert.doesNotMatch(JSON.stringify(result),/private-|sha256|take_gain/)
   assert.deepEqual(main([...b.write(),...a.write()]),result)
+})
+
+test('keep recording recurrence and count source groups separately for each planned control',t=>{
+  const a=fixture(t,1,'A','X'), b=fixture(t,2,'B','Y'), c=fixture(t,3,'C','Z')
+  a.after.vocal=b.after.vocal='adjusted'
+  a.after.fx.stages[0].status='bypassed'
+  b.before.fx.stages[0].status='adjusted'
+  c.before.fx=c.after.fx='unplanned'
+  const read=()=>main([a,b,c].flatMap(x=>x.write()))
+  const disjoint=read()
+  assert.equal(disjoint.controls.vocal.source_groups_planned,3)
+  assert.equal(disjoint.controls.vocal.source_groups_changed,2)
+  assert.equal(disjoint.controls.low_mid.source_groups_planned,2)
+  assert.equal(disjoint.controls.low_mid.source_groups_changed,1)
+  for (const [role,source] of [['vocal','vocal'],['instrumental','instrumental'],['instrumental','vocal']]) {
+    const original=b.manifest[role]
+    b.manifest[role]=a.manifest[source]
+    const linked=read()
+    b.manifest[role]=original
+    const v=linked.controls.vocal
+    assert.equal(v.recordings_planned,3)
+    assert.equal(v.recordings_changed,2)
+    assert.equal(v.source_groups_planned,2)
+    assert.equal(v.source_groups_changed,1)
+    assert.equal(linked.controls.low_mid.source_groups_planned,1)
+    assert.equal(linked.controls.low_mid.source_groups_changed,1)
+    assert.deepEqual(linked.repeated_changes,['vocal'])
+    assert.deepEqual(linked.coverage,disjoint.coverage)
+    assert.doesNotMatch(JSON.stringify(linked),/private-|[a-f0-9]{64}/i)
+  }
+})
+
+test('an unchanged, stopped or missing bridge links both inputs regardless of log order',t=>{
+  const a=fixture(t,1,'A','X'), b=fixture(t,2,'B','Y'), bridge=fixture(t,3,'A','Y')
+  a.after.vocal=b.after.vocal='adjusted'
+  a.before.fx=a.after.fx=b.before.fx=b.after.fx='unplanned'
+  for (const state of ['unchanged','missing','import_stopped','excluded']) {
+    if (state==='import_stopped') bridge.after.status='import_stopped'
+    else delete bridge.after.status
+    bridge.manual.material=bridge.assisted.material=state==='excluded'?'generated':'reserved'
+    const rows=[a,b,bridge].map(x=>x.write())
+    if (state==='missing') fs.unlinkSync(path.join(bridge.log,'retained-before.json'))
+    const result=main(rows.flat())
+    assert.deepEqual(main(rows.reverse().flat()),result)
+    const {controls,coverage}=result
+    assert.equal(coverage.compared,state==='unchanged'?3:2)
+    if (state==='missing' || state==='import_stopped') assert.equal(coverage[state],1)
+    assert.equal(controls.vocal.recordings_changed,2)
+    assert.equal(controls.vocal.source_groups_planned,state==='excluded'?2:1)
+    assert.equal(controls.vocal.source_groups_changed,state==='excluded'?2:1)
+    assert.equal(controls.low_mid.source_groups_planned,state==='unchanged'?1:0)
+    assert.equal(controls.low_mid.source_groups_changed,0)
+  }
 })
 
 test('count only planned returns, preserve ties and keep missing context separate from matches',t=>{
@@ -123,9 +176,11 @@ test('count only planned returns, preserve ties and keep missing context separat
   assert.equal(context.vocal_return_fx.changed,2)
   assert.equal(context.instrumental_media.unknown,2)
   for (const row of Object.values(controls)) {
-    const {planned,recordings_changed,recordings_planned,...outcomes}=row
+    const {planned,recordings_changed,recordings_planned,source_groups_changed,source_groups_planned,...outcomes}=row
     assert.equal(Object.values(outcomes).reduce((a,b)=>a+b,0),planned)
     assert(recordings_changed<=recordings_planned && recordings_planned<=3)
+    assert(source_groups_changed<=recordings_changed && source_groups_planned<=recordings_planned)
+    assert(source_groups_changed<=source_groups_planned && source_groups_planned<=1)
   }
 })
 
@@ -290,6 +345,8 @@ test('use timing exclusions before reading evidence and retain gaps in coverage'
     unverified_capture:0,reused_capture:0,unordered_capture:0})
   checkCoverage(result)
   assert.equal(result.controls.vocal.planned,0)
+  assert.equal(result.controls.vocal.source_groups_planned,0)
+  assert.equal(result.controls.vocal.source_groups_changed,0)
   assert.deepEqual(result.repeated_changes,[])
   assert.equal(main([practice.log,practice.bundle]).eligible,0)
 })

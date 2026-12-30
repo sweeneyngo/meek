@@ -20,7 +20,7 @@ Repeat for each recording. Supply the same worksheet folders as the timing summa
 node scripts/retained-study.cjs ../log-a ../cover-a ../log-b ../cover-b
 ```
 
-The study reads worksheets, saved retained JSON, bundle manifests and bundle reports. It never opens audio, projects or listening keys. The earlier `meek retained` commands check the media and plan. The study checks report hashes, run IDs, project variants, ride positions and planned stage order. It rejects a reused run, identical pair of source hashes or shared capture ID across recordings being compared.
+The study reads worksheets, saved retained JSON, bundle manifests and bundle reports. It never opens audio, projects or listening keys. The earlier `meek retained` commands check the media and plan. The study checks report hashes, run IDs, project variants, ride positions and planned stage order. It rejects a reused run, identical ordered pair of source hashes or shared capture ID across recordings being compared.
 
 Each new `Snapshot.lua` write requests a fresh GUID from REAPER and records the computer's Unix time in seconds. The JSON from `meek retained` carries the original `capture.id` and `capture.unix_s`. Exporting a snapshot again preserves its identity. Keep these reports private. The aggregate omits IDs and timestamps. The checks can detect accidental reuse but cannot authenticate files, establish the accuracy of a clock, link a worksheet to its bundle or measure editing time.
 
@@ -31,12 +31,20 @@ Each new `Snapshot.lua` write requests a fresh GUID from REAPER and records the 
 - `reused_capture` means both readings have the same capture ID. `unordered_capture` means distinct captures have tied or reversed timestamps. Check the original endpoints and the host clock. Only `compared` pairs with distinct IDs and increasing times contribute to the counts below. Identical settings are valid.
 - For each row of `controls`, `planned` counts suggestions across compared recordings. Each fader counts once per recording. Each ride counts once per interval. Each native stage counts only in variants that planned it. A confirmed stage counts as kept. An unplanned effect contributes nothing.
 - A known departure at import counts as `baseline_mismatch`, regardless of the finish. An unreadable start or a matched start with an unreadable finish counts as `unknown`. Otherwise the final outcome is `kept`, `adjusted`, `removed` or `bypassed`. These six counts sum to `planned`. An unavailable stage can have several causes. Do not infer a removal.
-- Use `recordings_changed` out of `recordings_planned` for recurrence. Only an adjustment, removal or bypass from a confirmed start counts. Ten altered rides on one song contribute one recording. `repeated_changes` lists categories with at least two changed recordings in descending count, including ties. Report unknowns and baseline mismatches alongside this count. A higher count can reflect more opportunities.
+- Use `recordings_changed` out of `recordings_planned` for recurrence by recording code. Only an adjustment, removal or bypass from a confirmed start counts. Ten altered rides on one recording contribute one recording. `repeated_changes` ranks categories with at least two changed recording codes by that count, including ties. Check [shared sources](#did-the-recordings-share-inputs), unknowns and baseline mismatches alongside the ranking. A higher count can reflect more opportunities.
 - Each `context` row totals `coverage.compared`. Check for changes to media, envelopes and effects, including changes outside the planned rides. These checks overlap the controls. Never add them together.
 - `vocal_item_timing` and `instrumental_item_timing` compare item position, length, take offset and playback rate. A move and a trim on one take count once. Any known difference makes that endpoint changed. A match requires all four readings. A shifted item can leave the fader and every ride unchanged.
 - `vocal_source_path` and `instrumental_source_path` separately count agreement with the expected file location. A relocated copy can have a different path. No paths appear in the summary. Verify the source privately before interpreting a mismatch.
 
 For these four rows, a changed start counts as `baseline_mismatch`. An unknown start counts as `unknown` even if the finish differs. With a matched start, count the finish as `matched`, `changed` or `unknown`. Earlier reports with valid captures but no placement readings contribute unknowns. Placement results leave worksheet clocks, control counts and recurrence unchanged.
+
+## Did the recordings share inputs?
+
+Read `source_groups_changed` out of `source_groups_planned` in each control row. A group counts once if any compared recording in it planned that control, and once as changed if any had a confirmed departure. Two vocal adjustments on recordings with the same backing can put `vocal` in `repeated_changes` with just one changed source group.
+
+Eligible bundles belong to the same group if either input hash matches either input in another bundle, including indirect links. For example, a third bundle using the first recording’s vocal and the second recording’s backing connects both. Even a stopped import or missing reading can establish that link through its validated manifest. Only compared recordings contribute control observations. Excluded worksheets supply no links.
+
+The summary omits hashes and group membership. Shared backing can connect distinct performances, and re-encoding both files can hide reuse. Separate groups cannot establish independent songs.
 
 ## Did the relative fader balance change?
 

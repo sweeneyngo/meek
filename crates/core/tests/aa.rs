@@ -540,6 +540,62 @@ fn leveling_spares_shared_crests_but_keeps_independent_vocal_contrast() {
 }
 
 #[test]
+fn a_shared_section_lift_cannot_supply_the_deciding_leveling_peak() {
+    use meek_core::prepare::review_with_inserts;
+    let src = Source {
+        rate: SR,
+        frames: 40 * SR,
+        channels: 2,
+    };
+    // The smaller crest two seconds into the section qualifies only with a vocal-only lift.
+    // Four independent crests elsewhere still justify leveling either way.
+    for (count, vocal_db, bed_db, peaks, active, start) in [
+        (3, 0., 0., 3, 31, 16),
+        (3, 3., 0., 4, 33, 16),
+        (3, 3., 3., 3, 33, 16),
+        (4, 3., 3., 4, 33, 16),
+        (3, 3., 3., 3, 31, 14),
+        (3, 3., 0., 4, 31, 14),
+    ] {
+        let mut voice = Audio::zeros(src.frames);
+        let mut bed = Audio::zeros(src.frames);
+        for i in 0..src.frames {
+            let t = i as f64 / SR as f64;
+            let second = i / SR;
+            let hit = (0.3..0.7).contains(&(t - second as f64));
+            let level = if hit && [2, 6, 10, 26][..count].contains(&second) {
+                0.12
+            } else if hit && second == start + 2 {
+                0.063
+            } else if second % 4 == 3 {
+                0.08
+            } else {
+                0.04
+            };
+            // Preserve the 50 ms ramps and equal-power mono-to-stereo conversion.
+            let ramp = (20. * (t - start as f64).min((start + 8) as f64 - t)).clamp(0., 1.);
+            let tone = |hz: f64, amplitude: f64, db: f64| {
+                let phase = i as f64 * std::f64::consts::TAU * hz / SR as f64;
+                (amplitude * 10_f64.powf(db * ramp / 20.) * phase.sin()) as f32 * std::f32::consts::FRAC_1_SQRT_2
+            };
+            let lead = tone(1000., level, vocal_db);
+            let backing = tone(800., 0.04, bed_db);
+            for ch in 0..2 {
+                voice.0[ch][i] = lead;
+                bed.0[ch][i] = backing;
+            }
+        }
+        let review = review_with_inserts(&voice, &bed, src.clone(), src.clone(), false, true).unwrap();
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((r.peak_windows, r.active_windows), (peaks, active), "{count} {vocal_db} {bed_db}");
+        assert_eq!(f.leveling_threshold_db.is_some(), peaks == 4);
+        assert_eq!(r.leveling_ratio.is_some(), peaks == 4);
+    }
+}
+
+#[test]
 fn shared_short_accents_cannot_trigger_leveling_after_skipping_rides() {
     let accent = |ms: usize| if (400..600).contains(&(ms % 1000)) { 0.12 } else { 0.04 };
     for trim in [0., -12.] {

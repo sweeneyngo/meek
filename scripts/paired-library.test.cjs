@@ -29,9 +29,9 @@ test('paired references save only valid measurements and compare privately acros
     assert.equal(result.ok,ok)
     return result
   }
-  function fixture(key,hz,gain,bed) {
+  function fixture(key,hz,gain,bed,returnLevel=.05) {
     const tone = (offset,amp)=>i=>amp*Math.sin(2*Math.PI*(hz+offset)*i/rate)
-    const direct=tone(0,.12), returns=tone(400,.05), backing=tone(800,bed)
+    const direct=tone(0,.12), returns=tone(400,returnLevel), backing=tone(800,bed)
     const vocal=i=>direct(i)+returns(i), file=i=>vocal(i)+backing(i)
     const input={song:'secret-song-'+key,type:'personal',section:'verse',start:0,end:1}
     for (const [role,sample] of Object.entries({file,vocal,backing,direct,returns})) {
@@ -181,9 +181,12 @@ test('paired references save only valid measurements and compare privately acros
   }
   assert.equal(run('remove',{pairs:true,id:second}).removed,true)
   fs.writeFileSync(entry,JSON.stringify(labelled))
-  const split=stats()
+  const notices=report=>report.limitations.filter(s=>s.includes('which reference recording is left out'))
+  const splitReport=run('compare-stems',estimated)
+  const split=splitReport.prominence
   assert.equal(split.reason,'unstable_direction')
   assert.equal(split.groups[0].holdout_reversal,null)
+  assert.deepEqual(notices(splitReport),[])
   assert.equal(split.groups[0].passage_weighted_songs,1)
   assert.deepEqual(split.groups[0].splits,{same_passage:1,different_passages_only:0,unresolved:0})
   for (const bad of [{version:3},{version:7},{type:'master'},{passage:'secret-passage/broken'},{passage:null}]) {
@@ -221,6 +224,7 @@ test('paired references save only valid measurements and compare privately acros
   assert.equal(live.depth.groups[0].legacy_reuse_warning.candidate_matches,1)
   assert.equal(run('add-stems',alias).version,8)
   const peers=run('compare-stems',{...candidate,source:'master'})
+  assert.deepEqual(notices(peers),[])
   for (const metric of [peers.prominence,peers.depth]) {
     assert.equal(metric.count,2)
     assert.deepEqual(metric.groups[0].holdout_delta_range_db,Array(2).fill(metric.groups[0].delta_db))
@@ -232,12 +236,30 @@ test('paired references save only valid measurements and compare privately acros
   assert(run('remove',{pairs:true,id:alias.id}).removed)
   // The two printed vocal-to-backing ratios now bracket the candidate.
   assert(run('add-stems',{...loud,id:alias.id,type:'master'}).saved)
-  const bracket=run('compare-stems',{...candidate,source:'master'}).prominence
+  const focus=run('compare-stems',{...candidate,source:'master'})
+  const bracket=focus.prominence
   assert.equal(bracket.reason,'unstable_direction')
   assert.equal(bracket.groups[0].holdout_reversal,true)
+  assert.equal(notices(focus).length,1)
+  assert.match(notices(focus)[0],/For prominence in the master group.*above or below the median/)
   const [low,high]=bracket.groups[0].holdout_delta_range_db
   close(low,.5)
   close(high,2)
+  assert(run('remove',{pairs:true,id:alias.id}).removed)
+  // Only the return-to-direct ratios bracket this candidate.
+  const lowReturn=fixture('low-return',300,1,.26,.02)
+  const middleReturn=fixture('middle-return',330,.25,.13,.035)
+  assert(run('add-stems',{...lowReturn,id:alias.id,type:'master'}).saved)
+  const depthOnly=run('compare-stems',middleReturn)
+  // The personal group disagrees with the master median. That reason
+  // takes priority without hiding the reversal within the master group.
+  assert.equal(depthOnly.depth.reason,'conflicting_sources')
+  assert.equal(depthOnly.depth.status,'fallback')
+  assert.equal(depthOnly.depth.groups[0].holdout_reversal,true)
+  assert.equal(depthOnly.depth.groups[1].holdout_reversal,null)
+  assert.equal(depthOnly.prominence.groups[0].holdout_reversal,false)
+  assert.equal(notices(depthOnly).length,1)
+  assert.match(notices(depthOnly)[0],/For depth in the master group.*above or below the median/)
   assert(run('remove',{pairs:true,id:alias.id}).removed)
   for(const bad of [{version:4},{type:'estimate'},{passage:null},{passage:'secret-passage/broken'}]) {
     fs.writeFileSync(knownFile,JSON.stringify({...knownRecord,...bad}))

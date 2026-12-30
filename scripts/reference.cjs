@@ -376,11 +376,20 @@ function pairedCommand(opt,dir) {
   }
   const records=allRecords(dir,true)
   const {section,type}=opt
+  const comparison=pairTargets(records,candidate,opt.source)
+  const reversals=[]
+  for (const metric of ['prominence','depth']) {
+    for (const group of comparison[metric].groups) {
+      if (group.holdout_reversal) reversals.push(
+        `For ${metric} in the ${group.type} group, the candidate falls above or below the median depending on which reference recording is left out. The direction is unreliable.`)
+    }
+  }
   return {version:3,section,type,uncertain:type==='estimate',
     ...candidateCheck(result.metrics),
-    ...pairTargets(records,candidate,opt.source),
+    ...comparison,
     limitations:[type==='master'?'Component identity and mastering history are user-supplied.':uncertainty[type],
       'Each recording counts once per group. Deltas compare the candidate with the reference median in dB.',
+      ...reversals,
       'Compare passage_weighted_songs with count for each metric. Missing keys or inconsistent passage lengths leave repeated runs weighted individually within that recording.',
       ...(type==='estimate'?[
         'Earlier estimates lack the shared-content check. Re-measure them to include them. Passing the check does not establish stem quality.',

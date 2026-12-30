@@ -366,9 +366,13 @@ function reviewPairs(args) {
   }
   const opened=review(folders,true,validate)
   if (opened.status!=='revealed') return result
+  function pairCounts() {
+    return {aa_only:0,other_only:0,both:0,neither:0}
+  }
   function counts() {
     return {recordings:included.length,passages:0,preferred:{neutral:0,manual:0,aa:0,tie:0,unsure:0},
-      damage:{neutral:0,manual:0,aa:0},aa_only_damage:0}
+      damage:{neutral:0,manual:0,aa:0},aa_only_damage:0,
+      damage_pairs:{neutral:pairCounts(),manual:pairCounts()}}
   }
   const overall=counts(), by_passage=Object.fromEntries(passages.map(k=>[k,counts()]))
   for (const [i,{preferred_input,damaged_inputs}] of opened.passages.entries()) {
@@ -377,7 +381,14 @@ function reviewPairs(args) {
       group.passages++
       group.preferred[choice]++
       for (const n of damaged_inputs) group.damage[input_roles[n-1]]++
-      if (damaged_inputs.length===1 && damaged_inputs[0]===3) group.aa_only_damage++
+      const aa=damaged_inputs.includes(3)
+      if (aa && damaged_inputs.length===1) group.aa_only_damage++
+      // Compare the same passage in each pair, independent of the third flag.
+      for (const n of [1,2]) {
+        const other=damaged_inputs.includes(n)
+        const outcome=aa ? (other?'both':'aa_only') : (other?'other_only':'neither')
+        group.damage_pairs[input_roles[n-1]][outcome]++
+      }
     }
   }
   return {...result,status:'reviewed',overall,by_passage}

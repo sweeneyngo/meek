@@ -2,12 +2,16 @@ use super::{Audio, MixPlan, SR, Source, plan};
 use meek_core::dsp::HOP;
 
 fn inspect(voice: &Audio, bed: &Audio) -> MixPlan {
+    inspect_mode(voice, bed, false)
+}
+
+fn inspect_mode(voice: &Audio, bed: &Audio, neutral: bool) -> MixPlan {
     let source = |a: &Audio| Source {
         frames: a.len(),
         channels: 2,
         rate: SR,
     };
-    plan(voice, bed, source(voice), source(bed), false).unwrap()
+    plan(voice, bed, source(voice), source(bed), neutral).unwrap()
 }
 
 fn stereo(n: usize, levels: [f64; 2]) -> Audio {
@@ -18,6 +22,52 @@ fn stereo(n: usize, levels: [f64; 2]) -> Audio {
         }
     }
     a
+}
+
+#[test]
+fn balance_sensitivity_reports_influence_without_moving_the_fader() {
+    let voice = stereo(20 * SR, [0.06; 2]);
+    let backing = |levels: [f64; 3]| {
+        let mut bed = voice.clone();
+        for ch in &mut bed.0 {
+            for ((start, end), db) in [(0, 8), (8, 12), (12, 20)].into_iter().zip(levels) {
+                let gain = 10f64.powf(db / 20.) as f32;
+                for sample in &mut ch[start * SR..end * SR] {
+                    *sample *= gain;
+                }
+            }
+        }
+        bed
+    };
+    let sensitive = |p: &MixPlan| p.reasons.iter().any(|s| s.contains("Balance sensitivity"));
+    // The middle four seconds set the median. Omitting either outer eight
+    // seconds moves it to the opposite end, exactly 1 dB away after rounding.
+    for sign in [-1., 1.] {
+        let bed = backing([2.002 * sign, 3. * sign, 3.998 * sign]);
+        let p = inspect(&voice, &bed);
+        assert_eq!((p.vocal_db, p.instrumental_db), (3. * sign, 0.));
+        assert!(p.rides.is_empty() && sensitive(&p));
+        assert!(p.reasons.iter().any(|r| r.contains("Without 0-8 s")));
+    }
+    assert!(!sensitive(&inspect(&voice, &backing([2.01, 3., 3.99]))));
+    let bed = backing([0., 2., 4.]);
+    assert!(!sensitive(&inspect(&bed, &bed)));
+    assert!(!sensitive(&inspect_mode(&voice, &bed, true)));
+    let capped = inspect(&voice, &backing([7., 9., 11.]));
+    assert_eq!(capped.vocal_db, 6.);
+    assert!(!sensitive(&capped));
+
+    // Neither remaining side supplies eight paired seconds once the
+    // opposite side is omitted. Silence must not count as evidence.
+    let mut sparse = bed;
+    for ch in &mut sparse.0 {
+        ch[..5 * SR].fill(0.);
+        ch[9 * SR..11 * SR].fill(0.);
+        ch[15 * SR..].fill(0.);
+    }
+    let p = inspect(&voice, &sparse);
+    assert_eq!(p.vocal_db, 2.);
+    assert!(!sensitive(&p));
 }
 
 #[test]

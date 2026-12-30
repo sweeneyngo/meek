@@ -17,6 +17,7 @@ mod resonance;
 pub use resonance::{PeakSupport, ToneEvidence};
 mod review;
 mod sections;
+mod sensitivity;
 pub use review::Observation;
 pub use sections::Section;
 
@@ -312,6 +313,7 @@ pub fn review_with_inserts(
         }
     }
     let mut offsets = vec![];
+    let mut paired_hops = vec![];
     let (mut estimated_frames, mut supported_frames) = (0, 0);
     for [a, z] in spans {
         if z - a < 18 {
@@ -325,6 +327,7 @@ pub fn review_with_inserts(
             }
             supported_frames += 1;
             if bed.get(i).is_some_and(|&x| x > -75.) {
+                paired_hops.push(i);
                 offsets.push(bed[i] - voice[i])
             }
         }
@@ -349,18 +352,19 @@ pub fn review_with_inserts(
     } else if delta.abs() > 12. || median(&spread) > 6. {
         p.reasons.push("Inconsistent or extreme balance. Set the faders manually.".into());
     } else {
+        p.vocal_db = sensitivity::trim(delta);
         if delta.abs() <= 1. {
             p.reasons.push("Balance within 1 dB. No relative trim.".into())
         } else if delta.abs() < 1.5 {
-            // Join zero trim at 1 dB to full trim at 1.5 dB without a fader jump.
-            p.vocal_db = rounded(3. * (delta.abs() - 1.) * delta.signum());
             p.reasons.push(format!(
                 "Median K-weighted power difference over active frames {delta:+.3} dB. Between 1 and 1.5 dB, the relative trim is three times the excess above 1 dB in the measured direction, rounded to 0.01 dB."
             ))
         } else {
-            p.vocal_db = rounded(delta.clamp(-6., 6.));
             p.reasons
                 .push("Median K-weighted power difference over active frames, limited to 6 dB.".into())
+        }
+        if let Some(note) = sensitivity::check(&offsets, &paired_hops, v.len().min(b.len()), p.vocal_db) {
+            p.reasons.push(note);
         }
         reliable = true;
         sections = sections::compare(&p, &voice, &bed, gate);

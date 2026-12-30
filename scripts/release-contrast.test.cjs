@@ -188,3 +188,103 @@ test('validated CLI corrects a selection reversal and keeps the private library 
   fs.writeFileSync(path.join(dir,'ref-secret0verse.json'),'{"id":"secret"}')
   check(false)
 })
+const enabled = {backing:true,confirmAlignedEditions:true}
+const context = rows=>contrast(rows,'secretTrial',enabled).backing_context
+function matched(song,m,b) {
+  const v=row(song,'verse',-15,'secretPart')
+  const c={...row(song,'chorus',-15+m,'secretPart'),start:1,end:2}
+  const bed=(r,x)=>({...r,role:'backing',song:song.toUpperCase(),passage:'SECRETPART',
+    metrics:{...r.metrics,high_db:-20+x,side_db:-6}})
+  return [v,c,bed(v,0),bed(c,b)]
+}
+
+test('backing context recomputes both medians on the same recordings and preserves the original report',()=>{
+  const records=[...matched('secretA',1,2),...matched('secretB',2,-1),...matched('secretC',3,0),
+    ...matched('secretD',0,4),...matched('secretE',0,0),...pair('other',12),...matched('SECRETTRIAL',10,9)]
+  const {backing_context:r,...original}=contrast(records,'secretTrial',enabled)
+  assert.deepEqual(original,compare(records))
+  assert.equal(original.count,6)
+  assert.equal(original.metrics.high_db.median_change_db,1.5)
+  assert.equal(r.count,5)
+  assert.equal(r.excluded_songs.missing_backing,1)
+  assert.equal(r.high_db.mix.median_change_db,1)
+  assert.equal(r.high_db.backing.median_change_db,0)
+  assert.deepEqual(r.high_db.directions,{same:1,opposite:1,flat_mix:1,flat_backing:1,both_flat:1})
+  assert.deepEqual(context(records.reverse()),r)
+  assert.doesNotMatch(JSON.stringify(r),/secret|other|trial/i)
+  assert.throws(()=>contrast(records,'trial',{backing:true}))
+  assert.throws(()=>contrast(records,'trial',{confirmAlignedEditions:true}))
+})
+
+test('require unique matching identities, role, class and exact boundaries throughout both sections',()=>{
+  const [v,c,a,b]=matched('song',2,3)
+  const reject=(rows,why)=>{
+    const r=context(rows)
+    assert.equal(r.count,0)
+    assert.equal(r.high_db.mix.median_change_db,null)
+    assert.equal(r.excluded_songs[why],1)
+    assert.equal(Object.values(r.excluded_songs).reduce((x,y)=>x+y),1)
+  }
+  for (const patch of [{role:'direct'},{type:'personal'},{type:'estimate'},{song:'another'},
+    {section:'other'},{section:'bridge'},{passage:'missing'}]) {
+    reject([v,c,a,{...b,...patch}],'unmatched_passage')
+  }
+  for (const patch of [{start:1-1/rate},{end:2+1/rate},{start:1.1,end:2.1}]) {
+    reject([v,c,a,{...b,...patch}],'window_mismatch')
+  }
+  reject([v,c,a,b,b],'ambiguous_passage')
+  reject([v,c,c,a,b],'ambiguous_passage')
+  reject([v,c,a,{...b,metrics:c.metrics}],'ambiguous_passage')
+  reject([v,c,a,{...b,version:2,passage:undefined}],'incomplete_passage_identity')
+  reject([{...v,version:2,passage:undefined},c,a,b],'incomplete_passage_identity')
+  const extra={...c,passage:'second',start:2,end:3,metrics:{...c.metrics,high_db:-9}}
+  reject([v,c,a,b,extra],'unmatched_passage')
+  const r=context([v,c,a,b,extra,{...b,passage:'second',start:2,end:3}])
+  assert.equal(r.count,1)
+  assert.equal(r.high_db.mix.median_change_db,4)
+  assert.equal(r.high_db.backing.median_change_db,3)
+})
+
+test('a generated backing level change can move full-mix brightness with flat backing brightness',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'secret-backing-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const file=path.join(root,'secret.wav')
+  const run=(script,...args)=>spawnSync(process.execPath,[path.join(__dirname,script),'--library',root,...args],
+    {encoding:'utf8',timeout:30000,windowsHide:true})
+  // Double only the stereo backing in the second half. Keep the centered high tone identical.
+  for (const role of ['mix','backing']) {
+    const bytes=wav(()=>0,1,rate*2)
+    for (let j=0;j<2*rate;j++) {
+      const phase=2*Math.PI*(j%rate)/rate
+      const lead=role==='mix' ? .1*Math.sin(7000*phase) : 0
+      for (let ch=0;ch<2;ch++) {
+        const bed=(j<rate ? .1 : .2)*Math.sin((800+ch*100)*phase)
+        bytes.writeFloatLE(lead+bed,bytes.length-16*rate+j*8+4*ch)
+      }
+    }
+    fs.writeFileSync(file,bytes)
+    for (const [i,section] of ['verse','chorus'].entries()) {
+      const p=run('reference.cjs','add','--type','master','--role',role,'--song','secretA',
+        '--section',section,'--passage','secret'+i,'--id',role+i,'--file',file,'--start',String(i),'--end',String(i+1))
+      assert.equal(p.status,0)
+    }
+  }
+  fs.unlinkSync(file)
+  function check(ok,...flags) {
+    const p=run('release-contrast.cjs','--song','secretTrial',...flags)
+    assert.equal(p.status,ok?0:1)
+    assert.equal(p.stderr,'')
+    assert.doesNotMatch(p.stdout,/secret|hidden-title|\.wav|\.json/i)
+    return JSON.parse(p.stdout)
+  }
+  const flags=['--backing','--confirm-aligned-editions']
+  for (const flag of flags) check(false,flag)
+  check(false,...flags,'--backing')
+  const {backing_context:r,...rest}=check(true,...flags)
+  assert.deepEqual(rest,check(true))
+  assert.equal(r.count,1)
+  assert.equal(r.high_db.backing.median_change_db,0)
+  assert(r.high_db.mix.median_change_db < -3)
+  assert.equal(r.high_db.directions.flat_backing,1)
+  assert.match(r.limitations.join(' '),/constant backing brightness/)
+})

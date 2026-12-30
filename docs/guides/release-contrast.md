@@ -34,6 +34,30 @@ Adjacent passages can share a key across sections and measure alike. Identical r
 
 A metric falls back if there are fewer than four matches, passage identity caused an exclusion or the omission medians have opposite signs before display rounding. A tie alone does not reverse direction. Display values round to 0.001 dB, with half steps rounded away from zero. Tiny opposing values can both display as zero. Check the reported reason before interpreting a range. Even a stable descriptive result depends on which recordings qualified. Artist independence, section labels and release history remain unverified. Arrangement and mastering can affect every measurement. These changes cannot establish vocal levels or processor settings.
 
+## Check the backing on the same passages
+
+Use this optional check to see whether the 5–10 kHz share also changed in the instrumental. Privately confirm the verse and chorus labels, the corresponding release and instrumental editions, and their alignment throughout both windows. Matching timestamps cannot establish these facts. If any pairing is uncertain, leave it out of the selected library or skip the check.
+
+Save the corresponding instrumental measurements with `reference.cjs add --type master --role backing`. For each passage, use the mix's song key, section, passage key, start and end seconds. Use a fresh record ID. Only use a known matching backing. Estimates and working mixes are ineligible.
+
+```sh
+node scripts/release-contrast.cjs --library ./private --song trial --backing --confirm-aligned-editions
+```
+
+Both flags are required together. Confirmation applies to this invocation only. The original mix report stays unchanged. The extra `backing_context` starts from its included recordings and counts each recording once, either in `count` or in one of its `excluded_songs` categories.
+
+| Exclusion | Meaning |
+| --- | --- |
+| `missing_backing` | No eligible backing readings for this song |
+| `incomplete_passage_identity` | A passage key is missing, even for a single reading |
+| `ambiguous_passage` | A role repeats a key within a section, or separate readings have identical frame bounds and all four measurements |
+| `unmatched_passage` | The two roles have different sets of section and passage keys |
+| `window_mismatch` | A paired start or end differs in the stored seconds |
+
+Song and passage keys ignore capitalization. Every passage must match uniquely. The check omits the whole recording if a match fails, so both roles always cover the same passages. Compare `backing_context.high_db.mix` with `backing_context.high_db.backing`. The top-level mix median may cover more recordings. Each role uses its own full-band energy as the denominator.
+
+`directions` counts recordings with the same or opposite direction before rounding and separates flat mix, flat backing and both flat. Shared direction cannot identify the cause. **Even constant backing brightness can hide a contribution.** In a generated control, doubling only the backing amplitude left its band share unchanged while the full mix's share fell by more than 3 dB. Subtracting these ratios cannot isolate a component.
+
 ## Generated check
 
 Run `node --test --test-concurrency=1 scripts/release-contrast.test.cjs` with FFmpeg and ffprobe available. The stereo fixture has six verses and six choruses from eight generated recordings. Subtracting the two section medians suggests a 3 dB rise in side energy. Each of the four matched recordings falls by 1 dB. The test checks that the command returns −1 dB and leaves the store unchanged.

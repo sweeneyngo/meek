@@ -47,7 +47,60 @@ function ambiguous(groups) {
   return false
 }
 
-function contrast(records,song) {
+// Restrict both medians to the same complete recordings. A passage key
+// normally belongs to one role, so cross-role use needs explicit confirmation.
+function backingContext(records,eligible) {
+  const bySong = new Map()
+  for (const r of records) {
+    if (r.type!=='master' || r.role!=='backing' || !['verse','chorus'].includes(r.section)) continue
+    const key = r.song.toLowerCase()
+    if (!eligible.has(key)) continue
+    if (!bySong.has(key)) bySong.set(key,[])
+    bySong.get(key).push(r)
+  }
+  const excluded_songs = {missing_backing:0,incomplete_passage_identity:0,ambiguous_passage:0,
+    unmatched_passage:0,window_mismatch:0}
+  const mix = [], backing = []
+  const directions = {same:0,opposite:0,flat_mix:0,flat_backing:0,both_flat:0}
+  const id = r=>r.section+'/'+r.passage.toLowerCase()
+  const delta = rows=>median(rows.filter(r=>r.section==='chorus').map(r=>r.metrics.high_db)) -
+    median(rows.filter(r=>r.section==='verse').map(r=>r.metrics.high_db))
+  for (const [key,full] of eligible) {
+    const bed = bySong.get(key)
+    if (!bed) { excluded_songs.missing_backing++; continue }
+    const all = [...full,...bed]
+    if (all.some(r=>r.version!==7)) { excluded_songs.incomplete_passage_identity++; continue }
+    const matches = new Map(bed.map(r=>[id(r),r]))
+    if (matches.size!==bed.length || new Set(full.map(id)).size!==full.length ||
+        ambiguous(all.map(r=>[r]))) {
+      excluded_songs.ambiguous_passage++
+      continue
+    }
+    if (full.length!==bed.length || full.some(r=>!matches.has(id(r)))) {
+      excluded_songs.unmatched_passage++
+      continue
+    }
+    if (full.some(r=>{
+      const other = matches.get(id(r))
+      return r.start!==other.start || r.end!==other.end
+    })) { excluded_songs.window_mismatch++; continue }
+    const m = delta(full), b = delta(bed)
+    mix.push(m)
+    backing.push(b)
+    if (Math.abs(m)<=1e-12) directions[Math.abs(b)<=1e-12?'both_flat':'flat_mix']++
+    else if (Math.abs(b)<=1e-12) directions.flat_backing++
+    else directions[opposite([m,b],0)?'opposite':'same']++
+  }
+  return {count:mix.length,excluded_songs,
+    high_db:{mix:summarize(mix,excluded_songs),backing:summarize(backing,excluded_songs),directions},
+    limitations:[
+      'Matching labels and times cannot verify edition or alignment. The subset may differ from the full cohort.',
+      'Shared direction cannot establish the cause. Even constant backing brightness can hide a change in backing level that affects the mix.'
+    ]}
+}
+
+function contrast(records,song,{backing=false,confirmAlignedEditions=false}={}) {
+  if (typeof backing!=='boolean' || backing!==confirmAlignedEditions) throw Error('Confirm aligned editions for backing comparison')
   if (typeof song!=='string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(song) ||
       /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(song)) throw Error('Invalid song key')
   const self = song.toLowerCase(), songs = new Map()
@@ -64,8 +117,9 @@ function contrast(records,song) {
 
   const excluded_songs = {verse_only:0,chorus_only:0,insufficient_stereo:0,incomplete_passage_identity:0,ambiguous_passage:0}
   const changes = Object.fromEntries(fields.map(k=>[k,[]]))
+  const eligible = backing ? new Map() : null
   let count = 0, repeated_readings = 0
-  for (const {verse,chorus} of songs.values()) {
+  for (const [key,{verse,chorus}] of songs) {
     if (!verse.length) { excluded_songs.chorus_only++; continue }
     if (!chorus.length) { excluded_songs.verse_only++; continue }
     // The reader stores a -120 dB floor even for mono. Keep a common cohort
@@ -77,12 +131,14 @@ function contrast(records,song) {
     const v = passages(verse), c = passages(chorus)
     if (!v || !c) { excluded_songs.incomplete_passage_identity++; continue }
     if (ambiguous([...v,...c])) { excluded_songs.ambiguous_passage++; continue }
+    eligible?.set(key,[...verse,...chorus])
     repeated_readings += verse.length+chorus.length-v.length-c.length
     for (const k of fields) changes[k].push(center(c,k)-center(v,k))
     count++
   }
   const metrics = Object.fromEntries(fields.map(k=>[k,summarize(changes[k],excluded_songs)]))
   return {version:1,change:'chorus_minus_verse',count,repeated_readings,excluded_records,excluded_songs,metrics,
+    ...(backing?{backing_context:backingContext(records,eligible)}:{}),
     limitations:[
       'Release, recording and section labels are user supplied. Side energy cannot verify the original channel layout.',
       'Matching times and measurements across passages leave reuse uncertain. Affected recordings are withheld.',
@@ -91,22 +147,24 @@ function contrast(records,song) {
 }
 
 function main(args) {
-  const options = {library:{type:'string'},song:{type:'string'}}
+  const options = {library:{type:'string'},song:{type:'string'},backing:{type:'boolean'},'confirm-aligned-editions':{type:'boolean'}}
   const {values,tokens} = parseArgs({args,options,tokens:true})
-  if (tokens.length!==2 || !values.library?.trim() || !values.song) throw Error('Invalid arguments')
+  const backing = values.backing, confirmAlignedEditions = values['confirm-aligned-editions']
+  if (tokens.length!==Object.keys(values).length || !values.library?.trim() || !values.song ||
+      backing!==confirmAlignedEditions) throw Error('Invalid arguments')
   const result = spawnSync(process.execPath,[path.join(__dirname,'reference.cjs'),'list','--library='+values.library],
     {encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:32*1024*1024})
   if (result.status!==0) throw Error('Cannot read reference library')
   const listing = JSON.parse(result.stdout)
   if (!listing.ok || listing.version!==1 || !Array.isArray(listing.records)) throw Error('Invalid listing')
-  return contrast(listing.records,values.song)
+  return contrast(listing.records,values.song,{backing,confirmAlignedEditions})
 }
 
 module.exports = {contrast}
 if (require.main===module) {
   try { console.log(JSON.stringify({ok:true,...main(process.argv.slice(2))})) }
   catch {
-    console.log(JSON.stringify({ok:false,error:'Check the reference library and supply --library DIR --song KEY once each.'}))
+    console.log(JSON.stringify({ok:false,error:'Check --library DIR --song KEY. Use --backing and --confirm-aligned-editions together only after checking sections, editions and alignment.'}))
     process.exitCode = 1
   }
 }

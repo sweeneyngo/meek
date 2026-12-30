@@ -42,6 +42,49 @@ fn readable(dir: &Path) -> String {
 }
 
 #[test]
+fn post_mix_review_uses_the_number_shown_inside_the_written_bundle() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "聲 音.wav", "aevalsrc=0.04*sin(2*PI*300*t):s=48000:d=2");
+    fixture(d, "bed.flac", "aevalsrc=0.1*sin(2*PI*400*t):s=48000:d=2");
+    let prepare = |flags: &[&str]| {
+        let out = cli()
+            .current_dir(d)
+            .args(["prepare", "--vocal", "聲 音.wav", "--inst", "bed.flac"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for text in [prepare(&["--inspect"]), prepare(&["--neutral", "--out", "neutral"])] {
+        assert!(!text.contains("Snapshot.lua") && !text.contains("meek retained"));
+    }
+    let name = "mix & edits";
+    let text = prepare(&["--out", name]);
+    let bundle = d.join(name);
+    assert!(bundle.join("Snapshot.lua").is_file());
+    assert!(text.contains("save your edited copy, stop playback and run Snapshot.lua"));
+    assert!(text.contains("inside the output folder") && text.contains("Replace N"));
+    let command = text.lines().find(|line| line.starts_with("meek retained")).unwrap();
+    assert_eq!(command, "meek retained --bundle . --snapshot snapshot-N.json --text");
+
+    let report: Value = serde_json::from_slice(&fs::read(bundle.join("report.json")).unwrap()).unwrap();
+    let snapshot = json!({"schema":1,"run":report["run"],"vocal":{"db":-1,"static_fader":true},
+        "instrumental":{"db":-2,"static_fader":true}});
+    fs::write(bundle.join("snapshot-17.json"), snapshot.to_string()).unwrap();
+    let example = command.replace('N', "17");
+    let review = cli()
+        .current_dir(&bundle)
+        .args(example.split_whitespace().skip(1))
+        .output()
+        .unwrap();
+    assert!(review.status.success(), "{review:?}");
+    let summary = String::from_utf8(review.stdout).unwrap();
+    assert!(summary.contains("AA edit review | plan vs snapshot") && summary.contains("snapshot +1.00 dB"));
+}
+
+#[test]
 fn neutral_and_warning_only_exports_are_valid_even_at_unity() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

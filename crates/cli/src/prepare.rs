@@ -745,6 +745,14 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     lines.push("No ambience audition. Insufficient paired activity or uncertain balance.".into());
                 }
             }
+            if o.out.is_some() && !o.neutral {
+                lines.push("After mixing, save your edited copy, stop playback and run Snapshot.lua in REAPER.".into());
+                lines.push("To compare with the plan, run this inside the output folder. Replace N with the number REAPER shows.".into());
+                lines.push("meek retained --bundle . --snapshot snapshot-N.json --text".into());
+                lines.push(
+                    "For a before-and-after check, also capture the untouched import. Snapshots cannot show editing time or intent.".into(),
+                );
+            }
             Ok(lines.join("\n"))
         }
         Err(e) => {

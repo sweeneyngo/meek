@@ -640,9 +640,25 @@ test('send notes distinguish direct-active coverage, median level and unavailabl
   const text = sendNotes({trial_send:'room',original_send_db:-23,trial_send_db:-26,
     send_check:{active_vocal,cues:[]}})
   for (const part of ['17 of 21 complete 100 ms blocks','original room return relative to direct vocal',
-    'stereo -26.38 dB','mono unavailable (fold cancellation)','sung word','No marked pause'])
+    'stereo -26.38 dB','mono unavailable (fold cancellation)','fading sung word','No marked pause','clearer with less Room'])
     assert(text.includes(part),part)
-  assert.doesNotMatch(text,/NaN|Infinity|undefined|null/)
+  assert.doesNotMatch(text,/NaN|Infinity|undefined|null|outside the marked pause|Pause at /)
+})
+
+test('Room notes invite a second listen without assigning a time to an unmarked fade',()=>{
+  const {sendNotes} = require('./preview.cjs')
+  // A fading ending at 3.60 s precedes the only measured pause, after a dry stop.
+  const level = {return_dbfs:-42,mix_dbfs:-31,mix_change_db:-0.02,difference_dbfs:-52.69}
+  const gap = {cue:'room_gap',start_frame:384960,end_frame:389760,stereo:level,mono:level}
+  const notes = (trial_send,db)=>sendNotes({trial_send,original_send_db:db,trial_send_db:db-3,send_check:{cues:[gap]}})
+  const text = notes('room',-21)
+  assert.match(text,/fading sung word outside the marked pause/)
+  assert.match(text,/clearer with less Room/)
+  assert.match(text,/Pause at 8\.02-8\.12 s/)
+  assert.match(text,/Start listening at 5\.02 s/)
+  assert.match(text,/original room return -42\.00 dBFS .*mix level change -0\.02 dB/)
+  assert.doesNotMatch(text,/3\.60|reverb|No marked pause/i)
+  assert.doesNotMatch(notes('echo',-30),/fading sung word|less Room/)
 })
 
 test('leveling comparisons keep both readings even at the edges of a print',()=>{

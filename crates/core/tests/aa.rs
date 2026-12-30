@@ -514,6 +514,21 @@ fn sustained_vocal_changes_are_opposite_auditions_only() {
 }
 
 #[test]
+fn a_buried_vocal_section_gets_half_its_drop_back_but_cuts_stay_small() {
+    let base = section_tone(28);
+    for (db, expected) in [(-10., 5.), (-8., 4.), (-3., 1.5), (10., -1.5)] {
+        let voice = section_change(&base, 10_f32.powf(db / 20.), 20);
+        let r = inspect_section(&voice, &base, false);
+        assert_eq!(r.sections.len(), 1, "{db}");
+        assert_eq!((r.sections[0].basis, r.sections[0].audition_db), ("vocal", expected));
+        assert!(r.plan.rides.is_empty());
+    }
+    // The same gap from a louder backing keeps the small limit.
+    let bed = section_change(&base, 10_f32.powf(8. / 20.), 20);
+    assert_eq!(inspect_section(&base, &bed, false).sections[0].audition_db, 1.5);
+}
+
+#[test]
 fn adjacent_mild_and_strong_vocal_shifts_offer_half_the_weaker_change() {
     let base = section_tone(28);
     let pair = |first: f32, second: f32| {

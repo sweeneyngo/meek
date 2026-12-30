@@ -50,7 +50,7 @@ local function section_trial(v)
   local first,last,delta,ramp=table.unpack(trial_section)
   assert(#trial_section==4 and ramp==28800 and first%1==0 and last%1==0)
   assert(first>=0 and last-first>2*ramp and last<=math.min(table.unpack(lengths))*48000+0.5)
-  assert(delta~=0 and math.abs(delta)<=1.5)
+  assert(delta~=0 and delta>=-1.5 and delta<=6)
   assert(space or ((entry=="Meek" or entry=="Foundation") and #sends==0))
   assert(r.CountTracks(0)==2+#sends)
   local path=dir.."section-curve.json"

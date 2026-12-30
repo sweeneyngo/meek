@@ -114,7 +114,7 @@ function sectionTrial(report,raw) {
     first%block===0 && last%block===0 && last-first>=2*block &&
     (!refined || (cue.basis==='vocal' && inset(start-first) && inset(last-end))) &&
     [plan.vocal,plan.instrumental].every(s=>last<=Math.round(s.frames*plan.clock/s.rate)) &&
-    Number.isFinite(delta) && Math.abs(delta)>0 && Math.abs(delta)<=1.5,
+    Number.isFinite(delta) && delta!==0 && delta>=-1.5 && delta<=(cue.basis==='vocal' ? 6 : 1.5),
     'Invalid section in the mix plan')
   return {number,start,end,delta,ramp:28800}
 }

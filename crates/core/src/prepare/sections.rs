@@ -28,6 +28,7 @@ pub struct Section {
 }
 
 const WIDTH: usize = 4 * SR / HOP;
+const MAX_LIFT_DB: f64 = 6.;
 
 // Select by position, not by paired-frame count. A gap must not pull
 // evidence from the next second into the ramp's listening cue.
@@ -173,7 +174,10 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
         let trim = if let Some(limit) = weaker {
             limit * 0.5
         } else {
-            (change.abs() * 0.5).min(1.5).min(residual)
+            // A long passage where only the voice drops can bury the words.
+            // Half of a qualifying change is at most 6 dB. Other moves stay small.
+            let limit = if vocal && dir > 0. { MAX_LIFT_DB } else { 1.5 };
+            (change.abs() * 0.5).min(limit).min(residual)
         };
         let left = span[0].0;
         let right = span[span.len() - 1].0;

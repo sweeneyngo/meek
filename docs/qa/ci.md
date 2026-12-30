@@ -1,6 +1,6 @@
 # Measuring CLI checks
 
-The workflow runs all three jobs on every pull request. Keep that default when changed files are unknown. A clean checkout needs Rust, Node, Python, FFmpeg and ffprobe. The CLI builds without a frontend or REAPER installation. The mutation job copies the workspace sources, logo and two-track fixtures into a temporary directory. The regular test job runs the two-file decoder round trip. The fault job exercises run attribution with a fixed plan and locally hashed bytes, so it can run all five mutations without downloading FFmpeg. No private recordings are needed.
+The workflow runs all three jobs on every pull request. Keep that default when changed files are unknown. A clean checkout needs Rust, Node, Python, FFmpeg and ffprobe. The CLI builds without a frontend or REAPER installation. The mutation job copies the workspace sources, logo and two-track fixtures into a temporary directory. The regular test job runs the two-file decoder round trip. The fault job exercises run attribution with a fixed plan and locally hashed bytes, so it can run without downloading FFmpeg. No private recordings are needed.
 
 | Change | test | breaks | site |
 | --- | --- | --- | --- |
@@ -8,7 +8,9 @@ The workflow runs all three jobs on every pull request. Keep that default when c
 | Instructions or examples | required | required | required |
 | Other or unknown paths | required | required | required |
 
-A failed command blocks the job. A fault must fail its named test after an unmodified pass. A compile failure or a missing test cannot satisfy that condition. The main tests retain optimization level 1. The disposable fault checks use level 0 to reduce recompilation. Remove the step-level override to return to level 1 if timings or fault detection regress. Keep the complete suite on both paths.
+The fault job runs all named baseline tests together once per package on the clean copy. Every named test must pass before the first edit. It then plants one fault at a time, runs its exact test and restores the original bytes. Each fault must fail its named test. A compile failure or a missing test cannot satisfy that condition. With ten faults in two packages this takes 12 Cargo invocations instead of 20.
+
+The main tests retain optimization level 1. The disposable fault checks use level 0 to reduce recompilation. Remove the step-level override to return to level 1 if timings or fault detection regress. Keep the complete suite on both paths.
 
 ## Baseline in seconds
 

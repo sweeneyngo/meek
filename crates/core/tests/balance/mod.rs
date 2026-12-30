@@ -123,3 +123,39 @@ fn silent_or_brief_backing_leaves_the_balance_alone() {
     assert!(p.reasons.iter().any(|s| s.contains("headroom")));
     assert!(0.98 * 10f64.powf(p.vocal_db / 20.) <= 10f64.powf(-1. / 20.));
 }
+
+#[test]
+fn gradual_trim_preserves_neutral_and_full_gain_on_both_sides() {
+    for level in [0.08, 0.6] {
+        let voice = stereo(SR, [level; 2]);
+        for sign in [-1., 1.] {
+            for (gap, expected) in [
+                (0.99, 0.),
+                (1., 0.),
+                (1.01, 0.03),
+                (1.25, 0.75),
+                (1.49, 1.47),
+                (1.5, 1.5),
+                (1.51, 1.51),
+                (2., 2.),
+                (2.01, 2.01),
+                (7., 6.),
+            ] {
+                let backing = level * 10f64.powf(sign * gap / 20.);
+                if backing >= 1. {
+                    continue;
+                }
+                let p = inspect(&voice, &stereo(SR, [backing; 2]));
+                let trim = p.vocal_db - p.instrumental_db;
+                assert!((trim - sign * expected).abs() < 0.001, "{sign} {gap} {trim}");
+                let peak = level * 10f64.powf(trim / 20.) + backing;
+                assert_eq!(p.instrumental_db < 0., peak > 10f64.powf(-1. / 20.));
+                assert!(peak * 10f64.powf(p.instrumental_db / 20.) <= 10f64.powf(-1. / 20.));
+                assert!(p.rides.is_empty());
+                if gap > 1. && gap < 1.5 {
+                    assert!(p.reasons.iter().any(|r| r.contains("three times the excess")));
+                }
+            }
+        }
+    }
+}

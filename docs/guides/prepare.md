@@ -10,6 +10,8 @@ meek prepare --inspect --vocal "dry vocal.wav" --inst backing.flac --space --bpm
 
 Choose either `--inspect` or `--out`. Inspection reads the two local files and uses the same analysis, faders, rides and optional effect decisions as export. It requires ffmpeg and ffprobe. It never starts REAPER or writes a project, media copy, profile or history. A successful JSON response has `status` set to `planned` with no run ID or usable importer. Leave out `--json` for readable settings and listening times. Leave input files unchanged until the command exits.
 
+For a reliable balance estimate, AA compares the median difference in K-weighted power between backing and vocal during shared activity. A difference of 1 dB or less leaves the relative level alone. Between 1 and 1.5 dB, the vocal fader moves by three times the excess over 1 dB. For example, a backing 1.25 dB above the vocal gives a 0.75 dB vocal lift. From 1.5 dB onward AA uses the measured difference up to 6 dB in either direction. Both tracks can also move down together for headroom. This gradual transition avoids a sudden 1 dB adjustment near the threshold. Check the result across quiet and loud passages.
+
 ## Make a session
 
 1. Export the dry vocal and mastered backing from the same timeline start. Retain rests and tails. Use different files with one or two channels, PCM WAV or FLAC, 8–192 kHz, at most 900 seconds and 1.1 GB each. Install ffmpeg and ffprobe on PATH.
@@ -187,7 +189,7 @@ The two media files are byte copies with fixed role names. plan.json contains de
 
 The schema-1 plan has two fixed roles, vocal and instrumental. Source frames are native. Phrases and ride endpoints are integer samples at 48 kHz. Fader and gain values are dB. Each vocal ride is identified by start sample, before FX, with 960-sample ramps. Faders follow automation. The aa-1 balance plan has no compressor, EQ, limiter, mastering, inferred synchronization or original-song dependency.
 
-The 10 ms analysis uses K-weighted frame power. Activity comes from the vocal alone, within 28 dB of its peak and above the silence floor. Gaps up to 80 ms are bridged and spans under 180 ms excluded. Median backing minus vocal power in dB suggests a relative trim. At least 50 overlapping frames are required. The deadband is 1 dB, the correction limit 6 dB and excessive differences or dispersion cause abstention. Both faders may be reduced for a conservative 1 dB sample-peak margin. This is not a true-peak guarantee. Isolated 80–350 ms excursions at least 5 dB above the phrase median receive a 3 dB cut when the surrounding levels agree. These provisional settings need listening tests and can mistake sustained noise for singing.
+The 10 ms analysis uses K-weighted frame power. Activity comes from the vocal alone, within 28 dB of its peak and above the silence floor. Gaps up to 80 ms are bridged and spans under 180 ms excluded. Median backing minus vocal power in dB suggests a relative trim. At least 50 overlapping frames are required. The deadband is 1 dB, full correction begins at 1.5 dB, the limit is 6 dB and excessive differences or dispersion cause abstention. Both faders may be reduced for a conservative 1 dB sample-peak margin. This is not a true-peak guarantee. Isolated 80–350 ms excursions at least 5 dB above the phrase median receive a 3 dB cut when the surrounding levels agree. These provisional settings need listening tests and can mistake sustained noise for singing.
 
 ## Evidence and release gate
 

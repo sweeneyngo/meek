@@ -946,7 +946,7 @@ fn tone_adds_one_final_editable_shelf_and_nothing_else() {
     );
     assert_eq!(shelf["controls"][1]["value"], toned["foundation"]["tone"]["shelf_gain_db"]);
     let script = fs::read_to_string(d.join("toned/Open Foundation.lua")).unwrap();
-    assert!(script.contains("{10,'Gain-High Shelf 4',4}"));
+    assert!(script.contains("{10,'Gain-High Shelf 4',2.5}"));
 }
 
 #[test]

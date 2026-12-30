@@ -32,6 +32,7 @@ pub(super) struct Selection {
     pub threshold: Option<f64>,
     pub candidates: Option<usize>,
     pub above_threshold: Option<usize>,
+    pub confirmed: Option<usize>,
     events: Vec<[usize; 2]>,
 }
 
@@ -150,7 +151,15 @@ fn context_hops(start: usize, end: usize, previous_end: usize, next_start: usize
     (before.len() >= 6 && after.len() >= 6).then_some((before, after))
 }
 
-pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typical_db: f64, range: &DeessRange) -> Selection {
+pub(super) fn select(
+    x: &Audio,
+    track: &super::Track,
+    gate: f64,
+    p: &MixPlan,
+    events: &[(&Observation, f64)],
+    typical_db: f64,
+    range: &DeessRange,
+) -> Selection {
     if events.len() < 3 || p.vocal.rate < 24000 {
         return Selection::default();
     }
@@ -192,12 +201,23 @@ pub(super) fn select(x: &Audio, p: &MixPlan, events: &[(&Observation, f64)], typ
     let threshold = (median(&candidates.iter().map(|&(_, db)| db).collect::<Vec<_>>()) - 4.)
         .clamp(range.threshold_floor_db, -12.)
         .round();
-    let selected: Vec<_> = candidates
+    let mut selected: Vec<_> = candidates
         .into_iter()
         .filter(|(_, db)| *db >= threshold + 2.)
         .map(|(span, _)| span)
         .collect();
     result.above_threshold = Some(selected.len());
+    if selected.len() < 3 {
+        return result;
+    }
+    // Check after the final margin so a veto can never lower the detector
+    // threshold and enable another, quieter event.
+    let count = selected.len();
+    selected.retain(|&[start, end]| {
+        super::review::supported_flank(&mut framer, track, gate, start, true)
+            && super::review::supported_flank(&mut framer, track, gate, end - HOP, false)
+    });
+    result.confirmed = (selected.len() != count).then_some(selected.len());
     if selected.len() >= 3 {
         result.threshold = Some(threshold);
         result.events = selected;
@@ -342,6 +362,53 @@ mod tests {
         assert_eq!(context_hops(20, 30, 15, 40), None);
         assert_eq!(context_hops(20, 30, 10, 35), None);
         assert_eq!(context_hops(5, 15, 0, 25), None);
+    }
+
+    #[test]
+    fn borderline_context_cannot_switch_on_an_insert_with_a_change_of_origin() {
+        // Shorten the lead-in to two of three identical bursts. At zero
+        // shift six 10 ms centers pass on each, but fewer than 60 of 100
+        // do on the finer grid. One more millisecond loses a coarse vote.
+        const MS: usize = SR / 1000;
+        for (lead, pad) in [(46, 0), (46, 1), (46, 5), (46, 10), (76, 0), (76, 1), (76, 5)] {
+            let src = Source {
+                rate: SR,
+                frames: (4000 + pad) * MS,
+                channels: 2,
+            };
+            let mut voice = Audio::zeros(src.frames);
+            let mut bed = Audio::zeros(src.frames);
+            for i in 0..4000 * MS {
+                let ms = i / MS;
+                let high = [1000, 2100, 3200].into_iter().any(|start| (start..start + 118).contains(&ms));
+                let quiet = [1000, 2100].into_iter().any(|start| (start - 180..start - lead).contains(&ms));
+                let t = TAU * (i % MS) as f64 / SR as f64;
+                let hz = if high { 7000. } else { 1000. };
+                for ch in &mut voice.0 {
+                    ch[i + pad * MS] = ((if quiet { 0.0001 } else { 0.04 }) * (hz * t).sin()) as f32;
+                }
+                for ch in &mut bed.0 {
+                    ch[i + pad * MS] = (0.04 * (800. * TAU * i as f64 / SR as f64).sin()) as f32;
+                }
+            }
+            let review = review_with_inserts(&voice, &bed, src.clone(), src, false, true).unwrap();
+            assert!(review.plan.rides.is_empty());
+            let f = review.foundation.unwrap();
+            let r = f.response.unwrap();
+            if lead == 76 {
+                assert_eq!(f.deess_threshold_db, Some(-35.));
+                assert_eq!(r.deess_spans.len(), 3);
+                assert_eq!(r.deess_confirmed, None);
+            } else {
+                if pad % 10 == 0 {
+                    assert_eq!(f.sibilant_events, 3);
+                    assert_eq!(r.deess_above_threshold, Some(3));
+                    assert_eq!(r.deess_confirmed, Some(1));
+                }
+                assert_eq!((f.deess_threshold_db, r.deess_ratio, f.leveling_threshold_db), (None, None, None));
+                assert!(r.deess_spans.is_empty());
+            }
+        }
     }
 
     #[test]

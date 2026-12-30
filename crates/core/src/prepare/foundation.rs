@@ -41,6 +41,9 @@ pub struct Response {
     /// None means the pass never ran. A measured zero is distinct.
     pub deess_candidates: Option<usize>,
     pub deess_above_threshold: Option<usize>,
+    /// Report only when the fine context check removed at least one event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deess_confirmed: Option<usize>,
     pub deess_spans: Vec<[usize; 2]>,
 }
 
@@ -196,7 +199,7 @@ pub(super) fn suggest(
     };
     if let Some((typical, deess_range)) = detector {
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
-        let selection = super::deess::select(x, p, &events, typical, &deess_range);
+        let selection = super::deess::select(x, v, gate, p, &events, typical, &deess_range);
         let leveling = drive.evaluate(&selection, notes, bed_end, &b.k);
         result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
@@ -214,6 +217,7 @@ pub(super) fn suggest(
             deess_range,
             deess_candidates: selection.candidates,
             deess_above_threshold: selection.above_threshold,
+            deess_confirmed: selection.confirmed,
             deess_spans: selection.wet_spans(x),
             leveling_ratio: leveling.ratio,
             deess_ratio: result

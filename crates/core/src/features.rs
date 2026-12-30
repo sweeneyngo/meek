@@ -19,28 +19,37 @@ pub struct Track {
     pub left: [Vec<f32>; 2],
 }
 
-pub fn track(x: &Audio, with_pitch: bool) -> Track {
+/// Identical weighting and rounding for regular hops and local timing checks.
+pub(crate) fn band_power(s: &[Vec<crate::dsp::C32>; 2]) -> (f32, [f32; NB]) {
     let t = &*T;
+    let (mut k, mut bands) = (0f64, [0f64; NB]);
+    for (bin, (a, b)) in s[0].iter().zip(&s[1]).enumerate() {
+        let power = a.norm_sqr() + b.norm_sqr();
+        k += f64::from(power * t.k_weight[bin]);
+        if let Some(band) = t.band_of_bin[bin] {
+            bands[band] += f64::from(power);
+        }
+    }
+    (k as f32, bands.map(|v| v as f32))
+}
+
+pub fn track(x: &Audio, with_pitch: bool) -> Track {
     let chunks = par_chunks(n_frames(x.len()), |r| {
         let (mut framer, mut pitcher) = (Framer::new(x), Pitcher::default());
         let mut out = Track::default();
-        let (mut mid, mut power) = (vec![0f32; crate::dsp::BINS], vec![0f32; crate::dsp::BINS]);
+        let mut mid = vec![0f32; crate::dsp::BINS];
         for frame in r {
             let s = framer.at(frame);
-            let (mut k, mut bands, mut mid_sum, mut side_sum) = (0f64, [0f64; NB], 0f64, 0f64);
-            for bin in 0..crate::dsp::BINS {
+            let (k, bands) = band_power(s);
+            let (mut mid_sum, mut side_sum) = (0f64, 0f64);
+            for (bin, m) in mid.iter_mut().enumerate() {
                 let (a, b) = (s[0][bin], s[1][bin]);
-                power[bin] = a.norm_sqr() + b.norm_sqr();
-                mid[bin] = ((a + b) / 2.0).norm_sqr();
-                mid_sum += f64::from(mid[bin]);
+                *m = ((a + b) / 2.0).norm_sqr();
+                mid_sum += f64::from(*m);
                 side_sum += f64::from(((a - b) / 2.0).norm_sqr());
-                k += f64::from(power[bin] * t.k_weight[bin]);
-                if let Some(band) = t.band_of_bin[bin] {
-                    bands[band] += f64::from(power[bin]);
-                }
             }
-            out.k.push(k as f32);
-            out.bands.push(bands.map(|v| v as f32));
+            out.k.push(k);
+            out.bands.push(bands);
             out.mid.push(mid_sum as f32);
             out.side.push(side_sum as f32);
             out.f0.push(if with_pitch { pitcher.f0(&mid) } else { f32::NAN });

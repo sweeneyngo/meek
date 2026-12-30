@@ -1,5 +1,7 @@
 //! Observations about the dry export. They never change the plan.
 use super::{Audio, HOP, MixPlan, T, Track, median, rounded};
+use crate::dsp::{Framer, NB, SR};
+use crate::features::band_power;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -46,13 +48,78 @@ fn stereo_tail(x: &Audio, start: usize, end: usize) -> bool {
     lr * lr < 0.9999 * ll * rr
 }
 
+const HISS: f64 = 0.55;
+const LOW: f64 = 0.25;
+
+fn shares(k: f32, bands: &[f32; NB]) -> (f64, f64) {
+    let t = &*T;
+    let (mut presence, mut top) = (0., 0.);
+    for (j, &hz) in t.centers.iter().enumerate() {
+        let share = f64::from(bands[j]) * t.k_band[j] / f64::from(k);
+        if (2000.0..5000.0).contains(&hz) {
+            presence += share;
+        }
+        if (5000.0..=10080.0).contains(&hz) {
+            top += share;
+        }
+    }
+    (presence, top)
+}
+
+fn active_level(level: f64, gate: f64) -> bool {
+    level >= gate && level > -85.
+}
+
+// Six supporting centers on the 10 ms grid can represent less than 60 ms.
+// Only recheck borderline sides of otherwise selected events. Move outward
+// from the first or last bright center to the edge of the same run, then
+// count the nearest 100 centers at 1 ms spacing. Never promote a dry cue.
+pub(super) fn supported_flank(framer: &mut Framer<'_>, track: &Track, gate: f64, edge: usize, before: bool) -> bool {
+    let at = |offset| {
+        if before {
+            edge.checked_sub(offset)
+        } else {
+            edge.checked_add(offset)
+        }
+    };
+    let high_share = |k: f32, bands: &[f32; NB]| active_level(super::db(f64::from(k)), gate).then(|| shares(k, bands).1);
+    let votes = (1..=10)
+        .filter(|i| {
+            at(i * HOP).is_some_and(|sample| {
+                let j = sample / HOP;
+                j < track.k.len() && high_share(track.k[j], &track.bands[j]).is_some_and(|s| s < LOW)
+            })
+        })
+        .count();
+    if votes != 6 {
+        return votes > 6;
+    }
+    let mut measure = |ms| {
+        let (k, bands) = band_power(framer.at_sample(at(ms * (SR / 1000))?));
+        high_share(k, &bands)
+    };
+    let extra = (1..10).take_while(|&ms| measure(ms).is_some_and(|s| s >= HISS)).count();
+    let mut support = 0;
+    for ms in 1..=100 {
+        if measure(extra + ms).is_some_and(|s| s < LOW) {
+            support += 1;
+            if support == 60 {
+                return true;
+            }
+        } else if ms - support > 40 {
+            return false;
+        }
+    }
+    false
+}
+
 pub(super) fn listen(x: &Audio, track: &Track, db: &[f64], p: &MixPlan, gate: f64, limit: usize) -> Vec<Observation> {
     let mut out = vec![];
     if p.phrases.is_empty() {
         return out;
     }
     let db = &db[..db.len().min(limit / HOP)];
-    let active = |x: f64| x >= gate && x > -85.;
+    let active = |x: f64| active_level(x, gate);
     let mut bright = vec![false; db.len()];
     let mut hiss = bright.clone();
     let mut top = vec![0.; db.len()];
@@ -61,24 +128,16 @@ pub(super) fn listen(x: &Audio, track: &Track, db: &[f64], p: &MixPlan, gate: f6
         if !active(db[i]) {
             continue;
         }
-        for (j, &hz) in T.centers.iter().enumerate() {
-            let share = f64::from(track.bands[i][j]) * T.k_band[j] / f64::from(track.k[i]);
-            if (2000.0..5000.0).contains(&hz) {
-                presence[i] += share;
-            }
-            if (5000.0..=10080.0).contains(&hz) {
-                top[i] += share;
-            }
-        }
+        (presence[i], top[i]) = shares(track.k[i], &track.bands[i]);
         bright[i] = presence[i] >= 0.60;
-        hiss[i] = top[i] >= 0.55;
+        hiss[i] = top[i] >= HISS;
     }
     // Require a return to less high-frequency energy. Sustained brightness is not a consonant.
     for (a, z) in runs(&hiss) {
         if !(5..=28).contains(&(z - a)) || a < 10 || z + 10 > db.len() {
             continue;
         }
-        let adjacent = |i: usize| active(db[i]) && top[i] < 0.25;
+        let adjacent = |i: usize| active(db[i]) && top[i] < LOW;
         if (a - 10..a).filter(|&i| adjacent(i)).count() < 6 || (z..z + 10).filter(|&i| adjacent(i)).count() < 6 {
             continue;
         }

@@ -159,10 +159,14 @@ impl<'a> Framer<'a> {
 
     /// The spectrum of both channels in the window around sample `frame * HOP`. Beyond its two ends the song is silent.
     pub fn at(&mut self, frame: usize) -> &[Vec<C32>; 2] {
+        self.at_sample(frame * HOP)
+    }
+
+    pub(crate) fn at_sample(&mut self, sample: usize) -> &[Vec<C32>; 2] {
         let t = &*T;
         // How much of the window lies before the song, and the first sample of the song that is in it.
-        let before = (N / 2).saturating_sub(frame * HOP);
-        let first = (frame * HOP).saturating_sub(N / 2);
+        let before = (N / 2).saturating_sub(sample);
+        let first = sample.saturating_sub(N / 2);
         for c in 0..2 {
             // The window takes the song in one run: asked sample by sample, this took far longer.
             let song = self.x.0[c].get(first..).unwrap_or_default();

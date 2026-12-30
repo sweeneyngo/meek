@@ -28,21 +28,101 @@ function control(name,expr,cues,roles=[]) {
   return inspect(name,cues,roles)
 }
 function inspect(name,cues,roles) {
-  const args = ['--vocal',file(name+'.wav'),'--inst',file('bed.wav'),'--responsive']
+  const result = analyze(name,'bed.wav')
+  assert.deepEqual(result.report.foundation.stages.map(s=>s.role),roles,name)
+  assert.equal(result.notes.length,cues,name)
+  return result
+}
+function analyze(name,backing) {
+  const args = ['--vocal',file(name+'.wav'),'--inst',file(backing),'--responsive']
   const report = JSON.parse(run(meek,['prepare',...args,'--inspect','--json']))
-  assert.deepEqual(report.foundation.stages.map(s=>s.role),roles,name)
   assert.deepEqual(report.plan.rides,[],name)
   assert(report.foundation.evidence?.paired_frames>=300,name)
   const notes = report.observations.filter(n=>n.kind==='possible_sibilance')
-  assert.equal(notes.length,cues,name)
   assert(notes.every(n=>n.confidence==='tentative'))
-  return {args,report,notes}
+  const spans = report.foundation.evidence.response.deess_spans
+  const deesser = report.foundation.stages.find(s=>s.role==='de_essing')
+  if (spans.length) assert.deepEqual(deesser?.wet_points,
+    [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,.25],[z-240,.25],[z,0]])],name)
+  else assert(!deesser,name)
+  return {args,report,notes,spans}
 }
 control('steady',hiss,0)
 assert(control('bright',tone(3000,.08),0).report.observations.some(n=>n.kind==='sustained_brightness'))
 control('two',burst('if(lt(t,4),'+hiss+','+vowel+')'),2)
 // Quiet multitone is a breath proxy only. It does not establish breath recognition.
 control('breath',burst([5400,6600,8200].map(hz=>tone(hz,.001)).join('+')),0)
+
+function writeMono(name,samples) {
+  const input = Buffer.alloc(samples.length*4)
+  const gain = 10**(-trim/20)
+  for (let i=0;i<samples.length;i++) input.writeFloatLE(samples[i]*gain,i*4)
+  execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','f32le','-ar','48000','-ac','1',
+    '-i','pipe:0','-threads','1','-c:a','pcm_f32le',file(name+'.wav')],{input,windowsHide:true,timeout:30000})
+}
+
+// Match the +1 dB plateau RMS of a continuous synthetic vowel (200 Hz)
+// with common gain, stronger upper harmonics or short high-band noise.
+function checkVoiced() {
+  const tau = 2*Math.PI, ms = 48, n = 5600*ms
+  const starts = [800,1600,2400,3200,4000,4800].map(t=>t*ms)
+  function group(first,last,weight) {
+    const x = new Float64Array(n)
+    let power = 0
+    for (let h=first;h<=last;h++) {
+      const w = weight(h)
+      power += w*w/2
+      for (let i=0;i<n;i++) x[i] += w*Math.sin(h*(tau*200*i/48000)+.51*h*h)
+    }
+    return x.map(v=>v/Math.sqrt(power))
+  }
+  const body = group(1,20,h=>.55/h+Math.exp(-.5*((h-15)/1.65)**2))
+  const high = group(29,41,h=>.2+Math.exp(-.5*((h-35)/2.8)**2))
+  const pulse = new Float64Array(n), noise = new Float64Array(n)
+  // Exclude every harmonic of the voice. The remaining 10 Hz bins are
+  // orthogonal to it over 100 ms. Use fresh seeded phases at each onset.
+  const bins = Array.from({length:301},(_,i)=>5500+10*i).filter(hz=>hz%200)
+  let seed = 171
+  for (const start of starts) {
+    for (let i=0;i<140*ms;i++) {
+      const u = Math.min(1,i/(20*ms),(140*ms-i)/(20*ms))
+      pulse[start+i] = .5-.5*Math.cos(Math.PI*u)
+    }
+    for (const hz of bins) {
+      seed = (Math.imul(1664525,seed)+1013904223)>>>0
+      const phase = tau*seed/2**32
+      for (let i=0;i<140*ms;i++) noise[start+i] += Math.sin(tau*hz*i/48000+phase)
+    }
+  }
+  writeMono('matched-bed',Float64Array.from({length:n},(_,i)=>.075*Math.sin(tau*800*i/48000)))
+  const results = {}
+  for (const name of ['common','voiced','noise']) {
+    const samples = Float32Array.from(pulse,(p,i)=>{
+      const lift = name==='common'?1:10**(8*p/20)
+      const gain = .048*10**(p/20)/Math.sqrt(.82+.18*lift*lift)
+      const top = name==='noise' ? high[i]+Math.sqrt(lift*lift-1)*noise[i]*Math.sqrt(2/bins.length) : high[i]*lift
+      return gain*Math.sqrt(.82)*body[i]+gain*Math.sqrt(.18)*top
+    })
+    const energy = a=>samples.subarray(a,a+100*ms).reduce((sum,v)=>sum+v*v,0)
+    for (const a of starts) assert(Math.abs(10*Math.log10(energy(a+20*ms)/energy(a-150*ms))-1)<1e-5,name)
+    writeMono(name,samples)
+    const {report,notes,spans} = analyze(name,'matched-bed.wav')
+    const bright = report.observations.filter(c=>c.kind==='sustained_brightness')
+    assert(bright.some(c=>c.start<200*ms && c.end>(name==='common'?5400:600)*ms),name)
+    assert.deepEqual(report.foundation.stages.map(s=>s.role),spans.length?['de_essing']:[],name)
+    // The original voiced control received six 90 ms Wet intervals (540 ms).
+    // Measure that exposure without requiring it to persist.
+    if (name==='common') assert(!notes.length && !spans.length,name)
+    if (name==='noise') {
+      assert.equal(notes.length,starts.length,name)
+      assert.equal(spans.length,starts.length,name)
+      for (const t of starts) assert(spans.some(([a,z])=>a<t+70*ms && z>t+70*ms),name)
+    }
+    for (const [a,z] of spans) assert(starts.some(t=>a>=t && a<z && z<=t+140*ms),name)
+    results[name] = {brightness:bright.length,cues:notes.length,spans,wet_frames:spans.reduce((s,[a,z])=>s+z-a,0)}
+  }
+  return results
+}
 
 // Keep the detector active with three anchors. A lone noise event could
 // otherwise stay dry just because there are too few qualifying bursts.
@@ -89,17 +169,10 @@ function checkGap() {
     return faded(band,.05)
   }
   function inspectGaps(name,samples,count) {
-    const input = Buffer.alloc(samples.length*4)
-    const gain = 10**(-trim/20)
-    for (let i=0;i<samples.length;i++) input.writeFloatLE(samples[i]*gain,i*4)
-    execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','f32le','-ar','48000','-ac','1',
-      '-i','pipe:0','-threads','1','-c:a','pcm_f32le',file(name+'.wav')],{input,windowsHide:true,timeout:30000})
-    const {report,notes} = inspect(name,count,count?['de_essing']:[])
-    const spans = report.foundation.evidence.response.deess_spans
-    assert.equal(spans.length,count,name)
-    if (count) assert.deepEqual(report.foundation.stages[0].wet_points,
-      [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,.25],[z-240,.25],[z,0]])],name)
-    return {report,notes,spans}
+    writeMono(name,samples)
+    const result = inspect(name,count,count?['de_essing']:[])
+    assert.equal(result.spans.length,count,name)
+    return result
   }
   const broad = burstNoise(5000,10000)
   lead.fill(0,(6400-120)*ms,(6560+120)*ms)
@@ -199,7 +272,7 @@ for (let i=0; i<5; ++i) {
 }
 if (ini==='-') {
   checkGap()
-  console.log(JSON.stringify({starts,evidence:report.foundation.evidence}))
+  console.log(JSON.stringify({starts,evidence:report.foundation.evidence,matched:checkVoiced()}))
   process.exit(0)
 }
 const profile = fs.realpathSync(ini)

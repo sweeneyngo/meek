@@ -99,7 +99,8 @@ function matchedEffects(fx,report) {
   if (!space && report.foundation.entry!=='Open Foundation.lua') return false
   return fx.stages.length>0 && fx.stages.length===inserts.length+sends.length && fx.stages.every((s,i)=>{
     const j=i-inserts.length, planned=j<0?inserts[i]:sends[j]
-    if (s.status!=='confirmed' || !text(s.effect) || s.effect!==planned.effect || !matchedControls(s,planned)) return false
+    if (s.status!=='confirmed' || s.unavailable_reason!=null) return false
+    if (!text(s.effect) || s.effect!==planned.effect || !matchedControls(s,planned)) return false
     if (i<inserts.length) {
       return s.track==='Vocal' && s.slot===i && text(s.role) && s.role===planned.role && s.routing===null &&
         (!planned.eq_band || ['index','type','enabled'].every(k=>s.eq_band?.measured?.[k]===planned.eq_band[k])) &&

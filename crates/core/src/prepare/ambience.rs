@@ -69,13 +69,18 @@ fn fall(x: &Audio) -> Option<f64> {
     let speed = &|low: f64| {
         let mut power = vec![0.; x.len() / HOP];
         for side in sides {
-            let mut chain = [pass(low, true), pass(low, true), pass(2. * low, false), pass(2. * low, false)].map(Filter::new);
+            let fresh = || [pass(low, true), pass(low, true), pass(2. * low, false), pass(2. * low, false)].map(Filter::new);
+            let mut chain = fresh();
             for (p, hop) in power.iter_mut().zip(side.chunks_exact(HOP)) {
                 let sum: f64 = hop
                     .iter()
                     .map(|&s| chain.iter_mut().fold(f64::from(s), |s, f| f.next(s)).powi(2))
                     .sum();
                 *p += sum / (HOP * sides.len()) as f64;
+                // In silence the filters would decay into subnormal numbers, which run about 100 times slower.
+                if sum < 1e-28 {
+                    chain = fresh();
+                }
             }
         }
         let levels: Vec<f64> = power.into_iter().map(|p| db(p + 1e-10)).collect();

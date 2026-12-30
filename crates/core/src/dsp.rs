@@ -82,10 +82,6 @@ impl Filter {
     pub fn next(&mut self, x: f64) -> f64 {
         let y = self.b[0] * x + self.held[0];
         self.held = [self.b[1] * x - self.a[0] * y + self.held[1], self.b[2] * x - self.a[1] * y];
-        // In silence these decay into subnormal numbers, which run about 100 times slower.
-        if self.held[0].abs() + self.held[1].abs() < 1e-30 {
-            self.held = [0.0; 2];
-        }
         y
     }
 }

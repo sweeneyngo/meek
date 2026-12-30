@@ -572,6 +572,50 @@ test('de-essing bypass requires three distinct untreated spans and exact 5 ms We
   }
 })
 
+test('direct de-essing compares the same loudest 5 ms in each original cue, including dry edges',t=>{
+  const { measureDeess } = require('./trial.cjs')
+  const print = blockPrinter(t,1)
+  const spans = [[8640,19200],[20640,22560],[26880,28800-336]]
+  const cues = [[8160,19680],[20160,23040],[26400,29280]].map(([start,end])=>({kind:'possible_sibilance',start,end}))
+  const off = Array(30000).fill(.125)
+  // Off-grid attack, louder gap outside either cue, sustained peak and a dry tail after a 7 ms trim.
+  for (const start of [8191,21093,29040]) off.fill(.5,start,start+240)
+  off.fill(.875,19680,20160)
+  const bypass = print(off)
+  const on = print(off.map((v,i)=>spans.some(([a,z])=>a<=i && i<z) ? v/2 : v))
+  const run = observations=>measureDeess(on,bypass,spans,true,{...report,observations}).events
+  const events = run([cues[2],cues[0],cues[1]])
+  const cut = 10*Math.log10(4)
+  assert.deepEqual(events.map(e=>e.peak_5ms),[
+    {start_frame:8191,position:'before',reduction_db:0},
+    {start_frame:21093,position:'full',reduction_db:cut},
+    {start_frame:29040,position:'after',reduction_db:0}
+  ])
+  assert(events.every(e=>e.reduction_db===cut))
+  for (const missing of [undefined,[],[cues[0],cues[0]],[{...cues[0],end:19679}],[{...cues[0],end:21120}],
+    [cues[0],{...cues[1],start:19200}]]) assert.equal(run(missing)[0].peak_5ms,null)
+  assert.equal(run(cues.slice(1))[1].peak_5ms.position,'full')
+  assert(!('peak_5ms' in measureDeess(on,bypass,spans,false,{...report,observations:cues}).events[0]))
+})
+
+test('a 5 ms peak crossing a Wet ramp includes the unchanged samples and keeps the bypass time',t=>{
+  const { measureDeess } = require('./trial.cjs')
+  const print = blockPrinter(t,1), spans = [[4800,7200]]
+  const observations = [{kind:'possible_sibilance',start:4320,end:7680}]
+  for (const [start,position] of [[4680,'rise'],[7080,'fall']]) {
+    const other = position==='rise' ? 7320 : 4320
+    const off = Array(8000).fill(.125).fill(.5,start,start+240).fill(.49,other,other+240)
+    const on = off.map((v,i)=>4800<=i && i<7200 ? v/2 : v)
+    const [event] = measureDeess(print(on),print(off),spans,true,{...report,observations}).events
+    assert.deepEqual(event.peak_5ms,{start_frame:start,position,reduction_db:10*Math.log10(1.6)})
+  }
+  const off = Array(8000).fill(.125).fill(.5,5200,5440)
+  const muted = print(off.slice().fill(0,5200,5440))
+  const [event] = measureDeess(muted,print(off),spans,true,{...report,observations}).events
+  assert.equal(event.peak_5ms,null)
+  assert(event.reduction_db>0)
+})
+
 test('send notes separate the selected effect from the marked window and the full mix',()=>{
   const {sendNotes} = require('./preview.cjs')
   const base = {trial_send:'echo',original_send_db:-28,trial_send_db:-31}

@@ -344,9 +344,51 @@ function measureLeveling(on,off,{peak,recovery,drop_db}) {
   return {peak_reduction_db:reduction(loud),recovery_reduction_db:reduction(soft),peak_difference}
 }
 
+// The original observation includes the dry edges. Wet starts one hop in,
+// but the end can move earlier by up to 20 ms in 1 ms steps.
+function deessPeak(on,off,spans,index,report) {
+  const {plan,observations} = report
+  if (plan?.clock!==48000 || !plan.vocal || !Array.isArray(observations)) return null
+  const [a,z] = spans[index], hop = 480, size = 240
+  const cues = observations.filter(c=>c?.kind==='possible_sibilance')
+  const matches = cues.filter(c=>c.start===a-hop)
+  if (matches.length!==1) return null
+  const {start,end} = matches[0], trim = end-hop-z
+  const limit = Math.ceil(plan.vocal.frames*48000/plan.vocal.rate)
+  if (!Number.isSafeInteger(limit) || start<0 || start%hop || !Number.isSafeInteger(end) || end%hop ||
+      end>limit || end>on.length/8 || end-start>28*hop ||
+      trim<0 || trim>960 || trim%48 || spans[index-1]?.[1]>start || spans[index+1]?.[0]<end ||
+      cues.some(c=>c!==matches[0] && c.start<end && c.end>start)) return null
+
+  // Scan every frame of the bypassed stereo cue. Re-sum the winning
+  // interval on both prints so identical samples give exactly zero dB.
+  const window = [on,off].map(f=>({...f,offset:f.offset+start*8,length:(end-start)*8}))
+  const energy = window.map(()=>new Float64Array(end-start))
+  eachBlock(window,(buffers,offset,n)=>{
+    for (const [j,b] of buffers.entries()) {
+      for (let i=0;i<n;i+=8) energy[j][(offset+i)/8] = b.readFloatLE(i)**2+b.readFloatLE(i+4)**2
+    }
+  })
+  let sum = 0, best = 0, first = 0
+  const bypass = energy[1]
+  for (let i=0;i<bypass.length;i++) {
+    sum += bypass[i]-(i>=size?bypass[i-size]:0)
+    if (i>=size-1 && sum>best) {
+      best = sum
+      first = i+1-size
+    }
+  }
+  const [enabled,bypassed] = energy.map(e=>e.subarray(first,first+size).reduce((s,x)=>s+x,0))
+  if (!enabled || !bypassed) return null
+  const frame = start+first
+  const position = frame+size<=a ? 'before' : frame<a+size ? 'rise' :
+    frame>=z ? 'after' : frame+size>z-size ? 'fall' : 'full'
+  return {start_frame:frame,position,reduction_db:10*Math.log10(bypassed/enabled)}
+}
+
 // A direct, final de-esser must leave the gaps untouched. Post-fader returns
 // can carry a change beyond its source event, so measure those gaps separately.
-function measureDeess(on,off,spans,direct) {
+function measureDeess(on,off,spans,direct,report) {
   assert(typeof direct==='boolean' && Array.isArray(spans) && spans.length>0,'Missing de-essing spans or mode')
   let last = -1
   for (const span of spans) {
@@ -377,7 +419,9 @@ function measureDeess(on,off,spans,direct) {
     const [enabled,bypassed] = energy[i]
     const reduction_db = enabled && bypassed ? 10*Math.log10(bypassed/enabled) : null
     if (direct) assert(reduction_db!==null,'Silent direct de-essing span')
-    return {start_frame,end_frame,reduction_db}
+    const event = {start_frame,end_frame,reduction_db}
+    if (direct && report) event.peak_5ms = deessPeak(on,off,spans,i,report)
+    return event
   })
   if (direct) assert(peak_difference>tolerance,'No measurable de-essing change')
   return {events,outside_peak_difference,peak_difference}

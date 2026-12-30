@@ -300,6 +300,8 @@ Read `trial/listen.txt` and run `trial/listen/Compare.lua` in a new empty projec
 
 Under `comparison.deess_check`, each event gives its start and exclusive end at 48 kHz. A positive `reduction_db` means the enabled version was quieter over that interval. The direct vocal must match bypass sample for sample everywhere else. Room and echo can carry a difference beyond the consonant, so the helper reports the largest outside difference separately for the wet vocal. A null wet reduction means at least one side of the window was silent. These measurements cannot establish which version sounds clearer.
 
+Each direct event also reports `peak_5ms`. Its `start_frame` marks the loudest 5 ms of broadband stereo RMS in the bypassed vocal over the original consonant cue, including its dry edges. Its `reduction_db` compares those same 240 frames with de-essing enabled. The `position` is `before` or `after` for a dry window, `rise` or `fall` for any overlap with that ramp, and `full` for the Wet plateau. An unchanged peak can accompany a quieter interval. The measurement is `null` if the cue timing is missing or ambiguous or either window is silent. It does not change the listening excerpt.
+
 ### Try less room or echo
 
 If a pause sounds washed out, try lowering the room send. If a repeat competes with the next word, try lowering the echo instead. Use the [offscreen setup](#print-a-fresh-aa-session-offscreen) and one new output folder per attempt.

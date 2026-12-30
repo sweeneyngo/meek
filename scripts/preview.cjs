@@ -370,7 +370,7 @@ function verifyBypass(job,receipt,original,trial,{cue,estimate,index,spans},repo
   const direct = renderStem(check,read(path.join(job.dir,'Space.rpp')),'direct')
   const bypass = renderStem({...check,receipt},read(path.join(job.dir,'Trial.rpp')),'trial-direct')
   if (spans) {
-    const dry = measureDeess(direct,bypass,spans,true)
+    const dry = measureDeess(direct,bypass,spans,true,report)
     const wet = measureDeess(before,after,spans,false)
     // Pick the largest change in either direction, including an unexpected lift.
     const event = dry.events.reduce((a,b)=>Math.abs(a.reduction_db)>=Math.abs(b.reduction_db)?a:b)

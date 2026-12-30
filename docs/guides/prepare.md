@@ -14,6 +14,8 @@ For a reliable balance estimate, AA compares the median difference in K-weighted
 
 If **Balance sensitivity** appears in `plan.reasons`, compare the cited passage with another part of the song before changing the vocal fader. The warning leaves the mix unchanged.
 
+When omitting that passage puts the measured gap within 1 dB of zero, the same reason may suggest an **Optional vocal trial**. Use its signed `--trial-vocal-db` change from the planned fader in the [preview helper](#print-a-fresh-aa-session-offscreen). AA suggests the move closest to halfway back toward the original balance that keeps both estimated gaps within 1 dB before rides and FX. Compare at matched loudness and check rendered peaks. The suggestion is never applied automatically.
+
 With at least 16 seconds on the shared timeline, AA recalculates the balance while omitting one 8-second block at a time, starting every 4 seconds. It keeps the original activity gate and phrases. Each estimate needs at least 8 seconds of remaining paired frames, a median difference within ±12 dB and a median absolute deviation no greater than 6 dB. AA applies the same ±6 dB fader cap and rounds to 0.01 dB. It reports the largest change in relative trim of at least 1 dB, choosing the earliest block on a tie.
 
 ## Make a session

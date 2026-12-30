@@ -49,6 +49,51 @@ fn repeated_consonants_do_not_hide_a_later_brightness_cue() {
 }
 
 #[test]
+fn sensitive_fader_trial_is_advice_in_the_selected_reason() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // Exercise a shared headroom trim as well as the relative move.
+    fixture(d, "voice.wav", "aevalsrc=0.46*sin(2*PI*300*t):s=48000:d=20");
+    // Omitting the first eight seconds leaves a gap of either +0.8 or
+    // -0.8 dB. Both round to the same zero trim. Only +0.8 allows a trial.
+    for (bed, gap) in [("same.wav", 0.8), ("opposite.wav", -0.8)] {
+        fixture(
+            d,
+            bed,
+            &format!(r"aevalsrc=0.46*sin(2*PI*300*t)*10^(if(lt(t\,8)\,2.2\,if(lt(t\,12)\,1.64\,{gap}))/20):s=48000:d=20"),
+        );
+    }
+    let report = |bed: &str, flags: &[&str]| {
+        let out = cli()
+            .current_dir(d)
+            .args(["prepare", "--vocal", "voice.wav", "--inst", bed])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let cue = "Balance sensitivity | Without 0-8 s the estimated relative vocal trim changes from +1.64 to +0.00 dB.";
+    let flag = "--trial-vocal-db=-0.82";
+    let opposite = report("opposite.wav", &["--inspect"]);
+    assert!(opposite.contains(cue) && !opposite.contains("--trial-vocal-db"), "{opposite}");
+    assert!(!report("same.wav", &["--inspect", "--neutral"]).contains("--trial-vocal-db"));
+    let machine = report("same.wav", &["--inspect", "--json"]);
+    let inspected: Value = serde_json::from_str(&machine).unwrap();
+    let plan = &inspected["plan"];
+    let reasons = plan["reasons"].as_array().unwrap();
+    let reason = reasons.iter().filter_map(Value::as_str).find(|r| r.contains(flag)).unwrap();
+    assert!(reason.starts_with(cue));
+    assert!(report("same.wav", &["--inspect"]).contains(reason));
+    let vocal = plan["vocal_db"].as_f64().unwrap();
+    let backing = plan["instrumental_db"].as_f64().unwrap();
+    assert!(backing < 0. && (vocal - backing - 1.64).abs() < 1e-8);
+    assert!(report("same.wav", &["--out", "session"]).contains(reason));
+    let saved: Value = serde_json::from_slice(&fs::read(d.join("session/report.json")).unwrap()).unwrap();
+    assert_eq!(saved["plan"], inspected["plan"]);
+}
+
+#[test]
 fn inspection_numbers_the_same_windows_as_the_section_trial() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

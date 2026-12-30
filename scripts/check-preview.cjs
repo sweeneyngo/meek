@@ -59,9 +59,9 @@ for (const mode of ['wrong','fader','envelope']) {
     importer = importer.replace(/^local points=.*$/m,'local points={}')
     inspect = inspect.replace(/^local rides=.*$/m,'local rides={}')
   } else {
-    importer = importer.replace('local gains={1.01,0}','local gains={0,0}')
+    importer = importer.replace('local gains={-0.49,0}','local gains={0,0}')
     if (mode === 'envelope') {
-      inspect = inspect.replace('local gain={1.01,0}','local gain={0,0}')
+      inspect = inspect.replace('local gain={-0.49,0}','local gain={0,0}')
         .replace('\nend\n\nlocal ok,err','\n'+oracle+'\nend\n\nlocal ok,err')
     }
   }

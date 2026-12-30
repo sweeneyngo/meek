@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
+const { findEqChange, measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -214,12 +214,12 @@ function eqTrial(report) {
   const {stages,evidence} = report.foundation || {}
   assert(stages?.[0]?.role==='low_mid' && stages[0].effect==='ReaEQ' &&
     stages.filter(s=>s.effect==='ReaEQ').length===1,'Need a single planned low-mid ReaEQ')
-  const {overlap,control} = evidence?.eq_audition || {}
+  const {overlap,control} = Object.hasOwn(evidence,'eq_audition') ? evidence.eq_audition : {overlap:null,control:null}
   const {plan} = report
   const end = Math.min(...[plan.vocal,plan.instrumental].map(s=>Math.ceil(s.frames*48000/s.rate)))
   const valid = pair=>Array.isArray(pair) && pair.length===2 && pair.every(Number.isSafeInteger) &&
     pair[0]>=0 && pair[1]<=end && pair[1]-pair[0]>=24000 && pair[1]-pair[0]<=96000
-  assert(valid(overlap) && (control===null || (valid(control) &&
+  assert(!Object.hasOwn(evidence,'eq_audition') || valid(overlap) && (control===null || (valid(control) &&
     (overlap[1]<=control[0] || control[1]<=overlap[0]))),'Need a sustained low-mid overlap cue')
   const gain = evidence.eq_gain_db
   assert([-0.5,-1,-1.5].includes(gain),'Unexpected low-mid gain')
@@ -240,9 +240,12 @@ function checkEqTrial(before,after,processing,insert) {
   return checkBypass(before,after,processing,insert.index,'low_mid')
 }
 
-function verifyEq(job,receipt,processing,pcm,alt,insert,shot) {
+function verifyEq(job,receipt,processing,pcm,alt,insert,shot,report) {
   const {lift,overlap,control,gain} = insert
-  const result = {overlap,control,gain_db:gain,lift_vocal_db:lift,...measureEq(pcm.vocal,alt.pcm.vocal,overlap)}
+  const window = overlap ?? findEqChange(pcm.vocal,alt.pcm.vocal,pcm.backing,report)
+  assert(window,'No active EQ comparison window clear of rides and de-essing')
+  const result = {overlap,control,gain_db:gain,lift_vocal_db:lift,...measureEq(pcm.vocal,alt.pcm.vocal,window)}
+  if (!overlap) result.measured_window = window
   if (control) result.control_change = measureEq(pcm.vocal,alt.pcm.vocal,control,false)
   if (lift===null) return result
   checkTrial(shot(2),shot(3),lift)
@@ -258,11 +261,12 @@ function verifyEq(job,receipt,processing,pcm,alt,insert,shot) {
 function compareEq(job,trial,check) {
   const inputs = [path.join(job.dest,'mix.wav'),path.join(trial,'mix.wav')]
   if (check.lift_vocal_db!==null) inputs.push(path.join(trial,'lift','mix.wav'))
-  const [a,z] = check.overlap
+  const [a,z] = check.overlap ?? check.measured_window
   const [start,end] = listeningWindow(Math.floor((a+z)/2),job.spec.frames)
   const monitor = require('./compare.cjs')([...inputs,path.join(trial,'listen'),String(start),String(end)])
   const time = frame=>((frame-start)/48000).toFixed(2)
   const extra = []
+  if (check.measured_window) extra.push('No sustained overlap cue. The strongest eligible change in the vocal with returns does not establish masking.')
   if (check.control) {
     const [first,last] = check.control
     const [left,right] = listeningWindow(Math.floor((first+last)/2),job.spec.frames)
@@ -498,7 +502,7 @@ function preview(args) {
         backing_identical:true, listening:'pending' }
       if (insert) {
         comparison.trial_bypass = bypass[0]
-        if (eq) comparison.eq_check = verifyEq(job,receipt,processing,pcm,alt,insert,shot)
+        if (eq) comparison.eq_check = verifyEq(job,receipt,processing,pcm,alt,insert,shot,report)
         else comparison[deess?'deess_check':'leveling_check'] = verifyBypass(job,receipt,pcm,alt.pcm,insert,report)
       } else {
         const delta = send ? -3 : section ? section.delta : Number(move[0])

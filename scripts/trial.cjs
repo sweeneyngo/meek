@@ -369,6 +369,50 @@ function measureDeess(on,off,spans,direct) {
 
 // Compare the wet vocal over the marked overlap. Downstream dynamics and
 // returns can change the level independently of the EQ's center gain.
+// Rank equal-duration windows by wet difference energy, never by assumed masking.
+function findEqChange(on,off,backing,{plan,foundation}) {
+  const {phrases,rides,vocal,instrumental} = plan
+  const avoid = [...rides.map(r=>[r.start,r.end]),...(foundation.evidence.response?.deess_spans ?? [])]
+    .sort((a,b)=>a[0]-b[0])
+  const end = Math.min(...[vocal,instrumental].map(s=>Math.floor(s.frames*48000/s.rate)))
+  const block = 4800, queue = []
+  let phrase=0, skip=0, best=null, energy=0
+  let x=0, y=0, bed=0, delta=0, peak=0
+  eachBlock([on,off,backing],([a,b,c],offset,n)=>{
+    for (let i=0;i<n;i+=4) {
+      const p=a.readFloatLE(i), q=b.readFloatLE(i), r=c.readFloatLE(i)
+      x+=p*p
+      y+=q*q
+      bed+=r*r
+      delta+=(p-q)**2
+      peak=Math.max(peak,Math.abs(p-q))
+      const z=(offset+i+4)/8
+      if (z%block) continue
+      assert(Number.isFinite(x+y+bed),'Invalid EQ samples')
+      while (skip<avoid.length && avoid[skip][1]<=z-block) skip++
+      while (phrase<phrases.length && phrases[phrase][1]<z) phrase++
+      if (Math.min(x,y,bed)<=block*2e-6 || (skip<avoid.length && avoid[skip][0]<z)) {
+        queue.length=0
+      } else {
+        queue.push({delta,peak})
+        if (queue.length>5) queue.shift()
+        const start=z-5*block
+        if (queue.length===5 && z<=end && phrase<phrases.length && phrases[phrase][0]<=start &&
+            queue.some(b=>b.peak>tolerance)) {
+          const score=queue.reduce((sum,b)=>sum+b.delta,0)
+          if (score>energy) {
+            best=[start,z]
+            energy=score
+          }
+        }
+      }
+      x=y=bed=delta=peak=0
+    }
+    assert(Number.isFinite(x+y+bed),'Invalid EQ samples')
+  })
+  return best
+}
+
 function measureEq(on,off,[a,z],requireChange=true) {
   assert(Number.isSafeInteger(a) && Number.isSafeInteger(z) && a>=0 && a<z && z<=on.length/8)
   const range = f=>({...f,offset:f.offset+8*a,length:8*(z-a)})
@@ -398,4 +442,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureRecovery, measureLeveling, measureDeess, measureEq, truePeak }
+module.exports = { trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureRecovery, measureLeveling, measureDeess, findEqChange, measureEq, truePeak }

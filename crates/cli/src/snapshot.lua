@@ -245,7 +245,12 @@ local function slot_record(role,t,i)
   local gain,routed="null",true
   if role~="Vocal" then gain,routed=return_send(t,fx,display) end
   local extra=""
-  if role=="Vocal" and fx=="ReaComp" and matched and not offline then
+  if offline and not fx then
+    -- Offline REAPER slots can lose their name. GUID equality identifies
+    -- only the original slot, never the plug-in type or its controls.
+    local same_slot=id~=nil and id==field(t,"_fx_"..i)
+    extra=',"slot_guid_matches":'..tostring(same_slot)
+  elseif role=="Vocal" and fx=="ReaComp" and matched and not offline then
     local ok,data,static=pcall(wet_envelope,t,i)
     extra=',"wet_envelope":'..(ok and data or "null")..',"static_wet":'..tostring(ok and static==true)
   elseif role=="Vocal" and fx=="ReaEQ" and matched and not offline then

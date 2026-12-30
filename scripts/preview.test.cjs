@@ -416,8 +416,10 @@ test('send trials require exactly one existing post-fader return and preserve th
     ['--space','--trial-section=1'],['--space','--trial-vocal-db=-1']])
     assert.throws(()=>preview(['--trial-send=room',...flags]),/trial/)
   assert.throws(()=>preview(['--space','--trial-send=delay']),/trial/)
-  const before = {vocal:{db:1},native:[{...room,routed:true},echo]}
-  const after = {...before,native:[{...room,routed:true,send_db:-24},echo]}
+  const before = {capture:{id:'11111111-1111-1111-1111-111111111111',unix_s:100},
+    vocal:{db:1},native:[{...room,routed:true},echo]}
+  const after = {...before,capture:{id:'22222222-2222-2222-2222-222222222222',unix_s:102},
+    native:[{...room,routed:true,send_db:-24},echo]}
   const fx = {stages:[{effect:room.effect,role:'room',routing:{routed:true,planned_send_db:-21,measured_send_db:-21}}]}
   const revised = checkSendTrial(before,after,fx,send)
   assert.equal(revised.stages[0].routing.measured_send_db,-24)
@@ -475,7 +477,9 @@ function bypassFixture(stages,index,envelope=null) {
   const before = {variant:'Space',vocal:{db:1,fx:inserts.map(({slot})=>({id:'fx-'+slot,enabled:true}))},
     native:chain.map(({slot,track,effect})=>({slot,track,effect,enabled:true,offline:false,matched:true,routed:true}))}
   before.native[index].wet_envelope = envelope
+  before.capture = {id:'11111111-1111-1111-1111-111111111111',unix_s:100}
   const after = structuredClone(before)
+  after.capture = {id:'22222222-2222-2222-2222-222222222222',unix_s:102}
   after.native[index].enabled = after.vocal.fx[index].enabled = false
   const expected = structuredClone(processing)
   expected.stages[index].status = 'bypassed'
@@ -637,4 +641,28 @@ test('low-mid comparison keeps a confirmed bell, its bypass and only a safe fade
     change(bad)
     assert.throws(()=>check(bad))
   }
+})
+
+test('new capture IDs do not mask unexpected trial changes',()=>{
+  const {checkTrial}=require('./trial.cjs')
+  const {checkSectionTrial}=require('./preview.cjs')
+  const first={id:'11111111-aaaa-aaaa-aaaa-111111111111',unix_s:123}
+  const next={id:'22222222-aaaa-aaaa-aaaa-222222222222',unix_s:123}
+  const vocal={db:0,static_fader:true,placement:{offset_s:0}}
+  const original={capture:first,vocal,instrumental:{db:0,static_fader:true}}
+  const trial={...original,capture:next,vocal:{...vocal,db:0.5}}
+  const change=x=>checkTrial(original,x,0.5)
+  change(trial)
+  change({...trial,capture:{...next,unix_s:128}})
+  checkSectionTrial(original,{...original,capture:next,vocal:{...vocal,static_fader:false}})
+  for(const capture of [null,undefined,first,{...first,id:first.id.toUpperCase()},
+    {...next,unix_s:0},{...next,unix_s:0.1},{...next,id:'bad'},{...next,extra:true}]) {
+    assert.throws(()=>change({...trial,capture}))
+  }
+  const {capture,...legacy}=trial
+  assert.throws(()=>change(legacy))
+  assert.throws(()=>change({...trial,vocal:{...trial.vocal,placement:{offset_s:1}}}))
+  assert.throws(()=>change({...trial,unexpected:true}))
+  assert.deepEqual(original.capture,first)
+  assert.deepEqual(trial.capture,next)
 })

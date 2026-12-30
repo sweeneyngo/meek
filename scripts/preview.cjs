@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { findEqChange, measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
+const { checkTrialSnapshot, findEqChange, measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -123,7 +123,7 @@ function checkSectionTrial(before,after) {
   // setting in either snapshot may change, including the original track trim.
   assert(before.vocal?.static_fader===true && before.instrumental?.static_fader===true,
     'The original needs two static faders')
-  assert.deepEqual(after,{...before,vocal:{...before.vocal,static_fader:false}},
+  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,static_fader:false}},
     'Expected only the vocal Volume envelope to change')
 }
 
@@ -157,7 +157,7 @@ function checkSendTrial(before,after,processing,send) {
   const measured = after.native[expected.native.indexOf(matches[0])]?.send_db
   assert(close(measured,target),'Wrong trial send')
   matches[0].send_db = measured
-  assert.deepEqual(after,expected,'Expected only the selected send to change')
+  checkTrialSnapshot(after,expected,'Expected only the selected send to change')
   const revised = structuredClone(processing)
   const stage = revised.stages.find(s=>s.role===role)
   assert(stage?.effect===effect && stage.routing.routed && stage.routing.planned_send_db===db &&
@@ -358,7 +358,7 @@ function checkBypass(before,after,processing,index,role) {
     stage.role===role && stage.status==='confirmed' && native.matched && native.offline===false &&
     native.enabled===true && fx?.enabled===true && fx.id, 'Unconfirmed '+role+' insert')
   native.enabled = fx.enabled = false
-  assert.deepEqual(after,expected,'Expected only the '+role+' insert to be bypassed')
+  checkTrialSnapshot(after,expected,'Expected only the '+role+' insert to be bypassed')
   stage.status = 'bypassed'
   return revised
 }

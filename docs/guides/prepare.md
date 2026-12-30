@@ -113,7 +113,7 @@ With adaptive `--space`, play the preceding line and the next few words against 
 In `space.evidence`, `room_gap` and `echo_entry` are dry-input checks. Each `start` and exclusive `end` use the 48 kHz plan clock. The earlier window begins at `source_start` and has the same length. The `dry_gap_db` value ranks examples within each check. It does **not** measure the effect, its audibility or its decay.
 
 - Room compares the last 100 ms of a phrase with the following 100 ms of backing using the planned faders. At least five of ten source frames must be active. The pause must have no active frames and the dry voice must fall by at least 12 dB.
-- Echo compares the 80 ms of dry voice one tap earlier with the first 80 ms of the new phrase. The tap is rounded to the nearest 10 ms for analysis only. The two windows must share at least two consecutive active frames at the same offsets. This is stricter than the general overlap count used to set the send.
+- Echo requires two consecutive matching active frames on the 10 ms grid, a stricter check than the overlap count used to set the send. To rank eligible examples, AA compares the first 80 ms of the new phrase with 80 ms of dry voice one planned tap earlier. The earlier window starts at the nearest 48 kHz sample and must fit in the input.
 - Both require backing above −65 dBFS after the planned fader during the marked interval. AA selects the largest qualifying difference, taking the earliest tie at 0.01 dB. A missing example means the check lacked support. The fixed comparison has no adaptive evidence.
 
 The cues ignore the sound of the inserts and the returns. They do not alter the mix. A repeat may be too quiet to hear even when it lines up with a word.

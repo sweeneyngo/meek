@@ -1865,7 +1865,7 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
         assert!((result.echo_db.unwrap() - echo).abs() < 1e-9);
     }
     p.vocal_db = 0.;
-    let inspect = |a: &Audio, b: &Audio| ambience(a, b, &p, &[], 250.9);
+    let inspect = |a: &Audio, b: &Audio| ambience(a, b, &p, &[], 250.);
     assert_eq!(inspect(&voice, &Audio::zeros(SR)).room_gap, None);
     let actual = inspect(&voice, &bed);
     assert_eq!(actual, inspect(&voice, &bed));
@@ -1878,6 +1878,9 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     let echo = actual.echo_entry.unwrap();
     assert_eq!((echo.source_start, echo.start, echo.end), (75 * HOP, 100 * HOP, 108 * HOP));
     assert_eq!(echo.dry_gap_db, -3.01);
+    let shifted = ambience(&voice, &bed, &p, &[], 250.9).echo_entry.unwrap();
+    assert_eq!(shifted.source_start, echo.source_start - 43);
+    assert_eq!(shifted.dry_gap_db, -2.91);
 
     // Same count, but the earlier and later signals light up on disjoint hops.
     for ch in &mut voice.0 {
@@ -1902,6 +1905,67 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
         ch.fill(0.08);
     }
     assert_eq!(inspect(&voice, &bed).room_gap, None);
+
+    // The rounded source fits exactly at frame zero. A longer tap would
+    // start before the file. Keep the overlap count and send in either case.
+    p.phrases[0][1] = 10 * HOP;
+    p.phrases[1][0] = 25 * HOP;
+    let mut at_zero = ambience(&voice, &bed, &p, &[], 250.);
+    assert_eq!(at_zero.echo_entry.take().unwrap().source_start, 0);
+    assert_eq!(at_zero, ambience(&voice, &bed, &p, &[], 250.9));
+}
+
+#[test]
+fn echo_entry_ranks_the_exported_tap_without_changing_grid_evidence() {
+    use meek_core::prepare::ambience;
+    const MS: usize = SR / 1000;
+    let mut voice = Audio::zeros(9300 * MS);
+    let mut bed = Audio::zeros(voice.len());
+    let sine = |hz: f64, i: usize| 0.04 * (std::f64::consts::TAU * hz * i as f64 / SR as f64).sin();
+    for ch in &mut bed.0 {
+        for (i, x) in ch.iter_mut().enumerate() {
+            *x = sine(800., i) as f32;
+        }
+    }
+    // Two earlier windows catch opposite slopes. Moving them earlier
+    // includes more of the first release and less of the third phrase's attack.
+    let mut tone = |start: usize, len: usize| {
+        for ch in &mut voice.0 {
+            for (i, x) in ch[start * MS..(start + len) * MS].iter_mut().enumerate() {
+                let gain = i.min(len * MS - i).min(20 * MS) as f64 / (20 * MS) as f64;
+                *x = (sine(1000., i) * gain) as f32;
+            }
+        }
+    };
+    for (i, len) in [640, 450, 600, 450, 450, 450, 450, 450, 450].into_iter().enumerate() {
+        tone(100 + 1000 * i, len);
+    }
+    tone(2776, 144);
+    let src = Source {
+        rate: SR,
+        frames: voice.len(),
+        channels: 2,
+    };
+    let p = plan(&voice, &bed, src.clone(), src, false).unwrap();
+    let inspect = |delay| ambience(&voice, &bed, &p, &[], delay);
+    let mut grid = inspect(380.);
+    assert_eq!(
+        (grid.tested_starts, grid.overlapping_starts, grid.sustained_coincident_starts),
+        (8, 2, 2)
+    );
+    assert_eq!((grid.room_db, grid.echo_db), (Some(-21.), Some(-30.)));
+    let cue = grid.echo_entry.take().unwrap();
+    assert_eq!((cue.source_start, cue.start, cue.dry_gap_db), (130560, 148800, -7.96));
+    // 78 and 79 BPM both round to 380 ms for activity and routing.
+    for (delay, source, entry, gap) in [(384.6, 34339, 52800, -7.75), (379.7, 130574, 148800, -7.83)] {
+        let mut result = inspect(delay);
+        let cue = result.echo_entry.take().unwrap();
+        assert_eq!(
+            (cue.source_start, cue.start, cue.end, cue.dry_gap_db),
+            (source, entry, entry + 80 * MS, gap)
+        );
+        assert_eq!(result, grid);
+    }
 }
 
 #[test]

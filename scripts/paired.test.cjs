@@ -775,10 +775,11 @@ test('summary leaves listening keys sealed and refuses malformed private input a
 
 // Generated receipts only. Exercise real trial fingerprints with deterministic
 // take orders and tiny stand-ins for playback files, without rendering audio.
-function trialFolder(dir,start,order,preferred,damage='',source=dir) {
+function trialFolder(dir,range,order,preferred,damage='',source=dir) {
   const folder=fs.mkdtempSync(path.join(dir,'private-trial-'))
   const labels=[...'ABC'].slice(0,order.length)
-  const monitor={rate:48000,start_frame:start,end_frame_exclusive:start+480000,residual_lu:0}
+  const [start,end]=Array.isArray(range)?range:[range,range+480000]
+  const monitor={rate:48000,start_frame:start,end_frame_exclusive:end,residual_lu:0}
   if (source!==null && labels.length===3) monitor.source_set=require('node:crypto').createHash('sha256').update(source).digest('hex')
   const key={}
   fs.writeFileSync(path.join(folder,'Compare.lua'),'-- private-script')
@@ -874,6 +875,7 @@ test('one missing decision keeps all eligible songs blind without reading any or
     assert.equal(result.eligible,2)
     assert.equal(result.overall,null)
     assert.equal(result.by_passage,null)
+    assert(!Object.hasOwn(result,'verse_chorus_overlap'))
     assert.doesNotMatch(JSON.stringify(result),privateReview)
     assert.doesNotMatch(JSON.stringify(result),/"(?:order|preferred|damage|[ABC])":/)
     assert.equal(reveals,0)
@@ -890,6 +892,33 @@ test('one missing decision keeps all eligible songs blind without reading any or
     fs.writeFileSync(rating,JSON.stringify(card))
   }
   pending()
+})
+
+test('review describes verse and chorus intersection without counting nested controls',t=>{
+  function group(key,verse,chorus) {
+    const ranges={verse,chorus,protected:[48000,240000]}
+    const dir=summaryPair(t,key,(m,a)=>{m.frames_48000=a.frames_48000=ranges})
+    return [dir,...Object.values(ranges).map(r=>trialFolder(dir,r,[1,2,3],'tie'))]
+  }
+  const touching=group('private-touch',[0,480000],[480000,960000])
+  const disjoint=group('private-gap',[0,480000],[720000,1200000])
+  const one=group('private-one',[0,480000],[479999,719999])
+  const near=group('private-near',[1,480001],[0,480000])
+  const contained=group('private-contained',[0,720000],[240000,480000])
+  function note(...groups) {
+    const result=main(['review',...groups.flat()])
+    assert.equal(result.status,'reviewed')
+    assert.equal(result.overall.passages,3*groups.length)
+    assert.doesNotMatch(JSON.stringify(result),privateReview)
+    return result.verse_chorus_overlap
+  }
+  assert.deepEqual(note(touching,disjoint),{recordings:2,overlapping_recordings:0,maximum_fraction_of_shorter:0})
+  assert.equal(note(one).maximum_fraction_of_shorter,1/240000)
+  const mixed=note(disjoint,one,near,touching)
+  assert.deepEqual(mixed,{recordings:4,overlapping_recordings:2,maximum_fraction_of_shorter:479999/480000})
+  assert.deepEqual(note(near,touching,disjoint,one),mixed)
+  assert.equal(note(contained).maximum_fraction_of_shorter,1)
+  assert(!Object.hasOwn(main(['summarize',near[0]]),'verse_chorus_overlap'))
 })
 
 test('timing and listening allow overlapping passages but reject duplicate worksheet ranges',t=>{
@@ -972,6 +1001,7 @@ test('review uses summary exclusions before opening any excluded comparison fold
   assert.equal(empty.status,'empty')
   assert.equal(empty.eligible,0)
   assert.equal(empty.overall,null)
+  assert(!Object.hasOwn(empty,'verse_chorus_overlap'))
   const ok=reviewPair(t,'private-ok')
   const result=main(['review',...excluded,...ok])
   assert.deepEqual(result.excluded,main(['summarize',...dirs,ok[0]]).excluded)
@@ -979,6 +1009,7 @@ test('review uses summary exclusions before opening any excluded comparison fold
   assert.equal(result.eligible,1)
   assert.equal(result.overall.recordings,1)
   assert.equal(result.overall.passages,3)
+  assert.equal(result.verse_chorus_overlap.recordings,1)
   assert.doesNotMatch(JSON.stringify(result),privateReview)
 })
 

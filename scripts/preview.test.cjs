@@ -303,8 +303,8 @@ test('choose one numbered cue from the current balance, Foundation or Space plan
     assert.throws(()=>sectionTrial({plan,sections:[{...first,...bad}]},'1'),/section/)
   }
   const lift = (basis,audition_db)=>sectionTrial({plan,sections:[{...first,basis,audition_db}]},'1').delta
-  assert.equal(lift('vocal',6),6)
-  for (const bad of [['vocal',6.01],['vocal',-1.51],['backing',1.51]]) assert.throws(()=>lift(...bad),/section/)
+  assert.equal(lift('vocal',9),9)
+  for (const bad of [['vocal',9.01],['vocal',-1.51],['backing',1.51]]) assert.throws(()=>lift(...bad),/section/)
   assert.throws(()=>sectionTrial({plan,sections:[]},'1'),/No such section/)
   const room = {effect:'ReaVerbate', send_db:-21}, echo = {effect:'ReaDelay', send_db:-28}
   const space = {entry:'Open Space.lua',source:'Vocal',mode:'post_fader',wet_only:true,returns:[room,echo]}

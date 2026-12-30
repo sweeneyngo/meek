@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { execFileSync } = require('node:child_process')
 const checkInsert = require('./check-insert.cjs')
 const { run } = require('./preview.cjs')
 const [meek,ini,folder,option,...extra] = process.argv.slice(2)
@@ -24,6 +25,9 @@ const burst = (event,base=vowel,period=2) =>
   'if(between(mod(t,'+period+'),0.4,0.56),'+event+','+base+')'
 function control(name,expr,cues,roles=[]) {
   make(expr,name+'.wav')
+  return inspect(name,cues,roles)
+}
+function inspect(name,cues,roles) {
   const args = ['--vocal',file(name+'.wav'),'--inst',file('bed.wav'),'--responsive']
   const report = JSON.parse(run(meek,['prepare',...args,'--inspect','--json']))
   assert.deepEqual(report.foundation.stages.map(s=>s.role),roles,name)
@@ -39,6 +43,67 @@ assert(control('bright',tone(3000,.08),0).report.observations.some(n=>n.kind==='
 control('two',burst('if(lt(t,4),'+hiss+','+vowel+')'),2)
 // Quiet multitone is a breath proxy only. It does not establish breath recognition.
 control('breath',burst([5400,6600,8200].map(hz=>tone(hz,.001)).join('+')),0)
+
+// Keep the detector active with three anchors. A lone noise event could
+// otherwise stay dry just because there are too few qualifying bursts.
+function checkGap() {
+  const ms = 48, tau = 2*Math.PI, anchors = [400,2400,4400]
+  const lead = Float64Array.from({length:8000*ms},(_,i)=>.08*Math.sin(tau*i/ms))
+  for (const at of anchors) {
+    for (let i=at*ms;i<(at+160)*ms;i++) lead[i] = .05*Math.sin(tau*7*i/ms)
+  }
+  // Include the 10 ms fades when matching RMS to the reference sine.
+  function place(at,x,peak) {
+    let energy = 0
+    for (let i=0;i<x.length;i++) {
+      x[i] *= Math.min(1,i/(10*ms),(x.length-i)/(10*ms))
+      energy += x[i]**2
+    }
+    const gain = peak*Math.sqrt(x.length/(2*energy))
+    lead.set(x.map(v=>v*gain),at*ms)
+  }
+  // A held 200 Hz harmonic stack with vibrato and a strong 3 kHz formant.
+  const bright = new Float64Array(760*ms)
+  for (let h=1;h<=48;h++) {
+    const amp = .45/h+.8*Math.exp(-.5*((h-15)/1.8)**2)+.15*Math.exp(-.5*((h-34)/4)**2)
+    for (let i=0;i<bright.length;i++) {
+      const t = tau*i/48000
+      bright[i] += amp*Math.sin(h*(200*t+.4*Math.sin(5*t))+.4*h*h)
+    }
+  }
+  place(5000,bright,.08)
+  // Seeded noise through a 5–10 kHz windowed-sinc bandpass.
+  const band = new Float64Array(160*ms)
+  let seed = 162
+  const noise = Float64Array.from({length:band.length+128},()=>{
+    seed = (Math.imul(1664525,seed)+1013904223)>>>0
+    return seed/2**31-1
+  })
+  for (let k=-64;k<=64;k++) {
+    const sinc = hz=>k ? Math.sin(tau*k*hz/48000)/(Math.PI*k) : 2*hz/48000
+    const weight = (sinc(10000)-sinc(5000))*(.5+.5*Math.cos(Math.PI*k/64))
+    for (let i=0;i<band.length;i++) band[i] += weight*noise[i+k+64]
+  }
+  lead.fill(0,(6400-120)*ms,(6560+120)*ms)
+  place(6400,band,.05)
+  const input = Buffer.alloc(lead.length*4)
+  const gain = 10**(-trim/20)
+  for (let i=0;i<lead.length;i++) input.writeFloatLE(lead[i]*gain,i*4)
+  execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','f32le','-ar','48000','-ac','1',
+    '-i','pipe:0','-threads','1','-c:a','pcm_f32le',file('gap.wav')],{input,windowsHide:true,timeout:30000})
+  const {report,notes} = inspect('gap',3,['de_essing'])
+  assert(report.observations.some(c=>c.kind==='sustained_brightness' && c.start<=5100*ms && c.end>=5660*ms))
+  const spans = report.foundation.evidence.response.deess_spans
+  assert.equal(spans.length,anchors.length)
+  assert.deepEqual(report.foundation.stages[0].wet_points,
+    [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,.25],[z-240,.25],[z,0]])])
+  for (const [i,at] of anchors.entries()) {
+    const [a,z] = spans[i]
+    assert(notes[i].start<=a && a<=(at+40)*ms && z>=(at+120)*ms && z<=notes[i].end)
+    assert(a>=at*ms && z<=(at+160)*ms,'Expected Wet only inside the three 7 kHz bursts')
+  }
+}
+
 const weak = control('weak',burst(tone(7000,.014),tone(1000,.16)),4)
 // These weak events miss the relative-level check at the original gain
 // and fall below the event floor on both quieter exports.
@@ -102,6 +167,7 @@ for (let i=0; i<5; ++i) {
   assert(b<=starts[i]+1920 && c>=starts[i]+5760,'Missing wet plateau')
 }
 if (ini==='-') {
+  checkGap()
   console.log(JSON.stringify({starts,evidence:report.foundation.evidence}))
   process.exit(0)
 }

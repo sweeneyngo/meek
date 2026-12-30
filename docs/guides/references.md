@@ -101,6 +101,8 @@ For example, if either signal is active in 11 blocks of 100 ms, both must be act
 
 ### Compare aligned stems across songs
 
+Use the [finished stereo comparison](release-contrast.md) to measure changes within releases using matched verse and chorus labels.
+
 [Compare verse and chorus within the same recordings](pair-sections.md) before interpreting differences between sections.
 
 Use `add-stems` to keep a passage's measured medians and activity counts in a local `.aa-pairs` store. Use `compare-stems` to measure another passage against those records without saving it. Both commands apply the checks above. A rejected selection returns a fallback without adding a record. Missing depth leaves a valid prominence measurement usable.

@@ -49,18 +49,19 @@ control('breath',burst([5400,6600,8200].map(hz=>tone(hz,.001)).join('+')),0)
 function checkGap() {
   const ms = 48, tau = 2*Math.PI, anchors = [400,2400,4400]
   const lead = Float64Array.from({length:8000*ms},(_,i)=>.08*Math.sin(tau*i/ms))
+  const body = lead.slice(0,5000*ms)
   for (const at of anchors) {
     for (let i=at*ms;i<(at+160)*ms;i++) lead[i] = .05*Math.sin(tau*7*i/ms)
   }
   // Include the 10 ms fades when matching RMS to the reference sine.
-  function place(at,x,peak) {
+  function faded(x,peak) {
     let energy = 0
     for (let i=0;i<x.length;i++) {
       x[i] *= Math.min(1,i/(10*ms),(x.length-i)/(10*ms))
       energy += x[i]**2
     }
     const gain = peak*Math.sqrt(x.length/(2*energy))
-    lead.set(x.map(v=>v*gain),at*ms)
+    return x.map(v=>v*gain)
   }
   // A held 200 Hz harmonic stack with vibrato and a strong 3 kHz formant.
   const bright = new Float64Array(760*ms)
@@ -71,36 +72,66 @@ function checkGap() {
       bright[i] += amp*Math.sin(h*(200*t+.4*Math.sin(5*t))+.4*h*h)
     }
   }
-  place(5000,bright,.08)
-  // Seeded noise through a 5–10 kHz windowed-sinc bandpass.
-  const band = new Float64Array(160*ms)
+  lead.set(faded(bright,.08),5000*ms)
+  // Filter the same seeded noise through two windowed-sinc bandpasses.
   let seed = 162
-  const noise = Float64Array.from({length:band.length+128},()=>{
+  const noise = Float64Array.from({length:160*ms+128},()=>{
     seed = (Math.imul(1664525,seed)+1013904223)>>>0
     return seed/2**31-1
   })
-  for (let k=-64;k<=64;k++) {
-    const sinc = hz=>k ? Math.sin(tau*k*hz/48000)/(Math.PI*k) : 2*hz/48000
-    const weight = (sinc(10000)-sinc(5000))*(.5+.5*Math.cos(Math.PI*k/64))
-    for (let i=0;i<band.length;i++) band[i] += weight*noise[i+k+64]
+  function burstNoise(low,high) {
+    const band = new Float64Array(160*ms)
+    for (let k=-64;k<=64;k++) {
+      const sinc = hz=>k ? Math.sin(tau*k*hz/48000)/(Math.PI*k) : 2*hz/48000
+      const weight = (sinc(high)-sinc(low))*(.5+.5*Math.cos(Math.PI*k/64))
+      for (let i=0;i<band.length;i++) band[i] += weight*noise[i+k+64]
+    }
+    return faded(band,.05)
   }
+  function inspectGaps(name,samples,count) {
+    const input = Buffer.alloc(samples.length*4)
+    const gain = 10**(-trim/20)
+    for (let i=0;i<samples.length;i++) input.writeFloatLE(samples[i]*gain,i*4)
+    execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','f32le','-ar','48000','-ac','1',
+      '-i','pipe:0','-threads','1','-c:a','pcm_f32le',file(name+'.wav')],{input,windowsHide:true,timeout:30000})
+    const {report,notes} = inspect(name,count,count?['de_essing']:[])
+    const spans = report.foundation.evidence.response.deess_spans
+    assert.equal(spans.length,count,name)
+    if (count) assert.deepEqual(report.foundation.stages[0].wet_points,
+      [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,.25],[z-240,.25],[z,0]])],name)
+    return {report,notes,spans}
+  }
+  const broad = burstNoise(5000,10000)
   lead.fill(0,(6400-120)*ms,(6560+120)*ms)
-  place(6400,band,.05)
-  const input = Buffer.alloc(lead.length*4)
-  const gain = 10**(-trim/20)
-  for (let i=0;i<lead.length;i++) input.writeFloatLE(lead[i]*gain,i*4)
-  execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','f32le','-ar','48000','-ac','1',
-    '-i','pipe:0','-threads','1','-c:a','pcm_f32le',file('gap.wav')],{input,windowsHide:true,timeout:30000})
-  const {report,notes} = inspect('gap',3,['de_essing'])
+  lead.set(broad,6400*ms)
+  const {report,notes,spans} = inspectGaps('gap',lead,anchors.length)
   assert(report.observations.some(c=>c.kind==='sustained_brightness' && c.start<=5100*ms && c.end>=5660*ms))
-  const spans = report.foundation.evidence.response.deess_spans
-  assert.equal(spans.length,anchors.length)
-  assert.deepEqual(report.foundation.stages[0].wet_points,
-    [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,.25],[z-240,.25],[z,0]])])
   for (const [i,at] of anchors.entries()) {
     const [a,z] = spans[i]
     assert(notes[i].start<=a && a<=(at+40)*ms && z>=(at+120)*ms && z<=notes[i].end)
     assert(a>=at*ms && z<=(at+160)*ms,'Expected Wet only inside the three 7 kHz bursts')
+  }
+
+  // Repeat the noise alone at all three positions. Move the same samples
+  // half a hop. Intermediate gaps can change selection with grid alignment.
+  for (const [label,burst] of [['broad',broad],['narrow',burstNoise(6500,7500)]]) {
+    for (const gap of [60,80]) for (const shift of [0,5]) {
+      const name = [label,gap,shift].join('-')
+      const voice = new Float64Array(body.length+shift*ms)
+      voice.set(body,shift*ms)
+      const starts = anchors.map(at=>(at+shift)*ms)
+      for (const start of starts) {
+        voice.fill(0,start-gap*ms,start+burst.length+gap*ms)
+        voice.set(burst,start)
+      }
+      const {spans} = inspectGaps(name,voice,gap===60?starts.length:0)
+      for (const [i,[a,z]] of spans.entries()) {
+        const start = starts[i]
+        assert(a+240<=start+40*ms && z-240>=start+120*ms,name+' missed the burst center')
+        // The envelope may extend into silence, but never into the adjacent voice.
+        assert(a>=start-gap*ms && z<=start+burst.length+gap*ms,name+' reached the voice')
+      }
+    }
   }
 }
 

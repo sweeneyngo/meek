@@ -309,6 +309,8 @@ node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\
 
 The helper checks the 5 ms ramps to and from 25% Wet and bypasses only the de-essing ReaComp in `session/Trial.rpp`. The original is `session/Space.rpp`. Both keep the same automation, leveling and returns. Wait for `trial/verified.json` before using the result.
 
+High-frequency noise between close syllables can trigger de-essing. In a short pause, a few milliseconds of timing can change which sounds AA selects. If consonants sound too soft, compare the same words in `session/Trial.rpp` or bypass only the de-essing ReaComp on the vocal track.
+
 Read `trial/listen.txt` and run `trial/listen/Compare.lua` in a new empty project tab. The helper selects the largest absolute change in direct vocal level among the treated intervals. The randomized full mixes are matched within 0.2 LU during playback. Listen through the word with its backing. Does the edge soften while the consonant stays intelligible? If a take sounds dull or lisps, mark that on the [listening card](../qa/prepare-ab.md). A tie is useful.
 
 Under `comparison.deess_check`, each event gives its start and exclusive end at 48 kHz. A positive `reduction_db` means the enabled version was quieter over that interval. The direct vocal must match bypass sample for sample everywhere else. Room and echo can carry a difference beyond the consonant, so the helper reports the largest outside difference separately for the wet vocal. A null wet reduction means at least one side of the window was silent. These measurements cannot establish which version sounds clearer.

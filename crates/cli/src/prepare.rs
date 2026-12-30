@@ -728,6 +728,22 @@ fn fader_balance(p: &MixPlan, s: &Value) -> Option<[f64; 3]> {
     Some([planned, measured, measured - planned].map(|db| (db * 1000.).round() / 1000.))
 }
 
+// Preserve the writer's observation across exports. Never mint an ID here or
+// forward arbitrary fields from a private snapshot. Older snapshots lack it.
+fn snapshot_capture(snapshot: &Value) -> Option<Value> {
+    let capture = &snapshot["capture"];
+    let id = capture["id"].as_str()?;
+    let unix_s = capture["unix_s"].as_u64()?;
+    if !id.split('-').map(str::len).eq([8, 4, 4, 4, 12])
+        || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        || id == "00000000-0000-0000-0000-000000000000"
+        || !(1..=9_007_199_254_740_991).contains(&unix_s)
+    {
+        return None;
+    }
+    Some(json!({"id":id.to_ascii_lowercase(),"unix_s":unix_s}))
+}
+
 fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     let m = read(&bundle.join("manifest.json"))?;
     let s = read(snapshot)?;
@@ -766,7 +782,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
             ));
         }
         return Ok(
-            json!({"run":m["run"], "status":"import_stopped","reason":reason,"muted_and_bypassed":bypassed,
+            json!({"run":m["run"],"capture":snapshot_capture(&s),"status":"import_stopped","reason":reason,"muted_and_bypassed":bypassed,
              "vocal":"unknown","instrumental":"unknown","fader_balance":null,"edit_context":null,"rides":[],"fx":"unavailable"})
             .to_string(),
         );
@@ -851,7 +867,9 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         return Ok(lines.join("\n"));
     }
     let faders = balance.map(|[planned, measured, delta]| json!({"planned_db":planned,"measured_db":measured,"delta_db":delta}));
-    Ok(json!({"run":m["run"],"vocal":vocal,"instrumental":instrumental,"fader_balance":faders,"edit_context":context,"rides":rides,"fx":fx}).to_string())
+    let result = json!({"run":m["run"],"capture":snapshot_capture(&s),"vocal":vocal,"instrumental":instrumental,
+        "fader_balance":faders,"edit_context":context,"rides":rides,"fx":fx});
+    Ok(result.to_string())
 }
 
 #[cfg(test)]

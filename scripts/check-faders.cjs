@@ -184,10 +184,16 @@ function media(i,track,sign) {
   assert.deepEqual(track.media,{...defaults,...changes})
   return {status:Object.keys(changes).length?'changed':'matched',changes}
 }
+const captures=new Set()
 for (let i=1;i<=23;i++) {
   const name = 'snapshot-'+i+'.json'
   const shot = json(name)
   const state = JSON.parse(run(cli,['retained','--bundle',dir,'--snapshot',file(name)]))
+  assert(shot.capture && Number.isSafeInteger(shot.capture.unix_s) && shot.capture.unix_s>0)
+  assert(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(shot.capture.id))
+  assert(!captures.has(shot.capture.id),'Snapshot writer reused a capture')
+  captures.add(shot.capture.id)
+  assert(state.capture?.id===shot.capture.id && state.capture.unix_s===shot.capture.unix_s)
   const common = i===1 ? 0 : -3, delta = i>=3 ? 0.5 : 0
   near(shot.vocal.db,v+common+delta)
   near(shot.instrumental.db,b+common)

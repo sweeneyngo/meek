@@ -158,7 +158,25 @@ fn retained_edit_context_is_independent_of_fader_position() {
         );
         result
     };
-    check(&base, "matched", "matched", "matched", "matched");
+    let legacy = check(&base, "matched", "matched", "matched", "matched");
+    assert!(legacy["capture"].is_null());
+    let mut tagged = base.clone();
+    let id = "7fc47d04-0eb8-43e0-934c-06d9bd52cb90";
+    tagged["capture"] = json!({"id":id.to_uppercase(),"unix_s":1700000000,"note":"private-marker"});
+    for _ in 0..2 {
+        let out = check(&tagged, "matched", "matched", "matched", "matched");
+        assert_eq!(out["capture"], json!({"id":id,"unix_s":1700000000}));
+    }
+    assert_eq!(read(&tagged, &["--text"]), read(&base, &["--text"]));
+    for bad in [
+        json!({"id":"private-marker","unix_s":1700000000}),
+        json!({"id":"00000000-0000-0000-0000-000000000000","unix_s":1700000000}),
+        json!({"id":id,"unix_s":0}),
+        json!({"id":id}),
+    ] {
+        tagged["capture"] = bad;
+        assert_eq!(check(&tagged, "matched", "matched", "matched", "matched"), legacy);
+    }
     for role in ["vocal", "instrumental"] {
         for flag in [json!(false), json!(null), json!(1)] {
             let mut s = base.clone();

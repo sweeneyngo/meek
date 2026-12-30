@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const {createHash} = require('node:crypto')
+const {createHash,randomUUID} = require('node:crypto')
 const {spawnSync} = require('node:child_process')
 const paired = require('./paired.cjs')
 const {main} = require('./retained-study.cjs')
@@ -37,6 +37,8 @@ function fixture(t,id) {
     edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',vocal_return_fx:'matched',
       instrumental_fx:'matched',vocal_media:{status:'matched'},instrumental_media:{status:'matched'}}}
   const after=structuredClone(before)
+  before.capture={id:randomUUID(),unix_s:1700000000}
+  after.capture={id:randomUUID(),unix_s:1700000010}
   function write() {
     manifest.report_sha256=digest(JSON.stringify(report))
     save(bundle,'manifest.json',manifest)
@@ -143,10 +145,57 @@ test('use timing exclusions before reading evidence and retain gaps in coverage'
   assert.equal(result.excluded.duplicate,2)
   assert.equal(result.excluded.generated,1)
   assert.equal(result.excluded.incomplete,1)
-  assert.deepEqual(result.coverage,{compared:0,missing:1,import_stopped:1,unverified_variant:1})
+  assert.deepEqual(result.coverage,{compared:0,missing:1,import_stopped:1,unverified_variant:1,
+    unverified_capture:0,reused_capture:0,unordered_capture:0})
   assert.equal(result.controls.vocal.planned,0)
   assert.deepEqual(result.repeated_changes,[])
   assert.equal(main([practice.log,practice.bundle]).eligible,0)
+})
+
+test('only distinct ordered captures contribute, even when the measured state is identical',t=>{
+  const all=Array.from({length:7},(_,i)=>fixture(t,i))
+  const [unchanged,copy,reexport,tied,reversed,legacy,partial]=all
+  copy.after.capture=structuredClone(copy.before.capture)
+  reexport.after.capture.id=reexport.before.capture.id.toUpperCase()
+  tied.after.capture.unix_s=tied.before.capture.unix_s
+  reversed.after.capture.unix_s=reversed.before.capture.unix_s-1
+  delete legacy.before.capture
+  delete legacy.after.capture
+  partial.before.capture=null
+  for (const x of [reexport,tied,reversed,legacy,partial]) {
+    x.after.vocal='adjusted'
+    x.after.edit_context.vocal_pre_fx='changed'
+  }
+  const args=all.flatMap(x=>x.write())
+  const result=main(args)
+  assert.equal(result.eligible,7)
+  assert.deepEqual(result.coverage,{compared:1,missing:0,import_stopped:0,unverified_variant:0,
+    unverified_capture:2,reused_capture:2,unordered_capture:2})
+  assert.deepEqual(result.controls,main(unchanged.write()).controls)
+  assert.equal(result.controls.vocal.kept,1)
+  assert.equal(result.context.vocal_pre_fx.matched,1)
+  assert.equal(result.context.vocal_pre_fx.changed,0)
+  assert.deepEqual(result.repeated_changes,[])
+  assert.doesNotMatch(JSON.stringify(result),/unix_s|17000000|16999999|[a-f0-9]{8}-[a-f0-9]{4}-/i)
+  assert.deepEqual(main(all.reverse().flatMap(x=>x.write())),result)
+})
+
+test('malformed metadata stays unverified, and a capture cannot support multiple recordings',t=>{
+  const a=fixture(t,1), b=fixture(t,2)
+  const valid=b.after.capture
+  for (const patch of [
+    {id:'private-sentinel'}, {id:'00000000-0000-0000-0000-000000000000'}, {id:null},
+    {unix_s:0}, {unix_s:1.5}, {unix_s:'1700000010'}, {unix_s:Number.MAX_SAFE_INTEGER+1}
+  ]) {
+    b.after.capture={...valid,...patch}
+    const result=main(b.write())
+    assert.equal(result.coverage.unverified_capture,1)
+    assert.equal(result.controls.vocal.planned,0)
+    assert(!JSON.stringify(result).includes('private-'))
+  }
+  b.after.capture={...valid,id:a.before.capture.id.toUpperCase()}
+  assert.throws(()=>main([...a.write(),...b.write()]),/capture across recordings/i)
+  assert.throws(()=>main([...b.write(),...a.write()]),/capture across recordings/i)
 })
 
 test('reject inconsistent runs, variants, planned controls and reused source pairs',t=>{

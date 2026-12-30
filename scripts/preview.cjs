@@ -144,22 +144,26 @@ function sendTrial(report,role) {
   assert(space?.entry && space.returns?.[index-1],'No planned '+role+' send to reduce')
   checkRouting(space)
   const {send_db:db,effect} = space.returns[index-1]
-  return {role,index,effect,db,target:db-3}
+  return {role,index,effect,db,target:Number((db-3).toFixed(2))}
 }
 
 function checkSendTrial(before,after,processing,send) {
   const {role,effect,db,target} = send
+  // Allow only round-trip noise from linear gain to the snapshot's dB reading.
+  const close = (value,planned)=>Number.isFinite(value) && Math.abs(value-planned)<=1e-6
   const expected = structuredClone(before)
   const matches = expected.native.filter(s=>s.effect===effect)
-  assert(matches.length===1 && matches[0].routed && matches[0].send_db===db,'Wrong original send')
-  matches[0].send_db = target
+  assert(matches.length===1 && matches[0].routed && close(matches[0].send_db,db),'Wrong original send')
+  const measured = after.native[expected.native.indexOf(matches[0])]?.send_db
+  assert(close(measured,target),'Wrong trial send')
+  matches[0].send_db = measured
   assert.deepEqual(after,expected,'Expected only the selected send to change')
   const revised = structuredClone(processing)
   const stage = revised.stages.find(s=>s.role===role)
   assert(stage?.effect===effect && stage.routing.routed && stage.routing.planned_send_db===db &&
-    stage.routing.measured_send_db===db,'Unconfirmed send')
+    close(stage.routing.measured_send_db,db),'Unconfirmed send')
   stage.routing.planned_send_db = target
-  stage.routing.measured_send_db = target
+  stage.routing.measured_send_db = measured
   return revised
 }
 

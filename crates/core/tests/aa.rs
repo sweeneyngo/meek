@@ -864,6 +864,17 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
     p.phrases = phrases;
     p.vocal_db = 0.;
     p.instrumental_db = 0.;
+    // Straddle the former whole-dB exposure step. The 0.65 slope gives
+    // 0.494 and 0.507 dB, while one overlap in seven still costs 1 dB.
+    for (offset, room, echo) in [(4.76, -21.49, -29.49), (4.78, -21.51, -29.51)] {
+        p.vocal_db = offset;
+        let result = ambience(&voice, &bed, &p, &[], 250.9);
+        assert_eq!((result.room_exposure_db, result.echo_exposure_db), (Some(offset), Some(offset)));
+        assert_eq!((result.tested_starts, result.overlapping_starts), (7, 1));
+        assert!((result.room_db.unwrap() - room).abs() < 1e-9);
+        assert!((result.echo_db.unwrap() - echo).abs() < 1e-9);
+    }
+    p.vocal_db = 0.;
     let inspect = |a: &Audio, b: &Audio| ambience(a, b, &p, &[], 250.9);
     assert_eq!(inspect(&voice, &Audio::zeros(SR)).room_gap, None);
     let actual = inspect(&voice, &bed);

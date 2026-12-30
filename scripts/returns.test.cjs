@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
-const { writeDifference, checkWetChange, checkSendSamples, measureSendCues } = require('./trial.cjs')
+const { writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues } = require('./trial.cjs')
 
 const section = {start:4,end:8193}
 const length = 8200*8 // one full block plus a partial block
@@ -25,6 +25,85 @@ function fixture(t) {
   }
   return {print,out:path.join(root,'difference.wav')}
 }
+
+// Every row is 100 ms of direct, selected return and optional other return.
+function sendPrints(t,rows,tail=0) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-send-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const length = (rows.length*4800-tail)*8
+  return ['wet','muted','direct'].map((role,index)=>{
+    const file = path.join(root,role), offset = 2*index
+    const data = Buffer.alloc(offset+length)
+    for (let i=0;i<length/4;i++) {
+      const [d,r,m=[0,0]] = rows[Math.floor(i/9600)], ch=i%2
+      const value = d[ch]+(index<2?m[ch]:0)+(index===0?r[ch]:0)
+      data.writeFloatLE(value,offset+4*i)
+    }
+    fs.writeFileSync(file,data)
+    return {file,offset,length}
+  })
+}
+
+test('one selected return uses complete direct-active blocks across read boundaries',t=>{
+  const rows = [0,1,2,4,8,16].map(x=>[[.125,.125],[x/64,0],[0,.0625]])
+  // Retain the silent return in the median. Reject a quiet direct block and
+  // ignore a loud partial tail that would otherwise change the activity gate.
+  rows.push([[.0015,.0015],[.125,.125]],[[0,0],[.25,.25]],[[.875,.875],[0,0]])
+  const a = measureActiveSend(...sendPrints(t,rows,1))
+  assert.deepEqual([a.complete_blocks,a.active_blocks,a.block_ms],[8,6,100])
+  // Middle blocks have L-only return amplitudes 2/64 and 4/64.
+  assert(Math.abs(a.stereo.median_db-10*Math.log10(1/16))<1e-8)
+  assert(Math.abs(a.mono.median_db-10*Math.log10(1/32))<1e-8)
+  assert.equal(a.stereo.reason,null)
+  assert.equal(a.mono.reason,null)
+})
+
+test('one cancelled block withholds the affected reading without changing coverage',t=>{
+  const d=[.125,.125], r=[.03125,.03125]
+  function replaceOne(row) {
+    const rows = Array(6).fill([d,r])
+    rows[4]=row
+    const a = measureActiveSend(...sendPrints(t,rows))
+    assert.equal(a.active_blocks,6)
+    return a
+  }
+  for (const row of [[d,[.03125,-.03125]],[[.125,-.125],r],[d,[.125,-.375]]]) {
+    const a = replaceOne(row)
+    assert(Number.isFinite(a.stereo.median_db))
+    assert.equal(a.mono.median_db,null)
+    assert.match(a.mono.reason,/cancellation/)
+  }
+  for (const row of [[d,[-.125,-.125]],[d,r,[-.15625,-.15625]]]) {
+    const a = replaceOne(row)
+    assert.deepEqual(a.stereo,{median_db:null,reason:'cancellation'})
+    assert.deepEqual(a.mono,a.stereo)
+  }
+})
+
+test('silent, sparse and malformed active send inputs cannot produce misleading readings',t=>{
+  const d=[.125,.125], r=[.03125,.03125], zero=[0,0]
+  for (const quiet of [zero,[.0005,.0005]]) {
+    const a = measureActiveSend(...sendPrints(t,Array(6).fill([quiet,r])))
+    assert.equal(a.active_blocks,0)
+    assert.deepEqual(a.stereo,{median_db:null,reason:'insufficient_activity'})
+    assert.deepEqual(a.mono,a.stereo)
+  }
+  const few = measureActiveSend(...sendPrints(t,Array(4).fill([d,r])))
+  assert.equal(few.stereo.median_db,null)
+  for (const quiet of [3,6]) {
+    const rows = Array(quiet).fill([d,zero]).concat(Array(6-quiet).fill([d,r]))
+    const sparse = measureActiveSend(...sendPrints(t,rows))
+    assert.equal(sparse.active_blocks,6)
+    assert.deepEqual(sparse.stereo,{median_db:null,reason:'silent_return'})
+    assert.deepEqual(sparse.mono,sparse.stereo)
+  }
+  const [w,m,v] = sendPrints(t,Array(6).fill([d,r]))
+  assert.throws(()=>measureActiveSend(w,m,{...v,length:v.length-8}),/Unequal/)
+  fs.truncateSync(v.file,v.offset+v.length-1)
+  assert.throws(()=>measureActiveSend(w,m,v))
+  const tail = Array(6).fill([d,r]).concat([[[NaN,0],r]])
+  assert.throws(()=>measureActiveSend(...sendPrints(t,tail,4799)),/Invalid active send/)
+})
 
 test('send cues isolate the return and use exact half-open stereo and mono windows',t=>{
   const {print} = fixture(t)

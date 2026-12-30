@@ -320,6 +320,12 @@ The helper lowers the selected post-fader send by 3 dB in `session/Trial.rpp`. C
 
 For a verified send trial, open `trial/listen.txt`. It gives a playback start for each available cue and reports the original selected return and full mix in stereo and mono. A pause covers 100 ms after a line. A phrase entry covers 80 ms at the start of a new one. Either can be absent. Both describe the send you changed, even when you check echo during a pause.
 
+**During singing**, compare a word and the tail that follows it. The notes also show the original selected return relative to the direct vocal across the whole print. AA subtracts the vocal with that return muted from the original wet vocal, keeping the other send unchanged. The median describes the level of that return during vocal activity. It is separate from the send setting and the change in the full mix.
+
+In `trial/verified.json`, `comparison.send_check.active_vocal` gives the active and complete block counts. A complete 100 ms block qualifies when the stereo direct vocal reaches −60 dBFS and is within 30 dB of its loudest complete block. Using the direct vocal alone keeps quiet returns in the comparison and gives stereo and mono the same times.
+
+`stereo.median_db` and `mono.median_db` summarize the per-block return-to-direct power ratios in dB. Mono averages left and right before squaring. Fewer than five active blocks, silence at the median or strong cancellation in even one active block can make a reading unavailable (`null` with a `reason`). A failed mono fold leaves a valid stereo reading intact.
+
 **Mix level change** compares the RMS levels of the two full mixes in dB. **Difference signal** measures the RMS level in dBFS of trial minus original. The sound can change while the two overall levels stay close. The readings cannot tell you whether the change sounds better. Silent signals have no finite dBFS value. A level comparison involving silence is unavailable.
 
 For the unrounded measurements see `comparison.send_check.cues` in `trial/verified.json`. The bounds use 48 kHz frames with an exclusive end. `return_dbfs` measures the original selected return by subtracting the vocal with that return muted. `mix_dbfs` measures the original full mix. `mix_change_db` and `difference_dbfs` describe the change. Undefined readings are `null`. Mono uses the average of left and right before measuring power.

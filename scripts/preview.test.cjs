@@ -633,6 +633,18 @@ test('send notes separate the selected effect from the marked window and the ful
   assert.doesNotMatch(text,/NaN|Infinity|undefined|null/)
 })
 
+test('send notes distinguish direct-active coverage, median level and unavailable folds',()=>{
+  const {sendNotes} = require('./preview.cjs')
+  const active_vocal = {block_ms:100,complete_blocks:21,active_blocks:17,
+    stereo:{median_db:-26.375,reason:null},mono:{median_db:null,reason:'fold_cancellation'}}
+  const text = sendNotes({trial_send:'room',original_send_db:-23,trial_send_db:-26,
+    send_check:{active_vocal,cues:[]}})
+  for (const part of ['17 of 21 complete 100 ms blocks','original room return relative to direct vocal',
+    'stereo -26.38 dB','mono unavailable (fold cancellation)','sung word','No marked pause'])
+    assert(text.includes(part),part)
+  assert.doesNotMatch(text,/NaN|Infinity|undefined|null/)
+})
+
 test('leveling comparisons keep both readings even at the edges of a print',()=>{
   const {levelingWindow} = require('./preview.cjs')
   const at = (i,n=960000)=>levelingWindow({peak:[i-3840,i-1920],recovery:[i,i+1920]},n)

@@ -219,6 +219,67 @@ function checkSendSamples(before,after,muted) {
   return {peak_error,mono_peak_error,change_peak}
 }
 
+// The direct vocal alone defines the mask. A quiet return still counts, and
+// neither the send choice nor a mono fold can change the selected times.
+function measureActiveSend(wet,muted,direct) {
+  const frames = 4800, blocks = []
+  let peak = 0
+  // Also check the selected return against the direct vocal alone and against
+  // the actual remainder of the wet print (which can include another return).
+  function powers() {
+    return {direct:0,send:0,pair:0,muted:0,wet:0}
+  }
+  function add(p,d,r,m) {
+    p.direct+=d*d
+    p.send+=r*r
+    p.pair+=(d+r)**2
+    p.muted+=m*m
+    p.wet+=(m+r)**2
+  }
+  let stereo = powers(), mono = powers()
+  eachBlock([wet,muted,direct],([w,m,d],offset,n)=>{
+    for (let j=0;j<n;j+=8) {
+      const dl=d.readFloatLE(j), dr=d.readFloatLE(j+4)
+      const ml=m.readFloatLE(j), mr=m.readFloatLE(j+4)
+      const rl=w.readFloatLE(j)-ml, rr=w.readFloatLE(j+4)-mr
+      assert(Number.isFinite(dl+dr+ml+mr+rl+rr),'Invalid active send sample')
+      add(stereo,dl,rl,ml)
+      add(stereo,dr,rr,mr)
+      add(mono,(dl+dr)/2,(rl+rr)/2,(ml+mr)/2)
+      if ((offset+j+8)%(frames*8)===0) {
+        peak=Math.max(peak,stereo.direct)
+        blocks.push({stereo,mono})
+        stereo=powers()
+        mono=powers()
+      }
+    }
+  })
+  // Same stereo floor, relative gate and cancellation limits as pair-metrics.
+  const gate = Math.max(2*frames*1e-6,peak*1e-3)
+  const active = blocks.filter(b=>b.stereo.direct>=gate)
+  const unavailable = reason=>({median_db:null,reason})
+  function summary(mode) {
+    if (active.length<5) return unavailable('insufficient_activity')
+    const ratios = []
+    for (const b of active) {
+      const p = b[mode]
+      if (mode==='mono' && (2*p.direct<1e-6*b.stereo.direct || 2*p.send<1e-6*b.stereo.send))
+        return unavailable('fold_cancellation')
+      if (p.pair<0.25*(p.direct+p.send) || p.wet<0.25*(p.muted+p.send))
+        return unavailable('cancellation')
+      // Preserve zeros in the ordering. A silent central block has no dB value.
+      ratios.push(p.send/p.direct)
+    }
+    ratios.sort((a,b)=>a-b)
+    const lo = ratios[Math.floor((ratios.length-1)/2)], hi = ratios[Math.floor(ratios.length/2)]
+    if (!lo) return unavailable('silent_return')
+    return {median_db:5*(Math.log10(lo)+Math.log10(hi)),reason:null}
+  }
+  const original = summary('stereo')
+  return {block_ms:100,complete_blocks:blocks.length,active_blocks:active.length,
+    stereo:original,mono:original.reason ? unavailable(original.reason) : summary('mono')}
+}
+
 // Measure the same selected send at both listening cues. Fold each frame before
 // squaring so opposite channels can cancel in the mono listening check.
 function measureSendCues(before,after,muted,evidence) {
@@ -502,4 +563,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, measureRecovery, measureLeveling, measureDeess, findEqChange, measureEq, truePeak }
+module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, measureRecovery, measureLeveling, measureDeess, findEqChange, measureEq, truePeak }

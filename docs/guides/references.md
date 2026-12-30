@@ -196,7 +196,7 @@ For each source group, `holdout_delta_range_db` gives the smallest and largest c
 
 Direction checks run before rounding to 0.001 dB. Even `[0, 0]` can hide a reversal. Read the flag and avoid assigning a direction to a displayed zero. A false flag says nothing about the size or audibility of a difference.
 
-An omission reversal triggers a fallback. A group can also be `unstable` because estimates of one recording straddle the candidate or an omission exposes a conflict with another source. Check `splits` for estimate disagreements and `reason` for the overall decision.
+An omission reversal triggers a fallback. The `limitations` list names the affected metric and source group when `holdout_reversal` is true. A group can also be `unstable` because estimates of one recording straddle the candidate or an omission exposes a conflict with another source. Check `splits` for estimate disagreements and `reason` for the overall decision.
 
 #### Check recording labels in stem comparisons
 

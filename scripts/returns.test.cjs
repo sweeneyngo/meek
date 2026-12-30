@@ -47,6 +47,68 @@ test('send cues isolate the return and use exact half-open stereo and mono windo
   assert.equal(measureSendCues(before,{vocal,mix:print()},muted,{room_gap})[0].stereo.mix_change_db,null)
 })
 
+test('correlated room and echo cuts can move stereo and mono in opposite directions',t=>{
+  const {print} = fixture(t)
+  const gain = 10**(-3/20)
+  const room = [1/16,-1/8], backing = [1/16,1/32]
+  const evidence = {room_gap:{start:0,end:4800},echo_entry:{start:4360,end:8200}}
+  // Each cue spans whole cycles of both tones, even across the last file block.
+  // Dry and both returns share 500 Hz. Only the 1 kHz backing adds in power.
+  function render(vocal,bed=[0,0]) {
+    return print(...Array.from({length:8200},(_,i)=>{
+      const phase = 2*Math.PI*i/96
+      return [i,...vocal.map((v,ch)=>v*Math.sin(phase)+bed[ch]*Math.sin(2*phase))]
+    }))
+  }
+  const pair = wet=>({vocal:render(wet),mix:render(wet,backing)})
+  const close = (actual,expected)=>assert(Number.isFinite(actual) &&
+    Math.abs(actual-expected)<1e-5,actual+' vs '+expected)
+  const db = power=>10*Math.log10(power)
+  // With the left-heavy dry signal and positive polarity, reducing room
+  // changes the full mix by about -0.56 dB in stereo and +0.49 dB in mono.
+  for (const dry of [[5/16,1/16],[1/32,1/8]]) {
+    for (const polarity of [1,-1]) {
+      const echo = room.map(v=>polarity*v/2)
+      const wet = (r,e)=>dry.map((v,ch)=>v+r*room[ch]+e*echo[ch])
+      const original = wet(1,1)
+      const before = pair(original)
+      for (const selected of [room,echo]) {
+        const trim = g=>selected===room ? wet(g,1) : wet(1,g)
+        const muted = render(trim(0))
+        const trial = trim(gain)
+        const after = pair(trial)
+        const check = checkSendSamples(before.vocal,after.vocal,muted)
+        assert(check.peak_error<1e-7 && check.mono_peak_error<1e-7)
+        const cues = measureSendCues(before,after,muted,evidence)
+        assert.deepEqual(cues.map(c=>c.cue),['room_gap','echo_entry'])
+        for (const mode of ['stereo','mono']) {
+          // Analytic sine power from peak mid and side amplitudes.
+          const power = ([l,r])=>((l+r)**2+(mode==='stereo'?(l-r)**2:0))/8
+          const mix = power(original)+power(backing)
+          for (const cue of cues) {
+            const m = cue[mode]
+            close(m.return_dbfs,db(power(selected)))
+            close(m.mix_dbfs,db(mix))
+            close(m.mix_change_db,db((power(trial)+power(backing))/mix))
+            close(m.difference_dbfs,db(power(selected)*(1-gain)**2))
+          }
+        }
+      }
+    }
+  }
+})
+
+test('send verification rejects the wrong correlated return, both cuts and dry gain drift',t=>{
+  const {print} = fixture(t)
+  const gain = 10**(-3/20)
+  const vocal = (dry,room,echo)=>print([0,dry/4+room/8+echo/16,dry/8-room/4-echo/8])
+  const before = vocal(1,1,1), muted = vocal(1,0,1)
+  checkSendSamples(before,vocal(1,gain,1),muted)
+  for (const wrong of [vocal(1,1,gain),vocal(1,gain,gain),vocal(.99,gain,1)]) {
+    assert.throws(()=>checkSendSamples(before,wrong,muted),/Unexpected send change/)
+  }
+})
+
 test('invalid send cues and corrupt measurements fail closed',t=>{
   const {print} = fixture(t)
   const pair = {vocal:print(),mix:print()}

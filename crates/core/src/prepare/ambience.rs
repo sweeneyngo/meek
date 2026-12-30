@@ -1,5 +1,5 @@
 //! Conservative send auditions. Dry input levels predict exposure, not wet loudness.
-use super::{Audio, HOP, MixPlan, Observation, Serialize, db, rounded};
+use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, db, rounded};
 use crate::stats::percentile;
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -30,13 +30,13 @@ pub struct SpaceCheck {
 }
 
 impl SpaceCheck {
-    fn consider(best: &mut Option<Self>, earlier: usize, start: usize, len: usize, gap: f64) {
+    fn consider(best: &mut Option<Self>, source_start: usize, start: usize, len: usize, gap: f64) {
         let dry_gap_db = rounded(gap);
         if best.as_ref().is_none_or(|old| dry_gap_db > old.dry_gap_db) {
             *best = Some(Self {
-                source_start: earlier * HOP,
-                start: start * HOP,
-                end: (start + len) * HOP,
+                source_start,
+                start,
+                end: start + len,
                 dry_gap_db,
             });
         }
@@ -63,21 +63,25 @@ fn room_gap(p: &MixPlan, active: &[bool], voice: &[f64], bed: &[f64]) -> Option<
         let last_word = level(&voice[source..end]);
         let backing = level(&bed[end..end + 10]) + p.instrumental_db;
         if backing > -65. && level(&voice[end..end + 10]) <= last_word - 12. {
-            SpaceCheck::consider(&mut best, source, end, 10, last_word + p.vocal_db - backing);
+            SpaceCheck::consider(&mut best, source * HOP, end * HOP, 10 * HOP, last_word + p.vocal_db - backing);
         }
     }
     best
+}
+
+fn stereo_power(l: &[f32], r: &[f32]) -> f64 {
+    l.iter().chain(r).map(|&s| f64::from(s).powi(2)).sum::<f64>() / (l.len() + r.len()) as f64
 }
 
 fn power(x: &Audio) -> Vec<f64> {
     x.0[0]
         .chunks_exact(HOP)
         .zip(x.0[1].chunks_exact(HOP))
-        .map(|(l, r)| l.iter().chain(r).map(|&s| f64::from(s).powi(2)).sum::<f64>() / (2 * HOP) as f64)
+        .map(|(l, r)| stereo_power(l, r))
         .collect()
 }
 
-/// Use the same validated inputs as review_inputs. Delays are rounded to the nearest analysis hop.
+/// Use the same validated inputs as review_inputs. Policy and eligibility use the nearest analysis hop.
 pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_ms: f64) -> Ambience {
     let mut result = Ambience {
         room_db: None,
@@ -128,6 +132,7 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
         (supported.len() >= 200).then(|| rounded(percentile(&supported, 90.).max(percentile(&all, 90.))))
     };
     let delay = (delay_ms / 10.).round() as usize;
+    let tap = (delay_ms * SR as f64 / 1000.).round() as usize;
     result.room_exposure_db = exposure(10);
     result.echo_exposure_db = exposure(delay);
     let Some(room) = result.room_exposure_db else { return result };
@@ -158,9 +163,17 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
             }
             result.sustained_coincident_starts += 1;
             if level(&bed[i..i + 8]) + p.instrumental_db > -65. {
-                let earlier = i - delay;
-                let gap = level(&voice[earlier..earlier + 8]) - level(&voice[i..i + 8]);
-                SpaceCheck::consider(&mut echo_entry, earlier, i, 8, gap);
+                // Rank eligible examples on the exported tap clock. A source
+                // before frame zero cannot supply a complete listening window.
+                let Some(source) = (i * HOP).checked_sub(tap) else { continue };
+                let earlier = if tap == delay * HOP {
+                    level(&voice[i - delay..i - delay + 8])
+                } else {
+                    let window = source..source + 8 * HOP;
+                    db(stereo_power(&v.0[0][window.clone()], &v.0[1][window]))
+                };
+                let gap = earlier - level(&voice[i..i + 8]);
+                SpaceCheck::consider(&mut echo_entry, source, i * HOP, 8 * HOP, gap);
             }
         }
     }

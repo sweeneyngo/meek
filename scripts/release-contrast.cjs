@@ -47,9 +47,35 @@ function ambiguous(groups) {
   return false
 }
 
+// One bucket per exact reading, one entry per song in that bucket. Even
+// a large set of identical readings needs no pairwise song comparisons.
+function reuseWarning(records,role,included,self) {
+  const windows = new Map()
+  for (const row of records) {
+    if (row.version!==2 && row.version!==7) continue
+    if (row.type!=='master' || row.role!==role || !['verse','chorus'].includes(row.section)) continue
+    const song = row.song.toLowerCase()
+    if (song!==self && !included.has(song)) continue
+    const key = [row.section,row.start,row.end,...fields.map(k=>row.metrics[k])].join(',')
+    if (!windows.has(key)) windows.set(key,new Set())
+    windows.get(key).add(song)
+  }
+  const peers = new Set(), candidate = new Set()
+  for (const songs of windows.values()) {
+    const matchesSelf = songs.delete(self)
+    for (const song of songs) {
+      if (songs.size>1) peers.add(song)
+      if (matchesSelf) candidate.add(song)
+    }
+  }
+  if (!peers.size && !candidate.size) return {}
+  return {reuse_warning:{peer_matches:peers.size,candidate_matches:candidate.size,
+    advice:'Different recording labels share a section window and all four measurements. Check editions and candidate aliases. Independent recordings can match. Votes are unchanged.'}}
+}
+
 // Restrict both medians to the same complete recordings. A passage key
 // normally belongs to one role, so cross-role use needs explicit confirmation.
-function backingContext(records,eligible) {
+function backingContext(records,eligible,self) {
   const bySong = new Map()
   for (const r of records) {
     if (r.type!=='master' || r.role!=='backing' || !['verse','chorus'].includes(r.section)) continue
@@ -60,7 +86,7 @@ function backingContext(records,eligible) {
   }
   const excluded_songs = {missing_backing:0,incomplete_passage_identity:0,ambiguous_passage:0,
     unmatched_passage:0,window_mismatch:0}
-  const mix = [], backing = []
+  const mix = [], backing = [], included = new Set()
   const directions = {same:0,opposite:0,flat_mix:0,flat_backing:0,both_flat:0}
   const id = r=>r.section+'/'+r.passage.toLowerCase()
   const delta = rows=>median(rows.filter(r=>r.section==='chorus').map(r=>r.metrics.high_db)) -
@@ -85,13 +111,14 @@ function backingContext(records,eligible) {
       return r.start!==other.start || r.end!==other.end
     })) { excluded_songs.window_mismatch++; continue }
     const m = delta(full), b = delta(bed)
+    included.add(key)
     mix.push(m)
     backing.push(b)
     if (Math.abs(m)<=1e-12) directions[Math.abs(b)<=1e-12?'both_flat':'flat_mix']++
     else if (Math.abs(b)<=1e-12) directions.flat_backing++
     else directions[opposite([m,b],0)?'opposite':'same']++
   }
-  return {count:mix.length,excluded_songs,
+  return {count:mix.length,excluded_songs,...reuseWarning(records,'backing',included,self),
     high_db:{mix:summarize(mix,excluded_songs),backing:summarize(backing,excluded_songs),directions},
     limitations:[
       'Matching labels and times cannot verify edition or alignment. The subset may differ from the full cohort.',
@@ -117,7 +144,7 @@ function contrast(records,song,{backing=false,confirmAlignedEditions=false}={}) 
 
   const excluded_songs = {verse_only:0,chorus_only:0,insufficient_stereo:0,incomplete_passage_identity:0,ambiguous_passage:0}
   const changes = Object.fromEntries(fields.map(k=>[k,[]]))
-  const eligible = backing ? new Map() : null
+  const eligible = new Map()
   let count = 0, repeated_readings = 0
   for (const [key,{verse,chorus}] of songs) {
     if (!verse.length) { excluded_songs.chorus_only++; continue }
@@ -131,17 +158,18 @@ function contrast(records,song,{backing=false,confirmAlignedEditions=false}={}) 
     const v = passages(verse), c = passages(chorus)
     if (!v || !c) { excluded_songs.incomplete_passage_identity++; continue }
     if (ambiguous([...v,...c])) { excluded_songs.ambiguous_passage++; continue }
-    eligible?.set(key,[...verse,...chorus])
+    eligible.set(key,[...verse,...chorus])
     repeated_readings += verse.length+chorus.length-v.length-c.length
     for (const k of fields) changes[k].push(center(c,k)-center(v,k))
     count++
   }
   const metrics = Object.fromEntries(fields.map(k=>[k,summarize(changes[k],excluded_songs)]))
   return {version:1,change:'chorus_minus_verse',count,repeated_readings,excluded_records,excluded_songs,metrics,
-    ...(backing?{backing_context:backingContext(records,eligible)}:{}),
+    ...reuseWarning(records,'mix',eligible,self),
+    ...(backing?{backing_context:backingContext(records,eligible,self)}:{}),
     limitations:[
       'Release, recording and section labels are user supplied. Side energy cannot verify the original channel layout.',
-      'Matching times and measurements across passages leave reuse uncertain. Affected recordings are withheld.',
+      'Within one recording, matching times and measurements across passages leave reuse uncertain. Affected recordings are withheld.',
       'Full-mix changes include arrangement and mastering. They cannot isolate the vocal or identify processing settings.'
     ]}
 }

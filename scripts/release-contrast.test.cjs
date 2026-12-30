@@ -166,6 +166,7 @@ test('validated CLI corrects a selection reversal and keeps the private library 
   const before=snapshot()
   const result=check(true)
   assert.equal(result.count,4)
+  assert(!('reuse_warning' in result))
   assert.equal(result.excluded_songs.verse_only,2)
   assert.equal(result.excluded_songs.chorus_only,2)
   assert.equal(result.metrics.side_db.median_change_db,-1)
@@ -287,4 +288,97 @@ test('a generated backing level change can move full-mix brightness with flat ba
   assert(r.high_db.mix.median_change_db < -3)
   assert.equal(r.high_db.directions.flat_backing,1)
   assert.match(r.limitations.join(' '),/constant backing brightness/)
+})
+
+test('a reversal from relabelling one recording warns without changing the votes',()=>{
+  const originals=[-4,-3,-2,-1,4].map((change,i)=>[
+    row('secret'+i,'verse',-20+i,'v'),row('secret'+i,'chorus',-20+i+change,'c')])
+  const normal=compare(originals.flat())
+  assert.equal(normal.count,5)
+  assert.equal(normal.metrics.high_db.median_change_db,-2)
+  assert(!('reuse_warning' in normal))
+  const copies=originals[4].map(r=>({...r,song:'SECRET4',passage:r.passage.toUpperCase()}))
+  const repeated=compare([...originals.flat(),...copies])
+  assert.deepEqual(repeated,{...normal,repeated_readings:2})
+
+  const aliases=Array.from({length:5},(_,i)=>copies.map(r=>({...r,song:'secretAlias'+i,passage:'alternate'})))
+  const records=[...originals.flat(),...copies,...aliases.flat()]
+  const result=compare(records)
+  assert.equal(result.count,10)
+  assert.equal(result.excluded_songs.ambiguous_passage,0)
+  assert.equal(result.metrics.high_db.median_change_db,4)
+  assert.deepEqual(result.metrics.high_db.holdout_range_db,[4,4])
+  assert.equal(result.metrics.high_db.status,'descriptive')
+  assert.equal(result.reuse_warning.peer_matches,6)
+  assert.equal(result.reuse_warning.candidate_matches,0)
+  assert.deepEqual(compare(records.reverse()),result)
+  assert.doesNotMatch(JSON.stringify(result),/secret|alternate/i)
+})
+
+test('candidate matches are role-specific and count included keys only once',()=>{
+  const [v,c,a,b]=matched('secretA',2,3)
+  const candidate=r=>({...r,song:'SECRETTRIAL'})
+  const records=[v,c,a,b]
+  const read=extra=>contrast([...records,...extra],'secretTrial',enabled)
+  const crossRole=read([{...candidate(v),role:'backing'},{...candidate(a),role:'mix'}])
+  assert(!crossRole.reuse_warning && !crossRole.backing_context.reuse_warning)
+  const clean=read([{...candidate(v),start:1/rate,end:1+1/rate},{...candidate(c),section:'verse'},
+    {...candidate(v),type:'personal'},{...candidate(v),type:'estimate'},{...v,song:'unpaired'}])
+  assert(!clean.reuse_warning)
+  for(const k of Object.keys(v.metrics)) {
+    assert(!read([{...candidate(v),metrics:{...v.metrics,[k]:v.metrics[k]+.001}}]).reuse_warning)
+  }
+  const hit=read([candidate(v),candidate(c),candidate(v),{...v,song:'unpaired'}])
+  assert.equal(hit.excluded_records.self,3)
+  assert.equal(hit.count,1)
+  assert.equal(hit.reuse_warning.candidate_matches,1)
+  assert.equal(hit.reuse_warning.peer_matches,0)
+  assert(!hit.backing_context.reuse_warning)
+  const bed=read([candidate(a),candidate(b)])
+  assert(!bed.reuse_warning)
+  assert.equal(bed.backing_context.reuse_warning.candidate_matches,1)
+  const peers=read([...matched('secretB',-2,-3),candidate(v)])
+  assert.equal(peers.reuse_warning.peer_matches,2)
+  assert.equal(peers.reuse_warning.candidate_matches,2)
+  assert.equal(peers.backing_context.reuse_warning.peer_matches,2)
+  assert.equal(peers.backing_context.reuse_warning.candidate_matches,0)
+})
+
+test('distinct stereo waveforms can share every reading without proving reuse',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'secret-order-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const file=path.join(root,'secret.wav')
+  const run=(script,...args)=>spawnSync(process.execPath,[path.join(__dirname,script),'--library',root,...args],
+    {encoding:'utf8',timeout:30000,windowsHide:true})
+  // Permute ten separated 50 ms bursts. Their energy distribution survives.
+  function bursts(reverse) {
+    const bytes=wav(()=>0,1)
+    for(let k=0;k<10;k++) for(let i=0;i<2400;i++) {
+      const phase=2*Math.PI*i/rate, pos=bytes.length-rate*8+(4800*k+i)*8
+      const mid=.2*Math.sin((720+20*(reverse?9-k:k))*phase)
+      const side=.04*Math.sin(7000*phase)
+      bytes.writeFloatLE(mid+side,pos)
+      bytes.writeFloatLE(mid-side,pos+4)
+    }
+    return bytes
+  }
+  function save(song,section,bytes) {
+    fs.writeFileSync(file,bytes)
+    const p=run('reference.cjs','add','--type','master','--role','mix','--song',song,'--id',song+section,
+      '--section',section,'--file',file,'--start','0','--end','1')
+    assert.equal(p.status,0)
+    return JSON.parse(p.stdout).record.metrics
+  }
+  const first=bursts(false),second=bursts(true)
+  assert(!first.equals(second))
+  assert.deepEqual(save('secretA','verse',first),save('secretB','verse',second))
+  save('secretA','chorus',stereo(1,-8))
+  save('secretB','chorus',stereo(2,-10))
+  const p=run('release-contrast.cjs','--song','secretTrial')
+  assert.equal(p.status,0)
+  assert.doesNotMatch(p.stdout+p.stderr,/secret|hidden-title|\.wav|\.json/i)
+  const r=JSON.parse(p.stdout)
+  assert.equal(r.count,2)
+  assert.equal(r.reuse_warning.peer_matches,2)
+  assert.match(r.reuse_warning.advice,/Independent recordings can match/)
 })

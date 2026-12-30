@@ -408,7 +408,93 @@ test('opposite unpaired activity distinguishes otherwise identical recording sum
   const result=pairTargets([a,b],trial).depth
   assert.equal(result.count,2)
   assert(!result.groups[0].reuse_warning)
+  assert(!result.groups[0].legacy_reuse_warning)
   assert.equal(pairTargets([a,split('c',1)],trial).depth.groups[0].reuse_warning.peer_matches,2)
+})
+
+function withSplit(r,direct=1) {
+  return {...r,version:r.type==='estimate'?9:8,
+    metrics:{...r.metrics,direct_only_blocks:direct,returns_only_blocks:1-direct}}
+}
+
+test('a mixed-version alias can pass the count check or mask a holdout reversal',()=>{
+  const trial=withSplit(reading('secret-trial',-12,-24,'personal'))
+  const rows=[-13,-9,-6,-14].map((p,i)=>reading('secret-'+i,p,p-12))
+  const copy=withSplit({...rows[2],song:'secret-alias',passage:'alternate'})
+  for(const [n,reason,delta] of [[3,'limited_reference_evidence',-4.5],[4,'unstable_direction',-3]]) {
+    const originals=rows.slice(0,n)
+    const before=pairTargets(originals,trial)
+    const result=pairTargets([...originals,copy],trial)
+    for(const k of ['prominence','depth']) {
+      assert.equal(before[k].reason,reason)
+      assert.equal(result[k].status,'descriptive')
+      const [g]=result[k].groups
+      assert.equal(g.count,n+1)
+      assert.equal(g.delta_db,delta)
+      assert(!g.reuse_warning)
+      assert.equal(g.legacy_reuse_warning.peer_matches,2)
+      assert.equal(g.legacy_reuse_warning.candidate_matches,0)
+      assert.match(g.legacy_reuse_warning.advice,/unknown.*Independent recordings can match/)
+    }
+    assert.doesNotMatch(JSON.stringify(result),/secret|hidden|private|alternate|27\.875|28\.875/i)
+    assert.deepEqual(pairTargets([copy,...originals,copy].reverse(),trial),result)
+    assert.deepEqual(pairTargets([...originals,{...copy,song:'SECRET-2'}],trial),before)
+  }
+})
+
+test('legacy advisories require the same window, source, section and every shared measurement',()=>{
+  const trial=withSplit(reading('trial',-10))
+  const a=reading('a',-6), b=withSplit(reading('b',-6))
+  const clean=other=>{
+    const r=pairTargets([a,other],trial)
+    for(const m of [r.prominence,r.depth]) assert(m.groups.every(g=>!g.legacy_reuse_warning))
+  }
+  clean({...b,start:b.start-1e-6})
+  clean({...b,end:b.end+1e-6})
+  clean({...b,type:'personal'})
+  clean({...b,section:'verse'})
+  for(const [k,v] of Object.entries(a.metrics)) {
+    const changed=typeof v==='number'?v+(k.endsWith('_db')?1e-6:1):'insufficient_overlap'
+    clean({...b,metrics:{...b.metrics,[k]:changed}})
+  }
+  const missing=reading('a',-6,null)
+  const other={...missing,version:8,song:'b',metrics:{...missing.metrics,direct_only_blocks:null,returns_only_blocks:null}}
+  const g=pairTargets([missing,other],trial).prominence.groups[0]
+  assert.equal(g.reuse_warning.peer_matches,2)
+  assert(!g.legacy_reuse_warning)
+})
+
+test('live and saved candidate aliases are distinct from peers and exclude unchecked estimates',()=>{
+  const a=reading('a',-6,-19,'estimate')
+  const live=withSplit({...a,song:'trial'})
+  const old={...a,version:3}
+  delete old.passage
+  const saved={...a,song:'TRIAL',metrics:{...a.metrics,prominence_db:-4}}
+  const b=withSplit({...saved,song:'b'})
+  const group=rows=>pairTargets(rows,live).depth.groups[0]
+  assert(!group([old,b,{...saved,version:4}]).legacy_reuse_warning)
+  const g=group([a,a,b,b,saved,saved])
+  assert.equal(g.legacy_reuse_warning.candidate_matches,2)
+  assert.equal(g.legacy_reuse_warning.peer_matches,0)
+  assert(!g.reuse_warning)
+  const exact=group([a,withSplit(a),saved,b])
+  assert.equal(exact.reuse_warning.candidate_matches,1)
+  assert.equal(exact.legacy_reuse_warning.candidate_matches,1)
+  const peers=group([a,withSplit({...a,song:'c'}),withSplit({...a,song:'d'})])
+  assert.equal(peers.reuse_warning.peer_matches,2)
+  assert.equal(peers.legacy_reuse_warning.peer_matches,1)
+})
+
+test('an unkeyed known print with insufficient overlap can warn only for prominence',()=>{
+  const a=reading('a',-10,null)
+  delete a.passage
+  a.version=3
+  Object.assign(a.metrics,{depth_status:'insufficient_overlap',depth_active_blocks:9,depth_blocks:2})
+  const b={...a,song:'b',version:8,metrics:{...a.metrics,direct_only_blocks:2,returns_only_blocks:5}}
+  const r=pairTargets([a,b],withSplit(reading('trial',-7)))
+  assert.equal(r.prominence.groups[0].legacy_reuse_warning.peer_matches,2)
+  assert.equal(r.depth.excluded.insufficient_overlap,2)
+  assert.equal(r.depth.groups.length,0)
 })
 
 test('different generated stems with identical readings keep both votes',()=>{

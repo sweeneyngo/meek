@@ -1,0 +1,188 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const {createHash} = require('node:crypto')
+const {spawnSync} = require('node:child_process')
+const paired = require('./paired.cjs')
+const {main} = require('./retained-study.cjs')
+
+// Synthetic only. Exercise reserved-recording checks without media or host access.
+function fixture(t,id) {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-study-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const log=path.join(root,'log'), bundle=path.join(root,'bundle')
+  paired.main(['init',log])
+  fs.mkdirSync(bundle)
+  const save=(dir,file,data)=>fs.writeFileSync(path.join(dir,file),JSON.stringify(data))
+  const recording='private-song-'+id, run='private-run-'+id
+  function sheet(kind) {
+    const s=paired.template(kind)
+    Object.assign(s,{recording,mixer:'private-mixer',host_version:'private-host',material:'reserved',
+      prior_aa_exposure:false,ready_for_creative_mixing:true,still_needs_work:false,
+      repairs:0,reversed_edits:0,private_notes:'private-note',
+      frames_48000:{verse:[0,48000],chorus:[48000,96000],protected:[96000,144000]}})
+    for (const key of Object.keys(s.seconds)) s.seconds[key]=0
+    if (kind==='assisted') s.manual_saved_first=s.same_inputs_and_monitoring=s.first_mix_preserved=true
+    return s
+  }
+  const manual=sheet('manual'), assisted=sheet('assisted')
+  const digest=value=>createHash('sha256').update(value).digest('hex')
+  const manifest={schema:1,run,vocal:{sha256:digest(recording)},instrumental:{sha256:digest('shared backing')}}
+  const report={ok:true,run,plan:{neutral:false,rides:[{start:5000},{start:19000}]},
+    foundation:{entry:'Open Foundation.lua',stages:[{role:'low_mid'},{role:'leveling'}]}}
+  const before={run,vocal:'kept',instrumental:'kept',rides:report.plan.rides.map(({start})=>({start,status:'kept'})),
+    fx:{variant:'Foundation',stages:report.foundation.stages.map(({role})=>({role,status:'confirmed'}))},
+    edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',vocal_return_fx:'matched',
+      instrumental_fx:'matched',vocal_media:{status:'matched'},instrumental_media:{status:'matched'}}}
+  const after=structuredClone(before)
+  function write() {
+    manifest.report_sha256=digest(JSON.stringify(report))
+    save(bundle,'manifest.json',manifest)
+    save(bundle,'report.json',report)
+    save(log,'manual.json',manual)
+    save(log,'assisted.json',assisted)
+    save(log,'retained-before.json',before)
+    save(log,'retained-after.json',after)
+    return [log,bundle]
+  }
+  return {log,bundle,manual,assisted,manifest,report,before,after,write}
+}
+
+test('count departures only from verified starts and count a recording once across rides',t=>{
+  const a=fixture(t,1), b=fixture(t,2)
+  a.after.vocal='removed'
+  a.after.instrumental='adjusted'
+  a.after.rides[0].status='removed'
+  a.after.rides[1].status='bypassed'
+  a.after.fx.stages[0].status='bypassed'
+  a.after.fx.stages[1].status='unavailable'
+  a.after.edit_context.vocal_pre_fx=a.after.edit_context.vocal_return_fx='changed'
+  a.after.edit_context.vocal_media={status:'changed',changes:{take_gain:0.7}}
+  b.before.vocal='adjusted'
+  b.before.instrumental='unknown'
+  b.before.rides[0].status='unknown'
+  b.after.rides[1].status='adjusted'
+  b.after.edit_context.vocal_pre_fx='changed'
+  b.after.fx='unplanned'
+  b.before.fx='unplanned'
+  const result=main([...a.write(),...b.write()])
+  assert.equal(result.eligible,2)
+  assert.equal(result.coverage.compared,2)
+  const c=result.controls
+  assert.equal(c.vocal.removed,1)
+  assert.equal(c.vocal.baseline_mismatch,1)
+  assert.equal(c.vocal.kept,0)
+  assert.equal(c.instrumental.unknown,1)
+  assert.equal(c.instrumental.adjusted,1)
+  assert.deepEqual(c.rides,{planned:4,kept:0,adjusted:1,removed:1,bypassed:1,unknown:1,
+    baseline_mismatch:0,recordings_planned:2,recordings_changed:2})
+  assert.equal(c.low_mid.planned,1)
+  assert.equal(c.low_mid.bypassed,1)
+  assert.equal(c.leveling.unknown,1)
+  assert.equal(c.room.planned,0)
+  assert.equal(result.context.vocal_media.changed,1)
+  assert.equal(result.context.vocal_media.matched,1)
+  assert.deepEqual(result.repeated_changes,['rides'])
+  assert.doesNotMatch(JSON.stringify(result),/private-|sha256|take_gain/)
+  assert.deepEqual(main([...b.write(),...a.write()]),result)
+})
+
+test('count only planned returns, preserve ties and keep missing context separate from matches',t=>{
+  const args=[1,2,3].flatMap(i=>{
+    const x=fixture(t,i)
+    x.report.space={entry:'Open Space.lua',returns:[{effect:'ReaVerbate'}]}
+    if (i!==1) x.report.space.returns.push({effect:'ReaDelay'})
+    for (const r of [x.before,x.after]) {
+      r.fx.variant='Space'
+      r.fx.stages.push({role:'room',status:'confirmed'})
+      if (i!==1) r.fx.stages.push({role:'echo',status:'confirmed'})
+    }
+    x.after.fx.stages[2].status='bypassed'
+    if (i!==1) {
+      x.after.fx.stages[3].status='adjusted'
+      x.after.vocal='adjusted'
+    }
+    x.after.edit_context.vocal_return_fx='changed'
+    if (i===1) x.before.edit_context.vocal_return_fx='changed'
+    if (i===2) delete x.before.edit_context.instrumental_media
+    if (i===3) x.after.edit_context.instrumental_media.status='unknown'
+    return x.write()
+  })
+  const {controls,context,repeated_changes}=main(args)
+  assert.deepEqual(repeated_changes,['room','vocal','echo'])
+  assert.equal(controls.room.bypassed,3)
+  assert.equal(controls.echo.adjusted,2)
+  assert.equal(controls.echo.recordings_planned,2)
+  assert.equal(controls.echo.unknown,0)
+  assert.equal(controls.low_mid.kept,3)
+  assert.equal(context.vocal_return_fx.baseline_mismatch,1)
+  assert.equal(context.vocal_return_fx.changed,2)
+  assert.equal(context.instrumental_media.unknown,2)
+  for (const row of Object.values(controls)) {
+    const {planned,recordings_changed,recordings_planned,...outcomes}=row
+    assert.equal(Object.values(outcomes).reduce((a,b)=>a+b,0),planned)
+    assert(recordings_changed<=recordings_planned && recordings_planned<=3)
+  }
+})
+
+test('use timing exclusions before reading evidence and retain gaps in coverage',t=>{
+  const all=Array.from({length:7},(_,i)=>fixture(t,i))
+  const [first,copy,practice,incomplete,missing,stopped,unverified]=all
+  copy.assisted.recording=copy.manual.recording=' PRIVATE-SONG-0 '
+  practice.assisted.material=practice.manual.material='generated'
+  incomplete.manual.seconds.active_edit=null
+  stopped.after.status='import_stopped'
+  unverified.before.fx='unavailable'
+  const args=all.flatMap(x=>x.write())
+  for (const x of [first,copy,practice,incomplete]) fs.writeFileSync(path.join(x.log,'retained-before.json'),'{')
+  fs.unlinkSync(path.join(missing.log,'retained-after.json'))
+  const result=main(args)
+  assert.equal(result.eligible,3)
+  assert.equal(result.excluded.duplicate,2)
+  assert.equal(result.excluded.generated,1)
+  assert.equal(result.excluded.incomplete,1)
+  assert.deepEqual(result.coverage,{compared:0,missing:1,import_stopped:1,unverified_variant:1})
+  assert.equal(result.controls.vocal.planned,0)
+  assert.deepEqual(result.repeated_changes,[])
+  assert.equal(main([practice.log,practice.bundle]).eligible,0)
+})
+
+test('reject inconsistent runs, variants, planned controls and reused source pairs',t=>{
+  const a=fixture(t,1), b=fixture(t,2)
+  for (const edit of [
+    x=>{x.after.run='private-other'},
+    x=>{x.report.plan.neutral=true},
+    x=>{x.after.fx='unplanned'},
+    x=>{x.after.fx.variant=x.before.fx.variant='Meek'},
+    x=>{x.after.rides[1].start++},
+    x=>{x.after.rides.pop()},
+    x=>{x.after.fx.stages[0].role='private-role'},
+    x=>{x.after.fx.stages[0].status='private-invalid'},
+    x=>{x.before.vocal='bypassed'},
+    x=>{x.manifest.vocal=a.manifest.vocal}
+  ]) {
+    const x=fixture(t,3)
+    edit(x)
+    assert.throws(()=>main([...a.write(),...x.write()]))
+  }
+  const args=b.write()
+  fs.appendFileSync(path.join(b.bundle,'report.json'),' ')
+  assert.throws(()=>main(args))
+})
+
+test('CLI rejects duplicate fields without disclosing private input or paths',t=>{
+  const a=fixture(t,1), args=a.write()
+  const run=()=>spawnSync(process.execPath,[path.join(__dirname,'retained-study.cjs'),...args],
+    {encoding:'utf8',windowsHide:true,timeout:10000})
+  const ok=run()
+  assert.equal(ok.status,0)
+  assert.equal(JSON.parse(ok.stdout).controls.vocal.kept,1)
+  const file=path.join(a.log,'retained-after.json')
+  fs.writeFileSync(file,'{"vocal":"private-text",'+JSON.stringify(a.after).slice(1))
+  const bad=run()
+  assert.equal(bad.status,1)
+  assert.equal(JSON.parse(bad.stdout).ok,false)
+  assert.doesNotMatch(ok.stdout+bad.stdout+bad.stderr,/private-/)
+})

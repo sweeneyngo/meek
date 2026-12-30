@@ -81,6 +81,63 @@ fn wet_check(planned: &Value, actual: Option<&Value>) -> Option<(bool, usize)> {
     Some((same, points.len()))
 }
 
+fn unavailable_reason(snapshot: &Value, track: &str, slot: usize, effect: &str, candidate: Option<&Value>) -> Option<&'static str> {
+    // Do not explain a missing, shifted or ambiguous slot from a partial list.
+    let mut counts = [0usize; 3];
+    for fx in snapshot["native"].as_array()? {
+        let i = match fx["track"].as_str()? {
+            "Vocal" => 0,
+            "Vocal Room" if snapshot["variant"] == "Space" => 1,
+            "Vocal Echo" if snapshot["variant"] == "Space" => 2,
+            _ => return None,
+        };
+        if fx["slot"] != counts[i] {
+            return None;
+        }
+        counts[i] += 1;
+    }
+    let vocal = &snapshot["vocal"];
+    if vocal.get("fx_count").is_some_and(|n| *n != counts[0]) {
+        return None;
+    }
+    // The legacy GUID list alone can omit unreadable inserts.
+    if track == "Vocal" && vocal["fx_count"] == 0 && vocal["fx"].as_array().is_some_and(Vec::is_empty) {
+        return Some("empty_vocal_chain");
+    }
+    let fx = candidate?;
+    if fx["offline"] != true {
+        return None;
+    }
+    if fx.get("slot_guid_matches").is_none() {
+        return (fx["matched"] == true && fx["effect"] == effect).then_some("offline");
+    }
+    // REAPER can hide the name of an offline instance. Only the writer
+    // can compare its GUID with the original stored on the project track.
+    if fx["slot_guid_matches"] != true
+        || fx["matched"] != false
+        || fx.get("effect") != Some(&Value::Null)
+        || !fx["enabled"].is_boolean()
+        || !fx["controls"].as_object()?.is_empty()
+        || ["eq_band", "wet_envelope", "static_wet"].iter().any(|key| !fx[*key].is_null())
+    {
+        return None;
+    }
+    if track == "Vocal" {
+        let ids = vocal["fx"].as_array()?;
+        let entry = ids.get(slot)?;
+        let id = entry["id"].as_str()?;
+        // Track bypass can disable an enabled insert, but not vice versa.
+        if vocal["fx_count"] != ids.len()
+            || (fx["enabled"] == true && !entry["enabled"].as_bool()?)
+            || id.trim().is_empty()
+            || ids.iter().filter(|x| x["id"] == id).count() != 1
+        {
+            return None;
+        }
+    }
+    Some("offline")
+}
+
 fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, send: Option<f64>) -> Option<Value> {
     let effect = spec["effect"].as_str()?;
     let mut candidates = snapshot["native"]
@@ -90,9 +147,8 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         .filter(|fx| fx["track"] == track && fx["slot"] == slot);
     // A moved or replaced plugin may have the same display name and control indices.
     // Never attribute its values to the original effect.
-    let actual = candidates
-        .next()
-        .filter(|fx| candidates.next().is_none() && fx["matched"] == true && fx["effect"] == effect && fx["offline"] == false);
+    let candidate = candidates.next().filter(|_| candidates.next().is_none());
+    let actual = candidate.filter(|fx| fx["matched"] == true && fx["effect"] == effect && fx["offline"] == false);
     let mut adjusted = false;
     let mut complete = true;
     let mut controls = vec![];
@@ -172,6 +228,11 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         Some(true) => "confirmed",
     };
     result["status"] = json!(status);
+    if status == "unavailable" {
+        if let Some(reason) = unavailable_reason(snapshot, track, slot, effect, candidate) {
+            result["unavailable_reason"] = json!(reason);
+        }
+    }
     Some(result)
 }
 
@@ -215,6 +276,11 @@ pub(super) fn text(result: &Value) -> Vec<String> {
             name("effect"),
             name("status")
         ));
+        match name("unavailable_reason") {
+            "offline" => lines.push("  The original slot is offline. The effect name comes from the plan.".into()),
+            "empty_vocal_chain" if fx["slot"] == 0 => lines.push("  The vocal FX chain was empty at capture.".into()),
+            _ => {}
+        }
         for control in fx["controls"].as_array().into_iter().flatten() {
             let unit = control["unit"].as_str().unwrap_or_default();
             lines.push(format!(
@@ -585,6 +651,137 @@ mod tests {
         assert_eq!(check(&spec, &snapshot)["status"], "unavailable");
         snapshot["native"][0]["enabled"] = json!(false);
         assert_eq!(check(&spec, &snapshot)["status"], "bypassed");
+    }
+
+    #[test]
+    fn explain_offline_only_for_the_unique_original_slot() {
+        let (dir, m, mut s) = fixture();
+        s["vocal"] = json!({"fx_count":1,"fx":[{"id":"private-id","enabled":true}]});
+        s["native"][0]["offline"] = json!(true);
+        s["native"][0]["controls"] = json!({});
+        let check = |s: &Value| compare(dir.path(), &m, s);
+        let fx = check(&s);
+        let stage = &fx["stages"][0];
+        assert_eq!(stage["status"], "unavailable");
+        assert_eq!(stage["unavailable_reason"], "offline");
+        assert!(stage["host_wet_percent"]["measured"].is_null());
+        assert!(text(&fx).join("\n").contains("The original slot is offline."));
+        assert!(!fx.to_string().contains("private-id"));
+        let mut contradictory = s.clone();
+        contradictory["vocal"] = json!({"fx_count":0,"fx":[]});
+        assert!(check(&contradictory)["stages"][0].get("unavailable_reason").is_none());
+        for (key, value) in [
+            ("offline", Value::Null),
+            ("offline", json!(false)),
+            ("matched", json!(false)),
+            ("matched", Value::Null),
+            ("effect", json!("ReaEQ")),
+            ("slot", json!(1)),
+        ] {
+            let mut changed = s.clone();
+            changed["native"][0][key] = value;
+            assert!(check(&changed)["stages"][0].get("unavailable_reason").is_none(), "{key}");
+        }
+        let duplicate = s["native"][0].clone();
+        s["native"].as_array_mut().unwrap().push(duplicate);
+        assert!(check(&s)["stages"][0].get("unavailable_reason").is_none());
+    }
+
+    #[test]
+    fn an_unnamed_offline_slot_can_explain_absence_but_never_supply_measurements() {
+        let (dir, m, mut s) = fixture();
+        s["variant"] = json!("Foundation");
+        s["vocal"] = json!({"fx_count":1,"fx":[{"id":"private-id","enabled":true}]});
+        s["native"] = json!([{"track":"Vocal","slot":0,"effect":null,"matched":false,"offline":true,
+            "slot_guid_matches":true,"enabled":true,"controls":{},"send_db":null,"routed":true}]);
+        let check = |s: &Value, explained: bool| {
+            let fx = compare(dir.path(), &m, s);
+            let stage = &fx["stages"][0];
+            assert_eq!(stage["status"], "unavailable");
+            assert_eq!(stage.get("unavailable_reason").is_some(), explained);
+            assert!(stage["host_wet_percent"]["measured"].is_null());
+            assert!(stage["controls"].as_array().unwrap().iter().all(|c| c["measured"].is_null()));
+            let summary = text(&fx).join("\n");
+            assert_eq!(summary.contains("The original slot is offline."), explained);
+            for private in ["private-id", "slot_guid_matches"] {
+                assert!(!summary.contains(private) && !fx.to_string().contains(private));
+            }
+            if explained {
+                assert_eq!(stage["unavailable_reason"], "offline");
+                assert_eq!(super::super::edit_context::compare(&[], s, &fx)["vocal_return_fx"], "unknown");
+            }
+        };
+        check(&s, true);
+        for key in ["effect", "matched", "offline", "slot_guid_matches", "slot", "track"] {
+            let mut partial = s.clone();
+            partial["native"][0].as_object_mut().unwrap().remove(key);
+            check(&partial, false);
+        }
+        for (key, value) in [
+            ("offline", json!(false)),
+            ("matched", json!(true)),
+            ("slot_guid_matches", json!(false)),
+            ("slot_guid_matches", json!("true")),
+            ("effect", json!("ReaComp")),
+            ("effect", json!("ReaEQ")),
+            ("controls", json!({"0":-20,"6":20000,"22":100})),
+            ("static_wet", json!(true)),
+            ("slot", json!(1)),
+        ] {
+            let mut changed = s.clone();
+            changed["native"][0][key] = value;
+            check(&changed, false);
+        }
+        for vocal in [
+            json!({"fx_count":0,"fx":[]}),
+            json!({"fx_count":1,"fx":[]}),
+            json!({"fx_count":1,"fx":[{"id":"private-id","enabled":false}]}),
+            json!({"fx":s["vocal"]["fx"]}),
+        ] {
+            let mut changed = s.clone();
+            changed["vocal"] = vocal;
+            check(&changed, false);
+        }
+        let original = &s["native"][0];
+        let mut duplicate = s.clone();
+        duplicate["native"] = json!([original, original]);
+        check(&duplicate, false);
+        duplicate["native"][1]["slot"] = json!(1);
+        duplicate["vocal"] = json!({"fx_count":2,"fx":[s["vocal"]["fx"][0],s["vocal"]["fx"][0]]});
+        check(&duplicate, false);
+    }
+
+    #[test]
+    fn explain_an_empty_vocal_chain_only_with_complete_enumeration() {
+        let (dir, m, mut s) = fixture();
+        let original = s["native"][0].clone();
+        s["vocal"] = json!({"fx_count":0,"fx":[]});
+        s["native"].as_array_mut().unwrap().remove(0);
+        let check = |s: &Value| compare(dir.path(), &m, s);
+        let fx = check(&s);
+        assert_eq!(fx["stages"][0]["status"], "unavailable");
+        assert_eq!(fx["stages"][0]["unavailable_reason"], "empty_vocal_chain");
+        assert_eq!(fx["stages"][1]["status"], "confirmed");
+        assert!(text(&fx).join("\n").contains("The vocal FX chain was empty at capture."));
+        s["native"][0]["offline"] = json!(true);
+        assert_eq!(check(&s)["stages"][1]["unavailable_reason"], "offline");
+        s["variant"] = json!("Foundation");
+        s["native"] = json!([]);
+        assert_eq!(check(&s)["stages"][0]["unavailable_reason"], "empty_vocal_chain");
+        for (key, value) in [
+            ("vocal", json!({"fx":[]})),
+            ("vocal", json!({"fx_count":0})),
+            ("vocal", json!({"fx_count":1,"fx":[]})),
+            ("vocal", json!({"fx_count":0,"fx":[{}]})),
+            ("native", Value::Null),
+            ("native", json!([{}])),
+            ("native", json!([{"track":"Vocal","slot":1}])),
+            ("native", json!([original])),
+        ] {
+            let mut changed = s.clone();
+            changed[key] = value;
+            assert!(check(&changed)["stages"][0].get("unavailable_reason").is_none(), "{key}");
+        }
     }
 
     #[test]

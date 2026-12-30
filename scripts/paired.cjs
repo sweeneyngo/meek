@@ -144,6 +144,12 @@ function pair(dir,folders=[],manualOnly=false) {
   if (status==='paired') {
     delta = {}
     for (const k of ['active','wait','repairs','reversed_edits']) delta[k]=difference(manual[k],assisted[k])
+    // Decimal clock splits can sum a couple of ulps apart. Resolve only
+    // noise on the two summed clocks, capped below any microsecond change.
+    for (const k of ['active','wait']) {
+      const tolerance=Math.min(1e-9,3*Number.EPSILON*Math.max(manual[k],assisted[k]))
+      if (Math.abs(delta[k])<=tolerance) delta[k]=0
+    }
     delta.seconds=Object.fromEntries(clocks.map(k=>[k,difference(manual.seconds[k],assisted.seconds[k])]))
   }
   // Keep identifiers internal. The public single-pair report is unchanged.
@@ -153,8 +159,41 @@ function pair(dir,folders=[],manualOnly=false) {
   return {keys,report,ranges}
 }
 
+// A retained report is optional. An explicit stop contradicts completion even
+// if the other endpoint is absent. Only the full retained study checks bundles.
+function stoppedImport(dir) {
+  let stopped=false, run
+  for (const file of ['retained-before.json','retained-after.json']) {
+    const name=path.join(dir,file)
+    try {
+      const stat=fs.lstatSync(name,{throwIfNoEntry:false})
+      if (!stat) continue
+      valid(stat.isFile(),'Expected a regular report')
+      const raw=fs.readFileSync(name,'utf8').replace(/^\uFEFF/,'')
+      const x=require('./listen.cjs').parseEvidence(raw,'Duplicate field')
+      valid(text(x.run) && (!run || run===x.run),'Check retained run')
+      run=x.run
+      // A raw snapshot saved by mistake can also record an explicit stop.
+      if (Object.hasOwn(x,'import_stopped')) stopped=true
+      if (Object.hasOwn(x,'status')) {
+        valid(x.status==='import_stopped','Check retained status')
+        stopped=true
+      }
+    } catch {
+      throw new WorksheetError('Check retained reports, run IDs and status in the worksheet folder')
+    }
+  }
+  return stopped
+}
+
 function check(dir,folders=[]) {
-  return pair(dir,folders).report
+  const {report}=pair(dir,folders)
+  if (stoppedImport(dir)) {
+    report.conflicts.push('assisted.import_stopped')
+    report.status='incomparable'
+    report.assisted_minus_manual=null
+  }
+  return report
 }
 
 // Calculate each change before taking the median. Preserve ties and zeros.
@@ -210,7 +249,10 @@ function firstRepair(reports) {
 
 function summarize(dirs) {
   const {included,excluded}=cohort(dirs)
-  const reports=included.map(p=>p.report)
+  // Keep worksheet eligibility stable for retained-study's coverage counts.
+  // Apply the stop check after exclusions and before any clocks or repairs.
+  const reports=included.filter(p=>!stoppedImport(dirs[p.index])).map(p=>p.report)
+  const timing={included:reports.length,import_stopped:included.length-reports.length}
   const changes={}
   for (const name of ['active','wait','repairs','reversed_edits',...clocks]) {
     const values=reports.map(({assisted_minus_manual:d})=>d[name]??d.seconds[name])
@@ -245,7 +287,7 @@ function summarize(dirs) {
   const most=Math.max(...problems.map(p=>early_repairs[p].assisted_kept))
   const repeated=most<2 ? [] : problems.filter(p=>early_repairs[p].assisted_kept===most)
   return {
-    submitted:dirs.length,eligible:reports.length,excluded,changes,
+    submitted:dirs.length,eligible:included.length,excluded,timing,changes,
     assisted_cli_seconds:distribution(reports.map(r=>r.assisted.seconds.cli_elapsed)),
     first_repair:firstRepair(reports),early_repairs,most_repeated_kept_assisted:repeated,
     runs_over_three_repairs:{
@@ -259,6 +301,7 @@ function summarize(dirs) {
     },
     listening:null,
     limitations:[
+      'Timing and repair counts use timing.included. Without retained reports, completion is self-reported.',
       'Timing changes are assisted minus manual. Manual-first practice may affect them.',
       'First repair times compare only recordings with repairs in both runs. The problems can differ.',
       'Repeated repairs cover only the first three per run. A kept repair is a mixer edit.',
@@ -282,6 +325,7 @@ function reviewPairs(args) {
     ]
   }
   if (!included.length) return result
+  valid(!included.some(p=>stoppedImport(dirs[p.index])),'Resolve stopped imports before revealing listening results')
   const folders=included.flatMap(({index})=>args.slice(index*4+1,index*4+4))
   const {review}=require('./listen.cjs')
   // Validate the entire cohort before reading any key, including duplicate
@@ -323,6 +367,7 @@ function prepare(dir,args) {
   valid(names.every(k=>values[k]?.length===1 && text(values[k][0])),
     'Supply --neutral WAV --manual WAV --aa WAV --out NEW_FOLDER once each')
   const {report,ranges}=pair(dir)
+  valid(!stoppedImport(dir),'Resolve stopped import before playback')
   valid(!report.conflicts.length && safeguards.every(k=>!report.missing.includes('assisted.'+k)),
     'Resolve worksheet conflicts and confirm assisted safeguards before playback')
   valid(ranges.every(r=>passages.every(k=>r[k].every(count))),'Complete both passage lists')

@@ -260,6 +260,23 @@ function summaryPair(t,key,edit=()=>{}) {
   return dir
 }
 
+test('fractional clock splits tied at input precision cannot invent an advantage',t=>{
+  const dir=summaryPair(t,'split',(m,a)=>{
+    Object.assign(m.seconds,{active_setup:.1,active_edit:.2,setup_wait:.3})
+    Object.assign(a.seconds,{active_setup:.3,setup_wait:.1,edit_wait:.2})
+  })
+  const {changes}=main(['summarize',dir])
+  for (const key of ['active','wait']) {
+    assert.equal(changes[key].median,0)
+    assert.equal(changes[key].same,1)
+  }
+  const micro=summaryPair(t,'real-delta',(m,a)=>{
+    m.seconds.active_edit=60000
+    a.seconds.active_edit=60000.000001
+  })
+  assert.equal(main(['summarize',micro]).changes.active.more,1)
+})
+
 test('summary takes medians of paired changes and keeps overlapping clocks separate',t=>{
   const dirs=[[100,5,10,12],[10,30,2,10],[40,40,0,0]].map(([m,a,w,v],i)=>
     summaryPair(t,'private-time-'+i,(manual,assisted)=>{
@@ -435,7 +452,72 @@ test('all tied recurring categories survive, with a clear denominator and no lis
   assert.deepEqual(main(['summarize',dirs[0]]).most_repeated_kept_assisted,[])
 })
 
-test('summary reads only worksheets and refuses malformed private input as a whole',t=>{
+test('a stopped import cannot reverse the median or contribute repairs, even with complete worksheets',t=>{
+  const good=summaryPair(t,'private-good',(m,a)=>{
+    m.seconds.active_edit=100
+    a.seconds.active_edit=101
+  })
+  const stopped=summaryPair(t,'private-stopped',(m,a)=>{
+    m.seconds.active_edit=100
+    a.seconds.active_edit=10
+    a.seconds.cli_elapsed=250
+    a.repairs=1
+    a.first_repairs=[{elapsed:9,passage:'verse',problem:'tone',kept:true,before:0,after:1,unit:'dB',why:'private-fix'}]
+    a.still_needs_work=true
+  })
+  const summarize=(...dirs)=>main(['summarize',...dirs])
+  const baseline=summarize(good)
+  assert.equal(summarize(good,stopped).changes.active.median,-44.5)
+  const run='private-run'
+  fs.writeFileSync(path.join(stopped,'retained-before.json'),JSON.stringify({run,vocal:'kept'}))
+  fs.writeFileSync(path.join(stopped,'retained-after.json'),'\uFEFF'+JSON.stringify({run,status:'import_stopped',reason:'private-reason'}))
+  const single=check(stopped)
+  assert.equal(single.status,'incomparable')
+  assert.deepEqual(single.conflicts,['assisted.import_stopped'])
+  assert.equal(single.assisted_minus_manual,null)
+  const result=summarize(good,stopped)
+  assert.equal(result.eligible,2) // retained-study still needs to report the stop in coverage
+  assert.deepEqual(result.timing,{included:1,import_stopped:1})
+  assert.equal(result.changes.active.median,1)
+  for (const key of ['changes','first_repair','early_repairs','assisted_cli_seconds','still_needs_work'])
+    assert.deepEqual(result[key],baseline[key])
+  assert.deepEqual(summarize(stopped,good),result)
+  assert.doesNotMatch(JSON.stringify([result,single]),/private-/)
+  const empty=summarize(stopped)
+  assert.deepEqual(empty.timing,{included:0,import_stopped:1})
+  assert.equal(empty.changes.active.median,null)
+  assert.equal(empty.changes.active.fewer,0)
+})
+
+test('either optional endpoint can flag a stop after duplicate and worksheet exclusions',t=>{
+  const dir=summaryPair(t,'private-before')
+  const file=path.join(dir,'retained-before.json')
+  const summary=()=>main(['summarize',dir])
+  const baseline=summary()
+  fs.writeFileSync(file,JSON.stringify({run:'private-run',vocal:'unknown',fx:'unavailable'}))
+  assert.deepEqual(summary(),baseline)
+  fs.writeFileSync(file,JSON.stringify({run:'private-run',status:'import_stopped'}))
+  assert.equal(summary().timing.import_stopped,1)
+  assert.equal(check(dir).assisted_minus_manual,null)
+  assert.equal(main(['manual',dir]).status,'ready')
+  const duplicate=summaryPair(t,' PRIVATE-BEFORE ')
+  fs.writeFileSync(path.join(duplicate,'retained-after.json'),'{')
+  const result=main(['summarize',dir,duplicate])
+  assert.equal(result.excluded.duplicate,2)
+  assert.deepEqual(result.timing,{included:0,import_stopped:0})
+  const other=path.join(dir,'retained-after.json')
+  fs.writeFileSync(other,JSON.stringify({run:'private-other'}))
+  assert.throws(summary,/Check retained reports/)
+  fs.unlinkSync(other)
+  for (const input of ['{private-sentinel','{"run":"a","status":"import_stopped","status":null}',
+    '{"run":"private-run","status":"private-status"}']) {
+    fs.writeFileSync(file,input)
+    assert.throws(summary,e=>!e.message.includes('private-'))
+    assert.throws(()=>check(dir),e=>!e.message.includes('private-'))
+  }
+})
+
+test('summary leaves listening keys sealed and refuses malformed private input as a whole',t=>{
   const dir=summaryPair(t,'private-key')
   assert.throws(()=>main(['summarize']))
   assert.throws(()=>main(['summarize',dir,' ']))
@@ -482,6 +564,20 @@ function reviewPair(t,key,second=false) {
     trialFolder(dir,480000,[2,3,1],second?'unsure':'A',second?'':'BC'),
     trialFolder(dir,960000,[1,2,3],second?'C':'A',second?'C':'B')]
 }
+
+test('stopped evidence blocks preparation and reveal before any playback files are opened',t=>{
+  const dir=summaryPair(t,'private-stopped')
+  const other=summaryPair(t,'private-complete')
+  fs.writeFileSync(path.join(dir,'retained-after.json'),JSON.stringify({run:'private-run',status:'import_stopped'}))
+  const out=path.join(dir,'not-created')
+  assert.throws(()=>main(['prepare',dir,'--neutral','n','--manual','m','--aa','a','--out',out]),/stopped import/)
+  assert(!fs.existsSync(out))
+  assert.throws(()=>main(['review',other,'v','c','p',dir,'v','c','p']),/stopped imports/)
+  fs.writeFileSync(path.join(dir,'retained-after.json'),JSON.stringify({run:'private-run',import_stopped:{reason:'test'}}))
+  assert.equal(check(dir).assisted_minus_manual,null)
+  assert.equal(main(['summarize',dir]).timing.import_stopped,1)
+  assert.throws(()=>main(['review',other,'v','c','p',dir,'v','c','p']),/stopped imports/)
+})
 
 const privateReview=/private-|aa-paired-|trial_id|[ABC]_input|preferred_input|damaged_inputs|first_repair|nonce|[a-f0-9]{64}/i
 

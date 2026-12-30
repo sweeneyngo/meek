@@ -347,6 +347,43 @@ fn sustained_vocal_changes_are_opposite_auditions_only() {
 }
 
 #[test]
+fn adjacent_mild_and_strong_vocal_shifts_offer_half_the_weaker_change() {
+    let base = section_tone(28);
+    let pair = |first: f32, second: f32| {
+        let mut voice = base.clone();
+        for ch in &mut voice.0 {
+            for (block, db) in ch[20 * SR..].chunks_exact_mut(4 * SR).zip([first, second]) {
+                let gain = 10_f32.powf(db / 20.);
+                for sample in block {
+                    *sample *= gain;
+                }
+            }
+        }
+        voice
+    };
+    for sign in [-1_f32, 1.] {
+        for (a, b) in [(1.4, 2.9), (2.9, 1.4)] {
+            let r = inspect_section(&pair(sign * a, sign * b), &base, false);
+            assert_eq!((r.plan.vocal_db, r.plan.instrumental_db), (0., 0.));
+            assert!(r.plan.rides.is_empty());
+            assert_eq!(r.sections.len(), 1, "sign={sign}, first={a}");
+            let note = &r.sections[0];
+            assert_eq!(note.basis, "vocal");
+            assert_eq!(note.audition_db, -0.7 * f64::from(sign));
+            assert_eq!(note.evidence_start.unwrap_or(note.start), 20 * SR);
+            assert_eq!(note.evidence_end.unwrap_or(note.end), 28 * SR);
+            assert!(note.start >= 20 * SR && note.start < note.end && note.end <= 28 * SR);
+        }
+    }
+    // Mild alone, one strong block, a reversal, and a same-direction mean below 2 dB.
+    for (a, b) in [(-1.4, -1.4), (0., -2.9), (1.4, -2.9), (-1.4, -2.5)] {
+        assert!(inspect_section(&pair(a, b), &base, false).sections.is_empty(), "{a}, {b}");
+    }
+    let shared = pair(-1.4, -2.9);
+    assert!(inspect_section(&shared, &shared, false).sections.is_empty());
+}
+
+#[test]
 fn vocal_section_auditions_stay_inside_the_shift_even_when_evidence_cells_extend_beyond_it() {
     let base = section_tone(44);
     for db in [-3.5_f32, 3.5] {

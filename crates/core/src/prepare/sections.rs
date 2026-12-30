@@ -23,12 +23,12 @@ const WIDTH: usize = 4 * SR / HOP;
 // Qualify on whole blocks first. At each outer edge, skip up to two
 // seconds in half-second steps until paired vocal activity supports the
 // same shift. Gaps keep their positions, even in a sparse phrase.
-fn inset(block: &[(f64, f64, usize)], typical: f64, direction: f64, from_end: bool) -> usize {
+fn inset(block: &[(f64, f64, usize)], typical: f64, direction: f64, from_end: bool, floor: f64) -> usize {
     const STEP: usize = WIDTH / 8;
     for step in 0..4 {
         let slice = if from_end { 7 - step } else { step };
         let voice: Vec<_> = block.iter().filter(|x| x.2 / STEP == slice).map(|x| x.0).collect();
-        if voice.len() * 3 >= STEP && (2.0..=12.0).contains(&((typical - median(&voice)) * direction)) {
+        if voice.len() * 3 >= STEP && (floor..=12.0).contains(&((typical - median(&voice)) * direction)) {
             return step * STEP * HOP;
         }
     }
@@ -58,7 +58,7 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
     }
     let typical_v = median(&levels.iter().map(|x| x.1).collect::<Vec<_>>());
     let typical_b = median(&levels.iter().map(|x| x.2).collect::<Vec<_>>());
-    let mut out = vec![];
+    let mut spans = Vec::new();
     let mut i = 0;
     while i < levels.len() {
         let first = i;
@@ -85,40 +85,75 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
             i += 1;
         }
         if i - first >= 2 {
-            let span = &levels[first..i];
-            let backing_change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
-            let vocal_change = median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v;
-            let change = if vocal { vocal_change } else { backing_change };
-            let (weakest, residual) = span
-                .iter()
-                .map(|x| (x.0, (x.3 - plan.vocal_db + plan.instrumental_db) * dir))
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .expect("a section has at least two blocks");
-            let trim = (change.abs() * 0.5).min(1.5).min(residual);
-            let left = span[0].0;
-            let right = span[span.len() - 1].0;
-            let evidence_start = left * WIDTH * HOP;
-            let evidence_end = (right + 1) * WIDTH * HOP;
-            let (mut start, mut end) = (evidence_start, evidence_end);
-            if vocal {
-                start += inset(&blocks[left], typical_v, dir, false);
-                end -= inset(&blocks[right], typical_v, dir, true);
-            }
-            let refined = (start, end) != (evidence_start, evidence_end);
-            out.push(Section {
-                basis: if vocal { "vocal" } else { "backing" },
-                start,
-                end,
-                evidence_start: refined.then_some(evidence_start),
-                evidence_end: refined.then_some(evidence_end),
-                backing_change_db: rounded(backing_change),
-                vocal_change_db: rounded(vocal_change),
-                min_gap_start: weakest * WIDTH * HOP,
-                min_gap_db: rounded(residual),
-                audition_db: rounded(trim * dir),
-            });
+            spans.push((first, i, vocal, dir, None));
         }
         i = i.max(first + 1);
+    }
+
+    // Keep the original sustained sections first. An isolated uneven pair
+    // needs stable backing and a full 2 dB mean shift across both blocks.
+    let mut occupied = vec![false; levels.len()];
+    for &(start, end, ..) in &spans {
+        occupied[start..end].fill(true);
+    }
+    for (first, pair) in levels.windows(2).enumerate() {
+        if occupied[first] || occupied[first + 1] || pair[0].0 + 1 != pair[1].0 {
+            continue;
+        }
+        let dir = (typical_v - pair[0].1).signum();
+        let [a, b] = [pair[0], pair[1]].map(|row| (typical_v - row.1) * dir);
+        let weak = a.min(b);
+        if !(1.0..2.0).contains(&weak) || a.max(b) > 12. || a + b < 4. {
+            continue;
+        }
+        if pair
+            .iter()
+            .all(|row| (row.2 - typical_b).abs() <= 1. && (row.3 - plan.vocal_db + plan.instrumental_db) * dir >= 1.)
+        {
+            spans.push((first, first + 2, true, dir, Some(weak)));
+            occupied[first..first + 2].fill(true);
+        }
+    }
+    spans.sort_by_key(|s| s.0);
+    let mut out = Vec::new();
+    for (first, i, vocal, dir, weaker) in spans {
+        let span = &levels[first..i];
+        let backing_change = median(&span.iter().map(|x| x.2).collect::<Vec<_>>()) - typical_b;
+        let vocal_change = median(&span.iter().map(|x| x.1).collect::<Vec<_>>()) - typical_v;
+        let change = if vocal { vocal_change } else { backing_change };
+        let (weakest, residual) = span
+            .iter()
+            .map(|x| (x.0, (x.3 - plan.vocal_db + plan.instrumental_db) * dir))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("a section has at least two blocks");
+        let trim = if let Some(limit) = weaker {
+            limit * 0.5
+        } else {
+            (change.abs() * 0.5).min(1.5).min(residual)
+        };
+        let left = span[0].0;
+        let right = span[span.len() - 1].0;
+        let evidence_start = left * WIDTH * HOP;
+        let evidence_end = (right + 1) * WIDTH * HOP;
+        let (mut start, mut end) = (evidence_start, evidence_end);
+        if vocal {
+            let floor = if weaker.is_some() { 1. } else { 2. };
+            start += inset(&blocks[left], typical_v, dir, false, floor);
+            end -= inset(&blocks[right], typical_v, dir, true, floor);
+        }
+        let refined = (start, end) != (evidence_start, evidence_end);
+        out.push(Section {
+            basis: if vocal { "vocal" } else { "backing" },
+            start,
+            end,
+            evidence_start: refined.then_some(evidence_start),
+            evidence_end: refined.then_some(evidence_end),
+            backing_change_db: rounded(backing_change),
+            vocal_change_db: rounded(vocal_change),
+            min_gap_start: weakest * WIDTH * HOP,
+            min_gap_db: rounded(residual),
+            audition_db: rounded(trim * dir),
+        });
     }
     out
 }

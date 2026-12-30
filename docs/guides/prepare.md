@@ -132,6 +132,8 @@ AA compares faders, pre-FX point levels and return sends with a strict 0.01 dB t
 
 New ReaEQ plans also check that Band 2 is enabled as a bell. Disabling the band alone counts as an adjustment. Bypassing the plugin or track FX reports bypassed. An unexpected layout, an extra active filter or EQ automation can make the static comparison unavailable. Older reports without `eq_band` can only confirm their listed numerical controls. See [how the EQ was tested](../qa/stock.md#measure-the-low-mid-bell).
 
+For the leveling ReaComp, check **Host Wet** alongside the compressor settings. AA imports this REAPER control at 100%. A reading of 0% with the effect enabled counts as adjusted. The retained JSON reports `host_wet_percent` separately from the plugin controls. The static comparison is unavailable if the reading is missing, invalid or automated. Older snapshots can miss automation, so their percentages describe only the captured moment. The responsive de-esser still uses its planned Wet envelope.
+
 For a post-fader send, check the return effect and the measured send together. A bypassed return effect can pass a second copy of the dry vocal. Mute the send before comparing the direct vocal. The text report withholds routing confirmation while the return is bypassed or unverified. JSON keeps the observed routing flag and send level separate from the effect status.
 
 ### Did the lead move relative to the backing?

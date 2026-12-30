@@ -123,6 +123,17 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
         json!({"routed":routed,"planned_send_db":planned,"measured_send_db":measured})
     });
     let mut result = json!({"track":track,"slot":slot,"role":role,"effect":effect,"controls":controls,"routing":routing});
+    if role == "leveling" && effect == "ReaComp" && track == "Vocal" {
+        // foundation.lua requires REAPER Wet at 100% on import. It is not
+        // one of the plugin controls. Older snapshots lack the static flag.
+        let measured = actual
+            .filter(|fx| fx["wet_envelope"].is_null() && fx.get("static_wet").is_none_or(|flag| flag == true))
+            .and_then(|fx| fx["controls"]["22"].as_f64())
+            .filter(|v| (0.0..=100.0).contains(v));
+        complete &= measured.is_some();
+        adjusted |= measured.is_some_and(|v| v < 100.);
+        result["host_wet_percent"] = json!({"planned":100,"measured":measured});
+    }
     if let Some(planned) = spec.get("eq_band") {
         if role != "low_mid" || effect != "ReaEQ" || track != "Vocal" || planned != &json!({"index":1,"type":8,"enabled":true}) {
             return None;
@@ -227,6 +238,9 @@ pub(super) fn text(result: &Value) -> Vec<String> {
                 lines.push("  ReaEQ or track FX bypassed. The band switch alone cannot enable processing.".into());
             }
         }
+        if let Some(wet) = fx.get("host_wet_percent") {
+            lines.push(format!("  Host Wet | import 100% | snapshot {}", display(&wet["measured"], "%")));
+        }
         let wet = &fx["wet_envelope"];
         if let Some(status) = wet["status"].as_str() {
             lines.push(format!(
@@ -278,7 +292,7 @@ mod tests {
         let manifest = json!({"run":"take","report_sha256":super::super::hash(&path).unwrap()});
         let snapshot = json!({"run":"take","variant":"Space","native":[
             {"track":"Vocal","slot":0,"effect":"ReaComp","matched":true,"enabled":true,"offline":false,
-             "controls":{"0":-20,"6":19999},"routed":true,"send_db":null},
+             "controls":{"0":-20,"6":19999,"22":100},"wet_envelope":null,"routed":true,"send_db":null},
             {"track":"Vocal Room","slot":0,"effect":"ReaVerbate","matched":true,"enabled":true,"offline":false,
              "controls":{"2":35},"routed":true,"send_db":-24},
             {"track":"Vocal Echo","slot":0,"effect":"ReaDelay","matched":true,"enabled":true,"offline":false,
@@ -471,12 +485,70 @@ mod tests {
     }
 
     #[test]
+    fn leveling_checks_host_wet_even_when_the_plan_only_lists_plugin_controls() {
+        let (dir, m, mut s) = fixture();
+        s["variant"] = json!("Foundation");
+        s["native"].as_array_mut().unwrap().truncate(1);
+        s["vocal"] = json!({"fx_count":1,"fx":[{"id":"test","enabled":true}]});
+        let check = |s: &Value| compare(dir.path(), &m, s);
+        let baseline = check(&s);
+        for (wet, status, context) in [
+            (0, "adjusted", "changed"),
+            (75, "adjusted", "changed"),
+            (100, "confirmed", "matched"),
+        ] {
+            s["native"][0]["controls"]["22"] = json!(wet);
+            let fx = check(&s);
+            let compressor = &fx["stages"][0];
+            assert_eq!(compressor["status"], status);
+            assert_eq!(compressor["controls"], baseline["stages"][0]["controls"]);
+            assert_eq!(compressor["host_wet_percent"]["measured"], f64::from(wet));
+            assert_eq!(super::super::edit_context::compare(&[], &s, &fx)["vocal_return_fx"], context);
+            assert!(text(&fx).join("\n").contains(&format!("Host Wet | import 100% | snapshot {wet}%")));
+        }
+        s["native"][0]["controls"]["22"] = json!(0);
+        s["native"][0]["static_wet"] = json!(true);
+        assert_eq!(check(&s)["stages"][0]["status"], "adjusted");
+        s["native"][0]["enabled"] = json!(false);
+        assert_eq!(check(&s)["stages"][0]["status"], "bypassed");
+    }
+
+    #[test]
+    fn leveling_does_not_guess_wet_for_missing_or_automated_readings() {
+        let (dir, m, mut s) = fixture();
+        let check = |s: &Value| compare(dir.path(), &m, s)["stages"][0].clone();
+        for wet in [json!(null), json!("0"), json!(-1), json!(101)] {
+            s["native"][0]["controls"]["22"] = wet;
+            assert_eq!(check(&s)["status"], "unavailable");
+            assert!(check(&s)["host_wet_percent"]["measured"].is_null());
+        }
+        s["native"][0]["controls"].as_object_mut().unwrap().remove("22");
+        s["native"][0].as_object_mut().unwrap().remove("wet_envelope");
+        assert_eq!(check(&s)["status"], "unavailable");
+        assert_eq!(check(&s)["controls"][0]["measured"], -20.);
+        s["native"][0]["controls"]["22"] = json!(0);
+        s["native"][0]["static_wet"] = json!(false);
+        s["native"][0]["wet_envelope"] = Value::Null;
+        assert_eq!(check(&s)["status"], "unavailable");
+        assert!(check(&s)["host_wet_percent"]["measured"].is_null());
+        s["native"][0]["static_wet"] = json!(true);
+        s["native"][0]["wet_envelope"] = json!({"active":true,"points":[[0,0,0]]});
+        assert_eq!(check(&s)["status"], "unavailable");
+        assert!(check(&s)["host_wet_percent"]["measured"].is_null());
+        s["native"][0]["wet_envelope"] = Value::Null;
+        s["native"][0]["controls"].as_object_mut().unwrap().remove("0");
+        assert_eq!(check(&s)["status"], "unavailable");
+    }
+
+    #[test]
     fn wet_automation_is_compared_only_for_a_planned_envelope() {
         let (_dir, _, mut snapshot) = fixture();
         let mut spec = json!({"effect":"ReaComp","role":"de_essing","controls":[
             {"index":0,"label":"Threshold","unit":"dB","value":-20}
         ]});
         let check = |spec: &Value, s: &Value| stage(s, spec, "Vocal", 0, "de_essing", None).unwrap();
+        snapshot["native"][0]["controls"]["22"] = json!(0);
+        snapshot["native"][0]["static_wet"] = json!(false);
         let legacy = check(&spec, &snapshot);
         assert_eq!(legacy["status"], "confirmed");
         assert!(legacy.get("wet_envelope").is_none());
@@ -487,6 +559,7 @@ mod tests {
         let result = check(&spec, &snapshot);
         assert_eq!(result["status"], "confirmed");
         assert_eq!(result["wet_envelope"]["measured_points"], 5);
+        assert!(result.get("host_wet_percent").is_none());
         assert!(text(&json!({"stages":[result]})).join("\n").contains("Wet envelope | confirmed"));
 
         for (field, value, expected) in [
@@ -531,6 +604,7 @@ mod tests {
             let stage = check(&changed);
             assert_eq!(stage["status"], "unavailable", "{key}");
             assert!(stage["controls"][0]["measured"].is_null());
+            assert!(stage["host_wet_percent"]["measured"].is_null());
         }
         for native in [json!(null), json!([]), json!([s["native"][0], s["native"][0]])] {
             let mut changed = s.clone();
@@ -538,6 +612,7 @@ mod tests {
             let stage = check(&changed);
             assert_eq!(stage["status"], "unavailable");
             assert!(stage["controls"][0]["measured"].is_null());
+            assert!(stage["host_wet_percent"]["measured"].is_null());
         }
     }
 }

@@ -196,7 +196,9 @@ local function wet_envelope(t,slot)
   local named,label=r.TrackFX_GetParamName(t,slot,wet,"")
   if not named or label~="Wet" then return "null" end
   local env=r.GetFXEnvelope(t,slot,wet,false)
-  if not env or r.CountAutomationItems(env)~=0 or r.GetEnvelopeScalingMode(env)~=0 then return "null" end
+  -- Only a verified Wet control without an envelope has a static reading.
+  if not env then return "null",true end
+  if r.CountAutomationItems(env)~=0 or r.GetEnvelopeScalingMode(env)~=0 then return "null" end
   local count=r.CountEnvelopePoints(env)
   if count<0 or count>32769 then return "null" end
   local valid,chunk=r.GetEnvelopeStateChunk(env,"",false)
@@ -244,8 +246,8 @@ local function slot_record(role,t,i)
   if role~="Vocal" then gain,routed=return_send(t,fx,display) end
   local extra=""
   if role=="Vocal" and fx=="ReaComp" and matched and not offline then
-    local ok,data=pcall(wet_envelope,t,i)
-    extra=',"wet_envelope":'..(ok and data or "null")
+    local ok,data,static=pcall(wet_envelope,t,i)
+    extra=',"wet_envelope":'..(ok and data or "null")..',"static_wet":'..tostring(ok and static==true)
   elseif role=="Vocal" and fx=="ReaEQ" and matched and not offline then
     local ok,data=pcall(eq_band,t,i)
     extra=',"eq_band":'..(ok and data or "null")

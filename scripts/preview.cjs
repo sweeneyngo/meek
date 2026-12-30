@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { checkTrialSnapshot, findEqChange, measureEq, deessPoints, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, truePeak } = require('./trial.cjs')
+const { checkTrialSnapshot, listeningWindow, fallbackEqWindows, findEqChange, measureEq, deessPoints, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -230,13 +230,20 @@ function eqTrial(report) {
     pair[0]>=0 && pair[1]<=end && pair[1]-pair[0]>=24000 && pair[1]-pair[0]<=96000
   assert(!Object.hasOwn(evidence,'eq_audition') || valid(overlap) && (control===null || (valid(control) &&
     (overlap[1]<=control[0] || control[1]<=overlap[0]))),'Need a sustained low-mid overlap cue')
+  const candidate = evidence.eq_control_candidate
+  if (Object.hasOwn(evidence,'eq_control_candidate')) {
+    const bed = plan.instrumental
+    assert(overlap===null && plan.clock===48000 && valid(candidate) && candidate.every(i=>i%480===0) &&
+      candidate[1]<=Math.floor(bed.frames*48000/bed.rate) &&
+      plan.phrases.some(([a,z])=>a<=candidate[0] && candidate[1]<=z),'Invalid dry EQ control candidate')
+  }
   const gain = evidence.eq_gain_db
   assert([-0.5,-1,-1.5].includes(gain),'Unexpected low-mid gain')
   assert.deepEqual(stages[0].eq_band,{index:1,type:8,enabled:true})
   assert.deepEqual(stages[0].controls.map(c=>[c.index,c.value]),[[3,350],[4,gain],[5,1]])
   const lift = plan.vocal_db<=5.5 && plan.vocal_db+0.5-plan.instrumental_db<=6.001
     ? trialLevel(plan,'0.5') : null
-  return {index:0,overlap,control,gain,lift}
+  return {index:0,overlap,control,gain,lift,...(candidate ? {candidate} : {})}
 }
 
 function checkEqTrial(before,after,processing,insert) {
@@ -249,13 +256,21 @@ function checkEqTrial(before,after,processing,insert) {
   return checkBypass(before,after,processing,insert.index,'low_mid')
 }
 
-function verifyEq(job,receipt,processing,pcm,alt,insert,shot,report) {
-  const {lift,overlap,control,gain} = insert
-  const window = overlap ?? findEqChange(pcm.vocal,alt.pcm.vocal,pcm.backing,report)
+function measureEqCues(pcm,bypassed,insert,report) {
+  const {lift,overlap,candidate,gain} = insert
+  const window = overlap ?? findEqChange(pcm.vocal,bypassed,pcm.backing,report)
   assert(window,'No active EQ comparison window clear of rides and de-essing')
-  const result = {overlap,control,gain_db:gain,lift_vocal_db:lift,...measureEq(pcm.vocal,alt.pcm.vocal,window)}
+  let control = insert.control
+  if (candidate && fallbackEqWindows(window,candidate,pcm.vocal.length/8)) control = candidate
+  const result = {overlap,control,gain_db:gain,lift_vocal_db:lift,...measureEq(pcm.vocal,bypassed,window)}
   if (!overlap) result.measured_window = window
-  if (control) result.control_change = measureEq(pcm.vocal,alt.pcm.vocal,control,false)
+  if (control) result.control_change = measureEq(pcm.vocal,bypassed,control,false)
+  return result
+}
+
+function verifyEq(job,receipt,processing,pcm,alt,insert,shot,report) {
+  const {lift} = insert
+  const result = measureEqCues(pcm,alt.pcm.vocal,insert,report)
   if (lift===null) return result
   checkTrial(shot(2),shot(3),lift)
   const dest = path.join(job.dest,'trial','lift')
@@ -293,12 +308,14 @@ function eqNotes(check,start) {
   const extra = []
   if (check.measured_window) extra.push('No sustained overlap cue. The strongest eligible change in the vocal with returns does not establish masking.')
   if (check.control) {
+    const dry = 'Check vowel body where the dry backing has a low 250–500 Hz share.'
     if (check.control_monitor) {
       extra.push('In another empty tab run control/Compare.lua. Its take order is independent.',
         clocks(check.control,check.control_monitor.start_frame),
-        'Check for thin vowels with less overlap. Record that choice separately in control/rating.json.')
+        (check.measured_window ? dry : 'Check for thin vowels with less overlap.')+
+        ' Record that choice separately in control/rating.json.')
     } else {
-      extra.push('Also compare the passage where the backing is less crowded.',clocks(check.control,start))
+      extra.push(check.measured_window ? dry : 'Also compare the passage where the backing is less crowded.',clocks(check.control,start))
     }
   }
   return [
@@ -396,12 +413,6 @@ function verifyBypass(job,receipt,original,trial,{cue,estimate,index,spans},repo
   return {slot:index,estimated_crest_reduction_db:estimate,cue,
     direct:measureLeveling(direct,bypass,cue,report),wet:measureLeveling(before,after,cue),
     measured_recovery:measureRecovery(direct,bypass,before,after,original.mix,trial.mix,report)}
-}
-
-function listeningWindow(frame,frames) {
-  const length = Math.min(frames,12*48000)
-  const start = Math.max(0,Math.min(frame-6*48000,frames-length))
-  return [start,start+length]
 }
 
 function levelingWindow({peak,recovery},frames) {
@@ -619,7 +630,7 @@ function renderProject(job,project,prefix) {
   return { evidence, pcm, mixDigest, projectDigest }
 }
 
-module.exports = { eqTrial, checkEqTrial, eqNotes, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { eqTrial, checkEqTrial, measureEqCues, eqNotes, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

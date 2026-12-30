@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { isDeepStrictEqual } = require('node:util')
 const { parseEvidence } = require('./listen.cjs')
-const { measureEq } = require('./trial.cjs')
+const { fallbackEqWindows, measureEq } = require('./trial.cjs')
 
 class ContrastError extends Error {}
 function check(ok,message) {
@@ -164,7 +164,17 @@ function main(args) {
   check((control===null)===(eq.control_change===undefined),'Inconsistent control evidence')
   if (overlap===null) {
     check(valid(measured_window) && measured_window[1]-measured_window[0]===24000 &&
-      measured_window[0]%4800===0 && control===null,'Invalid measured EQ window')
+      measured_window[0]%4800===0,'Invalid measured EQ window')
+    if (control===null) {
+      check(eq.control_monitor===undefined,'Unexpected EQ control monitor')
+    } else {
+      check(valid(control) && control.every(i=>i%480===0),'Invalid dry EQ control')
+      const windows=fallbackEqWindows(measured_window,control,frames)
+      const matches=(monitor,[a,z])=>monitor?.start_frame===a && monitor.end_frame_exclusive===z
+      check(windows && matches(comparison.monitor,windows[0]) &&
+        (windows.length===1 ? eq.control_monitor===undefined : matches(eq.control_monitor,windows[1])),
+        'Invalid measured EQ control comparison')
+    }
   } else {
     check(valid(overlap) && measured_window===undefined && (control===null ||
       valid(control) && (control[1]<=overlap[0] || control[0]>=overlap[1])),'Invalid EQ audition windows')

@@ -528,6 +528,24 @@ function measureDeess(on,off,spans,direct,report) {
   return {events,outside_peak_difference,peak_difference}
 }
 
+function listeningWindow(frame,frames) {
+  const length = Math.min(frames,12*48000)
+  const start = Math.max(0,Math.min(frame-6*48000,frames-length))
+  return [start,start+length]
+}
+
+// Preserve the wet winner. Reuse its excerpt when possible, otherwise a
+// separate control must share no playback frames with the main comparison.
+function fallbackEqWindows(measured,control,frames) {
+  const intersects = ([a,z],[b,y])=>a<y && b<z
+  const excerpt = ([a,z])=>listeningWindow(Math.floor((a+z)/2),frames)
+  if (intersects(measured,control)) return null
+  const first = excerpt(measured)
+  if (control[0]>=first[0] && control[1]<=first[1]) return [first]
+  const second = excerpt(control)
+  return intersects(first,second) ? null : [first,second]
+}
+
 // Compare the wet vocal over the marked overlap. Downstream dynamics and
 // returns can change the level independently of the EQ's center gain.
 // Rank equal-duration windows by wet difference energy, never by assumed masking.
@@ -603,4 +621,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, measureRecovery, measureLeveling, deessPoints, measureDeess, findEqChange, measureEq, truePeak }
+module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, measureRecovery, measureLeveling, deessPoints, measureDeess, listeningWindow, fallbackEqWindows, findEqChange, measureEq, truePeak }

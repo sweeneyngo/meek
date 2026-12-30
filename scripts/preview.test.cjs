@@ -655,6 +655,61 @@ test('leveling comparisons keep both readings even at the edges of a print',()=>
   assert.throws(()=>at(959000))
 })
 
+test('a dry control candidate never replaces or shifts the strongest measured EQ change',t=>{
+  const {eqTrial,measureEqCues,eqNotes} = require('./preview.cjs')
+  const stage = {role:'low_mid',effect:'ReaEQ',eq_band:{index:1,type:8,enabled:true},
+    controls:[350,-1,1].map((value,i)=>({index:3+i,value}))}
+  const plan = {...report.plan,phrases:[[0,48000]]}
+  const select = (evidence={},p=plan)=>eqTrial({plan:p,foundation:{stages:[stage],evidence:{eq_gain_db:-1,...evidence}}})
+  const next = [24000,48000]
+  for (const candidate of [null,[1,24001],[0,23520],[-480,24000],[24000,48480]]) {
+    assert.throws(()=>select({eq_control_candidate:candidate}),/dry EQ control/)
+  }
+  const dry = {eq_control_candidate:next}
+  assert.throws(()=>select({...dry,eq_audition:{overlap:[0,24000],control:null}}),/dry EQ control/)
+  assert.throws(()=>select(dry,{...plan,phrases:[[0,36000],[36000,48000]]}),/dry EQ control/)
+  assert.throws(()=>select(dry,{...plan,instrumental:{frames:95999,rate:96000}}),/dry EQ control/)
+  const print = blockPrinter(t,4800), off = print(Array(10).fill(.125))
+  const on = print([...Array(5).fill(.25),...Array(5).fill(.125)])
+  const run = (evidence,vocal=on)=>measureEqCues({vocal,backing:off},off,select(evidence),{plan,foundation:{evidence}})
+  const original = run({})
+  assert.deepEqual(original.measured_window,[0,24000])
+  assert.equal(original.overlap,null)
+  assert.equal(original.control,null)
+  for (const c of [[0,24000],[0,48000],[23520,48000]])
+    assert.deepEqual(run({eq_control_candidate:c}),original)
+  assert.throws(()=>run(dry,off),/No active EQ comparison/)
+  const paired = run(dry)
+  assert.deepEqual(paired,{...original,control:next,control_change:{wet_change_db:0,peak_difference:0}})
+  const marked = run({eq_audition:{overlap:[0,24000],control:next}})
+  const {measured_window,...rest} = paired
+  assert.deepEqual(marked,{...rest,overlap:measured_window})
+  const text = eqNotes(paired,0)
+  assert.match(text,/No sustained overlap cue.*does not establish masking/)
+  assert.match(text,/dry backing.*\nExcerpt 0\.50 to 1\.00 s \| Project 0\.50 to 1\.00 s/)
+  assert.doesNotMatch(text,/less crowded|less overlap|control\//)
+})
+
+test('measured EQ controls require one shared excerpt or two disjoint excerpts',()=>{
+  const {fallbackEqWindows} = require('./trial.cjs')
+  const {eqNotes} = require('./preview.cjs')
+  const span = (a,z)=>[a*48000,z*48000]
+  const winner = span(1,1.5), frames = 25*48000
+  const route = c=>fallbackEqWindows(winner,c,frames)
+  assert.deepEqual(route(span(11.5,12)),[span(0,12)])
+  assert.equal(route(span(11.75,12.25)),null)
+  assert.equal(route(span(12,12.5)),null)
+  assert.deepEqual(route(span(17.75,18.25)),[span(0,12),span(12,24)])
+  const control = span(19,19.5)
+  const [first,second] = route(control)
+  assert.deepEqual(second,span(13,25))
+  const text = eqNotes({overlap:null,measured_window:winner,control,lift_vocal_db:null,
+    control_monitor:{start_frame:second[0],end_frame_exclusive:second[1]}},first[0])
+  assert.match(text,/independent\.\nExcerpt 6\.00 to 6\.50 s \| Project 19\.00 to 19\.50 s/)
+  assert.match(text,/dry backing.*separately in control\/rating\.json/)
+  assert.doesNotMatch(text,/less crowded|less overlap|take [ABC]\b/i)
+})
+
 test('EQ notes give both clocks for a measured change without claiming masking',()=>{
   const {eqNotes} = require('./preview.cjs')
   const check = {overlap:null,measured_window:[3364800,3388800],control:null,lift_vocal_db:null}

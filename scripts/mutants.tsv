@@ -2,7 +2,7 @@ crates/core/src/prepare/sensitivity.rs	rounded(delta.clamp(-6., 6.))	rounded(-de
 crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::provenance::stopped_import_belongs_to_one_run
 crates/core/src/prepare.rs	shared >= 0.60	shared < 0.60	AA misses competing frequency bands	aa::placement_evidence
 crates/core/src/prepare/review.rs	top[i] >= HISS	top[i] > 2.0	AA misses a high-frequency burst	aa::vocal_observations
-crates/core/src/prepare.rs	center - left.max(right) >= 3.	center - left.max(right) >= -100.	AA cuts shared accents	aa::controls::matched_short_accents_are_not_isolated_vocal_faults
+crates/core/src/prepare/rides.rs	center - left.max(right) >= 3.	center - left.max(right) >= -100.	AA cuts shared accents	aa::controls::matched_short_accents_are_not_isolated_vocal_faults
 crates/core/src/prepare/resonance.rs	hits.len() < 5 || hits.len() <= band.shared	hits.len() < 5	AA mistakes recurring backing bleed for an independent vocal tone	aa::resonance::repetition_alone_cannot_establish_an_independent_tone
 crates/core/src/prepare/compression.rs	for gap in 0..=6	for gap in 0..=7	AA marks a recovery outside the listening window	aa::leveling_recovery_can_cross_a_second_but_cannot_skip_a_gap
 crates/core/src/prepare/deess.rs	(typical - 13.).clamp(-48., -12.).round()	(typical - 13.).clamp(-36., -12.).round()	AA loses repeat consonants on a quieter export	aa::responsive_deesser_tracks_common_trim_without_moving_or_strengthening_the_wet_spans

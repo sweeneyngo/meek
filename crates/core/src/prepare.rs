@@ -16,6 +16,7 @@ pub use foundation::{EqAudition, Foundation, Response};
 mod resonance;
 pub use resonance::{PeakSupport, ToneEvidence};
 mod review;
+mod rides;
 mod sections;
 mod sensitivity;
 pub use review::Observation;
@@ -368,61 +369,7 @@ pub fn review_with_inserts(
         }
         reliable = true;
         sections = sections::compare(&p, &voice, &bed, gate);
-        // Only cut a short outlier surrounded by similar levels. No lifts into gaps.
-        for &[start, end] in &p.phrases {
-            let (a, z) = (start / HOP, end / HOP);
-            if z - a < 60 {
-                continue;
-            }
-            let local = median(&voice[a..z]);
-            let mut i = a + 20;
-            while i + 20 < z {
-                if voice[i] < local + 5. {
-                    i += 1;
-                    continue;
-                }
-                let first = i;
-                while i < z && voice[i] >= local + 5. {
-                    i += 1
-                }
-                if !(8..=35).contains(&(i - first)) || i + 20 >= z {
-                    continue;
-                }
-                let before = median(&voice[first - 20..first]);
-                let after = median(&voice[i..i + 20]);
-                if (before - after).abs() > 2. || (before - local).abs() > 2. || (after - local).abs() > 2. {
-                    continue;
-                }
-                // Only attenuate a jump that remains prominent against the backing.
-                // Each window needs a majority of usable paired frames.
-                let relative = |a: usize, z: usize| {
-                    let paired: Vec<_> = (a..z)
-                        .filter(|&j| voice[j] >= gate && voice[j] > -85. && bed.get(j).is_some_and(|&x| x > -75.))
-                        .map(|j| voice[j] - bed[j])
-                        .collect();
-                    (paired.len() * 2 > z - a).then(|| median(&paired))
-                };
-                let reason = match (relative(first - 20, first), relative(first, i), relative(i, i + 20)) {
-                    (Some(left), Some(center), Some(right)) if center - left.max(right) >= 3. => None,
-                    (Some(_), Some(_), Some(_)) => Some("Vocal rise relative to the backing is below the proposed 3 dB cut."),
-                    _ => Some("Too little paired audio around this accent."),
-                };
-                if let Some(why) = reason {
-                    p.reasons.push(format!(
-                        "{:.3}-{:.3} s kept at unity. {why}",
-                        first as f64 * HOP as f64 / SR as f64,
-                        i as f64 * HOP as f64 / SR as f64
-                    ));
-                    continue;
-                }
-                p.rides.push(Ride {
-                    start: first * HOP,
-                    end: i * HOP,
-                    gain_db: -3.,
-                });
-                i += 20;
-            }
-        }
+        rides::plan(&mut p, v, b, &voice, &bed, gate);
     }
     if p.rides.is_empty() {
         p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())

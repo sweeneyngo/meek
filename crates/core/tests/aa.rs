@@ -221,6 +221,65 @@ fn clean_and_scaled() {
     assert!(copy.validate().is_err());
 }
 #[test]
+fn a_small_common_prefix_cannot_swap_two_doubtful_rides() {
+    // Two equal accents half a hop out of phase. The 12 ms dip can
+    // disappear between hops, joining two runs too short for a cut.
+    // The shallower 10 ms dip straddles the gate even at a half-ms
+    // shift. Cover both timings without changing any body samples.
+    for (dip, rise, extra) in [(12, 8., 0), (10, 7.815, SR / 2000), (0, 8., 0)] {
+        let split = dip > 0;
+        // Positive controls preserve the previously selected project hops.
+        // The end is the first hop below threshold, not the physical edge.
+        for (ms, spans) in [
+            (0, [(600, 750), (2110, 2250)]),
+            (1, [(600, 750), (2110, 2250)]),
+            (4, [(610, 750), (2110, 2260)]),
+            (5, [(610, 750), (2110, 2260)]),
+            (9, [(610, 760), (2120, 2260)]),
+            (10, [(610, 760), (2120, 2260)]),
+        ] {
+            let pad = ms * SR / 1000 + extra;
+            let len = SR * 31 / 10 + pad;
+            let mut v = Audio::zeros(len);
+            let mut b = Audio::zeros(len);
+            for i in 0..len - pad {
+                let time = std::f64::consts::TAU * i as f64 / SR as f64;
+                let age = i / (SR / 1000);
+                let phrase = (200..1400).contains(&age) || (1705..2905).contains(&age);
+                let jump = [600, 2105]
+                    .into_iter()
+                    .any(|t| (t..t + 140).contains(&age) && !(t + 70 - dip / 2..t + 70 + dip / 2).contains(&age));
+                let gain = if jump {
+                    10_f64.powf(rise / 20.)
+                } else if phrase {
+                    1.
+                } else {
+                    0.
+                };
+                for c in 0..2 {
+                    v.0[c][i + pad] = (0.04 * gain * (1000. * time).sin()) as f32;
+                    b.0[c][i + pad] = (0.04 * (800. * time).sin()) as f32;
+                }
+            }
+            let src = Source {
+                rate: SR,
+                frames: len,
+                channels: 2,
+            };
+            let p = plan(&v, &b, src.clone(), src, false).unwrap();
+            assert_eq!(p.rides.len(), if split { 0 } else { 2 }, "dip={dip} ms, pad={pad} frames");
+            if split {
+                assert!(p.reasons.iter().any(|s| s.contains("timing")));
+            }
+            for (r, (start, end)) in p.rides.iter().zip(spans) {
+                assert_eq!(r.gain_db, -3.);
+                assert_eq!(r.start, start * SR / 1000);
+                assert_eq!(r.end, end * SR / 1000);
+            }
+        }
+    }
+}
+#[test]
 fn isolated_jump_only() {
     let bed = signal(0.08);
     let lift = |n: usize| {

@@ -6,6 +6,20 @@ The optional [trial clock](trial-clock.md) records setup, waiting and editing in
 
 Only the assisted worksheet uses `seconds.cli_elapsed`. A value on the manual sheet, including zero, stops the check. Verify the entire set of readings before correcting the sheet. Omitted or null CLI fields are allowed on the manual sheet. The clock cannot detect a swap between recordings.
 
+## Time one assisted preparation automatically
+
+After saving the manual sheet, you can have the assisted clock launch one preparation. Use Node 22 or later, your trusted local `meek.exe` (or `meek`), the two inputs and a new session folder. Use a private terminal because the launch arguments can remain in shell history.
+
+```sh
+node scripts/trial-clock.cjs assisted --prepare ./meek.exe --vocal "voice.wav" --inst "backing.wav" --out ../new-session --responsive --space --bpm 120
+```
+
+Choose the usual prepare options for the trial. The clock accepts `--foundation`, `--responsive`, `--space` and its `--fixed-space` or `--bpm` options. Enter `run` once when ready. This creates the session without opening REAPER. The clock measures elapsed time from launching `meek prepare` through completion, including its subprocesses once. It checks the saved-session response privately and prints no media paths. Find the plan in the new folder's `report.json`.
+
+Keep switching phases yourself. For example, enter `swait` if you stop working to wait during setup. Preparation never changes the current phase. Time host import separately with `import start` and `import stop`. Wait for the completion notice before `finish`. Copy `seconds.cli_elapsed` as its own reading. Never add it to active or waiting time.
+
+This mode disables `cli start`, `cli stop` and `zero cli`. A missed, failed, skipped, repeated or unfinished launch leaves CLI time null. A second `run` discards the reading and cannot launch another process. Skipping or finishing early does not cancel a running preparation. Keep failed attempts separate and use a fresh clock and folder for a retry. Without `--prepare`, the usual [trial clock commands](trial-clock.md) are unchanged.
+
 ## Inputs
 
 Use a dry UTAU vocal export and the mastered stereo instrumental from the same arrangement and key. Prefer lossless WAV or FLAC. Export both from the same time zero and preserve leading rests. Do not normalize or add new processing. No original singer, UST, voicebank or stems beyond the two files are needed.

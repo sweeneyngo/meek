@@ -1,5 +1,8 @@
-// One local, human-operated stopwatch. No worksheet or host access.
+// One local stopwatch. Optional assisted preparation, no worksheet or host access.
 const {createInterface}=require('node:readline')
+const {execFile}=require('node:child_process')
+const path=require('node:path')
+const {parseArgs}=require('node:util')
 const {template}=require('./paired.cjs')
 
 const phases={prep:'file_prep',setup:'active_setup',swait:'setup_wait',edit:'active_edit',
@@ -64,14 +67,80 @@ function stopwatch(run,now=process.hrtime.bigint,notice=()=>{}) {
   }
 }
 
-async function session(args,input,now,notice) {
-  if (args.length!==1 || !['manual','assisted'].includes(args[0])) {
+// Build one fixed prepare invocation. Never parse terminal lines as argv.
+function prepareCommand(args) {
+  const files=['prepare','vocal','inst','out']
+  const flags=['foundation','responsive','space','fixed-space']
+  const options=Object.fromEntries([...files,'bpm',...flags].map(k=>[k,{type:flags.includes(k)?'boolean':'string'}]))
+  let parsed
+  try { parsed=parseArgs({args,options,tokens:true}) }
+  catch { throw Error('Check assisted prepare options') }
+  const {values:v,tokens}=parsed
+  if (tokens.length!==Object.keys(v).length || !files.every(k=>v[k]?.trim()) ||
+      /^[\\/]{2}/.test(v.prepare) || !/^meek(?:\.exe)?$/i.test(path.basename(v.prepare)) ||
+      (v['fixed-space'] && !v.space) ||
+      (v.bpm!==undefined && (!v.space || !/^\d+$/.test(v.bpm) || +v.bpm<40 || +v.bpm>240)))
+    throw Error('Check assisted prepare options')
+  const argv=['prepare','--json','--vocal',path.resolve(v.vocal),'--inst',path.resolve(v.inst),'--out',path.resolve(v.out)]
+  for (const k of flags) if (v[k]) argv.push('--'+k)
+  if (v.bpm) argv.push('--bpm',v.bpm)
+  return {exe:path.resolve(v.prepare),argv}
+}
+
+function withPrepare(step,{exe,argv},notice,launch) {
+  let state='idle'
+  function discard() {
+    state='discarded'
+    notice('No CLI time recorded. Keep this attempt separate. Use a fresh clock for a retry.')
+  }
+  function done(error,stdout) {
+    if (state!=='running') return
+    // Measure the outer process once, including probe and decode. Stop before
+    // parsing its private output. A plan without a saved session does not count.
+    // A regressing clock closes the stopwatch. Finish will reject the session.
+    try { step('cli stop') } catch { state='discarded'; return }
+    let report
+    if (!error) try { report=JSON.parse(stdout) } catch {}
+    if (report?.ok!==true || typeof report.run!=='string' || !report.run.trim() ||
+        report.entry!=='Open Meek.lua' || report.plan?.neutral!==false) return discard()
+    state='done'
+    notice('Preparation complete. CLI time recorded. The current phase is unchanged.')
+  }
+  function commandLine(line) {
+    const command=line.trim()
+    if (/^(cli\b|zero\s+cli$)/.test(command)) return false
+    if (command==='run') {
+      if (state!=='idle') {
+        discard()
+        return true
+      }
+      state='running'
+      notice('Preparing. Keep timing your own phases separately.')
+      step('cli start')
+      try { launch(exe,argv,{shell:false,windowsHide:true,maxBuffer:16*1024*1024},done) }
+      catch { discard() }
+      return true
+    }
+    if (/^skip\s+cli$/.test(command)) state='discarded'
+    if (command==='finish' && state==='discarded') step('skip cli')
+    return step(line)
+  }
+  return {step:commandLine,close(){
+    if (state==='running') notice('Preparation may still complete. CLI time will be unknown.')
+    state='closed'
+  }}
+}
+
+async function session(args,input,now,notice,launch=execFile) {
+  if (!['manual','assisted'].includes(args[0]) || (args.length!==1 && args[0]!=='assisted')) {
     throw Error('Choose manual or assisted')
   }
-  const step=stopwatch(args[0],now,notice)
+  const clock=stopwatch(args[0],now,notice)
+  const auto=args.length>1 ? withPrepare(clock,prepareCommand(args.slice(1)),notice,launch) : null
+  const step=auto?.step??clock
   const lines=createInterface({input,terminal:false,crlfDelay:Infinity})
   notice('prep setup swait edit ewait break export | pause | mark 1/2/3 | zero NAME | skip NAME | finish')
-  notice('import start/stop'+(args[0]==='assisted'?' | cli start/stop':''))
+  notice('import start/stop'+(auto?' | run once to prepare':args[0]==='assisted'?' | cli start/stop':''))
   notice('Use break to time an interruption. Use pause to suspend only the current phase.')
   notice('Times and marks stay in memory until finish. Quitting early loses both.')
   try {
@@ -81,6 +150,7 @@ async function session(args,input,now,notice) {
       else if (result!==true) return result
     }
   } finally {
+    auto?.close()
     lines.close()
   }
   throw Error('Unfinished clock')

@@ -5,7 +5,7 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { checkTrialSnapshot, findEqChange, measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureSendCues, truePeak } = require('./trial.cjs')
+const { checkTrialSnapshot, findEqChange, measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -176,6 +176,7 @@ function verifySend(job,receipt,before,after,role,evidence) {
   checkSamples(direct,changed,1,'Trial changed the direct vocal')
   const muted = renderStem(check,original,'without-'+role)
   return {direct_identical:true,...checkSendSamples(before.vocal,after.vocal,muted),
+    active_vocal:measureActiveSend(before.vocal,muted,direct),
     cues:measureSendCues(before,after,muted,evidence)}
 }
 
@@ -192,6 +193,13 @@ function sendNotes({trial_send,original_send_db,trial_send_db,send_check}) {
     if (x===0) return '0.00 dB'
     if (Math.abs(x)<0.005) return 'under 0.005 dB '+(x<0?'lower':'higher')
     return (x>0?'+':'')+x.toFixed(2)+' dB'
+  }
+  const active = send_check.active_vocal
+  if (active) {
+    const reading = x=>x.median_db===null ? 'unavailable ('+x.reason.replaceAll('_',' ')+')' : x.median_db.toFixed(2)+' dB'
+    lines.push('', 'Direct vocal active in '+active.active_blocks+' of '+active.complete_blocks+' complete 100 ms blocks.',
+      'Median original '+trial_send+' return relative to direct vocal | stereo '+reading(active.stereo)+' | mono '+reading(active.mono),
+      'Compare the space around a sung word with the tail in the next pause.')
   }
   if (!send_check.cues.length) lines.push('', 'No marked pause or entry. Compare a phrase ending and the next word.')
   for (const c of send_check.cues) {

@@ -2,6 +2,8 @@
 
 Use a private session for each recording and mixer. Keep song titles, paths, voicebank identifiers, lyrics, projects and recordings out of public reports.
 
+The optional [trial clock](trial-clock.md) records setup, waiting and editing in the terminal. Use a fresh clock for each run. Leave missed measurements blank.
+
 ## Inputs
 
 Use a dry UTAU vocal export and the mastered stereo instrumental from the same arrangement and key. Prefer lossless WAV or FLAC. Export both from the same time zero and preserve leading rests. Do not normalize or add new processing. No original singer, UST, voicebank or stems beyond the two files are needed.

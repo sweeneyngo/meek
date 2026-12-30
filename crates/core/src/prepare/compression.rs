@@ -63,9 +63,23 @@ fn release_check(untreated: Vec<Vec<(usize, f64)>>, qualifies: &[bool], threshol
     best
 }
 
+#[derive(Clone, Copy)]
+struct SectionLift {
+    bed_ref: f64,
+    amount: f64,
+}
+
 // Only discount a crest if every strong hop rises with the backing.
 // Keep the original vocal distribution for drive, thresholds and ratios.
-fn shared_crest(frames: &[(usize, f64)], typical: f64, threshold: f64, backing: &[f32], bed_end: usize) -> bool {
+fn shared_crest(
+    frames: &[(usize, f64)],
+    typical: f64,
+    threshold: f64,
+    crest: f64,
+    backing: &[f32],
+    bed_end: usize,
+    sections: &[SectionLift],
+) -> bool {
     if frames.last().is_none_or(|f| f.0 + HOP > bed_end) {
         return false;
     }
@@ -73,23 +87,33 @@ fn shared_crest(frames: &[(usize, f64)], typical: f64, threshold: f64, backing: 
     let bed: Vec<_> = frames.iter().map(|f| super::db(f64::from(backing[f.0 / HOP]))).collect();
     let baseline = median(&bed);
     let mut count = 0;
+    let mut shared_accent = true;
+    let mut bed_floor = f64::INFINITY;
     for (&(_, vocal), level) in frames.iter().zip(bed) {
         if vocal - typical >= 3. && vocal > threshold {
             let rise = level - baseline;
-            if rise < 3. || vocal - typical - rise >= 3. {
-                return false;
-            }
+            shared_accent &= rise >= 3. && vocal - typical - rise < 3.;
+            bed_floor = bed_floor.min(level);
             count += 1;
         }
     }
-    count >= 4
+    // The backing can dip under a word even when its one-second median
+    // is high. Cap each grid's discount against its own backing reference.
+    if count < 4 {
+        return false;
+    }
+    shared_accent
+        || sections.iter().any(|section| {
+            let rise = bed_floor - section.bed_ref;
+            rise >= 2. && crest - section.amount.min(rise) <= threshold
+        })
 }
 
 // Estimate the part of a crest's absolute level shared with a louder section.
 // Require two consecutive four-second blocks, as for section auditions, and
 // confirm backing activity in the peak second itself. Never adjust the audio.
-fn shared_lifts(seconds: &[Vec<(usize, f64)>], backing: &[f32], bed_end: usize) -> Vec<f64> {
-    let mut lifts = vec![0_f64; seconds.len()];
+fn shared_lifts(seconds: &[Vec<(usize, f64)>], backing: &[f32], bed_end: usize) -> Vec<Vec<SectionLift>> {
+    let mut lifts = vec![Vec::new(); seconds.len()];
     let bed = |start: usize| super::db(f64::from(backing[start / HOP]));
     // Stagger the grid to avoid splitting a lift equally across two edges.
     for offset in 0..seconds.len().min(4) {
@@ -127,7 +151,10 @@ fn shared_lifts(seconds: &[Vec<(usize, f64)>], backing: &[f32], bed_end: usize) 
                     if seconds[i].len() >= 40 {
                         let rise = median(&seconds[i].iter().map(|f| bed(f.0)).collect::<Vec<_>>()) - bed_ref;
                         if rise >= 2. {
-                            lifts[i] = lifts[i].max(amount.min(rise));
+                            lifts[i].push(SectionLift {
+                                bed_ref,
+                                amount: amount.min(rise),
+                            });
                         }
                     }
                 }
@@ -192,7 +219,10 @@ impl Drive {
             result.active += 1;
             let crest = percentile(&levels, 90.);
             let typical = median(&levels);
-            if crest - typical >= 3. && crest - common[second] > threshold && !shared_crest(frames, typical, threshold, backing, bed_end) {
+            if crest - typical >= 3.
+                && crest > threshold
+                && !shared_crest(frames, typical, threshold, crest, backing, bed_end, &common[second])
+            {
                 qualifies[second] = true;
                 result.first_peak_start.get_or_insert(second * SR);
                 crests.push(crest);

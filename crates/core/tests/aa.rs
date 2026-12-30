@@ -633,6 +633,71 @@ fn a_shared_section_lift_cannot_supply_the_deciding_leveling_peak() {
 }
 
 #[test]
+fn shared_section_discount_requires_backing_support_during_the_vocal_crest() {
+    use meek_core::prepare::review_with_inserts;
+    let src = Source {
+        rate: SR,
+        frames: 21 * SR,
+        channels: 2,
+    };
+    // At 21 seconds the grid starting at 1 s gains its fifth complete block.
+    // Both sources rise 8 dB from 6 to 14 s except in three peak seconds.
+    // The vocal returns to baseline there, with a 400 ms independent crest.
+    let render = |hz: f64, frames: usize, width_ms: usize, center_db: f64, outer_db: f64| {
+        let mut audio = Audio::zeros(frames);
+        for i in 0..frames {
+            let second = i / SR;
+            let ms = i % SR * 1000 / SR;
+            let db = if [7, 9, 12].contains(&second) {
+                if (500 - width_ms / 2..500 + width_ms / 2).contains(&ms) {
+                    center_db
+                } else {
+                    outer_db
+                }
+            } else if (6..14).contains(&second) {
+                8.
+            } else {
+                0.
+            };
+            let phase = std::f64::consts::TAU * hz * i as f64 / SR as f64;
+            let sample = (0.04 * 10_f64.powf(db / 20.) * phase.sin()) as f32;
+            for ch in &mut audio.0 {
+                ch[i] = sample;
+            }
+        }
+        audio
+    };
+    let voice = render(1000., src.frames, 400, 14., 0.);
+    // At 480 ms the backing median is still high. A 4 dB lift under
+    // the crest leaves it above threshold, while an 8 dB lift does not.
+    for (tail, width, db, peaks) in [
+        (SR / 100, 480, 0., 3),
+        (0, 520, 0., 3),
+        (0, 480, 0., 3),
+        (0, 480, 4., 3),
+        (0, 480, 8., 0),
+    ] {
+        let bed_src = Source {
+            frames: src.frames - tail,
+            ..src.clone()
+        };
+        let bed = render(800., bed_src.frames, width, db, 8.);
+        let review = review_with_inserts(&voice, &bed, src.clone(), bed_src, false, true).unwrap();
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(
+            (r.peak_windows, r.active_windows),
+            (peaks, 16),
+            "tail={tail}, width={width}, db={db}"
+        );
+        assert_eq!(r.post_ride_range_db, Some(8.));
+        assert_eq!(f.leveling_threshold_db, (peaks == 3).then_some(-24.));
+        assert_eq!(r.leveling_ratio, (peaks == 3).then_some(1.8));
+    }
+}
+
+#[test]
 fn shared_short_accents_cannot_trigger_leveling_after_skipping_rides() {
     let accent = |ms: usize| if (400..600).contains(&(ms % 1000)) { 0.12 } else { 0.04 };
     for trim in [0., -12.] {

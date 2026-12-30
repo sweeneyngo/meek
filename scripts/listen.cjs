@@ -58,6 +58,12 @@ function blank(dir,monitor,labels,key) {
   return card
 }
 
+// A hand-edited card can contain both "damage" and "damage ". Never
+// choose between them or echo a possibly private field name in an error.
+function ratingFields(record,allowed) {
+  requireValid(Object.keys(record).every(k=>allowed.includes(k)),'Unexpected rating field')
+}
+
 function inspect(dir) {
   const { check,...m } = read(dir,'monitor.json')
   const labels = Object.hasOwn(m,'C') ? ['A','B','C'] : ['A','B']
@@ -82,9 +88,11 @@ function inspect(dir) {
   requireValid(card.trial_id===trial_id && card.start_frame===start_frame &&
     card.end_frame_exclusive===end_frame_exclusive && Object.hasOwn(card,'C')===labels.includes('C'),
     'Wrong rating for this comparison')
+  ratingFields(card,['trial_id','start_frame','end_frame_exclusive','preferred',...labels])
   requireValid([...labels,'tie','unsure',null].includes(card.preferred),'Invalid preferred take')
   const missing = card.preferred===null ? ['preferred'] : []
   for (const k of labels) {
+    ratingFields(card[k],['damage','first_repair'])
     const { damage,first_repair } = card[k]
     requireValid(damage===null || typeof damage==='boolean','Invalid damage flag')
     requireValid(first_repair===null || (typeof first_repair==='string' && first_repair.trim()),

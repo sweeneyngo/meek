@@ -185,6 +185,30 @@ test('a later lost return withholds only the affected mono comparison',()=>{
   assert.deepEqual(pairs(placement(pattern)).mono.prominence.cancellation,{role:'vocal',offset_ms:700})
 })
 
+test('trimming a side-only return changes stereo depth but leaves mono lead balance intact',()=>{
+  // Center the dry lead and backing. The orthogonal return has equal and
+  // opposite channels, so its stereo power adds but its mono sum is zero.
+  const {direct,returns,backing}=fixture()
+  for (let i=1;i<direct.length;i+=2) {
+    direct[i]=direct[i-1]
+    backing[i]=backing[i-1]
+    returns[i]=-returns[i-1]
+  }
+  function print(gain) {
+    const wet=returns.map(x=>x*gain)
+    const vocal=direct.map((x,i)=>x+wet[i])
+    const mix=vocal.map((x,i)=>x+backing[i])
+    return pairs({type:'known',direct,returns:wet,vocal,backing,mix})
+  }
+  const on=print(1), trim=print(10**(-3/20))
+  close(trim.depth_db.median-on.depth_db.median,-3)
+  close(trim.prominence_db.median-on.prominence_db.median,10*Math.log10((16+10**(-3/10))/17))
+  for (const m of [on,trim]) {
+    close(m.prominence_db.median+m.mono.prominence.change_db.median,20*Math.log10(2))
+    assert.deepEqual(m.mono.depth,{change_db:null,cancellation:{role:'returns',offset_ms:0}})
+  }
+})
+
 test('opposite channels can cancel the mono sum even with identical fold losses',()=>{
   const pattern=Array(10).fill([1,0,0,-1])
   const mix=pairs(placement(pattern,false,true))

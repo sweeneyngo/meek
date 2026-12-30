@@ -39,8 +39,22 @@ function eligibleLogs(logs,summary) {
 const inserts=['low_mid','leveling','de_essing']
 const categories=['vocal','instrumental','rides',...inserts,'room','echo']
 const contexts=['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx','vocal_media','instrumental_media']
+const placementRows={}
+for (const role of ['vocal','instrumental']) {
+  placementRows[role+'_item_timing']={role,fields:['position','length','offset','playrate']}
+  placementRows[role+'_source_path']={role,fields:['source_path']}
+}
+contexts.push(...Object.keys(placementRows))
 const faders=['kept','adjusted','removed','unknown']
 const stages=['confirmed','adjusted','bypassed','unavailable']
+
+// A move and a trim on the same take count once. A known departure is
+// observable even with a partial reading, but a match needs every field.
+function placementState(x,{role,fields}) {
+  const values=fields.map(k=>x.item_placement?.[role]?.[k]??'unknown')
+  check(values.every(v=>['matched','changed','unknown'].includes(v)),'Check retained item placement')
+  return values.includes('changed')?'changed':values.includes('unknown')?'unknown':'matched'
+}
 
 function plannedRoles(report,variant) {
   if (variant==='Meek') return []
@@ -86,6 +100,7 @@ function compare({controls,context},report,before,after,variant) {
   // An extra envelope point or a take edit can coexist with every ride kept.
   for (const k of contexts) {
     function state(x) {
+      if (placementRows[k]) return placementState(x,placementRows[k])
       const field=x.edit_context?.[k]
       const value=(k.endsWith('_media')?field?.status:field)??'unknown'
       check(['matched','changed','unknown'].includes(value),'Check retained edit context')

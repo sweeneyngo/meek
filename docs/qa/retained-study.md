@@ -33,6 +33,10 @@ Each new `Snapshot.lua` write requests a fresh GUID from REAPER and records the 
 - A known departure at import counts as `baseline_mismatch`, regardless of the finish. An unreadable start or a matched start with an unreadable finish counts as `unknown`. Otherwise the final outcome is `kept`, `adjusted`, `removed` or `bypassed`. These six counts sum to `planned`. An unavailable stage can have several causes. Do not infer a removal.
 - Use `recordings_changed` out of `recordings_planned` for recurrence. Only an adjustment, removal or bypass from a confirmed start counts. Ten altered rides on one song contribute one recording. `repeated_changes` lists categories with at least two changed recordings in descending count, including ties. Report unknowns and baseline mismatches alongside this count. A higher count can reflect more opportunities.
 - Each `context` row totals `coverage.compared`. Check for changes to media, envelopes and effects, including changes outside the planned rides. These checks overlap the controls. Never add them together. Check the individual fader difference before treating two altered faders as a balance correction.
+- `vocal_item_timing` and `instrumental_item_timing` compare item position, length, take offset and playback rate. A move and a trim on one take count once. Any known difference makes that endpoint changed. A match requires all four readings. A shifted item can leave the fader and every ride unchanged.
+- `vocal_source_path` and `instrumental_source_path` separately count agreement with the expected file location. A relocated copy can have a different path. No paths appear in the summary. Verify the source privately before interpreting a mismatch.
+
+For these four rows, a changed start counts as `baseline_mismatch`. An unknown start counts as `unknown` even if the finish differs. With a matched start, count the finish as `matched`, `changed` or `unknown`. Earlier reports with valid captures but no placement readings contribute unknowns. Placement results leave worksheet clocks, control counts and recurrence unchanged.
 
 ## Decide what to investigate
 

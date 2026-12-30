@@ -129,6 +129,83 @@ test('count only planned returns, preserve ties and keep missing context separat
   }
 })
 
+function matchedPlacement() {
+  const track=()=>({position:'matched',length:'matched',offset:'matched',playrate:'matched',source_path:'matched'})
+  return {vocal:track(),instrumental:track()}
+}
+
+function checkCoverage({coverage,eligible,context}) {
+  const total=row=>Object.values(row).reduce((a,b)=>a+b,0)
+  assert.equal(total(coverage),eligible)
+  for (const [name,row] of Object.entries(context)) assert.equal(total(row),coverage.compared,name)
+}
+
+test('a shifted item can leave faders, rides and worksheet clocks unchanged',t=>{
+  const x=fixture(t,1)
+  x.before.item_placement=matchedPlacement()
+  x.after.item_placement=matchedPlacement()
+  x.manual.seconds.active_edit=100
+  x.assisted.seconds.active_edit=90
+  const clean=main(x.write()), clocks=paired.main(['summarize',x.log])
+  assert.equal(clean.context.vocal_item_timing.matched,1)
+  x.after.item_placement.vocal.position='changed'
+  const moved=main(x.write())
+  assert.equal(moved.context.vocal_item_timing.changed,1)
+  assert.equal(moved.context.vocal_source_path.matched,1)
+  assert.equal(moved.controls.vocal.kept,1)
+  assert.equal(moved.controls.rides.kept,2)
+  assert.deepEqual(moved.controls,clean.controls)
+  assert.deepEqual(paired.main(['summarize',x.log]),clocks)
+})
+
+test('placement counts each compared recording once per row, including legacy gaps',t=>{
+  const all=Array.from({length:7},(_,i)=>fixture(t,i))
+  const [clean,moved,replaced,baseline,legacy,reused,stopped]=all
+  for (const x of [clean,moved,replaced,baseline,reused,stopped]) {
+    x.before.item_placement=matchedPlacement()
+    x.after.item_placement=matchedPlacement()
+  }
+  Object.assign(moved.after.item_placement.vocal,{position:'changed',length:'changed',offset:'unknown'})
+  replaced.after.item_placement.instrumental.source_path='changed'
+  baseline.before.item_placement.vocal.offset='changed'
+  reused.after.capture=reused.before.capture
+  stopped.before.status='import_stopped'
+  for (const x of [moved,legacy,stopped]) x.after.instrumental='adjusted'
+  const result=main(all.flatMap(x=>x.write()))
+  checkCoverage(result)
+  assert.equal(result.coverage.compared,5)
+  assert.equal(result.coverage.import_stopped,1)
+  assert.equal(result.coverage.reused_capture,1)
+  const row=(matched,changed,unknown,baseline_mismatch)=>({matched,changed,unknown,baseline_mismatch})
+  assert.deepEqual(result.context.vocal_item_timing,row(2,1,1,1))
+  assert.deepEqual(result.context.vocal_source_path,row(4,0,1,0))
+  assert.deepEqual(result.context.instrumental_item_timing,row(4,0,1,0))
+  assert.deepEqual(result.context.instrumental_source_path,row(3,1,1,0))
+  assert.equal(result.controls.instrumental.recordings_changed,2)
+  assert.deepEqual(result.repeated_changes,['instrumental'])
+  assert.deepEqual(paired.main(['summarize',...all.map(x=>x.log)]).timing,{included:6,import_stopped:1})
+  assert.deepEqual(main(all.reverse().flatMap(x=>x.write())),result)
+})
+
+test('placement requires known starts and distinguishes partial readings from mismatches',t=>{
+  const x=fixture(t,1)
+  for (const role of ['vocal','instrumental']) for (const key of Object.keys(matchedPlacement()[role])) {
+    const row=role+(key==='source_path'?'_source_path':'_item_timing')
+    x.before.item_placement=matchedPlacement()
+    x.after.item_placement=matchedPlacement()
+    delete x.after.item_placement[role][key]
+    assert.equal(main(x.write()).context[row].unknown,1)
+    x.after.item_placement[role][key]='changed'
+    assert.equal(main(x.write()).context[row].changed,1)
+    x.before.item_placement[role][key]='unknown'
+    assert.equal(main(x.write()).context[row].unknown,1)
+    x.before.item_placement[role][key]='changed'
+    assert.equal(main(x.write()).context[row].baseline_mismatch,1)
+  }
+  x.after.item_placement.instrumental.source_path='private-path'
+  assert.throws(()=>main(x.write()),/^Error: Check retained item placement$/)
+})
+
 test('use timing exclusions before reading evidence and retain gaps in coverage',t=>{
   const all=Array.from({length:7},(_,i)=>fixture(t,i))
   const [first,copy,practice,incomplete,missing,stopped,unverified]=all
@@ -147,6 +224,7 @@ test('use timing exclusions before reading evidence and retain gaps in coverage'
   assert.equal(result.excluded.incomplete,1)
   assert.deepEqual(result.coverage,{compared:0,missing:1,import_stopped:1,unverified_variant:1,
     unverified_capture:0,reused_capture:0,unordered_capture:0})
+  checkCoverage(result)
   assert.equal(result.controls.vocal.planned,0)
   assert.deepEqual(result.repeated_changes,[])
   assert.equal(main([practice.log,practice.bundle]).eligible,0)

@@ -31,7 +31,7 @@ for (const part of ['mix','vocal','backing']) {
 
 const session = 'both/session/'
 const plan = JSON.parse(read(session+'plan.json'))
-assert.equal(plan.vocal_db,1.34)
+assert.equal(plan.vocal_db,1.01)
 assert.equal(plan.instrumental_db,0)
 assert.deepEqual(plan.rides,[{ start:57600, end:67680, gain_db:-3 }])
 const oracle = String.raw`  if #rides>0 then
@@ -59,9 +59,9 @@ for (const mode of ['wrong','fader','envelope']) {
     importer = importer.replace(/^local points=.*$/m,'local points={}')
     inspect = inspect.replace(/^local rides=.*$/m,'local rides={}')
   } else {
-    importer = importer.replace('local gains={1.34,0}','local gains={0,0}')
+    importer = importer.replace('local gains={1.01,0}','local gains={0,0}')
     if (mode === 'envelope') {
-      inspect = inspect.replace('local gain={1.34,0}','local gain={0,0}')
+      inspect = inspect.replace('local gain={1.01,0}','local gain={0,0}')
         .replace('\nend\n\nlocal ok,err','\n'+oracle+'\nend\n\nlocal ok,err')
     }
   }

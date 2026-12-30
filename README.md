@@ -26,7 +26,7 @@ meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover
 ```
 
 1. Export both files from the same time zero, including rests. Use mono or stereo PCM WAV or FLAC. Choose a new output folder for each run.
-2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run the file AA names under **Start here**, usually **cover/Open Space.lua**. The effects need Windows REAPER with its bundled plugins. **Open Meek.lua** gives you the balance alone.
+2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run the file AA names under **Start here**, usually **cover/Open Space.lua**. The effects need Windows REAPER with its bundled plugins. **Open Meek.lua** gives you the balance alone as **Meek.rpp**.
 3. Open the project it saved, such as **cover/Space.rpp**, for later edits. Keep the whole folder together when moving it. Listen to the first entry, a dense chorus and a phrase you already like.
 
 Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. AA never repairs sync, masters a track or limits peaks. Check levels before playback.

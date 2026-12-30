@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { fitGain, main } = require('./eq-contrast.cjs')
+const { fitGain, lowMidShare, main } = require('./eq-contrast.cjs')
 const { rate, wav } = require('./paired-fixture.cjs')
 const markPrint = require('./print.cjs')
 const { measureEq } = require('./trial.cjs')
@@ -82,6 +82,38 @@ test('silence, weak signals, tiny changes and nonpositive fits withhold fraction
   }
 })
 
+test('low-mid share ignores a gain change or a phase shift even with cancelling stereo',()=>{
+  const signal=(gain,phase=0)=>stereo(i=>{
+    const sample=gain*(tone(i,350,phase)+tone(i,1400))
+    return [sample,-sample]
+  })
+  for (const on of [signal(.5),signal(1,Math.PI/3)]) {
+    const {change_db,reason}=lowMidShare(on,signal(1))
+    assert.equal(reason,null)
+    near(change_db,0,1e-6)
+  }
+})
+
+test('a band-specific cut changes the share by less than the cut depth',()=>{
+  // Half the amplitude in one of two equal-power tones gives 1/5 instead of 1/2.
+  const signal=(k,hz)=>stereo(i=>[k*tone(i,hz),tone(i,1400)])
+  for (const hz of [270,350,480]) {
+    const on=signal(.5,hz), off=signal(1,hz)
+    near(lowMidShare(on,off).change_db,10*Math.log10(.4),1e-6)
+    near(lowMidShare(off,on).change_db,-10*Math.log10(.4),1e-6)
+  }
+})
+
+test('quiet or absent low mids on either side give no change estimate',()=>{
+  const x=both(i=>tone(i))
+  for (const weak of [Buffer.alloc(x.length),both(i=>tone(i,1400)),both(i=>tone(i,1400)+.001*tone(i))]) {
+    for (const result of [lowMidShare(x,weak),lowMidShare(weak,x)])
+      assert.deepEqual(result,{change_db:null,reason:'quiet_low_mids'})
+  }
+  assert.throws(()=>lowMidShare(x,x.subarray(8)))
+  assert.throws(()=>lowMidShare(x.subarray(0,4800),x.subarray(0,4800)))
+})
+
 function fixture(t) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aa-contrast-'))
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
@@ -120,6 +152,8 @@ test('reads only the saved windows, keeps an unchanged control and leaves inputs
   assert.equal(first.cue,'overlap')
   assert.deepEqual([first.start_frame,first.end_frame_exclusive],[4800,28800])
   near(first.fit.gain_db,db(.875))
+  near(first.low_mid_share.change_db,0,1e-6)
+  near(last.low_mid_share.change_db,0,1e-6)
   near(first.wet_change_db,db(.875))
   assert.equal(last.cue,'control')
   assert.equal(last.reason,'negligible_difference')

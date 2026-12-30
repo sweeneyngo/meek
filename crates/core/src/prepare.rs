@@ -52,6 +52,9 @@ pub struct MixPlan {
     pub vocal: Source,
     pub instrumental: Source,
     pub phrases: Vec<[usize; 2]>,
+    /// First active stereo vocal phrase with near-total mono loss, [start, end) at 48 kHz.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mono_cancellation: Option<[usize; 2]>,
     pub vocal_db: f64,
     pub instrumental_db: f64,
     pub rides: Vec<Ride>,
@@ -126,6 +129,12 @@ impl MixPlan {
                 return Err("invalid phrase".into());
             }
             last = b;
+        }
+        if self
+            .mono_cancellation
+            .is_some_and(|phrase| self.neutral || self.vocal.channels != 2 || !self.phrases.contains(&phrase))
+        {
+            return Err("invalid mono cancellation phrase".into());
         }
         last = 0;
         for r in &self.rides {
@@ -269,6 +278,7 @@ pub fn review_with_inserts(
         vocal,
         instrumental,
         phrases: vec![],
+        mono_cancellation: None,
         vocal_db: 0.,
         instrumental_db: 0.,
         rides: vec![],
@@ -320,17 +330,26 @@ pub fn review_with_inserts(
         if z - a < 18 {
             continue;
         }
-        p.phrases.push([a * HOP, (z * HOP).min(limit)]);
+        let phrase = [a * HOP, (z * HOP).min(limit)];
+        p.phrases.push(phrase);
         estimated_frames += z - a;
+        let (mut mid, mut side) = (0., 0.);
         for i in a..z {
             if voice[i] < gate || voice[i] <= -85. {
                 continue;
             }
             supported_frames += 1;
+            mid += f64::from(vt.mid[i]);
+            side += f64::from(vt.side[i]);
             if bed.get(i).is_some_and(|&x| x > -75.) {
                 paired_hops.push(i);
                 offsets.push(bed[i] - voice[i])
             }
+        }
+        // Mid is the mono fold, mid + side is mean channel power. Match the
+        // preview's -60 dB fold threshold on active vocal hops only.
+        if p.vocal.channels == 2 && p.mono_cancellation.is_none() && mid < 1e-6 * (mid + side) {
+            p.mono_cancellation = Some(phrase);
         }
     }
     if estimated_frames > 0 {
@@ -342,6 +361,13 @@ pub fn review_with_inserts(
     } else {
         p.reasons
             .push("No sustained vocal activity detected. Short or quiet sounds may be missed.".into());
+    }
+    if let Some([start, end]) = p.mono_cancellation {
+        p.reasons.push(format!(
+            "{:.3}-{:.3} s. The dry vocal nearly cancels in mono. Check channel polarity and routing.",
+            start as f64 / SR as f64,
+            end as f64 / SR as f64
+        ));
     }
     let mut sections = vec![];
     let mut reliable = false;

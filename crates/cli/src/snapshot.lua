@@ -49,7 +49,9 @@ end
 local function unused(t,name)
   local e=r.GetTrackEnvelopeByChunkName(t,name)
   if not e then return true end
-  if r.CountAutomationItems(e)~=0 or r.CountEnvelopePoints(e)~=0 then return false end
+  local items,points=r.CountAutomationItems(e),r.CountEnvelopePoints(e)
+  if not items or not points or items<0 or points<0 then return nil end
+  if items>0 or points>0 then return false end
   local valid,chunk=r.GetEnvelopeStateChunk(e,"",false)
   local active=valid and chunk:match("\n%s*ACT%s+([01])%s")
   if not active then return nil end
@@ -128,15 +130,19 @@ local function describe(t,name)
   -- D_VOL alone cannot describe the ordinary post-FX Volume envelope.
   -- The separate pre-FX ride points above do not move this fader.
   local volume=r.GetMediaTrackInfo_Value(t,"D_VOL")
+  -- Read independently of playback, mute and solo. Record only whether
+  -- Volume differs from the empty default, never a curve or inferred gain.
+  local ok_post,unused_post=pcall(unused,t,"<VOLENV2")
+  local post=ok_post and type(unused_post)=="boolean" and tostring(not unused_post) or "null"
   local static=r.GetPlayState()==0 and volume>0 and r.GetMediaTrackInfo_Value(t,"B_MUTE")==0
     and r.GetMediaTrackInfo_Value(t,"I_SOLO")==0
-    and unused(t,"<VOLENV2")==true
+    and ok_post and unused_post==true
     and unused(t,"<MUTEENV")==true
   local found,item,take=pcall(single_take,t)
   local ok,details=pcall(media,t,item,take)
   local valid,state=pcall(placement,item,take,name)
-  return ('{"db":%s,"static_fader":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s,"placement":%s}'):format(
-    number(db(volume)),tostring(static),tostring(active),table.concat(points,","),count,table.concat(fx,","),
+  return ('{"db":%s,"static_fader":%s,"post_fx_volume":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s,"placement":%s}'):format(
+    number(db(volume)),tostring(static),post,tostring(active),table.concat(points,","),count,table.concat(fx,","),
     found and ok and details or "null",found and valid and state or "null")
 end
 

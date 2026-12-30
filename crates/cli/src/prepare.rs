@@ -854,6 +854,15 @@ fn same_db(a: f64, b: f64) -> bool {
     (a - b).abs() < 0.01 - rounding
 }
 
+// Only legacy tracks can lack both checks. Never accept a static position
+// alongside a non-default or explicitly unreadable Volume envelope.
+fn static_fader(track: &Value) -> Option<bool> {
+    if let Some(post) = track.get("post_fx_volume") {
+        return Some(post == false && track["static_fader"] == true);
+    }
+    track.get("static_fader").map(|flag| flag == true)
+}
+
 // Fader positions only. Subtract before rounding so an equal trim cancels.
 // Older snapshots cannot distinguish a static fader from Volume automation.
 fn fader_balance(p: &MixPlan, s: &Value) -> Option<[f64; 3]> {
@@ -862,7 +871,7 @@ fn fader_balance(p: &MixPlan, s: &Value) -> Option<[f64; 3]> {
     }
     let level = |track: &Value| {
         let db = track["db"].as_f64()?;
-        (track["static_fader"] == true && (-150.0..=24.0).contains(&db)).then_some(db)
+        (static_fader(track) == Some(true) && (-150.0..=24.0).contains(&db)).then_some(db)
     };
     let planned = p.vocal_db - p.instrumental_db;
     let measured = level(&s["vocal"])? - level(&s["instrumental"])?;
@@ -930,7 +939,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
     }
     let fader = |key: &str, expected: f64| match s[key]["db"].as_f64() {
         None => "unknown",
-        Some(x) if !(-150.0..=24.0).contains(&x) || s[key].get("static_fader").is_some_and(|flag| flag != true) => "unknown",
+        Some(x) if !(-150.0..=24.0).contains(&x) || static_fader(&s[key]) == Some(false) => "unknown",
         Some(x) if same_db(x, expected) => "kept",
         Some(x) if same_db(x, 0.) => "removed",
         _ => "adjusted",

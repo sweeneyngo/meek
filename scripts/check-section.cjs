@@ -33,8 +33,10 @@ function check(name,vocal,bed,start,db) {
   const {plan,sections:[cue]} = read('session/report.json')
   const before = read('session/snapshot-1.json'), after = read('session/snapshot-2.json')
   assert.equal(before.vocal.static_fader,true)
+  assert.equal(before.vocal.post_fx_volume,false)
+  assert.equal(before.instrumental.post_fx_volume,false)
   assert(Math.abs(before.vocal.db-plan.vocal_db)<0.001)
-  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,static_fader:false}})
+  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,static_fader:false,post_fx_volume:true}})
   if (start===0) {
     assert(plan.vocal_db!==0 && plan.rides.length===1 && before.vocal.points.length>=4)
   }

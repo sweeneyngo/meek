@@ -34,7 +34,8 @@ function fixture(t,id,vocal='voice-'+id,backing='shared backing') {
     foundation:{entry:'Open Foundation.lua',stages:[{role:'low_mid'},{role:'leveling'}]}}
   const before={run,vocal:'kept',instrumental:'kept',rides:report.plan.rides.map(({start})=>({start,status:'kept'})),
     fx:{variant:'Foundation',stages:report.foundation.stages.map(({role})=>({role,status:'confirmed'}))},
-    edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',vocal_return_fx:'matched',
+    edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',
+      vocal_post_fx:'matched',instrumental_post_fx:'matched',vocal_return_fx:'matched',
       instrumental_fx:'matched',vocal_media:{status:'matched'},instrumental_media:{status:'matched'}}}
   const after=structuredClone(before)
   before.capture={id:randomUUID(),unix_s:1700000000}
@@ -347,6 +348,28 @@ test('snapshot text keeps changed media and extra points visible beside matching
   assert.equal(counts.fader_balance.unchanged,1)
   assert.equal(counts.controls.rides.matched,2)
   assert.equal(x.cli.mock.callCount(),6)
+})
+
+test('a post-FX Volume edit is separate from static faders, mute and pre-FX rides',t=>{
+  const x=snapshotFixture(t)
+  x.after.vocal='unknown'
+  x.after.fader_balance=null
+  x.after.edit_context.vocal_post_fx='changed'
+  const text=()=>main([...x.args,'--text'])
+  assert.match(text(),/Changed \| vocal post-FX Volume envelope/)
+  const {context,controls,fader_balance}=main(x.args)
+  assert.equal(context.vocal_post_fx.changed,1)
+  assert.equal(context.instrumental_post_fx.matched,1)
+  assert.equal(context.vocal_pre_fx.matched,1)
+  assert.equal(controls.vocal.unknown,1)
+  assert.equal(fader_balance.unknown,1)
+  x.after.edit_context.vocal_post_fx='matched'
+  assert.doesNotMatch(text(),/Changed \| vocal post-FX/)
+  delete x.before.edit_context.vocal_post_fx
+  x.after.edit_context.instrumental_post_fx='unknown'
+  assert.match(text(),/Unknown \| vocal post-FX Volume envelope, backing post-FX Volume envelope/)
+  x.before.edit_context.vocal_post_fx='changed'
+  assert.match(text(),/Different from plan at start \| vocal post-FX Volume envelope/)
 })
 
 test('snapshot text separates first readings, unknowns and departures without exposing raw observations',t=>{

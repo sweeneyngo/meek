@@ -38,7 +38,7 @@ function eligibleLogs(logs,summary) {
 
 const inserts=['low_mid','leveling','de_essing']
 const categories=['vocal','instrumental','rides',...inserts,'room','echo']
-const contexts=['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx','vocal_media','instrumental_media']
+const contexts=['vocal_pre_fx','instrumental_pre_fx','vocal_post_fx','instrumental_post_fx','vocal_return_fx','instrumental_fx','vocal_media','instrumental_media']
 const placementRows={}
 for (const role of ['vocal','instrumental']) {
   placementRows[role+'_item_timing']={role,fields:['position','length','offset','playrate']}
@@ -306,6 +306,7 @@ function snapshotText({controls,context,fader_balance},pair,report) {
 
   const names={
     vocal_pre_fx:'vocal pre-FX envelope',instrumental_pre_fx:'backing pre-FX envelope',
+    vocal_post_fx:'vocal post-FX Volume envelope',instrumental_post_fx:'backing post-FX Volume envelope',
     vocal_return_fx:'vocal or return effects',instrumental_fx:'backing effects',
     vocal_media:'vocal media or pan',instrumental_media:'backing media or pan',
     vocal_item_timing:'vocal item placement or rate',instrumental_item_timing:'backing item placement or rate',

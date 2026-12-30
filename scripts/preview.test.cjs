@@ -112,7 +112,8 @@ const template = count => [...base,...Array(count).fill('    MUTESOLO 0 0 0'),'>
 
 test('a fresh preview requires known original envelopes, effects and media on both tracks', () => {
   const clean = {
-    vocal_pre_fx:'matched', instrumental_pre_fx:'matched', vocal_return_fx:'matched', instrumental_fx:'matched',
+    vocal_pre_fx:'matched', instrumental_pre_fx:'matched',
+    vocal_post_fx:'matched', instrumental_post_fx:'matched', vocal_return_fx:'matched', instrumental_fx:'matched',
     vocal_media:{status:'matched',changes:{}}, instrumental_media:{status:'matched',changes:{}}
   }
   checkEdits(clean)
@@ -346,10 +347,20 @@ test('only vocal auditions can inset the edges of complete section evidence',()=
 
 test('a section only activates post-FX volume on an initially static vocal', () => {
   const {checkSectionTrial} = require('./preview.cjs')
-  const vocal = {static_fader:true,db:-4.13,points:[[48000,-3,0]]}
-  const before = {vocal,instrumental:{static_fader:true,db:-2},native:[{enabled:true}]}
-  const after = {...before,vocal:{...vocal,static_fader:false}}
+  const vocal = {static_fader:true,post_fx_volume:false,db:-4.13,points:[[48000,-3,0]]}
+  const before = {vocal,instrumental:{static_fader:true,post_fx_volume:false,db:-2},native:[{enabled:true}]}
+  const after = {...before,vocal:{...vocal,static_fader:false,post_fx_volume:true}}
   checkSectionTrial(before,after)
+  for (const value of [null,undefined,false]) {
+    assert.throws(()=>checkSectionTrial(before,{...after,vocal:{...after.vocal,post_fx_volume:value}}))
+  }
+  for (const role of ['vocal','instrumental']) {
+    for (const value of [null,undefined,true]) {
+      const changed={...before,[role]:{...before[role],post_fx_volume:value}}
+      assert.throws(()=>checkSectionTrial(changed,after),/default Volume/)
+    }
+  }
+  assert.throws(()=>checkSectionTrial(before,{...after,instrumental:{...after.instrumental,post_fx_volume:true}}))
   for (const bad of [before,{...after,vocal:{...after.vocal,db:0}},
     {...after,vocal:{...after.vocal,points:[]}},{...after,native:[]},{...after,instrumental:{db:0}}]) {
     assert.throws(()=>checkSectionTrial(before,bad))
@@ -811,13 +822,13 @@ test('new capture IDs do not mask unexpected trial changes',()=>{
   const {checkSectionTrial}=require('./preview.cjs')
   const first={id:'11111111-aaaa-aaaa-aaaa-111111111111',unix_s:123}
   const next={id:'22222222-aaaa-aaaa-aaaa-222222222222',unix_s:123}
-  const vocal={db:0,static_fader:true,placement:{offset_s:0}}
-  const original={capture:first,vocal,instrumental:{db:0,static_fader:true}}
+  const vocal={db:0,static_fader:true,post_fx_volume:false,placement:{offset_s:0}}
+  const original={capture:first,vocal,instrumental:{db:0,static_fader:true,post_fx_volume:false}}
   const trial={...original,capture:next,vocal:{...vocal,db:0.5}}
   const change=x=>checkTrial(original,x,0.5)
   change(trial)
   change({...trial,capture:{...next,unix_s:128}})
-  checkSectionTrial(original,{...original,capture:next,vocal:{...vocal,static_fader:false}})
+  checkSectionTrial(original,{...original,capture:next,vocal:{...vocal,static_fader:false,post_fx_volume:true}})
   for(const capture of [null,undefined,first,{...first,id:first.id.toUpperCase()},
     {...next,unix_s:0},{...next,unix_s:0.1},{...next,id:'bad'},{...next,extra:true}]) {
     assert.throws(()=>change({...trial,capture}))

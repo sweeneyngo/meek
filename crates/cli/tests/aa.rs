@@ -231,6 +231,9 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
     assert_eq!(text.matches("uses the full gap").count(), 1);
     assert!(text.contains("Listen for overcorrection"));
     let report: Value = serde_json::from_str(&inspect(&["--json"])).unwrap();
+    for cue in report["sections"].as_array().unwrap() {
+        assert!(cue.get("opposing_start_db").is_none() && cue.get("opposing_end_db").is_none());
+    }
     assert_eq!(report["sections"][0]["min_gap_start"], 12 * 48000);
     assert_eq!(report["sections"][0]["min_gap_db"], 1.34);
     let offsets = report["sections"][0]["shifted_auditions_db"].as_array().unwrap();
@@ -240,6 +243,36 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
     assert!(!text.contains("may be expressive"));
     assert!(inspect(&["--space"]).contains("--trial-section=1"));
     assert!(!inspect(&["--neutral"]).contains("--trial-section"));
+}
+
+#[test]
+fn section_ramp_warning_keeps_the_original_trial_and_grid_notice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "lead.wav", "aevalsrc=0.06*sin(2*PI*300*t):s=48000:d=24");
+    fixture(
+        d,
+        "bed.wav",
+        r"aevalsrc=0.06*sin(2*PI*300*t)*if(lt(t\,16)\,1\,if(between(t\,17\,23)\,0.5\,1.0715193)):s=48000:d=24",
+    );
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
+    let human = cmd.output().unwrap();
+    let machine = cmd.arg("--json").output().unwrap();
+    assert!(human.status.success() && machine.status.success());
+    let text = String::from_utf8(human.stdout).unwrap();
+    let report: Value = serde_json::from_slice(&machine.stdout).unwrap();
+    let cue = &report["sections"][0];
+    assert_eq!(cue["opposing_start_db"], 0.6);
+    assert_eq!(cue["opposing_end_db"], 0.6);
+    assert!(
+        text.contains("Section 1 | 16.00-24.00 s") && text.contains("try -1.50 dB"),
+        "{text}"
+    );
+    assert!(text.contains("Check the first second") && text.contains("Check the last second"));
+    assert!(text.contains("+0.60 dB vs typical on paired frames") && text.contains("unchanged mix"));
+    assert!(text.contains("Block timing matters") && text.contains("both 600 ms ramps"));
 }
 
 #[test]

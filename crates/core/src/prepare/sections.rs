@@ -12,6 +12,12 @@ pub struct Section {
     pub evidence_end: Option<usize>,
     pub backing_change_db: f64,
     pub vocal_change_db: f64,
+    /// First or last second's backing change vs typical, only when it
+    /// opposes a backing-based audition. Neither value moves the ramp.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opposing_start_db: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opposing_end_db: Option<f64>,
     /// First four-second block with the smallest gap after static faders.
     pub min_gap_start: usize,
     pub min_gap_db: f64,
@@ -22,6 +28,18 @@ pub struct Section {
 }
 
 const WIDTH: usize = 4 * SR / HOP;
+
+// Select by position, not by paired-frame count. A gap must not pull
+// evidence from the next second into the ramp's listening cue.
+fn opposing_backing(block: &[(f64, f64, usize)], second: usize, typical: f64, direction: f64) -> Option<f64> {
+    const SECOND: usize = SR / HOP;
+    let bed: Vec<_> = block.iter().filter(|x| x.2 / SECOND == second).map(|x| x.1).collect();
+    if bed.len() * 3 < SECOND {
+        return None;
+    }
+    let change = rounded(median(&bed) - typical);
+    (change * direction < 0.).then_some(change)
+}
 
 // Qualify on whole blocks first. At each outer edge, skip up to two
 // seconds in half-second steps until paired vocal activity supports the
@@ -186,6 +204,14 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
             }
         }
         let refined = (start, end) != (evidence_start, evidence_end);
+        let (opposing_start_db, opposing_end_db) = if !vocal && prefix == 0 {
+            (
+                opposing_backing(&blocks[left], 0, typical_b, dir),
+                opposing_backing(&blocks[right], 3, typical_b, dir),
+            )
+        } else {
+            (None, None)
+        };
         out.push(Section {
             basis: if vocal { "vocal" } else { "backing" },
             start,
@@ -194,6 +220,8 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
             evidence_end: refined.then_some(evidence_end),
             backing_change_db: rounded(backing_change),
             vocal_change_db: rounded(vocal_change),
+            opposing_start_db,
+            opposing_end_db,
             min_gap_start: weakest * WIDTH * HOP,
             min_gap_db: rounded(residual),
             audition_db: rounded(trim * dir),
@@ -201,4 +229,22 @@ fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Ve
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opposing_backing;
+
+    #[test]
+    fn sparse_edge_stays_on_its_own_clock_and_ignores_display_ties() {
+        // Only 33 paired hops in the first second, followed by a full second.
+        // Even a louder vocal leaves the comparison with typical backing unchanged.
+        let mut block: Vec<_> = (67..200).map(|i| (-10., -18., i)).collect();
+        assert_eq!(opposing_backing(&block, 0, -20., -1.), None);
+        block.insert(0, (-10., -18., 0));
+        assert_eq!(opposing_backing(&block, 0, -20., -1.), Some(2.));
+        assert_eq!(opposing_backing(&block, 0, -20., 1.), None);
+        assert_eq!(opposing_backing(&block, 0, -18.004, -1.), None);
+        assert_eq!(opposing_backing(&block, 3, -20., -1.), None);
+    }
 }

@@ -304,6 +304,29 @@ fn sustained_backing_changes_are_auditions_only() {
 }
 
 #[test]
+fn section_backing_edges_use_typical_level_without_changing_the_audition() {
+    let voice = section_tone(24);
+    for dir in [-1.0_f32, 1.] {
+        let mut bed = section_change(&voice, 10_f32.powf(dir * 4. / 20.), 16);
+        // Less than 1 dB in the opposite direction leaves the consecutive
+        // gap veto alone. The other three seconds still set each block median.
+        let edge = if dir < 0. { 16 } else { 23 };
+        for (track, original) in bed.0.iter_mut().zip(&voice.0) {
+            for i in edge * SR..(edge + 1) * SR {
+                track[i] = original[i] * 10_f32.powf(-dir * 0.6 / 20.);
+            }
+        }
+        let r = inspect_section(&voice, &bed, false);
+        assert_eq!(r.sections.len(), 1);
+        let note = &r.sections[0];
+        assert_eq!((note.start, note.end, note.audition_db), (16 * SR, 24 * SR, 1.5 * f64::from(dir)));
+        assert_eq!(note.opposing_start_db, (dir < 0.).then_some(0.6));
+        assert_eq!(note.opposing_end_db, (dir > 0.).then_some(-0.6));
+        assert!(r.plan.rides.is_empty());
+    }
+}
+
+#[test]
 fn section_grid_check_follows_the_original_midpoint_on_a_shifted_timeline() {
     let voice = section_tone(24);
     let bed = section_change(&voice, 2., 16);

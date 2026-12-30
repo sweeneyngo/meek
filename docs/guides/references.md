@@ -68,6 +68,26 @@ The command measures the native samples that passed the recheck. A separate time
 
 Timing checks can favor passages where the backing is easier to hear. Even at the correct offset, raising the vocal alone can change a pass to a withheld result. Keep counts of withheld windows and avoid using the accepted subset as a vocal gain target.
 
+### Count coverage across releases
+
+Before measuring, put one entry per song in a private local JSON file. Each start requests 15 seconds on the mix clock. Relative audio paths resolve from the manifest folder. Use a nonempty list of starts for each song, up to 64 windows total and 64 KiB of UTF-8 JSON.
+
+```json
+[
+  {"file":"a/mix.wav","backing":"a/backing.wav","starts":[15,45,75]},
+  {"file":"b/mix.flac","backing":"b/backing.flac","starts":[30,60]}
+]
+```
+
+```sh
+node scripts/edition-coverage.cjs --manifest ./private/windows.json --confirm-edition
+```
+
+Confirmation applies to every pair. The command runs `edition` sequentially, writes nothing and reports no paths, times or audio measurements. Match `songs` and their `outcomes` to the private list by position. Repeated starts count separately. Each song and the batch `total` report `coverage` as measured windows divided by all requested windows. The total weights each request equally.
+
+- `measured` counts successful rechecks. The three withheld outcomes are `timing_review`, `aligned_audio_unavailable` and `aligned_timing_review`. A completed batch can have zero coverage.
+- `failed` includes invalid starts, unreadable files and command failures. These stay in the counts. The remaining windows still run and the command exits nonzero with `ok: false`. A malformed or oversized manifest fails before measurement.
+
 ## Check aligned stems
 
 The optional `stems` command reads one passage locally without saving a library entry. To store or compare paired measurements, see [Compare aligned stems across songs](#compare-aligned-stems-across-songs). Use synchronized stereo 48 kHz PCM WAV or FLAC prints on the same gain scale. Select 1 to 30 seconds with both voice and backing active. Use `personal` for your own prints. Use `estimate` whenever separation was involved, even when the parts recombine perfectly.

@@ -4,6 +4,9 @@ use crate::stats::percentile;
 
 #[derive(Default)]
 pub(super) struct Drive {
+    // Only bin indices are relative. Keep hop positions on the project clock,
+    // including gaps between phrases and any hops excluded from crest evidence.
+    origin: Option<usize>,
     levels: Vec<f64>,
     untreated: Vec<Vec<(usize, f64)>>,
 }
@@ -119,14 +122,14 @@ fn shared_crest(
 // Estimate the part of a crest's absolute level shared with a louder section.
 // Require two consecutive four-second blocks, as for section auditions, and
 // confirm backing activity in the peak second itself. Never adjust the audio.
-fn shared_lifts(seconds: &[Vec<(usize, f64)>], backing: &[f32], bed_end: usize) -> Vec<Vec<SectionLift>> {
+fn shared_lifts(seconds: &[Vec<(usize, f64)>], origin: usize, backing: &[f32], bed_end: usize) -> Vec<Vec<SectionLift>> {
     let mut lifts = vec![Vec::new(); seconds.len()];
     let bed = |start: usize| super::db(f64::from(backing[start / HOP]));
     // Stagger the grid to avoid splitting a lift equally across two edges.
     for offset in 0..seconds.len().min(4) {
         let mut blocks = Vec::new();
         for (index, group) in seconds[offset..].chunks_exact(4).enumerate() {
-            if (offset + (index + 1) * 4) * SR > bed_end {
+            if origin + (offset + (index + 1) * 4) * SR > bed_end {
                 break;
             }
             let vocal: Vec<_> = group.iter().flatten().map(|f| f.1).collect();
@@ -174,6 +177,8 @@ fn shared_lifts(seconds: &[Vec<(usize, f64)>], backing: &[f32], bed_end: usize) 
 impl Drive {
     pub fn push(&mut self, i: usize, rms_db: f64, rides: &[Ride]) {
         let start = i * HOP;
+        // The caller has already checked paired activity and dry RMS.
+        let origin = *self.origin.get_or_insert(start);
         let end = start + HOP;
         let next = rides.partition_point(|r| r.end <= start);
         if let Some(ride) = rides.get(next).filter(|r| r.start < end) {
@@ -187,7 +192,7 @@ impl Drive {
             return;
         }
         self.levels.push(rms_db);
-        let second = start / SR;
+        let second = (start - origin) / SR;
         self.untreated.resize_with(second + 1, Vec::new);
         self.untreated[second].push((start, rms_db));
     }
@@ -197,9 +202,9 @@ impl Drive {
             frames: self.levels.len(),
             ..Default::default()
         };
-        if result.frames < 300 {
+        let Some(origin) = self.origin.filter(|_| result.frames >= 300) else {
             return result;
-        }
+        };
         let high = percentile(&self.levels, 85.);
         let range = high - percentile(&self.levels, 20.);
         result.range_db = Some(rounded(range));
@@ -207,12 +212,13 @@ impl Drive {
         // Whole-dB steps could change a borderline crest under a common trim.
         let threshold = ((high - 1.).clamp(-37., -8.) * 10.).round() / 10.;
         let mut crests = vec![];
+        let mut previous_end = None;
         // Leveling precedes the de-esser, so its input spread includes the
         // consonants. Only independent peaks can justify adding it.
         // A sustained rise straddling the second boundary can look like two peaks.
         // Keep it in the drive distribution but exclude it from crest evidence.
         let lifts: Vec<_> = notes.iter().filter(|n| n.kind == "sustained_lift").collect();
-        let common = shared_lifts(&self.untreated, backing, bed_end);
+        let common = shared_lifts(&self.untreated, origin, backing, bed_end);
         let mut qualifies = vec![false; self.untreated.len()];
         let mut low_contrast = vec![false; self.untreated.len()];
         for (second, frames) in self.untreated.iter_mut().enumerate() {
@@ -232,8 +238,21 @@ impl Drive {
                 && crest > threshold
                 && !shared_crest(frames, typical, threshold, crest, backing, bed_end, &common[second])
             {
+                // Count a crest crossing a boundary only once. Its tail can
+                // still locate a release check. A gap or a fall below either
+                // level criterion separates the next qualifying excursion.
                 qualifies[second] = true;
-                result.first_peak_start.get_or_insert(second * SR);
+                let mut fresh = false;
+                for &(at, level) in frames.iter() {
+                    if level > threshold && level - typical >= 3. {
+                        fresh |= previous_end != Some(at);
+                        previous_end = Some(at + HOP);
+                    }
+                }
+                if !fresh {
+                    continue;
+                }
+                result.first_peak_start.get_or_insert(origin + second * SR);
                 crests.push(crest);
             }
         }
@@ -247,17 +266,18 @@ impl Drive {
             result.threshold = Some(threshold);
             result.ratio = Some(ratio);
             let frames: Vec<_> = self.untreated.into_iter().flatten().collect();
-            result.leveling_check = release_check(&frames, |peak| qualifies[peak[3].0 / SR], threshold, bed_end).or_else(|| {
-                // Two loud sounds can raise the median of their project second.
+            let original = |peak: &[(usize, f64)]| qualifies[(peak[3].0 - origin) / SR];
+            result.leveling_check = release_check(&frames, original, threshold, bed_end).or_else(|| {
+                // Two loud sounds can raise the median of their one-second window.
                 // Retry only a contrast miss, never a rejected shared crest.
                 // Both halves must be clear of possible shared section lifts.
                 let shifted = |peak: &[(usize, f64)]| {
-                    let last = peak[3].0;
+                    let last = peak[3].0 - origin;
                     if !low_contrast[last / SR] || last < SR / 2 {
                         return false;
                     }
                     let second = (last - SR / 2) / SR;
-                    let start = second * SR + SR / 2;
+                    let start = origin + second * SR + SR / 2;
                     if start + SR > bed_end || common[second..].iter().take(2).any(|s| !s.is_empty()) {
                         return false;
                     }

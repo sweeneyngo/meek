@@ -713,6 +713,66 @@ fn review_timed_export(
 }
 
 #[test]
+fn leveling_counts_from_the_first_dry_hop_and_reports_project_times() {
+    use meek_core::dsp::HOP;
+    // At +370 ms a project-second boundary bisects the first crest.
+    // With the middle crest present, 60% of the next second is loud.
+    for pad in [0, 37, 50, 137] {
+        for middle in [true, false] {
+            let time = |i: usize| (i / HOP).checked_sub(pad).filter(|&t| t < 400);
+            let high = 0.04 * 10_f64.powf(8. / 20.);
+            let voice = |i| match time(i) {
+                Some(143..183 | 320..360) => high,
+                Some(220..260) if middle => high,
+                Some(_) => 0.04,
+                None => 0.,
+            };
+            let bed = |i| if time(i).is_some() { 0.04 } else { 0. };
+            let review = review_timed_export(6, voice, bed, 0., true);
+            assert!(review.plan.rides.is_empty());
+            let f = review.foundation.unwrap();
+            let r = f.response.unwrap();
+            assert!(r.deess_spans.is_empty());
+            assert_eq!((r.post_ride_frames, r.post_ride_range_db), (400, Some(8.)));
+            assert_eq!((r.active_windows, r.peak_windows), (4, if middle { 3 } else { 2 }), "pad={pad}");
+            assert_eq!(r.first_peak_start, Some(pad * HOP + SR));
+            assert_eq!(f.leveling_threshold_db, middle.then_some(-24.));
+            assert_eq!(r.leveling_ratio, middle.then_some(1.8));
+            let end = (pad + 183) * HOP;
+            assert_eq!(
+                r.leveling_check.map(|c| (c.peak, c.recovery)),
+                middle.then_some(([end - 4 * HOP, end], [end, end + 4 * HOP]))
+            );
+        }
+    }
+}
+
+#[test]
+fn split_crest_after_a_quiet_pickup_cannot_count_twice_for_leveling() {
+    use meek_core::dsp::HOP;
+    for start in [9, 10] {
+        let voice = |i: usize| match i / HOP {
+            180..220 | 357..397 => 0.04 * 10_f64.powf(8. / 20.),
+            37..437 => 0.04,
+            t if (start..start + 18).contains(&t) => 0.01,
+            _ => 0.,
+        };
+        let bed = |i: usize| match i / HOP {
+            9..28 => 0.01,
+            37..437 => 0.04,
+            _ => 0.,
+        };
+        let review = review_timed_export(5, voice, bed, 0., true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!(r.post_ride_frames, 418);
+        assert_eq!(r.peak_windows, 2);
+        assert!(f.leveling_threshold_db.is_none());
+    }
+}
+
+#[test]
 fn leveling_spares_shared_crests_but_keeps_independent_vocal_contrast() {
     let voice = |ms| if (300..700).contains(&ms) { 0.12 } else { 0.04 };
     // The same 9.54 dB vocal crest repeats every other second. A 3.52 dB
@@ -847,6 +907,30 @@ fn shared_section_discount_requires_backing_support_during_the_vocal_crest() {
         assert_eq!(r.post_ride_range_db, Some(8.));
         assert_eq!(f.leveling_threshold_db, (peaks == 3).then_some(-24.));
         assert_eq!(r.leveling_ratio, (peaks == 3).then_some(1.8));
+    }
+
+    // Padding cannot supply the last missing hop of the fifth block.
+    let pad = 37 * SR / 100;
+    let padded = |x: &Audio| {
+        let mut out = Audio::zeros(pad + x.len());
+        for (to, from) in out.0.iter_mut().zip(&x.0) {
+            to[pad..].copy_from_slice(from);
+        }
+        out
+    };
+    let voice = padded(&voice);
+    for (tail, peaks) in [(0, 0), (SR / 100, 3)] {
+        let bed = padded(&render(800., src.frames - tail, 480, 8., 8.));
+        let vocal = Source {
+            frames: voice.len(),
+            ..src.clone()
+        };
+        let backing = Source {
+            frames: bed.len(),
+            ..src.clone()
+        };
+        let review = review_with_inserts(&voice, &bed, vocal, backing, false, true).unwrap();
+        assert_eq!(review.foundation.unwrap().response.unwrap().peak_windows, peaks, "tail={tail}");
     }
 }
 
@@ -1604,6 +1688,47 @@ fn leveling_retries_only_the_missing_audition_on_shifted_seconds() {
             ([a, a + SR / 25], [a + SR / 25, a + 2 * SR / 25])
         });
         assert_eq!(r.leveling_check.map(|c| (c.peak, c.recovery)), expected);
+    }
+}
+
+#[test]
+fn leveling_shifted_recovery_respects_the_project_end_and_missing_hops() {
+    use meek_core::dsp::HOP;
+    // Three qualifying seconds have long shoulders. The final half-second
+    // has too little contrast on its own, but the offset window has enough.
+    // Delay both sources one more hop and that window exceeds the backing.
+    for (pad, gap, shared, expected) in [
+        (150, false, false, true),
+        (151, false, false, false),
+        (150, true, false, false),
+        (150, false, true, false),
+    ] {
+        let time = |i: usize| (i / HOP).checked_sub(pad);
+        let voice = |i| match time(i) {
+            None => 0.,
+            Some(300..338) => 0.12,
+            Some(338) if gap => 0.,
+            Some(t) if t < 300 && (8..48).contains(&(t % 100)) => 0.115,
+            Some(t) if t < 300 && (48..58).contains(&(t % 100)) => 0.08,
+            _ => 0.04,
+        };
+        let bed = |i| match time(i) {
+            None => 0.,
+            Some(300..338) if shared => 0.12,
+            _ => 0.04,
+        };
+        let review = review_timed_export(5, voice, bed, 0., true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((r.peak_windows, r.active_windows), (3, 4));
+        assert!(f.leveling_threshold_db.is_some());
+        let end = (pad + 338) * HOP;
+        assert_eq!(
+            r.leveling_check.map(|c| (c.peak, c.recovery)),
+            expected.then_some(([end - 4 * HOP, end], [end, end + 4 * HOP])),
+            "pad={pad}, gap={gap}, shared={shared}"
+        );
     }
 }
 

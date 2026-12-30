@@ -10,7 +10,8 @@ const {seal,reviewPreview} = require('./preview-link.cjs')
 const {sealProjects,main} = require('./preview-verdict.cjs')
 
 // Synthetic only. The EQ control deliberately reverses the main order.
-function fixture(t,eq=false) {
+function fixture(t,role='leveling',{samePassage,metadata=false,trim=0}={}) {
+  const eq=role==='low_mid'
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-verdict-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const file=name=>path.join(root,name)
@@ -27,7 +28,10 @@ function fixture(t,eq=false) {
   const projects=['session/Space.rpp','session/Trial.rpp']
   projects.forEach((name,i)=>save(name,'<REAPER_PROJECT\r\n  BYPASS '+i+' 0 0\r\n>\r\n'))
   const inputs=['mix.wav','trial/mix.wav']
-  const tone=(i,n)=>Math.cos(2*Math.PI*(360+90*i)*n/rate)
+  const tone=(i,n)=>{
+    const take=Math.floor(n/rate)===samePassage?0:i
+    return Math.cos(2*Math.PI*(360+90*take)*n/rate)
+  }
   inputs.forEach((name,i)=>save(name,wav(n=>tone(i,n),0.05,2*rate)))
   const cards=[], monitors=[], ratePassages=[]
   const source_set=orderedSources(inputs.map(file))
@@ -37,8 +41,11 @@ function fixture(t,eq=false) {
     const range={start_frame:i*rate,end_frame_exclusive:(i+1)*rate,residual_lu:0}
     const monitor={...range,rate,source_set}, key={A_input:1+i,B_input:2-i}
     for (const label of ['A','B']) {
-      monitor[label]={trim_db:0,lufs:-26,true_peak_dbtp:-26}
-      save(dir+'/'+label+'.wav',wav(n=>tone(key[label+'_input']-1,n+i*rate),0.05))
+      const other=i===samePassage && label==='B'
+      monitor[label]={trim_db:other?trim:0,lufs:-26,true_peak_dbtp:-26}
+      const clip=wav(n=>tone(key[label+'_input']-1,n+i*rate),0.05)
+      if (other && metadata) clip[clip.indexOf('hidden-title')]^=1
+      save(dir+'/'+label+'.wav',clip)
     }
     save(dir+'/Compare.lua','-- generated')
     const card=blank(file(dir),monitor,['A','B'],key)
@@ -57,7 +64,6 @@ function fixture(t,eq=false) {
       save(dir+'/rating.json',JSON.stringify(card))
     })
   }
-  const role=eq?'low_mid':'leveling'
   const original={passed:true,failures:[],project:'Space',frames:2*rate,sample_rate:rate,
     processing:{variant:'Space',stages:[{role,track:'Vocal',effect:eq?'ReaEQ':'ReaComp',slot:0,status:'confirmed'}]}}
   const trial=structuredClone(original)
@@ -107,8 +113,37 @@ test('only explicit reveal after complete ratings can recommend a project',t=>{
   assert.equal(reviewPreview(root).status,'ready')
 })
 
+for (const [role,samePassage,metadata] of [
+  ['leveling',0,false],['de_essing',0,true],['low_mid',0,false],['low_mid',1,true]
+]) test(role+' retains review but withholds preference advice for identical playback in passage '+(samePassage+1),t=>{
+  const {root,rateCards,reveal,opened,hash}=fixture(t,role,{samePassage,metadata})
+  assert.notEqual(hash('mix.wav'),hash('trial/mix.wav'))
+  const dir=samePassage?'trial/control/':'trial/listen/'
+  assert.equal(hash(dir+'A.wav')===hash(dir+'B.wav'),!metadata)
+  rateCards([2,null],[2])
+  assert.deepEqual(reveal(),{status:'pending',recommendation:null})
+  rateCards([2],[2])
+  assert.deepEqual(main([root]),{status:'ready',recommendation:null})
+  assert.deepEqual(opened,[])
+  assert.deepEqual(reveal(),{status:'revealed',preference:'revision',
+    damage:{original:false,revision:false},recommendation:null})
+  const reviewed=reviewPreview(root,true)
+  assert.equal(reviewed.passages.length,role==='low_mid'?2:1)
+  assert.ok(reviewed.passages.every(p=>p.preferred_input===2))
+  rateCards([1],[1])
+  assert.equal(reveal().recommendation,null)
+  rateCards([2,[2]],[2])
+  assert.equal(reveal().recommendation,'reopen_original')
+})
+
+test('equal samples with different playback trims remain a distinct comparison',t=>{
+  const {rateCards,reveal}=fixture(t,'leveling',{samePassage:0,trim:-0.01})
+  rateCards([2])
+  assert.equal(reveal().recommendation,'audition_revision')
+})
+
 test('opposite control order, independent damage flags and conflicting decisions',t=>{
-  const {rateCards,reveal,opened}=fixture(t,true)
+  const {rateCards,reveal,opened}=fixture(t,'low_mid')
   rateCards([1])
   assert.equal(reveal().status,'pending')
   assert.deepEqual(opened,[])
@@ -129,7 +164,7 @@ test('opposite control order, independent damage flags and conflicting decisions
 })
 
 for (const dir of ['listen','control']) test('saving the '+dir+' rating during review withholds stale advice',t=>{
-  const {file,rateCards,reveal,opened}=fixture(t,true)
+  const {file,rateCards,reveal,opened}=fixture(t,'low_mid')
   const rating=file('trial/'+dir+'/rating.json')
   const read=fs.readFileSync, open=fs.openSync
   let saveDuring

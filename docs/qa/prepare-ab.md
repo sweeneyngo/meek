@@ -90,7 +90,11 @@ The blind check reports `pending` or `ready` without reading the order. Incomple
 
 Finish saving every rating before starting a review. The command rechecks the rating files after print verification and again after reading the order keys on reveal. If it detects a concurrent save, it withholds advice. Run the check again once the files are stable. Ratings remain editable between checks.
 
-After reveal, check `preference` and both `damage` flags. An `unsure` response, opposing choices across passages (`conflict`) or damage to the original always withholds advice. Otherwise the following rules apply.
+After reveal, check `preference` and both `damage` flags. An `unsure` response, opposing choices across passages (`conflict`) or damage to the original always withholds advice.
+
+If the two takes have identical audio samples and equal playback trims throughout any rated excerpt, including a separate EQ control, the command still reports the ratings. Preference alone then gives no recommendation. A damage flag on the revision alone can still warrant returning to the original.
+
+When every rated excerpt has distinct playback, these rules apply.
 
 - `reopen_original` suggests returning to `session/Space.rpp` when every passage favors the original or the revision alone has a damage flag. That flag can override a preference for the revision or a tie.
 - `audition_revision` suggests listening to `session/Trial.rpp` when every passage favors the revision and neither version has damage.

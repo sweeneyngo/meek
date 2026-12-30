@@ -438,7 +438,17 @@ function reviewPairs(args) {
       seen.add(source)
     }
   }
-  const opened=review(folders,true,validate)
+  // Fresh orders and retagged prints can still repeat all nine excerpts.
+  // Compare whole groups only. A shared passage alone is legitimate.
+  function validateClips(sets) {
+    const seen=new Set()
+    for (let i=0;i<sets.length;i+=3) {
+      const group=sets.slice(i,i+3).sort().join(':')
+      valid(!seen.has(group),'The same playback clips appear under multiple recording codes')
+      seen.add(group)
+    }
+  }
+  const opened=review(folders,true,validate,included.length>1?validateClips:undefined)
   if (opened.status!=='revealed') return result
   function pairCounts() {
     return {aa_only:0,other_only:0,both:0,neither:0}

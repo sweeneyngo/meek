@@ -22,13 +22,52 @@ function read(dir,name) {
 
 const id = key => createHash('sha256').update(JSON.stringify(key)).digest('hex')
 
-// Stream whole prints and comparison clips alike, even for long recordings.
-function updateFile(hash,file) {
+// compare.cjs writes stereo 48 kHz float clips. Locate their sample bytes
+// without including RIFF metadata. For other layouts compare the full bytes.
+function clipRange(fd,frames) {
+  const b=Buffer.alloc(40)
+  const read=(at,n)=>fs.readSync(fd,b,0,n,at)===n
+  if (!read(0,12) || b.toString('latin1',0,4)!=='RIFF' || b.toString('latin1',8,12)!=='WAVE') return
+  const size=b.readUInt32LE(4)+8
+  if (size!==fs.fstatSync(fd).size) return
+  let format=false, data
+  for (let at=12;at<size;) {
+    if (!read(at,8)) return
+    const chunk=b.toString('latin1',0,4), length=b.readUInt32LE(4), start=at+8
+    at=start+length+length%2
+    if (at>size) return
+    if (chunk==='fmt ') {
+      if (format || length<16 || !read(start,Math.min(length,40))) return
+      const tag=b.readUInt16LE(0)
+      const float=tag===3 || (tag===65534 && length>=40 && b.readUInt16LE(16)>=22 &&
+        b.subarray(24).toString('hex')==='0300000000001000800000aa00389b71')
+      if (!float || b.readUInt16LE(2)!==2 || b.readUInt32LE(4)!==48000 ||
+        b.readUInt16LE(12)!==8 || b.readUInt16LE(14)!==32) return
+      format=true
+    } else if (chunk==='data') {
+      if (!format || data || length!==frames*8) return
+      data={start,end:start+length}
+    }
+  }
+  return data
+}
+
+// Hash the same bytes used for verification, without loading a clip in memory.
+function updateFile(hash,file,clips,frames) {
   const buffer = Buffer.alloc(65536)
   const fd = fs.openSync(file,'r')
   try {
-    let n
-    while ((n=fs.readSync(fd,buffer))>0) hash.update(buffer.subarray(0,n))
+    const clip=clips && createHash('sha256')
+    const range=clip && clipRange(fd,frames)
+    let n, at=0
+    while ((n=fs.readSync(fd,buffer,0,buffer.length,at))>0) {
+      const bytes=buffer.subarray(0,n)
+      hash.update(bytes)
+      if (clip && !range) clip.update(bytes)
+      else if (range && at<range.end && at+n>range.start) clip.update(bytes.subarray(Math.max(0,range.start-at),range.end-at))
+      at+=n
+    }
+    if (clip) clips.push(clip.digest('hex'))
   } finally {
     fs.closeSync(fd)
   }
@@ -58,9 +97,11 @@ function expectSources(inputs) {
   }
 }
 
-function fingerprint(dir,monitor,labels) {
+function fingerprint(dir,monitor,labels,clips) {
   const hash = createHash('sha256').update(JSON.stringify(monitor))
-  for (const name of ['Compare.lua',...labels.map(k=>k+'.wav')]) updateFile(hash,path.join(dir,name))
+  updateFile(hash,path.join(dir,'Compare.lua'))
+  const frames=monitor.end_frame_exclusive-monitor.start_frame
+  for (const k of labels) updateFile(hash,path.join(dir,k+'.wav'),clips,frames)
   return hash.digest('hex')
 }
 
@@ -81,7 +122,7 @@ function ratingFields(record,allowed) {
   requireValid(Object.keys(record).every(k=>allowed.includes(k)),'Unexpected rating field')
 }
 
-function inspect(dir) {
+function inspect(dir,clips) {
   const { check,...m } = read(dir,'monitor.json')
   const labels = Object.hasOwn(m,'C') ? ['A','B','C'] : ['A','B']
   if (Object.hasOwn(m,'source_set')) requireValid(typeof m.source_set==='string' &&
@@ -99,7 +140,7 @@ function inspect(dir) {
   })
   const spread = Math.max(...loudness)-Math.min(...loudness)
   requireValid(spread<=0.200001 && Number(spread.toFixed(2))===residual_lu,'Invalid loudness spread')
-  requireValid(typeof trial_id==='string' && check===fingerprint(dir,m,labels),'Comparison files changed')
+  requireValid(typeof trial_id==='string' && check===fingerprint(dir,m,labels,clips),'Comparison files changed')
 
   const rating = fs.readFileSync(path.join(dir,'rating.json'))
   const card = parseEvidence(rating.toString('utf8'),'Duplicate rating field')
@@ -144,12 +185,15 @@ function revealPassage({dir,labels,card,summary}) {
     order:Object.fromEntries(labels.map(k=>[k,input(k)])) }
 }
 
-function review(dirs,reveal=false,validateRanges) {
+function review(dirs,reveal=false,validateRanges,validateClips) {
   requireValid(dirs.length>0,'Supply comparison folders')
   const seen = new Set()
+  const clipSets=[]
   const trials = dirs.map((dir,i)=>{
     try {
-      const trial = inspect(dir)
+      const clips=validateClips ? [] : undefined
+      const trial = inspect(dir,clips)
+      if (clips) clipSets.push(id(clips.sort()))
       requireValid(!seen.has(trial.card.trial_id),'Duplicate comparison')
       seen.add(trial.card.trial_id)
       return trial
@@ -163,6 +207,7 @@ function review(dirs,reveal=false,validateRanges) {
   // Check the whole set on the same read, before opening any order keys.
   if (validateRanges) validateRanges(passages,trials.map(t=>t.sourceSet),
     trials.map(t=>({trial_id:t.card.trial_id,check:t.check})))
+  if (validateClips) validateClips(clipSets)
   checkRatings(trials)
   if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
   if (!reveal) return { status:'ready', passages }

@@ -775,7 +775,7 @@ test('summary leaves listening keys sealed and refuses malformed private input a
 
 // Generated receipts only. Exercise real trial fingerprints with deterministic
 // take orders and tiny stand-ins for playback files, without rendering audio.
-function trialFolder(dir,range,order,preferred,damage='',source=dir) {
+function trialFolder(dir,range,order,preferred,damage='',source=dir,clip) {
   const folder=fs.mkdtempSync(path.join(dir,'private-trial-'))
   const labels=[...'ABC'].slice(0,order.length)
   const [start,end]=Array.isArray(range)?range:[range,range+480000]
@@ -784,7 +784,8 @@ function trialFolder(dir,range,order,preferred,damage='',source=dir) {
   const key={}
   fs.writeFileSync(path.join(folder,'Compare.lua'),'-- private-script')
   for (const [i,label] of labels.entries()) {
-    fs.writeFileSync(path.join(folder,label+'.wav'),'private-clip-'+i)
+    const bytes=clip?clip(order[i]):'private-clip-'+monitor.source_set+'-'+start+'-'+order[i]
+    fs.writeFileSync(path.join(folder,label+'.wav'),bytes)
     monitor[label]={trim_db:0,lufs:-18,true_peak_dbtp:-3}
     key[label+'_input']=order[i]
   }
@@ -964,6 +965,72 @@ test('paired listening requires consistent source sets before reading any order 
   assert.equal(check(dir).listening,null)
   assert.equal(main(['summarize',dir,second[0]]).eligible,2)
   assert.equal(reveals,0)
+})
+
+test('a metadata-only change to a full print cannot double-count a freshly prepared batch',t=>{
+  const {wav,rate}=require('./paired-fixture.cjs')
+  function batch(code,tag,hz) {
+    const {manual,assisted,dir,run,sources,args,out}=preparation(t)
+    manual.material=assisted.material='reserved'
+    manual.recording=assisted.recording=code
+    run()
+    const input=wav(n=>Math.sin(2*Math.PI*hz*n/rate),0.1,3*rate)
+    input[input.indexOf('hidden-title')]=tag
+    fs.writeFileSync(sources[0],input)
+    const {passages}=main(args)
+    const folders=passages.map(k=>path.join(out,k))
+    for (const folder of folders) {
+      const file=path.join(folder,'rating.json')
+      const card=JSON.parse(fs.readFileSync(file,'utf8'))
+      card.preferred='tie'
+      for (const k of 'ABC') card[k].damage=false
+      fs.writeFileSync(file,JSON.stringify(card))
+    }
+    return [dir,...folders]
+  }
+  const first=batch('private-one',65,330), copy=batch('private-copy',66,330)
+  const other=batch('private-other',66,370)
+  assert.throws(()=>main(['review',...first,...copy]),/same playback clips/)
+  assert.throws(()=>main(['review',...copy,...first]),/same playback clips/)
+  assert.equal(main(['review',...first,...other]).overall.recordings,2)
+})
+
+test('retagged and reshuffled clips match before reveal but one changed sample distinguishes a batch',t=>{
+  const {wav,rate}=require('./paired-fixture.cjs')
+  function group(code,orders,tag,change=false) {
+    const ranges=[[0,rate],[rate,2*rate],[2*rate,3*rate]]
+    const dir=summaryPair(t,code,(m,a)=>{
+      m.frames_48000=a.frames_48000={verse:ranges[0],chorus:ranges[1],protected:ranges[2]}
+    })
+    const folders=ranges.map((range,i)=>trialFolder(dir,range,orders[i],'tie','',code,input=>{
+      const hz=200+100*i+10*input
+      const bytes=wav(n=>Math.sin(2*Math.PI*hz*n/rate),0.1)
+      bytes[bytes.indexOf('hidden-title')]=tag
+      if (change && i===2 && input===3) bytes.writeFloatLE(0.25,bytes.length-4)
+      return bytes
+    }))
+    return [dir,...folders]
+  }
+  const first=group('private-original',[[1,2,3],[3,1,2],[2,3,1]],65)
+  const reshuffled=[[2,3,1],[1,2,3],[3,1,2]]
+  const copy=group('private-retagged',reshuffled,66)
+  const other=group('private-changed',reshuffled,66,true)
+  const read=fs.readFileSync
+  let reveals=0
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (typeof file==='string' && path.basename(file)==='reveal.json') reveals++
+    return read.call(this,file,...args)
+  })
+  for (const [a,b] of [[first,copy],[copy,first]]) {
+    assert.throws(()=>main(['review',...a,...b]),{message:'The same playback clips appear under multiple recording codes'})
+  }
+  assert.equal(reveals,0)
+  assert.equal(main(['summarize',first[0],copy[0]]).timing.included,2)
+  const result=main(['review',...first,...other])
+  assert.equal(result.overall.recordings,2)
+  assert.equal(result.overall.passages,6)
+  assert.doesNotMatch(JSON.stringify(result),privateReview)
+  assert.deepEqual(main(['review',...other,...first]),result)
 })
 
 test('review rejects replayed trials, mismatched ranges, wrong take counts and broken keys',t=>{

@@ -274,32 +274,42 @@ function compareEq(job,trial,check,cards) {
   const [start,end] = listeningWindow(Math.floor((a+z)/2),job.spec.frames)
   const monitor = require('./compare.cjs')([...inputs,path.join(trial,'listen'),String(start),String(end)])
   cards.push(monitor)
-  const time = frame=>((frame-start)/48000).toFixed(2)
+  if (check.control && (check.control[0]<start || check.control[1]>end)) {
+    const [first,last] = check.control
+    const [left,right] = listeningWindow(Math.floor((first+last)/2),job.spec.frames)
+    const pair = require('./compare.cjs')([...inputs,path.join(trial,'control'),String(left),String(right)])
+    cards.push(pair)
+    check.control_monitor = {start_frame:left,end_frame_exclusive:right,residual_lu:pair.residual_lu}
+  }
+  write(path.join(trial,'listen.txt'),eqNotes(check,start))
+  return {start_frame:start,end_frame_exclusive:end,residual_lu:monitor.residual_lu}
+}
+
+function eqNotes(check,start) {
+  function clocks([first,last],origin) {
+    const time = frame=>(frame/48000).toFixed(2)
+    return 'Excerpt '+time(first-origin)+' to '+time(last-origin)+' s | Project '+time(first)+' to '+time(last)+' s'
+  }
   const extra = []
   if (check.measured_window) extra.push('No sustained overlap cue. The strongest eligible change in the vocal with returns does not establish masking.')
   if (check.control) {
-    const [first,last] = check.control
-    const [left,right] = listeningWindow(Math.floor((first+last)/2),job.spec.frames)
-    if (first>=start && last<=end) {
-      extra.push('Also compare '+time(first)+' to '+time(last)+' s where the backing is less crowded.')
-    } else {
-      const pair = require('./compare.cjs')([...inputs,path.join(trial,'control'),String(left),String(right)])
-      cards.push(pair)
-      check.control_monitor = {start_frame:left,end_frame_exclusive:right,residual_lu:pair.residual_lu}
+    if (check.control_monitor) {
       extra.push('In another empty tab run control/Compare.lua. Its take order is independent.',
-        'Check for thin vowels from '+((first-left)/48000).toFixed(2)+' to '+((last-left)/48000).toFixed(2)+
-        ' s with less overlap. Record that choice separately in control/rating.json.')
+        clocks(check.control,check.control_monitor.start_frame),
+        'Check for thin vowels with less overlap. Record that choice separately in control/rating.json.')
+    } else {
+      extra.push('Also compare the passage where the backing is less crowded.',clocks(check.control,start))
     }
   }
-  write(path.join(trial,'listen.txt'),[
+  return [
     'Run listen/Compare.lua in a fresh empty REAPER tab for matched playback.',
-    'Compare '+time(a)+' to '+time(z)+' s. Can you hear each word without losing vowel body?',
+    clocks(check.overlap ?? check.measured_window,start),
+    'Can you hear each word without losing vowel body?',
     'Check the phrases either side for a lead that suddenly feels too thin or too loud.',...extra,
-    inputs.length===3 ? 'One take raises the bypassed lead by 0.5 dB.' :
+    check.lift_vocal_db!==null ? 'One take raises the bypassed lead by 0.5 dB.' :
       'The fader alternative exceeds the allowed range. Compare the two remaining takes.',
     'A tie is useful. Record your response in listen/rating.json before revealing the order.',''
-  ].join('\n'))
-  return {start_frame:start,end_frame_exclusive:end,residual_lu:monitor.residual_lu}
+  ].join('\n')
 }
 
 function levelingTrial(report) {
@@ -613,7 +623,7 @@ function renderProject(job,project,prefix) {
   return { evidence, pcm, mixDigest, projectDigest }
 }
 
-module.exports = { eqTrial, checkEqTrial, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
+module.exports = { eqTrial, checkEqTrial, eqNotes, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }
 if (require.main === module) {
   try { preview(process.argv.slice(2)) }
   catch (error) { console.error(error.message); process.exitCode = 1 }

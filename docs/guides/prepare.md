@@ -254,6 +254,8 @@ node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\
 
 Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Compare.lua` in an empty REAPER tab. Playback is randomized and matched within 0.2 LU. Listen for clearer words without losing the body of the vowels. If the backing gets less crowded, check that passage too. A separate `trial/control` comparison has its own order and rating card when the control falls outside the first excerpt.
 
+Use **Excerpt** times in the comparison tab. A separate control starts its own clock at zero. **Project** times locate the same passage in the full session, including when AA uses a measured change as a fallback. Record your blind choices before opening the source projects.
+
 | Project in the session folder | What changes |
 | --- | --- |
 | Space.rpp | Original AA mix with a 350 Hz bell on Band 2, one octave wide |

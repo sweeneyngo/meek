@@ -593,6 +593,13 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     if trim.abs() == gap {
                         lines.push("  The suggested trim uses the full gap here. Listen for overcorrection.".into());
                     }
+                    for (edge, field) in [("first", "opposing_start_db"), ("last", "opposing_end_db")] {
+                        if let Some(change) = n[field].as_f64() {
+                            lines.push(format!(
+                                "  Check the {edge} second. Median backing was {change:+.2} dB vs typical on paired frames, opposite to the section change. Compare the ramp with the unchanged mix."
+                            ));
+                        }
+                    }
                     if let (Some(a), Some(z)) = (n["evidence_start"].as_f64(), n["evidence_end"].as_f64()) {
                         lines.push(format!(
                             "  Measured across {:.2}-{:.2} s. The shorter trial leaves uncertain edges alone. Check the neighboring words.",

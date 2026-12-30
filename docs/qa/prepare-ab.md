@@ -88,6 +88,8 @@ node scripts/preview-verdict.cjs --reveal first-pass
 
 The blind check reports `pending` or `ready` without reading the order. Incomplete ratings stay pending even with `--reveal`. Missing, changed or swapped evidence gives `unverified`, no recommendation and a nonzero exit. An older preview without a project receipt can still use its existing listening review. Never add a receipt retrospectively.
 
+Finish saving every rating before starting a review. The command rechecks the rating files after print verification and again after reading the order keys on reveal. If it detects a concurrent save, it withholds advice. Run the check again once the files are stable. Ratings remain editable between checks.
+
 After reveal, check `preference` and both `damage` flags. An `unsure` response, opposing choices across passages (`conflict`) or damage to the original always withholds advice. Otherwise the following rules apply.
 
 - `reopen_original` suggests returning to `session/Space.rpp` when every passage favors the original or the revision alone has a damage flag. That flag can override a preference for the revision or a tie.

@@ -17,8 +17,7 @@ function parseEvidence(text,message) {
 }
 
 function read(dir,name) {
-  return parseEvidence(fs.readFileSync(path.join(dir,name),'utf8'),
-    name==='rating.json' ? 'Duplicate rating field' : 'Duplicate comparison field')
+  return parseEvidence(fs.readFileSync(path.join(dir,name),'utf8'),'Duplicate comparison field')
 }
 
 const id = key => createHash('sha256').update(JSON.stringify(key)).digest('hex')
@@ -102,7 +101,8 @@ function inspect(dir) {
   requireValid(spread<=0.200001 && Number(spread.toFixed(2))===residual_lu,'Invalid loudness spread')
   requireValid(typeof trial_id==='string' && check===fingerprint(dir,m,labels),'Comparison files changed')
 
-  const card = read(dir,'rating.json')
+  const rating = fs.readFileSync(path.join(dir,'rating.json'))
+  const card = parseEvidence(rating.toString('utf8'),'Duplicate rating field')
   requireValid(card.trial_id===trial_id && card.start_frame===start_frame &&
     card.end_frame_exclusive===end_frame_exclusive && Object.hasOwn(card,'C')===labels.includes('C'),
     'Wrong rating for this comparison')
@@ -117,8 +117,19 @@ function inspect(dir) {
       'Leave an unknown repair null')
     if (damage===null) missing.push(k+'.damage')
   }
-  return { dir,labels,card,check,sourceSet:m.source_set??null,
+  return { dir,labels,card,rating,check,sourceSet:m.source_set??null,
     summary:{ start_frame,end_frame_exclusive,residual_lu,takes:labels.length,missing } }
+}
+
+// Ratings remain editable between reviews. Compare the exact bytes inspected
+// in this call, including when a save overlaps full-print checks or key reads.
+function checkRatings(trials) {
+  try {
+    if (trials.every(t=>t.rating.equals(fs.readFileSync(path.join(t.dir,'rating.json'))))) return
+  } catch {
+    // A missing or unreadable rating can expose a private path in the error.
+  }
+  throw new Error('Ratings changed or became unreadable. Finish saving and review again.')
 }
 
 function revealPassage({dir,labels,card,summary}) {
@@ -152,13 +163,17 @@ function review(dirs,reveal=false,validateRanges) {
   // Check the whole set on the same read, before opening any order keys.
   if (validateRanges) validateRanges(passages,trials.map(t=>t.sourceSet),
     trials.map(t=>({trial_id:t.card.trial_id,check:t.check})))
+  checkRatings(trials)
   if (passages.some(p=>p.missing.length)) return { status:'pending', passages }
   if (!reveal) return { status:'ready', passages }
+  let revealed
   try {
-    return { status:'revealed', passages:trials.map(revealPassage) }
+    revealed = trials.map(revealPassage)
   } catch {
     throw new Error('Check the saved order for each comparison')
   }
+  checkRatings(trials)
+  return { status:'revealed', passages:revealed }
 }
 
 module.exports = { blank, review, parseEvidence, orderedSources, expectSources, printDigest }

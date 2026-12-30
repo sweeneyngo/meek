@@ -696,18 +696,37 @@ test('review resolves each order separately and counts recordings apart from pas
   const result=main(['review',...first,...second])
   assert.equal(result.status,'reviewed')
   assert.deepEqual(result.input_roles,['neutral','manual','aa'])
-  function counts(passages,[neutral,manual,aa,tie,unsure],damage,aa_only_damage) {
-    return {recordings:2,passages,preferred:{neutral,manual,aa,tie,unsure},
-      damage:{neutral:damage[0],manual:damage[1],aa:damage[2]},aa_only_damage}
+  function pair([aa_only,other_only,both,neither]) {
+    return {aa_only,other_only,both,neither}
   }
-  assert.deepEqual(result.overall,counts(6,[1,1,2,1,1],[1,1,3],2))
+  function counts(passages,[neutral,manual,aa,tie,unsure],damage,aa_only_damage,n,m) {
+    return {recordings:2,passages,preferred:{neutral,manual,aa,tie,unsure},
+      damage:{neutral:damage[0],manual:damage[1],aa:damage[2]},aa_only_damage,
+      damage_pairs:{neutral:pair(n),manual:pair(m)}}
+  }
+  assert.deepEqual(result.overall,counts(6,[1,1,2,1,1],[1,1,3],2,[2,0,1,3],[3,1,0,2]))
   assert.deepEqual(result.by_passage,{
-    verse:counts(2,[0,0,1,1,0],[0,0,1],1),
-    chorus:counts(2,[0,1,0,0,1],[1,0,1],0),
-    protected:counts(2,[1,0,1,0,0],[0,1,1],1)
+    verse:counts(2,[0,0,1,1,0],[0,0,1],1,[1,0,0,1],[1,0,0,1]),
+    chorus:counts(2,[0,1,0,0,1],[1,0,1],0,[0,0,1,1],[1,0,0,1]),
+    protected:counts(2,[1,0,1,0,0],[0,1,1],1,[1,0,0,1],[1,1,0,0])
   })
   assert.doesNotMatch(JSON.stringify(result),privateReview)
   assert.deepEqual(main(['review',...second,...first]),result)
+})
+
+test('a preferred AA take can be flagged against just one of the two alternatives',t=>{
+  const dir=summaryPair(t,'private-damage')
+  const result=main(['review',dir,trialFolder(dir,0,[3,2,1],'A','AB'),
+    trialFolder(dir,480000,[2,1,3],'C','ABC'),trialFolder(dir,960000,[3,1,2],'unsure','BC')])
+  assert.equal(result.overall.preferred.aa,2)
+  assert.equal(result.overall.aa_only_damage,0)
+  assert.deepEqual(result.overall.damage_pairs,{
+    neutral:{aa_only:1,other_only:1,both:1,neither:0},
+    manual:{aa_only:0,other_only:1,both:2,neither:0}
+  })
+  assert.equal(result.by_passage.verse.damage_pairs.neutral.aa_only,1)
+  assert.equal(result.by_passage.verse.damage_pairs.manual.both,1)
+  assert.doesNotMatch(JSON.stringify(result),privateReview)
 })
 
 test('one missing decision keeps all eligible songs blind without reading any order',t=>{

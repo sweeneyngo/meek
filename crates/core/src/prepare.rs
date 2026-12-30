@@ -444,7 +444,7 @@ pub fn review_with_inserts(
     let notes = placement(&p.phrases, &vt, &bt, gate);
     let mut observations = review::listen(v, &vt, &voice, &p, gate, limit);
     let foundation = if reliable {
-        foundation::suggest(v, &vt, &bt, &p, gate, &observations, responsive)
+        foundation::suggest(v, &vt, (b, &bt), &p, gate, &observations, responsive)
     } else {
         None
     };

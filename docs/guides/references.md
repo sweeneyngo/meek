@@ -51,6 +51,23 @@ Frame numbers start at zero at the beginning of the selected **backing** passage
 
 If passages disagree, leave the pair out of timing-sensitive comparisons. Even repeated agreement cannot establish the edition, isolate a vocal or validate a mix target.
 
+## Compare one release window with its backing
+
+Use `edition` when you can privately confirm that the instrumental corresponds to the release. The section can be unknown. The command needs two separate stereo WAV or FLAC files at the same native rate of 44.1 or 48 kHz. It takes no library, labels or keys, writes no files and omits paths from the report.
+
+```sh
+node scripts/reference.cjs edition --confirm-edition --file ./mix.flac --backing ./instrumental.flac --start 40 --end 55
+```
+
+The requested 15 seconds stay fixed on the **mix** clock. Both files must cover the original interval. After the native timing check above, the backing starts at the mix start minus `lag_frames / sample_rate` seconds. A positive lag of 12,000 frames at 48 kHz means events occur 0.25 seconds later in the mix. The example would then use 39.75–54.75 seconds of backing. A negative lag moves the backing window later.
+
+The command measures the native samples that passed the recheck. A separate time-based `compare` can differ slightly after resampling. In a 44.1 kHz FLAC control, the spread differed by 0.001 dB and the edition result matched an independent crop by frame number.
+
+- `measured` requires a second timing check with zero residual lag over the full aligned interval. Read `metrics.mix`, `metrics.backing` and `metrics.mix_minus_backing` for low-mid and high band shares, stereo side share and active-block level spread in dB. Each share uses its own signal's energy. The differences describe one window and cannot isolate a vocal or establish processing settings.
+- `withheld` returns null metrics if timing is uncertain, the shifted backing interval is unavailable or the recheck fails. The command never pads or shortens the interval. Invalid arguments, unsupported inputs and failed initial reads return `ok: false`.
+
+Timing checks can favor passages where the backing is easier to hear. Even at the correct offset, raising the vocal alone can change a pass to a withheld result. Keep counts of withheld windows and avoid using the accepted subset as a vocal gain target.
+
 ## Check aligned stems
 
 The optional `stems` command reads one passage locally without saving a library entry. To store or compare paired measurements, see [Compare aligned stems across songs](#compare-aligned-stems-across-songs). Use synchronized stereo 48 kHz PCM WAV or FLAC prints on the same gain scale. Select 1 to 30 seconds with both voice and backing active. Use `personal` for your own prints. Use `estimate` whenever separation was involved, even when the parts recombine perfectly.

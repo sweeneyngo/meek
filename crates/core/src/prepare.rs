@@ -21,6 +21,8 @@ mod sections;
 mod sensitivity;
 pub use review::Observation;
 pub use sections::Section;
+mod tone;
+pub use tone::{Tone, tone};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Source {

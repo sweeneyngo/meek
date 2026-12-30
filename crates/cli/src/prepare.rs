@@ -8,7 +8,7 @@ mod native;
 mod readback;
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{Ambience, MixPlan, Review, Source, review_with_inserts},
+    prepare::{Ambience, MixPlan, Review, Source, Tone, review_with_inserts},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -46,6 +46,9 @@ pub struct Options {
     /// Audition variable EQ depth, compression and de-essing ratios
     #[arg(long, conflicts_with = "neutral")]
     responsive: bool,
+    /// Add an experimental level-matched shelf when the voice is darker than finished records
+    #[arg(long, conflicts_with = "neutral")]
+    tone: bool,
     /// Include a separate Foundation audition with wet-only vocal returns
     #[arg(long, conflicts_with = "neutral")]
     space: bool,
@@ -58,6 +61,12 @@ pub struct Options {
     /// Emit a single JSON object, including on runtime failure
     #[arg(long)]
     json: bool,
+}
+
+impl Options {
+    fn inserts(&self) -> bool {
+        self.foundation || self.space || self.responsive || self.tone
+    }
 }
 
 fn read(path: &Path) -> Result<Value> {
@@ -296,6 +305,7 @@ struct Prepared {
     stages: Vec<native::Stage>,
     sends: Vec<native::Return>,
     estimate: Option<Ambience>,
+    tone: Option<Tone>,
     neutral_headroom: Option<Value>,
 }
 
@@ -339,11 +349,16 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         observations,
         ..
     } = &review;
-    let stages = if o.foundation || o.space || o.responsive {
+    let mut stages = if o.inserts() {
         foundation.as_ref().map(native::stages).unwrap_or_default()
     } else {
         vec![]
     };
+    // Last in the chain, so the compressors keep the levels they were planned for.
+    let tone = (o.tone && foundation.is_some())
+        .then(|| meek_core::prepare::tone(&v.audio, &b.audio, p))
+        .flatten();
+    stages.extend(tone.as_ref().and_then(native::shelf));
     let (sends, estimate) = if o.space {
         let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
         let estimate =
@@ -365,6 +380,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         stages,
         sends,
         estimate,
+        tone,
         neutral_headroom: if o.neutral { neutral_headroom(&v.audio, &b.audio) } else { None },
     };
     if let Some(dir) = dir {
@@ -385,11 +401,14 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     let report = result.report(o, Some(id.clone()));
     write(dir.join("report.json"), &report)?;
     // Keep identity separate from reproducible options and actual insert/return controls.
-    let settings = json!({
-        "neutral":o.neutral, "foundation":o.foundation||o.responsive||o.space,
+    let mut settings = json!({
+        "neutral":o.neutral, "foundation":o.inserts(),
         "responsive":o.responsive, "space":o.space, "fixed_space":o.fixed_space,
         "bpm":o.bpm, "stages":result.stages, "returns":result.sends
     });
+    if o.tone {
+        settings["tone"] = json!(true);
+    }
     let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(&settings)?));
     let manifest = json!({
         "schema":1,"run":id,"version":env!("CARGO_PKG_VERSION"),
@@ -499,9 +518,12 @@ impl Prepared {
         } else {
             report["status"] = json!("planned");
         }
-        if o.foundation || o.space || o.responsive {
+        if o.inserts() {
             let available = !self.stages.is_empty();
             report["foundation"] = json!({"entry":(available&&!o.inspect).then_some("Open Foundation.lua"),"evidence":foundation,"stages":self.stages,"status":status(available)});
+            if o.tone {
+                report["foundation"]["tone"] = json!(self.tone);
+            }
             report["unsupported"] = json!(["mastering"]);
         }
         if o.space {
@@ -726,7 +748,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             } else {
                 lines.insert(0, "Planned only. No session written.".into());
             }
-            if o.foundation || o.space || o.responsive {
+            if o.inserts() {
                 if o.responsive {
                     let detail = &value["foundation"]["evidence"]["response"];
                     if !detail.is_null() {

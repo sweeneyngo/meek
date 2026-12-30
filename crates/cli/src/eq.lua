@@ -1,6 +1,7 @@
--- Tested five-band ReaEQ layout. Only Band 2 may differ from the defaults.
+-- Tested five-band ReaEQ layout. Only one band may differ from the defaults,
+-- Band 2 or with shelf set the high shelf in Band 4.
 -- Reject other active filters, altered mix/global gain and automated controls.
-local function read_eq(t,k)
+local function read_eq(t,k,shelf)
   local r=reaper
   if r.TrackFX_GetNumParams(t,k)~=19 then return end
   local function display(i)
@@ -10,7 +11,7 @@ local function read_eq(t,k)
   for i=0,18 do
     if r.GetFXEnvelope(t,k,i,false) then return end
   end
-  for _,i in ipairs({1,7,10,13,15}) do
+  for _,i in ipairs({1,7,shelf and 4 or 10,13,15}) do
     if tonumber(display(i))~=0 then return end
   end
   if tonumber(display(17))~=100 or display(18)~="normal" then return end
@@ -20,7 +21,7 @@ local function read_eq(t,k)
     local ok,shape=r.TrackFX_GetNamedConfigParm(t,k,"BANDTYPE"..index)
     local valid,on=r.TrackFX_GetNamedConfigParm(t,k,"BANDENABLED"..index)
     if not ok or not valid or not shape:match("^%d+$") or (on~="0" and on~="1") then return end
-    if index==1 then
+    if index==(shelf and 3 or 1) then
       kind,enabled=tonumber(shape),on=="1"
     elseif shape~=expected or on~=(index==4 and "0" or "1") then
       return
@@ -28,7 +29,7 @@ local function read_eq(t,k)
   end
   -- Named configuration uses physical slot 1. The EQ API counts bands
   -- within each filter type, so this same band is type 2, ordinal 0.
-  if kind==8 then
+  if not shelf and kind==8 then
     for i=3,5 do
       local ok,filter,ordinal,param=r.TrackFX_GetEQParam(t,k,i)
       if not ok or filter~=2 or ordinal~=0 or param~=i-3 then return end

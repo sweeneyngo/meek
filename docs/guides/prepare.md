@@ -105,7 +105,7 @@ See `foundation.evidence.response` in report.json. These are input-based suggest
 
 This experimental step is part of the default. Add `--tone` when you name switches yourself. AA compares typical 2 to 6.3 kHz power with 250 to 800 Hz power across paired active frames. Most of those frames are vowels, so a few sharp consonants cannot set the result. Below −10.5 dB, AA adds a second ReaEQ after the other inserts with a high shelf at 3500 Hz.
 
-The gain is the smallest half-decibel step that reaches −10.5 dB, from 1 to 2.5 dB. Many dry voices stay below the cutoff even then. The faders and the other inserts stay the same. Sends follow the brighter voice. The reading is saved in `foundation.tone`. AA skips this check under three seconds of paired activity or below a 32 kHz sample rate.
+The gain is the smallest half-decibel step that reaches −10.5 dB, from 1 to 6 dB. Many dry voices stay below the cutoff even then. The faders and the other inserts stay the same. Sends follow the brighter voice. The reading is saved in `foundation.tone`. AA skips this check under three seconds of paired activity or below a 32 kHz sample rate.
 
 The cutoff is the darkest quarter of 39 excerpts from finished records with estimated vocal stems. Those stems include effects and backing vocals. The number cannot say how bright one singer should be. Bypass only this insert to compare. Lower the shelf if consonants turn sharp or noise rises between words.
 

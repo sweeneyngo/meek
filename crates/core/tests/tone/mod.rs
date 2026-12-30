@@ -40,8 +40,8 @@ fn only_a_dark_voice_gets_a_bounded_shelf() {
     assert!((bright.presence_db + 6.).abs() < 0.2, "{bright:?}");
     assert_eq!(bright.shelf_gain_db, None);
     let slight = read(-10.8, 0., 1., SR).unwrap().shelf_gain_db.unwrap();
-    assert!((1.0..2.5).contains(&slight), "{slight}");
-    assert_eq!(read(-30., 0., 1., SR).unwrap().shelf_gain_db, Some(2.5));
+    assert!((1.0..6.0).contains(&slight), "{slight}");
+    assert_eq!(read(-30., 0., 1., SR).unwrap().shelf_gain_db, Some(6.));
 }
 
 #[test]

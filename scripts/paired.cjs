@@ -109,6 +109,9 @@ function pair(dir,folders=[],manualOnly=false) {
       for (const k of ['unit','why']) need(name+k,fix?.[k],text)
       first.push({order:i+1,elapsed:fix?.elapsed??null,passage:fix?.passage??null,problem:fix?.problem??null,kept:fix?.kept??null})
     }
+    // Later edits can add reversals. Only explicit undos establish a minimum.
+    const undone=first.filter(f=>f.kept===false).length
+    if (x.reversed_edits!=null && x.reversed_edits<undone) conflicts.push(run+'.reversed_edits')
     // Import and CLI elapsed time can overlap either clock. Never add them twice.
     const summary = {
       seconds:times, active:sum(times.active_setup,times.active_edit), wait:sum(times.setup_wait,times.edit_wait),

@@ -74,6 +74,53 @@ test('ordered first repairs and assisted-minus-manual deltas separate active wor
   }
 })
 
+test('an understated reversal total cannot turn more assisted undos into fewer',t=>{
+  const {dir,manual,assisted,run}=fixture(t)
+  for (const x of [manual,assisted]) {
+    x.material='reserved'
+    x.seconds.active_edit=3
+    x.repairs=3
+    x.first_repairs=[false,true,x===manual].map((kept,i)=>({
+      elapsed:i+1,passage:'verse',problem:'balance',before:0,after:1,unit:'dB',why:'private-fix',kept
+    }))
+  }
+  manual.reversed_edits=1
+  // Zero would imply -1 instead of +1. One would hide the change as a tie.
+  for (const total of [0,1]) {
+    assisted.reversed_edits=total
+    const result=run()
+    assert.equal(result.status,'incomparable')
+    assert.deepEqual(result.conflicts,['assisted.reversed_edits'])
+    const summary=main(['summarize',dir])
+    assert.equal(summary.excluded.incomparable,1)
+    assert.equal(summary.changes.reversed_edits.median,null)
+    assert.equal(main(['review',dir,'v','c','p']).status,'empty')
+  }
+  assisted.reversed_edits=2
+  assert.equal(run().assisted_minus_manual.reversed_edits,1)
+  assert.equal(main(['summarize',dir]).changes.reversed_edits.median,1)
+  manual.reversed_edits=0
+  assert.deepEqual(run().conflicts,['manual.reversed_edits'])
+  assert.equal(main(['manual',dir]).status,'incomparable')
+})
+
+test('logged undos set only a lower bound and leave unknowns incomplete',t=>{
+  const {assisted,run}=fixture(t)
+  assisted.repairs=4
+  assisted.first_repairs=[false,true,true].map(kept=>({
+    elapsed:0,passage:'global',problem:'tone',before:0,after:1,unit:'dB',why:'private-fix',kept
+  }))
+  assisted.reversed_edits=2 // The fourth repair was also undone.
+  assert.equal(run().status,'paired')
+  assisted.reversed_edits=null
+  const missing=run()
+  assert.equal(missing.status,'incomplete')
+  assert.equal(missing.assisted.reversed_edits,null)
+  assisted.reversed_edits=1
+  assisted.first_repairs[1].kept=null
+  assert.equal(run().status,'incomplete')
+})
+
 test('incompatible sessions never receive deltas, including unequal prior exposure',t=>{
   const {manual,assisted,run}=fixture(t)
   for (const [key,value] of Object.entries({recording:'private-other',mixer:'private-other',host_version:'7.77',
@@ -500,6 +547,7 @@ test('all tied recurring categories survive, with a clear denominator and no lis
     if (i===2) return
     a.seconds.active_edit=6
     a.repairs=i===0?4:3
+    a.reversed_edits=1
     a.first_repairs=['tone','balance','space'].map((problem,j)=>({
       elapsed:j+1,passage:'global',problem,before:1,after:2,unit:'private-dB',why:'private-note',kept:j<2
     }))

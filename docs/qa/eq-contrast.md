@@ -15,6 +15,16 @@ The command reads only `verified.json` and `vocal.wav` in each folder and prints
 - `bell_gain_db` is the planned bell setting. `wet_change_db` compares enabled RMS with bypass RMS. `difference_dbfs` gives the RMS level of the sample difference, with null for exact equality. Check that scale before comparing fractions.
 - `fit.gain_db` describes the best positive constant multiplier on the bypassed print. It can fall outside the allowed fader range. It is independent of the optional +0.5 dB listening take.
 
+## Did the low mids change after accounting for level?
+
+`low_mid_share.change_db` compares the fraction of stereo power around the bell with EQ enabled against that fraction in bypass. A negative value means the selected band makes up less of the wet vocal. Turning the entire bypassed print down by a constant leaves its share unchanged. A phase shift can produce a large sample difference with little change in share.
+
+At 48 kHz the helper places complete 100 ms periodic Hann windows evenly between the cue edges, with at most 50 ms between starts. It sums the power of the 250 through 500 Hz bins at 10 Hz spacing across windows and channels, then divides by broadband power with the same weighting. Both prints must exceed −60 dBFS average power in that band. Otherwise the change is null with reason `quiet_low_mids`. Windowing can spread energy near the band edges.
+
+With equal-power 350 Hz and 1,400 Hz tones, halving just the 350 Hz amplitude changes the share from 50% to 20% (−3.98 dB). The reading includes later processing and returns. Listen for changes in vowel body and clarity before keeping a cut. This measure cannot diagnose masking or identify a preferred setting.
+
+## How the gain fit works
+
 Let `x` be the bypassed samples and `y` the enabled samples. Pool both channels without summing them to mono. Fit one gain across the entire cue, with no time shift, intercept or per-channel adjustment.
 
 ```text

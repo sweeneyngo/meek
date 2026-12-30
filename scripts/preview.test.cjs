@@ -6,14 +6,11 @@ const os = require('node:os')
 const path = require('node:path')
 const markPrint = require('./print.cjs')
 
-test('recovery ranks paired bypass drops before the fader and measures the same wet and mix frames',t=>{
-  const { measureRecovery } = require('./trial.cjs')
-  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-recovery-'))
+function blockPrinter(t,block) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'aa-blocks-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
-  const block = 1920
-  const levels = [.125,.03125,.03125,.125,.03125,.125,.03125]
   let id = 0
-  function print(values) {
+  return function print(values) {
     const file = path.join(root,String(++id)), offset = 12, length = values.length*block*8
     const data = Buffer.alloc(offset+length)
     for (const [i,value] of values.entries()) {
@@ -26,6 +23,48 @@ test('recovery ranks paired bypass drops before the fader and measures the same 
     fs.writeFileSync(file,data)
     return {file,offset,length}
   }
+}
+
+test('EQ cue uses the strongest sustained wet difference inside both sources and a single phrase',t=>{
+  const { findEqChange } = require('./trial.cjs')
+  const block = 4800, print = blockPrinter(t,block)
+  const first = [0,5*block], last = [6*block,11*block]
+  const plan = {phrases:[first,last],rides:[],vocal:{rate:48000,frames:last[1]},
+    instrumental:{rate:44100,frames:11*4410}}
+  const response = {deess_spans:[]}
+  const levels = Array(11).fill(.125)
+  const dry = print(levels), steady = print(levels.map(()=>.25))
+  // The early spike has the highest peak, but less energy than five later blocks.
+  // The much larger difference between phrases must be ignored.
+  const wet = print([.125,.375,.125,.125,.125,.875,.25,.25,.25,.25,.25])
+  const run = (on=wet,off=dry,bed=dry)=>findEqChange(on,off,bed,{plan,foundation:{evidence:{response}}})
+  assert.deepEqual(run(),last)
+  assert.deepEqual(run(steady),first)
+  assert.equal(run(dry),null)
+  assert.equal(run(print(levels.map(v=>v+5e-6))),null)
+  for (const role of ['vocal','instrumental']) {
+    const source = plan[role]
+    source.frames -= source.rate/10
+    assert.deepEqual(run(),first)
+    source.frames += source.rate/10
+  }
+  plan.rides = [{start:last[0]-2000,end:last[0]+1}]
+  assert.deepEqual(run(),first)
+  response.deess_spans = [[first[1]-1,first[1]+1440]]
+  assert.equal(run(),null)
+  plan.rides = []
+  const quiet = print(levels.map((v,i)=>i===8?.0009:v))
+  assert.equal(run(quiet),null)
+  assert.equal(run(wet,quiet),null)
+  assert.equal(run(wet,dry,quiet),null)
+  plan.phrases = [[last[0],8*block],[8*block,last[1]]]
+  assert.equal(run(),null)
+})
+
+test('recovery ranks paired bypass drops before the fader and measures the same wet and mix frames',t=>{
+  const { measureRecovery } = require('./trial.cjs')
+  const block = 1920, print = blockPrinter(t,block)
+  const levels = [.125,.03125,.03125,.125,.03125,.125,.03125]
   const off = print(levels)
   const on = print(levels.map((v,i)=>v/([4,6].includes(i)?4:i===1?2:1)))
   const wet = print(levels.map((v,i)=>i===4?v/2:v))
@@ -566,6 +605,11 @@ test('low-mid comparison keeps a confirmed bell, its bypass and only a safe fade
   const select = (chain=stages,eq_audition=cue,db=-1)=>eqTrial({...report,
     plan:{...report.plan,vocal_db:db},foundation:{stages:chain,evidence:{eq_gain_db:-1,eq_audition}}})
   const trial = select()
+  const fallback = eqTrial({...report,foundation:{stages,evidence:{eq_gain_db:-1}}})
+  assert.equal(fallback.overlap,null)
+  assert.equal(fallback.control,null)
+  assert.throws(()=>select(stages,null))
+  assert.throws(()=>select(stages,{}))
   assert.equal(trial.lift,-.5)
   assert.equal(select(stages,{...cue,control:null},4).lift,null)
   assert.throws(()=>select(stages,{...cue,overlap:[0,23999]}))

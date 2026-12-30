@@ -231,7 +231,7 @@ Windows launches one isolated REAPER job at a time on a separate desktop. This s
 
 ### Compare low-mid EQ with a fader lift
 
-Try this when AA marks a sustained low-mid overlap in responsive Space. Use one trial at a time and a fresh destination.
+Try this when responsive Space includes a low-mid ReaEQ cut. Use one trial at a time and a fresh destination.
 
 ```powershell
 node scripts/preview.cjs --meek .\target\debug\meek.exe --profile .\reaper-test\reaper.ini --vocal .\vocal.wav --inst .\instrumental.flac --out .\eq-check --space --responsive --trial-bypass=low_mid
@@ -247,7 +247,11 @@ Wait for `trial/verified.json`. Read `trial/listen.txt` and run `trial/listen/Co
 
 AA omits Lift when the move would exceed the fader or relative balance limit. A failed render or headroom check invalidates the trial. Keep the verified original. Any leveling, de-essing and returns remain active in the alternatives.
 
-Under `comparison.eq_check`, `gain_db` is the planned bell gain. `wet_change_db` compares stereo vocal levels including returns during the overlap, enabled minus bypassed. A negative value means the processed vocal was quieter. It cannot tell you which version sounds clearer. If bypass works just as well, leave the insert off. These take roles differ from a neutral, manual and AA timing study. Keep these cards separate.
+AA uses the sustained overlap in `foundation.evidence.eq_audition` first. If that cue is absent, AA compares the printed vocals including returns. It selects the half second with the highest RMS of the difference signal between EQ enabled and bypassed. The earliest tie wins. All five consecutive 100 ms blocks must fall within one phrase, avoid rides and de-essing, and each exceed −60 dBFS RMS in both vocal prints and the backing. Without a qualifying passage, AA cannot verify the comparison.
+
+In this fallback, `comparison.eq_check.overlap` is `null` and `measured_window` gives the start and exclusive end in 48 kHz frames. There is no control passage. The selected window shows where the prints differ most among eligible passages. It cannot establish masking or audibility.
+
+Under `comparison.eq_check`, `gain_db` is the planned bell gain. `wet_change_db` compares stereo vocal levels including returns during the selected passage, enabled minus bypassed. A negative value means the processed vocal was quieter. It cannot tell you which version sounds clearer. If bypass works just as well, leave the insert off. These take roles differ from a neutral, manual and AA timing study. Keep these cards separate.
 
 ### Hear what leveling does to a softer syllable
 

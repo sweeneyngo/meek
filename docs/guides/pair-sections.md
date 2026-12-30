@@ -21,6 +21,14 @@ Each recording contributes one difference. Within a recording and section, repea
 
 Verify recording keys, edition and section labels locally. The comparison cannot check arrangement similarity, establish perceived depth or identify a preferred change. A stable result can still reflect which recordings have usable stems. No settings are applied.
 
+### Check for repeated readings
+
+Each metric can show [recording label warnings](references.md#check-recording-labels-in-stem-comparisons). A single verse-to-verse or chorus-to-chorus match in the selected source is enough. `reuse_warning` requires identical window boundaries and all paired readings. `legacy_reuse_warning` compares the shared readings when an older record lacks the measured activity split.
+
+`peer_matches` counts voting labels matching another voter. `candidate_matches` counts voters matching a saved reading of the excluded candidate. Each label counts once per category across both sections, with exact matches taking precedence. Independent recordings can match. Check labels privately before interpreting the result.
+
+Warnings leave votes and status unchanged. In a numerical control, assigning three extra labels to one pair shifted the median prominence change from −1.5 to +4 dB. Both results stayed `descriptive` and neither showed a sign reversal when omitting one label at a time.
+
 ## Why pairing matters
 
 Generated stereo controls give different answers depending on the order of calculation.

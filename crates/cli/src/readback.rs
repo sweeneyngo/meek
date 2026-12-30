@@ -166,12 +166,25 @@ fn stage(snapshot: &Value, spec: &Value, track: &str, slot: usize, role: &str, s
 
 fn display(value: &Value, unit: &str) -> String {
     let Some(x) = value.as_f64() else { return "unavailable".into() };
+    let unit = super::control_unit(value, unit);
     match unit {
         "off" if x == 0. => "off".into(),
         "off" => "on".into(),
         ":1" | "%" | "" => format!("{x}{unit}"),
         _ => format!("{x} {unit}"),
     }
+}
+
+fn band_setting(band: &Value) -> String {
+    let (Some(kind), Some(on)) = (band["type"].as_u64(), band["enabled"].as_bool()) else {
+        return "unavailable".into();
+    };
+    let shape = if kind == 8 {
+        "bell (type 8)".into()
+    } else {
+        format!("type {kind}")
+    };
+    format!("{shape}, switch {}", if on { "on" } else { "off" })
 }
 
 pub(super) fn text(result: &Value) -> Vec<String> {
@@ -200,13 +213,19 @@ pub(super) fn text(result: &Value) -> Vec<String> {
                 display(&control["measured"], unit)
             ));
         }
-        if let Some(eq) = fx.get("eq_band") {
-            let band = &eq["measured"];
-            let snapshot = match band["enabled"].as_bool() {
-                Some(on) => format!("type {} {}", band["type"], if on { "enabled" } else { "disabled" }),
-                None => "unavailable".into(),
-            };
-            lines.push(format!("  Band 2 | planned type 8 enabled | snapshot {snapshot}"));
+        if name("effect") == "ReaEQ" && name("role") == "low_mid" {
+            if let Some(eq) = fx.get("eq_band") {
+                lines.push(format!(
+                    "  Band 2 | planned {} | snapshot {}",
+                    band_setting(&eq["planned"]),
+                    band_setting(&eq["measured"])
+                ));
+            } else {
+                lines.push("  Legacy plan | numeric controls only | Band 2 shape and switch unverified".into());
+            }
+            if name("status") == "bypassed" {
+                lines.push("  ReaEQ or track FX bypassed. The band switch alone cannot enable processing.".into());
+            }
         }
         let wet = &fx["wet_envelope"];
         if let Some(status) = wet["status"].as_str() {
@@ -400,13 +419,30 @@ mod tests {
         let mut s = json!({"native":[{"track":"Vocal","slot":0,"effect":"ReaEQ","matched":true,
             "enabled":true,"offline":false,"controls":{"3":350,"4":-1,"5":1}}]});
         let check = |spec: &Value, s: &Value| stage(s, spec, "Vocal", 0, "low_mid", None).unwrap();
+        let review = |stage: &Value| text(&json!({"stages":[stage]})).join("\n");
         let legacy = check(&spec, &s);
         assert_eq!(legacy["status"], "confirmed");
         assert!(legacy.get("eq_band").is_none());
+        assert!(review(&legacy).contains("numeric controls only | Band 2 shape and switch unverified"));
+        assert!(!review(&legacy).contains("bell"));
         spec["eq_band"] = json!({"index":1,"type":8,"enabled":true});
         assert_eq!(check(&spec, &s)["status"], "unavailable");
+        assert!(review(&check(&spec, &s)).contains("planned bell (type 8), switch on | snapshot unavailable"));
         s["native"][0]["eq_band"] = spec["eq_band"].clone();
         assert_eq!(check(&spec, &s)["status"], "confirmed");
+        let active = review(&check(&spec, &s));
+        assert!(active.contains("Band 2 | planned bell (type 8), switch on | snapshot bell (type 8), switch on"));
+        assert!(!active.contains("bypassed"));
+        let mut bypass = s.clone();
+        bypass["native"][0]["enabled"] = json!(false);
+        let bypassed = review(&check(&spec, &bypass));
+        assert!(bypassed.contains("snapshot bell (type 8), switch on"));
+        assert!(bypassed.contains("ReaEQ or track FX bypassed"));
+        let mut wider = s.clone();
+        wider["native"][0]["controls"]["5"] = json!(1.5);
+        let width = check(&spec, &wider);
+        assert_eq!(width["controls"][2]["unit"], "octaves");
+        assert!(review(&width).contains("BW-Band 2 | planned 1 octave | snapshot 1.5 octaves"));
         for (field, value, expected) in [
             ("type", json!(0), "adjusted"),
             ("enabled", json!(false), "adjusted"),
@@ -420,12 +456,16 @@ mod tests {
             assert_eq!(result["status"], expected, "{field}");
             assert_eq!(result["controls"], legacy["controls"]);
             assert_eq!(result["eq_band"]["measured"].is_null(), expected == "unavailable");
+            if field == "type" && expected == "adjusted" {
+                assert!(review(&result).contains("snapshot type 0, switch on"));
+            }
             edited["native"][0]["enabled"] = json!(false);
             assert_eq!(check(&spec, &edited)["status"], "bypassed");
         }
         s["native"][0]["eq_band"]["enabled"] = json!(false);
         let result = check(&spec, &s);
-        assert!(text(&json!({"stages":[result]})).join("\n").contains("snapshot type 8 disabled"));
+        assert!(review(&result).contains("snapshot bell (type 8), switch off"));
+        assert!(!review(&result).contains("bypassed"));
         s["native"][0]["matched"] = json!(false);
         assert!(check(&spec, &s)["eq_band"]["measured"].is_null());
     }

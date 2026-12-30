@@ -754,6 +754,10 @@ fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
         assert!(text.contains(&format!("{:.2}-{:.2} s", seconds(0), seconds(1))), "{text}");
     }
     assert!(text.contains("fader") && text.contains("Band 2") && text.contains("bypass"));
+    assert!(text.contains("BW-Band 2 1.0 octave") && !text.contains("1.0 octaves"), "{text}");
+    let width = &trial["foundation"]["stages"][0]["controls"][2];
+    assert_eq!(width["value"], 1.);
+    assert_eq!(width["unit"], "octaves");
     let balance = run(cli()
         .current_dir(d)
         .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav", "--json"]));

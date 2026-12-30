@@ -88,6 +88,24 @@ Confirmation applies to every pair. The command runs `edition` sequentially, wri
 - `measured` counts successful rechecks. The three withheld outcomes are `timing_review`, `aligned_audio_unavailable` and `aligned_timing_review`. A completed batch can have zero coverage.
 - `failed` includes invalid starts, unreadable files and command failures. These stay in the counts. The remaining windows still run and the command exits nonzero with `ok: false`. A malformed or oversized manifest fails before measurement.
 
+### Compare coverage for two prints
+
+Use `--paired` to check whether two mixes pass on the **same starts**. Add `second_file` to every entry. Confirm privately that both prints use the listed backing and share the same timeline.
+
+```json
+[{"file":"a/first.wav","second_file":"a/second.wav","backing":"a/backing.wav","starts":[15,45,75]}]
+```
+
+```sh
+node scripts/edition-coverage.cjs --manifest ./private/pairs.json --confirm-edition --paired
+```
+
+The command checks the entire list for three distinct local paths per entry before measuring. It runs each print independently against the same backing, up to 64 requested starts (128 checks). A missing or undecodable print still leaves the other check in the report.
+
+For each song and `total`, `both`, `only_first`, `only_second` and `neither` count passes and sum to `requested`. Paired `coverage` is `both / requested`. A start with an error on either side also counts once in `failed`. Read `first_failed`, `second_failed` and each outcome's `first` and `second` statuses to distinguish errors from timing reviews.
+
+`lag_disagreements` counts starts in `both` where the signed timing offsets differ. Each outcome's `lag_disagreement` is null unless both passed. Different offsets mean the checks used different backing intervals even though each recheck passed. Verify these cases privately before interpreting overlap. No audio measurements are pooled.
+
 ## Check aligned stems
 
 The optional `stems` command reads one passage locally without saving a library entry. To store or compare paired measurements, see [Compare aligned stems across songs](#compare-aligned-stems-across-songs). Use synchronized stereo 48 kHz PCM WAV or FLAC prints on the same gain scale. Select 1 to 30 seconds with both voice and backing active. Use `personal` for your own prints. Use `estimate` whenever separation was involved, even when the parts recombine perfectly.

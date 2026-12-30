@@ -325,6 +325,80 @@ test('two explicit snapshots give anonymous counts without a worksheet or a deci
   assert.deepEqual(fs.readdirSync(x.bundle),initial)
 })
 
+test('snapshot text keeps changed media and extra points visible beside matching faders and rides',t=>{
+  const x=snapshotFixture(t)
+  x.before.item_placement=matchedPlacement()
+  x.after.item_placement=matchedPlacement()
+  x.after.edit_context.vocal_pre_fx='changed'
+  x.after.edit_context.vocal_media={status:'changed',changes:{take_gain:0}}
+  x.after.edit_context.instrumental_media={status:'changed',changes:{item_muted:true}}
+  x.after.private_notes='private-never-print'
+  const counts=main(x.args)
+  const text=main([...x.args,'--text'])
+  assert.equal(text,[
+    'Faders | vocal matched, backing matched',
+    'Fader difference | within tolerance of the first reading',
+    'Pre-FX rides | 2 matched',
+    'Planned effects | low-mid EQ matched, leveling matched',
+    'Changed | vocal pre-FX envelope, vocal media or pan, backing media or pan',
+    'Listen with both tracks. Fader positions alone cannot confirm the mix balance.'
+  ].join('\n'))
+  assert.deepEqual(main(x.args),counts)
+  assert.equal(counts.fader_balance.unchanged,1)
+  assert.equal(counts.controls.rides.matched,2)
+  assert.equal(x.cli.mock.callCount(),6)
+})
+
+test('snapshot text separates first readings, unknowns and departures without exposing raw observations',t=>{
+  const x=snapshotFixture(t)
+  x.before.item_placement=matchedPlacement()
+  x.after.item_placement=matchedPlacement()
+  x.before.item_placement.instrumental.source_path='changed'
+  x.before.edit_context.instrumental_fx='changed'
+  x.after.item_placement.vocal.offset='changed'
+  x.after.item_placement.vocal.source_path='unknown'
+  x.after.edit_context.vocal_media=null
+  x.after.vocal='unknown'
+  x.after.fader_balance=null
+  x.before.rides[0].status='adjusted'
+  x.after.rides[1].status='bypassed'
+  x.after.fx.stages[0].status='bypassed'
+  x.after.fx.stages[1].status='unavailable'
+  x.after.edit_context.vocal_return_fx='unknown'
+  const args=['--snapshots','--text',...x.args.slice(1)]
+  const text=main(args)
+  assert.match(text,/Faders \| vocal unknown, backing matched\nFader difference \| unknown/)
+  assert.match(text,/Pre-FX rides \| 1 bypassed, 1 different from plan at start/)
+  assert.match(text,/Planned effects \| low-mid EQ bypassed, leveling unknown/)
+  assert.match(text,/Changed \| vocal item placement or rate\n/)
+  assert.match(text,/Unknown \| vocal or return effects, vocal media or pan, vocal source location\n/)
+  assert.match(text,/Different from plan at start \| backing effects, backing source location\n/)
+  assert.doesNotMatch(text,/private|unix|capture|sha256|5000|19000|\.json|[a-f\d]{8}-|unchanged|score|seconds/i)
+  assert.throws(()=>main([...args,'--text']),/once/)
+  x.shots[1].capture=x.shots[0].capture
+  x.write()
+  assert.throws(()=>main(args),/distinct captures/)
+  assert.equal(x.cli.mock.callCount(),2)
+})
+
+test('snapshot text describes relative fader movement and shared trim without inferring loudness',t=>{
+  const x=snapshotFixture(t)
+  x.before.fx=x.after.fx='unplanned'
+  x.shots.forEach(s=>{s.variant='Meek'})
+  x.write()
+  const text=()=>main([...x.args,'--text'])
+  x.after.vocal=x.after.instrumental='adjusted'
+  assert.match(text(),/same trim on both faders within tolerance/)
+  x.after.instrumental='kept'
+  x.after.fader_balance={planned_db:2.15,measured_db:2.65,delta_db:0.5}
+  assert.match(text(),/vocal higher relative to backing/)
+  x.after.vocal='removed'
+  x.after.fader_balance={planned_db:2.15,measured_db:1,delta_db:-1.15}
+  const reset=text()
+  assert.match(reset,/vocal at unity, backing matched\nFader difference \| vocal lower relative to backing/)
+  assert.doesNotMatch(reset,/louder|quieter|Planned effects|private|2\.15/)
+})
+
 test('snapshot mode requires two ordered captures from the verified run and variant',t=>{
   const x=snapshotFixture(t), [first,last]=x.shots
   assert.throws(()=>main(x.args.slice(0,-1)),/--snapshots/)
@@ -368,6 +442,12 @@ test('snapshot mode withholds child output and private paths on failure',t=>{
   assert.equal(bad.status,1)
   assert.equal(JSON.parse(bad.stdout).ok,false)
   assert.doesNotMatch(bad.stdout+bad.stderr,/private|\.json|\.cjs/)
+  const text=spawnSync(process.execPath,[path.join(__dirname,'retained-study.cjs'),...x.args.slice(0,-1),'private-missing','--text'],
+    {encoding:'utf8',windowsHide:true,timeout:10000})
+  assert.equal(text.status,1)
+  assert.equal(text.stdout,'')
+  assert.match(text.stderr,/Check the local meek executable/)
+  assert.doesNotMatch(text.stderr,/private|\.json|\.cjs/)
 })
 
 test('two shared trims and two relative moves can have identical fader recurrence',t=>{

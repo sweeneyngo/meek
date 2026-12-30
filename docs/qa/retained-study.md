@@ -12,6 +12,16 @@ node scripts/retained-study.cjs --snapshots --meek ./target/debug/meek "../My mi
 
 This runs `meek retained` locally for each selected file, including its plan and media checks. It prints anonymous JSON counts without saving reports. In `controls`, `matched` means both readings matched the plan within tolerance. Check `baseline_mismatch` and `unknown` before interpreting departures. Read `fader_balance` separately for shared trim and `context` for other changes. These observations cannot show intervening edits, elapsed work or why settings were left in place.
 
+Add `--text` for a short review in plain English.
+
+```sh
+node scripts/retained-study.cjs --snapshots --text --meek ./target/debug/meek "../My mix" "../My mix/snapshot-2.json" "../My mix/snapshot-5.json"
+```
+
+Read the fader difference alongside the planned rides and effects. **Changed** lists other settings that matched the plan at first and differed at the second reading. **Unknown** means the comparison lacks a reliable reading. **Different from plan at start** flags a mismatch in the first snapshot. Check that starting point before interpreting the second.
+
+Both faders and every planned ride can match even with a muted item, a take gain change or an extra envelope point outside a ride. Check the indicated media, envelopes or effects in the project and listen with both tracks.
+
 ## Collect the two readings
 
 Use this separate workflow alongside the [paired editing study](prepare-baseline.md#summarize-several-recordings) for [#156](https://github.com/sweeneyngo/meek/issues/156). A mixer can keep a repair that removes an AA suggestion. They can also leave an incorrectly imported setting alone. Check the starting state before attributing a change to editing.

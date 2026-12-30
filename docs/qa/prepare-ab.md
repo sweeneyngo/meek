@@ -77,6 +77,25 @@ For a private programmatic reveal after rating, call `require('./scripts/preview
 
 An older or manually created comparison can still use ordinary `listen.cjs` review. Never reconstruct a missing link. If the link fails, keep the original project and use a fresh preview and new ratings for linked evidence. This check detects accidental substitution. It cannot authenticate the person who rated a card or confirm the contents of a project edited after rendering.
 
+### Request a project recommendation
+
+New linked two-way bypass previews also write `trial/projects.sha256`. This private receipt binds the listening link, the exact Space and Trial project bytes used for rendering, and the expected vocal and backing filenames and file hashes. Keep both projects and media unchanged. Run the first check while blind. Run the second only when you are ready to reveal every rated passage.
+
+```sh
+node scripts/preview-verdict.cjs first-pass
+node scripts/preview-verdict.cjs --reveal first-pass
+```
+
+The blind check reports `pending` or `ready` without reading the order. Incomplete ratings stay pending even with `--reveal`. Missing, changed or swapped evidence gives `unverified`, no recommendation and a nonzero exit. An older preview without a project receipt can still use its existing listening review. Never add a receipt retrospectively.
+
+After reveal, check `preference` and both `damage` flags. An `unsure` response, opposing choices across passages (`conflict`) or damage to the original always withholds advice. Otherwise the following rules apply.
+
+- `reopen_original` suggests returning to `session/Space.rpp` when every passage favors the original or the revision alone has a damage flag. That flag can override a preference for the revision or a tie.
+- `audition_revision` suggests listening to `session/Trial.rpp` when every passage favors the revision and neither version has damage.
+- With no damage, a `tie` or a choice alongside a tie (`partial_tie`) gives no recommendation.
+
+The command never opens or rewrites projects, changes ratings or performs a rollback. It checks local evidence at review time. It cannot detect deliberate replacement of all evidence or guarantee that another host will resolve the same media.
+
 ### What the tests cover
 
 The generated tests in `scripts/compare.test.cjs` check sample placement, unequal tails, silent passages, refusal to overwrite, unmodified inputs and the loudness residual. A Windows REAPER 7.76 x64 offscreen check switched A to B and back to A on a generated four-second trial with zero start offsets, one active take and unchanged source files. The trims were 0 and −0.1 dB, with 0.0 LU residual at the meter's displayed precision. A second offscreen check used three asymmetric stereo tones starting at frame 24013 and ending before frame 120013, including one padded tail. REAPER cycled A → B → C → A. Each saved state rendered only the active take. The maximum absolute sample error against the source excerpt times its take gain was below 0.000001. Loudness spread was 0.1 LU. These checks establish playback behavior. No listening preference was collected.

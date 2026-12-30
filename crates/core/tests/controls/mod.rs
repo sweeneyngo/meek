@@ -31,8 +31,11 @@ fn twice(vocal: &Audio, bed: &Audio, neutral: bool) -> MixPlan {
     p
 }
 
+// Without a trustworthy balance the faders stay at unity. A matched voice
+// only steps back to where finished records keep it.
 fn unchanged(p: &MixPlan) {
-    assert_eq!((p.vocal_db, p.instrumental_db), (0., 0.));
+    let matched = p.reasons.iter().any(|r| r.contains("under a matched balance"));
+    assert_eq!((p.vocal_db, p.instrumental_db), (if matched { -1.5 } else { 0. }, 0.));
     assert!(p.rides.is_empty(), "{:?}", p.rides);
 }
 
@@ -81,7 +84,7 @@ fn one_jump_is_local_and_independent_of_the_backing_fader() {
     unchanged(&baseline);
     assert!(!baseline.neutral);
     let p = twice(&vocal, &clean, false);
-    assert_eq!((p.vocal_db, p.instrumental_db), (0., 0.));
+    assert_eq!((p.vocal_db, p.instrumental_db), (-1.5, 0.));
     assert_eq!(p.phrases, baseline.phrases);
     // The centered analysis window includes the hop at the falling edge.
     assert_eq!(
@@ -93,7 +96,7 @@ fn one_jump_is_local_and_independent_of_the_backing_fader() {
         }]
     );
     let adjusted = twice(&vocal, &louder_bed, false);
-    assert_eq!((adjusted.vocal_db, adjusted.instrumental_db), (6., -0.02));
+    assert_eq!((adjusted.vocal_db, adjusted.instrumental_db), (4.52, 0.));
     assert_eq!(adjusted.rides, p.rides);
 
     let bypass = twice(&vocal, &louder_bed, true);

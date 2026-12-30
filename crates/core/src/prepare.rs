@@ -125,7 +125,7 @@ impl MixPlan {
             || !valid(&self.instrumental)
             || !(-60.0..=6.0).contains(&self.vocal_db)
             || !(-60.0..=0.0).contains(&self.instrumental_db)
-            || (self.vocal_db - self.instrumental_db).abs() > sensitivity::LIMIT_DB + 0.001
+            || (self.vocal_db - self.instrumental_db).abs() > sensitivity::LIMIT_DB + sensitivity::UNDER_DB + 0.001
             || (self.neutral && (self.vocal_db != 0. || self.instrumental_db != 0. || !self.rides.is_empty()))
         {
             return Err("invalid AA plan or version".into());
@@ -407,6 +407,11 @@ pub fn review_with_inserts(
         sections = sections::compare(&p, &voice, &bed, gate);
         rides::plan(&mut p, v, b, &voice, &bed, gate);
         rides::lift(&mut p, &mut sections, limit);
+        p.vocal_db = rounded(p.vocal_db - sensitivity::UNDER_DB);
+        p.reasons.push(format!(
+            "The voice then sits {} dB under a matched balance, as on typical finished records.",
+            sensitivity::UNDER_DB
+        ));
     }
     if p.rides.is_empty() {
         p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())

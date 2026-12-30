@@ -143,7 +143,7 @@ fn sensitive_fader_trial_is_advice_in_the_selected_reason() {
     assert!(report("same.wav", &["--inspect"]).contains(reason));
     let vocal = plan["vocal_db"].as_f64().unwrap();
     let backing = plan["instrumental_db"].as_f64().unwrap();
-    assert!(backing < 0. && (vocal - backing - 1.64).abs() < 1e-8);
+    assert!(backing < 0. && (vocal - backing - 0.14).abs() < 1e-8);
     assert!(report("same.wav", &["--out", "session"]).contains(reason));
     let saved: Value = serde_json::from_slice(&fs::read(d.join("session/report.json")).unwrap()).unwrap();
     assert_eq!(saved["plan"], inspected["plan"]);
@@ -177,7 +177,7 @@ fn tied_omissions_offer_the_same_fader_trial_in_either_order() {
                 let plan = &report["plan"];
                 let backing = plan["instrumental_db"].as_f64().unwrap();
                 let relative = plan["vocal_db"].as_f64().unwrap() - backing;
-                assert!(backing < 0. && (relative - sign * 1.64).abs() < 1e-8, "{bed}");
+                assert!(backing <= 0. && (relative + 1.5 - sign * 1.64).abs() < 1e-8, "{bed}");
                 let reasons = plan["reasons"].as_array().unwrap();
                 let cue = reasons
                     .iter()
@@ -465,7 +465,7 @@ fn local_cues_with_unity_faders() {
     let out = args(d).arg("passages").output().unwrap();
     assert!(out.status.success());
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(report["plan"]["vocal_db"], 0.);
+    assert_eq!(report["plan"]["vocal_db"], -1.5);
     assert_eq!(report["plan"]["instrumental_db"], 0.);
     let notes = report["placement"].as_array().unwrap();
     assert_eq!(notes.len(), 2);
@@ -856,7 +856,7 @@ fn retained_fader_difference_requires_two_static_readings() {
     let vocal = p["vocal_db"].as_f64().unwrap();
     let bed = p["instrumental_db"].as_f64().unwrap();
     let near = |x: &Value, y: f64| (x.as_f64().unwrap() - y).abs() < 0.0051;
-    assert!((vocal - bed - 9.54).abs() < 1e-9, "{vocal} {bed}");
+    assert!((vocal - bed - 8.04).abs() < 1e-9, "{vocal} {bed}");
     let read = |bundle: &str, s: &Value, flags: &[&str]| {
         fs::write(d.join("snap.json"), s.to_string()).unwrap();
         let out = cli()
@@ -881,7 +881,7 @@ fn retained_fader_difference_requires_two_static_readings() {
         s["instrumental"]["db"] = json!(bed - 4. + b);
         let b = balance(&s);
         assert!(
-            near(&b["planned_db"], 9.54) && near(&b["measured_db"], 9.54 + delta) && near(&b["delta_db"], delta),
+            near(&b["planned_db"], 8.04) && near(&b["measured_db"], 8.04 + delta) && near(&b["delta_db"], delta),
             "{b}"
         );
         if v == 0.5 {

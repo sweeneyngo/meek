@@ -5,6 +5,10 @@ use super::{HOP, SR, median, rounded};
 /// wrong or damaged file is more likely, so AA leaves the balance alone.
 pub(super) const LIMIT_DB: f64 = 24.;
 
+/// The typical voice sits this far under the backing in 140 excerpts from finished records.
+/// The matched balance above is the reference for every check. This step comes after them.
+pub(super) const UNDER_DB: f64 = 1.5;
+
 // Join zero trim at 1 dB to full trim at 1.5 dB without a fader jump.
 pub(super) fn trim(delta: f64) -> f64 {
     if delta.abs() <= 1. {

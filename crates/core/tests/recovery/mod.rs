@@ -63,7 +63,7 @@ fn global_gain_recovers_in_both_directions() {
         let (clean, damaged, p) = fixture(0..FRAMES, db);
         assert!(p.rides.is_empty());
         assert_eq!(p.instrumental_db, 0.);
-        assert!(score(&clean, &damaged, 0..FRAMES, db, p.vocal_db).abs() <= 0.02);
+        assert!(score(&clean, &damaged, 0..FRAMES, db, p.vocal_db + 1.5).abs() <= 0.02);
     }
 }
 
@@ -71,7 +71,7 @@ fn global_gain_recovers_in_both_directions() {
 fn isolated_jump_improves_without_moving_the_phrase() {
     let event = 6 * SR / 5..7 * SR / 5;
     let (clean, damaged, p) = fixture(event.clone(), 9.);
-    assert_eq!((p.vocal_db, p.instrumental_db), (0., 0.));
+    assert_eq!((p.vocal_db, p.instrumental_db), (-1.5, 0.));
     assert_eq!(p.rides.len(), 1);
     let ride = &p.rides[0];
     // Leave 40 ms either side to exclude the 20 ms ramps and timing uncertainty.

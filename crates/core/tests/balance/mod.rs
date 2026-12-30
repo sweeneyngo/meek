@@ -45,7 +45,7 @@ fn balance_sensitivity_reports_influence_without_moving_the_fader() {
     for sign in [-1., 1.] {
         let bed = backing([2.002 * sign, 3. * sign, 3.998 * sign]);
         let p = inspect(&voice, &bed);
-        assert_eq!((p.vocal_db, p.instrumental_db), (3. * sign, 0.));
+        assert_eq!((p.vocal_db, p.instrumental_db), (3. * sign - 1.5, 0.));
         assert!(p.rides.is_empty() && sensitive(&p));
         assert!(p.reasons.iter().any(|r| r.contains("Without 0-8 s")));
     }
@@ -55,7 +55,7 @@ fn balance_sensitivity_reports_influence_without_moving_the_fader() {
     assert!(!sensitive(&inspect_mode(&voice, &bed, true)));
     // A wide gap stays sensitive too. The lead fader stops at +6 dB.
     let wide = inspect(&voice, &backing([7., 9., 11.]));
-    assert_eq!((wide.vocal_db, wide.instrumental_db), (6., -3.));
+    assert_eq!((wide.vocal_db, wide.instrumental_db), (6., -1.5));
     assert!(sensitive(&wide));
 
     // Neither remaining side supplies eight paired seconds once the
@@ -67,7 +67,7 @@ fn balance_sensitivity_reports_influence_without_moving_the_fader() {
         ch[15 * SR..].fill(0.);
     }
     let p = inspect(&voice, &sparse);
-    assert_eq!(p.vocal_db, 2.);
+    assert_eq!(p.vocal_db, 0.5);
     assert!(!sensitive(&p));
 }
 
@@ -118,7 +118,7 @@ fn bridging_a_gap_does_not_supply_extra_balance_evidence() {
 
 #[test]
 fn asymmetric_stereo_compensation_and_summed_sample_headroom() {
-    for (v, b) in [(0.036, 0.046), (0.36, 0.46)] {
+    for (v, b) in [(0.036, 0.046), (0.4, 0.51)] {
         for side in [0, 1] {
             let channels = |peak| if side == 0 { [peak, peak * 0.25] } else { [peak * 0.25, peak] };
             let bed = stereo(SR, channels(b));
@@ -147,7 +147,7 @@ fn asymmetric_stereo_compensation_and_summed_sample_headroom() {
             let trim = check(1.);
             let raised = check(10f64.powf(6. / 20.));
             // Allow one 0.01 dB reporting increment per plan.
-            assert!((trim - 20. * (b / v).log10()).abs() <= 0.01);
+            assert!((trim + 1.5 - 20. * (b / v).log10()).abs() <= 0.01);
             assert!((trim - raised - 6.).abs() <= 0.02);
         }
     }
@@ -188,7 +188,7 @@ fn wide_gaps_between_a_dry_lead_and_a_mastered_backing_are_corrected_in_full() {
             };
             let sign = if lead < bed { 1. } else { -1. };
             let p = inspect(&stereo(SR, [lead; 2]), &stereo(SR, [bed; 2]));
-            let relative = p.vocal_db - p.instrumental_db;
+            let relative = p.vocal_db - p.instrumental_db + 1.5;
             assert!((relative - sign * gap).abs() <= 0.011, "{lead} {bed} {gap} {relative}");
             assert!(p.vocal_db <= 6. && p.instrumental_db <= 0. && p.rides.is_empty());
             assert!(lead * amp(p.vocal_db) + bed * amp(p.instrumental_db) <= amp(-1.));
@@ -197,7 +197,7 @@ fn wide_gaps_between_a_dry_lead_and_a_mastered_backing_are_corrected_in_full() {
     }
     // With room to spare, hold the lead at +6 dB and lower the backing instead.
     let p = inspect(&stereo(SR, [0.01; 2]), &stereo(SR, [0.04; 2]));
-    assert_eq!((p.vocal_db, p.instrumental_db), (6., -6.04));
+    assert_eq!((p.vocal_db, p.instrumental_db), (6., -4.54));
     // A gap this large more likely means a wrong or damaged file.
     for (lead, bed) in [(0.02, 0.4), (0.4, 0.02)] {
         let p = inspect(&stereo(SR, [lead; 2]), &stereo(SR, [bed; 2]));
@@ -228,7 +228,7 @@ fn gradual_trim_preserves_neutral_and_full_gain_on_both_sides() {
                 }
                 let p = inspect(&voice, &stereo(SR, [backing; 2]));
                 let trim = p.vocal_db - p.instrumental_db;
-                assert!((trim - sign * expected).abs() < 0.001, "{sign} {gap} {trim}");
+                assert!((trim + 1.5 - sign * expected).abs() < 0.001, "{sign} {gap} {trim}");
                 let peak = level * 10f64.powf(trim / 20.) + backing;
                 assert_eq!(p.instrumental_db < 0., peak > 10f64.powf(-1. / 20.));
                 assert!(peak * 10f64.powf(p.instrumental_db / 20.) <= 10f64.powf(-1. / 20.));

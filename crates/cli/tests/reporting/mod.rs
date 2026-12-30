@@ -128,8 +128,8 @@ fn neutral_and_warning_only_exports_are_valid_even_at_unity() {
 
     let warning = report(d, "warnings", &["--light"], true);
     assert_eq!(warning["plan"]["neutral"], false);
-    for body in [&clean, &warning] {
-        assert_eq!(body["plan"]["vocal_db"], 0.);
+    for (body, vocal) in [(&clean, 0.), (&warning, -1.5)] {
+        assert_eq!(body["plan"]["vocal_db"], vocal);
         assert_eq!(body["plan"]["instrumental_db"], 0.);
         assert_eq!(body["plan"]["rides"], json!([]));
     }
@@ -164,7 +164,7 @@ fn ride_times_and_faders_agree_across_reports() {
     let p = &body["plan"];
     assert_eq!(p["clock"], 48000);
     assert_eq!(p["rides"], json!([{"start":57600,"end":67680,"gain_db":-3.0}]));
-    assert!(p["vocal_db"].as_f64().unwrap() > 1.);
+    assert!(p["vocal_db"].as_f64().unwrap() > -0.5);
     let text = readable(d);
     assert!(text.contains(&format!(
         "Vocal {} dB | Instrumental {} dB | 1 pre-FX ride",

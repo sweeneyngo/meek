@@ -48,6 +48,32 @@ test('initialization preserves edits, zero counts as measured and null stays inc
   assert.equal(run().status,'incomplete')
 })
 
+test('a pasted assisted clock cannot silently replace manual timing',t=>{
+  const {dir,manual,assisted,run}=fixture(t)
+  manual.material=assisted.material='reserved'
+  Object.assign(manual.seconds,{active_setup:30,active_edit:3})
+  Object.assign(assisted.seconds,{active_setup:22,active_edit:1,cli_elapsed:6})
+  const original=manual.seconds
+  assert.equal(run().assisted_minus_manual.active,-10)
+  // The wrong 10-second clock would reverse the comparison to +13 seconds.
+  for (const cli_elapsed of [6,0,false,'private-sentinel']) {
+    manual.seconds={...assisted.seconds,active_setup:9,cli_elapsed}
+    const mismatch={message:'Check manual.seconds.cli_elapsed. CLI timing belongs only on the assisted worksheet.'}
+    assert.throws(run,mismatch)
+    assert.throws(()=>main(['manual',dir]),mismatch)
+    assert.throws(()=>main(['summarize',dir]),mismatch)
+  }
+  manual.seconds={...original,cli_elapsed:null}
+  assert.equal(run().status,'paired')
+  assert.equal(main(['manual',dir]).status,'ready')
+  const summary=main(['summarize',dir])
+  assert.equal(summary.changes.active.median,-10)
+  assert.equal(summary.assisted_cli_seconds.median,6)
+  delete manual.seconds.cli_elapsed
+  run()
+  assert.deepEqual(main(['summarize',dir]),summary)
+})
+
 test('ordered first repairs and assisted-minus-manual deltas separate active work from runtime',t=>{
   const {manual,assisted,run}=fixture(t)
   Object.assign(manual.seconds,{active_setup:10,active_edit:60,setup_wait:2,edit_wait:8})

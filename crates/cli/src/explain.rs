@@ -139,10 +139,12 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     let mut notes = vec![];
     if let Some(first) = rides.first() {
         path.push("pre-FX volume");
-        notes.push(format!(
-            "{} | Compare the isolated jump with the words on either side. Bypass the pre-FX envelope if the accent loses impact.",
-            span(first, clock)
-        ));
+        let why = if first["gain_db"].as_f64() > Some(0.) {
+            "Compare the raised passage with the lines around it. Bypass the pre-FX envelope if the drop is deliberate."
+        } else {
+            "Compare the isolated jump with the words on either side. Bypass the pre-FX envelope if the accent loses impact."
+        };
+        notes.push(format!("{} | {why}", span(first, clock)));
     }
     for (index, stage) in stages.iter().enumerate() {
         let (label, why) = match stage["role"].as_str() {

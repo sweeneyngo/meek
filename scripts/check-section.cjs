@@ -9,10 +9,10 @@ assert(meek && profile && folder,'Supply meek.exe, test reaper.ini and a new tes
 const root = path.resolve(folder)
 fs.mkdirSync(root)
 
-function tone(name,expr,fade=false) {
+function tone(name,expr,fade=false,seconds=28) {
   const wav = path.join(root,name+'.wav')
   run('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
-    'aevalsrc='+expr.replaceAll(',','\\,')+':s=48000:d=28',
+    'aevalsrc='+expr.replaceAll(',','\\,')+':s=48000:d='+seconds,
     ...(fade?['-af','afade=t=in:d=0.05,afade=t=out:st=27.95:d=0.05']:[]),
     '-threads','1','-c:a','pcm_f32le',wav])
   return wav
@@ -66,10 +66,23 @@ const lead = tone('lead','0.06*sin(2*PI*300*t)')
 const bed = '0.06*sin(2*PI*350*t)*'
 check('lift',lead,tone('louder',bed+'if(between(t,16,24-0.00001),2,1)'),16,1.5)
 check('cut',lead,tone('quieter',bed+'if(between(t,16,24-0.00001),0.5,1)'),16,-1.5)
-check('buried',tone('hushed','0.06*sin(2*PI*300*t)*if(between(t,16,24-0.00001),0.31622777,1)'),
-  tone('steady',bed+'1'),16,7)
+const steady = tone('steady',bed+'1')
+// A mild vocal drop stays a suggestion.
+check('buried',tone('hushed','0.06*sin(2*PI*300*t)*if(between(t,16,24-0.00001),0.56234133,1)'),steady,16,2.5)
+// A long 10 dB drop is raised 7 dB in the main project. Measure it in the print.
+const automatic = path.join(root,'automatic')
+preview(['--light','--meek',meek,'--profile',profile,'--inst',tone('long',bed+'1',false,48),'--out',automatic,
+  '--vocal',tone('deep','0.06*sin(2*PI*300*t)*if(between(t,8,24-0.00001),0.31622777,1)',false,48)])
+const { plan, sections } = JSON.parse(fs.readFileSync(path.join(automatic,'session/report.json')))
+assert.deepEqual([sections,plan.rides],[[],[{ start:8*48000, end:24*48000, gain_db:7 }]])
+const loudness = (start,length) => {
+  const { stderr } = require('node:child_process').spawnSync('ffmpeg',['-hide_banner','-ss',String(start),'-t',String(length),
+    '-i',path.join(automatic,'vocal.wav'),'-af','volumedetect','-f','null','-'],{ encoding:'utf8' })
+  return Number(/mean_volume: (-?[\d.]+)/.exec(stderr)[1])
+}
+assert(Math.abs(loudness(9,10)-loudness(2,4)+3)<=0.11,'The automatic lift is missing from the print')
 check('first',tone('ride','0.045*sin(2*PI*300*t)*if(between(t,12,12.21-0.00001),3,1)'),
   tone('early',bed+'if(between(t,0,8-0.00001),2,1)'),0)
 const x = '0.327*cos(PI*n/2+PI/4)'
 check('overload',tone('burst',x,true),tone('hot',x+'*(1+clip(min(t-16,24-t)*4,0,1))',true),16,1.5)
-console.log('Section lift, cut, buried vocal, start-of-project ride and intersample rejection passed.')
+console.log('Section lift, cut, mild and automatic buried vocal, start-of-project ride and intersample rejection passed.')

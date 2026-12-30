@@ -435,17 +435,8 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     let points = p
         .rides
         .iter()
-        .map(|r| {
-            format!(
-                "{{{},0}},{{{},{}}},{{{},{}}},{{{},0}}",
-                r.start,
-                r.start + 960,
-                r.gain_db,
-                r.end - 960,
-                r.gain_db,
-                r.end
-            )
-        })
+        .flat_map(edit_context::corners)
+        .map(|(time, gain)| format!("{{{time},{gain}}}"))
         .collect::<Vec<_>>()
         .join(",");
     let sources = format!("local run='{id}'\nlocal names={{'{}','{}'}}\n", v.name, b.name);

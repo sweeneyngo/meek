@@ -1,6 +1,6 @@
 //! Confirm short pre-FX cuts on nearby analysis grids before writing automation.
 
-use super::{Audio, HOP, MixPlan, Ride, SR, db, median};
+use super::{Audio, HOP, MixPlan, Ride, SR, amp, db, median, sections::Section};
 use crate::dsp::{Framer, T};
 
 // Search one phrase. Use identical duration, level and backing checks on
@@ -80,6 +80,48 @@ fn levels(audio: &Audio) -> impl FnMut(usize) -> f64 + '_ {
         }
         db(f64::from(k as f32).max(1e-20))
     }
+}
+
+/// Smaller moves stay suggestions. A quieter passage is often deliberate.
+pub(super) const LEAST_LIFT_DB: f64 = 3.;
+
+/// Raise a passage whose voice drops at least 6 dB under a steady backing.
+/// Every shifted grid must agree. The rest of the drop stays in place.
+pub(super) fn lift(p: &mut MixPlan, sections: &mut Vec<Section>, limit: usize) {
+    sections.retain(|s| {
+        let steady = s.shifted_auditions_db.iter().all(|x| x.is_some_and(|db| db >= LEAST_LIFT_DB));
+        let ride = Ride {
+            start: s.start.max(HOP),
+            end: s.end.min(limit),
+            gain_db: s.audition_db,
+        };
+        if s.basis != "vocal" || s.audition_db < LEAST_LIFT_DB || !steady || ride.end < ride.start + 4 * ride.ramp() {
+            return true;
+        }
+        p.rides.retain(|r| r.end <= ride.start || r.start >= ride.end);
+        p.reasons.push(format!(
+            "{:.2}-{:.2} s. The voice drops {:.1} dB while the backing holds. Raised {:.1} dB before FX. Lower or bypass the pre-FX envelope if the drop is deliberate.",
+            ride.start as f64 / SR as f64,
+            ride.end as f64 / SR as f64,
+            -s.vocal_change_db,
+            ride.gain_db
+        ));
+        p.rides.push(ride);
+        false
+    });
+    p.rides.sort_by_key(|r| r.start);
+}
+
+/// Sample peak with the lifts applied. Cuts never raise it.
+pub(super) fn peak(v: &Audio, rides: &[Ride]) -> f64 {
+    let lifted = rides.iter().filter(|r| r.gain_db > 0.).map(|r| {
+        let top =
+            v.0.iter()
+                .flat_map(|c| &c[r.start.min(c.len())..r.end.min(c.len())])
+                .fold(0f64, |a, &x| a.max(f64::from(x).abs()));
+        top * amp(r.gain_db)
+    });
+    lifted.fold(super::peak(v), f64::max)
 }
 
 pub(super) fn plan(p: &mut MixPlan, vocal: &Audio, backing: &Audio, voice: &[f64], bed: &[f64], gate: f64) {

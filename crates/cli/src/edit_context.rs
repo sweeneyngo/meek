@@ -3,7 +3,8 @@ use meek_core::prepare::{Ride, Source};
 use serde_json::{Value, json};
 
 pub(super) fn corners(r: &Ride) -> [(usize, f64); 4] {
-    [(r.start, 0.), (r.start + 960, r.gain_db), (r.end - 960, r.gain_db), (r.end, 0.)]
+    let ramp = r.ramp();
+    [(r.start, 0.), (r.start + ramp, r.gain_db), (r.end - ramp, r.gain_db), (r.end, 0.)]
 }
 
 pub(super) fn points(track: &Value) -> Option<Vec<(usize, f64, u64)>> {

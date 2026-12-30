@@ -292,10 +292,10 @@ impl Drive {
         let end = start + HOP;
         let next = rides.partition_point(|r| r.end <= start);
         if let Some(ride) = rides.get(next).filter(|r| r.start < end) {
-            // The host interpolates the 20 ms ramps in its own fader scale.
+            // The host interpolates the ramps in its own fader scale.
             // Only complete plateau hops have a known gain. A treated accent
             // contributes to input level, but cannot justify another correction.
-            let ramp = SR / 50;
+            let ramp = ride.ramp();
             if start >= ride.start + ramp && end + ramp <= ride.end && rms_db + ride.gain_db >= -65. {
                 self.levels.push(rms_db + ride.gain_db);
             }

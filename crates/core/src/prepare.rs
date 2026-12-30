@@ -36,6 +36,12 @@ pub struct Ride {
     pub end: usize,
     pub gain_db: f64,
 }
+impl Ride {
+    /// A lift spans a whole passage, so it fades in and out over 600 ms.
+    pub fn ramp(&self) -> usize {
+        if self.gain_db > 0. { SR * 3 / 5 } else { SR / 50 }
+    }
+}
 /// Ordered index of applied and bypassed changes. IDs survive a folder move.
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct Action {
@@ -76,7 +82,7 @@ impl MixPlan {
                 unit: "dB".into(),
                 bypass: false,
                 confidence: "provisional".into(),
-                reason: "isolated_jump".into(),
+                reason: if r.gain_db > 0. { "buried_passage" } else { "isolated_jump" }.into(),
             })
             .collect();
         for (role, db) in [("vocal", self.vocal_db), ("instrumental", self.instrumental_db)] {
@@ -140,7 +146,8 @@ impl MixPlan {
         }
         last = 0;
         for r in &self.rides {
-            if r.start <= last || r.end <= r.start || r.end - r.start < 6 * HOP || r.end > limit || !(-3.0..0.0).contains(&r.gain_db) {
+            let gain = (-3.0..0.0).contains(&r.gain_db) || (rides::LEAST_LIFT_DB..=sections::MAX_LIFT_DB).contains(&r.gain_db);
+            if r.start <= last || r.end <= r.start || r.end - r.start < (6 * HOP).max(2 * r.ramp()) || r.end > limit || !gain {
                 return Err("invalid ride".into());
             }
             last = r.end;
@@ -399,15 +406,16 @@ pub fn review_with_inserts(
         reliable = true;
         sections = sections::compare(&p, &voice, &bed, gate);
         rides::plan(&mut p, v, b, &voice, &bed, gate);
+        rides::lift(&mut p, &mut sections, limit);
     }
     if p.rides.is_empty() {
         p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())
-    } else {
+    } else if p.rides.iter().any(|r| r.gain_db < 0.) {
         p.reasons
             .push("Short isolated jumps cut 3 dB before FX. Check word endings.".into())
     }
     // Worst-case coherent sum at sample peaks, including unequal tails.
-    let bound = peak(v) * amp(p.vocal_db) + peak(b);
+    let bound = rides::peak(v, &p.rides) * amp(p.vocal_db) + peak(b);
     if bound > amp(-1.) {
         let trim = ((-1. - 20. * bound.log10()) * 100.).floor() / 100.;
         p.instrumental_db = trim;

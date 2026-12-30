@@ -529,7 +529,7 @@ fn a_buried_vocal_section_gets_most_of_its_drop_back_but_cuts_stay_small() {
 }
 
 #[test]
-fn a_quiet_take_stays_one_section_through_backing_drift_and_one_break() {
+fn a_long_quiet_take_is_raised_through_backing_drift_and_one_break() {
     let base = section_tone(60);
     let gain = |x: &mut Audio, from: usize, to: usize, db: f32| {
         for ch in &mut x.0 {
@@ -544,13 +544,43 @@ fn a_quiet_take_stays_one_section_through_backing_drift_and_one_break() {
     gain(&mut bed, 8, 12, -2.5);
     gain(&mut bed, 20, 24, -14.);
     let r = inspect_section(&voice, &bed, false);
-    assert_eq!(r.sections.len(), 1);
-    let note = &r.sections[0];
-    assert_eq!((note.start, note.end, note.audition_db), (8 * SR, 28 * SR, 7.));
+    // The lift is applied, so it is no longer offered as a suggestion.
+    assert!(r.sections.is_empty());
+    let [ride] = &r.plan.rides[..] else { panic!("{:?}", r.plan.rides) };
+    assert_eq!((ride.start, ride.end, ride.gain_db, ride.ramp()), (8 * SR, 28 * SR, 7., 28_800));
+    assert!(r.plan.reasons.iter().any(|x| x.contains("Raised 7.0 dB before FX")));
+    r.plan.validate().unwrap();
+    // A mild drop is often phrasing. It stays a suggestion.
+    let mut mild = base.clone();
+    gain(&mut mild, 8, 28, -5.);
+    let r = inspect_section(&mild, &base, false);
+    assert!(r.plan.rides.is_empty() && !r.sections.is_empty());
     // A vocal that drops together with the backing is an arrangement change.
     let mut shared = base.clone();
     gain(&mut shared, 8, 28, -10.);
-    assert!(inspect_section(&voice, &shared, false).sections.is_empty());
+    let r = inspect_section(&voice, &shared, false);
+    assert!(r.sections.is_empty() && r.plan.rides.is_empty());
+    // A neutral comparison never moves anything.
+    assert!(inspect_section(&voice, &bed, true).plan.rides.is_empty());
+}
+
+#[test]
+fn a_raised_passage_counts_toward_headroom() {
+    let mut voice = section_tone(60);
+    let bed = section_tone(60);
+    for ch in &mut voice.0 {
+        for y in &mut ch[8 * SR..28 * SR] {
+            *y *= 10_f32.powf(-0.5);
+        }
+        // One loud sample inside the quiet take becomes the loudest after a lift.
+        ch[18 * SR] = 0.7;
+    }
+    let r = inspect_section(&voice, &bed, false);
+    assert_eq!(r.plan.rides.len(), 1);
+    let amp = |db: f64| 10_f64.powf(db / 20.);
+    let top = 0.7 * amp(r.plan.rides[0].gain_db + r.plan.vocal_db) + 0.06 * amp(r.plan.instrumental_db);
+    assert!(top <= amp(-1.) + 1e-6, "{top}");
+    assert!(r.plan.instrumental_db < 0.);
 }
 
 #[test]

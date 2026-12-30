@@ -217,11 +217,15 @@ for (let i=1;i<=27;i++) {
   const backingStatic = ![4,6,7,10].includes(i)
   assert.equal(shot.vocal.static_fader,leadStatic)
   assert.equal(shot.instrumental.static_fader,backingStatic)
+  const volume = i===9 || i===10
+  assert.equal(shot.vocal.post_fx_volume,volume)
+  assert.equal(shot.instrumental.post_fx_volume,false)
   assert.equal(shot.instrumental.fx_count,i===12?1:0)
   assert.equal(shot.vocal.fx_count,0)
   assert.deepEqual(state.edit_context,{
     vocal_media:media(i,shot.vocal,1),instrumental_media:media(i,shot.instrumental,-1),
     vocal_pre_fx:i===11||i===12?'changed':'matched',instrumental_pre_fx:'matched',
+    vocal_post_fx:volume?'changed':'matched',instrumental_post_fx:'matched',
     vocal_return_fx:'matched',instrumental_fx:i===12?'changed':'matched'
   })
   for (const role of ['vocal','instrumental']) {

@@ -160,14 +160,17 @@ Read this alongside the ride and effect checks. Clip gain, routing, automation a
 
 Check **Other edits** in `meek retained --text` before interpreting a fader move. A +0.50 dB change can accompany a new gain cut later in the song. The original rides can all read `kept` in that case.
 
-The JSON field `edit_context` reports four envelope and effect checks. Each is `matched`, `changed` or `unknown`. An import that stopped has no comparison and returns `edit_context: null`.
+The JSON field `edit_context` reports six envelope and effect checks. Each is `matched`, `changed` or `unknown`. An import that stopped has no comparison and returns `edit_context: null`.
 
 | Field | What AA compares |
 | --- | --- |
 | `vocal_pre_fx` | The whole pre-FX volume envelope, including the first unity point, planned ramps and points outside the rides. |
 | `instrumental_pre_fx` | The backing should have no pre-FX volume points. |
+| `vocal_post_fx`, `instrumental_post_fx` | Each track's regular post-FX Volume envelope matches the default when absent or empty and inactive. AA marks the envelope as changed if it is active or contains points or automation items. |
 | `vocal_return_fx` | The top-level effects on the lead and planned returns, including the controls and sends in the existing FX report. |
 | `instrumental_fx` | The backing should have no top-level inserts, even bypassed ones. |
+
+**Post-FX Volume envelope** compares each track with the import default. A non-default envelope leaves that fader and the relative balance unknown. Two `changed` readings cannot tell you whether the curve changed between captures, which section it covers or how it sounds. Older snapshots without this check report `unknown` for the envelope.
 
 For `changed`, inspect the indicated envelope or FX chain before attributing the difference to the fader. An added point or disabled effect can change the report even if it has little audible impact. For `unknown`, check that the tracks and effects can be identified. An earlier bundle’s snapshot script can lack the effect counts. Keep those older readings separate.
 

@@ -82,7 +82,7 @@ function launch(dir, profile, part) {
 }
 
 function checkEdits(context) {
-  for (const key of ['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx']) {
+  for (const key of ['vocal_pre_fx','instrumental_pre_fx','vocal_post_fx','instrumental_post_fx','vocal_return_fx','instrumental_fx']) {
     assert.equal(context?.[key],'matched','Check '+key+' before rendering')
   }
   for (const key of ['vocal_media','instrumental_media']) {
@@ -124,7 +124,9 @@ function checkSectionTrial(before,after) {
   // setting in either snapshot may change, including the original track trim.
   assert(before.vocal?.static_fader===true && before.instrumental?.static_fader===true,
     'The original needs two static faders')
-  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,static_fader:false}},
+  assert(before.vocal.post_fx_volume===false && before.instrumental.post_fx_volume===false,
+    'The original needs two verified default Volume envelopes')
+  checkTrialSnapshot(after,{...before,vocal:{...before.vocal,static_fader:false,post_fx_volume:true}},
     'Expected only the vocal Volume envelope to change')
 }
 

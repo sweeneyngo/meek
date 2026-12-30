@@ -31,7 +31,8 @@ function fixture(t) {
     const before={run,vocal:'kept',instrumental:'kept',fx:'unplanned',rides:[{start:48000,status:'kept'}],
       fader_balance:{planned_db:2,measured_db:2,delta_db:0},
       item_placement:{vocal:placement(),instrumental:placement()},
-      edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',vocal_return_fx:'matched',
+      edit_context:{vocal_pre_fx:'matched',instrumental_pre_fx:'matched',
+        vocal_post_fx:'matched',instrumental_post_fx:'matched',vocal_return_fx:'matched',
         instrumental_fx:'matched',vocal_media:{status:'matched',changes:{}},instrumental_media:{status:'matched',changes:{}}}}
     const after=structuredClone(before)
     before.capture=capture(2*id,0)
@@ -185,6 +186,8 @@ test('unknown or changed dry, media, envelope and wet evidence cannot support at
     assert.equal(run({...candidate(1),dry_vocal_verified}).excluded.context,1)
   }
   for (const edit of [
+    x=>{delete x.edit_context.vocal_post_fx}, x=>{x.edit_context.instrumental_post_fx='unknown'},
+    x=>{x.edit_context.vocal_post_fx='changed'},
     x=>{delete x.edit_context}, x=>{delete x.edit_context.vocal_pre_fx},
     x=>{x.edit_context.instrumental_pre_fx='changed'}, x=>{x.edit_context.vocal_return_fx='unknown'},
     x=>{x.edit_context.instrumental_fx='changed'}, x=>{x.edit_context.vocal_media.changes.take_gain=0.94},

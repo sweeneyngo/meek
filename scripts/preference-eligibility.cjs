@@ -60,7 +60,7 @@ function matchedContext(x,plan) {
   for (const role of ['vocal','instrumental']) {
     if (!placement.every(k=>x.item_placement?.[role]?.[k]==='matched')) return false
   }
-  return ['vocal_pre_fx','instrumental_pre_fx','vocal_return_fx','instrumental_fx'].every(k=>c?.[k]==='matched') &&
+  return ['vocal_pre_fx','instrumental_pre_fx','vocal_post_fx','instrumental_post_fx','vocal_return_fx','instrumental_fx'].every(k=>c?.[k]==='matched') &&
     ['vocal_media','instrumental_media'].every(k=>{
       const media=c[k]
       return media?.status==='matched' && media.changes && typeof media.changes==='object' &&

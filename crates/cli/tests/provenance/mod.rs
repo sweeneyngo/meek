@@ -129,6 +129,62 @@ fn read_snapshot(d: &Path, s: &Value, flags: &[&str]) -> String {
 }
 
 #[test]
+fn retained_post_fx_volume_does_not_infer_a_curve_from_a_non_static_fader() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let plan = include_bytes!("../../../core/tests/plans/adjusted.json");
+    snapshot_bundle(d, plan);
+    let p: Value = serde_json::from_slice(plan).unwrap();
+    let base = json!({"schema":1,"run":"here","variant":"Meek","native":[],
+        "vocal":{"db":p["vocal_db"],"static_fader":true,"post_fx_volume":false},
+        "instrumental":{"db":p["instrumental_db"],"static_fader":true,"post_fx_volume":false}});
+    let read = |s: &Value| serde_json::from_str::<Value>(&read_snapshot(d, s, &[])).unwrap();
+    let clean = read(&base);
+    assert_eq!(clean["fader_balance"]["delta_db"], 0.);
+    for role in ["vocal", "instrumental"] {
+        let key = format!("{role}_post_fx");
+        assert_eq!(clean["edit_context"][&key], "matched");
+        let mut s = base.clone();
+        s[role]["static_fader"] = json!(false);
+        // Mute, solo or playback can prevent a static reading on their own.
+        let muted = read(&s);
+        assert_eq!(muted["edit_context"], clean["edit_context"]);
+        assert_eq!(muted[role], "unknown");
+        s[role]["post_fx_volume"] = json!(true);
+        let observed = read(&s);
+        let mut expected = clean["edit_context"].clone();
+        expected[&key] = json!("changed");
+        assert_eq!(observed["edit_context"], expected);
+        assert_eq!(observed[role], "unknown");
+        assert!(observed["fader_balance"].is_null());
+        let text = read_snapshot(d, &s, &["--text"]);
+        let labels = if role == "vocal" {
+            "vocal changed | backing matched"
+        } else {
+            "vocal matched | backing changed"
+        };
+        assert!(text.contains(&format!("Post-FX Volume envelope | {labels}")));
+        assert!(!text.contains("section"));
+
+        s[role]["post_fx_volume"] = Value::Null;
+        let unreadable = read(&s);
+        assert_eq!(unreadable["edit_context"][&key], "unknown");
+        assert!(unreadable["fader_balance"].is_null());
+
+        // Contradictory, malformed or unreadable observations cannot confirm a fader.
+        s[role]["static_fader"] = json!(true);
+        for flag in [json!(true), json!(null), json!("private-marker"), json!(0)] {
+            s[role]["post_fx_volume"] = flag;
+            let result = read(&s);
+            assert_eq!(result["edit_context"][&key], "unknown");
+            assert_eq!(result[role], "unknown");
+            assert!(result["fader_balance"].is_null());
+        }
+    }
+}
+
+#[test]
 fn retained_edit_context_is_independent_of_fader_position() {
     use serde_json::json;
     let tmp = tempfile::tempdir().unwrap();
@@ -155,6 +211,7 @@ fn retained_edit_context_is_independent_of_fader_position() {
         assert_eq!(
             result["edit_context"],
             json!({"vocal_pre_fx":vocal,"instrumental_pre_fx":bed,
+            "vocal_post_fx":"unknown","instrumental_post_fx":"unknown",
             "vocal_return_fx":chain,"instrumental_fx":backing,
             "vocal_media":unknown,"instrumental_media":unknown})
         );

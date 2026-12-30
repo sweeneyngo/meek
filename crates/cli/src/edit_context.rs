@@ -41,6 +41,17 @@ fn envelope(track: &Value, rides: &[Ride]) -> Option<bool> {
     Some(same && expected.next().is_none())
 }
 
+// A non-static reading alone could be playback, mute or solo. A static
+// reading is inconsistent with a non-default post-FX Volume envelope.
+fn post_volume_default(track: &Value) -> Option<bool> {
+    let present = track["post_fx_volume"].as_bool()?;
+    let fixed = track["static_fader"].as_bool()?;
+    if present && fixed {
+        return None;
+    }
+    Some(!present)
+}
+
 // Legacy snapshots can omit plugins with unreadable GUIDs. Their empty
 // arrays alone cannot establish that a track had no inserts.
 fn count(track: &Value) -> Option<usize> {
@@ -209,6 +220,8 @@ pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
     json!({
         "vocal_pre_fx":status(envelope(&snapshot["vocal"], rides)),
         "instrumental_pre_fx":status(envelope(&snapshot["instrumental"], &[])),
+        "vocal_post_fx":status(post_volume_default(&snapshot["vocal"])),
+        "instrumental_post_fx":status(post_volume_default(&snapshot["instrumental"])),
         "vocal_return_fx":status(vocal_return_fx(snapshot, fx)),
         "instrumental_fx":status(instrumental_fx(&snapshot["instrumental"])),
         "vocal_media":media(&snapshot["vocal"]),
@@ -219,11 +232,14 @@ pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
 pub(super) fn text(context: &Value) -> String {
     let state = |key: &str| context[key].as_str().unwrap_or("unknown");
     format!(
-        "Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}\nVocal media {} | Backing media {}",
+        "Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}\n\
+         Post-FX Volume envelope | vocal {} | backing {}\nVocal media {} | Backing media {}",
         state("vocal_pre_fx"),
         state("instrumental_pre_fx"),
         state("vocal_return_fx"),
         state("instrumental_fx"),
+        state("vocal_post_fx"),
+        state("instrumental_post_fx"),
         media_text(&context["vocal_media"]),
         media_text(&context["instrumental_media"])
     )

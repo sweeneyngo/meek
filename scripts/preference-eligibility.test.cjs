@@ -75,6 +75,21 @@ test('only explicit approval of the exact evidence counts, and withdrawal preced
   assert.deepEqual(opened,[])
 })
 
+test('a marked mono cancellation excludes even an approved balance edit without relying on text',t=>{
+  const {run,candidate}=fixture(t)
+  const marked=candidate(1,({report})=>{
+    report.plan.mono_cancellation=[4800,45120]
+  })
+  const unmarked=candidate(2,({report})=>{
+    report.plan.reasons=['The dry vocal nearly cancels in mono.']
+  })
+  assert.equal(run(unmarked).eligible,1)
+  const result=run(marked,unmarked)
+  assert.equal(result.eligible,1)
+  assert.equal(result.excluded.context,1)
+  assert.equal(run({...marked,personal_balance:'declined'}).excluded.not_approved,1)
+})
+
 test('ten identical repeats leave one eligible song, conflicting revisions withhold the group',t=>{
   const {run,candidate}=fixture(t)
   const a=candidate(1), b=candidate(2)

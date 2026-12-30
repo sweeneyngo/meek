@@ -145,6 +145,8 @@ function evidence(root,r) {
   const first=a.capture.id.toLowerCase(), last=b.capture.id.toLowerCase()
   if (first===last) return 'reused_capture'
   if (a.capture.unix_s>=b.capture.unix_s) return 'unordered_capture'
+  // A balance edit could compensate for a vocal lost in mono.
+  if (Object.hasOwn(plan,'mono_cancellation')) return 'context'
   if (![a,b].every(x=>matchedContext(x,plan) && matchedEffects(x.fx,report)) ||
     a.fx.variant!==b.fx.variant) return 'context'
   const planned=plan.vocal_db-plan.instrumental_db

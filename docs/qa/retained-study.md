@@ -1,8 +1,20 @@
 # Which AA settings changed after import?
 
-Use this check alongside the [paired editing study](prepare-baseline.md#summarize-several-recordings) for [#156](https://github.com/sweeneyngo/meek/issues/156). A mixer can keep a repair that removes an AA suggestion. They can also leave an incorrectly imported setting alone. Check the starting state before attributing a change to editing.
+## Compare one mix without worksheets
+
+Keep the original non-neutral bundle and its media intact. With playback stopped, run its [Snapshot.lua](../guides/prepare.md#review-your-edits) after import and again after saving the edited copy of the same project variant. The second capture must fall in a later clock second. Two distinct captures with identical settings are valid.
+
+From the checkout, supply the path to your trusted local Meek executable, the bundle, then the two actual snapshot files in order. Replace the example paths and numbers. On Windows include the `.exe` extension.
+
+```sh
+node scripts/retained-study.cjs --snapshots --meek ./target/debug/meek "../My mix" "../My mix/snapshot-2.json" "../My mix/snapshot-5.json"
+```
+
+This runs `meek retained` locally for each selected file, including its plan and media checks. It prints anonymous JSON counts without saving reports. In `controls`, `matched` means both readings matched the plan within tolerance. Check `baseline_mismatch` and `unknown` before interpreting departures. Read `fader_balance` separately for shared trim and `context` for other changes. These observations cannot show intervening edits, elapsed work or why settings were left in place.
 
 ## Collect the two readings
+
+Use this separate workflow alongside the [paired editing study](prepare-baseline.md#summarize-several-recordings) for [#156](https://github.com/sweeneyngo/meek/issues/156). A mixer can keep a repair that removes an AA suggestion. They can also leave an incorrectly imported setting alone. Check the starting state before attributing a change to editing.
 
 1. Keep the original assisted bundle, paired worksheets, host version, private notes and snapshots outside Git. Verify privately that the bundle belongs to that recording. Use the non-neutral project variant the mixer actually edited.
 2. Use a bundle generated with the current snapshot writer. Save a [snapshot](../guides/prepare.md#review-your-edits) after import, before any edits, then another at the agreed finish. Keep two separate captures even if you change nothing. The finish must fall in a later clock second. Record their order and which project was open. Keep any intermediate snapshots separate.

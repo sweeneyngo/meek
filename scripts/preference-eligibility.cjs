@@ -72,6 +72,10 @@ function matchedContext(x,plan) {
 // Reject a "confirmed" stage with missing or contradictory control readings.
 // Use the same display tolerances as readback.rs.
 function matchedControls(stage,planned) {
+  // Static host Wet is separate from the plug-in controls and absent in older reports.
+  const wet=stage.host_wet_percent
+  if (stage.role==='leveling' && Object.hasOwn(stage,'host_wet_percent') &&
+      (wet?.planned!==100 || wet?.measured!==100)) return false
   return Array.isArray(stage.controls) && stage.controls.length>0 && Array.isArray(planned.controls) &&
     stage.controls.length===planned.controls.length && stage.controls.every((c,i)=>{
       const spec=planned.controls[i]

@@ -49,7 +49,7 @@ function fixture(t) {
     save(root,'study',{version:1,records:[holdout,...records]})
     const result=main([root])
     assert.equal(result.groups,result.held_out+result.eligible+Object.values(result.excluded).reduce((a,b)=>a+b,0))
-    assert.doesNotMatch(JSON.stringify(result),/private-|[a-f0-9]{64}|delta_db|0\.5|afbf3000|unix_s|17000000/i)
+    assert.doesNotMatch(JSON.stringify(result),/private-|[a-f0-9]{64}|delta_db|host_wet_percent|0\.5|afbf3000|unix_s|17000000/i)
     return result
   }
   return {root,holdout,candidate,run}
@@ -227,6 +227,29 @@ test('Foundation requires the planned wet envelope and complete control readings
     s=>{delete s.wet_envelope}, s=>{s.wet_envelope.status='adjusted'}, s=>{s.wet_envelope.measured_points=0},
     s=>{s.controls[0].measured=null}, s=>{s.controls[0].measured=-17}, s=>{s.controls=[]}, s=>{s.slot=1}
   ]) assert.equal(trial(edit).excluded.context,1)
+})
+
+test('a fader-only change requires consistent leveler host Wet at both endpoints when present',t=>{
+  const {run,candidate}=fixture(t)
+  function trial(edit=()=>{}) {
+    return run(candidate(1,({report,before,after})=>{
+      report.foundation={entry:'Open Foundation.lua',stages:[{role:'leveling',effect:'ReaComp',
+        controls:[{index:0,value:-20}]}]}
+      before.fx={variant:'Foundation',stages:[{track:'Vocal',slot:0,role:'leveling',effect:'ReaComp',
+        status:'confirmed',controls:[{index:0,planned:-20,measured:-20}],routing:null}]}
+      after.fx=structuredClone(before.fx)
+      edit([before.fx.stages[0],after.fx.stages[0]])
+    }))
+  }
+  assert.equal(trial().eligible,1)
+  const full={planned:100,measured:100}
+  assert.equal(trial(stages=>stages.forEach(s=>{s.host_wet_percent=full})).eligible,1)
+  for (const i of [0,1]) {
+    for (const wet of [null,{planned:100},{planned:100,measured:null},{planned:100,measured:0},
+      {planned:100,measured:75},{planned:100,measured:'100'},{planned:0,measured:100}]) {
+      assert.equal(trial(stages=>{stages[i].host_wet_percent=wet}).excluded.context,1)
+    }
+  }
 })
 
 test('Space requires a confirmed wet return on the same variant at both endpoints',t=>{

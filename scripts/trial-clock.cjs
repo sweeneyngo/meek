@@ -50,7 +50,7 @@ function stopwatch(run,now=process.hrtime.bigint,notice=()=>{}) {
       active.delete(phase)
       phase=cmd==='pause'?null:cmd
       if (phase) active.add(phase)
-      notice(phase?'Timing '+phases[phase]:'Phase paused')
+      notice(phase?'Timing '+phases[phase]:'Phase paused. Keep this terminal open until finish.')
     } else if (cmd==='finish' && arg===undefined) {
       finished=true
       // Finish ends the main phase. A running auxiliary timer lacks its stop.
@@ -72,6 +72,8 @@ async function session(args,input,now,notice) {
   const lines=createInterface({input,terminal:false,crlfDelay:Infinity})
   notice('prep setup swait edit ewait break export | pause | mark 1/2/3 | zero NAME | skip NAME | finish')
   notice('import start/stop'+(args[0]==='assisted'?' | cli start/stop':''))
+  notice('Use break to time an interruption. Use pause to suspend only the current phase.')
+  notice('Times and marks stay in memory until finish. Quitting early loses both.')
   try {
     for await (const line of lines) {
       const result=step(line)

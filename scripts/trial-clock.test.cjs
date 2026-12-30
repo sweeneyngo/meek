@@ -116,6 +116,20 @@ test('clock regressions invalidate the run and submillisecond intervals survive'
   assert.equal(out.seconds.active_edit,2e-9)
 })
 
+test('warn before timing and on pause without changing marks or counting paused time',async()=>{
+  for (const run of ['manual','assisted']) {
+    const notices=[]
+    let tick=0n
+    const input=Readable.from(['edit\nmark 1\npause\nbreak\nedit\nfinish\n'])
+    const out=await session([run],input,()=>tick+=1000000000n,s=>notices.push(s))
+    const startup=notices.slice(0,notices.indexOf('Timing active_edit')).join('\n')
+    assert.match(startup,/break to time an interruption.*pause to suspend only the current phase/)
+    assert.match(startup,/Times and marks stay in memory until finish.*Quitting early loses both/)
+    assert.match(notices[notices.indexOf('Repair 1 marked')+1],/Phase paused.*open until finish/)
+    assert.deepEqual(out,{seconds:{...template(run).seconds,active_edit:3,interruptions:1},repair_elapsed:[1,null,null]})
+  }
+})
+
 test('one explicit finish emits only anonymous timings and EOF yields no result',async()=>{
   const notices=[]
   function simulate(args,text) {
@@ -124,7 +138,7 @@ test('one explicit finish emits only anonymous timings and EOF yields no result'
   }
   const out=await simulate(['manual'],'edit\r\nprivate-song\r\nmark 1\r\nfinish\r\nexport\r\n')
   assert.deepEqual(out,{seconds:{...template('manual').seconds,active_edit:3},repair_elapsed:[2,null,null]})
-  assert.deepEqual(notices.slice(2),['Timing active_edit','Invalid command. Clocks continue unchanged.','Repair 1 marked'])
+  assert.deepEqual(notices.slice(-3),['Timing active_edit','Invalid command. Clocks continue unchanged.','Repair 1 marked'])
   assert.doesNotMatch(JSON.stringify([notices,out]),/private-|recording|ready_for|manual_saved|still_needs/)
   for (const text of ['','setup\n','edit\npause\n','import start\nfinish extra\n'])
     await assert.rejects(simulate(['assisted'],text),/Unfinished/)

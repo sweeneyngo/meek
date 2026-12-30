@@ -506,6 +506,25 @@ fn control_unit<'a>(value: &Value, unit: &'a str) -> &'a str {
     }
 }
 
+fn echo_boundary(evidence: &Value) -> Option<&'static str> {
+    let tested = evidence["tested_starts"].as_u64()?;
+    if tested < 5 || !evidence["echo_exposure_db"].is_number() {
+        return None;
+    }
+    let overlaps = evidence["overlapping_starts"].as_u64()?;
+    // First whole count at or above 75%, including totals not divisible by four.
+    let cutoff = tested - tested / 4;
+    match evidence["reason"].as_str()? {
+        "filtered_room_and_echo" if overlaps == cutoff - 1 => Some(
+            "One more overlap would omit Echo (75% cutoff). The 10 ms grid can miss a brief tail. Check whether it could mask the first word.",
+        ),
+        "echo_overlaps_entries" if overlaps == cutoff => Some(
+            "One fewer overlap would allow Echo. The 10 ms grid can count a near miss. Check whether a repeat would mask the first word.",
+        ),
+        _ => None,
+    }
+}
+
 pub fn run(o: Options) -> std::result::Result<String, String> {
     match export(&o) {
         Ok(value) if o.json => Ok(value.to_string()),
@@ -743,11 +762,16 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 }
                 match evidence["reason"].as_str() {
                     Some("few_phrase_starts") => lines.push("Echo omitted. Fewer than five usable phrase starts.".into()),
-                    Some("echo_overlaps_entries") => {
+                    Some("echo_overlaps_entries") if evidence["echo_exposure_db"].is_number() => {
                         lines.push("Echo omitted. The 75% cutoff counts activity anywhere in both windows.".into())
                     }
-                    Some("insufficient_echo_overlap") => lines.push("Echo omitted. Insufficient backing at repeat time.".into()),
+                    Some("echo_overlaps_entries" | "insufficient_echo_overlap") => {
+                        lines.push("Echo omitted. Insufficient backing at repeat time.".into())
+                    }
                     _ => {}
+                }
+                if let Some(note) = echo_boundary(evidence) {
+                    lines.push(note.into());
                 }
                 if !value["space"]["returns"].as_array().unwrap().is_empty() {
                     if let Some(out) = &o.out {
@@ -968,6 +992,30 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn echo_boundary_requires_one_decisive_overlap_and_usable_backing() {
+        let included = "filtered_room_and_echo";
+        let omitted = "echo_overlaps_entries";
+        let evidence = |tested: u64, overlaps: u64, reason: &str| {
+            json!({
+                "tested_starts": tested,
+                "overlapping_starts": overlaps,
+                "echo_exposure_db": 0.,
+                "reason": reason
+            })
+        };
+        // 75% of seven is 5.25, so six is the first omitted count.
+        for (count, reason, near) in [(4, included, false), (5, included, true), (6, omitted, true), (7, omitted, false)] {
+            assert_eq!(echo_boundary(&evidence(7, count, reason)).is_some(), near);
+        }
+        assert_eq!(echo_boundary(&evidence(4, 3, "few_phrase_starts")), None);
+        assert_eq!(echo_boundary(&evidence(8, 5, "insufficient_echo_overlap")), None);
+        let mut uncovered = evidence(8, 6, omitted);
+        uncovered["echo_exposure_db"] = Value::Null;
+        assert_eq!(echo_boundary(&uncovered), None);
+    }
+
     #[test]
     fn neutral_peaks_respect_alignment_polarity_and_unmatched_tails() {
         let mut voice = Audio([vec![0.75, 0.], vec![0., 0.75]]);

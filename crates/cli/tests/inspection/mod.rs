@@ -141,12 +141,18 @@ fn echo_check_distinguishes_nearby_activity_from_matching_frames() {
         "{edge}"
     );
     assert!(!edge.contains("Estimated echo overlap"));
+    assert!(edge.contains("One fewer overlap would allow Echo"), "{edge}");
     let nearby = text("118");
     assert!(nearby.contains("at 5 of 8 phrase starts") && nearby.contains("Timing estimate") && !nearby.contains("Echo omitted"));
+    assert!(nearby.contains("One more overlap would omit Echo"), "{nearby}");
+    for report in [&edge, &nearby] {
+        assert!(report.contains("10 ms grid") && report.contains("mask the first word"), "{report}");
+    }
     for (bpm, count) in [("90", 8), ("140", 0)] {
         let stable = text(bpm);
         assert!(stable.contains(&format!("at {count} of 8 phrase starts")), "{stable}");
         assert!(!stable.contains("Timing estimate"), "{stable}");
+        assert!(!stable.contains("10 ms grid"), "{stable}");
         assert_eq!(stable.contains("Echo omitted"), count == 8);
     }
 }

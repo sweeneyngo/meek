@@ -22,9 +22,9 @@ For a three-way comparison, finish the [manual baseline](prepare-baseline.md) be
 node scripts/compare.cjs neutral/mix.wav manual/mix.wav prepared/mix.wav chorus 1440000 2400000
 ```
 
-For the [paired listening summary](prepare-baseline.md#count-listening-outcomes), use the same three complete prints in that order for every passage of one recording. Each new three-way folder records one private fingerprint in `monitor.json` covering all three files in command order. Renaming or copying the files preserves it. Re-exporting, changing metadata or swapping different inputs can change it, even if the selected samples sound identical. Keep the originals unchanged while preparing all passages.
+Each new two- or three-take folder records one private fingerprint in `monitor.json` covering the complete input files in command order. Renaming or copying the files preserves it. Re-exporting, changing metadata or swapping different inputs can change it, even if the selected samples sound identical. Keep the originals unchanged while preparing all passages. For the [paired listening summary](prepare-baseline.md#count-listening-outcomes), use the same three complete prints in that order for every passage of one recording.
 
-The fingerprint checks consistency across passages. You still need to confirm which recording and mix each input represents. Repeating the same mistake in every command can pass this check. Older folders without a fingerprint can still be reviewed individually with `listen.cjs`.
+You still need to confirm which recording and mix each input represents. Repeating the same mistake in every command can pass a consistency check. The ordinary `listen.cjs` commands check the saved comparison without reopening the full prints. Older folders without a fingerprint remain readable.
 
 Choose 1 to 300 seconds starting inside every file and ending within the longest one. The helper copies untrimmed samples for the selected passage, pads shorter tails with silence and randomly assigns A and B, plus C when present. It estimates integrated loudness and true peak with FFmpeg's ebur128 filter. It only attenuates, lowering the common target if needed for 1 dB of monitoring headroom. It measures every trimmed signal again. The residual is the difference between the loudest and quietest take. The trims apply to REAPER take volume only. Listening directly to the WAVs skips the trims.
 
@@ -50,6 +50,18 @@ node scripts/listen.cjs --reveal verse chorus control
 The first command reports pending fields or `ready`. It checks the sample ranges, loudness, trims, clips and playback script without reading the order. The second reads the keys only when every supplied passage has a preference and a damage judgment for each take. Leave `reveal.json` closed until then. The tool cannot check whether someone listened or looked at a key early.
 
 Results follow the folder order. After reveal, `order` maps letters to the original command's input numbers starting at one. Compare `preferred_input` with `damaged_inputs` even on the protected line. If a revision causes damage, return to the preserved project. A tie or uncertainty gives no reason to replace it. The command never edits the projects, ratings or presets. It omits private notes and paths. If the comparison is older and lacks a rating sheet, or if the files changed, run the comparison again in a new folder and listen again.
+
+### Check the complete prints from Node
+
+For a review that requires specific prints, pass `expectSources` as the validation callback. Use the original command order and the same inputs for every supplied folder.
+
+```js
+const {review, expectSources} = require('./scripts/listen.cjs')
+const expected = expectSources(['neutral/mix.wav', 'prepared/mix.wav'])
+const result = review(['trial'], false, expected)
+```
+
+The callback rereads the complete prints on each review. Keep `false` for blind checks. Only request `true` for an explicit reveal after rating. A missing fingerprint, changed print, different input count or reversed order of distinct prints stops the review before it opens any order key. For an older card that needs this check, prepare a new comparison and rate it separately. The fingerprint alone cannot identify a verified preview or establish a listening preference.
 
 ### What the tests cover
 

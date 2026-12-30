@@ -41,6 +41,21 @@ function orderedSources(inputs) {
   return id(inputs.map(file=>updateFile(createHash('sha256'),file).digest('hex')))
 }
 
+// Optional review callback for passages expected to share one ordered set.
+// Re-read the whole prints on each review, including the explicit reveal.
+function expectSources(inputs) {
+  requireValid(Array.isArray(inputs) && [2,3].includes(inputs.length) &&
+    Array.from(inputs).every(file=>typeof file==='string' && file),'Supply ordered source prints')
+  const files=inputs.map(file=>path.resolve(file))
+  return (passages,sets)=>{
+    requireValid(passages.every((p,i)=>p.takes===files.length && sets[i]),'Missing or incompatible source evidence')
+    let expected
+    try { expected=orderedSources(files) }
+    catch { throw new Error('Cannot read source prints') }
+    requireValid(sets.every(s=>s===expected),'Comparison sources differ from the expected prints')
+  }
+}
+
 function fingerprint(dir,monitor,labels) {
   const hash = createHash('sha256').update(JSON.stringify(monitor))
   for (const name of ['Compare.lua',...labels.map(k=>k+'.wav')]) updateFile(hash,path.join(dir,name))
@@ -67,7 +82,7 @@ function ratingFields(record,allowed) {
 function inspect(dir) {
   const { check,...m } = read(dir,'monitor.json')
   const labels = Object.hasOwn(m,'C') ? ['A','B','C'] : ['A','B']
-  if (Object.hasOwn(m,'source_set')) requireValid(labels.length===3 && typeof m.source_set==='string' &&
+  if (Object.hasOwn(m,'source_set')) requireValid(typeof m.source_set==='string' &&
     /^[0-9a-f]{64}$/.test(m.source_set),'Invalid comparison sources')
   const { trial_id,start_frame,end_frame_exclusive,residual_lu } = m
   const frames = end_frame_exclusive-start_frame
@@ -142,7 +157,7 @@ function review(dirs,reveal=false,validateRanges) {
   }
 }
 
-module.exports = { blank, review, parseEvidence, orderedSources }
+module.exports = { blank, review, parseEvidence, orderedSources, expectSources }
 if (require.main===module) {
   const args = process.argv.slice(2)
   const reveal = args[0]==='--reveal'

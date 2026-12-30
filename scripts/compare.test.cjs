@@ -52,7 +52,11 @@ test('blind matched takes preserve sample placement, shorter tails and both orig
   const args = [...inputs,file('trial'),String(start),String(end)]
   const result = trial(args)
   const log = fs.readFileSync(file('trial/monitor.json'),'utf8')
-  assert.deepEqual(JSON.parse(log),result)
+  const {source_set,...summary} = JSON.parse(log)
+  assert.match(source_set,/^[0-9a-f]{64}$/)
+  assert.deepEqual(summary,result)
+  for (const name of ['rating.json','reveal.json','Compare.lua'])
+    assert(!fs.readFileSync(file('trial/'+name),'utf8').includes(source_set))
   assert(result.trial_id && !log.includes('_input'))
   assert(!log.includes('private'))
   assert.equal(result.start_frame,start)
@@ -130,11 +134,11 @@ test('a third take shares the same clock, loudness target and anonymous order', 
   for (const name of ['Compare.lua','reveal.json','monitor.json']) assert(!read(name).includes('private'))
 })
 
-test('three-way identity follows the complete ordered prints across folders and passages', t => {
+for (const count of [2,3]) test(count+'-way identity follows the complete ordered prints across folders and passages', t => {
   const {file,tone} = fixture(t)
   const names = ['one.wav','two.wav','three.wav']
   for (const [i,name] of names.entries()) tone(name,3,0.1*(i+1))
-  const [a,b,c] = names.map(file)
+  const [a,b,...rest] = names.slice(0,count).map(file)
   const copy = file('renamed.wav')
   fs.copyFileSync(b,copy)
   function identity(dir,inputs,start=0) {
@@ -143,14 +147,14 @@ test('three-way identity follows the complete ordered prints across folders and 
     assert(!JSON.stringify(summary).includes(source_set))
     return source_set
   }
-  const original = identity('verse',[a,b,c])
-  assert.equal(identity('chorus',[a,copy,c],48000),original)
-  assert.notEqual(identity('swapped',[b,a,c]),original)
+  const original = identity('verse',[a,b,...rest])
+  assert.equal(identity('chorus',[a,copy,...rest],48000),original)
+  assert.notEqual(identity('swapped',[b,a,...rest]),original)
   // Changing one sample outside this passage must still identify a new print.
   const changed = fs.readFileSync(copy)
   changed.writeFloatLE(0,changed.length-4)
   fs.writeFileSync(copy,changed)
-  assert.notEqual(identity('changed',[a,copy,c]),original)
+  assert.notEqual(identity('changed',[a,copy,...rest]),original)
 })
 
 test('batch fingerprints ordered sources once and creates independent anonymous passages', t => {
@@ -213,7 +217,7 @@ test('batch rejects aliases, invalid media and any unplayable range before creat
   assert(!fs.existsSync(first.out) && !fs.existsSync(last.out))
 })
 
-test('batch withholds the listening card if an input changes during extraction', t => {
+for (const mode of ['two-way','batch']) test(mode+' withholds the listening card if an input changes during extraction', t => {
   const {file,tone} = fixture(t)
   const inputs = ['one.wav','two.wav','three.wav'].map(name=>{
     tone(name,2,0.1)
@@ -225,7 +229,9 @@ test('batch withholds the listening card if an input changes during extraction',
     if (name===out) fs.utimesSync(inputs[1],100,100)
     return mkdir.call(this,name,...args)
   })
-  assert.throws(()=>trial.batch(inputs,[{out,start:0,end:48000}]),/Input changed/)
+  const run = mode==='batch' ? ()=>trial.batch(inputs,[{out,start:0,end:48000}]) :
+    ()=>trial([...inputs.slice(0,2),out,'0','48000'])
+  assert.throws(run,/Input changed/)
   for (const name of ['rating.json','monitor.json','reveal.json','Compare.lua'])
     assert(!fs.existsSync(path.join(out,name)))
 })

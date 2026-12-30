@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const compare = require('./compare.cjs')
-const { blank, review } = require('./listen.cjs')
+const { blank, review, expectSources } = require('./listen.cjs')
 
 // All decisions below are synthetic test data in disposable folders.
 const rating = 'rating.json', key = 'reveal.json'
@@ -32,7 +32,7 @@ function fixture(t,count) {
     assert.equal(card.preferred,null)
     for (const k of 'ABC'.slice(0,count)) assert.deepEqual(card[k],{first_repair:null,damage:null})
     if (count===2) assert(!Object.hasOwn(card,'C'))
-    return {dir,card}
+    return {dir,card,inputs}
   }
 }
 
@@ -137,8 +137,8 @@ test('three takes support unknown repairs and unsure votes but reject malformed 
   assert.throws(()=>review([dir],true))
 })
 
-test('ordered sources stay bound to playback and private even for mixed legacy reviews',t=>{
-  const make = fixture(t,3)
+for (const count of [2,3]) test(count+'-way ordered sources stay bound to playback and private even for mixed legacy reviews',t=>{
+  const make = fixture(t,count)
   const a = make('new').dir, b = make('legacy').dir
   const monitor = read(a,'monitor.json')
   const identity = monitor.source_set
@@ -150,7 +150,7 @@ test('ordered sources stay bound to playback and private even for mixed legacy r
   // Recreate a valid earlier folder that predates the ordered source check.
   const {source_set,trial_id,check,...older} = read(b,'monitor.json')
   const order = read(b,key)
-  write(b,rating,blank(b,older,[...'ABC'],order))
+  write(b,rating,blank(b,older,[...'ABC'].slice(0,count),order))
   write(b,key,order)
   write(b,'monitor.json',older)
   assert.equal(review([b]).status,'pending')
@@ -161,6 +161,52 @@ test('ordered sources stay bound to playback and private even for mixed legacy r
   assert.equal(result.status,'pending')
   assert(!JSON.stringify(result).includes(identity))
   assert.doesNotMatch(JSON.stringify(result),/source_set|sourceSet/)
+})
+
+test('two-way source validation rejects missing or different prints before opening any key',t=>{
+  const make=fixture(t,2)
+  const {dir,card,inputs}=make('current'), legacy=make('old').dir
+  const {source_set,trial_id,check,...older}=read(legacy,'monitor.json')
+  const order=read(legacy,key)
+  const old=blank(legacy,older,['A','B'],order)
+  write(legacy,key,order)
+  write(legacy,'monitor.json',older)
+  const expected=expectSources(inputs)
+  let reads=0
+  const original=fs.readFileSync
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (path.basename(file)===key) reads++
+    return original.call(this,file,...args)
+  })
+  assert.equal(review([dir],true,expected).status,'pending')
+  for (const [folder,value] of [[dir,card],[legacy,old]]) {
+    value.preferred='tie'
+    value.A.damage=value.B.damage=false
+    write(folder,rating,value)
+  }
+  assert.equal(review([dir],false,expected).status,'ready')
+  assert.throws(()=>review([dir,legacy],true,expected),/source/i)
+  assert.throws(()=>review([dir],true,expectSources([...inputs,inputs[0]])),/incompatible source/)
+  assert.throws(()=>review([dir],true,expectSources([inputs[0],path.join(dir,'private-missing.wav')])),
+    {message:'Cannot read source prints'})
+  assert.throws(()=>review([dir],true,expectSources([...inputs].reverse())),/source/i)
+  const monitor=read(dir,'monitor.json')
+  write(dir,'monitor.json',{...monitor,source_set:'f'.repeat(64)})
+  assert.throws(()=>review([dir],true,expected),/Comparison files changed/)
+  write(dir,'monitor.json',monitor)
+  // Change one sample past the excerpt, leaving the original card and clips intact.
+  const bytes=fs.readFileSync(inputs[1])
+  const changed=Buffer.from(bytes)
+  changed[changed.length-4]^=1
+  fs.writeFileSync(inputs[1],changed)
+  assert.throws(()=>review([dir],true,expected),/source/i)
+  fs.writeFileSync(inputs[1],bytes)
+  assert.equal(reads,0)
+  const current=review([dir],true,expected)
+  assert.equal(current.status,'revealed')
+  assert(!JSON.stringify(current).includes(source_set))
+  assert.equal(review([legacy],true).status,'revealed')
+  assert.equal(reads,2)
 })
 
 test('duplicate rating fields cannot silently overwrite a pending judgment',t=>{

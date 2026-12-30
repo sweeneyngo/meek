@@ -24,7 +24,9 @@ With no processing switch, AA applies everything it recommends. This matches `--
 
 `--bpm` works with the default or with `--space`. Every export also includes **Open Meek.lua** for the balance alone. `start` in report.json names the fullest session available.
 
-Suggested section changes are never applied for you.
+AA applies one kind of section change. When the vocal drops at least 6 dB for about 12 seconds or longer and the backing holds steady, AA raises that passage on the pre-FX volume envelope, with 600 ms fades. It leaves about 3 dB of the drop and never lifts more than 9 dB. All four block alignments must agree. If the drop is deliberate, bypass the envelope or lower its points.
+
+Other suggested section changes are never applied for you.
 
 ## Make a session
 

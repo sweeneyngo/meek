@@ -36,8 +36,9 @@ function expectations(report, manifest) {
   const stages = report.foundation?.stages || []
   const fx = stage => [stage.effect, stage.controls.map(c => [c.index, c.label, c.value])]
   const chains = [stages.map(fx), [], ...returns.map(s => [fx(s)])]
-  const rides = plan.rides.flatMap(r => [[r.start, 0], [r.start+960, r.gain_db],
-    [r.end-960, r.gain_db], [r.end, 0]])
+  const ramp = r => r.gain_db>0 ? 28800 : 960
+  const rides = plan.rides.flatMap(r => [[r.start, 0], [r.start+ramp(r), r.gain_db],
+    [r.end-ramp(r), r.gain_db], [r.end, 0]])
   if (rides.length) rides.unshift([0, 0])
   const lengths = [plan.vocal, plan.instrumental].map(s => s.frames / s.rate)
   const expected = { run_id: report.run, entry, chains, lengths, rides, sends: returns.map(s => s.send_db),

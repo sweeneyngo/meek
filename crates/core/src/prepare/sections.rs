@@ -28,7 +28,7 @@ pub struct Section {
 }
 
 const WIDTH: usize = 4 * SR / HOP;
-const MAX_LIFT_DB: f64 = 9.;
+pub(super) const MAX_LIFT_DB: f64 = 9.;
 const DEEP_DB: f64 = 6.;
 // A deeper drop than this may be a different part or a missing take.
 const MAX_DROP_DB: f64 = 16.;

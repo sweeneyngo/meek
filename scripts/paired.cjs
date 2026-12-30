@@ -150,9 +150,11 @@ function pair(dir,folders=[],manualOnly=false) {
       const tolerance=Math.min(1e-9,3*Number.EPSILON*Math.max(manual[k],assisted[k]))
       if (Math.abs(delta[k])<=tolerance) delta[k]=0
     }
+    const percent=manual.active>0 ? delta.active/manual.active*100 : null
+    delta.active_percent=Number.isFinite(percent)?percent:null
     delta.seconds=Object.fromEntries(clocks.map(k=>[k,difference(manual.seconds[k],assisted.seconds[k])]))
   }
-  // Keep identifiers internal. The public single-pair report is unchanged.
+  // Keep identifiers internal.
   const keys=[...new Set([m.recording,a.recording].filter(text).map(k=>k.trim().toLowerCase()))]
   const report={status,missing,conflicts,material:m.material??null,prior_aa_exposure:m.prior_aa_exposure??null,
     manual,assisted,assisted_minus_manual:delta,listening}
@@ -196,12 +198,18 @@ function check(dir,folders=[]) {
   return report
 }
 
-// Calculate each change before taking the median. Preserve ties and zeros.
+function sortedMedian(values,start=0,end=values.length) {
+  const n=end-start, i=start+Math.floor(n/2)
+  if (!n) return null
+  if (n%2) return values[i]
+  const a=values[i-1], b=values[i]
+  // Two finite percentages can overflow when added.
+  return Number.isFinite(a+b)?(a+b)/2:a/2+b/2
+}
+
 function distribution(values) {
   values.sort((a,b)=>a-b)
-  const n=values.length, i=Math.floor(n/2)
-  const median=!n ? null : n%2 ? values[i] : (values[i-1]+values[i])/2
-  return {median,minimum:values[0]??null,maximum:values.at(-1)??null}
+  return {median:sortedMedian(values),minimum:values[0]??null,maximum:values.at(-1)??null}
 }
 
 function cohort(dirs) {
@@ -225,6 +233,18 @@ function cohort(dirs) {
 function changeStats(values) {
   return {...distribution(values),fewer:values.filter(x=>x<0).length,
     same:values.filter(x=>x===0).length,more:values.filter(x=>x>0).length}
+}
+
+function activePercent(reports) {
+  const values=reports.map(r=>r.assisted_minus_manual.active_percent).filter(Number.isFinite)
+  const zero_manual=reports.filter(r=>r.manual.active===0).length
+  const pairs=values.length, stats=changeStats(values) // sorts once in place
+  // Dropping the largest gives the lowest possible median and vice versa.
+  const leave_one_out_median={
+    minimum:pairs<2?null:sortedMedian(values,0,pairs-1),
+    maximum:pairs<2?null:sortedMedian(values,1,pairs)
+  }
+  return {pairs,zero_manual,unrepresentable:reports.length-zero_manual-pairs,...stats,leave_one_out_median}
 }
 
 function firstRepair(reports) {
@@ -288,6 +308,7 @@ function summarize(dirs) {
   const repeated=most<2 ? [] : problems.filter(p=>early_repairs[p].assisted_kept===most)
   return {
     submitted:dirs.length,eligible:included.length,excluded,timing,changes,
+    active_percent:activePercent(reports),
     assisted_cli_seconds:distribution(reports.map(r=>r.assisted.seconds.cli_elapsed)),
     first_repair:firstRepair(reports),early_repairs,most_repeated_kept_assisted:repeated,
     runs_over_three_repairs:{
@@ -303,6 +324,7 @@ function summarize(dirs) {
     limitations:[
       'Timing and repair counts use timing.included. Without retained reports, completion is self-reported.',
       'Timing changes are assisted minus manual. Manual-first practice may affect them.',
+      'Positive active percentages mean AA took longer. One pair describes one song. A 10% shift is directional only.',
       'First repair times compare only recordings with repairs in both runs. The problems can differ.',
       'Repeated repairs cover only the first three per run. A kept repair is a mixer edit.',
       'Kept counts include mixed outcomes. Check each category before prioritizing a change.',

@@ -12,6 +12,10 @@ Choose either `--inspect` or `--out`. Inspection reads the two local files and u
 
 For a reliable balance estimate, AA compares the median difference in K-weighted power between backing and vocal during shared activity. A difference of 1 dB or less leaves the relative level alone. Between 1 and 1.5 dB, the vocal fader moves by three times the excess over 1 dB. For example, a backing 1.25 dB above the vocal gives a 0.75 dB vocal lift. From 1.5 dB onward AA uses the measured difference up to 6 dB in either direction. Both tracks can also move down together for headroom. This gradual transition avoids a sudden 1 dB adjustment near the threshold. Check the result across quiet and loud passages.
 
+If **Balance sensitivity** appears in `plan.reasons`, compare the cited passage with another part of the song before changing the vocal fader. The warning leaves the mix unchanged.
+
+With at least 16 seconds on the shared timeline, AA recalculates the balance while omitting one 8-second block at a time, starting every 4 seconds. It keeps the original activity gate and phrases. Each estimate needs at least 8 seconds of remaining paired frames, a median difference within ±12 dB and a median absolute deviation no greater than 6 dB. AA applies the same ±6 dB fader cap and rounds to 0.01 dB. It reports the largest change in relative trim of at least 1 dB, choosing the earliest block on a tie.
+
 ## Make a session
 
 1. Export the dry vocal and mastered backing from the same timeline start. Retain rests and tails. Use different files with one or two channels, PCM WAV or FLAC, 8–192 kHz, at most 900 seconds and 1.1 GB each. Install ffmpeg and ffprobe on PATH.

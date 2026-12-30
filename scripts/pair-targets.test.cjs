@@ -320,3 +320,100 @@ test('a held recording leaves every source together before directions are compar
   }
   assert.equal(compare([...masters,...personal.slice(0,2),row('c',0,0,'personal')]).reason,'unstable_direction')
 })
+
+function reading(song,p,d=-18,type='master') {
+  const r=row(song,p,d,type,'chorus')
+  return {...r,version:type==='estimate'?6:5,id:'hidden-'+song,passage:'private-cut',start:27.875,end:28.875,
+    metrics:{...r.metrics,active_blocks:9,paired_blocks:8,depth_active_blocks:d===null?0:9,depth_blocks:d===null?0:8}}
+}
+
+test('aliases reverse the comparison despite stable holdouts, same-key repeats do not',()=>{
+  const trial=reading('secret-trial',-10,-20,'personal')
+  const originals=[-14,-13,-12,-11,-6].map((p,i)=>reading('secret-'+i,p,-24+i))
+  const compare=rows=>pairTargets(rows,trial)
+  const baseline=compare(originals)
+  assert.equal(baseline.prominence.groups[0].delta_db,2)
+  assert(!baseline.prominence.groups[0].reuse_warning)
+  const repeat={...originals[4],id:'hidden-repeat',song:'SECRET-4',passage:'PRIVATE-CUT'}
+  assert.deepEqual(compare([...originals,repeat]),baseline)
+  const copies=Array.from({length:5},(_,i)=>({...repeat,id:'hidden-'+i,song:'label-'+i,passage:'alternate'}))
+  const rows=[...originals,repeat,...copies]
+  const result=compare(rows)
+  for (const metric of [result.prominence,result.depth]) {
+    assert.equal(metric.count,10)
+    assert.equal(metric.status,'descriptive')
+    const [g]=metric.groups
+    assert.equal(g.unstable,false)
+    assert.equal(g.reuse_warning.peer_matches,6)
+    assert.equal(g.reuse_warning.candidate_matches,0)
+  }
+  assert.equal(result.prominence.groups[0].delta_db,-4)
+  for(const key of new Set(rows.map(r=>r.song.toLowerCase()))) {
+    assert.equal(compare(rows.filter(r=>r.song.toLowerCase()!==key)).prominence.groups[0].delta_db,-4)
+  }
+  assert.deepEqual(compare(rows.reverse()),result)
+  assert.doesNotMatch(JSON.stringify(result),/secret|hidden|private|alternate|label-|27\.875|28\.875/i)
+})
+
+test('only complete exact readings in the selected source and section warn',()=>{
+  const trial=reading('trial',-10,-20,'personal')
+  const a=reading('a',-6), b=reading('b',-6)
+  const check=rows=>pairTargets(rows,trial)
+  const clean=rows=>{
+    const r=check(rows)
+    for (const m of [r.prominence,r.depth]) assert(m.groups.every(g=>!g.reuse_warning))
+  }
+  clean([a,{...b,section:'verse'},{...b,type:'personal'},reading('c',-6,-18,'estimate')])
+  clean([a,{...b,start:b.start-1e-6}])
+  clean([a,{...b,end:b.end+1e-6}])
+  for (const [k,v] of Object.entries(b.metrics)) if (typeof v==='number') {
+    clean([a,{...b,metrics:{...b.metrics,[k]:v+(k.endsWith('_db')?1e-6:1)}}])
+  }
+  const dry=[reading('dry1',-8,null),reading('dry2',-8,null)]
+  const r=check([...dry,a])
+  assert.equal(r.prominence.groups[0].reuse_warning.peer_matches,2)
+  assert.equal(r.depth.excluded.missing_components,2)
+  assert(!r.depth.groups[0].reuse_warning)
+  assert(!pairTargets([a,b,reading('p',-6,-18,'personal')],trial,'personal').prominence.groups[0].reuse_warning)
+})
+
+test('current and stored candidate matches count once and unchecked estimates stay out',()=>{
+  const trial=reading('trial',-6,-18,'personal')
+  const a=reading('alias',-6), saved=reading('TRIAL',-5)
+  const rows=[a,saved,reading('ALIAS',-5),reading('other',-5)]
+  const p=pairTargets(rows,trial).prominence
+  assert.equal(p.excluded.self,1)
+  assert.equal(p.groups[0].reuse_warning.candidate_matches,2)
+  assert.equal(p.groups[0].reuse_warning.peer_matches,2)
+  const live=pairTargets([a],trial).prominence.groups[0].reuse_warning
+  assert.equal(live.candidate_matches,1)
+  assert.equal(live.peer_matches,0)
+  const estimate=r=>({...r,type:'estimate',version:6})
+  const legacy=rows.slice(1).map(r=>({...estimate(r),version:4}))
+  const e=pairTargets([a,estimate(rows[3]),...legacy],estimate(trial)).prominence
+  assert.equal(e.excluded.unchecked_estimates,2)
+  assert(!e.groups[0].reuse_warning)
+  const checked=pairTargets(rows.map(estimate),estimate(trial)).prominence
+  assert.equal(checked.reason,'estimates_only')
+  assert.deepEqual(checked.groups[0].reuse_warning,p.groups[0].reuse_warning)
+})
+
+test('different generated stems with identical readings keep both votes',()=>{
+  const measure=require('./pair-metrics.cjs')
+  // Orthogonal square waves at different frequencies, with equal block powers.
+  function signal(song,n) {
+    const wave=(bit,gain)=>Float64Array.from({length:96000},(_,i)=>(i & bit) ? gain : -gain)
+    const vocal=wave(n,.125), backing=wave(2*n,.25)
+    const mix=vocal.map((v,i)=>v+backing[i])
+    const m=measure({type:'known',mix,vocal,backing})
+    const r=reading(song,m.prominence_db.median,null)
+    return {...r,metrics:{...r.metrics,active_blocks:m.active_blocks,paired_blocks:m.paired_blocks}}
+  }
+  const rows=[signal('one',16),signal('two',64)]
+  assert.deepEqual(rows[0].metrics,rows[1].metrics)
+  const p=pairTargets(rows,reading('trial',-10)).prominence
+  assert.equal(p.count,2)
+  assert.equal(p.reason,'limited_reference_evidence')
+  assert.equal(p.groups[0].reuse_warning.peer_matches,2)
+  assert.match(p.groups[0].reuse_warning.advice,/Independent recordings can match/)
+})

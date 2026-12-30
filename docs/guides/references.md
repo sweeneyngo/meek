@@ -119,6 +119,17 @@ This example compares prominence. To check return level as well, supply both `--
 - For `prominence` and `depth` separately, read `delta_db` as the candidate minus the median of the reference songs. A positive prominence difference means a higher vocal-to-backing ratio. A positive depth difference means more return energy relative to the direct vocal. Neither value specifies a fader move.
 - One song has no range. Two or three show the observed limits. Four or more show the middle half. Conflicting groups, a direction reversal when dropping a song or estimates of one recording on opposite sides of the candidate trigger a fallback. Direction checks use unrounded values. A stable group of at least four finished mixes supports a descriptive comparison only. Personal baselines and estimates alone never set production targets.
 
+#### Check recording labels in stem comparisons
+
+In `compare-stems`, each source group under `prominence` or `depth` can include a `reuse_warning`. It checks eligible readings in the same section for exact agreement on start and end seconds, both unrounded medians, depth availability and all activity and overlap counts. Passage keys can differ. A reading without depth can contribute only to the prominence warning.
+
+- `peer_matches` counts song keys matching another key in that group.
+- `candidate_matches` counts song keys matching the current candidate or a saved reading of the excluded candidate in that source group.
+
+Each key counts once per category. The counts can overlap. The warning leaves votes, holdouts and status unchanged. In a generated example, five extra labels for one recording moved the prominence difference from +2 to −4 dB. Omitting any single label still gave −4 dB.
+
+Check the recording labels privately. Independent stems can yield identical summaries, and different windows or readings can hide reuse. The report includes no matching keys or times.
+
 #### Comparing a verse with a chorus
 
 Two `compare-stems` reports can each be descriptive even when different recordings qualify. In a synthetic test, all six songs had 1 dB less vocal relative to the backing and 0.5 dB less return relative to the direct vocal in the chorus. Removing the two highest verses and two lowest choruses left four songs per section. Subtracting the verse median from the chorus median then suggested **increases of 3 dB and 1.5 dB**. Only two songs had both sections.

@@ -4,6 +4,31 @@ const rounded = x => Math.round(x*1000)/1000 || 0
 const ascending = (a,b) => a-b
 const {quantile,passageGroups,opposite,distribution,unstableSource} = require('./targets.cjs')
 
+// Compare complete readings before display rounding. Passage keys are local
+// to each recording. Neither they nor a matching summary establish identity.
+function readingKey({start,end,metrics:m}) {
+  const values=[start,end,m.prominence_db,m.depth_db,m.depth_status,m.active_blocks,
+    m.paired_blocks,m.depth_active_blocks,m.depth_blocks]
+  return values.includes(undefined)?null:values.join(',')
+}
+
+function reuseWarning(songs,candidateKeys) {
+  const windows=new Map(), peers=new Set(), candidate=new Set()
+  for (const [song,rows] of songs) for (const {reading} of rows) {
+    if (reading===null) continue
+    if (candidateKeys.has(reading)) candidate.add(song)
+    const first=windows.get(reading)
+    if (first===undefined) windows.set(reading,song)
+    else if (first!==song) {
+      peers.add(first)
+      peers.add(song)
+    }
+  }
+  if (!peers.size && !candidate.size) return {}
+  return {reuse_warning:{peer_matches:peers.size,candidate_matches:candidate.size,
+    advice:'Different recording labels share a section window and all paired readings. Check aliases. Independent recordings can match. Votes are unchanged.'}}
+}
+
 function summarize(type,songs,candidate,checks) {
   const centers=new Map()
   let unstable=false, weighted=0, incomplete=0
@@ -44,10 +69,18 @@ function compare(records,candidate,source,field) {
   if (x===null) return {candidate_db:null,groups,excluded,count:0,status:'unavailable',reason:candidate.metrics.depth_status}
   const self=candidate.song.toLowerCase(), estimate=candidate.type==='estimate'
   const sources=new Map(types.map(type=>[type,new Map()]))
+  const current=readingKey(candidate)
+  const candidateKeys=new Map(types.map(type=>[type,new Set([current])]))
   const unique=new Set()
   for (const row of records) {
     const song=row.song.toLowerCase()
-    if (song===self) { excluded.self++; continue }
+    if (song===self) {
+      excluded.self++
+      // A saved edition of the candidate can also appear under another label.
+      if (row.section===candidate.section && (row.type!=='estimate' || row.version===6))
+        candidateKeys.get(row.type).add(readingKey(row))
+      continue
+    }
     if (row.section!==candidate.section || (row.type==='estimate')!==estimate || (source && row.type!==source)) {
       excluded.unmatched++
       continue
@@ -58,11 +91,13 @@ function compare(records,candidate,source,field) {
     if (estimate && row.version!==6) { excluded.unchecked_estimates++; continue }
     const songs=sources.get(row.type)
     if (!songs.has(song)) songs.set(song,[])
-    songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end})
+    songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end,reading:readingKey(row)})
     unique.add(song)
   }
   const checks=[]
-  for (const [type,songs] of sources) if (songs.size) groups.push(summarize(type,songs,x,checks))
+  for (const [type,songs] of sources) if (songs.size) {
+    groups.push({...summarize(type,songs,x,checks),...reuseWarning(songs,candidateKeys.get(type))})
+  }
   groups.forEach((group,i)=>{ group.unstable ||= unstableSource(checks[i],checks) })
   let reason=null
   if (!groups.length) reason='no_comparable_songs'

@@ -1,4 +1,4 @@
-// Compare two local "meek retained" reports per eligible assisted run.
+// Compare local retained reports for a paired study or two explicit snapshots.
 // Never expose run IDs (which can contain names), file hashes or worksheet text.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -191,7 +191,79 @@ function captureGap(pair,seen) {
   return null
 }
 
+function counters() {
+  const controls=Object.fromEntries(categories.map(k=>[k,{planned:0,kept:0,adjusted:0,removed:0,bypassed:0,
+    unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0,source_groups_planned:0,source_groups_changed:0}]))
+  const context=Object.fromEntries(contexts.map(k=>[k,{matched:0,changed:0,unknown:0,baseline_mismatch:0}]))
+  const fader_balance={shared_trim:0,vocal_higher:0,vocal_lower:0,unchanged:0,unknown:0}
+  return {controls,context,fader_balance}
+}
+
+function checkedBundle(bundle) {
+  const m=read(bundle,'manifest.json'), report=read(bundle,'report.json',m.report_sha256)
+  check(m.schema===1 && typeof m.run==='string' && m.run.trim() && report.ok===true &&
+    report.run===m.run && report.plan.neutral===false,'Check non-neutral assisted bundle')
+  const hashes=[m.vocal.sha256,m.instrumental.sha256]
+  check(hashes.every(s=>typeof s==='string' && /^[0-9a-f]{64}$/.test(s)),'Check bundle source hashes')
+  return {m,report,hashes}
+}
+
+function sameVariant(pair) {
+  const [a,b]=pair.map(x=>{
+    if (x.fx==='unplanned') return 'Meek'
+    check(['Foundation','Space'].includes(x.fx?.variant),'Check retained project variant')
+    return x.fx.variant
+  })
+  check(a===b,'Use the same project variant before and after editing')
+  return a
+}
+
+// A single observation pair has no worksheet eligibility or recurrence.
+// Only the explicitly supplied local CLI can produce the two readbacks.
+function snapshots(args) {
+  check(args.length===6 && args[1]==='--meek' && args.slice(2).every(x=>x.trim()),
+    'Use --snapshots --meek EXECUTABLE BUNDLE BEFORE AFTER')
+  const [meek,bundle,...files]=args.slice(2).map(x=>path.resolve(x))
+  check(fs.statSync(meek).isFile(),'Supply the trusted local meek executable')
+  const {m,report}=checkedBundle(bundle)
+  const shots=files.map(file=>{
+    check(fs.lstatSync(file).isFile(),'Supply two regular snapshot files')
+    const s=parseEvidence(fs.readFileSync(file,'utf8'),'Duplicate snapshot field')
+    check(s.schema===1 && s.run===m.run,'Check snapshot run and schema')
+    check(!paired.reportsStop(s),'Cannot compare a stopped import')
+    return {capture:s.capture,variant:s.variant}
+  })
+  check(!captureGap(shots,new Set()),'Use two distinct captures with the finish in a later clock second')
+  check(['Meek','Foundation','Space'].includes(shots[0].variant) && shots[0].variant===shots[1].variant,
+    'Use two snapshots of the same project variant')
+  const pair=files.map((file,i)=>{
+    const proc=require('node:child_process').spawnSync(meek,['retained','--bundle',bundle,'--snapshot',file],
+      {shell:false,windowsHide:true,stdio:['ignore','pipe','pipe'],encoding:'utf8',timeout:135000,maxBuffer:16*1024*1024})
+    check(!proc.error && proc.status===0,'Local retained check failed')
+    const x=parseEvidence(proc.stdout,'Duplicate retained field')
+    check(x.run===m.run && !Object.hasOwn(x,'status') && !paired.reportsStop(x) &&
+      paired.captureId(x.capture)===paired.captureId(shots[i].capture) && x.capture.unix_s===shots[i].capture.unix_s,
+      'Check retained run and capture')
+    return x
+  })
+  const variant=sameVariant(pair)
+  check(variant===shots[0].variant,'Check snapshot project variant')
+  const counts=counters()
+  compare(counts,report,...pair,variant)
+  for (const [key,{planned,kept,adjusted,removed,bypassed,unknown,baseline_mismatch}] of Object.entries(counts.controls)) {
+    counts.controls[key]={planned,matched:kept,adjusted,removed,bypassed,unknown,baseline_mismatch}
+  }
+  return counts
+}
+
 function main(args) {
+  if (args[0]==='--snapshots') {
+    try { return snapshots(args) }
+    catch (e) {
+      if (e instanceof StudyError) throw e
+      throw new StudyError('Check the local meek executable, bundle and snapshot files')
+    }
+  }
   check(args.length && args.length%2===0,'Supply groups of PAIRED_FOLDER BUNDLE')
   const logs=[]
   for (let i=0;i<args.length;i+=2) logs.push({dir:args[i],bundle:args[i+1]})
@@ -199,17 +271,10 @@ function main(args) {
   const {submitted,eligible,excluded}=summary
   const coverage={compared:0,missing:0,import_stopped:0,unverified_variant:0,
     unverified_capture:0,reused_capture:0,unordered_capture:0}
-  const controls=Object.fromEntries(categories.map(k=>[k,{planned:0,kept:0,adjusted:0,removed:0,bypassed:0,
-    unknown:0,baseline_mismatch:0,recordings_planned:0,recordings_changed:0,source_groups_planned:0,source_groups_changed:0}]))
-  const context=Object.fromEntries(contexts.map(k=>[k,{matched:0,changed:0,unknown:0,baseline_mismatch:0}]))
-  const fader_balance={shared_trim:0,vocal_higher:0,vocal_lower:0,unchanged:0,unknown:0}
+  const {controls,context,fader_balance}=counters()
   const runs=new Set(), sources=new Set(), captures=new Set(), rows=[]
   for (const {dir,bundle} of eligibleLogs(logs,summary)) {
-    const m=read(bundle,'manifest.json'), report=read(bundle,'report.json',m.report_sha256)
-    check(m.schema===1 && typeof m.run==='string' && m.run.trim() && report.ok===true &&
-      report.run===m.run && report.plan.neutral===false,'Check non-neutral assisted bundle')
-    const hashes=[m.vocal.sha256,m.instrumental.sha256]
-    check(hashes.every(s=>typeof s==='string' && /^[0-9a-f]{64}$/.test(s)),'Check bundle source hashes')
+    const {m,report,hashes}=checkedBundle(bundle)
     const source=hashes.join(':')
     check(!runs.has(m.run) && !sources.has(source),'Repeated run or source pair among eligible recordings')
     runs.add(m.run)
@@ -226,15 +291,10 @@ function main(args) {
     if (pair.some(paired.reportsStop)) { coverage.import_stopped++; continue }
     if (pair.includes(null)) { coverage.missing++; continue }
     if (pair.some(x=>x.fx==='unavailable')) { coverage.unverified_variant++; continue }
-    const [a,b]=pair.map(x=>{
-      if (x.fx==='unplanned') return 'Meek'
-      check(['Foundation','Space'].includes(x.fx?.variant),'Check retained project variant')
-      return x.fx.variant
-    })
-    check(a===b,'Use the same project variant before and after editing')
+    const variant=sameVariant(pair)
     const gap=captureGap(pair,captures)
     if (gap) { coverage[gap]++; continue }
-    row.comparison=compare({controls,context,fader_balance},report,...pair,a)
+    row.comparison=compare({controls,context,fader_balance},report,...pair,variant)
     coverage.compared++
   }
   countSourceGroups(rows,controls)

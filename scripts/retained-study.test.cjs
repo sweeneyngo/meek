@@ -272,6 +272,104 @@ function balanceFixture(t,id,start=0,end=0) {
   return x
 }
 
+// Only the trusted CLI is mocked. Supply two explicit files outside the
+// worksheet folder, with spaces and shell metacharacters in their names.
+function snapshotFixture(t) {
+  const x=balanceFixture(t,1)
+  x.write()
+  const files=['private before & 1.json','--private after (2).json'].map(f=>path.join(x.bundle,f))
+  const reports=[x.before,x.after]
+  const shots=reports.map(r=>({schema:1,run:r.run,capture:{...r.capture},variant:r.fx.variant}))
+  const write=()=>shots.forEach((s,i)=>fs.writeFileSync(files[i],JSON.stringify(s)))
+  write()
+  const args=['--snapshots','--meek',process.execPath,x.bundle,...files]
+  t.mock.method(paired,'main',()=>assert.fail('Unexpected worksheet access'))
+  const cli=t.mock.method(require('node:child_process'),'spawnSync',(_tool,argv)=>({
+    status:0,stdout:JSON.stringify(reports[files.indexOf(argv[4])]),stderr:'private-diagnostic'
+  }))
+  return {...x,files,shots,args,write,cli}
+}
+
+test('two explicit snapshots give anonymous counts without a worksheet or a decision',t=>{
+  const x=snapshotFixture(t), initial=fs.readdirSync(x.bundle)
+  const unchanged=main(x.args)
+  assert.deepEqual(Object.keys(unchanged),['controls','context','fader_balance'])
+  assert.equal(unchanged.controls.leveling.matched,1)
+  assert.equal(unchanged.fader_balance.unchanged,1)
+  assert.equal(x.cli.mock.callCount(),2)
+  x.cli.mock.calls.forEach(({arguments:[tool,argv,options]},i)=>{
+    assert.equal(tool,process.execPath)
+    assert.deepEqual(argv,['retained','--bundle',x.bundle,'--snapshot',x.files[i]])
+    assert.equal(options.shell,false)
+    assert.deepEqual(options.stdio,['ignore','pipe','pipe'])
+  })
+  x.after.vocal=x.after.instrumental='adjusted'
+  x.after.rides[0].status='removed'
+  x.after.fx.stages[1].status='unavailable'
+  x.after.edit_context.vocal_return_fx='changed'
+  x.after.private_notes='private-never-print'
+  const r=main(x.args)
+  assert.equal(r.fader_balance.shared_trim,1)
+  assert.deepEqual(r.controls.rides,{planned:2,matched:1,adjusted:0,removed:1,bypassed:0,unknown:0,baseline_mismatch:0})
+  assert.equal(r.controls.leveling.unknown,1)
+  assert.equal(r.context.vocal_return_fx.changed,1)
+  assert.equal(r.context.vocal_item_timing.unknown,1)
+  assert.doesNotMatch(JSON.stringify(r),/private|unix_s|capture|sha256|kept|eligible|recordings_|seconds|revers|listening|approval/)
+  x.before.fx=x.after.fx='unplanned'
+  x.shots.forEach(s=>{s.variant='Meek'})
+  x.write()
+  x.after.fader_balance={planned_db:2.15,measured_db:2.65,delta_db:0.5}
+  const moved=main(x.args)
+  assert.equal(moved.controls.leveling.planned,0)
+  assert.equal(moved.fader_balance.vocal_higher,1)
+  assert.deepEqual(fs.readdirSync(x.bundle),initial)
+})
+
+test('snapshot mode requires two ordered captures from the verified run and variant',t=>{
+  const x=snapshotFixture(t), [first,last]=x.shots
+  assert.throws(()=>main(x.args.slice(0,-1)),/--snapshots/)
+  assert.throws(()=>main([...x.args,x.files[1]]),/--snapshots/)
+  for (const patch of [
+    {run:'private-run-other'},{import_stopped:{}},{variant:'Meek'},{capture:null},{capture:{...first.capture,unix_s:last.capture.unix_s}},
+    {capture:{...last.capture,unix_s:first.capture.unix_s}},{capture:{...last.capture,unix_s:first.capture.unix_s-1}}
+  ]) {
+    x.shots[1]={...last,...patch}
+    x.write()
+    assert.throws(()=>main(x.args))
+  }
+  assert.equal(x.cli.mock.callCount(),0)
+  x.shots[1]=last
+  x.write()
+  for (const patch of [
+    {run:'private-wrong'},{capture:first.capture},{capture:{...last.capture,unix_s:last.capture.unix_s+1}},
+    {status:'import_stopped'},{fx:'unavailable'},{fx:'unplanned'},{rides:[]}
+  ]) {
+    const saved={...x.after}
+    Object.assign(x.after,patch)
+    assert.throws(()=>main(x.args))
+    Object.assign(x.after,saved)
+    delete x.after.status
+  }
+  fs.appendFileSync(path.join(x.bundle,'report.json'),' ')
+  assert.throws(()=>main(x.args),/manifest/)
+})
+
+test('snapshot mode withholds child output and private paths on failure',t=>{
+  const x=snapshotFixture(t)
+  for (const response of [
+    {status:1,stderr:'private-path'},{status:null,error:Error('private-path')},
+    {status:0,stdout:'private-text'},{status:0,stdout:'{"run":"private-one","run":"private-two"}'}
+  ]) {
+    x.cli.mock.mockImplementation(()=>response)
+    assert.throws(()=>main(x.args),e=>!e.message.includes('private'))
+  }
+  const bad=spawnSync(process.execPath,[path.join(__dirname,'retained-study.cjs'),...x.args.slice(0,-1),'private-missing'],
+    {encoding:'utf8',windowsHide:true,timeout:10000})
+  assert.equal(bad.status,1)
+  assert.equal(JSON.parse(bad.stdout).ok,false)
+  assert.doesNotMatch(bad.stdout+bad.stderr,/private|\.json|\.cjs/)
+})
+
 test('two shared trims and two relative moves can have identical fader recurrence',t=>{
   const rows=[1,2].map(id=>balanceFixture(t,id))
   const study=()=>main(rows.flatMap(x=>x.write()))

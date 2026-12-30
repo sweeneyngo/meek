@@ -126,6 +126,85 @@ test('source filtering, whole candidate exclusion and missing depth are independ
   assert.equal(split.prominence.reason,'no_matched_recordings')
 })
 
+// Numerical readings only. The array positions stand in for recording labels.
+function readings(index,change,version=8,type='master') {
+  return ['verse','chorus'].map((section,i)=>({song:String(index),section,type,version,
+    start:0,end:1,metrics:{prominence_db:-12+index+i*change,depth_db:-20+index+i*change/2,
+      depth_status:'available',active_blocks:10,paired_blocks:10,depth_active_blocks:10,depth_blocks:9,
+      ...(version>=8?{direct_only_blocks:1,returns_only_blocks:0}:{})}}))
+}
+
+test('relabelling one pair reverses both stable changes and warns without removing votes',()=>{
+  const base=[-3,-2,-1,4].flatMap((change,i)=>readings(i,change,3))
+  const copies=[4,5,6].flatMap(i=>readings(3,4).map(row=>({...row,song:String(i)})))
+  const before=sections(base,options), after=sections([...base,...copies],options)
+  for (const [name,scale] of [['prominence',1],['depth',.5]]) {
+    const a=before[name], b=after[name]
+    assert.equal(a.count,4)
+    assert.equal(a.median_change_db,-1.5*scale)
+    assert.deepEqual(a.holdout_range_db,[-2*scale,-scale])
+    assert(!a.reuse_warning && !a.legacy_reuse_warning)
+    assert.equal(b.count,7)
+    assert.equal(b.median_change_db,4*scale)
+    assert.deepEqual(b.holdout_range_db,[1.5*scale,4*scale])
+    assert.equal(a.status,'descriptive')
+    assert.equal(b.status,'descriptive')
+    assert.equal(b.reuse_warning.peer_matches,3)
+    assert.equal(b.legacy_reuse_warning.peer_matches,1)
+    assert.match(b.reuse_warning.advice,/Independent recordings can match/)
+  }
+  assert.deepEqual(sections([...copies,...base,...copies].reverse(),options),after)
+  const relabelled=[...base,...copies].map(r=>({...r,song:String(100+Number(r.song))}))
+  assert.deepEqual(sections(relabelled,options),after)
+})
+
+test('only same-section readings in a metric’s voting set can flag reuse',()=>{
+  const a=readings(0,2), b=readings(1,2)
+  const swapped=version=>readings(0,2,version).map((r,i)=>({...r,song:'2',section:a[1-i].section}))
+  const clean=rows=>{
+    const report=sections([...a,...rows],options)
+    for (const m of [report.prominence,report.depth]) assert(!m.reuse_warning && !m.legacy_reuse_warning)
+  }
+  clean([...a,...b,...swapped(8)])
+  clean(swapped(3))
+  clean(readings(0,2).map(r=>({...r,song:'2',type:'personal'})))
+  clean(readings(0,2).map(r=>({...r,song:'2',start:1,end:2})))
+  clean(readings(0,2).map(r=>({...r,song:'2',metrics:{...r.metrics,depth_db:r.metrics.depth_db+1e-6}})))
+  clean(readings(0,2).map(r=>({...r,song:'2',metrics:{...r.metrics,direct_only_blocks:0,returns_only_blocks:1}})))
+  const verse={...a[0],song:b[0].song}
+  clean([verse])
+  clean([verse,...b]) // Conflicting unlabelled verses exclude this recording.
+  const chorusOnly=sections([...a,b[0],{...a[1],song:b[0].song}],options)
+  assert.equal(chorusOnly.depth.reuse_warning.peer_matches,2)
+  const chorus={...b[1],metrics:{...b[1].metrics,depth_db:null,depth_status:'missing_components',
+    depth_active_blocks:0,depth_blocks:0,direct_only_blocks:null,returns_only_blocks:null}}
+  const report=sections([...a,verse,chorus],options)
+  assert.equal(report.prominence.reuse_warning.peer_matches,2)
+  assert.equal(report.depth.count,1)
+  assert(!report.depth.reuse_warning)
+})
+
+test('checked estimate matches separate saved candidate and peer counts',()=>{
+  const source='estimate', opts={song:'0',source}
+  const current=readings(1,2,9,source)
+  const older=(i,version=6)=>readings(1,2,version,source).map(r=>({...r,song:String(i)}))
+  const ignored=[...older(0,3),...older(3,3),...readings(1,2).map(r=>({...r,song:'4'}))]
+  const clean=sections([...current,...ignored],opts)
+  assert.equal(clean.excluded_records.unchecked_estimates,2)
+  assert(!clean.prominence.reuse_warning && !clean.prominence.legacy_reuse_warning)
+  const result=sections([...current,...ignored,...older(0),...older(2)],opts)
+  for (const m of [result.prominence,result.depth]) {
+    assert.equal(m.count,2)
+    assert.equal(m.reason,'estimates_only')
+    assert.equal(m.legacy_reuse_warning.peer_matches,2)
+    assert.equal(m.legacy_reuse_warning.candidate_matches,1)
+    assert.equal(m.reuse_warning.peer_matches,0)
+    assert.equal(m.reuse_warning.candidate_matches,1)
+    for (const warning of [m.reuse_warning,m.legacy_reuse_warning])
+      assert.deepEqual(Object.keys(warning).sort(),['advice','candidate_matches','peer_matches'])
+  }
+})
+
 test('single-recording omissions use unrounded differences and keep ties neutral',()=>{
   const compare=values=>sections(values.flatMap((v,i)=>pair('s'+i,v)),options)
   const result=compare([-2,-.0001,.0002,2])

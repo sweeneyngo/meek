@@ -4,6 +4,7 @@ const path = require('node:path')
 const {spawnSync} = require('node:child_process')
 const {parseArgs} = require('node:util')
 const {quantile,passageGroups,opposite} = require('./targets.cjs')
+const {reuseWarning} = require('./pair-targets.cjs')
 
 const ascending = (a,b)=>a-b
 const median = values=>quantile(values.sort(ascending))
@@ -18,11 +19,12 @@ function sectionMedian(rows,field) {
   return median(passages.map(group=>median(group.map(r=>r.metrics[field]))))
 }
 
-function compare(songs,source,field) {
+function compare(songs,candidateRows,source,field) {
   const changes = []
+  const voters = new Map()
   const excluded = {verse_only:0,chorus_only:0,neither:0,incomplete_passage_identity:0}
   const usable = row=>row.metrics[field]!==null
-  for (const song of songs.values()) {
+  for (const [key,song] of songs) {
     const verse = song.verse.filter(usable), chorus = song.chorus.filter(usable)
     if (!verse.length || !chorus.length) {
       excluded[verse.length?'verse_only':chorus.length?'chorus_only':'neither']++
@@ -34,6 +36,7 @@ function compare(songs,source,field) {
       continue
     }
     changes.push(c-v)
+    voters.set(key,verse.concat(chorus))
   }
   changes.sort(ascending)
   const count = changes.length
@@ -46,7 +49,8 @@ function compare(songs,source,field) {
   else if (source==='estimate') reason = 'estimates_only'
   else if (source!=='master' || count<4) reason = 'limited_reference_evidence'
   return {count,excluded,median_change_db:count?rounded(quantile(changes)):null,
-    holdout_range_db:held?.map(rounded) ?? null,status:reason?'fallback':'descriptive',reason}
+    holdout_range_db:held?.map(rounded) ?? null,status:reason?'fallback':'descriptive',reason,
+    ...reuseWarning(voters,candidateRows.filter(usable))}
 }
 
 function sections(records,{song,source}) {
@@ -56,17 +60,19 @@ function sections(records,{song,source}) {
   }
   const self = song.toLowerCase()
   const songs = new Map()
+  const candidateRows = []
   const excluded_records = {self:0,unchecked_estimates:0}
   for (const row of records) {
     if (row.type!==source || !['verse','chorus'].includes(row.section)) continue
     const key = row.song.toLowerCase()
-    if (key===self) { excluded_records.self++; continue }
+    if (key===self) { excluded_records.self++; candidateRows.push(row); continue }
     if (source==='estimate' && ![6,9].includes(row.version)) { excluded_records.unchecked_estimates++; continue }
     if (!songs.has(key)) songs.set(key,{verse:[],chorus:[]})
     songs.get(key)[row.section].push(row)
   }
   return {version:1,source,change:'chorus_minus_verse',excluded_records,
-    prominence:compare(songs,source,'prominence_db'),depth:compare(songs,source,'depth_db'),
+    prominence:compare(songs,candidateRows,source,'prominence_db'),
+    depth:compare(songs,candidateRows,source,'depth_db'),
     limitations:[
       'Check recording identity and section labels by ear. Different metrics may cover different recordings.',
       'Changes describe this source only. Return level cannot establish perceived depth. No mix settings change.'

@@ -6,9 +6,9 @@ const {quantile,passageGroups,opposite,distribution,unstableSource} = require('.
 
 // Compare complete readings before display rounding. Passage keys are local
 // to each recording. Neither they nor a matching summary establish identity.
-function readingKey({version,type,start,end,metrics:m}) {
+function readingKey({version,type,section,start,end,metrics:m}) {
   if (type==='estimate' && ![6,9].includes(version)) return null
-  const values=[start,end,m.prominence_db,m.depth_db,m.depth_status,m.active_blocks,
+  const values=[section,start,end,m.prominence_db,m.depth_db,m.depth_status,m.active_blocks,
     m.paired_blocks,m.depth_active_blocks,m.depth_blocks]
   if (values.includes(undefined)) return null
   const shared=values.join(',')
@@ -17,7 +17,9 @@ function readingKey({version,type,start,end,metrics:m}) {
   return {shared,split,legacy:[3,5,6].includes(version),exact:split?values.join(','):shared}
 }
 
-function reuseWarning(songs,candidateReadings) {
+// Callers select eligible rows for one metric and source. A recording can
+// contribute multiple sections but matches only within the same section.
+function reuseWarning(songs,candidateRows) {
   const exact=new Map(), legacy=new Map(), measured=new Map()
   function index(map,key,song) {
     if (!map.has(key)) map.set(key,{songs:new Set(),candidate:false})
@@ -25,14 +27,15 @@ function reuseWarning(songs,candidateReadings) {
     if (song===null) bucket.candidate=true
     else bucket.songs.add(song)
   }
-  function add(reading,song) {
+  function add(row,song) {
+    const reading=readingKey(row)
     if (!reading) return
     index(exact,reading.exact,song)
     if (reading.split) index(measured,reading.shared,song)
     else if (reading.legacy) index(legacy,reading.shared,song)
   }
-  for (const reading of candidateReadings) add(reading,null)
-  for (const [song,rows] of songs) for (const {reading} of rows) add(reading,song)
+  for (const row of candidateRows) add(row,null)
+  for (const [song,rows] of songs) for (const row of rows) add(row,song)
 
   // Look across the two formats only. Never match conflicting measured splits
   // to each other or infer a split for an older record.
@@ -62,14 +65,15 @@ function reuseWarning(songs,candidateReadings) {
   return warnings
 }
 
-function summarize(type,songs,candidate,checks) {
+function summarize(type,songs,candidate,checks,field) {
+  const value=row=>row.metrics[field]
   const centers=new Map()
   let unstable=false, weighted=0, incomplete=0
   const splits={same_passage:0,different_passages_only:0,unresolved:0}
   const crosses=sorted=>opposite([sorted[0],sorted.at(-1)],candidate)
   for (const [song,rows] of songs) {
-    const repeats=rows.map(r=>r.value).sort(ascending)
-    const groups=passageGroups(rows)?.map(group=>group.map(r=>r.value).sort(ascending))
+    const repeats=rows.map(value).sort(ascending)
+    const groups=passageGroups(rows)?.map(group=>group.map(value).sort(ascending))
     // Check raw directions before aggregation. Even a median exactly on
     // the candidate must not hide contradictory estimates.
     if (type==='estimate' && crosses(repeats)) {
@@ -102,8 +106,7 @@ function compare(records,candidate,source,field) {
   if (x===null) return {candidate_db:null,groups,excluded,count:0,status:'unavailable',reason:candidate.metrics.depth_status}
   const self=candidate.song.toLowerCase(), estimate=candidate.type==='estimate'
   const sources=new Map(types.map(type=>[type,new Map()]))
-  const current=readingKey(candidate)
-  const candidateKeys=new Map(types.map(type=>[type,[current]]))
+  const candidateRows=new Map(types.map(type=>[type,[candidate]]))
   const unique=new Set()
   for (const row of records) {
     const song=row.song.toLowerCase()
@@ -111,7 +114,7 @@ function compare(records,candidate,source,field) {
       excluded.self++
       // A saved edition of the candidate can also appear under another label.
       if (row.section===candidate.section && (row.type!=='estimate' || [6,9].includes(row.version)))
-        candidateKeys.get(row.type).push(readingKey(row))
+        candidateRows.get(row.type).push(row)
       continue
     }
     if (row.section!==candidate.section || (row.type==='estimate')!==estimate || (source && row.type!==source)) {
@@ -124,12 +127,12 @@ function compare(records,candidate,source,field) {
     if (estimate && ![6,9].includes(row.version)) { excluded.unchecked_estimates++; continue }
     const songs=sources.get(row.type)
     if (!songs.has(song)) songs.set(song,[])
-    songs.get(song).push({value,passage:row.passage,start:row.start,end:row.end,reading:readingKey(row)})
+    songs.get(song).push(row)
     unique.add(song)
   }
   const checks=[]
   for (const [type,songs] of sources) if (songs.size) {
-    groups.push({...summarize(type,songs,x,checks),...reuseWarning(songs,candidateKeys.get(type))})
+    groups.push({...summarize(type,songs,x,checks,field),...reuseWarning(songs,candidateRows.get(type))})
   }
   groups.forEach((group,i)=>{ group.unstable ||= unstableSource(checks[i],checks) })
   let reason=null
@@ -154,4 +157,4 @@ function pairTargets(records,candidate,source) {
   }
 }
 
-module.exports={pairTargets}
+module.exports={pairTargets,reuseWarning}

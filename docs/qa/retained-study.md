@@ -32,11 +32,23 @@ Each new `Snapshot.lua` write requests a fresh GUID from REAPER and records the 
 - For each row of `controls`, `planned` counts suggestions across compared recordings. Each fader counts once per recording. Each ride counts once per interval. Each native stage counts only in variants that planned it. A confirmed stage counts as kept. An unplanned effect contributes nothing.
 - A known departure at import counts as `baseline_mismatch`, regardless of the finish. An unreadable start or a matched start with an unreadable finish counts as `unknown`. Otherwise the final outcome is `kept`, `adjusted`, `removed` or `bypassed`. These six counts sum to `planned`. An unavailable stage can have several causes. Do not infer a removal.
 - Use `recordings_changed` out of `recordings_planned` for recurrence. Only an adjustment, removal or bypass from a confirmed start counts. Ten altered rides on one song contribute one recording. `repeated_changes` lists categories with at least two changed recordings in descending count, including ties. Report unknowns and baseline mismatches alongside this count. A higher count can reflect more opportunities.
-- Each `context` row totals `coverage.compared`. Check for changes to media, envelopes and effects, including changes outside the planned rides. These checks overlap the controls. Never add them together. Check the individual fader difference before treating two altered faders as a balance correction.
+- Each `context` row totals `coverage.compared`. Check for changes to media, envelopes and effects, including changes outside the planned rides. These checks overlap the controls. Never add them together.
 - `vocal_item_timing` and `instrumental_item_timing` compare item position, length, take offset and playback rate. A move and a trim on one take count once. Any known difference makes that endpoint changed. A match requires all four readings. A shifted item can leave the fader and every ride unchanged.
 - `vocal_source_path` and `instrumental_source_path` separately count agreement with the expected file location. A relocated copy can have a different path. No paths appear in the summary. Verify the source privately before interpreting a mismatch.
 
 For these four rows, a changed start counts as `baseline_mismatch`. An unknown start counts as `unknown` even if the finish differs. With a matched start, count the finish as `matched`, `changed` or `unknown`. Earlier reports with valid captures but no placement readings contribute unknowns. Placement results leave worksheet clocks, control counts and recurrence unchanged.
+
+## Did the relative fader balance change?
+
+Lowering both faders by 3 dB on two recordings puts both `vocal` and `instrumental` in `repeated_changes` even if their difference never changed. Read `fader_balance` alongside those individual counts. Its five counts sum to `coverage.compared`.
+
+The study uses the [vocal minus instrumental fader difference](../guides/prepare.md#did-the-lead-move-relative-to-the-backing). Both captures must agree with the bundle plan. Both faders must start as `kept` with a relative difference less than 0.01 dB from plan. The study subtracts the starting `delta_db` from the finishing `delta_db` using the CLI's 0.001 dB precision.
+
+- `vocal_higher` and `vocal_lower` count relative moves of at least 0.01 dB in either direction with at least one fader adjusted or reset to unity. Either track can account for the move.
+- Below that threshold, `shared_trim` means both faders changed and `unchanged` means both stayed within tolerance. A shared trim can be up or down. The reports cannot establish the amount of the common change or why it was made.
+- `unknown` includes mismatched starts, missing or inconsistent readings, older reports without both static fader measurements, and ambiguous cases such as one changed fader with a subthreshold difference.
+
+These counts describe positions at two moments. Rides, media edits and processing can change the audible balance even when the fader difference stays fixed.
 
 ## Decide what to investigate
 

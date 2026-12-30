@@ -304,6 +304,35 @@ fn sustained_backing_changes_are_auditions_only() {
 }
 
 #[test]
+fn section_grid_check_follows_the_original_midpoint_on_a_shifted_timeline() {
+    let voice = section_tone(24);
+    let bed = section_change(&voice, 2., 16);
+    let review = inspect_section(&voice, &bed, false);
+    let cue = &review.sections[0];
+    let midpoint = cue.start.midpoint(cue.end);
+    assert_eq!(cue.shifted_auditions_db[0], Some(1.5));
+    // With 3 s added, only one complete block shows the sustained change.
+    assert_eq!(cue.shifted_auditions_db[2], None);
+    for seconds in 1..=3 {
+        let prefix = seconds * SR;
+        let shift = |x: &Audio| {
+            let mut copy = Audio::zeros(x.len() + prefix);
+            for (out, input) in copy.0.iter_mut().zip(&x.0) {
+                out[prefix..].copy_from_slice(input);
+            }
+            copy
+        };
+        let other = inspect_section(&shift(&voice), &shift(&bed), false);
+        let at_midpoint = other
+            .sections
+            .iter()
+            .find(|s| (s.start..s.end).contains(&(midpoint + prefix)))
+            .map(|s| s.audition_db);
+        assert_eq!(cue.shifted_auditions_db[seconds - 1], at_midpoint);
+    }
+}
+
+#[test]
 fn section_reversal_uses_consecutive_paired_audio_across_block_boundaries() {
     let voice = section_tone(24);
     let gain = |db: f32| 10_f32.powf(db / 20.);
@@ -452,6 +481,7 @@ fn vocal_section_auditions_stay_inside_the_shift_even_when_evidence_cells_extend
         assert_eq!(r.sections.len(), 1);
         let note = &r.sections[0];
         assert_eq!((note.evidence_start, note.evidence_end), (Some(12 * SR), Some(28 * SR)));
+        assert_eq!(note.shifted_auditions_db, [Some(note.audition_db); 3]);
         assert!(note.start >= 13 * SR && note.end <= 27 * SR && note.end >= note.start + 12 * SR);
         assert_eq!((note.start % (SR / 2), note.end % (SR / 2)), (0, 0));
         assert!(note.audition_db * f64::from(db) < 0.);

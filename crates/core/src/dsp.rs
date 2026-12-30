@@ -163,11 +163,21 @@ impl<'a> Framer<'a> {
     }
 
     pub(crate) fn at_sample(&mut self, sample: usize) -> &[Vec<C32>; 2] {
+        self.transform(sample, 2);
+        &self.spec
+    }
+
+    pub(crate) fn left_at_sample(&mut self, sample: usize) -> &[C32] {
+        self.transform(sample, 1);
+        &self.spec[0]
+    }
+
+    fn transform(&mut self, sample: usize, channels: usize) {
         let t = &*T;
         // How much of the window lies before the song, and the first sample of the song that is in it.
         let before = (N / 2).saturating_sub(sample);
         let first = sample.saturating_sub(N / 2);
-        for c in 0..2 {
+        for c in 0..channels {
             // The window takes the song in one run: asked sample by sample, this took far longer.
             let song = self.x.0[c].get(first..).unwrap_or_default();
             let (silence, rest) = self.buf.split_at_mut(before);
@@ -181,7 +191,6 @@ impl<'a> Framer<'a> {
                 .process_with_scratch(&mut self.buf, &mut self.spec[c], &mut self.scratch)
                 .expect("frame fft");
         }
-        &self.spec
     }
 }
 

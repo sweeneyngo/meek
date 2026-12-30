@@ -655,6 +655,41 @@ test('leveling comparisons keep both readings even at the edges of a print',()=>
   assert.throws(()=>at(959000))
 })
 
+test('EQ notes give both clocks for a measured change without claiming masking',()=>{
+  const {eqNotes} = require('./preview.cjs')
+  const check = {overlap:null,measured_window:[3364800,3388800],control:null,lift_vocal_db:null}
+  const text = eqNotes(check,3088800)
+  assert.match(text,/Excerpt 5\.75 to 6\.25 s \| Project 70\.10 to 70\.60 s/)
+  assert.match(text,/No sustained overlap cue.*does not establish masking/)
+  assert.match(text,/two remaining takes/)
+  assert.match(text,/before revealing the order/)
+  assert.doesNotMatch(text,/control\/|less crowded|NaN|undefined/)
+})
+
+test('EQ notes use the main excerpt clock for a control that fits inside it',()=>{
+  const {eqNotes} = require('./preview.cjs')
+  const text = eqNotes({overlap:[16*48000,17*48000],control:[21*48000,22*48000],
+    lift_vocal_db:0},10*48000)
+  assert(text.includes('Excerpt 6.00 to 7.00 s | Project 16.00 to 17.00 s'))
+  assert(text.includes('Excerpt 11.00 to 12.00 s | Project 21.00 to 22.00 s'))
+  assert.match(text,/One take raises/)
+  assert.doesNotMatch(text,/control\/|No sustained overlap/)
+})
+
+test('a separate EQ control has its own excerpt origin and keeps its independent order',()=>{
+  const {eqNotes} = require('./preview.cjs')
+  const check = {overlap:[16*48000,17*48000],control:[50*48000,51*48000],lift_vocal_db:-1,
+    control_monitor:{start_frame:40*48000,end_frame_exclusive:52*48000,residual_lu:0}}
+  const before = structuredClone(check)
+  const text = eqNotes(check,10.5*48000)
+  assert(text.includes('Excerpt 5.50 to 6.50 s | Project 16.00 to 17.00 s'))
+  assert(text.includes('control/Compare.lua. Its take order is independent.\n'+
+    'Excerpt 10.00 to 11.00 s | Project 50.00 to 51.00 s'))
+  assert(text.includes('Record that choice separately in control/rating.json'))
+  assert.doesNotMatch(text,/take [ABC]\b|Space\.rpp|Trial\.rpp|Lift\.rpp/i)
+  assert.deepEqual(check,before)
+})
+
 test('low-mid comparison keeps a confirmed bell, its bypass and only a safe fader alternative',()=>{
   const {eqTrial,checkEqTrial} = require('./preview.cjs')
   const band = {index:1,type:8,enabled:true}

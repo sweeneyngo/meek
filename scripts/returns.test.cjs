@@ -278,6 +278,69 @@ test('leveling reductions use stereo energy on exact cue frames and scan the ful
   assert(Math.abs(result.recovery_reduction_db-20*Math.log10(.5))<1e-10)
 })
 
+test('direct peak estimate uses pre-fader stereo RMS on the marked frames only',t=>{
+  const {measureLeveling} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const cue = {peak:[320,2240],recovery:[2400,4320],drop_db:8}
+  const plan = {clock:48000,vocal_db:-6,rides:[{start:0,end:320}]}
+  const response = {leveling_ratio:2,leveling_check:cue,estimated_crest_reduction_db:.49,deess_spans:[]}
+  const controls = [{index:0,value:-18},{index:1,value:2},{index:15,value:0}]
+  const stages = [{role:'low_mid',effect:'ReaEQ'},{role:'leveling',effect:'ReaComp',controls}]
+  const report = {plan,foundation:{stages,evidence:{leveling_threshold_db:-18,response}}}
+  const close = (a,b)=>assert(Math.abs(a-b)<1e-10)
+  for (const [l,r] of [[.25,.25],[.25,-.25],[0,.25],[.25,.125]]) {
+    // Alternate sound and silence. Larger samples just outside the cue
+    // must not move the estimate, even though they set the print maximum.
+    const stem = gain=>print([319,.875,0],[2240,0,.875],[2400,.03125,.03125],
+      ...Array.from({length:960},(_,i)=>[321+i*2,l*gain,r*gain]))
+    const on = stem(.75), off = stem(1)
+    const direct = measureLeveling(on,off,cue,report)
+    const estimate = direct.peak_steady_state
+    const rms = 20*Math.log10(Math.hypot(l,r)/2)+6
+    const predicted = (rms+18)/2, measured = -20*Math.log10(.75)
+    close(estimate.pre_fader_rms_dbfs,rms)
+    assert.equal(estimate.threshold_dbfs,-18)
+    assert.equal(estimate.ratio,2)
+    close(estimate.estimated_reduction_db,predicted)
+    close(direct.peak_reduction_db,measured)
+    close(estimate.measured_minus_estimated_db,measured-predicted)
+    assert(!Object.hasOwn(measureLeveling(on,off,cue),'peak_steady_state'))
+  }
+})
+
+test('a below-threshold estimate is zero and an ambiguous peak keeps only the measurements',t=>{
+  const {measureLeveling} = require('./trial.cjs')
+  const {print} = fixture(t)
+  const cue = {peak:[1920,3840],recovery:[3840,5760],drop_db:8}
+  const stem = value=>print(...Array.from({length:1920},(_,i)=>[1920+i,value,value]),[3840,.0625,0])
+  const on = stem(.05), off = stem(.1) // −20 dBFS after a +3 dB fader, below threshold before it.
+  const plan = {clock:48000,vocal_db:3,rides:[]}
+  const response = {leveling_ratio:1.65,leveling_check:cue,deess_spans:[[3840,5280]]}
+  const controls = [{index:0,value:-21},{index:1,value:1.65},{index:15,value:0}]
+  const stages = [{role:'leveling',effect:'ReaComp',controls},
+    {role:'de_essing',effect:'ReaComp',wet_points:[[0,0],[3840,0],[4080,.25],[5040,.25],[5280,0]]}]
+  const evidence = {leveling_threshold_db:-21,response}
+  const report = {plan,foundation:{stages,evidence}}
+  const measured = measureLeveling(on,off,cue)
+  const peak = measureLeveling(on,off,cue,report).peak_steady_state
+  assert.equal(peak.estimated_reduction_db,0)
+  assert.equal(peak.measured_minus_estimated_db,measured.peak_reduction_db)
+  for (const edit of [
+    p=>p.vocal_db=NaN, p=>p.clock=44100, p=>p.rides=[{start:3839,end:6000}],
+    (p,e)=>e.leveling_threshold_db=null, (p,e)=>e.response.leveling_ratio=1,
+    (p,e)=>e.response.deess_spans=[[1,1921]], (p,e)=>e.response.leveling_check.peak=[0,1920],
+    (p,e,s)=>s[0].controls[0].value=-20, (p,e,s)=>s[0].controls[1].value=2,
+    (p,e,s)=>s[0].controls[2].value=1, (p,e,s)=>s[1].wet_points=[],
+    (p,e,s)=>s[1].wet_points[1][1]=.25, (p,e,s)=>s[0].controls=[],
+    (p,e,s)=>s.splice(0,1), (p,e)=>delete e.response.leveling_ratio,
+    (p,e,s)=>s.push({role:'low_mid',effect:'ReaEQ'})
+  ]) {
+    const changed = structuredClone(report)
+    edit(changed.plan,changed.foundation.evidence,changed.foundation.stages)
+    assert.deepEqual(measureLeveling(on,off,cue,changed),{...measured,peak_steady_state:null})
+  }
+})
+
 test('leveling requires complete audible cues, finite prints and measurable change',t=>{
   const {measureLeveling} = require('./trial.cjs')
   const {print} = fixture(t)

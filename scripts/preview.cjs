@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto')
 const { spawnSync } = require('node:child_process')
 const { parseArgs } = require('node:util')
 const markPrint = require('./print.cjs')
-const { checkTrialSnapshot, findEqChange, measureEq, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, truePeak } = require('./trial.cjs')
+const { checkTrialSnapshot, findEqChange, measureEq, deessPoints, measureDeess, measureRecovery, measureLeveling, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, truePeak } = require('./trial.cjs')
 
 const parts = ['mix', 'vocal', 'backing']
 const write = (file, text) => fs.writeFileSync(file, text, { flag: 'wx' })
@@ -328,10 +328,6 @@ function levelingTrial(report) {
   return {index,cue,estimate}
 }
 
-function deessPoints(spans) {
-  return [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,0.25],[z-240,0.25],[z,0]])]
-}
-
 function deessTrial(report) {
   const stages = report.foundation?.stages || []
   const index = stages.findIndex(s=>s.role==='de_essing')
@@ -398,7 +394,7 @@ function verifyBypass(job,receipt,original,trial,{cue,estimate,index,spans},repo
     return {slot:index,direct:dry,wet,audition_frame:event.start_frame}
   }
   return {slot:index,estimated_crest_reduction_db:estimate,cue,
-    direct:measureLeveling(direct,bypass,cue),wet:measureLeveling(before,after,cue),
+    direct:measureLeveling(direct,bypass,cue,report),wet:measureLeveling(before,after,cue),
     measured_recovery:measureRecovery(direct,bypass,before,after,original.mix,trial.mix,report)}
 }
 

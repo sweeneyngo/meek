@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { spawnSync } = require('node:child_process')
+const { isDeepStrictEqual } = require('node:util')
 
 function trialLevel(plan,raw) {
   const delta = Number(raw)
@@ -319,8 +320,12 @@ function measureSendCues(before,after,muted,evidence) {
   return results
 }
 
-// Compare the same direct vocal with leveling enabled and bypassed. A positive
-// reading means the enabled chain was quieter over that entire stereo window.
+// The direct print includes the static track fader. Average channel powers
+// before converting to dB so that dual mono has the same RMS as either side.
+function preFaderRms(energy,frames,vocalDb) {
+  return 10*Math.log10(energy/(2*frames))-vocalDb
+}
+
 // Look for attenuation on a quiet sound after a louder one. Keep the planned
 // cue separate. Direct stems set the time, then read only that part of the mix.
 function measureRecovery(directOn,directOff,wetOn,wetOff,mixOn,mixOff,report) {
@@ -336,7 +341,7 @@ function measureRecovery(directOn,directOff,wetOn,wetOff,mixOn,mixOff,report) {
     while (phrase<phrases.length && phrases[phrase][1]<=start) phrase++
     while (skip<avoid.length && avoid[skip][1]<=start) skip++
     const range = phrases[phrase]
-    const level = 10*Math.log10(off/(2*size))-vocal_db
+    const level = preFaderRms(off,size,vocal_db)
     if (!range || start<range[0] || end>range[1] || avoid[skip]?.[0]<end || level<=-60) {
       prior = null
       return
@@ -375,7 +380,40 @@ function measureRecovery(directOn,directOff,wetOn,wetOff,mixOn,mixOff,report) {
   return {...best,eligible_drops:drops,wet_db:reduction(energy[0],energy[1]),mix_db:reduction(energy[2],energy[3])}
 }
 
-function measureLeveling(on,off,{peak,recovery,drop_db}) {
+function deessPoints(spans) {
+  return [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,0.25],[z-240,0.25],[z,0]])]
+}
+
+// Only the verified direct bypass can stand in for the compressor input.
+// Keep upstream EQ. Exclude rides, active de-essing and unknown later inserts.
+function peakSteadyState({plan,foundation},[start,end],energy,measured) {
+  const {stages,evidence} = foundation ?? {}
+  const {leveling_threshold_db:threshold,response} = evidence ?? {}
+  const {leveling_ratio:ratio,deess_spans,leveling_check} = response ?? {}
+  if (plan?.clock!==48000 || !Number.isFinite(plan.vocal_db) ||
+      leveling_check?.peak?.[0]!==start || leveling_check.peak[1]!==end ||
+      !Number.isFinite(threshold) || !Number.isFinite(ratio) || ratio<=1 ||
+      !Array.isArray(plan.rides) || plan.rides.some(r=>r.start<end && r.end>start) ||
+      !Array.isArray(deess_spans) || deess_spans.some(([a,z])=>a<end && z>start) ||
+      !Array.isArray(stages)) return null
+
+  const index = stages.findIndex(s=>s.role==='leveling')
+  const stage = stages[index]
+  const control = n=>stage.controls.find(c=>c.index===n)?.value
+  if (stage?.effect!=='ReaComp' || !Array.isArray(stage.controls) ||
+      control(0)!==threshold || control(1)!==ratio || control(15)!==0) return null
+  const next = stages[index+1]
+  if (next && (index+2!==stages.length || next.role!=='de_essing' || next.effect!=='ReaComp' ||
+      !isDeepStrictEqual(next.wet_points,deessPoints(deess_spans)))) return null
+
+  const pre_fader_rms_dbfs = preFaderRms(energy,end-start,plan.vocal_db)
+  const estimated_reduction_db = Math.max(0,pre_fader_rms_dbfs-threshold)*(1-1/ratio)
+  return {pre_fader_rms_dbfs,threshold_dbfs:threshold,ratio,estimated_reduction_db,
+    measured_minus_estimated_db:measured-estimated_reduction_db}
+}
+
+// A positive reading means the enabled chain was quieter over the stereo window.
+function measureLeveling(on,off,{peak,recovery,drop_db},directReport) {
   const valid = range=>Array.isArray(range) && range.length===2 &&
     Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) &&
     range[0]>=0 && range[1]-range[0]===1920 && range[1]<=on.length/8
@@ -402,7 +440,9 @@ function measureLeveling(on,off,{peak,recovery,drop_db}) {
     assert(enabled>0 && bypassed>0,'Silent leveling cue')
     return 10*Math.log10(bypassed/enabled)
   }
-  return {peak_reduction_db:reduction(loud),recovery_reduction_db:reduction(soft),peak_difference}
+  const result = {peak_reduction_db:reduction(loud),recovery_reduction_db:reduction(soft),peak_difference}
+  if (directReport) result.peak_steady_state = peakSteadyState(directReport,peak,loud[1],result.peak_reduction_db)
+  return result
 }
 
 // The original observation includes the dry edges. Wet starts one hop in,
@@ -563,4 +603,4 @@ function truePeak(file) {
   return db
 }
 
-module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, measureRecovery, measureLeveling, measureDeess, findEqChange, measureEq, truePeak }
+module.exports = { checkTrialSnapshot, trialLevel, checkTrial, checkSamples, checkSectionSamples, writeDifference, checkWetChange, checkSendSamples, measureActiveSend, measureSendCues, measureRecovery, measureLeveling, deessPoints, measureDeess, findEqChange, measureEq, truePeak }

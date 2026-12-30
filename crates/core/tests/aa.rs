@@ -493,6 +493,15 @@ fn review_ride_cell(level: impl Fn(usize) -> f64) -> meek_core::prepare::Review 
 }
 
 fn review_ride_export(level: impl Fn(usize) -> f64, trim_db: f64, responsive: bool) -> meek_core::prepare::Review {
+    review_paired_export(level, |_| 0.04, trim_db, responsive)
+}
+
+fn review_paired_export(
+    level: impl Fn(usize) -> f64,
+    bed_level: impl Fn(usize) -> f64,
+    trim_db: f64,
+    responsive: bool,
+) -> meek_core::prepare::Review {
     use meek_core::prepare::review_with_inserts;
     let gain = 10_f64.powf(trim_db / 20.);
     let src = Source {
@@ -505,11 +514,43 @@ fn review_ride_export(level: impl Fn(usize) -> f64, trim_db: f64, responsive: bo
     for (v, b) in voice.0.iter_mut().zip(&mut bed.0) {
         for (i, (lead, backing)) in v.iter_mut().zip(b).enumerate() {
             let phase = std::f64::consts::TAU * i as f64 / SR as f64;
-            *lead = (gain * level(i % (2 * SR) * 1000 / SR) * (1000. * phase).sin()) as f32;
-            *backing = (gain * 0.04 * (800. * phase).sin()) as f32;
+            let ms = i % (2 * SR) * 1000 / SR;
+            *lead = (gain * level(ms) * (1000. * phase).sin()) as f32;
+            *backing = (gain * bed_level(ms) * (800. * phase).sin()) as f32;
         }
     }
     review_with_inserts(&voice, &bed, src.clone(), src, false, responsive).unwrap()
+}
+
+#[test]
+fn leveling_spares_shared_crests_but_keeps_independent_vocal_contrast() {
+    let voice = |ms| if (300..700).contains(&ms) { 0.12 } else { 0.04 };
+    // The same 9.54 dB vocal crest repeats every other second. A 3.52 dB
+    // backing lift still leaves 6.02 dB of independent vocal contrast.
+    for (start, peak, expected) in [(300, 0.12, 0), (300, 0.04, 4), (300, 0.02, 4), (900, 0.12, 4), (300, 0.06, 4)] {
+        let bed = |ms| if (start..start + 400).contains(&ms) { peak } else { 0.04 };
+        let review = review_paired_export(voice, bed, 0., true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((r.peak_windows, r.active_windows), (expected, 8), "backing {peak} at {start} ms");
+        assert_eq!(f.leveling_threshold_db.is_some(), expected > 0);
+        assert_eq!(r.leveling_ratio.is_some(), expected > 0);
+    }
+}
+
+#[test]
+fn shared_short_accents_cannot_trigger_leveling_after_skipping_rides() {
+    let accent = |ms: usize| if (400..600).contains(&(ms % 1000)) { 0.12 } else { 0.04 };
+    for trim in [0., -12.] {
+        let review = review_paired_export(accent, accent, trim, true);
+        assert!(review.plan.rides.is_empty());
+        let f = review.foundation.unwrap();
+        let r = f.response.unwrap();
+        assert_eq!((r.peak_windows, r.active_windows, r.post_ride_frames), (0, 8, 800));
+        assert_eq!(r.post_ride_range_db, Some(9.54));
+        assert_eq!((f.leveling_threshold_db, r.leveling_check), (None, None));
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const {PassThrough,Readable}=require('node:stream')
+const path=require('node:path')
 const {template}=require('./paired.cjs')
 const {stopwatch,session}=require('./trial-clock.cjs')
 
@@ -154,4 +155,97 @@ test('finish releases an open input stream without waiting for EOF',async t=>{
   input.write('edit\nfinish\n')
   assert.equal((await result).seconds.active_edit,0.5)
   assert(input.isPaused())
+})
+
+// No process or media access. The injected callback stands in for execFile.
+const prepare=['assisted','--prepare','./meek.exe','--vocal','private voice & 1.wav',
+  '--inst','private-bed.wav','--out','private-output','--responsive','--space','--bpm','120']
+const saved=JSON.stringify({ok:true,run:'private-run',entry:'Open Meek.lua',plan:{neutral:false}})
+const turn=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('one outer prepare clock leaves the mixer in control of phases, marks and import',async t=>{
+  const input=new PassThrough(),notices=[]
+  t.after(()=>input.destroy())
+  let tick=0n,complete
+  const result=session(prepare,input,()=>tick,s=>notices.push(s),(exe,argv,options,done)=>{
+    assert.equal(exe,path.resolve('./meek.exe'))
+    assert.deepEqual(argv,['prepare','--json','--vocal',path.resolve(prepare[4]),'--inst',path.resolve(prepare[6]),
+      '--out',path.resolve(prepare[8]),'--responsive','--space','--bpm','120'])
+    assert.equal(options.shell,false)
+    complete=done
+  })
+  const enter=async (at,cmd)=>{ tick=at; input.write(cmd+'\n'); await turn() }
+  await enter(1n,'setup')
+  await enter(3n,'run')
+  await enter(4n,'cli stop')
+  await enter(6n,'swait')
+  await enter(7n,'import start')
+  await enter(9n,'edit')
+  await enter(10n,'mark 1')
+  tick=12n
+  complete(null,saved)
+  await enter(13n,'import stop')
+  await enter(14n,'pause')
+  await enter(16n,'finish')
+  const out=await result
+  assert.deepEqual(out.seconds,{...template('assisted').seconds,cli_elapsed:9e-9,import_elapsed:6e-9,
+    active_setup:5e-9,setup_wait:3e-9,active_edit:5e-9})
+  assert.deepEqual(out.repair_elapsed,[1e-9,null,null])
+  assert.doesNotMatch(JSON.stringify([notices,out]),/private/)
+})
+
+test('automatic preparation by itself supplies only the CLI reading',async()=>{
+  let tick=0n
+  const result=await session(prepare.slice(0,9),Readable.from(['run\nfinish\n']),()=>++tick,()=>{},
+    (exe,argv,options,done)=>done(null,saved))
+  assert.deepEqual(result.seconds,{...template('assisted').seconds,cli_elapsed:1e-9})
+  const notices=[]
+  let late
+  await assert.rejects(session(prepare,Readable.from(['run\n']),()=>++tick,s=>notices.push(s),
+    (exe,argv,options,done)=>{late=done}),/Unfinished/)
+  late(null,saved)
+  assert.doesNotMatch(notices.join('\n'),/CLI time recorded|private/)
+})
+
+test('prepare never accepts a partial, failed, skipped or repeated attempt as CLI time',async()=>{
+  for (const [commands,mode] of [
+    ['zero cli\ncli start\ncli stop','none'],['run private-extra','none'],
+    ['skip cli\nrun','none'],['run','throw'],['run','failure'],['run','truncated'],
+    ['run','inspection'],['run','neutral'],['run','missingEntry'],['run','late'],['run\nrun','late'],
+    ['run\nrun','success'],['run\nskip cli','success'],['run\nzero cli','failure']
+  ]) {
+    const notices=[]
+    let tick=0n,calls=0,late
+    const launch=(exe,argv,options,done)=>{
+      calls++
+      if (mode==='throw') throw Error('private-path')
+      if (mode==='late') { late=done; return }
+      if (mode==='failure') done(Error('private-path'),saved)
+      else if (mode==='truncated') done(null,'{"ok":')
+      else if (mode==='inspection') done(null,'{"ok":true,"status":"planned","plan":{"neutral":false}}')
+      else if (mode==='neutral') done(null,saved.replace('false','true'))
+      else if (mode==='missingEntry') done(null,saved.replace('Open Meek.lua',''))
+      else done(null,saved)
+    }
+    const result=await session(prepare,Readable.from([commands+'\nfinish\n']),()=>++tick,s=>notices.push(s),launch)
+    late?.(null,saved)
+    assert.equal(calls,mode==='none'?0:1)
+    assert.deepEqual(result.seconds,template('assisted').seconds)
+    assert.doesNotMatch(JSON.stringify([notices,result]),/private/)
+  }
+})
+
+test('automatic launch requires assisted mode, a local meek executable and unambiguous prepare options',async()=>{
+  let calls=0
+  const altered=exe=>[...prepare.slice(0,2),exe,...prepare.slice(3)]
+  for (const args of [
+    ['manual',...prepare.slice(1)],altered('other.exe'),altered('meek.cmd'),altered('//remote/meek.exe'),
+    altered('meek.exe && other'),prepare.slice(0,7),[...prepare,'--out','private-extra'],
+    [...prepare,'--inspect'],[...prepare,'--neutral'],[...prepare,'--help'],[...prepare,'--private'],
+    [...prepare.slice(0,-1),'121;other'],[...prepare.slice(0,9),'--bpm','120']
+  ]) {
+    await assert.rejects(session(args,Readable.from(['run\nfinish\n']),()=>0n,()=>{},()=>calls++),
+      /Choose manual or assisted|Check assisted prepare options/)
+  }
+  assert.equal(calls,0)
 })

@@ -122,15 +122,47 @@ pub(super) fn listen(x: &Audio, track: &Track, db: &[f64], p: &MixPlan, gate: f6
             if first < 15 || e + 15 > z {
                 continue;
             }
-            let before = median(&db[s - 15..s]);
-            let after = median(&db[e..e + 15]);
-            if !active(before) || !active(after) || (before - after).abs() > 2. {
+            let mut before = median(&db[s - 15..s]);
+            let mut after = median(&db[e..e + 15]);
+            if !active(before) || !active(after) {
                 continue;
             }
-            let contrast = median(&db[s..e]) - before.max(after);
-            if contrast < 5. {
-                continue;
+            let level = median(&db[s..e]);
+            let supported = |l: f64, r: f64| (l - r).abs() <= 2. && level - l.max(r) >= 5.;
+            if !supported(before, after) {
+                // A slow entrance or exit can raise one adjacent median enough
+                // to disagree with the other, even when both sides return to normal.
+                if e - s < 60 || first < 30 || e + 30 > z {
+                    continue;
+                }
+                let left = &db[s - 30..s];
+                let right = &db[e..e + 30];
+                let outer_left = median(&left[..15]);
+                let outer_right = median(&right[15..]);
+                // Do not bridge quiet gaps, an unrelated level change or
+                // an independent crest on the plateau.
+                if left.iter().chain(right).any(|&x| !active(x))
+                    || (outer_left - outer_right).abs() > 2.
+                    || (outer_left - local).abs() > 2.
+                    || (outer_right - local).abs() > 2.
+                    || db[s..e].iter().any(|&x| x - level >= 3.)
+                {
+                    continue;
+                }
+                // Replace only a sloping side. Three successive 50 ms medians
+                // must climb toward the hold. A flat shoulder stays in the comparison.
+                let slopes = |far: f64, mid: f64, near: f64| far < mid && mid < near && near - far >= 2.;
+                if outer_left < before && slopes(median(&left[15..20]), median(&left[20..25]), median(&left[25..])) {
+                    before = outer_left;
+                }
+                if outer_right < after && slopes(median(&right[10..15]), median(&right[5..10]), median(&right[..5])) {
+                    after = outer_right;
+                }
+                if !supported(before, after) {
+                    continue;
+                }
             }
+            let contrast = level - before.max(after);
             let (kind, cue) = match e - s {
                 8..=35 => (
                     "short_peak",

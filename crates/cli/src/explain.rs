@@ -65,6 +65,39 @@ fn eq_check(evidence: &Value, clock: f64) -> String {
     text
 }
 
+fn deess_decision(plan: &Value, evidence: &Value, cues: usize) -> String {
+    let response = &evidence["response"];
+    if evidence["deess_threshold_db"].is_number() {
+        return if response["deess_above_threshold"] == 3 && rows(&response["deess_spans"]).len() == 3 {
+            let clock = plan["clock"].as_f64().unwrap();
+            let starts: Vec<_> = rows(&response["deess_spans"])
+                .iter()
+                .map(|span| format!("{:.3}", span[0].as_f64().unwrap() / clock))
+                .collect();
+            format!(
+                "Exactly three bursts qualified, the minimum for this insert. Check the words at {} s with the backing.",
+                starts.join(", ")
+            )
+        } else {
+            "Compare the selected consonants at matched loudness.".into()
+        };
+    }
+    let reason = if plan["vocal"]["rate"].as_u64().is_some_and(|rate| rate < 24000) {
+        "The vocal sample rate is below 24 kHz.".into()
+    } else if let Some(n) = response["deess_above_threshold"].as_u64() {
+        let candidates = &response["deess_candidates"];
+        format!("{n} of {candidates} candidates cleared the final 2 dB margin. AA needs at least three.")
+    } else if let Some(n) = response["deess_candidates"].as_u64() {
+        let events = &evidence["sibilant_events"];
+        format!("{n} of {events} bursts passed the ride, context and level checks. AA needs at least three.")
+    } else if let Some(n @ 0..=2) = evidence["sibilant_events"].as_u64() {
+        format!("{n} of {cues} cues passed the vocal and backing level checks. AA needs at least three.")
+    } else {
+        return "No de-esser proposed. Check the marked sounds with the backing.".into();
+    };
+    format!("No de-esser proposed. {reason} Listen for repeated sharp sounds in the mix.")
+}
+
 pub(super) fn summary(value: &Value) -> Vec<String> {
     let plan = &value["plan"];
     if plan["neutral"] == true {
@@ -182,12 +215,9 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
 
     let observations = rows(&value["observations"]);
     let range = &evidence["response"]["deess_range"];
-    if range.is_object() && observations.iter().any(|event| event["kind"] == "possible_sibilance") {
-        let outcome = if evidence["deess_threshold_db"].is_number() {
-            "Compare the selected consonants at matched loudness."
-        } else {
-            "No de-esser proposed. Check the marked sounds with the backing."
-        };
+    let cues = observations.iter().filter(|event| event["kind"] == "possible_sibilance").count();
+    if range.is_object() && cues > 0 {
+        let outcome = deess_decision(plan, evidence, cues);
         notes.push(format!(
             "De-essing | Median active vocal {} dBFS. Minimum burst level {} dBFS. Lowest allowed threshold {} dB. {outcome}",
             range["vocal_median_db"], range["event_floor_db"], range["threshold_floor_db"]
@@ -245,6 +275,28 @@ mod tests {
         value["foundation"]["stages"] = json!([{"role":"de_essing","wet_points":[[0,0]]}]);
         let text = summary(&value).join("\n");
         assert!(text.contains("ReaComp de-essing") && !text.contains("No de-esser proposed"));
+    }
+
+    #[test]
+    fn explain_the_last_completed_deesser_check_without_proposing_a_partial_insert() {
+        let mut plan = json!({"vocal":{"rate":22050},"clock":48000});
+        let mut evidence = json!({"sibilant_events":2,"response":{}});
+        assert!(deess_decision(&plan, &evidence, 8).contains("below 24 kHz"));
+        plan["vocal"]["rate"] = json!(24000);
+        assert!(deess_decision(&plan, &evidence, 8).contains("2 of 8 cues"));
+        evidence["sibilant_events"] = json!(6);
+        evidence["response"]["deess_candidates"] = json!(1);
+        assert!(deess_decision(&plan, &evidence, 8).contains("1 of 6 bursts"));
+        evidence["response"]["deess_candidates"] = json!(4);
+        evidence["response"]["deess_above_threshold"] = json!(2);
+        let text = deess_decision(&plan, &evidence, 8);
+        assert!(text.contains("No de-esser proposed") && text.contains("2 of 4 candidates"));
+        evidence["response"]["deess_above_threshold"] = json!(3);
+        evidence["deess_threshold_db"] = json!(-32);
+        evidence["response"]["deess_spans"] = json!([[24000, 27000], [72000, 75000], [120000, 123000]]);
+        assert!(deess_decision(&plan, &evidence, 8).contains("0.500, 1.500, 2.500 s"));
+        evidence["response"]["deess_above_threshold"] = json!(4);
+        assert!(!deess_decision(&plan, &evidence, 8).contains("Exactly three"));
     }
 
     #[test]

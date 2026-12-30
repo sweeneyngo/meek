@@ -84,6 +84,11 @@ fn first_dry_consonant_distinguishes_planned_wet_from_an_untreated_example() {
         let (u, v) = (seconds(&wet[0][0]), seconds(&wet[0][1]));
         assert_eq!(a < v && u < z, selected);
         let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(text.contains("Exactly three bursts qualified"), !selected);
+        if !selected {
+            let times: Vec<_> = wet.iter().map(|span| format!("{:.3}", seconds(&span[0]))).collect();
+            assert!(text.contains(&times.join(", ")));
+        }
         let (summary, dry) = text.split_once("Dry vocal listening checks (before processing):").unwrap();
         assert!(summary.contains(&format!("Check {u:.3}-{v:.3} s first.")), "{summary}");
         assert!(!summary.contains("Compare the consonant with its neighboring vowel."), "{summary}");

@@ -63,6 +63,8 @@ Each range must fit every print without padding. The helper fixes input order by
 
 Only `paired` results report differences. Negative `assisted_minus_manual.active` means less active time with AA. Active time combines setup and editing. Waiting is separate. CLI and import elapsed times can overlap those clocks. An incomplete sheet or incomparable pair yields no difference. The report omits names, codes, setting values, reasons and free text.
 
+The two worksheets are enough for a timing check. If you also saved [retained reports](retained-study.md#collect-the-two-readings), keep `retained-before.json` and `retained-after.json` in the worksheet folder for the same assisted run. An `import_stopped` status in either file contradicts completion, even if the other file is missing. `check` reports `incomparable` with `assisted.import_stopped` and withholds the difference. Verify the run privately. Keep failed attempts separate from a completed retry. Never discard a stop to obtain a faster result.
+
 To check [blind playback](prepare-ab.md#record-decisions-before-looking-up-the-order) alongside timing, pass three comparison folders in verse, chorus, protected order. Use the same input order for all three.
 
 ```sh
@@ -75,20 +77,23 @@ Use the same three full prints in the same input order for every passage. The he
 
 ## Summarize several recordings
 
+The comparison treats floating-point noise in sums of fractional setup and edit times as a tie. The tolerance is three times machine epsilon times the larger total, capped at one nanosecond. Individual readings and repair counts remain unchanged.
+
 After checking each pair, pass all worksheet folders from the same evaluation together. Keep one recording code across versions and operators.
 
 ```sh
 node scripts/paired.cjs summarize ../log-a ../log-b ../log-c
 ```
 
-The command reads only the two worksheets per folder. The report omits paths, codes, notes and individual edits. A malformed worksheet stops the summary. A valid incomplete sheet contributes to the exclusion count.
+The command reads the worksheets first. For worksheet-eligible pairs it checks either retained report present in the same folder. It needs no audio or bundle. Malformed worksheets, unreadable retained reports, conflicting retained run IDs or unrecognized report statuses stop the summary. The report omits paths, codes, notes and individual edits.
 
 - Check `submitted`, `eligible` and `excluded` first. A recording code in multiple folders excludes all those folders, even if one run was incomplete. The check ignores capitalization and surrounding spaces. Different aliases for one song can still cause double counting.
 - After duplicates, the command excludes incomparable and incomplete pairs, generated or familiar material, then prior exposure. Only complete, comparable pairs marked `reserved` with no prior AA exposure contribute. These are self-reported labels.
-- Each entry in `changes` describes the assisted value minus the manual value **within each recording**. It gives the median and range of those differences and counts how many went down, stayed the same or went up. Clocks are in seconds. With no eligible pair the median and limits stay null. CLI elapsed time has no manual counterpart and appears separately.
-- `first_repair.occurrence` counts recordings with a repair in the manual run only, assisted run only, both or neither. These counts sum to `eligible`. The `manual` and `assisted` tables count the first logged problem by whether the mixer kept or undid that edit. Worksheet order breaks ties in elapsed time.
+- `eligible` counts qualifying worksheets so the retained study can still report stopped imports in its coverage. `timing.included` plus `timing.import_stopped` equals `eligible`. Use **`timing.included`** for clocks, repairs and remaining work. Report stopped attempts separately. An explicit stop also counts if the raw snapshot occupies a retained report path by mistake. Use the retained JSON for the actual study. Without contrary evidence the check relies on the declared stopping point. It cannot verify that the reports belong to this worksheet or establish snapshot order.
+- Each entry in `changes` describes the assisted value minus the manual value **within each included recording**. It gives the median and range of those differences and counts how many went down, stayed the same or went up. Clocks are in seconds. With no included pair the median and limits stay null. CLI elapsed time has no manual counterpart and appears separately.
+- `first_repair.occurrence` counts recordings with a repair in the manual run only, assisted run only, both or neither. These counts sum to `timing.included`. The `manual` and `assisted` tables count the first logged problem by whether the mixer kept or undid that edit. Worksheet order breaks ties in elapsed time.
 - `first_repair.elapsed_change_seconds` compares active editing seconds at the first logged repair, assisted minus manual. Its denominator is `occurrence.both`. A measured zero counts. A run without repairs has no first repair time. Leave unmeasured times null and keep estimates outside the worksheets. The two problems can differ. An earlier first edit alone says nothing about total time saved.
-- `early_repairs` counts each problem at most once per recording per run, across the first three fixes. Each category’s four occurrence counts sum to `eligible`, including runs with zero repairs. A kept repair means the mixer kept an edit they made. Check `runs_over_three_repairs` for runs where later repairs have no categories.
+- `early_repairs` counts each problem at most once per recording per run, across the first three fixes. Each category’s four occurrence counts sum to `timing.included`, including runs with zero repairs. A kept repair means the mixer kept an edit they made. Check `runs_over_three_repairs` for runs where later repairs have no categories.
 - Within each category, `manual` and `assisted` split the recordings that had that problem into `kept_only`, `undone_only` and `mixed`. If a mixer kept a fader adjustment and undid another balance edit, that recording counts once under `mixed`. Both `manual_kept` and `assisted_kept` include mixed results for their respective runs. Inspect those cases before choosing a priority. The separate `reversed_edits` total covers the whole run and cannot identify which category changed.
 - `most_repeated_kept_assisted` lists all tied categories that appeared as a kept edit on the most assisted recordings, with at least two recordings required. Review those passages before deciding what to investigate. A missing category may have appeared later in the session.
 
@@ -104,7 +109,7 @@ After recording the blind decisions, give `review` one group per recording. Each
 node scripts/paired.cjs review ../log-a a/verse a/chorus a/control ../log-b b/verse b/chorus b/control
 ```
 
-- Include the same recordings as in the timing summary. The same exclusions apply. An `empty` result means no pair qualified. Excluded pairs contribute no listening data.
+- Include the same recordings as in the timing summary. The same worksheet exclusions apply. An `empty` result means no pair qualified. Excluded pairs contribute no listening data. Resolve any stopped-import conflict before preparing playback or revealing the group. A stop on a qualifying pair blocks the entire reveal.
 - The command checks each eligible comparison against both worksheets. It rejects reused trials, changed playback files, missing takes and repeated ranges within a recording. It also rejects the same ordered prints under two eligible recording codes, even with fresh trials. Verify the recording and the neutral, manual and AA roles yourself. A consistently wrong order or a new export of the same recording can escape the fingerprint check.
 - A missing choice or damage flag in any eligible passage leaves the entire result `pending`. No order key is opened. Use `check` on the individual groups to locate incomplete ratings.
 - Once all eligible ratings are complete, the command reads the saved keys locally. `reviewed` reports counts overall and separately for verses, choruses and protected lines. Notes, recording codes, paths, letter assignments and individual scorecards stay out of the report.

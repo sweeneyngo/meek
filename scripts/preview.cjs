@@ -258,12 +258,13 @@ function verifyEq(job,receipt,processing,pcm,alt,insert,shot,report) {
   return result
 }
 
-function compareEq(job,trial,check) {
+function compareEq(job,trial,check,cards) {
   const inputs = [path.join(job.dest,'mix.wav'),path.join(trial,'mix.wav')]
   if (check.lift_vocal_db!==null) inputs.push(path.join(trial,'lift','mix.wav'))
   const [a,z] = check.overlap ?? check.measured_window
   const [start,end] = listeningWindow(Math.floor((a+z)/2),job.spec.frames)
   const monitor = require('./compare.cjs')([...inputs,path.join(trial,'listen'),String(start),String(end)])
+  cards.push(monitor)
   const time = frame=>((frame-start)/48000).toFixed(2)
   const extra = []
   if (check.measured_window) extra.push('No sustained overlap cue. The strongest eligible change in the vocal with returns does not establish masking.')
@@ -274,6 +275,7 @@ function compareEq(job,trial,check) {
       extra.push('Also compare '+time(first)+' to '+time(last)+' s where the backing is less crowded.')
     } else {
       const pair = require('./compare.cjs')([...inputs,path.join(trial,'control'),String(left),String(right)])
+      cards.push(pair)
       check.control_monitor = {start_frame:left,end_frame_exclusive:right,residual_lu:pair.residual_lu}
       extra.push('In another empty tab run control/Compare.lua. Its take order is independent.',
         'Check for thin vowels from '+((first-left)/48000).toFixed(2)+' to '+((last-left)/48000).toFixed(2)+
@@ -393,7 +395,7 @@ function levelingWindow({peak,recovery},frames) {
   return [start,end]
 }
 
-function compareBypass(job,trial,comparison) {
+function compareBypass(job,trial,comparison,cards) {
   const deess = comparison.deess_check
   const measured = comparison.leveling_check?.measured_recovery
   const cue = comparison.leveling_check?.cue
@@ -401,6 +403,7 @@ function compareBypass(job,trial,comparison) {
   const [start,end] = deess ? listeningWindow(frame,job.spec.frames) : levelingWindow(cue,job.spec.frames)
   const monitor = require('./compare.cjs')([path.join(job.dest,'mix.wav'),path.join(trial,'mix.wav'),
     path.join(trial,'listen'),String(start),String(end)])
+  cards.push(monitor)
   const at = ((frame-start)/48000).toFixed(2)
   write(path.join(trial,'listen.txt'),[
     'Run listen/Compare.lua in an empty REAPER tab. Listen in context first.',
@@ -470,9 +473,11 @@ function preview(args) {
   if (spec.entry==='Meek') assert.equal(state.fx,'unplanned')
   else assert(state.fx.variant===spec.entry && state.fx.stages.length>0 &&
     state.fx.stages.every(s=>s.status==='confirmed'), 'Native processing unavailable or changed')
-  const job = { dir, dest, meek, spec, host, receipt, processing:state.fx }
-  const { evidence, pcm } = renderProject(job,spec.entry,'')
-  write(path.join(dest,'verified.json'), JSON.stringify(evidence,null,2)+'\n')
+  const link = insert && (!eq || insert.lift===null)
+  const job = { dir, dest, meek, spec, host, receipt, processing:state.fx, link }
+  const { evidence, pcm, mixDigest } = renderProject(job,spec.entry,'')
+  const originalReport = JSON.stringify(evidence,null,2)+'\n'
+  write(path.join(dest,'verified.json'),originalReport)
   if (move || section || send || insert) {
     // Finish the original first. A failed trial must leave a verified rollback.
     const trial = path.join(dest,'trial')
@@ -522,10 +527,16 @@ function preview(args) {
         if (returns) comparison.return_check = returns
       }
       checkOriginal()
-      if (eq) comparison.monitor = compareEq(job,trial,comparison.eq_check)
-      else if (insert) comparison.monitor = compareBypass(job,trial,comparison)
+      const cards = []
+      if (eq) comparison.monitor = compareEq(job,trial,comparison.eq_check,cards)
+      else if (insert) comparison.monitor = compareBypass(job,trial,comparison,cards)
       if (send) write(path.join(trial,'listen.txt'),sendNotes(comparison))
-      write(path.join(trial,'verified.json'),JSON.stringify({...alt.evidence,comparison},null,2)+'\n')
+      const trialReport = JSON.stringify({...alt.evidence,comparison},null,2)+'\n'
+      if (link) {
+        const token = require('./preview-link.cjs').seal([originalReport,trialReport],[mixDigest,alt.mixDigest],cards)
+        write(path.join(trial,'listen.sha256'),token+'\n')
+      }
+      write(path.join(trial,'verified.json'),trialReport)
       evidence.trial = comparison
     } catch (error) {
       checkOriginal()
@@ -583,7 +594,8 @@ function renderProject(job,project,prefix) {
   assert(peak <= 1e-5, 'Vocal decay still active')
   const evidence = { ...check, host:'7.76/x64', project, processing, extra_seconds:5,
     final_second_peak:peak, mix_true_peak_dbtp:truePeak(pcm.mix.file) }
-  return { evidence, pcm }
+  const mixDigest = job.link ? require('./listen.cjs').printDigest(wav('mix')) : undefined
+  return { evidence, pcm, mixDigest }
 }
 
 module.exports = { eqTrial, checkEqTrial, deessTrial, checkDeessTrial, levelingWindow, levelingTrial, checkLevelingTrial, sendNotes, sendTrial, checkSendTrial, sectionTrial, checkSectionTrial, checkEdits, expectations, renderCopy, renderProject, launch, preview, run }

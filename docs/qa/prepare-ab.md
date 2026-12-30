@@ -63,6 +63,20 @@ const result = review(['trial'], false, expected)
 
 The callback rereads the complete prints on each review. Keep `false` for blind checks. Only request `true` for an explicit reveal after rating. A missing fingerprint, changed print, different input count or reversed order of distinct prints stops the review before it opens any order key. For an older card that needs this check, prepare a new comparison and rate it separately. The fingerprint alone cannot identify a verified preview or establish a listening preference.
 
+### Check a two-way preview before reveal
+
+For a new [Space bypass preview](../guides/prepare.md) with two automatic takes, keep `trial/listen.sha256` private alongside the comparison. This covers leveling, de-essing and low-mid EQ when there is no third lift take. The link binds the exact original and trial `verified.json` files, both full mix prints in original-then-trial order and the randomized playback cards. A separate EQ control passage is included when present. Edit only the ratings.
+
+Run the check on the preview root. It prints only `pending` or `ready` and the passage count. It never opens the order keys.
+
+```sh
+node scripts/preview-link.cjs first-pass
+```
+
+For a private programmatic reveal after rating, call `require('./scripts/preview-link.cjs').reviewPreview('first-pass', true)`. This repeats the checks for the whole set before reading any key. Results follow the usual listening format, with the main passage first. Input 1 is the original and input 2 is the bypass. Keep any results private. The check neither changes a project nor chooses a take.
+
+An older or manually created comparison can still use ordinary `listen.cjs` review. Never reconstruct a missing link. If the link fails, keep the original project and use a fresh preview and new ratings for linked evidence. This check detects accidental substitution. It cannot authenticate the person who rated a card or confirm the contents of a project edited after rendering.
+
 ### What the tests cover
 
 The generated tests in `scripts/compare.test.cjs` check sample placement, unequal tails, silent passages, refusal to overwrite, unmodified inputs and the loudness residual. A Windows REAPER 7.76 x64 offscreen check switched A to B and back to A on a generated four-second trial with zero start offsets, one active take and unchanged source files. The trims were 0 and −0.1 dB, with 0.0 LU residual at the meter's displayed precision. A second offscreen check used three asymmetric stereo tones starting at frame 24013 and ending before frame 120013, including one padded tail. REAPER cycled A → B → C → A. Each saved state rendered only the active take. The maximum absolute sample error against the source excerpt times its take gain was below 0.000001. Loudness spread was 0.1 LU. These checks establish playback behavior. No listening preference was collected.

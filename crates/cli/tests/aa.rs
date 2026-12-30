@@ -233,9 +233,34 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
     let report: Value = serde_json::from_str(&inspect(&["--json"])).unwrap();
     assert_eq!(report["sections"][0]["min_gap_start"], 12 * 48000);
     assert_eq!(report["sections"][0]["min_gap_db"], 1.34);
+    let offsets = report["sections"][0]["shifted_auditions_db"].as_array().unwrap();
+    assert_eq!(offsets.len(), 3);
+    assert_eq!(report["sections"][0]["shifted_auditions_db"], serde_json::json!([1.34, 1.5, 1.34]));
+    assert!(!text.contains("3 of 3 shifted block alignments"));
     assert!(!text.contains("may be expressive"));
     assert!(inspect(&["--space"]).contains("--trial-section=1"));
     assert!(!inspect(&["--neutral"]).contains("--trial-section"));
+}
+
+#[test]
+fn warn_when_shifted_blocks_lose_the_section_at_the_original_midpoint() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "lead.wav", "aevalsrc=0.06*sin(2*PI*300*t):s=48000:d=24");
+    fixture(d, "bed.wav", r"aevalsrc=0.06*sin(2*PI*300*t)*if(gte(t\,16)\,2\,1):s=48000:d=24");
+    let mut cmd = cli();
+    cmd.current_dir(d)
+        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
+    let human = cmd.output().unwrap();
+    let machine = cmd.arg("--json").output().unwrap();
+    assert!(human.status.success() && machine.status.success());
+    let text = String::from_utf8(human.stdout).unwrap();
+    let report: Value = serde_json::from_slice(&machine.stdout).unwrap();
+    let offsets = report["sections"][0]["shifted_auditions_db"].as_array().unwrap();
+    assert!(offsets[2].is_null());
+    let support = offsets.iter().filter_map(Value::as_f64).filter(|db| *db > 0.).count();
+    assert!(text.contains(&format!("{support} of 3 shifted block alignments")), "{text}");
+    assert!(text.contains("Block timing matters") && text.contains("Unapplied"));
 }
 
 #[test]

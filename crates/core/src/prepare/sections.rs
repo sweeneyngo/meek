@@ -16,6 +16,9 @@ pub struct Section {
     pub min_gap_start: usize,
     pub min_gap_db: f64,
     pub audition_db: f64,
+    /// Alternative suggestions at this midpoint with 1, 2 or 3 s of leading
+    /// silence on the block clock. None means no audition covered that time.
+    pub shifted_auditions_db: [Option<f64>; 3],
 }
 
 const WIDTH: usize = 4 * SR / HOP;
@@ -36,12 +39,35 @@ fn inset(block: &[(f64, f64, usize)], typical: f64, direction: f64, from_end: bo
 }
 
 pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Section> {
-    // Only use paired frames in accepted phrases. Gaps cannot count toward persistence.
-    let mut blocks = vec![Vec::new(); v.len().min(b.len()) / WIDTH];
+    let mut sections = on_grid(plan, v, b, gate, 0);
+    if sections.is_empty() {
+        return sections;
+    }
+    // Only regroup the paired evidence. Do not move the audio, recompute
+    // faders or promote suggestions that appear on an alternate grid.
+    for seconds in 1..=3 {
+        let other = on_grid(plan, v, b, gate, seconds * SR / HOP);
+        for section in &mut sections {
+            let mid = section.start.midpoint(section.end) + seconds * SR;
+            let index = other.partition_point(|s| s.end <= mid);
+            if let Some(candidate) = other.get(index).filter(|s| s.start <= mid) {
+                section.shifted_auditions_db[seconds - 1] = Some(candidate.audition_db);
+            }
+        }
+    }
+    sections
+}
+
+fn on_grid(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64, prefix: usize) -> Vec<Section> {
+    // Only use paired frames in accepted phrases. The prefix and gaps
+    // cannot count toward persistence. Drop incomplete trailing blocks.
+    let mut blocks = vec![Vec::new(); (v.len().min(b.len()) + prefix) / WIDTH];
+    let limit = (blocks.len() * WIDTH).saturating_sub(prefix);
     for &[start, end] in &plan.phrases {
-        for i in start / HOP..(end / HOP).min(blocks.len() * WIDTH) {
+        for i in start / HOP..(end / HOP).min(limit) {
             if v[i] >= gate && v[i] > -85. && b[i] > -75. {
-                blocks[i / WIDTH].push((v[i], b[i], i % WIDTH));
+                let at = i + prefix;
+                blocks[at / WIDTH].push((v[i], b[i], at % WIDTH));
             }
         }
     }
@@ -171,6 +197,7 @@ pub(super) fn compare(plan: &MixPlan, v: &[f64], b: &[f64], gate: f64) -> Vec<Se
             min_gap_start: weakest * WIDTH * HOP,
             min_gap_db: rounded(residual),
             audition_db: rounded(trim * dir),
+            shifted_auditions_db: [None; 3],
         });
     }
     out

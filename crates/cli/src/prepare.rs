@@ -550,6 +550,19 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                         index+1,
                         n["start"].as_f64().unwrap()/48000., n["end"].as_f64().unwrap()/48000.,
                         n["backing_change_db"].as_f64().unwrap(), n["vocal_change_db"].as_f64().unwrap(), trim));
+                    let shifted = n["shifted_auditions_db"].as_array().unwrap();
+                    let moves = || shifted.iter().filter_map(Value::as_f64);
+                    let same = moves().filter(|db| db * trim > 0.).count();
+                    if same < shifted.len() {
+                        let action = if moves().any(|db| db * trim < 0.) {
+                            "The direction can reverse. Keep the original until you check the words."
+                        } else {
+                            "Block timing matters. Compare with the unchanged passage first."
+                        };
+                        lines.push(format!(
+                            "  At the midpoint, {same} of 3 shifted block alignments suggest the same direction. {action}"
+                        ));
+                    }
                     let first = n["min_gap_start"].as_f64().unwrap() / SR as f64;
                     let gap = n["min_gap_db"].as_f64().unwrap();
                     let direction = if trim > 0. { "below" } else { "above" };
@@ -671,7 +684,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     let detail = &value["foundation"]["evidence"]["response"];
                     if !detail.is_null() {
                         lines.push(format!(
-                            "Responsive audition | low-mid overlap {}% | recurring peaks in {} of {} usable seconds | burst level {}",
+                            "Responsive audition | low-mid overlap {}% | peak criteria met in {} of {} usable one-second windows | burst level {}",
                             value["foundation"]["evidence"]["low_mid_overlap_percent"],
                             detail["peak_windows"],
                             detail["active_windows"],

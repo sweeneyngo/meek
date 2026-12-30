@@ -170,10 +170,8 @@ function countSourceGroups(rows,controls) {
 // establish order, and unchanged controls alone say nothing about identity.
 function captureGap(pair,seen) {
   const [start,end]=pair.map(x=>x.capture)
-  const valid=c=>typeof c?.id==='string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.id) &&
-    /[1-9a-f]/i.test(c.id) && Number.isSafeInteger(c.unix_s) && c.unix_s>0
-  if (!valid(start) || !valid(end)) return 'unverified_capture'
-  const first=start.id.toLowerCase(), last=end.id.toLowerCase()
+  const first=paired.captureId(start), last=paired.captureId(end)
+  if (!first || !last) return 'unverified_capture'
   check(!seen.has(first) && !seen.has(last),'Repeated capture across recordings')
   seen.add(first)
   seen.add(last)
@@ -214,7 +212,7 @@ function main(args) {
       check(x.run===m.run && (!Object.hasOwn(x,'status') || x.status==='import_stopped'),'Check retained run and status')
       return x
     })
-    if (pair.some(x=>x?.status==='import_stopped')) { coverage.import_stopped++; continue }
+    if (pair.some(paired.reportsStop)) { coverage.import_stopped++; continue }
     if (pair.includes(null)) { coverage.missing++; continue }
     if (pair.some(x=>x.fx==='unavailable')) { coverage.unverified_variant++; continue }
     const [a,b]=pair.map(x=>{

@@ -751,6 +751,35 @@ test('either optional endpoint can flag a stop after duplicate and worksheet exc
   }
 })
 
+test('optional receipt identities cannot support different eligible recording codes',t=>{
+  const a=summaryPair(t,'private-A'), b=summaryPair(t,'private-B'), bare=summaryPair(t,'private-C')
+  const practice=summaryPair(t,'private-practice',(m,s)=>{m.material=s.material='generated'})
+  const save=(dir,slot,data)=>fs.writeFileSync(path.join(dir,'retained-'+slot+'.json'),JSON.stringify(data))
+  const run='private-run', capture={id:'12345678-1234-1234-1234-123456abcdef',unix_s:1700000000}
+  const other={id:'12345678-1234-1234-1234-123456abcdee',unix_s:capture.unix_s}
+  // Reusing one endpoint within a folder limits retained evidence, not worksheet timing.
+  save(a,'before',{run,capture})
+  save(a,'after',{run,capture})
+  save(practice,'after',{run,capture})
+  for (const value of [other,{...capture,unix_s:null},undefined]) {
+    save(b,'after',{run:'private-other',capture:value})
+    const result=main(['summarize',practice,a,b,bare])
+    assert.deepEqual(result.timing,{included:3,import_stopped:0})
+    assert.equal(result.excluded.generated,1)
+    assert.doesNotMatch(JSON.stringify(result),/private-|123456abcdef/)
+  }
+  for (const [receipt,message] of [
+    [{run,capture:other},'Repeated retained run across recordings'],
+    [{run:'private-other',capture:{...capture,id:capture.id.toUpperCase(),unix_s:1700000001}},'Repeated capture across recordings']
+  ]) {
+    save(b,'after',receipt)
+    for (const dirs of [[a,b],[b,a]]) {
+      assert.throws(()=>main(['summarize',...dirs,practice]),{message})
+      assert.throws(()=>main(['review',...dirs.flatMap(dir=>[dir,'v','c','p'])]),{message})
+    }
+  }
+})
+
 test('summary leaves listening keys sealed and refuses malformed private input as a whole',t=>{
   const dir=summaryPair(t,'private-key',m=>{
     m.publication_decision='publish'

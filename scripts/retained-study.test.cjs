@@ -351,6 +351,43 @@ test('use timing exclusions before reading evidence and retain gaps in coverage'
   assert.equal(main([practice.log,practice.bundle]).eligible,0)
 })
 
+test('a stopped snapshot in either report slot takes precedence over a missing endpoint in both summaries',t=>{
+  const rows=['complete','missing','before','after','reported','practice'].map(id=>fixture(t,id))
+  const [,missing,before,after,reported,practice]=rows
+  reported.after.status='import_stopped'
+  practice.manual.prior_aa_exposure=practice.assisted.prior_aa_exposure=true
+  const args=rows.flatMap(x=>x.write())
+  const file=(x,slot)=>path.join(x.log,'retained-'+slot+'.json')
+  const stopped=(x,slot,patch={})=>fs.writeFileSync(file(x,slot),JSON.stringify({
+    schema:1,run:x.manifest.run,capture:x[slot].capture,variant:null,native:null,vocal:null,instrumental:null,
+    import_stopped:{reason:'missing_fx',muted_and_bypassed:false},...patch
+  }))
+  stopped(before,'before')
+  stopped(after,'after')
+  stopped(practice,'after')
+  fs.unlinkSync(file(missing,'before'))
+  fs.unlinkSync(file(before,'after'))
+  fs.unlinkSync(file(after,'before'))
+  const timing=paired.main(['summarize',...rows.map(x=>x.log)])
+  const study=main(args)
+  for (const key of ['submitted','eligible','excluded']) assert.deepEqual(study[key],timing[key])
+  assert.equal(study.excluded.prior_exposure,1)
+  assert.deepEqual(timing.timing,{included:2,import_stopped:3})
+  assert.equal(study.coverage.import_stopped,timing.timing.import_stopped)
+  assert.equal(study.coverage.missing,1)
+  assert.equal(study.coverage.compared,1)
+  assert.equal(study.controls.vocal.planned,1)
+  assert.doesNotMatch(JSON.stringify(study),/private-|missing_fx/)
+
+  stopped(before,'before',{run:'private-wrong-bundle'})
+  assert.throws(()=>main(args),/run and status/)
+  stopped(before,'before',{status:'unexpected'})
+  assert.throws(()=>main(args),/retained reports/)
+  stopped(before,'before')
+  fs.writeFileSync(file(before,'after'),'{')
+  assert.throws(()=>main(args),/retained reports/)
+})
+
 test('only distinct ordered captures contribute, even when the measured state is identical',t=>{
   const all=Array.from({length:7},(_,i)=>fixture(t,i))
   const [unchanged,copy,reexport,tied,reversed,legacy,partial]=all

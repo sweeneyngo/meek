@@ -108,15 +108,17 @@ fn near_harmonic(power: &[f32], hz: f64, f0: f64) -> bool {
 }
 
 // A second, quieter singer may supply the same overtone on several notes.
-// Veto this cue when a fundamental and second partial also explain the line.
+// Require two other partials to explain the line. For a second harmonic
+// check the third partial so the candidate cannot support itself.
 // The extra pitch is ambiguous, so leave it out of the report.
 fn possible_harmony(power: &[f32], total: f64, hz: f64) -> bool {
     // Reuse the pitch search range and the supporting partial power floor.
-    // Both lower peaks must project to the candidate within one bin.
-    (3..=(hz / 100.) as usize).any(|n| {
+    // Both peaks must project to the candidate within one bin.
+    (2..=(hz / 100.) as usize).any(|n| {
         let f = hz / n as f64;
+        let partials = if n == 2 { [1, 3] } else { [1, 2] };
         f <= 900.
-            && (1..=2).all(|h| {
+            && partials.into_iter().all(|h| {
                 let expected = f * f64::from(h);
                 let k = (expected / BIN).round() as usize;
                 let share = f64::from(power[k - 1] + power[k] + power[k + 1]) / total;

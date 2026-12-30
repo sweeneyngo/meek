@@ -254,6 +254,9 @@ enum Probe {
     LaterInterference,
     LaterBleed,
     NearHarmonic,
+    UpperVoice,
+    UpperFundamental,
+    BareLine,
     Faint,
 }
 
@@ -277,6 +280,11 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
     let mut voice = Audio::zeros(src.frames);
     let mut bed = Audio::zeros(src.frames);
     let mut phase = 0.0_f64;
+    // Keep the test line halfway between lead harmonics on each plateau.
+    let (hz, orders) = match case {
+        Probe::UpperVoice | Probe::UpperFundamental | Probe::BareLine => (1500., [5., 4., 3.]),
+        _ => (LINE, [11., 7., 5.]),
+    };
     for i in 0..src.frames {
         let case = if i >= 10 * SR && case == Probe::LaterInterference {
             Probe::Continuous
@@ -288,7 +296,7 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
             case
         };
         let t = TAU * i as f64 / SR as f64;
-        let line = (LINE * t).sin();
+        let line = (hz * t).sin();
         let shared = case == Probe::Shared && (local || i < 4 * PERIOD);
         let backing = 0.09 * (800. * t).sin() + if shared { 0.02 * line } else { 0. };
         let j = (i + PERIOD - 140 * SR / 1000) % PERIOD;
@@ -301,14 +309,19 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
             if j == 0 {
                 phase = 0.;
             }
-            let order = if case == Probe::Held { 11. } else { [11., 7., 5.][j / STEP] };
+            let order = if case == Probe::Held { 11. } else { orders[j / STEP] };
             let offset = match case {
                 Probe::NearHarmonic if local => 0.,
                 Probe::NearHarmonic => 0.05,
                 _ => 0.5,
             };
-            phase += TAU * LINE / ((order + offset) * SR as f64);
+            phase += TAU * hz / ((order + offset) * SR as f64);
             let body = phase.sin() + 0.5 * (2. * phase).sin() + 0.3 * (3. * phase).sin();
+            let harmony = match case {
+                Probe::UpperVoice => 0.1 * (750. * t).sin() + 0.08 * (2250. * t).sin(),
+                Probe::UpperFundamental => 0.1 * (750. * t).sin(),
+                _ => 0.,
+            };
             let level = match case {
                 Probe::Clean | Probe::Continuous | Probe::Hum => 0.,
                 Probe::Intermittent if local && !(5 * SR..6 * SR).contains(&i) => 0.,
@@ -320,7 +333,7 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
                 _ => 0.18,
             };
             let fade = j.min(WORD - j).min(SR / 100) as f64 / (SR / 100) as f64;
-            sample += fade * (body + level * line);
+            sample += fade * (body + harmony + level * line);
         }
         for ch in &mut voice.0 {
             ch[i] = (0.08 * sample) as f32;
@@ -330,6 +343,25 @@ fn pitch_probe(case: Probe, local: bool) -> Review {
         }
     }
     review_inputs(&voice, &bed, src.clone(), src, false).unwrap()
+}
+
+#[test]
+fn second_harmonic_of_a_held_upper_voice_is_not_an_independent_tone() {
+    for case in [Probe::BareLine, Probe::UpperFundamental, Probe::UpperVoice] {
+        let review = short_pitch_probe(case);
+        let cue = review
+            .observations
+            .iter()
+            .find(|o| matches!(o.kind, "persistent_tone" | "stationary_peak" | "local_tone"));
+        if case == Probe::UpperVoice {
+            assert!(cue.is_none(), "{cue:?}");
+        } else {
+            assert!(
+                cue.is_some_and(|o| o.kind == "persistent_tone" && (o.value - 1500.).abs() < 1.),
+                "{case:?}"
+            );
+        }
+    }
 }
 
 #[test]

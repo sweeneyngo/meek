@@ -20,7 +20,9 @@ Windows users can [print an optional preview offscreen](docs/guides/prepare.md#p
 
 ## Prepare your first session
 
-Install Rust 1.88 and put FFmpeg and ffprobe on your PATH. From this checkout, run
+On Windows, download the zip from the [latest release](https://github.com/sweeneyngo/meek/releases/latest), unzip it and follow **START-HERE.txt**. You also need FFmpeg.
+
+To build it yourself, install Rust 1.88 and put FFmpeg and ffprobe on your PATH. From this checkout, run
 
 ```sh
 cargo install --locked --path crates/cli

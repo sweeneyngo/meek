@@ -231,7 +231,7 @@ fn input(path: &Path, role: &str, stage: Option<&Path>) -> Result<Input> {
         ])
         .arg(&media)
         .output()
-        .map_err(|e| format!("ffprobe unavailable: {e}"))?;
+        .map_err(|e| crate::missing("ffprobe", &e))?;
     if !probe.status.success() {
         return Err("cannot read audio metadata".into());
     }
@@ -275,7 +275,7 @@ fn input(path: &Path, role: &str, stage: Option<&Path>) -> Result<Input> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("ffmpeg unavailable: {e}"))?;
+        .map_err(|e| crate::missing("ffmpeg", &e))?;
     let result = read_samples(child.stdout.take().unwrap(), channels, frames, rate);
     if result.is_err() {
         let _ = child.kill();

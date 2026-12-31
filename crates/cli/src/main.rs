@@ -139,6 +139,16 @@ fn whole(path: &str) -> String {
     std::path::absolute(path).map_or_else(|_| path.to_string(), |p| p.display().to_string())
 }
 
+/// Most people meet this on their first run, so say what to do about it.
+pub(crate) fn missing(program: &str, e: &std::io::Error) -> String {
+    let help = match e.kind() {
+        std::io::ErrorKind::NotFound if cfg!(windows) => ". Install FFmpeg with \"winget install Gyan.FFmpeg\", then open a new terminal",
+        std::io::ErrorKind::NotFound => ". Install FFmpeg, then open a new terminal",
+        _ => "",
+    };
+    format!("{program} unavailable: {e}{help}")
+}
+
 pub(crate) fn load(path: &str) -> Result<Audio, String> {
     decode(path, &["-ar", &SR.to_string()])
 }
@@ -150,7 +160,7 @@ fn decode(path: &str, rate: &[&str]) -> Result<Audio, String> {
         .args(rate)
         .args(["-f", "f32le", "-"])
         .output()
-        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
+        .map_err(|e| missing("ffmpeg", &e))?;
     if !out.status.success() {
         eprint!("{}", String::from_utf8_lossy(&out.stderr));
         return Err(format!("{} can't be read. Is it a sound file?", file_name(path)));
@@ -188,7 +198,7 @@ fn encode(path: &str, x: &Audio, codec: &str) -> Result<(), String> {
         ])
         .stdin(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
+        .map_err(|e| missing("ffmpeg", &e))?;
     let bytes: Vec<u8> = x.0[0]
         .iter()
         .zip(&x.0[1])

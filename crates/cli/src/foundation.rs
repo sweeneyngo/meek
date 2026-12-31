@@ -187,9 +187,8 @@ pub(super) fn labels(stages: &[Stage], sends: &[Return]) -> String {
     out
 }
 
-pub(super) fn shelf(tone: &meek_core::prepare::Tone) -> Option<Stage> {
-    let gain = tone.shelf_gain_db?;
-    Some(Stage {
+pub(super) fn tone(tone: &meek_core::prepare::Tone) -> Option<Stage> {
+    (tone.bell_gain_db > 0. || tone.shelf_gain_db > 0.).then(|| Stage {
         role: "tone",
         effect: "ReaEQ",
         eq_band: Some(EqBand {
@@ -199,9 +198,13 @@ pub(super) fn shelf(tone: &meek_core::prepare::Tone) -> Option<Stage> {
         }),
         wet_points: vec![],
         controls: vec![
+            control(3, "Freq-Band 2", tone.bell_hz, "Hz"),
+            control(4, "Gain-Band 2", tone.bell_gain_db, "dB"),
+            control(5, "BW-Band 2", tone.bell_octaves, "octaves"),
             control(9, "Freq-High Shelf 4", tone.shelf_hz, "Hz"),
-            control(10, "Gain-High Shelf 4", gain, "dB"),
+            control(10, "Gain-High Shelf 4", tone.shelf_gain_db, "dB"),
             control(11, "BW-High Shelf 4", 0.8, "octaves"),
+            control(15, "Global Gain", tone.trim_db, "dB"),
         ],
     })
 }

@@ -4,16 +4,16 @@ use meek_core::{
 };
 use std::f64::consts::TAU;
 
-// Eight seconds of a steady vowel. Only the 3 kHz part and one loud high consonant per second vary.
-fn read(presence_db: f64, burst: f64, level: f64, rate: usize) -> Option<Tone> {
+// Eight seconds of a steady vowel at 400 Hz. Only its 1.6 kHz and 10 kHz parts and one loud high consonant per second vary.
+fn read(mid_db: f64, air_db: f64, burst: f64, level: f64, rate: usize) -> Option<Tone> {
     let frames = 8 * SR;
     let (mut v, mut b) = (Audio::zeros(frames), Audio::zeros(frames));
     for i in 0..frames {
         let sine = |hz: f64| (TAU * hz * i as f64 / SR as f64).sin();
         let voice = if burst > 0. && i % SR < SR / 10 {
-            burst * sine(5000.)
+            burst * sine(8000.)
         } else {
-            0.1 * (sine(400.) + 10f64.powf(presence_db / 20.) * sine(3200.))
+            0.1 * (sine(400.) + 10f64.powf(mid_db / 20.) * sine(1600.) + 10f64.powf(air_db / 20.) * sine(10000.))
         };
         for c in 0..2 {
             v.0[c][i] = (level * voice) as f32;
@@ -35,25 +35,44 @@ fn read(presence_db: f64, burst: f64, level: f64, rate: usize) -> Option<Tone> {
 }
 
 #[test]
-fn only_a_dark_voice_gets_a_bounded_shelf() {
-    let bright = read(-6., 0., 1., SR).unwrap();
-    assert!((bright.presence_db + 6.).abs() < 0.2, "{bright:?}");
-    assert_eq!(bright.shelf_gain_db, None);
-    let slight = read(-10.8, 0., 1., SR).unwrap().shelf_gain_db.unwrap();
-    assert!((1.0..6.0).contains(&slight), "{slight}");
-    assert_eq!(read(-30., 0., 1., SR).unwrap().shelf_gain_db, Some(6.));
+fn each_band_is_raised_only_when_it_is_below_records() {
+    let gains = |mid, air| {
+        let t = read(mid, air, 0., 1., SR).unwrap();
+        (t.bell_gain_db, t.shelf_gain_db)
+    };
+    let bright = read(-5., -18., 0., 1., SR).unwrap();
+    assert!((bright.mid_db + 5.).abs() < 0.2 && (bright.air_db + 18.).abs() < 0.2, "{bright:?}");
+    assert_eq!((bright.bell_gain_db, bright.shelf_gain_db, bright.trim_db), (0., 0., 0.));
+    let (bell, shelf) = gains(-9., -18.);
+    assert!((1.0..6.0).contains(&bell) && shelf == 0., "{bell} {shelf}");
+    let (bell, shelf) = gains(-5., -25.);
+    assert!(bell == 0. && (3.0..8.0).contains(&shelf), "{bell} {shelf}");
+    assert_eq!(gains(-30., -45.), (6., 12.));
 }
 
 #[test]
-fn neither_consonants_nor_export_level_set_the_shelf() {
-    let dull = read(-14., 0., 1., SR).unwrap();
-    let sharp = read(-14., 0.2, 1., SR).unwrap();
-    assert!((dull.presence_db - sharp.presence_db).abs() < 0.3, "{dull:?} {sharp:?}");
-    assert_eq!(dull.shelf_gain_db, sharp.shelf_gain_db);
-    assert_eq!(dull.presence_db, read(-14., 0., 0.25, SR).unwrap().presence_db);
+fn neither_consonants_nor_export_level_set_the_tone() {
+    let dull = read(-10., -26., 0., 1., SR).unwrap();
+    let sharp = read(-10., -26., 0.2, 1., SR).unwrap();
+    assert!((dull.air_db - sharp.air_db).abs() < 0.3, "{dull:?} {sharp:?}");
+    assert_eq!((dull.bell_gain_db, dull.shelf_gain_db), (sharp.bell_gain_db, sharp.shelf_gain_db));
+    let quiet = read(-10., -26., 0., 0.25, SR).unwrap();
+    assert_eq!(
+        (dull.mid_db, dull.air_db, dull.trim_db),
+        (quiet.mid_db, quiet.air_db, quiet.trim_db)
+    );
 }
 
 #[test]
-fn a_narrow_file_cannot_ask_for_brightness() {
-    assert_eq!(read(-30., 0., 1., 22050), None);
+fn the_trim_takes_back_what_the_eq_adds() {
+    // Much of this voice sits at 1.6 kHz, so the bell alone makes it louder.
+    let lifted = read(-7.5, -45., 0., 1., SR).unwrap();
+    assert!((-4.0..-0.3).contains(&lifted.trim_db), "{lifted:?}");
+}
+
+#[test]
+fn a_file_without_a_top_cannot_ask_for_one() {
+    assert_eq!(read(-30., -30., 0., 1., 22050), None);
+    let cut = read(-10., -90., 0., 1., SR).unwrap();
+    assert!(cut.air_db < -50. && cut.shelf_gain_db == 0. && cut.bell_gain_db > 0., "{cut:?}");
 }

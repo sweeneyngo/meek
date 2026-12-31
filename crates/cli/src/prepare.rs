@@ -372,7 +372,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     let tone = (o.tone && foundation.is_some())
         .then(|| meek_core::prepare::tone(&v.audio, &b.audio, p))
         .flatten();
-    stages.extend(tone.as_ref().and_then(native::shelf));
+    stages.extend(tone.as_ref().and_then(native::tone));
     let (sends, estimate) = if o.space {
         let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
         let estimate =

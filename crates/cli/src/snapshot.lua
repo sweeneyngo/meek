@@ -227,7 +227,7 @@ local function eq_band(t,slot)
   return ('{"index":1,"type":%d,"enabled":%s}'):format(kind,tostring(enabled))
 end
 
--- Nil on every other ReaEQ, including one whose Band 2 has moved.
+-- Nil on every other ReaEQ, including one whose Band 2 is not a bell.
 local function eq_shelf(t,slot)
   local kind,enabled=read_eq(t,slot,true)
   return kind and (',"eq_shelf":{"index":3,"type":%d,"enabled":%s}'):format(kind,tostring(enabled)) or ""

@@ -1,29 +1,63 @@
-//! Vocal brightness against a range measured on finished records. An optional audition, never a verdict on the voice.
+//! Vocal tone against finished records. An optional audition, never a verdict on the voice.
 use super::{Audio, HOP, MixPlan, Serialize, T, db, foundation::hop_rms, median, rounded, track};
 use crate::compare::{Band, Kind, response};
-use crate::dsp::NB;
+use crate::dsp::{BINS, NB, SR};
 
-/// Dark edge (25th percentile) on finished records. The typical one is about 2 dB brighter.
-const EDGE_DB: f64 = -10.5;
-const SHELF_HZ: f64 = 3500.;
-/// Every step also raises consonants. On measured mixes, 6 dB kept S sounds below finished records with singers
-/// of similar pitch. More gain brought few further voices into their range.
-const MOST_DB: f64 = 6.;
+/// Typical readings on finished records, by this same measure. Artists held back from setting them agree.
+const TYPICAL_MID_DB: f64 = -6.7;
+const TYPICAL_AIR_DB: f64 = -20.8;
+/// Dry voices lack 1.6 to 2 kHz and everything above 8 kHz. One shelf cannot fill both.
+const BELL_HZ: f64 = 2200.;
+const BELL_OCTAVES: f64 = 2.;
+const MOST_BELL_DB: f64 = 6.;
+const SHELF_HZ: f64 = 4500.;
+/// On measured mixes this much brought S sounds up to finished records with singers of similar pitch, not past them.
+const MOST_SHELF_DB: f64 = 12.;
+/// Nothing but noise or an old lossy export reads this low, so there is no top to raise.
+const NO_AIR_DB: f64 = -50.;
 
 /// Typical power relative to 250-800 Hz in paired active frames, before rides, inserts and faders.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Tone {
     pub frames: usize,
-    /// 2 to 6.3 kHz. The median frame is usually a vowel, so a few sharp consonants cannot set it.
-    pub presence_db: f64,
-    pub edge_db: f64,
+    /// 1.25 to 2.5 kHz. The median frame is usually a vowel, so a few sharp consonants cannot set it.
+    pub mid_db: f64,
+    pub typical_mid_db: f64,
+    /// 8 to 14 kHz.
+    pub air_db: f64,
+    pub typical_air_db: f64,
+    pub bell_hz: f64,
+    pub bell_octaves: f64,
+    pub bell_gain_db: f64,
     pub shelf_hz: f64,
-    pub shelf_gain_db: Option<f64>,
+    pub shelf_gain_db: f64,
+    /// Takes back the loudness the EQ adds, so the planned level still holds.
+    pub trim_db: f64,
 }
 
-fn level(bands: &[f64; NB]) -> f64 {
-    let share = |low: f64, high: f64| -> f64 { (0..NB).filter(|&j| (low..high).contains(&T.centers[j])).map(|j| bands[j]).sum() };
-    db((share(1900., 7000.) / share(240., 900.).max(1e-20)).clamp(1e-9, 1e9))
+type Bands = [f64; NB];
+
+fn share(bands: &Bands, shape: &Bands, low: f64, high: f64) -> f64 {
+    (0..NB)
+        .filter(|&j| (low..high).contains(&T.centers[j]))
+        .map(|j| bands[j] * 10f64.powf(shape[j] / 10.))
+        .sum()
+}
+
+fn against_low_mids(frames: &[Bands], shape: &Bands, low: f64, high: f64) -> f64 {
+    let level = |f: &Bands| db((share(f, shape, low, high) / share(f, shape, 240., 900.).max(1e-20)).clamp(1e-9, 1e9));
+    median(&frames.iter().map(level).collect::<Vec<_>>())
+}
+
+/// The smallest half-decibel step from 1 dB that reaches the target, or the most allowed.
+fn step(before: f64, target: f64, most: f64, after: impl Fn(f64) -> f64) -> f64 {
+    if before >= target {
+        return 0.;
+    }
+    (2..(2. * most) as usize)
+        .map(|n| n as f64 / 2.)
+        .find(|&gain| after(gain) >= target)
+        .unwrap_or(most)
 }
 
 /// None without three seconds of paired activity, or when the file cannot carry the top of the shelf.
@@ -34,7 +68,7 @@ pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
     let (vt, bt) = (track(v, false), track(b, false));
     let loud = |k: f32| db(f64::from(k).max(1e-20));
     let gate = (vt.k.iter().map(|&k| loud(k)).fold(f64::NEG_INFINITY, f64::max) - 28.).max(-85.);
-    let frames: Vec<[f64; NB]> = p
+    let frames: Vec<Bands> = p
         .phrases
         .iter()
         .flat_map(|&[a, z]| a / HOP..z / HOP)
@@ -46,32 +80,37 @@ pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
     if frames.len() < 300 {
         return None;
     }
-    let presence = |gain: f64| {
-        let shape = response(&Band {
-            kind: Kind::HighShelf,
-            freq: SHELF_HZ,
-            gain,
-            bw: 1.,
-        });
-        median(
-            &frames
-                .iter()
-                .map(|f| level(&std::array::from_fn(|j| f[j] * 10f64.powf(shape[j] / 10.))))
-                .collect::<Vec<_>>(),
-        )
+    let shape = |kind, freq, bw| move |gain| response(&Band { kind, freq, gain, bw });
+    let (bell, shelf) = (shape(Kind::Bell, BELL_HZ, BELL_OCTAVES), shape(Kind::HighShelf, SHELF_HZ, 1.));
+    let mid = |shape: &Bands| against_low_mids(&frames, shape, 1200., 2600.);
+    let air = |shape: &Bands| against_low_mids(&frames, shape, 7900., 14500.);
+    let (mid_db, air_db) = (mid(&[0.; NB]), air(&[0.; NB]));
+    let bell_gain = step(mid_db, TYPICAL_MID_DB, MOST_BELL_DB, |g| mid(&bell(g)));
+    let shelf_gain = if air_db < NO_AIR_DB {
+        0.
+    } else {
+        step(air_db, TYPICAL_AIR_DB, MOST_SHELF_DB, |g| air(&shelf(g)))
     };
-    let before = presence(0.);
-    let gain = (before < EDGE_DB).then(|| {
-        (2..(2. * MOST_DB) as usize)
-            .map(|n| n as f64 / 2.)
-            .find(|&gain| presence(gain) >= EDGE_DB)
-            .unwrap_or(MOST_DB)
+    let (bell, shelf) = (bell(bell_gain), shelf(shelf_gain));
+    let weight: Bands = std::array::from_fn(|j| {
+        let bin = (T.centers[j] * 2. * (BINS - 1) as f64 / SR as f64).round() as usize;
+        f64::from(T.k_weight[bin])
     });
+    let louder = |f: &Bands| {
+        let power = |shape: &dyn Fn(usize) -> f64| (0..NB).map(|j| f[j] * weight[j] * shape(j)).sum::<f64>().max(1e-20);
+        db(power(&|j| 10f64.powf((bell[j] + shelf[j]) / 10.)) / power(&|_| 1.))
+    };
     Some(Tone {
         frames: frames.len(),
-        presence_db: rounded(before),
-        edge_db: EDGE_DB,
+        mid_db: rounded(mid_db),
+        typical_mid_db: TYPICAL_MID_DB,
+        air_db: rounded(air_db),
+        typical_air_db: TYPICAL_AIR_DB,
+        bell_hz: BELL_HZ,
+        bell_octaves: BELL_OCTAVES,
+        bell_gain_db: bell_gain,
         shelf_hz: SHELF_HZ,
-        shelf_gain_db: gain,
+        shelf_gain_db: shelf_gain,
+        trim_db: 0. - (median(&frames.iter().map(louder).collect::<Vec<_>>()) * 10.).round() / 10.,
     })
 }

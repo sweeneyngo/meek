@@ -373,7 +373,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     };
     let targets = learned.as_ref().map(|l| l.targets.clone()).unwrap_or_default();
     let sources = [v.source.clone(), b.source.clone()];
-    let review = review_toward(&v.audio, &b.audio, sources, o.neutral, o.responsive, &targets)?;
+    let mut review = review_toward(&v.audio, &b.audio, sources, o.neutral, o.responsive, &targets)?;
     let Review {
         plan: p,
         foundation,
@@ -406,6 +406,9 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     } else {
         (vec![], None)
     };
+    if let Some(tone) = &tone {
+        meek_core::prepare::watch::make_room(&v.audio, &b.audio, &mut review.plan, tone);
+    }
     let checks = meek_core::prepare::watch::checks(&v.audio, &b.audio, &review, tone.as_ref(), learned.as_ref());
     let result = Prepared {
         review,

@@ -1,8 +1,8 @@
 use meek_core::{
     dsp::{Audio, SR},
     prepare::{
-        MixPlan, Ride, Source, review_with_inserts,
-        watch::{LEAST_CLARITY, checks, clarity, passages, planned},
+        MixPlan, Ride, Source, review_with_inserts, tone,
+        watch::{LEAST_CLARITY, checks, clarity, make_room, passages, planned},
     },
 };
 
@@ -95,4 +95,26 @@ fn the_prediction_applies_faders_and_ride_ramps() {
     assert!(ramp > voice.0[0][SR] && ramp < voice.0[0][5 * SR]);
     assert!((db(bed.0[1][SR]) + 12.).abs() < 0.01);
     assert_eq!(passages(&[voice, bed]).len(), 1);
+}
+
+#[test]
+fn peaks_from_the_tone_eq_get_headroom_without_moving_the_balance() {
+    let (v, b) = (voice(20, |_| 0.35), noise(20, 0.3));
+    let mut plan = review_with_inserts(&v, &b, source(&v), source(&b), false, true).unwrap().plan;
+    let mut eq = tone(&v, &b, &plan).unwrap();
+    (eq.bell_gain_db, eq.shelf_gain_db, eq.trim_db) = (6., 12., 0.);
+    let peak = |plan: &MixPlan| {
+        let [x, y] = planned(&v, &b, plan, Some(&eq));
+        let sum = |c: usize| x.0[c].iter().zip(&y.0[c]).map(|(a, b)| (a + b).abs()).fold(0., f32::max);
+        20. * sum(0).max(sum(1)).log10()
+    };
+    let gap = plan.vocal_db - plan.instrumental_db;
+    assert!(peak(&plan) > -0.9, "{}", peak(&plan));
+    make_room(&v, &b, &mut plan, &eq);
+    assert!((-1.05..=-0.99).contains(&peak(&plan)), "{}", peak(&plan));
+    assert!((plan.vocal_db - plan.instrumental_db - gap).abs() < 0.011);
+    // Room once made is enough.
+    let (before, reasons) = (plan.vocal_db, plan.reasons.len());
+    make_room(&v, &b, &mut plan, &eq);
+    assert_eq!((plan.vocal_db, plan.reasons.len()), (before, reasons));
 }

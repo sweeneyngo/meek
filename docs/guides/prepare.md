@@ -16,6 +16,8 @@ If **Balance sensitivity** appears in `plan.reasons`, compare the cited passage 
 
 The warning may include an **Optional vocal trial**. If several omissions tie for the largest change, the warning names the earliest one. Every tied omission must leave a measured gap within 1 dB of zero. AA suggests the move closest to halfway back toward the original balance that keeps the full recording and every tied estimate within 1 dB before rides and FX. If no single move fits, the warning stands alone. Use the signed `--trial-vocal-db` change from the planned fader in the [preview helper](#print-a-fresh-aa-session-offscreen). Compare at matched loudness and check rendered peaks. The suggestion is never applied automatically.
 
+When the tone EQ would push the planned sum above −1 dBFS, AA lowers both faders by the same amount. Compression, room and echo are not part of that estimate, so check the rendered peaks.
+
 With at least 16 seconds on the shared timeline, AA recalculates the balance while omitting one 8-second block at a time, starting every 4 seconds. It keeps the original activity gate and phrases. Each estimate needs at least 8 seconds of remaining paired frames, a median difference within ±24 dB and a median absolute deviation no greater than 6 dB. AA applies the same ±24 dB limit and rounds to 0.01 dB. It reports the largest change in relative trim of at least 1 dB, choosing the earliest block on a tie.
 
 ## Read the report

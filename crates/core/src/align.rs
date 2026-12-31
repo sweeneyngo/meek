@@ -1,7 +1,7 @@
 use realfft::RealFftPlanner;
 use realfft::num_complex::Complex;
 
-use crate::dsp::{Audio, FPS, HOP, coarse_lag, envelope, fine_lag, shift, subtract};
+use crate::dsp::{Audio, FPS, HOP, SR, coarse_lag, envelope, fine_lag, shift, subtract};
 use crate::features::{Track, bleed, track};
 use crate::stats::argmax;
 
@@ -138,6 +138,57 @@ fn correlate(target: &[f64], x: &[f64]) -> Vec<f64> {
     (1 - x.len() as isize..target.len() as isize)
         .map(|l| c[l.rem_euclid(size as isize) as usize] / norm)
         .collect()
+}
+
+/// Where a mix starts in its own instrumental, by the sound itself. `align_to` goes by loudness, and a loud voice over
+/// a part of a song can send that to another place.
+pub fn locate(inst: &Audio, mix: &Audio) -> isize {
+    const STEP: usize = 8;
+    let small = |x: &Audio| -> Vec<f64> {
+        let mono = x.0[0].chunks_exact(STEP).zip(x.0[1].chunks_exact(STEP));
+        mono.map(|(l, r)| l.iter().chain(r).map(|&s| f64::from(s)).sum()).collect()
+    };
+    let (a, b) = (small(inst), small(mix));
+    let size = (a.len() + b.len()).next_power_of_two();
+    let mut planner = RealFftPlanner::<f64>::new();
+    let (fwd, inv) = (planner.plan_fft_forward(size), planner.plan_fft_inverse(size));
+    let spectrum = |v: &[f64]| {
+        let mut buf = vec![0.0; size];
+        buf[..v.len()].copy_from_slice(v);
+        let mut out = fwd.make_output_vec();
+        fwd.process(&mut buf, &mut out).expect("locating fft");
+        out
+    };
+    let mut both: Vec<Complex<f64>> = spectrum(&a).iter().zip(spectrum(&b)).map(|(a, b)| a * b.conj()).collect();
+    both[0].im = 0.0;
+    both[size / 2].im = 0.0;
+    let mut fits = vec![0.0; size];
+    inv.process(&mut both, &mut fits).expect("locating ifft");
+    let best = (0..size).max_by(|&i, &j| fits[i].abs().total_cmp(&fits[j].abs())).unwrap_or(0);
+    let coarse = if best < a.len() {
+        best as isize
+    } else {
+        best as isize - size as isize
+    } * STEP as isize;
+    // Then to the sample, over up to ten seconds where both sound.
+    let first = coarse.max(0);
+    let length = (mix.len() as isize + coarse.min(0)).min(inst.len() as isize - first).max(0);
+    let from = first + (length - 10 * SR as isize).max(0) / 2;
+    let fit = |lag: isize| {
+        let mut sum = 0.0;
+        for i in from..from + length.min(10 * SR as isize) {
+            if let (Ok(i), Ok(j)) = (usize::try_from(i), usize::try_from(i - lag))
+                && i < inst.len()
+                && j < mix.len()
+            {
+                sum += f64::from(inst.0[0][i] + inst.0[1][i]) * f64::from(mix.0[0][j] + mix.0[1][j]);
+            }
+        }
+        sum.abs()
+    };
+    (coarse - 16..=coarse + 16)
+        .max_by(|&a, &b| fit(a).total_cmp(&fit(b)))
+        .unwrap_or(coarse)
 }
 
 pub struct Separated {

@@ -103,7 +103,11 @@ pub struct Stored {
 
 pub fn home() -> PathBuf {
     std::env::var_os("MEEK_HOME").map_or_else(
-        || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share/meek"),
+        || {
+            // Windows sets only USERPROFILE. Without it everything would land in the current folder.
+            let user = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+            PathBuf::from(user.unwrap_or_default()).join(".local/share/meek")
+        },
         PathBuf::from,
     )
 }

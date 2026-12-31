@@ -33,6 +33,8 @@ pub struct Response {
     pub leveling_below_gate_dbfs: Option<f64>,
     pub post_ride_frames: usize,
     pub post_ride_range_db: Option<f64>,
+    /// Finished records move at least this much, so a steadier voice is not compressed.
+    pub typical_range_db: f64,
     pub estimated_crest_reduction_db: Option<f64>,
     pub burst_relative_db: Option<f64>,
     pub leveling_ratio: Option<f64>,
@@ -113,8 +115,9 @@ pub(super) fn suggest(
     p: &MixPlan,
     gate: f64,
     notes: &[Observation],
-    responsive: bool,
+    typical_range_db: Option<f64>,
 ) -> Option<Foundation> {
+    let responsive = typical_range_db.is_some();
     let mut levels = vec![];
     let mut drive = Drive::default();
     let mut overlap = 0;
@@ -199,10 +202,10 @@ pub(super) fn suggest(
         leveling_threshold_db: (range >= 5. && high >= -36.).then(|| (high - 1.).clamp(-32., -8.).round()),
         deess_threshold_db: (bursts.len() >= 3 && p.vocal.rate >= 24000).then(|| (median(&bursts) - 4.).clamp(-36., -12.).round()),
     };
-    if let Some((typical, deess_range)) = detector {
+    if let Some(((typical, deess_range), typical_range_db)) = detector.zip(typical_range_db) {
         let relative = (!bursts.is_empty()).then(|| rounded(median(&bursts) - typical));
         let selection = super::deess::select(x, v, gate, p, &events, typical, &deess_range);
-        let leveling = drive.evaluate(&selection, notes, bed_end, &b.k, bed_audio);
+        let leveling = drive.evaluate(&selection, notes, bed_end, &b.k, bed_audio, typical_range_db);
         result.leveling_threshold_db = leveling.threshold;
         result.deess_threshold_db = selection.threshold;
         result.eq_gain_db = result.eq_gain_db.map(|_| -((share / 20.).round() * 0.5).clamp(0.5, 1.5));
@@ -214,6 +217,7 @@ pub(super) fn suggest(
             leveling_below_gate_dbfs: leveling.below_gate_dbfs,
             post_ride_frames: leveling.frames,
             post_ride_range_db: leveling.range_db,
+            typical_range_db,
             estimated_crest_reduction_db: leveling.estimated_crest_reduction_db,
             burst_relative_db: relative,
             deess_range,

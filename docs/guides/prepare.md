@@ -30,6 +30,37 @@ AA also follows the backing through the song. Over four seconds, the voice usual
 
 Other suggested section changes are never applied for you.
 
+## Teach AA with records you like
+
+AA aims at a built-in set of finished records. Add your own and it aims closer to them. You need the finished song and its instrumental.
+
+```sh
+meek records add --mix song.flac --inst "song (instrumental).flac"
+meek records list
+meek records forget 2
+```
+
+AA subtracts the instrumental to find the voice, then measures it in 30-second passages. If you have the finished voice on its own, pass `--vocal` in place of `--mix`. Only names, dates, file fingerprints and measurements are kept, in `records.json` inside the meek folder. No audio is copied.
+
+- **Learning starts at three records.** Each target moves toward the middle of yours. Four records weigh as much as the built-in set and more weigh more. In leave-one-out tests on 22 artists with at least four excerpts, an artist's other songs predicted the next one better than the built-in middle on every measure. The smallest errors came from counting the built-in set as zero to four records. AA uses four, the cautious end.
+- **Records that disagree change nothing.** If yours vary more than the built-in ones on a measure, that target stays put.
+- **There are limits.** No target leaves the range of eight in ten built-in records.
+- **What moves.** Voice level, the loudness movement below which AA skips compression, clarity, brightness and dryness. The low-end limit stays fixed, because it depends on how high the singer is.
+
+`prepare` then uses your records by default. The report lists every change under `records`. Add `--no-records` for the built-in targets.
+
+Do not add your own mixes. AA would learn their problems too. Compare them instead.
+
+### See where your mix differs
+
+```sh
+meek records compare --mix "my mix.wav" --inst "instrumental.wav"
+```
+
+This shows the same measures beside the range of eight in ten finished records, with one thing to try for each that falls outside. It also lists passages where the voice gets too quiet or too loud. A mix that covers only part of the song works. Add `--json` for every passage.
+
+These are measurements of an estimated voice. On six known voices in mixes pushed 4 dB into a limiter, subtraction read clarity and brightness within 0.2 dB and level within 0.3 dB. EQ on the whole mix shifts the reading, and so does heavy limiting. An unusual sound can be on purpose.
+
 ## Make a session
 
 1. Export the dry vocal and mastered backing from the same timeline start. Retain rests and tails. Use different files with one or two channels, PCM WAV or FLAC, 8–192 kHz, at most 900 seconds and 1.1 GB each. Install ffmpeg and ffprobe on PATH.
@@ -80,7 +111,7 @@ The responsive option adjusts three inserts. Each can be omitted independently.
 
 - ReaEQ keeps the same band. For qualifying overlap below 30%, try a 0.5 dB cut. From 30% to below 50%, try 1 dB. At 50% or above, try 1.5 dB. Bypass if vowels lose body.
 - AA estimates the ReaComp input level after pre-FX gain rides, before any inserts or track fader. Each 10 ms block on a ride plateau includes the planned cut. The two 20 ms ramps are omitted because the host sets their curve. Three seconds of eligible blocks are required. The threshold is 1 dB below the 85th percentile, rounded to the nearest 0.1 dB between −37 and −8 dB. This lets the detector follow quieter exports without changing the media. The fixed Foundation trial keeps its own settings.
-- Skip leveling when that percentile is below −36 dBFS or its spread above the 20th percentile is under 7.5 dB. Voices on typical finished records move 9.2 dB by this measure, or 6.9 dB in artists held back from the first set. More compression would only flatten a steadier voice. AA checks the input limit before rounding. When input level alone rules out leveling despite recurring peaks, the report explains the skip and gives the approximate 85th percentile in `foundation.evidence.response.leveling_below_gate_dbfs`. Listen for peaks that stand out against the backing before adding compression.
+- Skip leveling when that percentile is below −36 dBFS or its spread above the 20th percentile is under 7.5 dB, or the limit set by [records you added](#teach-aa-with-records-you-like). Voices on typical finished records move 9.2 dB by this measure, or 6.9 dB in artists held back from the first set. More compression would only flatten a steadier voice. AA checks the input limit before rounding. When input level alone rules out leveling despite recurring peaks, the report explains the skip and gives the approximate 85th percentile in `foundation.evidence.response.leveling_below_gate_dbfs`. Listen for peaks that stand out against the backing before adding compression.
 - Start the one-second windows at the first paired activity frame that passes the dry vocal RMS check (at least −65 dBFS). Store all listening times on the project clock. Leading silence alone should not split a peak across two windows. A soft pickup can still change the starting point.
 - Count a qualifying window only if at least one strong run starts there. Consecutive 10 ms frames above the threshold and at least 3 dB above their window median form one run across a boundary. A missing or weaker frame separates runs. A continuation can still supply a recovery cue. Window counts do not measure how many syllables need compression.
 - Check each second with at least 400 ms of eligible audio outside rides, marked sustained lifts and consonants selected for de-essing. A marked lift contributes to the input spread but cannot count as two peaks when it crosses a second boundary. Exclude the complete selected burst, including its two dry edges, from the peak count. Other peaks in the same second still count. The compressor comes first in the chain, so its input spread still includes these consonants. The 90th percentile of those blocks must exceed the proposed threshold and rise at least 3 dB above their median. Require at least three such seconds and at least 10% of usable seconds. The ratio starts at 1.5 to 1 and rises by 0.1 per dB of spread above 5 dB, capped at 2 to 1.

@@ -1,5 +1,5 @@
 //! Conservative send auditions. Dry input levels predict exposure, not wet loudness.
-use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, db, rounded};
+use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, Targets, db, rounded};
 use crate::dsp::Filter;
 use crate::stats::percentile;
 
@@ -47,13 +47,12 @@ impl SpaceCheck {
 }
 
 // On finished records the voice typically falls about 120 dB per second, and the
-// driest tenth above about 160. Separation makes them look slightly drier than they are.
-const TYPICAL_FALL: f64 = 120.;
-const DRY_FALL: f64 = 160.;
+// driest tenth about 40 faster. Separation makes them look slightly drier than they are.
+const DRY_FALL: f64 = 40.;
 const MOST_EXTRA_DB: f64 = 6.;
 
 /// Median drop over 40 ms wherever a band falls from within 20 dB of its loud level. Mean of four bands.
-fn fall(x: &Audio) -> Option<f64> {
+pub(super) fn fall(x: &Audio) -> Option<f64> {
     let pass = |hz: f64, high: bool| {
         let w = std::f64::consts::TAU * hz / SR as f64;
         let (c, alpha) = (w.cos(), w.sin() * std::f64::consts::FRAC_1_SQRT_2);
@@ -143,6 +142,11 @@ fn power(x: &Audio) -> Vec<f64> {
 
 /// Use the same validated inputs as review_inputs. Policy and eligibility use the nearest analysis hop.
 pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_ms: f64) -> Ambience {
+    ambience_toward(v, b, p, notes, delay_ms, &Targets::default())
+}
+
+/// The same with targets that added records have moved.
+pub fn ambience_toward(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_ms: f64, targets: &Targets) -> Ambience {
     let mut result = Ambience {
         room_db: None,
         echo_db: None,
@@ -198,9 +202,9 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
     result.echo_exposure_db = exposure(delay);
     let Some(room) = result.room_exposure_db else { return result };
     result.fall_db_per_s = fall(v);
-    let extra = result.fall_db_per_s.map_or(0., |f| {
-        MOST_EXTRA_DB * ((f - TYPICAL_FALL) / (DRY_FALL - TYPICAL_FALL)).clamp(0., 1.)
-    });
+    let extra = result
+        .fall_db_per_s
+        .map_or(0., |f| MOST_EXTRA_DB * ((f - targets.fall_db_per_s) / DRY_FALL).clamp(0., 1.));
     // A whole-dB step here can change a later tail for a 0.01 dB exposure shift.
     let reduction = |x: f64| ((x - 4.) * 0.65).clamp(0., 6.);
     // Only a recording drier than typical records goes above -18 dB.

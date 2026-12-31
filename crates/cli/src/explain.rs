@@ -26,12 +26,16 @@ pub(super) fn deess_note(value: &Value, event: &Value) -> &'static str {
     }
 }
 
+fn moves_enough(response: &Value) -> Option<bool> {
+    Some(response["post_ride_range_db"].as_f64()? >= response["typical_range_db"].as_f64().unwrap_or(5.))
+}
+
 // Mirror the responsive count rule. Counts alone cannot tell us how close
 // any individual crest came to qualifying.
 fn leveling_count(response: &Value) -> Option<(u64, u64)> {
     let active = response["active_windows"].as_u64()?;
     let peaks = response["peak_windows"].as_u64()?;
-    if active < 3 || peaks > active || response["post_ride_frames"].as_u64()? < 300 || response["post_ride_range_db"].as_f64()? < 5. {
+    if active < 3 || peaks > active || response["post_ride_frames"].as_u64()? < 300 || !moves_enough(response)? {
         return None;
     }
     Some((peaks, active.div_ceil(10).max(3)))
@@ -209,6 +213,11 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     {
         notes.push(format!(
             "Leveling | {peaks} windows qualified, one short of the required {minimum}."
+        ));
+    } else if moves_enough(&evidence["response"]) == Some(false) && evidence["response"]["peak_windows"].as_u64() >= Some(3) {
+        notes.push(format!(
+            "Leveling | Skipped. The voice moves {} dB and finished records {} dB or more, so compression would flatten it.",
+            evidence["response"]["post_ride_range_db"], evidence["response"]["typical_range_db"]
         ));
     }
     path.push("vocal fader");

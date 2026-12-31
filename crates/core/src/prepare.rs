@@ -6,13 +6,15 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 mod ambience;
-pub use ambience::{Ambience, SpaceCheck, ambience};
+pub use ambience::{Ambience, SpaceCheck, ambience, ambience_toward};
 mod compression;
 pub use compression::LevelingCheck;
 mod deess;
 pub use deess::DeessRange;
 mod foundation;
 pub use foundation::{EqAudition, Foundation, Response};
+pub mod records;
+use records::Targets;
 mod resonance;
 pub use resonance::{PeakSupport, ToneEvidence};
 mod review;
@@ -22,7 +24,7 @@ mod sensitivity;
 pub use review::Observation;
 pub use sections::Section;
 mod tone;
-pub use tone::{Tone, tone};
+pub use tone::{Tone, tone, tone_toward};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Source {
@@ -133,7 +135,7 @@ impl MixPlan {
             || !valid(&self.instrumental)
             || !(-60.0..=6.0).contains(&self.vocal_db)
             || !(-60.0..=0.0).contains(&self.instrumental_db)
-            || (self.vocal_db - self.instrumental_db).abs() > sensitivity::LIMIT_DB + sensitivity::UNDER_DB + 0.001
+            || (self.vocal_db - self.instrumental_db).abs() > sensitivity::LIMIT_DB + sensitivity::MOST_UNDER_DB + 0.001
             || (self.neutral && (self.vocal_db != 0. || self.instrumental_db != 0. || !self.rides.is_empty()))
         {
             return Err("invalid AA plan or version".into());
@@ -290,6 +292,18 @@ pub fn review_with_inserts(
     neutral: bool,
     responsive: bool,
 ) -> Result<Review, String> {
+    review_toward(v, b, [vocal, instrumental], neutral, responsive, &Targets::default())
+}
+
+/// The same with targets that added records have moved.
+pub fn review_toward(
+    v: &Audio,
+    b: &Audio,
+    [vocal, instrumental]: [Source; 2],
+    neutral: bool,
+    responsive: bool,
+    targets: &Targets,
+) -> Result<Review, String> {
     for (x, s) in [(v, &vocal), (b, &instrumental)] {
         if x.is_empty() || x.0[1].len() != x.len() || s.rate == 0 || x.0.iter().flatten().any(|s| !s.is_finite() || s.abs() > 8.) {
             return Err("invalid decoded audio".into());
@@ -423,10 +437,11 @@ pub fn review_with_inserts(
         rides::plan(&mut p, v, b, &voice, &bed, gate);
         rides::lift(&mut p, &mut sections, limit);
         rides::follow(&mut p, &mut sections, (&voice, &bed), gate, limit);
-        p.vocal_db = rounded(p.vocal_db - sensitivity::UNDER_DB);
+        p.vocal_db = rounded(p.vocal_db + targets.level_db);
         p.reasons.push(format!(
-            "The voice then sits {} dB under a matched balance, as on typical finished records.",
-            sensitivity::UNDER_DB
+            "The voice then sits {} dB {} a matched balance, as on typical finished records.",
+            targets.level_db.abs(),
+            if targets.level_db > 0. { "over" } else { "under" }
         ));
     }
     if p.rides.is_empty() {
@@ -456,7 +471,7 @@ pub fn review_with_inserts(
     let notes = placement(&p.phrases, &vt, &bt, gate);
     let mut observations = review::listen(v, &vt, &voice, &p, gate, limit);
     let foundation = if reliable {
-        foundation::suggest(v, &vt, (b, &bt), &p, gate, &observations, responsive)
+        foundation::suggest(v, &vt, (b, &bt), &p, gate, &observations, responsive.then_some(targets.range_db))
     } else {
         None
     };

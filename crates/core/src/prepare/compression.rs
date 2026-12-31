@@ -2,10 +2,6 @@
 use super::{Audio, HOP, Observation, Ride, SR, Serialize, deess::Selection, foundation::hop_rms, median, rounded};
 use crate::stats::percentile;
 
-/// Typical finished records move 9.2 dB by the same measure in the development set and 6.9 dB in artists held
-/// back from it. This sits between. A steadier voice only gets flatter with more compression.
-const TYPICAL_RANGE_DB: f64 = 7.5;
-
 #[derive(Default)]
 pub(super) struct Drive {
     // Only bin indices are relative. Keep hop positions on the project clock,
@@ -311,7 +307,15 @@ impl Drive {
         self.untreated[second].push((start, rms_db));
     }
 
-    pub fn evaluate(mut self, deess: &Selection, notes: &[Observation], bed_end: usize, backing: &[f32], bed_audio: &Audio) -> Leveling {
+    pub fn evaluate(
+        mut self,
+        deess: &Selection,
+        notes: &[Observation],
+        bed_end: usize,
+        backing: &[f32],
+        bed_audio: &Audio,
+        typical_range_db: f64,
+    ) -> Leveling {
         let mut result = Leveling {
             frames: self.levels.len(),
             ..Default::default()
@@ -397,7 +401,7 @@ impl Drive {
             }
         }
         result.peaks = crests.len();
-        if result.peaks >= 3 && result.peaks * 10 >= result.active && range >= TYPICAL_RANGE_DB {
+        if result.peaks >= 3 && result.peaks * 10 >= result.active && range >= typical_range_db {
             if high < -36. {
                 result.below_gate_dbfs = Some(rounded(high));
                 return result;

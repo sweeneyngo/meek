@@ -1,11 +1,8 @@
 //! Vocal tone against finished records. An optional audition, never a verdict on the voice.
-use super::{Audio, HOP, MixPlan, Serialize, T, db, foundation::hop_rms, median, rounded, track};
+use super::{Audio, HOP, MixPlan, Serialize, T, Targets, db, foundation::hop_rms, median, rounded, track};
 use crate::compare::{Band, Kind, response};
 use crate::dsp::{BINS, NB, SR};
 
-/// Typical readings on finished records, by this same measure. Artists held back from setting them agree.
-const TYPICAL_MID_DB: f64 = -6.7;
-const TYPICAL_AIR_DB: f64 = -20.8;
 /// The boomiest quarter of finished records with low singers starts here. Higher voices read far lower.
 const MOST_LOW_DB: f64 = -6.9;
 const LOW_HZ: f64 = 200.;
@@ -18,7 +15,7 @@ const SHELF_HZ: f64 = 4500.;
 /// On measured mixes this much brought S sounds up to finished records with singers of similar pitch, not past them.
 const MOST_SHELF_DB: f64 = 12.;
 /// Nothing but noise or an old lossy export reads this low, so there is no top to raise.
-const NO_AIR_DB: f64 = -50.;
+pub(super) const NO_AIR_DB: f64 = -50.;
 
 /// Typical power relative to 250-800 Hz in paired active frames, before rides, inserts and faders.
 #[derive(Debug, Serialize, PartialEq)]
@@ -75,6 +72,11 @@ fn step(before: f64, target: f64, most: f64, after: impl Fn(f64) -> f64) -> f64 
 
 /// None without three seconds of paired activity, or when the file cannot carry the top of the shelf.
 pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
+    tone_toward(v, b, p, &Targets::default())
+}
+
+/// The same with targets that added records have moved.
+pub fn tone_toward(v: &Audio, b: &Audio, p: &MixPlan, targets: &Targets) -> Option<Tone> {
     if p.neutral || p.vocal.rate < 32000 {
         return None;
     }
@@ -103,11 +105,11 @@ pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
     let bass = shape(Kind::LowShelf, LOW_HZ, 1.);
     let low_gain = -step(-low_db, -MOST_LOW_DB, MOST_CUT_DB, |g| -low(&bass(-g)));
     let bass = bass(low_gain);
-    let bell_gain = step(mid(&bass), TYPICAL_MID_DB, MOST_BELL_DB, |g| mid(&plus(&bass, &bell(g))));
+    let bell_gain = step(mid(&bass), targets.mid_db, MOST_BELL_DB, |g| mid(&plus(&bass, &bell(g))));
     let shelf_gain = if air_db < NO_AIR_DB {
         0.
     } else {
-        step(air(&bass), TYPICAL_AIR_DB, MOST_SHELF_DB, |g| air(&plus(&bass, &shelf(g))))
+        step(air(&bass), targets.air_db, MOST_SHELF_DB, |g| air(&plus(&bass, &shelf(g))))
     };
     let all = plus(&bass, &plus(&bell(bell_gain), &shelf(shelf_gain)));
     let weight: Bands = std::array::from_fn(|j| {
@@ -121,9 +123,9 @@ pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
     Some(Tone {
         frames: frames.len(),
         mid_db: rounded(mid_db),
-        typical_mid_db: TYPICAL_MID_DB,
+        typical_mid_db: targets.mid_db,
         air_db: rounded(air_db),
-        typical_air_db: TYPICAL_AIR_DB,
+        typical_air_db: targets.air_db,
         low_db: rounded(low_db),
         most_low_db: MOST_LOW_DB,
         low_hz: LOW_HZ,

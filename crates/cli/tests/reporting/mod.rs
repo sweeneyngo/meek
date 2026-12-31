@@ -32,6 +32,7 @@ fn readable(dir: &Path) -> String {
         .env("MEEK_HOME", dir.join("unused"))
         .args([
             "prepare",
+            "--details",
             "--vocal",
             "聲 音.wav",
             "--inst",
@@ -59,7 +60,7 @@ fn post_mix_review_uses_the_number_shown_inside_the_written_bundle() {
     let prepare = |flags: &[&str]| {
         let out = cli()
             .current_dir(d)
-            .args(["prepare", "--vocal", "聲 音.wav", "--inst", "bed.flac"])
+            .args(["prepare", "--details", "--vocal", "聲 音.wav", "--inst", "bed.flac"])
             .args(flags)
             .output()
             .unwrap();
@@ -103,7 +104,15 @@ fn capture_import_requires_a_written_non_neutral_bundle() {
     for flags in [&["--inspect"][..], &["--neutral", "--out", "neutral"][..]] {
         let out = cli()
             .current_dir(tmp.path())
-            .args(["prepare", "--vocal", "voice.wav", "--inst", "bed.wav", "--capture-import"])
+            .args([
+                "prepare",
+                "--details",
+                "--vocal",
+                "voice.wav",
+                "--inst",
+                "bed.wav",
+                "--capture-import",
+            ])
             .args(flags)
             .output()
             .unwrap();

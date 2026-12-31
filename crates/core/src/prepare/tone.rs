@@ -13,7 +13,7 @@ const BELL_OCTAVES: f64 = 2.;
 const MOST_BELL_DB: f64 = 6.;
 const SHELF_HZ: f64 = 4500.;
 /// On measured mixes this much brought S sounds up to finished records with singers of similar pitch, not past them.
-const MOST_SHELF_DB: f64 = 12.;
+pub(super) const MOST_SHELF_DB: f64 = 12.;
 /// Nothing but noise or an old lossy export reads this low, so there is no top to raise.
 pub(super) const NO_AIR_DB: f64 = -50.;
 

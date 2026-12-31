@@ -17,6 +17,7 @@ fn args(dir: &Path) -> Command {
     let mut cmd = cli();
     cmd.current_dir(dir).env("MEEK_HOME", dir.join("unused")).args([
         "prepare",
+        "--details",
         "--vocal",
         "聲 音.wav",
         "--inst",
@@ -38,7 +39,7 @@ fn repeated_consonants_do_not_hide_a_later_brightness_cue() {
     fixture(d, "bed.wav", "aevalsrc=0.06*sin(2*PI*800*t):s=48000:d=8");
     let out = cli()
         .current_dir(d)
-        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"])
+        .args(["prepare", "--details", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"])
         .output()
         .unwrap();
     assert!(out.status.success());
@@ -65,7 +66,17 @@ fn first_dry_consonant_distinguishes_planned_wet_from_an_untreated_example() {
         );
         let out = cli()
             .current_dir(d)
-            .args(["prepare", "--vocal", &lead, "--inst", "bed.wav", "--responsive", "--out", name])
+            .args([
+                "prepare",
+                "--details",
+                "--vocal",
+                &lead,
+                "--inst",
+                "bed.wav",
+                "--responsive",
+                "--out",
+                name,
+            ])
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -122,7 +133,7 @@ fn sensitive_fader_trial_is_advice_in_the_selected_reason() {
     let report = |bed: &str, flags: &[&str]| {
         let out = cli()
             .current_dir(d)
-            .args(["prepare", "--vocal", "voice.wav", "--inst", bed])
+            .args(["prepare", "--details", "--vocal", "voice.wav", "--inst", bed])
             .args(flags)
             .output()
             .unwrap();
@@ -169,7 +180,16 @@ fn tied_omissions_offer_the_same_fader_trial_in_either_order() {
                 );
                 let out = cli()
                     .current_dir(d)
-                    .args(["prepare", "--vocal", "voice.wav", "--inst", &bed, "--inspect", "--json"])
+                    .args([
+                        "prepare",
+                        "--details",
+                        "--vocal",
+                        "voice.wav",
+                        "--inst",
+                        &bed,
+                        "--inspect",
+                        "--json",
+                    ])
                     .output()
                     .unwrap();
                 assert!(out.status.success(), "{out:?}");
@@ -209,7 +229,7 @@ fn inspection_numbers_the_same_windows_as_the_section_trial() {
     let inspect = |extra: &[&str]| {
         let out = cli()
             .current_dir(d)
-            .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"])
+            .args(["prepare", "--details", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"])
             .args(extra)
             .output()
             .unwrap();
@@ -257,7 +277,7 @@ fn section_ramp_warning_keeps_the_original_trial_and_grid_notice() {
     );
     let mut cmd = cli();
     cmd.current_dir(d)
-        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
+        .args(["prepare", "--details", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
     let human = cmd.output().unwrap();
     let machine = cmd.arg("--json").output().unwrap();
     assert!(human.status.success() && machine.status.success());
@@ -283,7 +303,7 @@ fn warn_when_shifted_blocks_lose_the_section_at_the_original_midpoint() {
     fixture(d, "bed.wav", r"aevalsrc=0.06*sin(2*PI*300*t)*if(gte(t\,16)\,2\,1):s=48000:d=24");
     let mut cmd = cli();
     cmd.current_dir(d)
-        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
+        .args(["prepare", "--details", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
     let human = cmd.output().unwrap();
     let machine = cmd.arg("--json").output().unwrap();
     assert!(human.status.success() && machine.status.success());
@@ -308,7 +328,7 @@ fn vocal_section_cautions_against_flattening_an_intentional_lift() {
     fixture(d, "bed.wav", "aevalsrc=0.06*sin(2*PI*350*t):s=48000:d=44");
     let mut cmd = cli();
     cmd.current_dir(d)
-        .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
+        .args(["prepare", "--details", "--vocal", "lead.wav", "--inst", "bed.wav", "--inspect"]);
     let human = cmd.output().unwrap();
     let machine = cmd.arg("--json").output().unwrap();
     assert!(human.status.success() && machine.status.success());
@@ -444,7 +464,16 @@ fn placement_report() {
     assert!(report["plan"].get("placement").is_none());
     let human = cli()
         .current_dir(d)
-        .args(["prepare", "--vocal", "聲 音.wav", "--inst", "bed.flac", "--out", "text"])
+        .args([
+            "prepare",
+            "--details",
+            "--vocal",
+            "聲 音.wav",
+            "--inst",
+            "bed.flac",
+            "--out",
+            "text",
+        ])
         .output()
         .unwrap();
     assert!(human.status.success());
@@ -484,7 +513,7 @@ fn arguments() {
     for extra in ["--vocal", "--full", "--unknown"] {
         assert!(
             !cli()
-                .args(["prepare", "--vocal", "v", "--inst", "b", "--out", "o", extra, "x"])
+                .args(["prepare", "--details", "--vocal", "v", "--inst", "b", "--out", "o", extra, "x"])
                 .output()
                 .unwrap()
                 .status
@@ -658,6 +687,7 @@ fn recurring_whistle_has_three_audition_times_and_no_processing_action() {
     let mut cmd = cli();
     cmd.current_dir(d).args([
         "prepare",
+        "--details",
         "--inspect",
         "--vocal",
         "voice.wav",
@@ -708,8 +738,16 @@ fn local_tone_uses_absolute_reading_times_and_leaves_the_plan_alone() {
     fixture(d, "voice.wav", &lead);
     fixture(d, "bed.wav", "aevalsrc=0.09*sin(2*PI*800*t):s=48000:d=15");
     let mut cmd = cli();
-    cmd.current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav", "--light"]);
+    cmd.current_dir(d).args([
+        "prepare",
+        "--details",
+        "--inspect",
+        "--vocal",
+        "voice.wav",
+        "--inst",
+        "bed.wav",
+        "--light",
+    ]);
     let plain = cmd.output().unwrap();
     let json = cmd.arg("--json").output().unwrap();
     assert!(plain.status.success() && json.status.success(), "{plain:?} {json:?}");
@@ -758,8 +796,16 @@ fn persistent_tone_survives_the_text_limit_without_claiming_three_stable_notes()
     fixture(d, "voice.wav", &lead);
     fixture(d, "bed.wav", "aevalsrc=0.09*sin(2*PI*800*t):s=48000:d=8");
     let mut cmd = cli();
-    cmd.current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "bed.wav", "--light"]);
+    cmd.current_dir(d).args([
+        "prepare",
+        "--details",
+        "--inspect",
+        "--vocal",
+        "voice.wav",
+        "--inst",
+        "bed.wav",
+        "--light",
+    ]);
     let plain = cmd.output().unwrap();
     let json = cmd.arg("--json").output().unwrap();
     assert!(plain.status.success() && json.status.success(), "{plain:?} {json:?}");
@@ -808,7 +854,7 @@ fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
     fixture(d, "backing.wav", r"aevalsrc=0.08*sin(2*PI*if(lt(t\,4)\,380\,1000)*t):s=48000:d=6");
     let mut cmd = cli();
     cmd.current_dir(d)
-        .args(["prepare", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav"]);
+        .args(["prepare", "--details", "--inspect", "--vocal", "voice.wav", "--inst", "backing.wav"]);
     let run = |cmd: &mut Command| {
         let out = cmd.output().unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -830,6 +876,7 @@ fn low_mid_comparison_names_two_passages_without_changing_the_plan() {
     assert_eq!(width["unit"], "octaves");
     let balance = run(cli().current_dir(d).args([
         "prepare",
+        "--details",
         "--inspect",
         "--vocal",
         "voice.wav",
@@ -926,7 +973,17 @@ fn tone_adds_one_final_editable_shelf_and_nothing_else() {
     let run = |name: &str, flags: &[&str]| -> Value {
         let out = cli()
             .current_dir(d)
-            .args(["prepare", "--vocal", "lead.wav", "--inst", "bed.wav", "--json", "--out", name])
+            .args([
+                "prepare",
+                "--details",
+                "--vocal",
+                "lead.wav",
+                "--inst",
+                "bed.wav",
+                "--json",
+                "--out",
+                name,
+            ])
             .args(flags)
             .output()
             .unwrap();

@@ -10,7 +10,7 @@ For balance only, add [`--light`](docs/guides/prepare.md#choose-how-much-to-appl
 
 To aim closer to records you like, or see where your own mix differs from them, use [`meek records`](docs/guides/prepare.md#teach-aa-with-records-you-like).
 
-To see planned settings without exporting a session, use [`meek prepare --inspect`](docs/guides/prepare.md#inspect-a-plan-without-writing-files).
+To see planned settings without exporting a session, use [`meek prepare --inspect`](docs/guides/prepare.md#inspect-a-plan-without-writing-files). `prepare` prints [a short report](docs/guides/prepare.md#read-the-report) of what to check. Add `--details` for every setting.
 
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
 

@@ -6,6 +6,10 @@ use crate::dsp::{BINS, NB, SR};
 /// Typical readings on finished records, by this same measure. Artists held back from setting them agree.
 const TYPICAL_MID_DB: f64 = -6.7;
 const TYPICAL_AIR_DB: f64 = -20.8;
+/// The boomiest quarter of finished records with low singers starts here. Higher voices read far lower.
+const MOST_LOW_DB: f64 = -6.9;
+const LOW_HZ: f64 = 200.;
+const MOST_CUT_DB: f64 = 9.;
 /// Dry voices lack 1.6 to 2 kHz and everything above 8 kHz. One shelf cannot fill both.
 const BELL_HZ: f64 = 2200.;
 const BELL_OCTAVES: f64 = 2.;
@@ -26,16 +30,25 @@ pub struct Tone {
     /// 8 to 14 kHz.
     pub air_db: f64,
     pub typical_air_db: f64,
+    /// 110 to 240 Hz.
+    pub low_db: f64,
+    pub most_low_db: f64,
+    pub low_hz: f64,
+    pub low_gain_db: f64,
     pub bell_hz: f64,
     pub bell_octaves: f64,
     pub bell_gain_db: f64,
     pub shelf_hz: f64,
     pub shelf_gain_db: f64,
-    /// Takes back the loudness the EQ adds, so the planned level still holds.
+    /// Undoes the loudness change from the EQ, so the planned level still holds.
     pub trim_db: f64,
 }
 
 type Bands = [f64; NB];
+
+fn plus(a: &Bands, b: &Bands) -> Bands {
+    std::array::from_fn(|j| a[j] + b[j])
+}
 
 fn share(bands: &Bands, shape: &Bands, low: f64, high: f64) -> f64 {
     (0..NB)
@@ -84,21 +97,26 @@ pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
     let (bell, shelf) = (shape(Kind::Bell, BELL_HZ, BELL_OCTAVES), shape(Kind::HighShelf, SHELF_HZ, 1.));
     let mid = |shape: &Bands| against_low_mids(&frames, shape, 1200., 2600.);
     let air = |shape: &Bands| against_low_mids(&frames, shape, 7900., 14500.);
-    let (mid_db, air_db) = (mid(&[0.; NB]), air(&[0.; NB]));
-    let bell_gain = step(mid_db, TYPICAL_MID_DB, MOST_BELL_DB, |g| mid(&bell(g)));
+    let low = |shape: &Bands| against_low_mids(&frames, shape, 110., 240.);
+    let flat = [0.; NB];
+    let (low_db, mid_db, air_db) = (low(&flat), mid(&flat), air(&flat));
+    let bass = shape(Kind::LowShelf, LOW_HZ, 1.);
+    let low_gain = -step(-low_db, -MOST_LOW_DB, MOST_CUT_DB, |g| -low(&bass(-g)));
+    let bass = bass(low_gain);
+    let bell_gain = step(mid(&bass), TYPICAL_MID_DB, MOST_BELL_DB, |g| mid(&plus(&bass, &bell(g))));
     let shelf_gain = if air_db < NO_AIR_DB {
         0.
     } else {
-        step(air_db, TYPICAL_AIR_DB, MOST_SHELF_DB, |g| air(&shelf(g)))
+        step(air(&bass), TYPICAL_AIR_DB, MOST_SHELF_DB, |g| air(&plus(&bass, &shelf(g))))
     };
-    let (bell, shelf) = (bell(bell_gain), shelf(shelf_gain));
+    let all = plus(&bass, &plus(&bell(bell_gain), &shelf(shelf_gain)));
     let weight: Bands = std::array::from_fn(|j| {
         let bin = (T.centers[j] * 2. * (BINS - 1) as f64 / SR as f64).round() as usize;
         f64::from(T.k_weight[bin])
     });
     let louder = |f: &Bands| {
         let power = |shape: &dyn Fn(usize) -> f64| (0..NB).map(|j| f[j] * weight[j] * shape(j)).sum::<f64>().max(1e-20);
-        db(power(&|j| 10f64.powf((bell[j] + shelf[j]) / 10.)) / power(&|_| 1.))
+        db(power(&|j| 10f64.powf(all[j] / 10.)) / power(&|_| 1.))
     };
     Some(Tone {
         frames: frames.len(),
@@ -106,6 +124,10 @@ pub fn tone(v: &Audio, b: &Audio, p: &MixPlan) -> Option<Tone> {
         typical_mid_db: TYPICAL_MID_DB,
         air_db: rounded(air_db),
         typical_air_db: TYPICAL_AIR_DB,
+        low_db: rounded(low_db),
+        most_low_db: MOST_LOW_DB,
+        low_hz: LOW_HZ,
+        low_gain_db: low_gain,
         bell_hz: BELL_HZ,
         bell_octaves: BELL_OCTAVES,
         bell_gain_db: bell_gain,

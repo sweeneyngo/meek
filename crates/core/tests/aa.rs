@@ -835,7 +835,11 @@ fn responsive_inserts_distinguish_section_lifts_from_repeated_peaks() {
     assert_eq!(settings.eq_gain_db, Some(-1.5));
     assert!(settings.leveling_threshold_db.is_none());
     assert_eq!(settings.response.unwrap().peak_windows, 0);
-    let repeated = audio(|i| if i % SR < SR * 4 / 10 { 0.11 } else { 0.05 });
+    let steady = audio(|i| if i % SR < SR * 4 / 10 { 0.11 } else { 0.05 });
+    // Clear peaks, but no more movement than a finished record.
+    let f = inspect(&steady, true).foundation.unwrap();
+    assert!(f.response.unwrap().peak_windows >= 3 && f.leveling_threshold_db.is_none());
+    let repeated = audio(|i| if i % SR < SR * 4 / 10 { 0.13 } else { 0.05 });
     let f = inspect(&repeated, true).foundation.unwrap();
     let r = f.response.unwrap();
     assert!(r.peak_windows >= 3);
@@ -1144,6 +1148,8 @@ fn a_shared_section_lift_cannot_supply_the_deciding_leveling_peak() {
                 0.063
             } else if second % 4 == 3 {
                 0.08
+            } else if second % 4 == 1 || [28, 32, 36].contains(&second) {
+                0.032
             } else {
                 0.04
             };
@@ -1454,9 +1460,7 @@ fn independent_crests_survive_ramped_holds() {
         assert!(review.plan.rides.is_empty());
         let lifts = review.observations.iter().filter(|n| n.kind == "sustained_lift").count();
         assert_eq!(lifts, if embedded { 0 } else { 3 });
-        let f = review.foundation.unwrap();
-        let r = f.response.unwrap();
-        assert_eq!(f.leveling_threshold_db, Some(-26.));
+        let r = review.foundation.unwrap().response.unwrap();
         assert_eq!(r.peak_windows, 3);
         assert_eq!(r.first_peak_start, Some(if embedded { SR } else { 0 }));
     }

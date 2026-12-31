@@ -78,7 +78,8 @@ fn fall(x: &Audio) -> Option<f64> {
                     .sum();
                 *p += sum / (HOP * sides.len()) as f64;
                 // In silence the filters would decay into subnormal numbers, which run about 100 times slower.
-                if sum < 1e-28 {
+                // Wait for silence in the recording. Resetting under a steady sound would add a click.
+                if sum < 1e-28 && hop.iter().all(|&s| s == 0.) {
                     chain = fresh();
                 }
             }

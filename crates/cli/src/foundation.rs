@@ -1,4 +1,7 @@
-use meek_core::prepare::Foundation;
+use meek_core::prepare::{
+    Foundation, SHELF_WIDTH,
+    render::{Compressor, DEESS_FADE, DEESS_WET, MUD_HZ},
+};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -45,50 +48,41 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
             }),
             wet_points: vec![],
             controls: vec![
-                control(3, "Freq-Band 2", 350., "Hz"),
+                control(3, "Freq-Band 2", MUD_HZ, "Hz"),
                 control(4, "Gain-Band 2", db, "dB"),
                 control(5, "BW-Band 2", 1., "octaves"),
             ],
         });
     }
-    let response = f.response.as_ref();
-    let leveling = response.and_then(|x| x.leveling_ratio).unwrap_or(2.);
-    let deess = response.and_then(|x| x.deess_ratio).unwrap_or(1.35);
-    for (role, threshold, ratio, attack, release, rms, low, high) in [
-        ("leveling", f.leveling_threshold_db, leveling, 18., 125., 5., 0., 20000.),
-        ("de_essing", f.deess_threshold_db, deess, 0.5, 35., 2., 5000., 10000.),
-    ] {
-        if let Some(db) = threshold {
-            let mut wet_points = vec![];
-            if let ("de_essing", Some(response)) = (role, response) {
-                // Crossfade only the interior of each selected consonant.
-                // This is the REAPER Wet control, separate from ReaComp's dry and wet output gains.
-                if response.deess_spans.is_empty() {
-                    continue;
-                }
-                wet_points.push((0, 0.));
-                for &[a, z] in &response.deess_spans {
-                    wet_points.extend([(a, 0.), (a + 240, 0.25), (z - 240, 0.25), (z, 0.)]);
-                }
+    let compressor = |role, c: Compressor, wet_points| Stage {
+        role,
+        wet_points,
+        effect: "ReaComp",
+        eq_band: None,
+        controls: vec![
+            control(0, "Threshold", c.threshold_db, "dB"),
+            control(1, "Ratio", c.ratio, ":1"),
+            control(2, "Attack", c.attack_ms, "ms"),
+            control(3, "Release", c.release_ms, "ms"),
+            control(6, "Lowpass", c.hears_hz[1], "Hz"),
+            control(7, "Hipass", c.hears_hz[0], "Hz"),
+            control(13, "RMS size", c.window_ms, "ms"),
+            control(15, "Auto Make Up Gain", 0., "off"),
+        ],
+    };
+    stages.extend(f.leveling().map(|c| compressor("leveling", c, vec![])));
+    stages.extend(f.deessing().map(|(c, spans)| {
+        let mut wet_points = vec![];
+        if let Some(spans) = spans {
+            // Crossfade only the interior of each selected consonant.
+            // This is the REAPER Wet control, separate from ReaComp's dry and wet output gains.
+            wet_points.push((0, 0.));
+            for &[a, z] in spans {
+                wet_points.extend([(a, 0.), (a + DEESS_FADE, DEESS_WET), (z - DEESS_FADE, DEESS_WET), (z, 0.)]);
             }
-            stages.push(Stage {
-                role,
-                wet_points,
-                effect: "ReaComp",
-                eq_band: None,
-                controls: vec![
-                    control(0, "Threshold", db, "dB"),
-                    control(1, "Ratio", ratio, ":1"),
-                    control(2, "Attack", attack, "ms"),
-                    control(3, "Release", release, "ms"),
-                    control(6, "Lowpass", high, "Hz"),
-                    control(7, "Hipass", low, "Hz"),
-                    control(13, "RMS size", rms, "ms"),
-                    control(15, "Auto Make Up Gain", 0., "off"),
-                ],
-            });
         }
-    }
+        compressor("de_essing", c, wet_points)
+    }));
     stages
 }
 
@@ -188,7 +182,7 @@ pub(super) fn labels(stages: &[Stage], sends: &[Return]) -> String {
 }
 
 pub(super) fn tone(tone: &meek_core::prepare::Tone) -> Option<Stage> {
-    (tone.low_gain_db < 0. || tone.bell_gain_db > 0. || tone.shelf_gain_db > 0.).then(|| Stage {
+    (tone.low_gain_db < 0. || tone.bell_gain_db > 0. || tone.shelf_gain_db > 0. || tone.trim_db != 0.).then(|| Stage {
         role: "tone",
         effect: "ReaEQ",
         eq_band: Some(EqBand {
@@ -200,13 +194,13 @@ pub(super) fn tone(tone: &meek_core::prepare::Tone) -> Option<Stage> {
         controls: vec![
             control(0, "Freq-Low Shelf", tone.low_hz, "Hz"),
             control(1, "Gain-Low Shelf", tone.low_gain_db, "dB"),
-            control(2, "BW-Low Shelf", 0.8, "octaves"),
+            control(2, "BW-Low Shelf", SHELF_WIDTH, "octaves"),
             control(3, "Freq-Band 2", tone.bell_hz, "Hz"),
             control(4, "Gain-Band 2", tone.bell_gain_db, "dB"),
             control(5, "BW-Band 2", tone.bell_octaves, "octaves"),
             control(9, "Freq-High Shelf 4", tone.shelf_hz, "Hz"),
             control(10, "Gain-High Shelf 4", tone.shelf_gain_db, "dB"),
-            control(11, "BW-High Shelf 4", 0.8, "octaves"),
+            control(11, "BW-High Shelf 4", SHELF_WIDTH, "octaves"),
             control(15, "Global Gain", tone.trim_db, "dB"),
         ],
     })

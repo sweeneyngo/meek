@@ -57,11 +57,14 @@ fn advice(check: &Value, toned: bool) -> String {
             None => "Words may be hard to hear. Compare with the lines around it.".into(),
         },
         "existing_room" => "The recording seems to have echo or room in it already. Use a dry export if you have one.".into(),
+        "still_dry" => {
+            "The voice is still drier than most records. More room would have been too much. Raise it by ear if you like.".into()
+        }
         "quiet_voice" => format!("The voice sits {value} dB under the backing, lower than on most records. Try it louder."),
         "loud_voice" => "The voice sits further above the backing than on most records. Try it quieter.".into(),
         "wide_swings" => format!("The voice swings {value} dB between soft and loud, more than on most records. Check the soft words."),
         "boomy" => "The voice is boomier than on most records. Check the low notes.".into(),
-        "sharp_s" => "S sounds stick out more than on most records. Check a few of them with the backing.".into(),
+        "sharp_s" => "Hissy consonants such as S and SH stick out more than on most records. Check a few of them with the backing.".into(),
         "large_move" if check["value"].as_f64() > Some(0.) => {
             format!("AA turned this part up {value} dB because it sank under the backing. Undo it if the quiet is deliberate.")
         }
@@ -191,6 +194,46 @@ fn unsure(value: &Value, o: &Options) -> Vec<String> {
     out
 }
 
+/// What the finished mix reads against records, how far to trust that, and what nobody checked.
+fn compared(value: &Value) -> Vec<(&'static str, String)> {
+    let measures = rows(&value["finish"]["measures"]);
+    let name = |m: &Value| match m["measure"].as_str().unwrap_or_default() {
+        "level_db" => Some("level"),
+        "range_db" => Some("soft against loud"),
+        "low_db" => Some("low end"),
+        "mid_db" => Some("presence"),
+        "air_db" => Some("high end"),
+        "fall_db_per_s" => Some("dryness"),
+        "steadiness_db" => Some("steadiness"),
+        "reverb_lu" => Some("amount of reverb"),
+        "clarity" => Some("clear words"),
+        _ => None,
+    };
+    let list = |keep: &dyn Fn(&Value) -> bool| {
+        let mut names: Vec<_> = measures.iter().filter(|m| keep(m)).filter_map(name).collect();
+        let last = names.pop()?;
+        let mut text = if names.is_empty() {
+            last.to_owned()
+        } else {
+            format!("{} and {last}", names.join(", "))
+        };
+        text[..1].make_ascii_uppercase();
+        Some(text)
+    };
+    let mut out = vec![];
+    out.extend(list(&|m| m["in_range"] == true).map(|t| ("In range", t)));
+    out.extend(list(&|m| m["in_range"] == false).map(|t| ("Outside", t)));
+    out.extend(list(&|m| m["in_range"].is_null()).map(|t| ("No reading", t)));
+    if !out.is_empty() {
+        out.push(("How sure", "High on level, low on clear words, medium on the rest".into()));
+        out.push((
+            "Not checked",
+            "Timing, tuning, clicks, noise, width, doubles, room in the backing and how sections contrast".into(),
+        ));
+    }
+    out
+}
+
 pub(super) fn text(value: &Value, o: &Options) -> String {
     let name = o.vocal.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
     let mut lines = vec![format!("AA mix plan for {name}"), String::new(), "Worth checking".into()];
@@ -233,6 +276,11 @@ pub(super) fn text(value: &Value, o: &Options) -> String {
     }
     lines.extend([String::new(), "What AA did".into()]);
     lines.extend(done(value, o).iter().map(|(label, text)| row(label, 14, text)));
+    let against = compared(value);
+    if !against.is_empty() {
+        lines.extend([String::new(), "Finished mix against records (predicted)".into()]);
+        lines.extend(against.iter().map(|(label, text)| row(label, 14, text)));
+    }
     let open = unsure(value, o);
     if !open.is_empty() {
         lines.extend([String::new(), "AA is unsure about".into()]);

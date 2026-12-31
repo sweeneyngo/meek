@@ -36,7 +36,7 @@ Both faders and every planned ride can match even with a muted item, a take gain
 
 ## Collect the two readings
 
-Use this separate workflow alongside the [paired editing study](prepare-baseline.md#summarize-several-recordings) for [#156](https://github.com/sweeneyngo/meek/issues/156). A mixer can keep a repair that removes an AA suggestion. They can also leave an incorrectly imported setting alone. Check the starting state before attributing a change to editing.
+Use this separate workflow alongside the [paired editing study](prepare-baseline.md#summarize-several-recordings). A mixer can keep a repair that removes an AA suggestion. They can also leave an incorrectly imported setting alone. Check the starting state before attributing a change to editing.
 
 1. Keep the original assisted bundle, paired worksheets, host version, private notes and snapshots outside Git. Verify privately that the bundle belongs to that recording. Use the non-neutral project variant the mixer actually edited.
 2. Use a bundle generated with the current snapshot writer. Save a [snapshot](../guides/prepare.md#review-your-edits) after import, before any edits, then another at the agreed finish. Keep two separate captures even if you change nothing. The finish must fall in a later clock second. Record their order and which project was open. Keep any intermediate snapshots separate.

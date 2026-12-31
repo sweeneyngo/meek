@@ -2036,6 +2036,7 @@ fn only_a_dry_recording_gets_extra_room_and_echo() {
         channels: 2,
     };
     let bed = section_tone(24);
+    // Extra space starts at a fall of 111 dB per second and is full from 151, so 131 gets half.
     // Notes with every other half second silent. A slow tail stands in for recorded reverb.
     let decide = |fall: f64, flip: f32| {
         let mut x = Audio::zeros(24 * SR);
@@ -2052,15 +2053,15 @@ fn only_a_dry_recording_gets_extra_room_and_echo() {
         let p = plan(&x, &bed, source(), source(), false).unwrap();
         meek_core::prepare::ambience(&x, &bed, &p, &[], 250.)
     };
-    let (wet, middle, dry) = (decide(100., 1.), decide(140., 1.), decide(250., 1.));
-    assert!((middle.fall_db_per_s.unwrap() - 140.).abs() < 5., "{middle:?}");
+    let (wet, middle, dry) = (decide(100., 1.), decide(131., 1.), decide(250., 1.));
+    assert!((middle.fall_db_per_s.unwrap() - 131.).abs() < 5., "{middle:?}");
     assert!(
         (middle.room_db.unwrap() - wet.room_db.unwrap() - 3.).abs() < 0.8,
         "{wet:?} {middle:?}"
     );
     assert!((dry.room_db.unwrap() - wet.room_db.unwrap() - 6.).abs() < 0.3, "{wet:?} {dry:?}");
     // Opposite polarity between the channels must not change the reading.
-    assert_eq!(decide(140., -1.).fall_db_per_s, middle.fall_db_per_s);
+    assert_eq!(decide(131., -1.).fall_db_per_s, middle.fall_db_per_s);
 }
 
 #[test]

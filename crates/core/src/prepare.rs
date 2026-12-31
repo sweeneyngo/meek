@@ -13,7 +13,10 @@ mod deess;
 pub use deess::DeessRange;
 mod foundation;
 pub use foundation::{EqAudition, Foundation, Response};
+pub mod gauge;
 pub mod records;
+pub mod refine;
+pub mod render;
 use records::Targets;
 mod resonance;
 pub use resonance::{PeakSupport, ToneEvidence};
@@ -24,7 +27,7 @@ mod sensitivity;
 pub use review::Observation;
 pub use sections::Section;
 mod tone;
-pub use tone::{Tone, tone, tone_toward};
+pub use tone::{SHELF_WIDTH, Tone, tone, tone_toward};
 pub mod watch;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

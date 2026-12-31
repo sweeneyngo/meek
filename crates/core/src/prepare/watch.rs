@@ -1,8 +1,8 @@
 //! The few places in a planned mix worth checking. Everything here is predicted from the two inputs and the plan.
-use super::records::{Learned, learn, range, read, typical};
-use super::rides::MOST_RIDE_DB;
+use super::records::{BUILT_IN, Learned, Targets, learn, range, read, typical};
+use super::rides::{self, MOST_RIDE_DB};
 use super::tone::{MOST_SHELF_DB, NO_AIR_DB};
-use super::{Audio, HOP, MixPlan, Review, SR, Serialize, T, Tone, amp, db, median, rounded, track};
+use super::{Audio, HOP, MixPlan, Review, Ride, SR, Section, Serialize, T, Tone, amp, db, median, rounded, tone_toward, track};
 use crate::compare::{Band, Kind, biquad};
 use crate::dsp::Filter;
 use crate::stats::percentile;
@@ -239,6 +239,107 @@ pub fn planned(v: &Audio, b: &Audio, p: &MixPlan, tone: Option<&Tone>) -> [Audio
         Audio([voice(&v.0[0]), voice(&v.0[1])]),
         Audio([0, 1].map(|c| b.0[c].iter().map(|x| x * bed).collect())),
     ]
+}
+
+/// Nine in ten record excerpts read above this, so a raised passage aims here.
+const CLEAR: f64 = 0.452;
+/// Every decibel adds about 0.02 of clarity on real songs, and this much still sounds like the same performance level.
+const MOST_UNCOVER_DB: f64 = 3.;
+const LEAST_UNCOVER_DB: f64 = 1.;
+
+/// Raise a passage whose words the backing hides, by the smallest half decibel that makes it as clear as records.
+/// Other moves stay as they are. The tone EQ counts even where it is switched off, so every mode shares one balance.
+pub(super) fn uncover(
+    p: &mut MixPlan,
+    sections: &mut Vec<Section>,
+    [v, b]: [&Audio; 2],
+    (voice, bed): (&[f64], &[f64]),
+    gate: f64,
+    limit: usize,
+    targets: &Targets,
+) {
+    const SECOND: usize = SR / HOP;
+    let count = voice.len().min(bed.len());
+    let active = |i: &usize| voice[*i] >= gate && voice[*i] > -85. && bed[*i] > -75.;
+    // A short clip cannot show what is usual for the song.
+    if (0..count).filter(active).count() < 30 * SECOND {
+        return;
+    }
+    let mix = planned(v, b, p, tone_toward(v, b, p, targets).as_ref());
+    let most_level = BUILT_IN[0][4] + targets.level_db - Targets::default().level_db;
+    let quiet = |at: usize| {
+        let at = at / HOP;
+        let near = at.saturating_sub(SECOND)..(at + SECOND).min(count);
+        near.min_by(|&a, &b| voice[a].total_cmp(&voice[b])).unwrap_or(at) * HOP
+    };
+    let measured = passages(&mix);
+    let hidden: Vec<_> = measured.iter().filter(|x| x.1.is_some_and(|c| c < CLEAR)).map(|x| x.0).collect();
+    // When most of a song reads this way it is the overall balance, which records already set.
+    if hidden.len() * 2 > measured.iter().filter(|x| x.1.is_some()).count() {
+        return;
+    }
+    let mut raise: Vec<(usize, usize, f64, f64)> = vec![];
+    for start in hidden {
+        let end = (start + PASSAGE).min(limit);
+        if end <= start {
+            continue;
+        }
+        let ride_at = |at: usize| {
+            p.rides
+                .iter()
+                .filter(|r| (r.start..r.end).contains(&at))
+                .map(|r| r.gain_db)
+                .sum::<f64>()
+        };
+        let levels: Vec<_> = (start / HOP..(end / HOP).min(count))
+            .filter(active)
+            .map(|i| voice[i] + ride_at(i * HOP) + p.vocal_db - p.instrumental_db - bed[i])
+            .collect();
+        if levels.is_empty() {
+            continue;
+        }
+        let most = MOST_UNCOVER_DB.min(((most_level - median(&levels)) * 2.).floor() / 2.);
+        let with = |gain: f64| {
+            let part = |x: &Audio, g: f32| [0, 1].map(|c| x.0[c][start..end.min(x.len())].iter().map(|s| s * g).collect());
+            clarity(&Audio(part(&mix[0], amp(gain) as f32)), &Audio(part(&mix[1], 1.))).unwrap_or(1.)
+        };
+        let gain = (1..=(2. * most).max(0.) as usize)
+            .map(|n| n as f64 / 2.)
+            .find(|&g| with(g) >= CLEAR)
+            .unwrap_or(most);
+        if gain < LEAST_UNCOVER_DB {
+            continue;
+        }
+        match raise.last_mut() {
+            // Neighbors move as one, so the voice does not dip between them.
+            Some(last) if last.1 == start => {
+                last.1 = end;
+                last.3 = last.3.min(most);
+                last.2 = last.2.max(gain).min(last.3);
+            }
+            _ => raise.push((start, end, gain, most)),
+        }
+    }
+    for (start, end, gain, _) in raise {
+        let mut free = vec![];
+        let (mut from, stop) = (quiet(start).max(HOP), quiet(end).min(limit));
+        // Moves are in order and may never touch. One can end just inside this passage, or right where it begins.
+        for r in p.rides.iter().filter(|r| r.start < stop) {
+            free.push((from, r.start.saturating_sub(HOP)));
+            from = from.max(r.end + HOP);
+        }
+        free.push((from, stop));
+        for (start, end) in free.into_iter().filter(|(a, z)| *z >= a + rides::PASSAGE) {
+            sections.retain(|s| s.audition_db <= 0. || s.end <= start || s.start >= end);
+            p.reasons.push(format!(
+                "{:.2}-{:.2} s. The backing hides more of the words here than on nine in ten records. Raised {gain:+.1} dB before FX. Lower or bypass the pre-FX envelope if the words are clear enough.",
+                start as f64 / SR as f64,
+                end as f64 / SR as f64
+            ));
+            p.rides.push(Ride { start, end, gain_db: gain });
+        }
+        p.rides.sort_by_key(|r| r.start);
+    }
 }
 
 /// The plan leaves headroom for the recordings and rides alone. Tone EQ can add peaks on top, so lower both faders

@@ -118,3 +118,67 @@ fn peaks_from_the_tone_eq_get_headroom_without_moving_the_balance() {
     make_room(&v, &b, &mut plan, &eq);
     assert_eq!((plan.vocal_db, plan.reasons.len()), (before, reasons));
 }
+
+/// Syllables that never quite stop, so the balance is easy to measure.
+fn singing(seconds: usize) -> Audio {
+    let one = |i: usize| {
+        let t = i as f32 / SR as f32;
+        let tone = |f: f32| (std::f32::consts::TAU * f * t).sin();
+        let beat = 0.65 + 0.35 * tone(3.1);
+        let on = if t % 4. < 3.4 { 0.1 } else { 0. };
+        on * beat * (tone(300.) + 0.6 * tone(900.) + 0.4 * tone(2100.) + 0.1 * tone(9000.))
+    };
+    both((0..seconds * SR).map(one).collect())
+}
+
+/// A low hum leaves words clear. Noise at a similar loudness hides them.
+fn hum_with_noise(seconds: usize, parts: &[(usize, usize, f32)]) -> Audio {
+    let hum = |i: usize| 0.05 * (std::f32::consts::TAU * 110. * i as f32 / SR as f32).sin();
+    let mut x = both((0..seconds * SR).map(hum).collect());
+    for &(from, to, level) in parts {
+        let loud = noise(to - from, level);
+        for (side, new) in x.0.iter_mut().zip(&loud.0) {
+            side[from * SR..to * SR].copy_from_slice(new);
+        }
+    }
+    x
+}
+
+#[test]
+fn hidden_words_come_up_a_little_and_clear_ones_stay() {
+    // Every plan is also validated here, so moves that overlap would fail.
+    let raised = |seconds: usize, parts: &[(usize, usize, f32)]| {
+        let (v, b) = (singing(seconds), hum_with_noise(seconds, parts));
+        let mut plan = review_with_inserts(&v, &b, source(&v), source(&b), false, true).unwrap().plan;
+        let told = plan.reasons.iter().filter(|r| r.contains("hides more of the words")).count();
+        let clear: Vec<_> = passages(&planned(&v, &b, &plan, None)).iter().map(|x| x.1).collect();
+        let rides = std::mem::take(&mut plan.rides);
+        let before: Vec<_> = passages(&planned(&v, &b, &plan, None)).iter().map(|x| x.1).collect();
+        (told, rides, before, clear)
+    };
+    std::thread::scope(|sc| {
+        sc.spawn(|| {
+            let (told, rides, before, after) = raised(120, &[(60, 90, 0.04)]);
+            assert_eq!((told, rides.len()), (1, 1), "{rides:?}");
+            assert!((1. ..=3.).contains(&rides[0].gain_db), "{rides:?}");
+            assert!(rides[0].start >= 59 * SR && rides[0].end <= 91 * SR, "{rides:?}");
+            assert!(after[2] > before[2], "{before:?} {after:?}");
+            assert_eq!(after[0], before[0]);
+        });
+        // Neighbors move as one.
+        sc.spawn(|| {
+            let (told, rides, ..) = raised(180, &[(60, 120, 0.04)]);
+            assert_eq!((told, rides.len()), (1, 1), "{rides:?}");
+            assert!(rides[0].end - rides[0].start > 55 * SR, "{rides:?}");
+        });
+        // A louder part next door already has its own move.
+        sc.spawn(|| {
+            let (told, rides, ..) = raised(210, &[(60, 88, 0.12), (88, 120, 0.04)]);
+            assert!(told > 0 && rides.len() > 1, "{rides:?}");
+        });
+        // Clear all along, hidden all along, and too short to know what is usual.
+        for (seconds, parts) in [(120, vec![]), (120, vec![(0, 120, 0.04)]), (25, vec![(10, 25, 0.04)])] {
+            sc.spawn(move || assert_eq!(raised(seconds, &parts).0, 0, "{seconds} {parts:?}"));
+        }
+    });
+}

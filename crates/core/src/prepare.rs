@@ -444,6 +444,7 @@ pub fn review_toward(
             targets.level_db.abs(),
             if targets.level_db > 0. { "over" } else { "under" }
         ));
+        watch::uncover(&mut p, &mut sections, [v, b], (&voice, &bed), gate, limit, targets);
     }
     if p.rides.is_empty() {
         p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())

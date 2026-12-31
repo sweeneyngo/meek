@@ -1,6 +1,6 @@
 crates/core/src/prepare/sensitivity.rs	rounded(delta.clamp(-LIMIT_DB, LIMIT_DB))	rounded(-delta.clamp(-LIMIT_DB, LIMIT_DB))	AA reverses the fader correction	aa::recovery::global_gain_recovers_in_both_directions
 crates/core/src/prepare/sensitivity.rs	rounded(delta.clamp(-LIMIT_DB, LIMIT_DB))	rounded(delta.clamp(-6., 6.))	AA stops short of a wide balance correction	aa::balance::wide_gaps_between_a_dry_lead_and_a_mastered_backing_are_corrected_in_full
-crates/core/src/prepare/tone.rs	before < EDGE_DB	before > EDGE_DB	AA brightens a voice that is already bright	aa::tone::only_a_dark_voice_gets_a_bounded_shelf
+crates/core/src/prepare/tone.rs	before >= target	before < target	AA brightens a voice that is already bright	aa::tone::each_band_is_raised_only_when_it_is_below_records
 crates/core/src/prepare/sections.rs	if vocal && dir > 0. {	if vocal && dir < 0. {	AA leaves a buried passage quiet and overcuts loud ones	aa::a_buried_vocal_section_gets_most_of_its_drop_back_but_cuts_stay_small
 crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::provenance::stopped_import_belongs_to_one_run
 crates/core/src/prepare.rs	shared >= 0.60	shared < 0.60	AA misses competing frequency bands	aa::placement_evidence

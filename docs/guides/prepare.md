@@ -105,11 +105,15 @@ See `foundation.evidence.response` in report.json. These are input-based suggest
 
 ## Try a brighter vocal
 
-This experimental step is part of the default. Add `--tone` when you name switches yourself. AA compares typical 2 to 6.3 kHz power with 250 to 800 Hz power across paired active frames. Most of those frames are vowels, so a few sharp consonants cannot set the result. Below −10.5 dB, AA adds a second ReaEQ after the other inserts with a high shelf at 3500 Hz.
+This step is part of the default. Add `--tone` when you name switches yourself. AA compares typical power at 1.25 to 2.5 kHz and at 8 to 14 kHz with 250 to 800 Hz across paired active frames. Most of those frames are vowels, so a few sharp consonants cannot set the result. Below the typical finished record, AA adds a second ReaEQ after the other inserts.
 
-The gain is the smallest half-decibel step that reaches −10.5 dB, from 1 to 6 dB. Many dry voices stay below the cutoff even then. The faders and the other inserts stay the same. Sends follow the brighter voice. The reading is saved in `foundation.tone`. AA skips this check under three seconds of paired activity or below a 32 kHz sample rate.
+- A two-octave bell at 2200 Hz raises 1.25 to 2.5 kHz toward −6.7 dB, by up to 6 dB.
+- A high shelf at 4500 Hz raises 8 to 14 kHz toward −20.8 dB, by up to 12 dB.
+- The global gain takes back the loudness the two add, so the planned level holds and bypassing compares tone alone.
 
-The cutoff is the darkest quarter of 39 excerpts from finished records with estimated vocal stems. Those stems include effects and backing vocals. The number cannot say how bright one singer should be. Bypass only this insert to compare. Lower the shelf if consonants turn sharp or noise rises between words.
+Each gain is the smallest half-decibel step that reaches its target. Very dull voices stay below it even at the limit. The faders and the other inserts stay the same. Sends follow the brighter voice. The reading is saved in `foundation.tone`. AA skips this check under three seconds of paired activity or below a 32 kHz sample rate. It leaves the shelf out when 8 to 14 kHz reads below −50 dB, because there is only noise to raise.
+
+The targets are the middle of 108 excerpts from finished records with estimated vocal stems. Another 25 excerpts from artists kept out of that set read slightly brighter. Those stems include effects and backing vocals. The numbers cannot say how bright one singer should be. Lower the shelf if consonants turn sharp or noise rises between words.
 
 ## Audition room and echo
 

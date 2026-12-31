@@ -10,7 +10,14 @@ mod native;
 mod readback;
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{Ambience, MixPlan, Review, Source, Tone, records::Learned, review_toward, watch::Check},
+    prepare::{
+        Ambience, MixPlan, Review, Source, Tone,
+        records::Learned,
+        refine::{Goal, Refinement, refine},
+        render::Sends,
+        review_toward,
+        watch::{Check, checks, judge},
+    },
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -328,6 +335,7 @@ struct Prepared {
     sends: Vec<native::Return>,
     estimate: Option<Ambience>,
     tone: Option<Tone>,
+    refinement: Option<Refinement>,
     learned: Option<Learned>,
     checks: Vec<Check>,
     neutral_headroom: Option<Value>,
@@ -380,42 +388,64 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         observations,
         ..
     } = &review;
-    let mut stages = if o.inserts() {
-        foundation.as_ref().map(native::stages).unwrap_or_default()
-    } else {
-        vec![]
-    };
     // Last in the chain, so the compressors keep the levels they were planned for.
-    let tone = (o.tone && foundation.is_some())
+    let mut tone = (o.tone && foundation.is_some())
         .then(|| meek_core::prepare::tone_toward(&v.audio, &b.audio, p, &targets))
         .flatten();
-    stages.extend(tone.as_ref().and_then(native::tone));
-    let (sends, estimate) = if o.space {
-        let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
+    let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
+    let (mut sends, estimate) = if o.space {
         let estimate = (!o.fixed_space && foundation.is_some())
             .then(|| meek_core::prepare::ambience_toward(&v.audio, &b.audio, p, observations, delay_ms, &targets));
         let sends = if o.fixed_space && foundation.is_some() {
-            native::returns(delay_ms, -18., Some(-24.))
-        } else if let Some(e) = &estimate {
-            e.room_db.map(|room| native::returns(delay_ms, room, e.echo_db)).unwrap_or_default()
+            Some(Sends {
+                room_db: -18.,
+                echo_db: Some(-24.),
+                delay_ms,
+            })
         } else {
-            vec![]
+            estimate.as_ref().and_then(|e| {
+                Some(Sends {
+                    room_db: e.room_db?,
+                    echo_db: e.echo_db,
+                    delay_ms,
+                })
+            })
         };
 
         (sends, estimate)
     } else {
-        (vec![], None)
+        (None, None)
     };
-    if let Some(tone) = &tone {
-        meek_core::prepare::watch::make_room(&v.audio, &b.audio, &mut review.plan, tone);
-    }
-    let checks = meek_core::prepare::watch::checks(&v.audio, &b.audio, &review, tone.as_ref(), learned.as_ref());
+    let outcome = (o.inserts() && foundation.is_some()).then(|| {
+        let goal = Goal {
+            targets: &targets,
+            learned: learned.as_ref(),
+            move_space: !o.fixed_space,
+        };
+        let evidence = review.foundation.as_ref();
+        refine(&v.audio, &b.audio, &mut review.plan, evidence, &mut tone, &mut sends, &goal)
+    });
+    let checks = match &outcome {
+        Some(done) => {
+            let space = sends.is_some();
+            judge(&v.audio, &b.audio, &done.mix, space, &review, tone.as_ref(), learned.as_ref())
+        }
+        None => checks(&v.audio, &b.audio, &review, tone.as_ref(), learned.as_ref()),
+    };
+    let mut stages = if o.inserts() {
+        review.foundation.as_ref().map(native::stages).unwrap_or_default()
+    } else {
+        vec![]
+    };
+    stages.extend(tone.as_ref().and_then(native::tone));
+    let sends = sends.map(|s| native::returns(s.delay_ms, s.room_db, s.echo_db)).unwrap_or_default();
     let result = Prepared {
         review,
         stages,
         sends,
         estimate,
         tone,
+        refinement: outcome.map(|done| done.refinement),
         learned,
         checks,
         neutral_headroom: if o.neutral { neutral_headroom(&v.audio, &b.audio) } else { None },
@@ -533,6 +563,9 @@ impl Prepared {
         let mut report = json!({"ok":true,"plan":plan,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
         if !plan.neutral {
             report["checks"] = json!(self.checks);
+        }
+        if let Some(refinement) = &self.refinement {
+            report["finish"] = refinement.report(self.learned.as_ref());
         }
         if let Some(risk) = &self.neutral_headroom {
             report["neutral_headroom"] = risk.clone();

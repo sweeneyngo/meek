@@ -1,5 +1,8 @@
 //! Dry-input evidence for an optional audition. Never infer a target from another mixer.
 use super::compression::{Drive, LevelingCheck};
+use super::gauge::timing;
+use super::render::Compressor;
+use super::watch::ride_gain;
 use super::{Audio, DeessRange, HOP, MixPlan, Observation, SR, Serialize, T, Track, db, median, rounded};
 use crate::stats::percentile;
 
@@ -38,6 +41,11 @@ pub struct Response {
     pub estimated_crest_reduction_db: Option<f64>,
     pub burst_relative_db: Option<f64>,
     pub leveling_ratio: Option<f64>,
+    /// Set by how spiky the voice is. See `gauge::timing`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leveling_attack_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leveling_release_ms: Option<f64>,
     pub deess_ratio: Option<f64>,
     pub deess_range: DeessRange,
     /// None means the pass never ran. A measured zero is distinct.
@@ -54,6 +62,40 @@ pub struct Response {
 pub struct EqAudition {
     pub overlap: [usize; 2],
     pub control: Option<[usize; 2]>,
+}
+
+impl Foundation {
+    /// The compressor that evens out loud words, if any.
+    pub fn leveling(&self) -> Option<Compressor> {
+        let response = self.response.as_ref();
+        self.leveling_threshold_db.map(|threshold_db| Compressor {
+            threshold_db,
+            ratio: response.and_then(|r| r.leveling_ratio).unwrap_or(2.),
+            attack_ms: response.and_then(|r| r.leveling_attack_ms).unwrap_or(18.),
+            release_ms: response.and_then(|r| r.leveling_release_ms).unwrap_or(125.),
+            window_ms: 5.,
+            hears_hz: [0., 20000.],
+        })
+    }
+
+    /// The de-esser, and the consonants it is faded into. Without places it works all the time.
+    pub fn deessing(&self) -> Option<(Compressor, Option<&[[usize; 2]]>)> {
+        let response = self.response.as_ref();
+        let spans = response.map(|r| r.deess_spans.as_slice());
+        self.deess_threshold_db
+            .filter(|_| spans.is_none_or(|s| !s.is_empty()))
+            .map(|threshold_db| {
+                let compressor = Compressor {
+                    threshold_db,
+                    ratio: response.and_then(|r| r.deess_ratio).unwrap_or(1.35),
+                    attack_ms: 0.5,
+                    release_ms: 35.,
+                    window_ms: 2.,
+                    hears_hz: [5000., 10000.],
+                };
+                (compressor, spans)
+            })
+    }
 }
 
 // Find the longest uninterrupted run of qualifying frames. Ties favor
@@ -226,11 +268,22 @@ pub(super) fn suggest(
             deess_confirmed: selection.confirmed,
             deess_spans: selection.wet_spans(x),
             leveling_ratio: leveling.ratio,
+            leveling_attack_ms: None,
+            leveling_release_ms: None,
             deess_ratio: result
                 .deess_threshold_db
                 .zip(relative)
                 .map(|(_, db)| rounded((1.35 + (db + 5.) * 0.015).clamp(1.2, 1.35))),
         });
+        // The compressor hears the voice after the rides.
+        let timing = result.leveling().map(|c| {
+            let gain = ride_gain(x.len(), &p.rides);
+            let after = |side: &Vec<f32>| side.iter().zip(&gain).map(|(x, g)| x * g).collect();
+            timing(&Audio(x.0.each_ref().map(after)), &c)
+        });
+        if let Some((r, [attack, release])) = result.response.as_mut().zip(timing) {
+            (r.leveling_attack_ms, r.leveling_release_ms) = (Some(attack), Some(release));
+        }
     }
     Some(result)
 }

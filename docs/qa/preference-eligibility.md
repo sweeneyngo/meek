@@ -81,4 +81,4 @@ Each group contributes once to `held_out`, `eligible` or one reason in `excluded
 
 Missing identities, duplicate JSON keys in the inventory, unexpected inventory fields or no holdout row stop the check. An empty usable holdout set or any split conflict leaves the study unsuitable for evaluation. No holdout or withdrawn report is needed.
 
-The check relies on accurate declarations and unmodified CLI results. It cannot authenticate consent, recognize a renamed song with both inputs re-exported, join separate inventories or prove what was heard. Eligibility alone gives no reason to change the planner. [#178](https://github.com/sweeneyngo/meek/issues/178) still requires fewer corrections and favorable listening against the fixed planner on unseen whole songs.
+The check relies on accurate declarations and unmodified CLI results. It cannot authenticate consent, recognize a renamed song with both inputs re-exported, join separate inventories or prove what was heard. Eligibility alone gives no reason to change the planner. Changing it would still take fewer corrections and favorable listening against the fixed planner on unseen whole songs.

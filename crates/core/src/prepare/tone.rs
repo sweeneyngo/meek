@@ -12,13 +12,16 @@ const BELL_HZ: f64 = 2200.;
 const BELL_OCTAVES: f64 = 2.;
 const MOST_BELL_DB: f64 = 6.;
 const SHELF_HZ: f64 = 4500.;
+/// ReaEQ's bandwidth for both shelves. The formula was checked against REAPER's own response at 7 and 10 dB.
+pub const SHELF_WIDTH: f64 = 0.8;
 /// On measured mixes this much brought S sounds up to finished records with singers of similar pitch, not past them.
 pub(super) const MOST_SHELF_DB: f64 = 12.;
 /// Nothing but noise or an old lossy export reads this low, so there is no top to raise.
 pub(super) const NO_AIR_DB: f64 = -50.;
 
-/// Typical power relative to 250-800 Hz in paired active frames, before rides, inserts and faders.
-#[derive(Debug, Serialize, PartialEq)]
+/// Typical power relative to 250-800 Hz in paired active frames, in the voice this EQ receives. In a finished plan that
+/// voice already has its rides, compression, de-essing, room and echo.
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Tone {
     pub frames: usize,
     /// 1.25 to 2.5 kHz. The median frame is usually a vowel, so a few sharp consonants cannot set it.
@@ -37,7 +40,7 @@ pub struct Tone {
     pub bell_gain_db: f64,
     pub shelf_hz: f64,
     pub shelf_gain_db: f64,
-    /// Undoes the loudness change from the EQ, so the planned level still holds.
+    /// Undoes the loudness change from the EQ and the effects before it, so the planned level still holds.
     pub trim_db: f64,
 }
 
@@ -96,13 +99,16 @@ pub fn tone_toward(v: &Audio, b: &Audio, p: &MixPlan, targets: &Targets) -> Opti
         return None;
     }
     let shape = |kind, freq, bw| move |gain| response(&Band { kind, freq, gain, bw });
-    let (bell, shelf) = (shape(Kind::Bell, BELL_HZ, BELL_OCTAVES), shape(Kind::HighShelf, SHELF_HZ, 1.));
+    let (bell, shelf) = (
+        shape(Kind::Bell, BELL_HZ, BELL_OCTAVES),
+        shape(Kind::HighShelf, SHELF_HZ, SHELF_WIDTH),
+    );
     let mid = |shape: &Bands| against_low_mids(&frames, shape, 1200., 2600.);
     let air = |shape: &Bands| against_low_mids(&frames, shape, 7900., 14500.);
     let low = |shape: &Bands| against_low_mids(&frames, shape, 110., 240.);
     let flat = [0.; NB];
     let (low_db, mid_db, air_db) = (low(&flat), mid(&flat), air(&flat));
-    let bass = shape(Kind::LowShelf, LOW_HZ, 1.);
+    let bass = shape(Kind::LowShelf, LOW_HZ, SHELF_WIDTH);
     let low_gain = -step(-low_db, -MOST_LOW_DB, MOST_CUT_DB, |g| -low(&bass(-g)));
     let bass = bass(low_gain);
     let bell_gain = step(mid(&bass), targets.mid_db, MOST_BELL_DB, |g| mid(&plus(&bass, &bell(g))));

@@ -105,7 +105,8 @@ pub fn biquad(band: &Band) -> ([f64; 3], [f64; 3]) {
             [1.0 + alpha / a_, -2.0 * cw, 1.0 - alpha / a_],
         );
     }
-    let s = (2.0 * a_).sqrt() * w.sin();
+    // A narrower shelf turns more sharply and rings slightly at the corner, as REAPER's does.
+    let s = (2.0 * a_ * band.bw).sqrt() * w.sin();
     let sign = if band.kind == Kind::HighShelf { 1.0 } else { -1.0 };
     let b = [
         a_ * ((a_ + 1.0) + sign * (a_ - 1.0) * cw + s),

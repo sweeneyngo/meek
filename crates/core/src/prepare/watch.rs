@@ -1,9 +1,10 @@
 //! The few places in a planned mix worth checking. Everything here is predicted from the two inputs and the plan.
 use super::records::{BUILT_IN, Learned, Targets, learn, range, read, typical};
+use super::render::tone_bands;
 use super::rides::{self, MOST_RIDE_DB};
 use super::tone::{MOST_SHELF_DB, NO_AIR_DB};
 use super::{Audio, HOP, MixPlan, Review, Ride, SR, Section, Serialize, T, Tone, amp, db, median, rounded, tone_toward, track};
-use crate::compare::{Band, Kind, biquad};
+use crate::compare::biquad;
 use crate::dsp::Filter;
 use crate::stats::percentile;
 use realfft::RealFftPlanner;
@@ -49,13 +50,25 @@ pub fn sharpness(voice: &Audio) -> Option<f64> {
     Some(percentile(&active.iter().map(high).collect::<Vec<_>>(), 95.) - median(&levels))
 }
 
-/// What to check in the planned mix. Nothing here changes the plan.
+/// What to check in a mix without added effects. Nothing here changes the plan.
 pub fn checks(v: &Audio, b: &Audio, review: &Review, tone: Option<&Tone>, learned: Option<&Learned>) -> Vec<Check> {
-    let plan = &review.plan;
-    if plan.neutral {
+    if review.plan.neutral {
         return vec![];
     }
-    let mix = planned(v, b, plan, tone);
+    judge(v, b, &planned(v, b, &review.plan, tone), false, review, tone, learned)
+}
+
+/// What to check in the finished mix. With `space` it holds the room and echo AA added.
+pub fn judge(
+    v: &Audio,
+    b: &Audio,
+    mix: &[Audio; 2],
+    space: bool,
+    review: &Review,
+    tone: Option<&Tone>,
+    learned: Option<&Learned>,
+) -> Vec<Check> {
+    let plan = &review.plan;
     let whole = |kind, value: f64, limit| Check {
         kind,
         start: None,
@@ -64,7 +77,7 @@ pub fn checks(v: &Audio, b: &Audio, review: &Review, tone: Option<&Tone>, learne
         limit,
         try_db: None,
     };
-    let mut found: Vec<_> = passages(&mix)
+    let mut found: Vec<_> = passages(mix)
         .into_iter()
         .filter_map(|(start, clarity)| {
             let (clarity, end) = (clarity.filter(|&c| c < LEAST_CLARITY)?, (start + PASSAGE).min(v.len()));
@@ -84,16 +97,25 @@ pub fn checks(v: &Audio, b: &Audio, review: &Review, tone: Option<&Tone>, learne
     let nothing = learn(&[]);
     let learned = learned.unwrap_or(&nothing);
     let reading = typical(&read(&mix[0], &mix[1])).values;
-    let outside = |m: usize, low: Option<&'static str>, high: Option<&'static str>| {
+    let compare = |reading: &[Option<f64>; 6], m: usize, low: Option<&'static str>, high: Option<&'static str>| {
         let (([least, most], _), value) = (range(m, learned), reading[m]?);
         let under = least.filter(|&x| value < x).zip(low);
         let (limit, kind) = under.or_else(|| most.filter(|&x| value > x).zip(high))?;
         Some(whole(kind, value, limit))
     };
-    // No room has been added at this point, so a voice as wet as a finished one was recorded or exported that way.
-    let wet = outside(5, Some("existing_room"), None);
+    let outside = |m, low, high| compare(&reading, m, low, high);
+    // Without the room AA adds, a voice as wet as a finished one was recorded or exported that way.
+    let wet = if space {
+        let bare = planned(v, b, plan, tone);
+        compare(&typical(&read(&bare[0], &bare[1])).values, 5, Some("existing_room"), None)
+    } else {
+        outside(5, Some("existing_room"), None)
+    };
     let tail = || review.observations.iter().find(|o| o.kind == "possible_ambience");
     found.extend(wet.or_else(|| tail().map(|o| whole("existing_room", o.value, 0.))));
+    if space {
+        found.extend(outside(5, None, Some("still_dry")));
+    }
     found.extend(outside(0, Some("quiet_voice"), Some("loud_voice")));
     // Dry voices are often steadier than records, and AA has nothing that adds movement.
     found.extend(outside(1, None, Some("wide_swings")));
@@ -203,31 +225,23 @@ pub fn clarity(voice: &Audio, backing: &Audio) -> Option<f64> {
     (count > 0).then(|| sum / f64::from(count))
 }
 
-/// The voice and backing as the plan leaves them: rides, tone EQ and faders. Compression, de-essing and room are left out.
-pub fn planned(v: &Audio, b: &Audio, p: &MixPlan, tone: Option<&Tone>) -> [Audio; 2] {
-    let mut gain = vec![1_f32; v.len()];
-    for r in &p.rides {
+/// The rides as a gain for every sample.
+pub(super) fn ride_gain(length: usize, rides: &[Ride]) -> Vec<f32> {
+    let mut gain = vec![1_f32; length];
+    for r in rides {
         let (ramp, change) = (r.ramp() as f64, amp(r.gain_db) - 1.);
         for (i, g) in gain.iter_mut().enumerate().take(r.end).skip(r.start) {
             let edge = (i - r.start).min(r.end - i) as f64 / ramp;
             *g += (change * edge.min(1.)) as f32;
         }
     }
-    let shapes: Vec<_> = tone
-        .iter()
-        .flat_map(|t| {
-            [
-                (Kind::LowShelf, t.low_hz, t.low_gain_db, 1.),
-                (Kind::Bell, t.bell_hz, t.bell_gain_db, t.bell_octaves),
-                (Kind::HighShelf, t.shelf_hz, t.shelf_gain_db, 1.),
-            ]
-        })
-        .filter(|s| s.2 != 0.)
-        .map(|(kind, freq, gain, bw)| {
-            let (b, a) = biquad(&Band { kind, freq, gain, bw });
-            (b.map(|x| x / a[0]), a.map(|x| x / a[0]))
-        })
-        .collect();
+    gain
+}
+
+/// The voice and backing as the plan leaves them: rides, tone EQ and faders. Compression, de-essing and room are left out.
+pub fn planned(v: &Audio, b: &Audio, p: &MixPlan, tone: Option<&Tone>) -> [Audio; 2] {
+    let gain = ride_gain(v.len(), &p.rides);
+    let shapes: Vec<_> = tone.map(tone_bands).unwrap_or_default().iter().map(biquad).collect();
     let level = amp(p.vocal_db + tone.map_or(0., |t| t.trim_db));
     let voice = |side: &[f32]| {
         let mut chain: Vec<_> = shapes.iter().map(|&s| Filter::new(s)).collect();
@@ -342,13 +356,13 @@ pub(super) fn uncover(
     }
 }
 
-/// The plan leaves headroom for the recordings and rides alone. Tone EQ can add peaks on top, so lower both faders
-/// by the same amount until the planned sum has 1 dB of sample headroom again.
-pub fn make_room(v: &Audio, b: &Audio, p: &mut MixPlan, tone: &Tone) {
+/// The plan leaves headroom for the recordings and rides alone. Tone EQ and room can add peaks on top.
+/// Lowers both faders until the sum of `mix` has 1 dB of sample headroom, and `mix` with them.
+pub fn headroom(p: &mut MixPlan, mix: &mut [Audio; 2]) {
     if p.neutral {
         return;
     }
-    let [voice, bed] = planned(v, b, p, Some(tone));
+    let [voice, bed] = mix;
     let mut peak = 0_f32;
     for (v, b) in voice.0.iter().zip(&bed.0) {
         for i in 0..v.len().max(b.len()) {
@@ -361,9 +375,11 @@ pub fn make_room(v: &Audio, b: &Audio, p: &mut MixPlan, tone: &Tone) {
         p.vocal_db = rounded(p.vocal_db + trim);
         p.instrumental_db = rounded(p.instrumental_db + trim);
         p.reasons.push(format!(
-            "Both faders moved {trim:+.2} dB because the tone EQ adds peaks. The balance stays the same. Check rendered peaks."
+            "Both faders moved {trim:+.2} dB because the vocal effects add peaks. The balance stays the same. Check rendered peaks."
         ));
         p.actions = p.action_index();
+        let trim = amp(trim) as f32;
+        mix.iter_mut().flat_map(|x| &mut x.0).flatten().for_each(|s| *s *= trim);
     }
 }
 

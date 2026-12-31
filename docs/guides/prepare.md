@@ -16,7 +16,7 @@ If **Balance sensitivity** appears in `plan.reasons`, compare the cited passage 
 
 The warning may include an **Optional vocal trial**. If several omissions tie for the largest change, the warning names the earliest one. Every tied omission must leave a measured gap within 1 dB of zero. AA suggests the move closest to halfway back toward the original balance that keeps the full recording and every tied estimate within 1 dB before rides and FX. If no single move fits, the warning stands alone. Use the signed `--trial-vocal-db` change from the planned fader in the [preview helper](#print-a-fresh-aa-session-offscreen). Compare at matched loudness and check rendered peaks. The suggestion is never applied automatically.
 
-When the tone EQ would push the planned sum above −1 dBFS, AA lowers both faders by the same amount. Compression, room and echo are not part of that estimate, so check the rendered peaks.
+When the predicted finished mix would pass −1 dBFS, AA lowers both faders by the same amount. That covers sample peaks only, so still check the rendered peaks.
 
 With at least 16 seconds on the shared timeline, AA recalculates the balance while omitting one 8-second block at a time, starting every 4 seconds. It keeps the original activity gate and phrases. Each estimate needs at least 8 seconds of remaining paired frames, a median difference within ±24 dB and a median absolute deviation no greater than 6 dB. AA applies the same ±24 dB limit and rounds to 0.01 dB. It reports the largest change in relative trim of at least 1 dB, choosing the earliest block on a tie.
 
@@ -24,20 +24,31 @@ With at least 16 seconds on the shared timeline, AA recalculates the balance whi
 
 `prepare` prints a short report. **Worth checking** names up to five places, most important first. **What AA did** lists the processing. **AA is unsure about** covers what it could not decide. Add `--details` for every setting, measurement and reason. The headings and notes quoted elsewhere in this guide come from that longer text.
 
-AA predicts the finished mix from its own faders, gain rides and tone EQ, then compares it with finished records. The `checks` list in the JSON report holds each warning with its reading and limit:
+AA predicts the finished mix from every effect it plans, then compares it with finished records. See [how close the prediction is](../qa/finished-mix.md). The `checks` list in the JSON report holds each warning with its reading and limit:
 
 | Warning | When it appears |
 |---|---|
 | `hard_to_hear` | Over 30 seconds, less of the voice survives the backing than on 19 in 20 record excerpts. `try_db` is a section change AA suggests there but did not apply |
 | `existing_room` | The voice already fades more slowly than on nine in ten records, or has a stereo tail |
 | `quiet_voice`, `loud_voice`, `wide_swings`, `boomy`, `still_dull`, `too_bright` | The typical passage falls outside the middle 80% of records. Records you add move these ranges |
-| `sharp_s` | The loudest S sounds stand out more than on 19 in 20 excerpts |
+| `sharp_s` | The loudest hissy consonants, such as S, SH, CH and TS, stand out more than on 19 in 20 excerpts |
 | `large_move` | AA moved a passage or accent by 6 dB or more |
 | `big_boost` | The high shelf is within 1 dB of its 12 dB limit |
 | `no_high_end` | The recording has nothing above 8 kHz to raise |
+| `still_dry` | The voice fades faster than on nine in ten records and more room would pass the limit |
 | `unmeasured` | Too little steady singing to compare with records |
 
-The prediction leaves out compression, de-essing, room and echo. A quiet report means nothing stood out against records. It does not mean the mix sounds good, and nobody has yet checked these limits by ear. They come from separated voices, which read slightly drier and duller than the originals.
+**Finished mix against records** says which readings fall in range, how far to trust them and what AA never looks at. Without inserts, the prediction covers only faders and rides. A quiet report means nothing stood out against records. It does not mean the mix sounds good, and nobody has yet checked these limits by ear. They come from separated voices, which read slightly drier and duller than the originals.
+
+## How AA corrects its own mix
+
+With inserts on, AA measures the predicted mix, corrects it and measures it again. `finish` in report.json holds both readings.
+
+1. **Room and echo.** If the voice fades faster than the middle of records, both sends rise together by the smallest half decibel that reaches it, up to 6 dB. They stop where the reverb reaches −14 LU against the voice, the amount [listeners preferred](../decisions/mixing-evidence.md#reverb). A voice still outside the range may go to −11 LU. AA gives half of the change back until it costs no more clarity than 1 dB of vocal level. `--fixed-space` turns this step off.
+2. **Tone.** The EQ is chosen again for the voice that reaches it, after compression and room.
+3. **Level.** When the finished voice reads more than 1 dB away from the plan, the EQ's global gain takes back the part beyond 1 dB, up to 3 dB. Two ways of reading level disagree by almost 1 dB on the same mixes, so a smaller gap proves nothing.
+
+If a reading leaves the range of records because of this, AA keeps its first version and sets `kept` to false. Nothing else in the plan moves.
 
 ## Choose how much to apply
 
@@ -136,6 +147,7 @@ The responsive option adjusts three inserts. Each can be omitted independently.
 - AA estimates the ReaComp input level after pre-FX gain rides, before any inserts or track fader. Each 10 ms block on a ride plateau includes the planned cut. The two 20 ms ramps are omitted because the host sets their curve. Three seconds of eligible blocks are required. The threshold is 1 dB below the 85th percentile, rounded to the nearest 0.1 dB between −37 and −8 dB. This lets the detector follow quieter exports without changing the media. The fixed Foundation trial keeps its own settings.
 - Skip leveling when that percentile is below −36 dBFS or its spread above the 20th percentile is under 7.5 dB, or the limit set by [records you added](#teach-aa-with-records-you-like). Voices on typical finished records move 9.2 dB by this measure, or 6.9 dB in artists held back from the first set. More compression would only flatten a steadier voice. AA checks the input limit before rounding. When input level alone rules out leveling despite recurring peaks, the report explains the skip and gives the approximate 85th percentile in `foundation.evidence.response.leveling_below_gate_dbfs`. Listen for peaks that stand out against the backing before adding compression.
 - Start the one-second windows at the first paired activity frame that passes the dry vocal RMS check (at least −65 dBFS). Store all listening times on the project clock. Leading silence alone should not split a peak across two windows. A soft pickup can still change the starting point.
+- Attack is 160 ms and release 2000 ms, each divided by the squared crest factor of the voice after its rides. Crest is peak over RMS, both smoothed over 200 ms, and AA takes the median where the voice passes the threshold. The [formula is published](../decisions/mixing-evidence.md#compression). AA keeps attack within 5–40 ms and release within 60–400 ms, and uses 18 and 125 ms when too little passes the threshold.
 - Count a qualifying window only if at least one strong run starts there. Consecutive 10 ms frames above the threshold and at least 3 dB above their window median form one run across a boundary. A missing or weaker frame separates runs. A continuation can still supply a recovery cue. Window counts do not measure how many syllables need compression.
 - Check each second with at least 400 ms of eligible audio outside rides, marked sustained lifts and consonants selected for de-essing. A marked lift contributes to the input spread but cannot count as two peaks when it crosses a second boundary. Exclude the complete selected burst, including its two dry edges, from the peak count. Other peaks in the same second still count. The compressor comes first in the chain, so its input spread still includes these consonants. The 90th percentile of those blocks must exceed the proposed threshold and rise at least 3 dB above their median. Require at least three such seconds and at least 10% of usable seconds. The ratio starts at 1.5 to 1 and rises by 0.1 per dB of spread above 5 dB, capped at 2 to 1.
 - A peak crossing a window boundary can raise the next median and hide a second peak. For two fully observed, untreated seconds, AA can set aside the already counted tail when testing the next second. The earlier peak must contain more than 100 ms of continuous independent vocal rise in its first window. A new peak must last more than 100 ms above threshold, with at least 100 ms of quieter material on each side. AA skips the retry for a matching rise in the backing. This changes the count only. The original timeline and recovery checks stay in place.
@@ -178,14 +190,15 @@ This includes the Foundation analysis. Run **Open Space.lua** in its own empty E
 
 Available stereo sends follow the vocal fader and carry audio only. Returns have unity faders and plugin dry output off. The backing feeds neither. These are per-song estimates. AA does not train on existing sessions, assume a mixing style or change sends mid-song. Use `--space --fixed-space` to reproduce the earlier −18 dB room and −24 dB echo comparison. That explicit comparison bypasses the tail and phrase checks.
 
-- **Vocal Room** receives −12 to −22 dB into ReaVerbate. Pre-delay is 25 ms, room size 35, dampening 65, width 1 and filters 200–7500 Hz. Lower the send if words blur together.
-- **Vocal Echo** when present receives −20 to −30 dB into one ReaDelay tap. Feedback is off and the filters target 250–5500 Hz. Listen for a repeat colliding with the next word.
+- **Vocal Room** receives −22 to −6 dB into ReaVerbate. Pre-delay is 25 ms, room size 35, dampening 65, width 1 and filters 200–7500 Hz. Lower the send if words blur together.
+- **Vocal Echo** when present receives −30 to −14 dB into one ReaDelay tap. Feedback is off and the filters target 250–5500 Hz. Listen for a repeat colliding with the next word.
 
 ### How AA estimates space
 
 - AA measures 10 ms frames within detected phrases, ignoring vocal frames over 24 dB below the loudest or quieter than −65 dBFS. It compares the vocal after its planned fader with 100 ms of backing starting 100 ms later for the room or one tap later for the echo. Each estimate requires at least 200 usable frames with backing above −75 dBFS at the time of the vocal. AA also checks all usable frames, including vocals over instrumental breaks. It uses the higher of the two 90th percentiles of vocal minus backing level, with a −65 dBFS floor on the later backing. Breaks can only reduce a send. Listen to the actual return to judge its level.
 - Start at −16 dB room and −22 dB echo. For each return, subtract 0.65 dB per dB that the 90th percentile exceeds +4 dB, limited to 6 dB of reduction. Echo also loses up to 6 dB in proportion to possible phrase-entry overlaps, rounded to whole dB. This part never puts the room above −18 dB and keeps the echo between −30 and −26 dB.
-- A dry recording then gets up to 6 dB more of both. AA measures how fast the vocal falls after loud moments, in four bands from 300 to 4800 Hz. Existing reverb slows the fall. The typical finished record falls about 120 dB per second and the driest tenth above about 160. AA adds nothing at 120 and the full 6 dB from 160. See `fall_db_per_s` in `space.evidence`.
+- A dry recording then gets up to 6 dB more of both. AA measures how fast the vocal falls after loud moments, in four bands from 300 to 4800 Hz. Existing reverb slows the fall. The typical finished record falls about 103 dB per second and the driest tenth above about 141, after [correcting for vocal separation](../decisions/mixing-evidence.md#what-separation-does-to-the-record-numbers). AA adds nothing up to 111 and the full 6 dB from 151. See `fall_db_per_s` in `space.evidence`.
+- [The last correction](#how-aa-corrects-its-own-mix) can add up to 6 dB to both.
 - Round the final sends to 0.01 dB so a small exposure change does not cause a whole-dB jump.
 - In `space.evidence`, `overlapping_starts` counts usable phrase starts with vocal activity anywhere in both the first 80 ms and the window one tap earlier. The active times can differ. AA omits echo with fewer than five usable starts, insufficient backing coverage or potential collisions at 75% or more of `tested_starts`. When one more or one fewer overlap would change that decision, the text report flags the uncertainty of the 10 ms grid. Listen for a repeat masking the first word.
 - `coincident_starts` counts entries with at least one matching active 10 ms frame. `sustained_coincident_starts` requires two consecutive matches. These counts help explain an omitted echo and never change the send. Check `tested_starts` first. Zero means no entries were tested. Estimated phrase boundaries and tap rounding can hide a brief collision or suggest one across a small gap.
@@ -327,7 +340,7 @@ Run `cargo run -p meek-core --example two_track` with an empty MEEK_HOME and `ca
 
 Windows REAPER 7.76 x64, English, action 40408. A synthetic 44.1 kHz mono voice and 48 kHz stereo FLAC opened with a +2.14 dB vocal fader, unity backing and one −3 dB pre-FX cut over 1.200–1.410 s. A moved project reopened with identical readback. Snapshot left the project hash and dirty flag unchanged. A 48 kHz render measured +2.1401 dB and −3.0001 dB using the 250 Hz component, within 0.01 dB. The 500 Hz backing continued alone through the fourth second. A neutral render preserved the 0.25 peak impulses at samples 12000 left, 24000 both and 132000 right, with zero sample error and a three-second tail.
 
-No real UTAU session or listener preference has been measured. Paired sample size is zero. Median time saved, retained real edits and listening preference remain unknown. Version 1.0 compares its mixes with finished records instead. The [manual baseline](../qa/prepare-baseline.md) and [paired check](../qa/prepare-ab.md) move to [after v1](https://github.com/sweeneyngo/meek/issues/151). Defer optional processing until an identified repeat edit warrants it.
+No real UTAU session or listener preference has been measured. Paired sample size is zero. Median time saved, retained real edits and listening preference remain unknown. Version 1.0 compares its mixes with finished records instead. The [manual baseline](../qa/prepare-baseline.md) and [paired check](../qa/prepare-ab.md) are not planned. Defer optional processing until an identified repeat edit warrants it.
 
 ## Audition section balance
 

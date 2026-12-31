@@ -2,7 +2,7 @@ use meek_core::{
     dsp::{Audio, SR},
     prepare::{
         MixPlan, Ride, Source, review_with_inserts, tone,
-        watch::{LEAST_CLARITY, checks, clarity, make_room, passages, planned},
+        watch::{LEAST_CLARITY, checks, clarity, headroom, passages, planned},
     },
 };
 
@@ -110,12 +110,14 @@ fn peaks_from_the_tone_eq_get_headroom_without_moving_the_balance() {
     };
     let gap = plan.vocal_db - plan.instrumental_db;
     assert!(peak(&plan) > -0.9, "{}", peak(&plan));
-    make_room(&v, &b, &mut plan, &eq);
+    let mut mix = planned(&v, &b, &plan, Some(&eq));
+    headroom(&mut plan, &mut mix);
     assert!((-1.05..=-0.99).contains(&peak(&plan)), "{}", peak(&plan));
     assert!((plan.vocal_db - plan.instrumental_db - gap).abs() < 0.011);
     // Room once made is enough.
     let (before, reasons) = (plan.vocal_db, plan.reasons.len());
-    make_room(&v, &b, &mut plan, &eq);
+    let mut mix = planned(&v, &b, &plan, Some(&eq));
+    headroom(&mut plan, &mut mix);
     assert_eq!((plan.vocal_db, plan.reasons.len()), (before, reasons));
 }
 

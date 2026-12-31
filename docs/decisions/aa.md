@@ -42,11 +42,15 @@ The [listening checks](../guides/prepare.md#review-the-dry-vocal) report level a
 
 [Measure what remains](https://github.com/sweeneyngo/meek/milestone/16). Render through REAPER, check timing and peaks, and compare the neutral, assisted and manual mixes [at matched loudness](../qa/prepare-ab.md). Check against relevant references in context. Change one thing at a time and revert regressions. Track active editing, waiting, suggestions kept or reversed, audible defects and listener preference.
 
-Version 1.0 was judged against measurements of finished records. After v1, demonstrate fewer necessary repairs or less active editing. Record where a listener would still hesitate to publish. A good measurement alone cannot establish preference. [Real paired trials](https://github.com/sweeneyngo/meek/issues/151) remain outstanding.
+Version 1.0 was judged against measurements of finished records. After v1, demonstrate fewer necessary repairs or less active editing. Record where a listener would still hesitate to publish. A good measurement alone cannot establish preference. No paired trial is planned.
 
 ### 6. Personalize from approved mixes · later
 
 [Learn individual preferences](https://github.com/sweeneyngo/meek/milestone/21) from explicitly approved local examples. Pair the inputs and initial plan with the approved settings and the reason for each change. Start with a bounded vocal-level preference, separate from overall headroom trim. An unchanged default or ambiguous snapshot is insufficient evidence. Compare with the fixed planner on whole songs excluded from fitting. Require fewer corrections and favorable listening before adopting a preference. Make profiles inspectable, editable, optional and removable.
+
+## Version 1.2
+
+Version 1.2 measures its own finished mix and corrects level, tone and dryness. [The map of mixing](mixing-map.md#what-12-does) says what it does, what stays creative and what comes later. [What we know about each mixing tool](mixing-evidence.md) has the research behind it.
 
 ## Scope
 

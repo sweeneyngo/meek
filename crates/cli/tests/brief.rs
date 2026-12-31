@@ -46,6 +46,10 @@ fn the_short_report_names_the_buried_passage_and_points_to_the_rest() {
     assert!(text.contains("Nothing was written.") && text.contains("--details"));
     assert!(lines.len() < 35 && lines.iter().all(|l| l.chars().count() <= 78), "{text}");
     assert!(!text.contains("null"));
+    assert!(
+        text.contains("against records (predicted)") && text.contains("  Not checked   Timing, tuning"),
+        "{text}"
+    );
 
     let full = prepare(d, &["--inspect", "--details"]);
     assert!(full.starts_with("Planned only.") && full.contains("Insert 1 |"));
@@ -73,7 +77,7 @@ fn neutral_and_light_reports_claim_only_what_happened() {
     );
     let light = prepare(d, &["--inspect", "--light"]);
     assert!(
-        light.contains("  Level ") && !light.contains("  Tone ") && !light.contains("  Space "),
+        light.contains("  Level ") && !light.contains("  Tone ") && !light.contains("  Space ") && !light.contains("Not checked"),
         "{light}"
     );
 }

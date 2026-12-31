@@ -23,9 +23,9 @@ impl Default for Targets {
         Self {
             level_db: -1.5,
             range_db: 7.5,
-            mid_db: -6.7,
-            air_db: -20.8,
-            fall_db_per_s: 120.,
+            mid_db: -6.1,
+            air_db: -18.8,
+            fall_db_per_s: 111.,
         }
     }
 }
@@ -34,6 +34,7 @@ pub const MEASURES: [&str; 6] = ["level_db", "range_db", "low_db", "mid_db", "ai
 
 /// The 10th, 25th, 50th, 75th and 90th percentiles of 133 built-in excerpts, each about 30 seconds.
 /// The low end depends on how high the singer is, so only its upper edge counts, taken from low singers.
+/// These voices were separated from finished records with a learned model. `built_in` takes its error off.
 pub const BUILT_IN: [[f64; 5]; 6] = [
     [-5., -3.4, -1.4, -0.1, 1.4],
     [5.1, 6.6, 8.8, 10.7, 13.5],
@@ -43,6 +44,17 @@ pub const BUILT_IN: [[f64; 5]; 6] = [
     [89., 98.2, 111.5, 128.9, 149.6],
 ];
 const LOW: usize = 2;
+
+/// What separating a voice adds to each reading, as the typical error over 35 songs whose true voice is known: 17 with
+/// published stems, 6 left by subtracting an official instrumental and 12 mixed by AA. Every set agreed on the
+/// direction. Level barely moves, and a low singer's low end does not. See docs/decisions/mixing-evidence.md.
+const SEPARATION: [f64; 6] = [0., 0., 0., -0.6, -2., 9.];
+
+/// The built-in range without the error of separation. Records people add are subtracted from their own instrumental,
+/// which leaves almost no error, so they compare with this.
+fn built_in(measure: usize) -> [f64; 5] {
+    BUILT_IN[measure].map(|x| rounded(x - SEPARATION[measure]))
+}
 
 /// Fewer added records than this change nothing.
 pub const FEWEST: usize = 3;
@@ -85,7 +97,8 @@ impl Learned {
 pub fn learn(records: &[Reading]) -> Learned {
     let mut targets = Targets::default();
     let mut shifts = vec![];
-    for (m, [least, quarter, middle, upper, most]) in BUILT_IN.into_iter().enumerate() {
+    for (m, measure) in MEASURES.into_iter().enumerate() {
+        let [least, quarter, middle, upper, most] = built_in(m);
         let target = match m {
             0 => &mut targets.level_db,
             1 => &mut targets.range_db,
@@ -110,7 +123,7 @@ pub fn learn(records: &[Reading]) -> Learned {
         };
         *target = rounded(*target + change);
         shifts.push(Shift {
-            measure: MEASURES[m],
+            measure,
             records: added.len(),
             middle: rounded(theirs),
             change,
@@ -126,7 +139,7 @@ pub fn learn(records: &[Reading]) -> Learned {
 
 /// The range a finished voice should fall in, and its middle where there is one.
 pub fn range(measure: usize, learned: &Learned) -> ([Option<f64>; 2], Option<f64>) {
-    let [least, _, middle, _, most] = BUILT_IN[measure].map(|x| rounded(x + learned.change(measure)));
+    let [least, _, middle, _, most] = built_in(measure).map(|x| rounded(x + learned.change(measure)));
     if measure == LOW {
         ([None, Some(most)], None)
     } else {
@@ -193,6 +206,18 @@ pub fn read(v: &Audio, b: &Audio) -> Vec<Reading> {
     found
 }
 
+/// How fast the voice falls in its middle passage, read like `read` does but without the other measures.
+pub(super) fn fall_in(v: &Audio, backing: usize) -> Option<f64> {
+    let length = v.len().min(backing);
+    let count = ((length + PASSAGE / 3) / PASSAGE).max(1);
+    let one = |a: usize| fall(&Audio([0, 1].map(|c| v.0[c][a..(a + PASSAGE).min(length)].to_vec())));
+    let found: Vec<f64> = thread::scope(|s| {
+        let runs: Vec<_> = (0..count).map(|n| s.spawn(move || one(n * PASSAGE))).collect();
+        runs.into_iter().filter_map(|r| r.join().expect("passage")).collect()
+    });
+    (!found.is_empty()).then(|| median(&found))
+}
+
 /// The middle passage by each measure. One loud chorus or bare intro cannot set it.
 pub fn typical(passages: &[Reading]) -> Reading {
     Reading {
@@ -235,6 +260,20 @@ mod tests {
         for (level, end) in [(-40., -5.), (40., 1.4)] {
             assert_eq!(learn(&records(&[level; 50])).targets.level_db, end);
         }
+    }
+
+    #[test]
+    fn the_range_leaves_out_what_separation_adds() {
+        let nothing = learn(&[]);
+        assert_eq!(range(0, &nothing), ([Some(-5.), Some(1.4)], Some(-1.4)));
+        assert_eq!(range(4, &nothing), ([Some(-24.8), Some(-10.2)], Some(-17.5)));
+        assert_eq!(range(5, &nothing), ([Some(80.), Some(140.6)], Some(102.5)));
+        // Added records at the corrected middle change nothing.
+        let same = Reading {
+            start: 0,
+            values: [None, None, None, None, Some(-17.5), Some(102.5)],
+        };
+        assert_eq!(learn(&vec![same; 8]).targets, Targets::default());
     }
 
     #[test]

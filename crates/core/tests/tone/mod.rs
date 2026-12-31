@@ -51,6 +51,39 @@ fn each_band_is_raised_only_when_it_is_below_records() {
 }
 
 #[test]
+fn only_a_boomy_voice_loses_low_end() {
+    // The same vowel with a 160 Hz part.
+    let boomy = |low_db: f64| {
+        let tone_of = |i: usize, hz: f64| (TAU * hz * i as f64 / SR as f64).sin();
+        let mut v = Audio::zeros(8 * SR);
+        let mut b = Audio::zeros(8 * SR);
+        for i in 0..8 * SR {
+            let voice =
+                tone_of(i, 400.) + 10f64.powf(low_db / 20.) * tone_of(i, 160.) + 0.6 * tone_of(i, 1600.) + 0.15 * tone_of(i, 10000.);
+            for c in 0..2 {
+                v.0[c][i] = (0.05 * voice) as f32;
+                b.0[c][i] = (0.1 * tone_of(i, 700.)) as f32;
+            }
+        }
+        let src = Source {
+            rate: SR,
+            frames: 8 * SR,
+            channels: 2,
+        };
+        let plan = review_inputs(&v, &b, src.clone(), src, false).unwrap().plan;
+        tone(&v, &b, &plan).unwrap()
+    };
+    assert_eq!(boomy(-12.).low_gain_db, 0.);
+    let some = boomy(-4.);
+    assert!(
+        (-6.0..=-1.0).contains(&some.low_gain_db) && some.low_db > some.most_low_db,
+        "{some:?}"
+    );
+    let most = boomy(6.);
+    assert!(most.low_gain_db == -9. && most.trim_db > 0., "{most:?}");
+}
+
+#[test]
 fn neither_consonants_nor_export_level_set_the_tone() {
     let dull = read(-10., -26., 0., 1., SR).unwrap();
     let sharp = read(-10., -26., 0.2, 1., SR).unwrap();

@@ -188,7 +188,7 @@ pub(super) fn labels(stages: &[Stage], sends: &[Return]) -> String {
 }
 
 pub(super) fn tone(tone: &meek_core::prepare::Tone) -> Option<Stage> {
-    (tone.bell_gain_db > 0. || tone.shelf_gain_db > 0.).then(|| Stage {
+    (tone.low_gain_db < 0. || tone.bell_gain_db > 0. || tone.shelf_gain_db > 0.).then(|| Stage {
         role: "tone",
         effect: "ReaEQ",
         eq_band: Some(EqBand {
@@ -198,6 +198,9 @@ pub(super) fn tone(tone: &meek_core::prepare::Tone) -> Option<Stage> {
         }),
         wet_points: vec![],
         controls: vec![
+            control(0, "Freq-Low Shelf", tone.low_hz, "Hz"),
+            control(1, "Gain-Low Shelf", tone.low_gain_db, "dB"),
+            control(2, "BW-Low Shelf", 0.8, "octaves"),
             control(3, "Freq-Band 2", tone.bell_hz, "Hz"),
             control(4, "Gain-Band 2", tone.bell_gain_db, "dB"),
             control(5, "BW-Band 2", tone.bell_octaves, "octaves"),

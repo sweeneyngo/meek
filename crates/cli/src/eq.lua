@@ -1,5 +1,5 @@
 -- Tested five-band ReaEQ layout. Only Band 2 may differ from the defaults.
--- With shelf set, the high shelf in Band 4 and the global gain may too.
+-- With shelf set, the gains of Bands 1, 2 and 4 and the global gain may too.
 -- Reject other active filters, altered mix/global gain and automated controls.
 local function read_eq(t,k,shelf)
   local r=reaper
@@ -11,7 +11,7 @@ local function read_eq(t,k,shelf)
   for i=0,18 do
     if r.GetFXEnvelope(t,k,i,false) then return end
   end
-  for _,i in ipairs(shelf and {1,7,13} or {1,7,10,13,15}) do
+  for _,i in ipairs(shelf and {7,13} or {1,7,10,13,15}) do
     if tonumber(display(i))~=0 then return end
   end
   if tonumber(display(17))~=100 or display(18)~="normal" then return end

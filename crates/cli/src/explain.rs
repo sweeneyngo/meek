@@ -82,16 +82,19 @@ fn eq_check(evidence: &Value, clock: f64) -> String {
 
 fn tone_check(tone: &Value) -> String {
     format!(
-        "Against the low mids, 1.25-2.5 kHz reads {} dB and 8-14 kHz reads {} dB. Finished records typically read {} and {} dB. The bell adds {} dB around {} Hz and the shelf {} dB from {} Hz. The global gain takes {} dB back out so the loudness stays put. Compare with this insert bypassed. Lower the shelf if consonants turn sharp or noise rises between words.",
+        "Against the low mids, 110-240 Hz reads {} dB, 1.25-2.5 kHz reads {} dB and 8-14 kHz reads {} dB. Finished records with low singers rarely exceed {} dB in the first and typically read {} and {} dB in the others. The low shelf changes {} dB, the bell adds {} dB around {} Hz and the shelf {} dB from {} Hz. The global gain changes {} dB so the loudness stays put. Compare with this insert bypassed. Lower the shelf if consonants turn sharp or noise rises between words.",
+        tone["low_db"],
         tone["mid_db"],
         tone["air_db"],
+        tone["most_low_db"],
         tone["typical_mid_db"],
         tone["typical_air_db"],
+        tone["low_gain_db"],
         tone["bell_gain_db"],
         tone["bell_hz"],
         tone["shelf_gain_db"],
         tone["shelf_hz"],
-        tone["trim_db"].as_f64().map_or(0., f64::abs)
+        tone["trim_db"]
     )
 }
 

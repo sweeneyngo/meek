@@ -1,4 +1,4 @@
-# AA v1 preview
+# AA v1
 
 Build locally with Rust 1.88 using `cargo build --locked -p meek`. Use `prepare` to inspect or create a session, `retained` to compare a snapshot and `verify-render` to check REAPER prints.
 
@@ -84,7 +84,7 @@ These are measurements of an estimated voice. On six known voices in mixes pushe
 
 1. Export the dry vocal and mastered backing from the same timeline start. Retain rests and tails. Use different files with one or two channels, PCM WAV or FLAC, 8–192 kHz, at most 900 seconds and 1.1 GB each. Install ffmpeg and ffprobe on PATH.
 2. Run `meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover`. The parent must exist. Use a new name for each revision. A valid neutral result can still be opened. Failures return nonzero. Add `--json` for structured success or runtime error output. Clap handles argument errors separately.
-3. In a blank, unmodified English REAPER project choose Actions → Show action list → Main → New action → Load ReaScript. Load and run the file named under **Start here** from the output folder, usually **Open Space.lua**. **Open Meek.lua** opens the balance alone. If import fails, discard the test tab and investigate the error before trying a new blank project. Use the saved project after that, such as **Space.rpp**. Move the complete closed folder together.
+3. In a blank, unmodified English REAPER project choose Actions → Show action list → Main → New action → Load ReaScript. Load and run the file named under **Open it** from the output folder, usually **Open Space.lua**. **Open Meek.lua** opens the balance alone. If import fails, discard the test tab and investigate the error before trying a new blank project. Use the saved project after that, such as **Space.rpp**. Move the complete closed folder together.
 4. Review relative levels and each reported jump at a comfortable listening level. Revert individual envelope points or disable the vocal pre-FX volume envelope. Reset both faders to 0 dB for the original relative level. Check peaks before playback. The optional `--neutral` flag suppresses every gain change, including headroom protection.
 5. [Review your edits](#review-your-edits) with **Snapshot.lua**. For a before-and-after check, take a snapshot just after import as well as after editing. REAPER stores the run and role in each track's extended data so renaming and reordering are safe. In newly generated Foundation and Space projects, Snapshot.lua checks the planned slots, their enabled and offline states, and the room and echo routing. A confirmed stage matches the checked controls within tolerance. Unavailable means the snapshot cannot establish the match. The gain-only project has no planned effects. Listen to the printed result to judge the sound. Fader and ride results distinguish kept, adjusted, removed, bypassed and unknown where applicable. Missing or ambiguous tracks and automation items can give unknown. Changes to the shape or position of individual points can count as adjusted or removed. No training or scoring happens.
 
@@ -323,7 +323,7 @@ Run `cargo run -p meek-core --example two_track` with an empty MEEK_HOME and `ca
 
 Windows REAPER 7.76 x64, English, action 40408. A synthetic 44.1 kHz mono voice and 48 kHz stereo FLAC opened with a +2.14 dB vocal fader, unity backing and one −3 dB pre-FX cut over 1.200–1.410 s. A moved project reopened with identical readback. Snapshot left the project hash and dirty flag unchanged. A 48 kHz render measured +2.1401 dB and −3.0001 dB using the 250 Hz component, within 0.01 dB. The 500 Hz backing continued alone through the fourth second. A neutral render preserved the 0.25 peak impulses at samples 12000 left, 24000 both and 132000 right, with zero sample error and a three-second tail.
 
-No real UTAU session or listener preference has been measured. Paired sample size is zero. Median time saved, retained real edits and listening preference remain unknown. Keep [the AA release decision](https://github.com/sweeneyngo/meek/issues/151) open until the [manual baseline](../qa/prepare-baseline.md) and [paired check](../qa/prepare-ab.md) are complete. Defer optional processing until an identified repeat edit warrants it.
+No real UTAU session or listener preference has been measured. Paired sample size is zero. Median time saved, retained real edits and listening preference remain unknown. Version 1.0 compares its mixes with finished records instead. The [manual baseline](../qa/prepare-baseline.md) and [paired check](../qa/prepare-ab.md) move to [after v1](https://github.com/sweeneyngo/meek/issues/151). Defer optional processing until an identified repeat edit warrants it.
 
 ## Audition section balance
 

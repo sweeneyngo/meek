@@ -1,6 +1,7 @@
 mod finish;
 mod logo;
 mod prepare;
+mod records;
 mod store;
 mod verify;
 
@@ -55,6 +56,9 @@ enum Cmd {
         #[arg(long)]
         text: bool,
     },
+    /// AA v1: learn from finished records, or compare a mix with them
+    #[command(subcommand)]
+    Records(records::Cmd),
     /// measure a supplied stem or estimate the reference vocal by subtracting the off-vocal
     Reference {
         song: String,
@@ -574,6 +578,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().cmd {
         Cmd::VerifyRender(options) => return verify::run(options),
         Cmd::Prepare(options) => prepare::run(options),
+        Cmd::Records(cmd) => records::run(cmd),
         Cmd::Retained { bundle, snapshot, text } => prepare::retained(&bundle, &snapshot, text),
         Cmd::Reference {
             song,

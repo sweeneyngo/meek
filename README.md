@@ -8,6 +8,8 @@ Add `--bpm 140` to time the echo to your song. Without it, AA uses a short 120 m
 
 For balance only, add [`--light`](docs/guides/prepare.md#choose-how-much-to-apply). To try one part, name it: `--foundation`, `--responsive`, `--tone` or `--space`. AA then applies only the parts you name.
 
+To aim closer to records you like, or see where your own mix differs from them, use [`meek records`](docs/guides/prepare.md#teach-aa-with-records-you-like).
+
 To see planned settings without exporting a session, use [`meek prepare --inspect`](docs/guides/prepare.md#inspect-a-plan-without-writing-files).
 
 You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.

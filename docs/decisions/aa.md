@@ -28,7 +28,7 @@ The [listening checks](../guides/prepare.md#review-the-dry-vocal) report level a
 
 [Analyze the vocal against the backing](https://github.com/sweeneyngo/meek/milestone/18) through a sparse verse, a dense chorus and a passage the singer likes. Separate masking from low level, isolated peaks from deliberate lifts, and harshness from a bright performance. Assess dynamics, tone, sibilance and space. Give timestamps and confidence. Test each diagnosis on an injected problem and an unchanged control. An uncertain diagnosis should lead to a listening note before any processing.
 
-### 3. Learn from production references · planned
+### 3. Learn from production references · preview available
 
 [Build a private reference library](https://github.com/sweeneyngo/meek/milestone/19) from user-approved mixes, songs and covers. Compare similar passages at matched loudness. Estimate ranges for vocal prominence, tonal balance, dynamics and perceived depth. Label estimates from stereo mixes as uncertain. A finished master cannot reveal exact plugin settings or isolate a vocal reliably in every case. Support two-file operation with conservative defaults and explain when no reference fits.
 

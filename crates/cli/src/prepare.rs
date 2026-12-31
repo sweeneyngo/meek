@@ -8,7 +8,7 @@ mod native;
 mod readback;
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{Ambience, MixPlan, Review, Source, Tone, review_with_inserts},
+    prepare::{Ambience, MixPlan, Review, Source, Tone, records::Learned, review_toward},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -61,6 +61,9 @@ pub struct Options {
     /// Eighth-note delay tempo, otherwise use a short 120 ms reflection
     #[arg(long, conflicts_with = "neutral", value_parser=clap::value_parser!(u16).range(40..=240))]
     bpm: Option<u16>,
+    /// Aim at the built-in records only, not the ones added with `meek records add`
+    #[arg(long)]
+    no_records: bool,
     /// Emit a single JSON object, including on runtime failure
     #[arg(long)]
     json: bool,
@@ -320,6 +323,7 @@ struct Prepared {
     sends: Vec<native::Return>,
     estimate: Option<Ambience>,
     tone: Option<Tone>,
+    learned: Option<Learned>,
     neutral_headroom: Option<Value>,
 }
 
@@ -356,7 +360,14 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         return Err("vocal and instrumental are identical".into());
     }
 
-    let review = review_with_inserts(&v.audio, &b.audio, v.source.clone(), b.source.clone(), o.neutral, o.responsive)?;
+    let learned = if o.neutral || o.no_records {
+        None
+    } else {
+        crate::records::learned()?
+    };
+    let targets = learned.as_ref().map(|l| l.targets.clone()).unwrap_or_default();
+    let sources = [v.source.clone(), b.source.clone()];
+    let review = review_toward(&v.audio, &b.audio, sources, o.neutral, o.responsive, &targets)?;
     let Review {
         plan: p,
         foundation,
@@ -370,13 +381,13 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     };
     // Last in the chain, so the compressors keep the levels they were planned for.
     let tone = (o.tone && foundation.is_some())
-        .then(|| meek_core::prepare::tone(&v.audio, &b.audio, p))
+        .then(|| meek_core::prepare::tone_toward(&v.audio, &b.audio, p, &targets))
         .flatten();
     stages.extend(tone.as_ref().and_then(native::tone));
     let (sends, estimate) = if o.space {
         let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
-        let estimate =
-            (!o.fixed_space && foundation.is_some()).then(|| meek_core::prepare::ambience(&v.audio, &b.audio, p, observations, delay_ms));
+        let estimate = (!o.fixed_space && foundation.is_some())
+            .then(|| meek_core::prepare::ambience_toward(&v.audio, &b.audio, p, observations, delay_ms, &targets));
         let sends = if o.fixed_space && foundation.is_some() {
             native::returns(delay_ms, -18., Some(-24.))
         } else if let Some(e) = &estimate {
@@ -395,6 +406,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         sends,
         estimate,
         tone,
+        learned,
         neutral_headroom: if o.neutral { neutral_headroom(&v.audio, &b.audio) } else { None },
     };
     if let Some(dir) = dir {
@@ -422,6 +434,9 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     });
     if o.tone {
         settings["tone"] = json!(true);
+    }
+    if let Some(learned) = &result.learned {
+        settings["targets"] = json!(learned.targets);
     }
     let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(&settings)?));
     let manifest = json!({
@@ -507,6 +522,9 @@ impl Prepared {
         let mut report = json!({"ok":true,"plan":plan,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
         if let Some(risk) = &self.neutral_headroom {
             report["neutral_headroom"] = risk.clone();
+        }
+        if let Some(learned) = &self.learned {
+            report["records"] = json!(learned);
         }
         let status = |available: bool| {
             if !available {
@@ -601,6 +619,11 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 count,
                 if count == 1 { "" } else { "s" }
             )];
+            if let Some(n) = value["records"]["records"].as_u64() {
+                lines.push(format!(
+                    "Aimed closer to the {n} records you added. Compare without them: --no-records"
+                ));
+            }
             lines.extend(explain::summary(&value));
             if let Some(trim) = value["neutral_headroom"]["suggested_trim_db"].as_f64() {
                 lines.push(format!(

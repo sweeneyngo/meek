@@ -47,7 +47,8 @@ assert.equal(pause.end-pause.start,rate/10)
 const routes = report.space.returns
 assert.equal(report.space.evidence.overlapping_starts,0)
 assert.deepEqual(routes.map(r=>r.effect),['ReaVerbate','ReaDelay'])
-assert.deepEqual(routes.map(r=>r.send_db),[-18,-26])
+// Generated notes stop dead, so they get the full extra for a dry recording.
+assert.deepEqual(routes.map(r=>r.send_db),[-12,-20])
 const tap = routes[1].controls.find(c=>c.label==='1: Length (time)').value
 assert.equal(tap,250)
 if (ini==='-') {

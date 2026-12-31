@@ -2025,6 +2025,41 @@ fn space_checks_target_a_pause_and_a_shared_echo_entry_without_changing_sends() 
 }
 
 #[test]
+fn only_a_dry_recording_gets_extra_room_and_echo() {
+    let source = || Source {
+        rate: SR,
+        frames: 24 * SR,
+        channels: 2,
+    };
+    let bed = section_tone(24);
+    // Notes with every other half second silent. A slow tail stands in for recorded reverb.
+    let decide = |fall: f64, flip: f32| {
+        let mut x = Audio::zeros(24 * SR);
+        for i in 0..x.len() {
+            let (t, at) = (i as f64 / SR as f64, (i % SR) as f64 / SR as f64);
+            let wave: f64 = [400., 900., 1700., 3400.]
+                .iter()
+                .map(|hz| (std::f64::consts::TAU * hz * t).sin())
+                .sum();
+            let y = (0.03 * wave * 10_f64.powf(-fall * (at - 0.5).max(0.) / 20.)) as f32;
+            x.0[0][i] = y;
+            x.0[1][i] = y * flip;
+        }
+        let p = plan(&x, &bed, source(), source(), false).unwrap();
+        meek_core::prepare::ambience(&x, &bed, &p, &[], 250.)
+    };
+    let (wet, middle, dry) = (decide(100., 1.), decide(140., 1.), decide(250., 1.));
+    assert!((middle.fall_db_per_s.unwrap() - 140.).abs() < 5., "{middle:?}");
+    assert!(
+        (middle.room_db.unwrap() - wet.room_db.unwrap() - 3.).abs() < 0.8,
+        "{wet:?} {middle:?}"
+    );
+    assert!((dry.room_db.unwrap() - wet.room_db.unwrap() - 6.).abs() < 0.3, "{wet:?} {dry:?}");
+    // Opposite polarity between the channels must not change the reading.
+    assert_eq!(decide(140., -1.).fall_db_per_s, middle.fall_db_per_s);
+}
+
+#[test]
 fn echo_entry_ranks_the_exported_tap_without_changing_grid_evidence() {
     use meek_core::prepare::ambience;
     const MS: usize = SR / 1000;
@@ -2062,7 +2097,8 @@ fn echo_entry_ranks_the_exported_tap_without_changing_grid_evidence() {
         (grid.tested_starts, grid.overlapping_starts, grid.sustained_coincident_starts),
         (8, 2, 2)
     );
-    assert_eq!((grid.room_db, grid.echo_db), (Some(-18.), Some(-26.)));
+    // Generated words stop dead, so they get the full extra for a dry recording.
+    assert_eq!((grid.room_db, grid.echo_db), (Some(-12.), Some(-20.)));
     let cue = grid.echo_entry.take().unwrap();
     assert_eq!((cue.source_start, cue.start, cue.dry_gap_db), (130560, 148800, -7.96));
     // 78 and 79 BPM both round to 380 ms for activity and routing.

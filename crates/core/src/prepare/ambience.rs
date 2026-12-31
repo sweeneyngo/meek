@@ -1,11 +1,14 @@
 //! Conservative send auditions. Dry input levels predict exposure, not wet loudness.
 use super::{Audio, HOP, MixPlan, Observation, SR, Serialize, db, rounded};
+use crate::dsp::Filter;
 use crate::stats::percentile;
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Ambience {
     pub room_db: Option<f64>,
     pub echo_db: Option<f64>,
+    /// How fast the vocal falls after loud moments. Reverb already in the recording slows it.
+    pub fall_db_per_s: Option<f64>,
     pub room_exposure_db: Option<f64>,
     pub echo_exposure_db: Option<f64>,
     pub room_gap: Option<SpaceCheck>,
@@ -41,6 +44,63 @@ impl SpaceCheck {
             });
         }
     }
+}
+
+// On finished records the voice typically falls about 120 dB per second, and the
+// driest tenth above about 160. Separation makes them look slightly drier than they are.
+const TYPICAL_FALL: f64 = 120.;
+const DRY_FALL: f64 = 160.;
+const MOST_EXTRA_DB: f64 = 6.;
+
+/// Median drop over 40 ms wherever a band falls from within 20 dB of its loud level. Mean of four bands.
+fn fall(x: &Audio) -> Option<f64> {
+    let pass = |hz: f64, high: bool| {
+        let w = std::f64::consts::TAU * hz / SR as f64;
+        let (c, alpha) = (w.cos(), w.sin() * std::f64::consts::FRAC_1_SQRT_2);
+        let edge = if high { 1. + c } else { 1. - c };
+        let b = [edge / 2., if high { -edge } else { edge }, edge / 2.];
+        (
+            b.map(|v| v / (1. + alpha)),
+            [1., -2. * c / (1. + alpha), (1. - alpha) / (1. + alpha)],
+        )
+    };
+    // Add channel power, not samples, so opposite polarity cannot hide a phrase.
+    let sides = if x.0[0] == x.0[1] { &x.0[..1] } else { &x.0[..] };
+    let speed = &|low: f64| {
+        let mut power = vec![0.; x.len() / HOP];
+        for side in sides {
+            let fresh = || [pass(low, true), pass(low, true), pass(2. * low, false), pass(2. * low, false)].map(Filter::new);
+            let mut chain = fresh();
+            for (p, hop) in power.iter_mut().zip(side.chunks_exact(HOP)) {
+                let sum: f64 = hop
+                    .iter()
+                    .map(|&s| chain.iter_mut().fold(f64::from(s), |s, f| f.next(s)).powi(2))
+                    .sum();
+                *p += sum / (HOP * sides.len()) as f64;
+                // In silence the filters would decay into subnormal numbers, which run about 100 times slower.
+                // Wait for silence in the recording. Resetting under a steady sound would add a click.
+                if sum < 1e-28 && hop.iter().all(|&s| s == 0.) {
+                    chain = fresh();
+                }
+            }
+        }
+        let levels: Vec<f64> = power.into_iter().map(|p| db(p + 1e-10)).collect();
+        if levels.is_empty() {
+            return None;
+        }
+        let top = percentile(&levels, 95.);
+        let drops: Vec<f64> = levels
+            .windows(5)
+            .filter(|w| w[0] > top - 20. && w[4] < w[0] - 1.5)
+            .map(|w| (w[0] - w[4]) / 0.04)
+            .collect();
+        (top >= -60. && drops.len() > 20).then(|| super::median(&drops))
+    };
+    let bands: Vec<f64> = std::thread::scope(|s| {
+        let runs = [300., 600., 1200., 2400.].map(|low| s.spawn(move || speed(low)));
+        runs.into_iter().filter_map(|r| r.join().expect("band")).collect()
+    });
+    (bands.len() >= 2).then(|| rounded(bands.iter().sum::<f64>() / bands.len() as f64))
 }
 
 fn level(power: &[f64]) -> f64 {
@@ -86,6 +146,7 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
     let mut result = Ambience {
         room_db: None,
         echo_db: None,
+        fall_db_per_s: None,
         room_exposure_db: None,
         echo_exposure_db: None,
         room_gap: None,
@@ -136,11 +197,14 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
     result.room_exposure_db = exposure(10);
     result.echo_exposure_db = exposure(delay);
     let Some(room) = result.room_exposure_db else { return result };
+    result.fall_db_per_s = fall(v);
+    let extra = result.fall_db_per_s.map_or(0., |f| {
+        MOST_EXTRA_DB * ((f - TYPICAL_FALL) / (DRY_FALL - TYPICAL_FALL)).clamp(0., 1.)
+    });
     // A whole-dB step here can change a later tail for a 0.01 dB exposure shift.
     let reduction = |x: f64| ((x - 4.) * 0.65).clamp(0., 6.);
-    // Five dB below this, a listener could not tell the returns from no returns.
-    // A fixed -18 dB room sometimes sounded too wet, so no song goes above it.
-    result.room_db = Some(rounded((-16. - reduction(room)).min(-18.)));
+    // Only a recording drier than typical records goes above -18 dB.
+    result.room_db = Some(rounded((-16. - reduction(room)).min(-18.) + extra));
     result.room_gap = room_gap(p, &active, &voice, &bed);
     let mut echo_entry = None;
     // Count distinct returns into the first 80 ms of a new phrase, never the same sustained note.
@@ -186,7 +250,7 @@ pub fn ambience(v: &Audio, b: &Audio, p: &MixPlan, notes: &[Observation], delay_
             "echo_overlaps_entries"
         } else if let Some(echo) = result.echo_exposure_db {
             result.echo_entry = echo_entry;
-            result.echo_db = Some(rounded((-22. - reduction(echo) - (share * 6.).round()).clamp(-30., -26.)));
+            result.echo_db = Some(rounded((-22. - reduction(echo) - (share * 6.).round()).clamp(-30., -26.) + extra));
             "filtered_room_and_echo"
         } else {
             "insufficient_echo_overlap"

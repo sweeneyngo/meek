@@ -49,6 +49,8 @@ AA applies one kind of section change. When the vocal drops at least 6 dB for ab
 
 AA also follows the backing through the song. Over four seconds, the voice usually stays within about 4 dB of its normal distance from the backing on finished records. Where it strays further, AA rides only the excess, by at most 6 dB, and changes gain at the quietest moment within a second. Most of these moves ease the voice down where the backing falls away. This needs at least 30 seconds of singing.
 
+Level is not the only thing that hides words. A dense backing can cover a voice that sits at its usual distance. Where a 30-second passage reads less clear than nine in ten record excerpts, AA raises the voice there by the smallest half decibel that fixes it, from 1 to 3 dB. It stops before the voice gets louder than records allow, and leaves places alone where another volume move already applies. When most of the song reads this way, AA changes nothing and only warns. If the words are clear enough to you, bypass the envelope or lower its points.
+
 Other suggested section changes are never applied for you.
 
 ## Teach AA with records you like

@@ -6,7 +6,9 @@ AA is a local command-line tool. REAPER is the listening and editing environment
 
 ## What works today
 
-The preview accepts aligned WAV or FLAC exports. `meek prepare` creates a folder with the original media copies, a mix plan, reports and a REAPER importer. It suggests fader levels, shared headroom trim and short pre-FX vocal gain cuts. `meek retained` compares snapshots with the plan. The section report suggests post-FX vocal volume auditions without writing them to the project. Windows synthetic tests verified timing, gain and relocation. An optional `--foundation` trial builds a separate vocal chain with bundled ReaEQ and ReaComp for low-mid EQ, leveling and frequency-triggered de-essing. The optional `--space` project adds independent, filtered room and echo sends to the vocal. AA estimates send levels from the vocal and the backing at the expected return time. It can omit a busy echo or defer space on a possible existing tail. Matched listening still determines whether these settings help. An opt-in `--responsive` trial varies insert strength and checks for recurring peaks. The preview uses fixed rules. It does not apply a full processing chain, learn preferences or establish production quality.
+Version 1.0 accepts aligned WAV or FLAC exports. `meek prepare` creates a folder with copies of the media, a mix plan, reports and a REAPER importer. By default it sets the vocal level, rides passages that stray from the backing, and adds the EQ, compression, de-essing, room and echo that the recording supports. All of it uses REAPER's bundled effects and stays editable. The targets come from fixed measurements of finished records, and `meek records` lets you add your own. A [short report](../guides/prepare.md#read-the-report) names the few places worth checking.
+
+`meek retained` compares REAPER snapshots with the plan. Smaller section changes stay suggestions. AA does not master, tune, align or learn from your edits. Nobody has measured whether it saves time, and measurements cannot say whether a mix sounds good.
 
 ## What the first mix should deliver
 
@@ -18,29 +20,29 @@ For example, if the vocal disappears under guitars in a chorus, first check whet
 
 ## The six stages
 
-### 1. Establish the foundation · preview available
+### 1. Establish the foundation · in v1
 
 [Verify the two-track handoff](https://github.com/sweeneyngo/meek/milestone/14) and [establish the first balance](https://github.com/sweeneyngo/meek/milestone/15). Preserve alignment, rests, unequal tails and source files. Make suggested gain moves reversible. Verify the saved project after moving and reopening it. Record a [manual baseline](../qa/prepare-baseline.md) before evaluating further changes.
 
-### 2. Diagnose the mix · early preview
+### 2. Diagnose the mix · in v1
 
 The [listening checks](../guides/prepare.md#review-the-dry-vocal) report level and spectral overlap against the backing, plus dynamics, brightness, brief high-frequency bursts and stereo tails in the vocal. The thresholds have synthetic controls. Real-song accuracy and listener preference remain unmeasured.
 
 [Analyze the vocal against the backing](https://github.com/sweeneyngo/meek/milestone/18) through a sparse verse, a dense chorus and a passage the singer likes. Separate masking from low level, isolated peaks from deliberate lifts, and harshness from a bright performance. Assess dynamics, tone, sibilance and space. Give timestamps and confidence. Test each diagnosis on an injected problem and an unchanged control. An uncertain diagnosis should lead to a listening note before any processing.
 
-### 3. Learn from production references · preview available
+### 3. Learn from production references · in v1
 
 [Build a private reference library](https://github.com/sweeneyngo/meek/milestone/19) from user-approved mixes, songs and covers. Compare similar passages at matched loudness. Estimate ranges for vocal prominence, tonal balance, dynamics and perceived depth. Label estimates from stereo mixes as uncertain. A finished master cannot reveal exact plugin settings or isolate a vocal reliably in every case. Support two-file operation with conservative defaults and explain when no reference fits.
 
-### 4. Build an editable vocal mix · planned
+### 4. Build an editable vocal mix · in v1
 
 [Translate findings into a REAPER chain](https://github.com/sweeneyngo/meek/milestone/20). Use only VST effects and JSFX bundled with REAPER. Exclude third-party processors, including separately installed JSFX. Start with gain and phrase automation. Add corrective or tonal EQ, compression, de-essing, reverb and delay sends only where justified. Preserve the official backing. Verify processor identity, parameter units, bypass, routing and actual host settings after reopening. Unsupported moves stay in the report. Never claim a setting was applied without evidence.
 
-### 5. Evaluate and refine · v1 release decision
+### 5. Evaluate and refine · partly in v1
 
 [Measure what remains](https://github.com/sweeneyngo/meek/milestone/16). Render through REAPER, check timing and peaks, and compare the neutral, assisted and manual mixes [at matched loudness](../qa/prepare-ab.md). Check against relevant references in context. Change one thing at a time and revert regressions. Track active editing, waiting, suggestions kept or reversed, audible defects and listener preference.
 
-For v1, demonstrate a useful audible starting mix across real songs, fewer necessary repairs or less active editing, and no new damage to clean controls. Record where a listener would still hesitate to publish. A good measurement alone cannot establish preference. [Real paired trials](https://github.com/sweeneyngo/meek/issues/151) remain outstanding.
+Version 1.0 was judged against measurements of finished records. After v1, demonstrate fewer necessary repairs or less active editing. Record where a listener would still hesitate to publish. A good measurement alone cannot establish preference. [Real paired trials](https://github.com/sweeneyngo/meek/issues/151) remain outstanding.
 
 ### 6. Personalize from approved mixes · later
 

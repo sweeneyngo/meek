@@ -241,6 +241,31 @@ pub fn planned(v: &Audio, b: &Audio, p: &MixPlan, tone: Option<&Tone>) -> [Audio
     ]
 }
 
+/// The plan leaves headroom for the recordings and rides alone. Tone EQ can add peaks on top, so lower both faders
+/// by the same amount until the planned sum has 1 dB of sample headroom again.
+pub fn make_room(v: &Audio, b: &Audio, p: &mut MixPlan, tone: &Tone) {
+    if p.neutral {
+        return;
+    }
+    let [voice, bed] = planned(v, b, p, Some(tone));
+    let mut peak = 0_f32;
+    for (v, b) in voice.0.iter().zip(&bed.0) {
+        for i in 0..v.len().max(b.len()) {
+            let (v, b) = (v.get(i).copied().unwrap_or_default(), b.get(i).copied().unwrap_or_default());
+            peak = peak.max(v.abs()).max(b.abs()).max((v + b).abs());
+        }
+    }
+    if f64::from(peak) > amp(-1.) {
+        let trim = ((-1. - 20. * f64::from(peak).log10()) * 100.).floor() / 100.;
+        p.vocal_db = rounded(p.vocal_db + trim);
+        p.instrumental_db = rounded(p.instrumental_db + trim);
+        p.reasons.push(format!(
+            "Both faders moved {trim:+.2} dB because the tone EQ adds peaks. The balance stays the same. Check rendered peaks."
+        ));
+        p.actions = p.action_index();
+    }
+}
+
 /// `clarity` for every 30 seconds, by where they start.
 pub fn passages([voice, backing]: &[Audio; 2]) -> Vec<(usize, Option<f64>)> {
     let n = voice.len().min(backing.len());

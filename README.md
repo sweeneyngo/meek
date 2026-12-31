@@ -2,7 +2,7 @@
 
 **The goal is a mix you could publish from a dry vocal and the official instrumental.** AA should give you an editable mix, the exact settings behind it and a short list of passages to check. Work in the CLI and listen in REAPER.
 
-**By default AA builds a full first mix.** It balances the vocal against the instrumental, then adds the EQ, compression, de-essing, brightness, room and echo that your recording supports. AA skips a step when it lacks evidence. Every setting stays editable in REAPER, and you can bypass any effect. AA also lists passages to check by ear. The brightness step is experimental.
+**By default AA builds a full first mix.** It balances the vocal against the instrumental, then adds the EQ, compression, de-essing, brightness, room and echo that your recording supports. AA skips a step when it lacks evidence. Every setting stays editable in REAPER, and you can bypass any effect. AA also lists passages to check by ear.
 
 Add `--bpm 140` to time the echo to your song. Without it, AA uses a short 120 ms echo.
 
@@ -28,7 +28,7 @@ meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover
 ```
 
 1. Export both files from the same time zero, including rests. Use mono or stereo PCM WAV or FLAC. Choose a new output folder for each run.
-2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run the file AA names under **Start here**, usually **cover/Open Space.lua**. The effects need Windows REAPER with its bundled plugins. **Open Meek.lua** gives you the balance alone as **Meek.rpp**.
+2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run the file AA names under **Open it**, usually **cover/Open Space.lua**. The effects need Windows REAPER with its bundled plugins. **Open Meek.lua** gives you the balance alone as **Meek.rpp**.
 3. Open the project it saved, such as **cover/Space.rpp**, for later edits. Keep the whole folder together when moving it. Listen to the first entry, a dense chorus and a phrase you already like.
 
 Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. AA never repairs sync, masters a track or limits peaks. Check levels before playback.
@@ -45,9 +45,9 @@ The report shows planned and observed faders and each timed ride. Omit `--text` 
 
 ## What counts as progress
 
-The current planner uses fixed rules. Snapshots record edits locally. Reference analysis, render evaluation and personal learning are planned.
+AA uses fixed formulas. Its levels, movement, tone and room come from measurements of finished records, and [records you add](docs/guides/prepare.md#teach-aa-with-records-you-like) move them. AA does not learn from your edits or your own mixes. Snapshots record edits locally.
 
-A useful first session saves editing time and preserves the parts you like. Windows tests verified synthetic timing, level changes, portability and edit readback in REAPER 7.76. Real-cover listening and time savings are still open questions.
+A useful first session saves editing time and preserves the parts you like. Windows tests verified synthetic timing, level changes, portability and edit readback in REAPER 7.76. On private test songs, most planned mixes fall within the range of finished records. Whether they sound right and how much time they save are still open questions.
 
 | Start here | Purpose |
 | --- | --- |

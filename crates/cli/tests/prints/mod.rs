@@ -95,7 +95,7 @@ fn neutral_headroom_advice_keeps_unity_and_render_checks() {
     let prepare = |d: &Path, flags: &[&str]| {
         let out = cli()
             .current_dir(d)
-            .args(["prepare", "--vocal", "private lead.wav", "--inst", "bed.wav"])
+            .args(["prepare", "--details", "--vocal", "private lead.wav", "--inst", "bed.wav"])
             .args(flags)
             .output()
             .unwrap();

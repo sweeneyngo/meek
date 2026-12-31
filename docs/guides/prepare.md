@@ -8,7 +8,7 @@ Build locally with Rust 1.88 using `cargo build --locked -p meek`. Use `prepare`
 meek prepare --inspect --vocal "dry vocal.wav" --inst backing.flac --space --bpm 140 --json
 ```
 
-Choose either `--inspect` or `--out`. Inspection reads the two local files and uses the same analysis, faders, rides and optional effect decisions as export. It requires ffmpeg and ffprobe. It never starts REAPER or writes a project, media copy, profile or history. A successful JSON response has `status` set to `planned` with no run ID or usable importer. Leave out `--json` for readable settings and listening times. Leave input files unchanged until the command exits.
+Choose either `--inspect` or `--out`. Inspection reads the two local files and uses the same analysis, faders, rides and optional effect decisions as export. It requires ffmpeg and ffprobe. It never starts REAPER or writes a project, media copy, profile or history. A successful JSON response has `status` set to `planned` with no run ID or usable importer. Leave out `--json` for a [short report](#read-the-report). Leave input files unchanged until the command exits.
 
 For a reliable balance estimate, AA compares the median difference in K-weighted power between backing and vocal during shared activity. A difference of 1 dB or less leaves the relative level alone. Between 1 and 1.5 dB, the vocal fader moves by three times the excess over 1 dB. For example, a backing 1.25 dB above the vocal gives a 0.75 dB vocal lift. From 1.5 dB onward AA corrects the whole measured difference, up to 24 dB in either direction. A quiet dry export under a mastered instrumental often needs more than 6 dB. The vocal fader stops at +6 dB and the backing comes down to keep the same balance. Past 24 dB AA leaves both faders level and asks you to check the files. Both tracks can also move down together for headroom. This gradual transition avoids a sudden 1 dB adjustment near the threshold. AA then sets the vocal 1.5 dB lower, because the typical voice sits that far under the backing in 140 excerpts from finished records. Check the result across quiet and loud passages.
 
@@ -17,6 +17,25 @@ If **Balance sensitivity** appears in `plan.reasons`, compare the cited passage 
 The warning may include an **Optional vocal trial**. If several omissions tie for the largest change, the warning names the earliest one. Every tied omission must leave a measured gap within 1 dB of zero. AA suggests the move closest to halfway back toward the original balance that keeps the full recording and every tied estimate within 1 dB before rides and FX. If no single move fits, the warning stands alone. Use the signed `--trial-vocal-db` change from the planned fader in the [preview helper](#print-a-fresh-aa-session-offscreen). Compare at matched loudness and check rendered peaks. The suggestion is never applied automatically.
 
 With at least 16 seconds on the shared timeline, AA recalculates the balance while omitting one 8-second block at a time, starting every 4 seconds. It keeps the original activity gate and phrases. Each estimate needs at least 8 seconds of remaining paired frames, a median difference within ±24 dB and a median absolute deviation no greater than 6 dB. AA applies the same ±24 dB limit and rounds to 0.01 dB. It reports the largest change in relative trim of at least 1 dB, choosing the earliest block on a tie.
+
+## Read the report
+
+`prepare` prints a short report. **Worth checking** names up to five places, most important first. **What AA did** lists the processing. **AA is unsure about** covers what it could not decide. Add `--details` for every setting, measurement and reason. The headings and notes quoted elsewhere in this guide come from that longer text.
+
+AA predicts the finished mix from its own faders, gain rides and tone EQ, then compares it with finished records. The `checks` list in the JSON report holds each warning with its reading and limit:
+
+| Warning | When it appears |
+|---|---|
+| `hard_to_hear` | Over 30 seconds, less of the voice survives the backing than on 19 in 20 record excerpts. `try_db` is a section change AA suggests there but did not apply |
+| `existing_room` | The voice already fades more slowly than on nine in ten records, or has a stereo tail |
+| `quiet_voice`, `loud_voice`, `wide_swings`, `boomy`, `still_dull`, `too_bright` | The typical passage falls outside the middle 80% of records. Records you add move these ranges |
+| `sharp_s` | The loudest S sounds stand out more than on 19 in 20 excerpts |
+| `large_move` | AA moved a passage or accent by 6 dB or more |
+| `big_boost` | The high shelf is within 1 dB of its 12 dB limit |
+| `no_high_end` | The recording has nothing above 8 kHz to raise |
+| `unmeasured` | Too little steady singing to compare with records |
+
+The prediction leaves out compression, de-essing, room and echo. A quiet report means nothing stood out against records. It does not mean the mix sounds good, and nobody has yet checked these limits by ear. They come from separated voices, which read slightly drier and duller than the originals.
 
 ## Choose how much to apply
 

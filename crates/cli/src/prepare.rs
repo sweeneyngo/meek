@@ -1,3 +1,5 @@
+#[path = "brief.rs"]
+mod brief;
 #[path = "edit_context.rs"]
 mod edit_context;
 #[path = "explain.rs"]
@@ -8,7 +10,7 @@ mod native;
 mod readback;
 use meek_core::{
     dsp::{Audio, SR},
-    prepare::{Ambience, MixPlan, Review, Source, Tone, records::Learned, review_toward},
+    prepare::{Ambience, MixPlan, Review, Source, Tone, records::Learned, review_toward, watch::Check},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -64,6 +66,9 @@ pub struct Options {
     /// Aim at the built-in records only, not the ones added with `meek records add`
     #[arg(long)]
     no_records: bool,
+    /// Print every setting, measurement and reason instead of the short report
+    #[arg(long)]
+    details: bool,
     /// Emit a single JSON object, including on runtime failure
     #[arg(long)]
     json: bool,
@@ -324,6 +329,7 @@ struct Prepared {
     estimate: Option<Ambience>,
     tone: Option<Tone>,
     learned: Option<Learned>,
+    checks: Vec<Check>,
     neutral_headroom: Option<Value>,
 }
 
@@ -400,6 +406,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     } else {
         (vec![], None)
     };
+    let checks = meek_core::prepare::watch::checks(&v.audio, &b.audio, &review, tone.as_ref(), learned.as_ref());
     let result = Prepared {
         review,
         stages,
@@ -407,6 +414,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         estimate,
         tone,
         learned,
+        checks,
         neutral_headroom: if o.neutral { neutral_headroom(&v.audio, &b.audio) } else { None },
     };
     if let Some(dir) = dir {
@@ -520,6 +528,9 @@ impl Prepared {
             foundation,
         } = &self.review;
         let mut report = json!({"ok":true,"plan":plan,"placement":placement,"observations":observations,"sections":sections,"unsupported":["FX","mastering"]});
+        if !plan.neutral {
+            report["checks"] = json!(self.checks);
+        }
         if let Some(risk) = &self.neutral_headroom {
             report["neutral_headroom"] = risk.clone();
         }
@@ -608,6 +619,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
     })?;
     match export(&o) {
         Ok(value) if o.json => Ok(value.to_string()),
+        Ok(value) if !o.details => Ok(brief::text(&value, &o)),
         Ok(value) => {
             let p = &value["plan"];
             let detail = if o.inspect { "--json" } else { "report.json" };

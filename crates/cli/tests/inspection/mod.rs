@@ -42,7 +42,7 @@ fn inspection_matches_export_decisions_without_writing_a_bundle() {
     assert!(!planned["foundation"]["stages"].as_array().unwrap().is_empty());
     assert!(!planned["space"]["returns"].as_array().unwrap().is_empty());
 
-    let readable = prepare(d).arg("--inspect").args(flags).output().unwrap();
+    let readable = prepare(d).args(["--inspect", "--details"]).args(flags).output().unwrap();
     assert!(readable.status.success(), "{readable:?}");
     let text = String::from_utf8(readable.stdout).unwrap();
     assert!(!text.trim().is_empty());
@@ -122,7 +122,7 @@ fn echo_check_distinguishes_nearby_activity_from_matching_frames() {
     fixture(d, "bed.flac", "aevalsrc=0.04*sin(2*PI*800*t):s=48000:d=6.3");
     let text = |bpm: &str| {
         let out = prepare(d)
-            .args(["--inspect", "--space", "--responsive", "--bpm", bpm])
+            .args(["--inspect", "--details", "--space", "--responsive", "--bpm", bpm])
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -172,7 +172,7 @@ fn return_checks_are_adaptive_and_match_the_export() {
     let report = inspect(d, &flags);
     let e = &report["space"]["evidence"];
     let text_for = |opts: &[&str]| {
-        let out = prepare(d).arg("--inspect").args(opts).output().unwrap();
+        let out = prepare(d).args(["--inspect", "--details"]).args(opts).output().unwrap();
         assert!(out.status.success());
         String::from_utf8(out.stdout).unwrap()
     };

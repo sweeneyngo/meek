@@ -11,3 +11,4 @@ crates/core/src/prepare/compression.rs	for gap in 0..=6	for gap in 0..=7	AA mark
 crates/core/src/prepare/deess.rs	(typical - 13.).clamp(-48., -12.).round()	(typical - 13.).clamp(-36., -12.).round()	AA loses repeat consonants on a quieter export	aa::responsive_deesser_tracks_common_trim_without_moving_or_strengthening_the_wet_spans
 crates/core/src/prepare/compression.rs	(high - 1.).clamp(-37., -8.)	(high - 1.).clamp(-32., -8.)	AA drops independent crests on quieter exports	aa::quieter_exports_keep_independent_crests_until_the_leveling_gate
 crates/cli/src/edit_context.rs	Some(same && expected.next().is_none())	Some(same)	AA misses the end of a truncated pre-FX ride	aa::provenance::retained_edit_context_is_independent_of_fader_position
+crates/cli/src/prepare.rs	v.hash == b.hash || v.audio.0 == b.audio.0	v.hash == b.hash	identical audio in different containers passes validation	aa::identical_samples_in_different_containers_are_refused

@@ -1040,3 +1040,23 @@ fn plain_prepare_applies_everything_and_light_keeps_only_the_balance() {
     let error: Value = serde_json::from_slice(&mixed.stdout).unwrap();
     assert!(error["error"].as_str().unwrap().contains("--bpm needs --space"));
 }
+
+#[test]
+fn identical_samples_in_different_containers_are_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fixture(d, "聲 音.wav", "sine=f=350:d=3:r=48000");
+    assert!(
+        Command::new("ffmpeg")
+            .current_dir(d)
+            .args(["-v", "error", "-i", "聲 音.wav", "bed.flac"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let out = args(d).args(["session", "--light"]).output().unwrap();
+    assert!(!out.status.success());
+    let body: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(body["error"], "vocal and instrumental are identical");
+    assert!(!d.join("session").exists());
+}

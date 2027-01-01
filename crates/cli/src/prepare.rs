@@ -370,7 +370,7 @@ fn neutral_headroom(vocal: &Audio, backing: &Audio) -> Option<Value> {
 fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     let v = input(&o.vocal, "vocal", dir).map_err(|e| format!("vocal: {e}"))?;
     let b = input(&o.inst, "instrumental", dir).map_err(|e| format!("instrumental: {e}"))?;
-    if v.hash == b.hash {
+    if v.hash == b.hash || v.audio.0 == b.audio.0 {
         return Err("vocal and instrumental are identical".into());
     }
 

@@ -2,7 +2,7 @@
 //! Only level, steadiness, brightness, S sounds and dryness move, and only within the limits here.
 use super::records::{BUILT_IN, Learned, Targets, fall_in, learn, range, read, typical};
 use super::render::{Sends, Stems, consonants, leveled};
-use super::watch::{LEAST_CLARITY, headroom, passages, planned, sharpness};
+use super::watch::{LEAST_CLARITY, headroom, passages_for, planned, sharpness};
 use super::{Audio, Foundation, MixPlan, Serialize, Tone, gauge, median, rounded, tone_toward};
 use serde_json::{Value, json};
 
@@ -127,11 +127,11 @@ impl Refinement {
     }
 }
 
-/// One version of the finished mix, with what it reads.
+/// One candidate voice. All candidates share the same backing until the final headroom adjustment.
 struct Settled {
     tone: Option<Tone>,
     makeup: f64,
-    mix: [Audio; 2],
+    voice: Audio,
     values: [Option<f64>; 6],
 }
 
@@ -148,12 +148,12 @@ pub struct Goal<'a> {
     pub move_space: bool,
 }
 
-fn middle(mix: &[Audio; 2]) -> Option<f64> {
-    let found: Vec<f64> = passages(mix).into_iter().filter_map(|p| p.1).collect();
+fn middle(voice: &Audio, bed: &Audio) -> Option<f64> {
+    let found: Vec<f64> = passages_for(voice, bed).into_iter().filter_map(|p| p.1).collect();
     (!found.is_empty()).then(|| (median(&found) * 1000.).round() / 1000.)
 }
 
-fn finished(mix: &[Audio; 2], values: [Option<f64>; 6], stems: &Stems, sends: Option<Sends>) -> Finished {
+fn finished(voice: &Audio, bed: &Audio, values: [Option<f64>; 6], stems: &Stems, sends: Option<Sends>) -> Finished {
     let [level_db, range_db, low_db, mid_db, air_db, fall_db_per_s] = values;
     Finished {
         level_db,
@@ -162,17 +162,17 @@ fn finished(mix: &[Audio; 2], values: [Option<f64>; 6], stems: &Stems, sends: Op
         mid_db,
         air_db,
         fall_db_per_s,
-        steadiness_db: gauge::steadiness(&mix[0]),
+        steadiness_db: gauge::steadiness(voice),
         reverb_lu: sends.and_then(|s| gauge::reverb(stems.direct(), &stems.space(s))),
-        clarity: middle(mix),
-        sharp_s_db: sharpness(&mix[0]).map(rounded),
+        clarity: middle(voice, bed),
+        sharp_s_db: sharpness(voice).map(rounded),
     }
 }
 
 /// The level by the measure that set the target. Room leaves quiet tails that count as singing. They count on records
 /// too, so only a reading of the finished voice can be held against them.
-fn level(mix: &[Audio; 2]) -> Option<f64> {
-    typical(&read(&mix[0], &mix[1])).values[0]
+fn level(voice: &Audio, bed: &Audio) -> Option<f64> {
+    typical(&read(voice, bed)).values[0]
 }
 
 /// The least extra space, in half decibels, that brings a dry voice to the middle of finished records. It stops early
@@ -235,11 +235,13 @@ pub fn refine(
 ) -> Outcome {
     let delay = sends.map(|s| s.delay_ms);
     let mut stems = Stems::new(v, p, foundation.as_deref(), delay);
-    let [plan, bed] = planned(v, b, p, tone.as_ref());
-    let mix = |stems: &Stems, tone: Option<&Tone>, sends| [stems.voice(p, tone, sends), bed.clone()];
-    let first = mix(&stems, tone.as_ref(), *sends);
-    let was = typical(&read(&first[0], &first[1])).values;
-    let before = finished(&first, was, &stems, *sends);
+    let (meant, bed) = {
+        let [plan, bed] = planned(v, b, p, tone.as_ref());
+        (level(&plan, &bed), bed)
+    };
+    let first = stems.voice(p, tone.as_ref(), *sends);
+    let was = typical(&read(&first, &bed)).values;
+    let before = finished(&first, &bed, was, &stems, *sends);
     let nothing = learn(&[]);
     let learned = goal.learned.unwrap_or(&nothing);
 
@@ -254,7 +256,7 @@ pub fn refine(
         space = more_space(|by| fall_in(&at(by), bed.len()), reverb, range(5, learned));
         // Words come first. Give back half of the added space until they are as clear as before.
         while space > 0. {
-            let clarity = middle(&[at(space), bed.clone()]);
+            let clarity = middle(&at(space), &bed);
             if before.clarity.zip(clarity).is_none_or(|(a, z)| a - z <= MOST_CLARITY_LOSS) {
                 break;
             }
@@ -262,7 +264,6 @@ pub fn refine(
         }
     }
     let new_sends = sends.map(|s| louder(s, space));
-    let meant = level(&[plan, bed.clone()]);
     // The EQ is the last insert, so choose it for the voice that reaches it. Compression and room both change its tone.
     let choose = |stems: &Stems| {
         tone.as_ref()
@@ -274,8 +275,8 @@ pub fn refine(
         if let Some(t) = &mut tone {
             t.shelf_gain_db = (t.shelf_gain_db - shelf_back).max(0.);
         }
-        let mut voiced = mix(stems, tone.as_ref(), new_sends);
-        let mut values = typical(&read(&voiced[0], &voiced[1])).values;
+        let mut voiced = stems.voice(p, tone.as_ref(), new_sends);
+        let mut values = typical(&read(&voiced, &bed)).values;
         let mut makeup = 0.;
         if let Some(t) = &mut tone {
             let gap = meant.zip(values[0]).map_or(0., |(meant, now)| meant - now);
@@ -284,13 +285,13 @@ pub fn refine(
             t.trim_db = rounded(t.trim_db + makeup);
         }
         if makeup != 0. {
-            voiced = mix(stems, tone.as_ref(), new_sends);
-            values = typical(&read(&voiced[0], &voiced[1])).values;
+            voiced = stems.voice(p, tone.as_ref(), new_sends);
+            values = typical(&read(&voiced, &bed)).values;
         }
         Settled {
             tone,
             makeup,
-            mix: voiced,
+            voice: voiced,
             values,
         }
     };
@@ -300,7 +301,7 @@ pub fn refine(
     };
     // No correction may push another reading out of the range of records.
     let safe = |values: &[Option<f64>; 6]| (0..BUILT_IN.len()).all(|m| outside(&was, m) || !outside(values, m));
-    let sharper = |mix: &[Audio; 2], than: f64| sharpness(&mix[0]).is_some_and(|s| s > than);
+    let sharper = |voice: &Audio, than: f64| sharpness(voice).is_some_and(|s| s > than);
     let mut chosen = choose(&stems);
     let mut best = settle(&stems, &chosen, 0.);
     let (mut deeper, mut cut, mut shelf_back) = (0., 0., 0.);
@@ -312,7 +313,7 @@ pub fn refine(
     {
         let held = f.clone();
         let wide = |x: &Settled| x.values[1].zip(range(1, learned).1).is_some_and(|(x, middle)| x > middle);
-        let words = if wide(&best) { middle(&best.mix) } else { None };
+        let words = if wide(&best) { middle(&best.voice, &bed) } else { None };
         for by in LEVELING_STEPS_DB {
             if !wide(&best) {
                 break;
@@ -322,7 +323,7 @@ pub fn refine(
             let trial = Stems::new(v, p, Some(f), delay);
             let tone = choose(&trial);
             let next = settle(&trial, &tone, 0.);
-            let clear = words.zip(middle(&next.mix)).is_none_or(|(a, z)| a - z <= MOST_CLARITY_LOSS);
+            let clear = words.zip(middle(&next.voice, &bed)).is_none_or(|(a, z)| a - z <= MOST_CLARITY_LOSS);
             if !clear || !safe(&next.values) {
                 *f = last;
                 break;
@@ -332,13 +333,13 @@ pub fn refine(
     }
     if let Some(f) = foundation
         .as_deref_mut()
-        .filter(|f| f.response.is_some() && sharper(&best.mix, CALM_S_DB))
+        .filter(|f| f.response.is_some() && sharper(&best.voice, CALM_S_DB))
     {
         let even = leveled(v, p, Some(f));
         let found = consonants(&even);
         for by in ESS_CUTS_DB {
             let held = f.clone();
-            if !sharper(&best.mix, CALM_S_DB) || !soften(f, &found, by) {
+            if !sharper(&best.voice, CALM_S_DB) || !soften(f, &found, by) {
                 break;
             }
             let trial = Stems::from_leveled(even.clone(), Some(f), delay);
@@ -352,12 +353,12 @@ pub fn refine(
         }
         // Less high shelf softens S sounds and darkens the voice, so it comes last and stops before anything else suffers.
         while cut > 0. && best.tone.as_ref().is_some_and(|t| t.shelf_gain_db > 0.) {
-            let (goal, most) = if sharper(&best.mix, MOST_S_DB) {
+            let (goal, most) = if sharper(&best.voice, MOST_S_DB) {
                 (MOST_S_DB, MOST_SHELF_BACK_DB)
             } else {
                 (CALM_S_DB, SOME_SHELF_BACK_DB)
             };
-            if shelf_back >= most || !sharper(&best.mix, goal) {
+            if shelf_back >= most || !sharper(&best.voice, goal) {
                 break;
             }
             let next = settle(&stems, &chosen, shelf_back + 1.);
@@ -369,15 +370,15 @@ pub fn refine(
         }
     }
 
-    let after = finished(&best.mix, best.values, &stems, new_sends);
+    let after = finished(&best.voice, &bed, best.values, &stems, new_sends);
     let kept = safe(&best.values);
     let Settled {
         tone: new_tone,
         mut makeup,
-        mix: second,
+        voice: second,
         ..
     } = best;
-    let (mut mix, after) = if kept {
+    let (voice, after) = if kept {
         (*tone, *sends) = (new_tone, new_sends);
         (second, after)
     } else {
@@ -387,6 +388,7 @@ pub fn refine(
         }
         (first, before.clone())
     };
+    let mut mix = [voice, bed];
     headroom(p, &mut mix);
     Outcome {
         mix,

@@ -386,6 +386,10 @@ pub fn headroom(p: &mut MixPlan, mix: &mut [Audio; 2]) {
 
 /// `clarity` for every 30 seconds, by where they start.
 pub fn passages([voice, backing]: &[Audio; 2]) -> Vec<(usize, Option<f64>)> {
+    passages_for(voice, backing)
+}
+
+pub(super) fn passages_for(voice: &Audio, backing: &Audio) -> Vec<(usize, Option<f64>)> {
     let n = voice.len().min(backing.len());
     let cut = |x: &Audio, a: usize| Audio([0, 1].map(|c| x.0[c][a..(a + PASSAGE).min(n)].to_vec()));
     let starts: Vec<_> = (0..((n + PASSAGE / 3) / PASSAGE).max(1)).map(|i| i * PASSAGE).collect();

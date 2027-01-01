@@ -21,16 +21,17 @@ local function import()
   check(path=="" and r.CountTracks(0)==0 and r.IsProjectDirty(0)==0,"Use a fresh empty project")
   check(not r.file_exists(project),"Open the existing project instead: "..project)
   for _,name in ipairs(names) do check(r.file_exists(dir..name),"Missing "..name) end
-  if #points>0 then
+  local function confirm(number,name,what)
     local section=r.SectionFromUniqueID(0)
-    local found=false
     for i=0,50000 do
       local id,label=r.kbd_enumerateActions(section,i)
       if not id or id==0 then break end
-      if id==40408 and label=="Track: Toggle track pre-FX volume envelope visible" then found=true;break end
+      if id==number and label==name then return end
     end
-    check(found,"Cannot confirm pre-FX action 40408. Use English REAPER or prepare --neutral.")
+    error("Cannot confirm "..what.." action "..number..". Use English REAPER or prepare --neutral.",0)
   end
+  if #points>0 then confirm(40408,"Track: Toggle track pre-FX volume envelope visible","pre-FX") end
+  if #phrases>0 then confirm(40693,"Take: Toggle take volume envelope","clip gain") end
   check(r.GetPlayState()==0,"Stop playback before import")
   started=true
   r.GetSetProjectInfo(0,"PROJECT_SRATE",48000,true)
@@ -69,6 +70,22 @@ local function import()
     end
     r.Envelope_SortPoints(env)
     check(r.CountEnvelopePoints(env)==#points,"Unexpected point count")
+  end
+  if #phrases>0 then
+    local item=r.GetTrackMediaItem(r.GetTrack(0,0),0)
+    local take=r.GetActiveTake(item)
+    r.SelectAllMediaItems(0,false)
+    r.SetMediaItemSelected(item,true)
+    r.Main_OnCommand(40693,0)
+    r.SetMediaItemSelected(item,false)
+    local env=check(r.GetTakeEnvelopeByName(take,"Volume"),"No clip volume envelope")
+    r.DeleteEnvelopePointRange(env,-1,lengths[1]+1)
+    for _,p in ipairs(phrases) do
+      local v=r.ScaleToEnvelopeMode(r.GetEnvelopeScalingMode(env),amp(p[2]))
+      check(r.InsertEnvelopePoint(env,p[1]/48000,v,0,0,false,true),"Cannot write phrase level")
+    end
+    r.Envelope_SortPoints(env)
+    check(r.CountEnvelopePoints(env)==#phrases and r.CountTakeEnvelopes(take)==1,"Unexpected phrase level count")
   end
   local vocal=r.GetTrack(0,0)
   if foundation then foundation(vocal) end

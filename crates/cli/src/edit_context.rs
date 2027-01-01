@@ -1,5 +1,5 @@
 //! Evidence beside a fader reading. Only compare what the snapshot observes.
-use meek_core::prepare::{Ride, Source};
+use meek_core::prepare::{Ride, Source, phrases, phrases::Level};
 use serde_json::{Value, json};
 
 pub(super) fn corners(r: &Ride) -> [(usize, f64); 4] {
@@ -146,6 +146,23 @@ fn media(track: &Value) -> Value {
     json!({"status":status,"changes":changes})
 }
 
+// The planned envelope is the only one that belongs on the clip. Any other state of it is an edit.
+fn vocal_media(track: &Value, levels: Option<&str>) -> Value {
+    let Some(levels) = levels else { return media(track) };
+    let mut track = track.clone();
+    if levels != "removed" && track["media"]["take_envelopes"] == 1 {
+        track["media"]["take_envelopes"] = json!(0);
+    }
+    let mut result = media(&track);
+    if levels == "unknown" {
+        result = json!({"status":"unknown","changes":null});
+    } else if levels != "kept" && result["changes"].is_object() {
+        result["status"] = json!("changed");
+        result["changes"]["phrase_levels"] = json!(levels);
+    }
+    result
+}
+
 fn media_text(media: &Value) -> String {
     let Some(edits) = media["changes"].as_object() else {
         return "unknown".into();
@@ -169,6 +186,7 @@ fn media_text(media: &Value) -> String {
             "track_pan" | "take_pan" => format!("{label} {:+.1}%", 100. * value.as_f64().unwrap()),
             "take_fx" => format!("take FX {value}"),
             "take_envelopes" => format!("{label} {value}"),
+            "phrase_levels" => format!("{label} {}", value.as_str().unwrap_or("unknown")),
             _ => label,
         };
         details.push(detail);
@@ -217,23 +235,52 @@ pub(super) fn placement_text(role: &str, data: &Value) -> String {
     )
 }
 
-pub(super) fn compare(rides: &[Ride], snapshot: &Value, fx: &Value) -> Value {
-    json!({
+/// The clip envelope against the planned phrase levels.
+fn clip(levels: &[Level], track: &Value) -> &'static str {
+    let expected = phrases::points(levels);
+    let read = &track["clip"];
+    if read["points"].as_array().is_some_and(Vec::is_empty) {
+        return "removed";
+    }
+    match (points(read), read["active"].as_bool()) {
+        (Some(_), Some(false)) => "bypassed",
+        (Some(found), Some(true)) => {
+            let same = |(f, e): (&(usize, f64, u64), &(usize, f64))| f.0 == e.0 && super::same_db(f.1, e.1) && f.2 == 0;
+            if found.len() == expected.len() && found.iter().zip(&expected).all(same) {
+                "kept"
+            } else {
+                "adjusted"
+            }
+        }
+        _ => "unknown",
+    }
+}
+
+pub(super) fn compare(rides: &[Ride], phrase_levels: &[Level], snapshot: &Value, fx: &Value) -> Value {
+    let levels = (!phrase_levels.is_empty()).then(|| clip(phrase_levels, &snapshot["vocal"]));
+    let mut result = json!({
         "vocal_pre_fx":status(envelope(&snapshot["vocal"], rides)),
         "instrumental_pre_fx":status(envelope(&snapshot["instrumental"], &[])),
         "vocal_post_fx":status(post_volume_default(&snapshot["vocal"])),
         "instrumental_post_fx":status(post_volume_default(&snapshot["instrumental"])),
         "vocal_return_fx":status(vocal_return_fx(snapshot, fx)),
         "instrumental_fx":status(instrumental_fx(&snapshot["instrumental"])),
-        "vocal_media":media(&snapshot["vocal"]),
+        "vocal_media":vocal_media(&snapshot["vocal"], levels),
         "instrumental_media":media(&snapshot["instrumental"]),
-    })
+    });
+    if let Some(status) = levels {
+        result["phrase_levels"] = json!(status);
+    }
+    result
 }
 
 pub(super) fn text(context: &Value) -> String {
     let state = |key: &str| context[key].as_str().unwrap_or("unknown");
+    let phrases = context["phrase_levels"]
+        .as_str()
+        .map_or(String::new(), |s| format!("Phrase levels on the vocal clip | {s}\n"));
     format!(
-        "Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}\n\
+        "{phrases}Other edits | vocal pre-FX {} | backing pre-FX {} | vocal and return FX {} | backing FX {}\n\
          Post-FX Volume envelope | vocal {} | backing {}\nVocal media {} | Backing media {}",
         state("vocal_pre_fx"),
         state("instrumental_pre_fx"),

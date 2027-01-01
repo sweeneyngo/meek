@@ -380,8 +380,10 @@ function measureRecovery(directOn,directOff,wetOn,wetOff,mixOn,mixOff,report) {
   return {...best,eligible_drops:drops,wet_db:reduction(energy[0],energy[1]),mix_db:reduction(energy[2],energy[3])}
 }
 
-function deessPoints(spans) {
-  return [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,0.25],[z-240,0.25],[z,0]])]
+// The gentle de-esser is blended in at a quarter. One set for sharp S sounds is heard in full.
+function deessPoints({deess_spans:spans,deess_cut_db:cut}) {
+  const wet = cut>0 ? 1 : 0.25
+  return [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,wet],[z-240,wet],[z,0]])]
 }
 
 // Only the verified direct bypass can stand in for the compressor input.
@@ -404,7 +406,7 @@ function peakSteadyState({plan,foundation},[start,end],energy,measured) {
       control(0)!==threshold || control(1)!==ratio || control(15)!==0) return null
   const next = stages[index+1]
   if (next && (index+2!==stages.length || next.role!=='de_essing' || next.effect!=='ReaComp' ||
-      !isDeepStrictEqual(next.wet_points,deessPoints(deess_spans)))) return null
+      !isDeepStrictEqual(next.wet_points,deessPoints(response)))) return null
 
   const pre_fader_rms_dbfs = preFaderRms(energy,end-start,plan.vocal_db)
   const estimated_reduction_db = Math.max(0,pre_fader_rms_dbfs-threshold)*(1-1/ratio)

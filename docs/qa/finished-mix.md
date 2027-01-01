@@ -31,6 +31,20 @@ Every reading is inside the range of records on at least 13 of the 15 songs, in 
 
 The songs come from about 11 voices, all sung by software. Four other songs were dropped before these results, because their recordings were faulty or too short. No listener has judged the mixes.
 
+## On a real singer
+
+Ten songs from [AlbumDB](https://zenodo.org/records/19683001) hold a dry vocal and an engineer's mix of it. Versions 1.2 and 1.3 were rendered in REAPER from the same dry vocal. Values are the middle of the songs. The last columns count songs inside the middle 80% of records.
+
+| Reading | Dry | Engineer | 1.2 | 1.3 | 1.2 in range | 1.3 in range |
+|---|---|---|---|---|---|---|
+| S sounds, dB | -14.3 | -11.9 | -4.4 | -11.1 | 2 of 10 | 9 of 10 |
+| Loud to soft, dB | 12.9 | 9.2 | 14.0 | 12.0 | 5 of 10 | 8 of 10 |
+| Level spread between phrases, dB | 3.1 | 2.2 | 3.2 | 1.9 | | |
+| Air, dB | -30.3 | -23.6 | -18.3 | -20.6 | 10 of 10 | 10 of 10 |
+| Voice level, dB | -1.0 | -1.7 | -2.2 | -2.5 | 10 of 10 | 10 of 10 |
+
+Phrases end slightly more even than the engineer's. Presence and the low end did not get closer to the engineer. This is one singer, one album in English and an unnamed mixer, and the settings were tuned on these same songs, so expect less on a new voice. No listener has judged the mixes.
+
 ## Limits
 
 - Only two complete songs were compared, both with the same voice on left and right. A true stereo vocal is untested. The copy assumes the detectors hear the average of both sides.

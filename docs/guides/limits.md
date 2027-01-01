@@ -18,9 +18,9 @@ AA compares some parts of a vocal mix with finished records. Other parts follow 
 |---|---|---|
 | Compression | Whether the voice moves enough to need it | Ratio of at most 2:1 and threshold. Attack and release follow a published formula |
 | Room and echo | How fast a typical voice fades. A drier voice gets more of both, up to a limit from a listening study | Reverb size, tone and pre-delay, echo timing and the single repeat |
-| Sibilance (S, SH, CH, TS, Z and J, but not K, T or P) | A warning when it sticks out more than on records | How much it is softened |
+| Sibilance (S, SH, CH, TS, Z and J, but not K, T or P) | How far it comes down when it sticks out more than on records: 3 dB, 6 dB, then less high shelf | Speed, and which sounds count: 0.05 to 0.4 seconds long. A few K sounds are caught too, and so is a breath that is as loud as an S |
 
-AA [predicts its finished mix](../qa/finished-mix.md) and corrects level, tone and dryness from that. It never hears the REAPER render itself.
+AA [predicts its finished mix](../qa/finished-mix.md) and corrects level, tone, dryness and S sounds from that. It never hears the REAPER render itself.
 
 ## Fixed rules only
 

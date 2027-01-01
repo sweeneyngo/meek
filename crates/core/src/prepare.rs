@@ -18,6 +18,7 @@ pub mod records;
 pub mod refine;
 pub mod render;
 use records::Targets;
+pub mod phrases;
 mod resonance;
 pub use resonance::{PeakSupport, ToneEvidence};
 mod review;
@@ -74,6 +75,9 @@ pub struct MixPlan {
     pub mono_cancellation: Option<[usize; 2]>,
     pub vocal_db: f64,
     pub instrumental_db: f64,
+    /// Clip gain for loud and soft phrases, before the rides. Empty when the song needs none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub phrase_levels: Vec<phrases::Level>,
     pub rides: Vec<Ride>,
     pub reasons: Vec<String>,
     pub neutral: bool,
@@ -99,6 +103,16 @@ impl MixPlan {
                 .into(),
             })
             .collect();
+        if !self.phrase_levels.is_empty() {
+            actions.push(Action {
+                id: "vocal.phrase_levels".into(),
+                stage: "clip_gain".into(),
+                unit: "dB".into(),
+                bypass: false,
+                confidence: "provisional".into(),
+                reason: "uneven_phrases".into(),
+            });
+        }
         for (role, db) in [("vocal", self.vocal_db), ("instrumental", self.instrumental_db)] {
             let relative = role == "vocal" && self.vocal_db != self.instrumental_db;
             let reason = if self.neutral {
@@ -140,7 +154,8 @@ impl MixPlan {
             || !(-60.0..=6.0).contains(&self.vocal_db)
             || !(-60.0..=0.0).contains(&self.instrumental_db)
             || (self.vocal_db - self.instrumental_db).abs() > sensitivity::LIMIT_DB + sensitivity::MOST_UNDER_DB + 0.001
-            || (self.neutral && (self.vocal_db != 0. || self.instrumental_db != 0. || !self.rides.is_empty()))
+            || (self.neutral
+                && (self.vocal_db != 0. || self.instrumental_db != 0. || !self.rides.is_empty() || !self.phrase_levels.is_empty()))
         {
             return Err("invalid AA plan or version".into());
         }
@@ -157,6 +172,9 @@ impl MixPlan {
             .is_some_and(|phrase| self.neutral || self.vocal.channels != 2 || !self.phrases.contains(&phrase))
         {
             return Err("invalid mono cancellation phrase".into());
+        }
+        if !phrases::valid(&self.phrase_levels, limit) {
+            return Err("invalid phrase level".into());
         }
         last = 0;
         for r in &self.rides {
@@ -323,6 +341,7 @@ pub fn review_toward(
         mono_cancellation: None,
         vocal_db: 0.,
         instrumental_db: 0.,
+        phrase_levels: vec![],
         rides: vec![],
         reasons: vec![],
         neutral,
@@ -448,6 +467,7 @@ pub fn review_toward(
             if targets.level_db > 0. { "over" } else { "under" }
         ));
         watch::uncover(&mut p, &mut sections, [v, b], (&voice, &bed), gate, limit, targets);
+        phrases::even(&mut p, &voice, gate);
     }
     if p.rides.is_empty() {
         p.reasons.push("No confident isolated jump. Pre-FX gain stays at unity.".into())
@@ -456,7 +476,7 @@ pub fn review_toward(
             .push("Short isolated jumps cut 3 dB before FX. Check word endings.".into())
     }
     // Worst-case coherent sum at sample peaks, including unequal tails.
-    let bound = rides::peak(v, &p.rides) * amp(p.vocal_db) + peak(b);
+    let bound = phrases::peak(v, &p) * amp(p.vocal_db) + peak(b);
     if bound > amp(-1.) {
         let trim = ((-1. - 20. * bound.log10()) * 100.).floor() / 100.;
         p.instrumental_db = trim;

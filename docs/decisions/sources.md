@@ -63,6 +63,7 @@ The loudness rows are computed from the fitted effects and the average spectrum 
 
 These back the common practice notes. Most were read in part.
 
+- <https://zenodo.org/records/19683001> (AlbumDB, CC BY 4.0: dry vocals with an engineer's mix of the same songs)
 - <https://pmc.ncbi.nlm.nih.gov/articles/PMC3985959>
 - <https://www.soundonsound.com/techniques/secrets-mix-engineers-tom-elmhirst>
 - <https://www.soundonsound.com/techniques/inside-track-taylor-swift-willow>

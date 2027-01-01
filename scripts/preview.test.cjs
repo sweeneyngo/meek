@@ -137,6 +137,11 @@ test('fall back when effects are skipped and check exact ride edges', () => {
   assert.equal(spec.entry, 'Foundation')
   assert(spec.header.includes('local rides={{0,0},{10000,0},{10960,-3},{17040,-3},{18000,0}}'))
   assert(spec.header.includes('{0,"Threshold",-20}'))
+  assert(spec.header.includes('local phrases={}'))
+  const level = (start,end,gain_db) => ({start,end,gain_db})
+  const levels = { ...report.plan, phrase_levels:[level(48000,96000,-2),level(144000,240000,1),level(240000,300000,0)] }
+  assert(expectations({ ...report, plan:levels },manifest).header
+    .includes('local phrases={{0,-2},{112800,-2},{127200,1},{237600,1},{242400,0}}'))
   assert.throws(() => expectations(report, { ...manifest, run: 'other' }))
 })
 
@@ -545,7 +550,15 @@ test('de-essing bypass requires three distinct untreated spans and exact 5 ms We
   const select = (inserts,ranges=spans,rides=[])=>deessTrial({...report,plan:{...report.plan,rides},foundation:{
     entry:'Open Foundation.lua',stages:inserts,evidence:{response:{deess_spans:ranges}}}})
   const trial = select(stages)
-  assert.deepEqual(trial,{index:1,spans})
+  assert.deepEqual(trial,{index:1,spans,points:points(spans)})
+  // With a cut set, the de-esser is heard in full. A long S and one inside a ride count too.
+  const long = [[4800,7200],[14400,15840],[24000,40000]]
+  const full = [[0,0],...long.flatMap(([a,b])=>[[a,0],[a+240,1],[b-240,1],[b,0]])]
+  const sharp = (wet,cut)=>deessTrial({...report,plan:{...report.plan,rides:[{start:33600,end:40800,gain_db:-3}]},foundation:{
+    entry:'Open Foundation.lua',stages:[{...deess,wet_points:wet}],evidence:{response:{deess_spans:long,deess_cut_db:cut}}}})
+  assert.deepEqual(sharp(full,6),{index:0,spans:long,points:full})
+  assert.throws(()=>sharp(points(long),6))
+  assert.throws(()=>sharp(full))
   assert.equal(select([deess]).index,0)
   for (const bad of [[comp],[deess,comp],[deess,deess],[{...deess,effect:'ReaEQ'}],[{...deess,wet_points:null}]])
     assert.throws(()=>select(bad))

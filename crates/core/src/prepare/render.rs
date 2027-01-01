@@ -1,8 +1,9 @@
 //! What REAPER's bundled effects do to the voice, so AA can measure the mix it is about to hand over.
 //! Each effect was compared with REAPER 7.76 on test signals and a real voice. See docs/qa/finished-mix.md.
-use super::{Audio, Foundation, MixPlan, SR, Serialize, Tone, amp, tone::SHELF_WIDTH, watch::ride_gain};
+use super::{Audio, Foundation, HOP, MixPlan, SR, Serialize, Tone, amp, db, median, phrases::before_inserts, tone::SHELF_WIDTH};
 use crate::compare::{Band, Kind, biquad};
 use crate::dsp::Filter;
+use crate::stats::percentile;
 use std::f64::consts::TAU;
 use std::thread;
 
@@ -18,7 +19,7 @@ pub struct Compressor {
     pub hears_hz: [f64; 2],
 }
 
-/// Share of the de-esser heard inside a marked consonant, and the fade at each of its edges.
+/// Share of the gentle de-esser heard inside a marked consonant, and the fade at each of its edges.
 pub const DEESS_WET: f64 = 0.25;
 pub const DEESS_FADE: usize = 240;
 pub const MUD_HZ: f64 = 350.;
@@ -74,13 +75,59 @@ impl Compressor {
     }
 }
 
-/// How far into a planned consonant the de-esser is faded in, from 0 to `DEESS_WET`.
+/// How far into a planned consonant the de-esser is faded in, from 0 to 1.
 fn wet(spans: &[[usize; 2]], i: usize) -> f64 {
     let next = spans.partition_point(|s| s[1] <= i);
     spans
         .get(next)
         .filter(|s| s[0] <= i)
-        .map_or(0., |&[a, z]| DEESS_WET * ((i - a).min(z - i) as f64 / DEESS_FADE as f64).min(1.))
+        .map_or(0., |&[a, z]| ((i - a).min(z - i) as f64 / DEESS_FADE as f64).min(1.))
+}
+
+/// Hops in the longest hiss that counts as a consonant. On ten songs by a real singer the longest was 27. A steady
+/// bright sound that lasts longer is left alone.
+const LONGEST_HISS: usize = 40;
+
+/// Consonants such as S, SH and TS in the voice that reaches the de-esser, with more power at 5 to 10 kHz than at 250 to
+/// 800 Hz for at least 50 ms, and no more than 8 dB under a typical one. Most K, T and P sounds are shorter or softer.
+/// A bright vowel keeps its low mids. Each comes with its level in the de-esser's detector.
+pub fn consonants(x: &Audio) -> Vec<([usize; 2], f64)> {
+    let power = |[low, high]: [f64; 2], twice: bool| -> Vec<f64> {
+        let mut chain = vec![pass(high, false), pass(low, true)];
+        if twice {
+            chain.extend([pass(high, false), pass(low, true)]);
+        }
+        let mut heard = |i: usize| chain.iter_mut().fold(f64::from(x.0[0][i] + x.0[1][i]) / 2., |s, f| f.next(s));
+        (0..x.len() / HOP)
+            .map(|h| (h * HOP..(h + 1) * HOP).map(|i| heard(i).powi(2)).sum::<f64>() / HOP as f64)
+            .collect()
+    };
+    let (high, body, detector) = thread::scope(|s| {
+        let high = s.spawn(|| power([5000., 10000.], true));
+        let body = s.spawn(|| power([250., 800.], false));
+        let detector = power([5000., 10000.], false);
+        (high.join().expect("highs"), body.join().expect("body"), detector)
+    });
+    // Within 25 dB of the strongest, so breaths and room noise stay out.
+    let least = percentile(&high, 99.) * 10f64.powf(-2.5);
+    let mut found = vec![];
+    let mut h = 1;
+    while h < high.len() {
+        let first = h;
+        while h < high.len() && high[h] > body[h] && high[h] > least {
+            h += 1;
+        }
+        if (5..=LONGEST_HISS).contains(&(h - first)) {
+            let mean = detector[first..h].iter().sum::<f64>() / (h - first) as f64;
+            found.push(([first * HOP, h * HOP], db(mean.max(1e-20))));
+        }
+        h = h.max(first + 1);
+    }
+    if !found.is_empty() {
+        let usual = median(&found.iter().map(|s| s.1).collect::<Vec<_>>());
+        found.retain(|s| s.1 >= usual - 8.);
+    }
+    found
 }
 
 fn each(x: &Audio, f: impl Fn(&[f32], usize) -> Vec<f32> + Sync) -> Audio {
@@ -182,38 +229,55 @@ pub struct Stems {
     echo: Option<Audio>,
 }
 
+fn times(x: &Audio, gains: &[f32]) -> Audio {
+    each(x, |side, _| side.iter().zip(gains).map(|(x, g)| x * g).collect())
+}
+
+/// The voice as it reaches the de-esser, after phrase levels, rides, low-mid EQ and leveling.
+pub fn leveled(v: &Audio, p: &MixPlan, f: Option<&Foundation>) -> Audio {
+    let gain = before_inserts(v.len(), p);
+    // Room for a tail that outlasts the last word.
+    let mut direct = times(v, &gain);
+    for side in &mut direct.0 {
+        side.resize(v.len() + TAIL, 0.);
+    }
+    if let Some(gain) = f.and_then(|f| f.eq_gain_db) {
+        let mud = Band {
+            kind: Kind::Bell,
+            freq: MUD_HZ,
+            gain,
+            bw: 1.,
+        };
+        direct = equalize(&direct, &[mud], 1.);
+    }
+    if let Some(c) = f.and_then(Foundation::leveling) {
+        direct = times(&direct, &c.gains(&direct));
+    }
+    direct
+}
+
 impl Stems {
     pub fn new(v: &Audio, p: &MixPlan, f: Option<&Foundation>, delay_ms: Option<f64>) -> Self {
-        let gain = ride_gain(v.len(), &p.rides);
-        let times = |x: &Audio, g: &[f32]| each(x, |side, _| side.iter().zip(g).map(|(x, g)| x * g).collect());
-        // Room for a tail that outlasts the last word.
-        let mut direct = times(v, &gain);
-        for side in &mut direct.0 {
-            side.resize(v.len() + TAIL, 0.);
-        }
-        if let Some(gain) = f.and_then(|f| f.eq_gain_db) {
-            let mud = Band {
-                kind: Kind::Bell,
-                freq: MUD_HZ,
-                gain,
-                bw: 1.,
-            };
-            direct = equalize(&direct, &[mud], 1.);
-        }
-        if let Some(c) = f.and_then(Foundation::leveling) {
-            direct = times(&direct, &c.gains(&direct));
-        }
+        Self::from_leveled(leveled(v, p, f), f, delay_ms)
+    }
+
+    /// The same from a voice that `leveled` already returned. De-essing starts after it.
+    pub fn from_leveled(mut direct: Audio, f: Option<&Foundation>, delay_ms: Option<f64>) -> Self {
         if let Some((c, spans)) = f.and_then(Foundation::deessing) {
             let mut gains = c.gains(&direct);
             if let Some(spans) = spans {
+                let share = f.map_or(DEESS_WET, Foundation::deess_wet);
                 for (i, g) in gains.iter_mut().enumerate() {
-                    *g = (1. + wet(spans, i) * (f64::from(*g) - 1.)) as f32;
+                    *g = (1. + share * wet(spans, i) * (f64::from(*g) - 1.)) as f32;
                 }
             }
             direct = times(&direct, &gains);
         }
         let (room, echo) = match delay_ms {
-            Some(ms) => (room(&direct), Some(echo(&direct, ms))),
+            Some(ms) => thread::scope(|s| {
+                let echo = s.spawn(|| echo(&direct, ms));
+                (room(&direct), Some(echo.join().expect("echo")))
+            }),
             None => (Audio::zeros(0), None),
         };
         Self { direct, room, echo }

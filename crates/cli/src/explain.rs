@@ -152,6 +152,20 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
     let sends = rows(&value["space"]["returns"]);
     let mut path = vec!["dry vocal"];
     let mut notes = vec![];
+    let levels = rows(&plan["phrase_levels"]);
+    let most = levels.iter().max_by(|a, b| {
+        let size = |l: &Value| l["gain_db"].as_f64().unwrap_or(0.).abs();
+        size(a).total_cmp(&size(b))
+    });
+    if let Some(most) = most {
+        path.push("clip gain");
+        notes.push(format!(
+            "{} | The largest of {} phrase moves, {:+.1} dB. Compare it with the phrases around it. Bypass the clip's volume envelope if the contrast is deliberate.",
+            span(most, clock),
+            levels.len(),
+            most["gain_db"].as_f64().unwrap_or(0.)
+        ));
+    }
     if let Some(first) = rides.first() {
         path.push("pre-FX volume");
         let why = if first["end"]
@@ -184,9 +198,14 @@ pub(super) fn summary(value: &Value) -> Vec<String> {
                 (
                     "ReaComp de-essing",
                     format!(
-                        "Check {:.3}-{:.3} s first. Wet rises to 25% in {} selected consonants and returns to zero between them. The filtered detector turns down the whole voice. AA checks for separate peaks before adding leveling. Bypass if words lose clarity.",
+                        "Check {:.3}-{:.3} s first. Wet rises to {}% in {} selected consonants and returns to zero between them. The filtered detector turns down the whole voice. AA checks for separate peaks before adding leveling. Bypass if words lose clarity.",
                         first[0].as_f64().unwrap() / clock,
                         first[1].as_f64().unwrap() / clock,
+                        if evidence["response"]["deess_cut_db"].is_number() {
+                            100
+                        } else {
+                            25
+                        },
                         spans.len()
                     ),
                 )

@@ -42,8 +42,10 @@ function analyze(name,backing) {
   assert(notes.every(n=>n.confidence==='tentative'))
   const spans = report.foundation.evidence.response.deess_spans
   const deesser = report.foundation.stages.find(s=>s.role==='de_essing')
+  // S sounds louder than on most records get a full cut. Others get a quarter of a gentle one.
+  const wet = report.foundation.evidence.response.deess_cut_db ? 1 : .25
   if (spans.length) assert.deepEqual(deesser?.wet_points,
-    [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,.25],[z-240,.25],[z,0]])],name)
+    [[0,0],...spans.flatMap(([a,z])=>[[a,0],[a+240,wet],[z-240,wet],[z,0]])],name)
   else assert(!deesser,name)
   return {args,report,notes,spans}
 }
@@ -168,22 +170,26 @@ function checkGap() {
     }
     return faded(band,.05)
   }
-  function inspectGaps(name,samples,count) {
+  // The cues skip noise between two long silences, which could be a breath. The full cut takes every hiss that is as
+  // loud as an S, so `marked` can be higher than `count`. It needs 5 seconds of
+  // singing, which the shorter files below don't have.
+  function inspectGaps(name,samples,count,marked=count) {
     writeMono(name,samples)
-    const result = inspect(name,count,count?['de_essing']:[])
-    assert.equal(result.spans.length,count,name)
+    const result = inspect(name,count,marked?['de_essing']:[])
+    assert.equal(result.spans.length,marked,name)
     return result
   }
   const broad = burstNoise(5000,10000)
   lead.fill(0,(6400-120)*ms,(6560+120)*ms)
   lead.set(broad,6400*ms)
-  const {report,notes,spans} = inspectGaps('gap',lead,anchors.length)
+  const {report,notes,spans} = inspectGaps('gap',lead,anchors.length,anchors.length+1)
   assert(report.observations.some(c=>c.kind==='sustained_brightness' && c.start<=5100*ms && c.end>=5660*ms))
   for (const [i,at] of anchors.entries()) {
     const [a,z] = spans[i]
-    assert(notes[i].start<=a && a<=(at+40)*ms && z>=(at+120)*ms && z<=notes[i].end)
+    assert(notes.length===anchors.length && a<=(at+40)*ms && z>=(at+120)*ms)
     assert(a>=at*ms && z<=(at+160)*ms,'Expected Wet only inside the three 7 kHz bursts')
   }
+  assert(spans[3][0]>=6390*ms && spans[3][1]<=6570*ms,'Expected the last Wet interval inside the noise')
 
   // Repeat the noise alone at all three positions. Move the same samples
   // half a hop. Intermediate gaps can change selection with grid alignment.
@@ -229,8 +235,9 @@ const {args,report,notes} = control('series',source,6,['de_essing'])
 assert.equal(report.foundation.evidence.sibilant_events,5)
 const controls = report.foundation.stages[0].controls
 const setting = label => controls.find(c=>c.label===label).value
-assert.equal(setting('Threshold'),-33-trim)
-assert.equal(setting('Ratio'),1.35)
+assert.equal(report.foundation.evidence.response.deess_cut_db,6)
+assert.equal(setting('Threshold'),-39-trim)
+assert.equal(setting('Ratio'),2)
 assert.equal(setting('Auto Make Up Gain'),0)
 assert.equal(setting('Hipass'),5000)
 assert.equal(setting('Lowpass'),10000)
@@ -251,7 +258,7 @@ if (trim) {
   assert.deepEqual(report.plan,baseline.plan)
   assert.deepEqual(baseline.foundation.stages.map(s=>s.role),['de_essing'])
   const original = baseline.foundation.stages[0]
-  assert.equal(original.controls.find(c=>c.label==='Threshold').value,-33)
+  assert.equal(original.controls.find(c=>c.label==='Threshold').value,-39)
   assert.deepEqual(controls,original.controls.map(c=>c.label==='Threshold'?{...c,value:c.value-trim}:c))
   assert.deepEqual(spans,baseline.foundation.evidence.response.deess_spans)
   assert.deepEqual(points,original.wet_points)
@@ -264,10 +271,11 @@ for (const [i,p] of points.entries()) {
 }
 for (let i=0; i<5; ++i) {
   const group = points.slice(1+4*i,5+4*i)
-  assert.deepEqual(group.map(p=>p[1]),[0,0.25,0.25,0])
+  assert.deepEqual(group.map(p=>p[1]),[0,1,1,0])
   const [a,b,c,d] = group.map(p=>p[0])
   assert.deepEqual([a,d],spans[i])
-  assert(a>=notes[i].start && d<=notes[i].end,'Wet outside selected cue')
+  // Each burst lasts 160 ms.
+  assert(a>=starts[i] && d<=starts[i]+7680,'Wet outside the burst')
   assert(b<=starts[i]+1920 && c>=starts[i]+5760,'Missing wet plateau')
 }
 if (ini==='-') {
@@ -300,10 +308,9 @@ const events = starts.map(start=>({
   recovered_db:reduction(start+14400,start+19200)
 }))
 // 4.90-5.30 s is well inside the sustained tone. Also check all complete
-// 10 ms blocks outside the five selected cue spans across the original input.
+// 10 ms blocks outside the five Wet intervals across the original input.
 const sustained_db = reduction(235200,254400)
 let outside_peak_db = 0
-const selected = notes.slice(0,5)
 for (let i=0,span=0; i<on.length; ++i) {
   const frame=Math.floor(i/2)
   while (span<spans.length && frame>=spans[span][1]) ++span
@@ -312,7 +319,7 @@ for (let i=0,span=0; i<on.length; ++i) {
   }
 }
 for (let a=0; a<input.length; a+=480) {
-  if (selected.some(n=>a<n.end && a+480>n.start)) continue
+  if (spans.some(([from,to])=>a<to && a+480>from)) continue
   outside_peak_db = Math.max(outside_peak_db,Math.abs(reduction(a,a+480)))
 }
 const evidence = {host:verified.host,bypass_error:error,peak,events,sustained_db,outside_peak_db}
@@ -321,7 +328,7 @@ console.log(JSON.stringify(evidence))
 assert(Math.abs(sustained_db)<0.01 && outside_peak_db<0.01,'Unexpected change outside cues')
 for (const [i,e] of events.entries()) {
   assert(Math.abs(e.before_db)<0.01 && Math.abs(e.recovered_db)<0.01,'Vowel ducked')
-  assert(e.reduction_db>=-0.05 && e.reduction_db<3,'Excessive or nonfinite change')
-  if (i===3 || i===4) assert(e.reduction_db>0.05,'Strong burst not reduced')
-  if (i===5) assert(Math.abs(e.reduction_db)<0.01,'Weak burst ducked')
+  // A typical burst loses 6 dB. At 2 to 1, one that is 4.08 dB louder loses another 2.04 dB.
+  if (i<5) assert(Math.abs(e.reduction_db-(i<3?6:8.04))<0.5,'Unexpected cut')
+  else assert(Math.abs(e.reduction_db)<0.01,'Weak burst ducked')
 }

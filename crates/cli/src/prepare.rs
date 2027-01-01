@@ -422,7 +422,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
             learned: learned.as_ref(),
             move_space: !o.fixed_space,
         };
-        let evidence = review.foundation.as_ref();
+        let evidence = review.foundation.as_mut();
         refine(&v.audio, &b.audio, &mut review.plan, evidence, &mut tone, &mut sends, &goal)
     });
     let checks = match &outcome {
@@ -495,9 +495,14 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
         .map(|(time, gain)| format!("{{{time},{gain}}}"))
         .collect::<Vec<_>>()
         .join(",");
+    let phrases = meek_core::prepare::phrases::points(&p.phrase_levels)
+        .into_iter()
+        .map(|(time, gain)| format!("{{{time},{gain}}}"))
+        .collect::<Vec<_>>()
+        .join(",");
     let sources = format!("local run='{id}'\nlocal names={{'{}','{}'}}\n", v.name, b.name);
     let config = format!(
-        "{sources}local gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\n",
+        "{sources}local gains={{{},{}}}\nlocal lengths={{{}/{},{}/{}}}\nlocal points={{{points}}}\nlocal phrases={{{phrases}}}\n",
         p.vocal_db, p.instrumental_db, p.vocal.frames, p.vocal.rate, p.instrumental.frames, p.instrumental.rate
     );
     let reader = native::labels(&result.stages, &result.sends) + include_str!("snapshot.lua");
@@ -678,7 +683,12 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     "Neutral headroom warning | An input or the sum reaches full scale at 48 kHz. For 1 dB of estimated sample headroom, try {trim:.2} dB on separate copies of both inputs. No trim applied. Verify the render."
                 ));
             }
-            for r in p["rides"].as_array().unwrap() {
+            for r in p["phrase_levels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(p["rides"].as_array().unwrap())
+            {
                 lines.push(format!(
                     "{:.3}-{:.3} s: {} dB",
                     r["start"].as_f64().unwrap() / 48000.,
@@ -1132,7 +1142,7 @@ fn compare(bundle: &Path, snapshot: &Path, text: bool) -> Result<String> {
         }
     }
     let fx = readback::compare(bundle, &m, &s);
-    let context = edit_context::compare(&p.rides, &s, &fx);
+    let context = edit_context::compare(&p.rides, &p.phrase_levels, &s, &fx);
     let placement = json!({
         "vocal":edit_context::placement(&p.vocal, &s["vocal"]),
         "instrumental":edit_context::placement(&p.instrumental, &s["instrumental"])

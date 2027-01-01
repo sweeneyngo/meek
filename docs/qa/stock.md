@@ -68,7 +68,7 @@ Run the [Windows preview setup](../guides/prepare.md#print-a-fresh-aa-session-of
 node scripts/check-preview.cjs .\target\debug\meek.exe .\reaper-test\reaper.ini .\test-prints
 ```
 
-The fixture generates a mono 48 kHz WAV with one jump and an asymmetric stereo FLAC. It checks unity, fader only, pre-FX envelope only and both. It also substitutes a wrong fader and requires host readback to reject it. The expected level is +1.34 dB outside the ride with the fader enabled. The ride alone cuts 3 dB on its plateau. For the two 20 ms ramps the test queries REAPER's Envelope_Evaluate and ScaleFromEnvelopeMode. Interpolating amplitudes directly would ignore REAPER's fader scaling.
+The fixture generates a mono 48 kHz WAV with one jump and an asymmetric stereo FLAC. It checks unity, fader only, pre-FX envelope only and both. It also substitutes a wrong fader and requires host readback to reject it. With the fader enabled, the gain outside the ride must match `vocal_db` in `both/session/plan.json`. The [host check](../../scripts/check-preview.cjs) asserts the expected fader value before comparing samples. The ride alone cuts 3 dB on its plateau. For the two 20 ms ramps the test queries REAPER's Envelope_Evaluate and ScaleFromEnvelopeMode. Interpolating amplitudes directly would ignore REAPER's fader scaling.
 
 On Windows REAPER 7.76 x64 the first vocal sample above 0.00001 was frame 19201 in all cases. Absolute plateau error was below 0.001 dB. Maximum residual was below 0.00001 including ramps and the last second. One-return and two-return stock FX trials separately passed host readback and stem summation. These checks establish timing and consistency. No listening preference is inferred.
 

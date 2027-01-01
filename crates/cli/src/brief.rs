@@ -1,5 +1,5 @@
 //! The short report. Everything it leaves out is in `--details` and report.json.
-use super::Options;
+use super::Resolved;
 use serde_json::Value;
 
 const WIDTH: usize = 78;
@@ -79,7 +79,7 @@ fn advice(check: &Value, toned: bool) -> String {
     }
 }
 
-fn done(value: &Value, o: &Options) -> Vec<(&'static str, String)> {
+fn done(value: &Value, o: &Resolved) -> Vec<(&'static str, String)> {
     let plan = &value["plan"];
     if plan["neutral"] == true {
         return vec![("Nothing", "Both tracks stay as you exported them".into())];
@@ -150,7 +150,7 @@ fn done(value: &Value, o: &Options) -> Vec<(&'static str, String)> {
         (false, false) => "None",
     };
     out.push(("Compression", compression.into()));
-    if o.space {
+    if o.space().is_some() {
         let space = match rows(&value["space"]["returns"]).len() {
             0 => "None",
             1 => "A little room, no echo",
@@ -161,7 +161,7 @@ fn done(value: &Value, o: &Options) -> Vec<(&'static str, String)> {
     out
 }
 
-fn unsure(value: &Value, o: &Options) -> Vec<String> {
+fn unsure(value: &Value, o: &Resolved) -> Vec<String> {
     if value["plan"]["neutral"] == true {
         return vec![];
     }
@@ -186,9 +186,9 @@ fn unsure(value: &Value, o: &Options) -> Vec<String> {
     if o.inserts() && value["foundation"]["evidence"].is_null() {
         out.push("Tone and compression. There was too little singing over the backing to judge them.".into());
     }
-    if o.space && value["space"]["evidence"]["reason"] == "check_existing_tail" {
+    if o.space().is_some() && value["space"]["evidence"]["reason"] == "check_existing_tail" {
         out.push("Room and echo. It added none, because the recording may already have some.".into());
-    } else if o.space && rows(&value["space"]["returns"]).is_empty() {
+    } else if o.space().is_some() && rows(&value["space"]["returns"]).is_empty() {
         out.push("Room and echo. It added none, because it could not measure enough singing over the backing.".into());
     }
     out
@@ -234,8 +234,8 @@ fn compared(value: &Value) -> Vec<(&'static str, String)> {
     out
 }
 
-pub(super) fn text(value: &Value, o: &Options) -> String {
-    let name = o.vocal.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
+pub(super) fn text(value: &Value, o: &Resolved) -> String {
+    let name = o.session.vocal.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
     let mut lines = vec![format!("AA mix plan for {name}"), String::new(), "Worth checking".into()];
     let checks = rows(&value["checks"]);
     let toned = rows(&value["foundation"]["stages"]).iter().any(|s| s["role"] == "tone");
@@ -271,7 +271,7 @@ pub(super) fn text(value: &Value, o: &Options) -> String {
         lines.push(row(&format!("{}. {place}", n + 1), 15, note));
     }
     if notes.len() > MOST {
-        let rest = if o.out.is_some() { "report.json" } else { "--json" };
+        let rest = if o.session.out.is_some() { "report.json" } else { "--json" };
         lines.push(row("", 0, &format!("{} more in {rest}.", notes.len() - MOST)));
     }
     lines.extend([String::new(), "What AA did".into()]);
@@ -287,7 +287,7 @@ pub(super) fn text(value: &Value, o: &Options) -> String {
         lines.extend(open.iter().map(|text| row("", 0, text)));
     }
     lines.push(String::new());
-    match &o.out {
+    match &o.session.out {
         // The path stays on one line so it can be copied.
         Some(out) => {
             lines.push("Open it: in a new blank REAPER project run".into());

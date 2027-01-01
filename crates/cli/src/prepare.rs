@@ -29,74 +29,10 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-#[derive(clap::Args)]
-pub struct Options {
-    /// Dry voice, WAV or FLAC. Keep leading rests.
-    #[arg(long)]
-    vocal: PathBuf,
-    /// Backing exported from the same time zero
-    #[arg(long)]
-    inst: PathBuf,
-    /// New directory under an existing parent
-    #[arg(long, required_unless_present = "inspect", conflicts_with = "inspect")]
-    out: Option<PathBuf>,
-    /// Show planned decisions without writing a session or opening REAPER
-    #[arg(long)]
-    inspect: bool,
-    /// Have each Open script take one initial snapshot after saving the project
-    #[arg(long, requires = "out", conflicts_with_all = ["inspect", "neutral"])]
-    capture_import: bool,
-    /// Leave both faders at unity, omit automation and warn about full-scale peaks
-    #[arg(long)]
-    neutral: bool,
-    /// Level and headroom only, without EQ, compression, room or echo
-    #[arg(long, conflicts_with_all = ["neutral", "foundation", "responsive", "tone", "space", "bpm"])]
-    light: bool,
-    /// Basic stock vocal effects, also included with --responsive, --tone or --space
-    #[arg(long, conflicts_with = "neutral")]
-    foundation: bool,
-    /// Foundation with adaptive EQ depth, compression and de-essing ratios
-    #[arg(long, conflicts_with = "neutral")]
-    responsive: bool,
-    /// Foundation plus a tone EQ when the voice needs it
-    #[arg(long, conflicts_with = "neutral")]
-    tone: bool,
-    /// Foundation plus wet-only room and echo returns when supported
-    #[arg(long, conflicts_with = "neutral")]
-    space: bool,
-    /// Reproduce the original fixed sends instead of estimating levels
-    #[arg(long, requires = "space")]
-    fixed_space: bool,
-    /// Eighth-note delay tempo, otherwise use a short 120 ms reflection
-    #[arg(long, conflicts_with = "neutral", value_parser=clap::value_parser!(u16).range(40..=240))]
-    bpm: Option<u16>,
-    /// Aim at the built-in records only, not the ones added with `meek records add`
-    #[arg(long)]
-    no_records: bool,
-    /// Print every setting, measurement and reason instead of the short report
-    #[arg(long)]
-    details: bool,
-    /// Emit a single JSON object, including on runtime failure
-    #[arg(long)]
-    json: bool,
-}
-
-impl Options {
-    // With no processing switch, prepare applies everything AA recommends.
-    // Naming any switch keeps the exact set that was asked for.
-    fn resolve(mut self) -> std::result::Result<Self, String> {
-        if !(self.neutral || self.light || self.inserts()) {
-            (self.responsive, self.tone, self.space) = (true, true, true);
-        }
-        if self.bpm.is_some() && !self.space {
-            return Err("--bpm needs --space when you choose individual switches".into());
-        }
-        Ok(self)
-    }
-    fn inserts(&self) -> bool {
-        self.foundation || self.space || self.responsive || self.tone
-    }
-}
+#[path = "processing.rs"]
+mod processing;
+pub use processing::Options;
+use processing::Resolved;
 
 fn read(path: &Path) -> Result<Value> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
@@ -303,8 +239,8 @@ fn input(path: &Path, role: &str, stage: Option<&Path>) -> Result<Input> {
     })
 }
 
-fn export(o: &Options) -> Result<Value> {
-    match &o.out {
+fn export(o: &Resolved) -> Result<Value> {
+    match &o.session.out {
         Some(out) => publish(out, |dir| prepare(o, Some(dir))),
         None => prepare(o, None),
     }
@@ -367,21 +303,21 @@ fn neutral_headroom(vocal: &Audio, backing: &Audio) -> Option<Value> {
     }))
 }
 
-fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
-    let v = input(&o.vocal, "vocal", dir).map_err(|e| format!("vocal: {e}"))?;
-    let b = input(&o.inst, "instrumental", dir).map_err(|e| format!("instrumental: {e}"))?;
+fn prepare(o: &Resolved, dir: Option<&Path>) -> Result<Value> {
+    let v = input(&o.session.vocal, "vocal", dir).map_err(|e| format!("vocal: {e}"))?;
+    let b = input(&o.session.inst, "instrumental", dir).map_err(|e| format!("instrumental: {e}"))?;
     if v.hash == b.hash || v.audio.0 == b.audio.0 {
         return Err("vocal and instrumental are identical".into());
     }
 
-    let learned = if o.neutral || o.no_records {
+    let learned = if o.neutral() || o.session.no_records {
         None
     } else {
         crate::records::learned()?
     };
     let targets = learned.as_ref().map(|l| l.targets.clone()).unwrap_or_default();
     let sources = [v.source.clone(), b.source.clone()];
-    let mut review = review_toward(&v.audio, &b.audio, sources, o.neutral, o.responsive, &targets)?;
+    let mut review = review_toward(&v.audio, &b.audio, sources, o.neutral(), o.responsive(), &targets)?;
     let Review {
         plan: p,
         foundation,
@@ -389,14 +325,14 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         ..
     } = &review;
     // Last in the chain, so the compressors keep the levels they were planned for.
-    let mut tone = (o.tone && foundation.is_some())
+    let mut tone = (o.tone() && foundation.is_some())
         .then(|| meek_core::prepare::tone_toward(&v.audio, &b.audio, p, &targets))
         .flatten();
-    let delay_ms = o.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
-    let (mut sends, estimate) = if o.space {
-        let estimate = (!o.fixed_space && foundation.is_some())
+    let (mut sends, estimate) = if let Some(space) = o.space() {
+        let delay_ms = space.bpm.map_or(120., |bpm| (300000. / f64::from(bpm)).round() / 10.);
+        let estimate = (!space.fixed && foundation.is_some())
             .then(|| meek_core::prepare::ambience_toward(&v.audio, &b.audio, p, observations, delay_ms, &targets));
-        let sends = if o.fixed_space && foundation.is_some() {
+        let sends = if space.fixed && foundation.is_some() {
             Some(Sends {
                 room_db: -18.,
                 echo_db: Some(-24.),
@@ -420,7 +356,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         let goal = Goal {
             targets: &targets,
             learned: learned.as_ref(),
-            move_space: !o.fixed_space,
+            move_space: !o.space().is_some_and(|s| s.fixed),
         };
         let evidence = review.foundation.as_mut();
         refine(&v.audio, &b.audio, &mut review.plan, evidence, &mut tone, &mut sends, &goal)
@@ -448,7 +384,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
         refinement: outcome.map(|done| done.refinement),
         learned,
         checks,
-        neutral_headroom: if o.neutral { neutral_headroom(&v.audio, &b.audio) } else { None },
+        neutral_headroom: if o.neutral() { neutral_headroom(&v.audio, &b.audio) } else { None },
     };
     if let Some(dir) = dir {
         save_session(dir, &result, &v, &b, o)
@@ -457,7 +393,7 @@ fn prepare(o: &Options, dir: Option<&Path>) -> Result<Value> {
     }
 }
 
-fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options) -> Result<Value> {
+fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Resolved) -> Result<Value> {
     let p = &result.review.plan;
     let id = dir.file_name().unwrap().to_string_lossy().to_string()
         + &format!(
@@ -469,11 +405,11 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     write(dir.join("report.json"), &report)?;
     // Keep identity separate from reproducible options and actual insert/return controls.
     let mut settings = json!({
-        "neutral":o.neutral, "foundation":o.inserts(),
-        "responsive":o.responsive, "space":o.space, "fixed_space":o.fixed_space,
-        "bpm":o.bpm, "stages":result.stages, "returns":result.sends
+        "neutral":o.neutral(), "foundation":o.inserts(),
+        "responsive":o.responsive(), "space":o.space().is_some(), "fixed_space":o.space().is_some_and(|s| s.fixed),
+        "bpm":o.space().and_then(|s| s.bpm), "stages":result.stages, "returns":result.sends
     });
-    if o.tone {
+    if o.tone() {
         settings["tone"] = json!(true);
     }
     if let Some(learned) = &result.learned {
@@ -513,7 +449,7 @@ fn save_session(dir: &Path, result: &Prepared, v: &Input, b: &Input, o: &Options
     // Run the embedded reader only after open.lua finishes its own pcall.
     // A snapshot failure must never enter the failed-import mute/bypass path.
     let mut open = include_str!("open.lua").to_owned();
-    if o.capture_import {
+    if o.session.capture_import {
         open.push_str(&format!(
             r#"
 if ok then
@@ -557,7 +493,7 @@ end
 }
 
 impl Prepared {
-    fn report(&self, o: &Options, id: Option<String>) -> Value {
+    fn report(&self, o: &Resolved, id: Option<String>) -> Value {
         let Review {
             plan,
             placement,
@@ -581,7 +517,7 @@ impl Prepared {
         let status = |available: bool| {
             if !available {
                 "insufficient_evidence"
-            } else if o.inspect {
+            } else if o.session.inspect {
                 "planned"
             } else {
                 "audition_only"
@@ -603,20 +539,20 @@ impl Prepared {
         }
         if o.inserts() {
             let available = !self.stages.is_empty();
-            report["foundation"] = json!({"entry":(available&&!o.inspect).then_some("Open Foundation.lua"),"evidence":foundation,"stages":self.stages,"status":status(available)});
-            if o.tone {
+            report["foundation"] = json!({"entry":(available&&!o.session.inspect).then_some("Open Foundation.lua"),"evidence":foundation,"stages":self.stages,"status":status(available)});
+            if o.tone() {
                 report["foundation"]["tone"] = json!(self.tone);
             }
             report["unsupported"] = json!(["mastering"]);
         }
-        if o.space {
+        if let Some(space) = o.space() {
             let available = !self.sends.is_empty();
-            let mut routes = json!({"entry":(available&&!o.inspect).then_some("Open Space.lua"),"returns":self.sends,"status":status(available),"policy":if o.fixed_space{"fixed"}else{"adaptive"},"evidence":self.estimate});
+            let mut routes = json!({"entry":(available&&!o.session.inspect).then_some("Open Space.lua"),"returns":self.sends,"status":status(available),"policy":if space.fixed{"fixed"}else{"adaptive"},"evidence":self.estimate});
             if available {
                 routes["source"] = json!("Vocal");
                 routes["mode"] = json!("post_fader");
                 routes["wet_only"] = json!(true);
-                routes["bpm"] = json!(o.bpm);
+                routes["bpm"] = json!(space.bpm);
             }
             report["space"] = routes;
         }
@@ -652,18 +588,18 @@ fn echo_boundary(evidence: &Value) -> Option<&'static str> {
 }
 
 pub fn run(o: Options) -> std::result::Result<String, String> {
-    let json = o.json;
+    let json = o.session.json;
     let o = o.resolve().inspect_err(|e| {
         if json {
             println!("{}", json!({"ok":false,"error":e}));
         }
     })?;
     match export(&o) {
-        Ok(value) if o.json => Ok(value.to_string()),
-        Ok(value) if !o.details => Ok(brief::text(&value, &o)),
+        Ok(value) if o.session.json => Ok(value.to_string()),
+        Ok(value) if !o.session.details => Ok(brief::text(&value, &o)),
         Ok(value) => {
             let p = &value["plan"];
-            let detail = if o.inspect { "--json" } else { "report.json" };
+            let detail = if o.session.inspect { "--json" } else { "report.json" };
             let count = p["rides"].as_array().unwrap().len();
             let mut lines = vec![format!(
                 "AA v1 | Vocal {} dB | Instrumental {} dB | {} pre-FX ride{}",
@@ -840,7 +776,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     lines.push(format!("See {detail} for all {} vocal checks.", observations.len()));
                 }
             }
-            if let Some(out) = &o.out {
+            if let Some(out) = &o.session.out {
                 let balance = out.join("Open Meek.lua");
                 let start = value["start"].as_str().unwrap_or("Open Meek.lua");
                 if start == "Open Meek.lua" {
@@ -859,7 +795,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                 lines.insert(0, "Planned only. No session written.".into());
             }
             if o.inserts() {
-                if o.responsive {
+                if o.responsive() {
                     let detail = &value["foundation"]["evidence"]["response"];
                     if !detail.is_null() {
                         lines.push(format!(
@@ -874,7 +810,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     }
                 }
                 if !value["foundation"]["stages"].as_array().unwrap().is_empty() {
-                    if let Some(out) = &o.out {
+                    if let Some(out) = &o.session.out {
                         lines.push(format!(
                             "Vocal FX without room or echo, in its own empty project: {}",
                             out.join("Open Foundation.lua").display()
@@ -901,7 +837,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     lines.push("No vocal insert audition. Insufficient evidence for a change.".into());
                 }
             }
-            if o.space {
+            if o.space().is_some() {
                 let evidence = &value["space"]["evidence"];
                 if let Some(room) = evidence["room_exposure_db"].as_f64() {
                     lines.push(format!("Room check | vocal vs later backing {room:+.1} dB at the 90th percentile."));
@@ -934,7 +870,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     lines.push(note.into());
                 }
                 if !value["space"]["returns"].as_array().unwrap().is_empty() {
-                    if let Some(out) = &o.out {
+                    if let Some(out) = &o.session.out {
                         lines.push(format!(
                             "Vocal FX with room and echo, in its own empty project: {}. Mute returns to compare. Check peaks.",
                             out.join("Open Space.lua").display()
@@ -954,11 +890,11 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
                     lines.push("No ambience audition. Insufficient paired activity or uncertain balance.".into());
                 }
             }
-            if o.out.is_some() && !o.neutral {
+            if o.session.out.is_some() && !o.neutral() {
                 lines.push("After mixing, save your edited copy, stop playback and run Snapshot.lua in REAPER.".into());
                 lines.push("To compare with the plan, run this inside the output folder. Replace N with the number REAPER shows.".into());
                 lines.push("meek retained --bundle . --snapshot snapshot-N.json --text".into());
-                lines.push(if o.capture_import {
+                lines.push(if o.session.capture_import {
                     "Each Open script attempts an initial snapshot after saving. Note its number before editing.".into()
                 } else {
                     "For a before-and-after check, also capture the untouched import. Snapshots cannot show editing time or intent.".into()
@@ -967,7 +903,7 @@ pub fn run(o: Options) -> std::result::Result<String, String> {
             Ok(lines.join("\n"))
         }
         Err(e) => {
-            if o.json {
+            if o.session.json {
                 println!("{}", json!({"ok":false,"error":e.to_string()}))
             }
             Err(e.to_string())

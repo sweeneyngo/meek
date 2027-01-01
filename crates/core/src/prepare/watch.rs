@@ -337,8 +337,8 @@ pub(super) fn uncover(
     for (start, end, gain, _) in raise {
         let mut free = vec![];
         let (mut from, stop) = (quiet(start).max(HOP), quiet(end).min(limit));
-        // Moves are in order and may never touch. One can end just inside this passage, or right where it begins.
-        for r in p.rides.iter().filter(|r| r.start < stop) {
+        // Moves are in order and may never touch. One can end just inside this passage, or right where it begins or ends.
+        for r in p.rides.iter().filter(|r| r.start < stop + HOP) {
             free.push((from, r.start.saturating_sub(HOP)));
             from = from.max(r.end + HOP);
         }

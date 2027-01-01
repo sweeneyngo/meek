@@ -178,6 +178,12 @@ fn hidden_words_come_up_a_little_and_clear_ones_stay() {
             let (told, rides, ..) = raised(210, &[(60, 88, 0.12), (88, 120, 0.04)]);
             assert!(told > 0 && rides.len() > 1, "{rides:?}");
         });
+        // The next move can begin at the very moment this one ends.
+        sc.spawn(|| {
+            let (told, rides, ..) = raised(210, &[(60, 90, 0.04), (90, 120, 0.002)]);
+            assert_eq!((told, rides.len()), (1, 2), "{rides:?}");
+            assert!(rides[0].end < rides[1].start, "{rides:?}");
+        });
         // Clear all along, hidden all along, and too short to know what is usual.
         for (seconds, parts) in [(120, vec![]), (120, vec![(0, 120, 0.04)]), (25, vec![(10, 25, 0.04)])] {
             sc.spawn(move || assert_eq!(raised(seconds, &parts).0, 0, "{seconds} {parts:?}"));

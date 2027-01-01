@@ -82,6 +82,11 @@ fn levels(audio: &Audio) -> impl FnMut(usize) -> f64 + '_ {
     }
 }
 
+/// Moves may never touch, or the later one is refused.
+fn apart(a: &Ride, b: &Ride) -> bool {
+    a.end < b.start || a.start > b.end
+}
+
 /// Anything this long is a passage, not an accent.
 pub(super) const PASSAGE: usize = 4 * SR;
 /// Across 12 finished songs the voice typically stays within about 4 dB of its usual
@@ -165,7 +170,7 @@ pub(super) fn follow(p: &mut MixPlan, sections: &mut Vec<Section>, (voice, bed):
                 gain_db: gain,
             };
             if gain.abs() >= LEAST_RIDE_DB && ride.end >= ride.start + PASSAGE {
-                p.rides.retain(|r| r.end <= ride.start || r.start >= ride.end);
+                p.rides.retain(|r| apart(r, &ride));
                 sections.retain(|x| x.end <= ride.start || x.start >= ride.end);
                 p.reasons.push(format!(
                     "{:.2}-{:.2} s. The voice {} here than usual for this song. Moved {gain:+.1} dB before FX. Lower or bypass the pre-FX envelope if that is deliberate.",
@@ -190,15 +195,17 @@ pub(super) const LEAST_LIFT_DB: f64 = 3.;
 pub(super) fn lift(p: &mut MixPlan, sections: &mut Vec<Section>, limit: usize) {
     sections.retain(|s| {
         let steady = s.shifted_auditions_db.iter().all(|x| x.is_some_and(|db| db >= LEAST_LIFT_DB));
+        let start = s.start.max(HOP);
+        let meets = p.rides.iter().any(|r| r.passage() && r.end == start);
         let ride = Ride {
-            start: s.start.max(HOP),
+            start: if meets { start + HOP } else { start },
             end: s.end.min(limit),
             gain_db: s.audition_db,
         };
         if s.basis != "vocal" || s.audition_db < LEAST_LIFT_DB || !steady || ride.end < ride.start + 4 * ride.ramp() {
             return true;
         }
-        p.rides.retain(|r| r.end <= ride.start || r.start >= ride.end);
+        p.rides.retain(|r| apart(r, &ride));
         p.reasons.push(format!(
             "{:.2}-{:.2} s. The voice drops {:.1} dB while the backing holds. Raised {:.1} dB before FX. Lower or bypass the pre-FX envelope if the drop is deliberate.",
             ride.start as f64 / SR as f64,

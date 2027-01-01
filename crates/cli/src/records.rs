@@ -100,13 +100,26 @@ fn library() -> Result<Library, String> {
     Ok(library)
 }
 
-fn keep(library: &Library) -> Result<(), String> {
+// Lock a stable sibling because replacing records.json changes its file identity.
+// Read the latest library only after acquiring the lock, including for removals.
+fn update(change: impl FnOnce(&mut Library) -> Result<String, String>) -> Result<String, String> {
     let path = path();
     fs::create_dir_all(store::home()).map_err(|e| store::cant_save(&path, e))?;
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .map_err(|e| store::cant_save(&path, e))?;
+    fs2::FileExt::lock_exclusive(&lock).map_err(|e| store::cant_save(&path, e))?;
+    let mut library = library()?;
+    let message = change(&mut library)?;
     store::replace(&path, |tmp| {
-        let text = serde_json::to_vec_pretty(library).map_err(|e| e.to_string())?;
+        let text = serde_json::to_vec_pretty(&library).map_err(|e| e.to_string())?;
         fs::write(tmp, text).map_err(|e| store::cant_save(&path, e))
-    })
+    })?;
+    Ok(format!("{message}\n\n{}", listed(&library)))
 }
 
 fn learned_from(library: &Library) -> Learned {
@@ -327,40 +340,35 @@ fn listed(library: &Library) -> String {
 pub fn run(cmd: Cmd) -> Result<String, String> {
     match cmd {
         Cmd::Add { files, name } => {
-            let mut library = library()?;
             let source = files.mix.as_ref().or(files.vocal.as_ref()).ok_or("pass --mix or --vocal")?;
             let ids = [hash(source)?, hash(&files.inst)?];
-            if let Some(i) = library.records.iter().position(|r| r.files[0] == ids[0]) {
-                return Err(format!("that record is already number {}: {}", i + 1, library.records[i].name));
-            }
-            let all = passages(&files)?;
-            let name = name.unwrap_or_else(|| source.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-            library.records.push(Record {
-                name: name.clone(),
-                added: store::utc_now(),
-                files: ids,
-                reading: typical(&all),
-            });
-            keep(&library)?;
-            Ok(format!(
-                "Added {name}. Only its measurements are kept, not the sound.\n\n{}",
-                listed(&library)
-            ))
+            let reading = typical(&passages(&files)?);
+            update(|library| {
+                if let Some(i) = library.records.iter().position(|r| r.files[0] == ids[0]) {
+                    return Err(format!("that record is already number {}: {}", i + 1, library.records[i].name));
+                }
+                let name = name.unwrap_or_else(|| source.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+                library.records.push(Record {
+                    name: name.clone(),
+                    added: store::utc_now(),
+                    files: ids,
+                    reading,
+                });
+                Ok(format!("Added {name}. Only its measurements are kept, not the sound."))
+            })
         }
         Cmd::List { json: false } => Ok(listed(&library()?)),
         Cmd::List { json: true } => {
             let library = library()?;
             Ok(json!({"ok":true,"records":library.records,"learned":learned_from(&library)}).to_string())
         }
-        Cmd::Forget { number } => {
-            let mut library = library()?;
+        Cmd::Forget { number } => update(|library| {
             if !(1..=library.records.len()).contains(&number) {
                 return Err(format!("there is no record {number}. See them with: meek records list"));
             }
             let gone = library.records.remove(number - 1);
-            keep(&library)?;
-            Ok(format!("Forgot {}.\n\n{}", gone.name, listed(&library)))
-        }
+            Ok(format!("Forgot {}.", gone.name))
+        }),
         Cmd::Compare { files, json, no_records } => {
             let learned = if no_records { learn(&[]) } else { learned_from(&library()?) };
             let report = compared(&passages(&files)?, &learned);

@@ -104,3 +104,34 @@ fn a_mix_is_compared_even_when_it_covers_only_a_part() {
         assert!(!ok && text.contains(why), "{text}");
     }
 }
+
+#[test]
+fn concurrent_imports_keep_both_records() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    sound(d, "bed.wav", BED);
+    sound(d, "a.wav", &voice(0.02));
+    sound(d, "b.wav", &voice(0.04));
+    let children = ["a.wav", "b.wav"].map(|file| {
+        Command::new(env!("CARGO_BIN_EXE_meek"))
+            .current_dir(d)
+            .env("MEEK_HOME", d.join("home"))
+            .args(["records", "add", "--vocal", file, "--inst", "bed.wav"])
+            .spawn()
+            .unwrap()
+    });
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+    let (ok, list) = meek(d, &["records", "list", "--json"]);
+    assert!(ok);
+    let result = json(&list);
+    let mut names: Vec<_> = result["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["a", "b"]);
+}

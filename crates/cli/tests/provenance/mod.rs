@@ -445,3 +445,49 @@ fn stopped_import_belongs_to_one_run() {
         assert_eq!(result["fx"], "unavailable");
     }
 }
+
+#[test]
+fn retained_reads_phrase_levels_on_the_vocal_clip() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let mut plan: Value = serde_json::from_slice(include_bytes!("../../../core/tests/plans/adjusted.json")).unwrap();
+    plan["phrase_levels"] = json!([{"start":0,"end":24000,"gain_db":-1.2},{"start":48000,"end":72000,"gain_db":0.8}]);
+    let mut actions = plan["actions"].as_array().unwrap().clone();
+    let at = actions.iter().position(|a| a["stage"] == "fader").unwrap();
+    actions.insert(
+        at,
+        json!({"id":"vocal.phrase_levels","stage":"clip_gain","unit":"dB","bypass":false,
+            "confidence":"provisional","reason":"uneven_phrases"}),
+    );
+    plan["actions"] = json!(actions);
+    snapshot_bundle(d, plan.to_string().as_bytes());
+    let media = json!({"item_gain":1,"take_gain":1,"track_pan":0,"take_pan":0,"item_muted":false,
+        "pan_automation":false,"take_envelopes":1,"take_fx":0});
+    let points = json!([[0, -1.2, 0], [28800, -1.2, 0], [43200, 0.8, 0]]);
+    let track = json!({"db":0,"static_fader":true,"media":media,"clip":{"active":true,"points":points}});
+    let base = json!({"schema":1,"run":"here","vocal":track,"instrumental":{"db":0,"static_fader":true}});
+    let check = |s: &Value, levels: &str, media: &str| {
+        let result: Value = serde_json::from_str(&read_snapshot(d, s, &[])).unwrap();
+        let context = &result["edit_context"];
+        assert_eq!(context["phrase_levels"], levels);
+        assert_eq!(context["vocal_media"]["status"], media, "{context}");
+        if media == "changed" {
+            assert_eq!(context["vocal_media"]["changes"], json!({"phrase_levels":levels}));
+        }
+        let text = read_snapshot(d, s, &["--text"]);
+        assert!(text.contains(&format!("Phrase levels on the vocal clip | {levels}")), "{text}");
+    };
+    check(&base, "kept", "matched");
+    let mut s = base.clone();
+    s["vocal"]["clip"]["points"][1][1] = json!(-2);
+    check(&s, "adjusted", "changed");
+    let mut s = base.clone();
+    s["vocal"]["clip"]["active"] = json!(false);
+    check(&s, "bypassed", "changed");
+    s["vocal"]["clip"] = json!({"active":false,"points":[]});
+    s["vocal"]["media"]["take_envelopes"] = json!(0);
+    check(&s, "removed", "changed");
+    s["vocal"]["clip"] = Value::Null;
+    check(&s, "unknown", "unknown");
+}

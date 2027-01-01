@@ -61,7 +61,7 @@ fn wet_check(planned: &Value, actual: Option<&Value>) -> Option<(bool, usize)> {
     for point in expected {
         let [time, value] = point.as_array()?.as_slice() else { return None };
         let (time, value) = (time.as_u64()?, value.as_f64()?);
-        if !(0.0..=0.25).contains(&value) || previous.map_or(time != 0 || value != 0., |last| time <= last) {
+        if !(0.0..=1.0).contains(&value) || previous.map_or(time != 0 || value != 0., |last| time <= last) {
             return None;
         }
         previous = Some(time);
@@ -387,7 +387,7 @@ mod tests {
         s["vocal"] = json!({"fx_count":1,"fx":[{"id":"private","enabled":true}]});
         let context = |snapshot: &Value| {
             let fx = compare(dir.path(), &manifest, snapshot);
-            super::super::edit_context::compare(&[], snapshot, &fx)["vocal_return_fx"].clone()
+            super::super::edit_context::compare(&[], &[], snapshot, &fx)["vocal_return_fx"].clone()
         };
         assert_eq!(context(&s), "matched");
         let mut change = s.clone();
@@ -605,7 +605,7 @@ mod tests {
             assert_eq!(compressor["status"], status);
             assert_eq!(compressor["controls"], baseline["stages"][0]["controls"]);
             assert_eq!(compressor["host_wet_percent"]["measured"], f64::from(wet));
-            assert_eq!(super::super::edit_context::compare(&[], &s, &fx)["vocal_return_fx"], context);
+            assert_eq!(super::super::edit_context::compare(&[], &[], &s, &fx)["vocal_return_fx"], context);
             assert!(text(&fx).join("\n").contains(&format!("Host Wet | import 100% | snapshot {wet}%")));
         }
         s["native"][0]["controls"]["22"] = json!(0);
@@ -744,7 +744,7 @@ mod tests {
             }
             if explained {
                 assert_eq!(stage["unavailable_reason"], "offline");
-                assert_eq!(super::super::edit_context::compare(&[], s, &fx)["vocal_return_fx"], "unknown");
+                assert_eq!(super::super::edit_context::compare(&[], &[], s, &fx)["vocal_return_fx"], "unknown");
             }
         };
         check(&s, true);

@@ -30,7 +30,7 @@ pub(super) struct Leveling {
 /// If no cue qualifies on whole seconds, the audition alone can recheck
 /// local contrast in a one-second window offset by half a second. All four
 /// peak hops must rise independently of the backing in this fallback.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct LevelingCheck {
     pub peak: [usize; 2],
     pub recovery: [usize; 2],

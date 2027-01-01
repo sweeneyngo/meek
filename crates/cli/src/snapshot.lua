@@ -106,6 +106,24 @@ local function media(t,item,take)
     tostring(mute==1),tostring(not (pre and post)),r.CountTakeEnvelopes(take),r.TakeFX_GetCount(take))
 end
 
+-- The clip's own volume envelope. Absent means no points, never unknown.
+local function clip(take)
+  local env=take and r.GetTakeEnvelopeByName(take,"Volume")
+  if not take then return end
+  if not env then return '{"active":false,"points":[]}' end
+  local valid,chunk=r.GetEnvelopeStateChunk(env,"",false)
+  local active=valid and chunk:match("\n%s*ACT%s+([01])%s")
+  if not active or r.CountAutomationItems(env)>0 then return end
+  local points={}
+  for i=0,r.CountEnvelopePoints(env)-1 do
+    local ok,time,value,shape=r.GetEnvelopePoint(env,i)
+    if not ok then return end
+    local gain=r.ScaleFromEnvelopeMode(r.GetEnvelopeScalingMode(env),value)
+    points[#points+1]=("[%d,%s,%d]"):format(math.floor(time*48000+0.5),number(db(gain)),shape)
+  end
+  return ('{"active":%s,"points":[%s]}'):format(tostring(active=="1"),table.concat(points,","))
+end
+
 local function describe(t,name)
   if not t then return "null" end
   local fx,points={},{}
@@ -141,9 +159,10 @@ local function describe(t,name)
   local found,item,take=pcall(single_take,t)
   local ok,details=pcall(media,t,item,take)
   local valid,state=pcall(placement,item,take,name)
-  return ('{"db":%s,"static_fader":%s,"post_fx_volume":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s,"placement":%s}'):format(
+  local read,levels=pcall(clip,take)
+  return ('{"db":%s,"static_fader":%s,"post_fx_volume":%s,"active":%s,"points":[%s],"fx_count":%d,"fx":[%s],"media":%s,"placement":%s,"clip":%s}'):format(
     number(db(volume)),tostring(static),post,tostring(active),table.concat(points,","),count,table.concat(fx,","),
-    found and ok and details or "null",found and valid and state or "null")
+    found and ok and details or "null",found and valid and state or "null",found and read and levels or "null")
 end
 
 local vocal=tracks.Vocal

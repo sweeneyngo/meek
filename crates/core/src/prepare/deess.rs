@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 /// Detection limits on the pre-insert vocal. No gain is applied to the audio.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct DeessRange {
     pub vocal_median_db: f64,
     pub event_floor_db: f64,

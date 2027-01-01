@@ -1,6 +1,6 @@
 use meek_core::prepare::{
     Foundation, SHELF_WIDTH,
-    render::{Compressor, DEESS_FADE, DEESS_WET, MUD_HZ},
+    render::{Compressor, DEESS_FADE, MUD_HZ},
 };
 use serde::Serialize;
 
@@ -76,9 +76,10 @@ pub(super) fn stages(f: &Foundation) -> Vec<Stage> {
         if let Some(spans) = spans {
             // Crossfade only the interior of each selected consonant.
             // This is the REAPER Wet control, separate from ReaComp's dry and wet output gains.
+            let share = f.deess_wet();
             wet_points.push((0, 0.));
             for &[a, z] in spans {
-                wet_points.extend([(a, 0.), (a + DEESS_FADE, DEESS_WET), (z - DEESS_FADE, DEESS_WET), (z, 0.)]);
+                wet_points.extend([(a, 0.), (a + DEESS_FADE, share), (z - DEESS_FADE, share), (z, 0.)]);
             }
         }
         compressor("de_essing", c, wet_points)

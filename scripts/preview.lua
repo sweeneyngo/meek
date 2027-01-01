@@ -203,7 +203,18 @@ local function verify_project(replaced)
         assert(r.TakeFX_GetCount(take)==0 and r.CountTakeEnvelopes(take)==0)
         assert(r.GetMediaSourceNumChannels(source)==2 and r.GetMediaSourceSampleRate(source)==48000)
         near(r.GetMediaSourceLength(source),delta_frames/48000,0.5/48000)
-      end
+      elseif j==1 and #phrases>0 then
+        assert(r.CountTakeEnvelopes(take)==1)
+        local clip=assert(r.GetTakeEnvelopeByName(take,"Volume"))
+        assert(r.CountEnvelopePoints(clip)==#phrases and r.CountAutomationItems(clip)==0)
+        assert(select(2,r.GetEnvelopeStateChunk(clip,"",false)):match("ACT 1"))
+        for i,p in ipairs(phrases) do
+          local ok,time,value,shape=r.GetEnvelopePoint(clip,i-1)
+          assert(ok and shape==0)
+          near(time,p[1]/48000,0.5/48000)
+          near(r.ScaleFromEnvelopeMode(r.GetEnvelopeScalingMode(clip),value),10^(p[2]/20))
+        end
+      else assert(r.CountTakeEnvelopes(take)==0) end
       local function local_path(p) return p:lower():gsub("\\","/") end
       assert(local_path(r.GetMediaSourceFileName(source,""))==local_path(dir..media[j]))
     else

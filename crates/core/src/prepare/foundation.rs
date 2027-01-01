@@ -1,12 +1,12 @@
 //! Dry-input evidence for an optional audition. Never infer a target from another mixer.
 use super::compression::{Drive, LevelingCheck};
 use super::gauge::timing;
-use super::render::Compressor;
-use super::watch::ride_gain;
+use super::phrases::{before_inserts, clip_gain};
+use super::render::{Compressor, DEESS_WET};
 use super::{Audio, DeessRange, HOP, MixPlan, Observation, SR, Serialize, T, Track, db, median, rounded};
 use crate::stats::percentile;
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Foundation {
     pub paired_frames: usize,
     pub low_mid_overlap_percent: f64,
@@ -24,7 +24,7 @@ pub struct Foundation {
     pub response: Option<Response>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Response {
     pub active_windows: usize,
     pub peak_windows: usize,
@@ -55,10 +55,13 @@ pub struct Response {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deess_confirmed: Option<usize>,
     pub deess_spans: Vec<[usize; 2]>,
+    /// How far a typical S sound comes down, when the finished voice would be sharper than records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deess_cut_db: Option<f64>,
 }
 
 /// Sample ranges in the dry sources. These are listening cues only.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct EqAudition {
     pub overlap: [usize; 2],
     pub control: Option<[usize; 2]>,
@@ -76,6 +79,12 @@ impl Foundation {
             window_ms: 5.,
             hears_hz: [0., 20000.],
         })
+    }
+
+    /// The share of the de-esser heard inside each marked consonant.
+    pub fn deess_wet(&self) -> f64 {
+        let cut = self.response.as_ref().and_then(|r| r.deess_cut_db);
+        if cut.is_some() { 1. } else { DEESS_WET }
     }
 
     /// The de-esser, and the consonants it is faded into. Without places it works all the time.
@@ -169,7 +178,8 @@ pub(super) fn suggest(
     let active = |i: usize| {
         i < x.len() / HOP && i < v.k.len() && db(v.k[i] as f64) >= gate.max(-85.) && b.k.get(i).is_some_and(|&k| db(k as f64) > -75.)
     };
-    let rms = |i: usize| hop_rms(x, i * HOP);
+    let clip = (!p.phrase_levels.is_empty()).then(|| clip_gain(x.len(), &p.phrase_levels));
+    let rms = |i: usize| hop_rms(x, i * HOP) + clip.as_ref().map_or(0., |g| 20. * f64::from(g[i * HOP + HOP / 2]).log10());
     for &[a, z] in &p.phrases {
         for i in a / HOP..z / HOP {
             if !active(i) {
@@ -267,6 +277,7 @@ pub(super) fn suggest(
             deess_above_threshold: selection.above_threshold,
             deess_confirmed: selection.confirmed,
             deess_spans: selection.wet_spans(x),
+            deess_cut_db: None,
             leveling_ratio: leveling.ratio,
             leveling_attack_ms: None,
             leveling_release_ms: None,
@@ -275,9 +286,9 @@ pub(super) fn suggest(
                 .zip(relative)
                 .map(|(_, db)| rounded((1.35 + (db + 5.) * 0.015).clamp(1.2, 1.35))),
         });
-        // The compressor hears the voice after the rides.
+        // The compressor hears the voice after the phrase levels and rides.
         let timing = result.leveling().map(|c| {
-            let gain = ride_gain(x.len(), &p.rides);
+            let gain = before_inserts(x.len(), p);
             let after = |side: &Vec<f32>| side.iter().zip(&gain).map(|(x, g)| x * g).collect();
             timing(&Audio(x.0.each_ref().map(after)), &c)
         });

@@ -164,6 +164,9 @@ fn level(v: &Audio, b: &Audio, phrases: &[[usize; 2]]) -> Option<f64> {
     (gaps.len() >= 300).then(|| median(&gaps))
 }
 
+/// How many passages are read at once. Eight cover a four-minute song.
+pub(super) const AT_ONCE: usize = 8;
+
 fn passage(v: &Audio, b: &Audio, start: usize) -> Option<Reading> {
     let source = |x: &Audio| Source {
         rate: SR,
@@ -197,7 +200,7 @@ pub fn read(v: &Audio, b: &Audio) -> Vec<Reading> {
     let cut = |x: &Audio, a: usize| Audio([0, 1].map(|c| x.0[c][a..(a + PASSAGE).min(length)].to_vec()));
     let starts: Vec<_> = (0..count).map(|n| n * PASSAGE).collect();
     let mut found = vec![];
-    for few in starts.chunks(4) {
+    for few in starts.chunks(AT_ONCE) {
         thread::scope(|s| {
             let runs: Vec<_> = few.iter().map(|&a| s.spawn(move || passage(&cut(v, a), &cut(b, a), a))).collect();
             found.extend(runs.into_iter().filter_map(|r| r.join().expect("passage")));

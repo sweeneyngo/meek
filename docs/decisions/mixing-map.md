@@ -10,7 +10,7 @@ This page lists the jobs a mix engineer does on a vocal cover. For each one it s
 
 A rule should aim for a result, not a setting. In a [study of eight engineers mixing eight songs](https://archives.ismir.net/ismir2014/paper/000293.pdf), processing amounts varied more between engineers than between songs, while most finished results varied more between songs than between engineers. Lead vocal level was among the closest agreements, at 2.7 LU below the whole mix, give or take 1.6.
 
-AA 1.1 followed this only in part. It chose level and EQ from the dry voice and never measured the finished mix. AA 1.2 predicts that mix, corrects level, tone and dryness, and measures again. S sound settings and the kind of reverb and echo are still fixed.
+AA 1.1 followed this only in part. It chose level and EQ from the dry voice and never measured the finished mix. AA 1.2 predicts that mix, corrects level, tone and dryness, and measures again. AA 1.3 does the same for S sounds. The kind of reverb and echo is still fixed.
 
 ## The map
 
@@ -20,9 +20,10 @@ Status: **done**, **partly**, **missing**. "Tested" means the measure was tried 
 |---|---|---|---|---|
 | Vocal level | How far the voice sits from the backing | K-weighted voice minus backing, tested | Objective | Done |
 | Level through the song | The voice keeps its place as the backing changes | The same over four seconds, tested | Objective | Done |
+| Even phrases | Loud and soft lines sit closer together | Level of each phrase against the usual one, tested on ten songs | Objective | Done, 0.3 dB back per dB, up to 4 dB, before leveling |
 | Words stay clear | The backing does not hide syllables | Short-time intelligibility, tested but weak for singing | Objective | Done, with a small lift |
 | Brightness and boom | Balance of highs and lows against the low mids | Band levels, tested | Objective | Done |
-| Harsh S sounds | S sounds jump out | 5 to 10 kHz peaks against voice level, tested | Objective | Partly. The amount is a fixed rule, probably too small to hear |
+| Harsh S sounds | S sounds jump out | 5 to 10 kHz peaks against voice level, tested | Objective | Yes, from the finished mix. 3 or 6 dB, then less high shelf |
 | Mud and resonance | A build-up or ring that clouds the voice | Shared band energy, narrow peaks that stay put | Objective | Partly. Fixed rule for mud, a note for ringing |
 | Dryness | How much space surrounds the voice | How fast it fades after loud moments, tested | Objective | Done, up to a limit from a listening study |
 | Steadiness and thickness | Words stay full and even | Loudness Dynamic Range (LDR), published and tested | Objective | Reported against records |
@@ -34,7 +35,7 @@ Status: **done**, **partly**, **missing**. "Tested" means the measure was tried 
 | Echo time and repeats | A slap, or repeats in tempo | Repeats at tempo intervals, untested on records | Style | Fixed choice |
 | Width | How far the voice spreads left and right | Side against middle level, tested | Style | Narrow. See below |
 | Doubles and harmonies | How far extra voices sit behind and beside the lead | Level and pan of each part, untested | Style | Missing. One lead only |
-| Section contrast | The chorus feels bigger than the verse | Change in level, width and space, untested | Style | Missing |
+| Section contrast | The chorus feels bigger than the verse | Level of the voice and fade of its tail against the backing, tested on 22 songs | Style | Level follows the backing as an engineer's did, 0.16 dB per dB against 0.15. Space and width stay put: neither that engineer nor 12 records changed space in a common direction |
 | Colour, warmth, grit | Saturation adds overtones that were not recorded | Distortion and roughness AA adds. A record cannot show how much it used, tested | Creative | Missing |
 | Delay throws, filters, telephone voice, stutters | An effect for one moment | None | Creative | Missing |
 | Deliberately loud, buried or crushed vocals | A chosen character | Only how far it strays from records | Creative | Reported, never chosen |
@@ -85,6 +86,6 @@ Adopt a published measure wherever one can be reproduced. Drop AA's own when it 
 
 ## After 1.2
 
-- **Objective:** room for the voice in the backing, sibilance amount and stronger compression for uneven voices, both chosen from the finished mix, a better clarity measure, level by genre, clicks and noise.
+- **Objective:** room for the voice in the backing, stronger compression for uneven voices, chosen from the finished mix, a better clarity measure, level by genre, clicks and noise.
 - **Style:** reverb length, echo, width, doubles and section contrast, offered as options with the range records use.
 - **On request only:** colour, aggressive compression and one-off effects.

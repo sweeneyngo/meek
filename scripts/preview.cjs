@@ -40,8 +40,15 @@ function expectations(report, manifest) {
   const rides = plan.rides.flatMap(r => [[r.start, 0], [r.start+ramp(r), r.gain_db],
     [r.end-ramp(r), r.gain_db], [r.end, 0]])
   if (rides.length) rides.unshift([0, 0])
+  // Each level holds through its phrase and moves to the next in the pause between them.
+  const levels = plan.phrase_levels || []
+  const phrases = levels.length ? [[0, levels[0].gain_db], ...levels.slice(1).flatMap((next,i) => {
+    const last = levels[i], middle = Math.floor((last.end+next.start)/2)
+    const half = Math.min(7200, Math.max(2400, Math.floor((next.start-last.end)/2)))
+    return [[middle-half, last.gain_db], [middle+half, next.gain_db]]
+  })] : []
   const lengths = [plan.vocal, plan.instrumental].map(s => s.frames / s.rate)
-  const expected = { run_id: report.run, entry, chains, lengths, rides, sends: returns.map(s => s.send_db),
+  const expected = { run_id: report.run, entry, chains, lengths, rides, phrases, sends: returns.map(s => s.send_db),
     gain: [plan.vocal_db, plan.instrumental_db], media: [manifest.vocal.file, manifest.instrumental.file] }
   const header = Object.entries(expected).map(([k,v]) => 'local '+k+'='+lua(v)+'\n').join('')
   const frames = Math.ceil(Math.max(...lengths)*48000) + 5*48000
@@ -359,7 +366,10 @@ function deessTrial(report) {
   const index = stages.findIndex(s=>s.role==='de_essing')
   assert(index>=0 && index===stages.length-1 && stages[index].effect==='ReaComp' && stages.filter(s=>s.role==='de_essing').length===1,
     'No unique de-essing ReaComp to bypass')
-  const spans = report.foundation.evidence?.response?.deess_spans
+  const response = report.foundation.evidence?.response
+  const spans = response?.deess_spans
+  // Every sharp S is marked once the cut is set, also long ones and those inside a ride.
+  const all = response?.deess_cut_db>0
   assert(Array.isArray(spans) && spans.length>=3,'Need at least three selected consonants')
   const {vocal,rides} = report.plan
   assert(vocal.rate>=24000 && Array.isArray(rides),'Unsupported de-essing source')
@@ -368,17 +378,16 @@ function deessTrial(report) {
   for (const span of spans) {
     assert(Array.isArray(span) && span.length===2 && span.every(Number.isSafeInteger),'Invalid de-essing span')
     const [a,z] = span
-    assert(a>last && z<=limit && z-a>=1440 && z-a<=12480,'Invalid consonant timing')
-    assert(!rides.some(r=>r.start<z && r.end>a),'Consonant overlaps a ride')
+    assert(a>last && z<=limit && z-a>=1440 && (all || z-a<=12480),'Invalid consonant timing')
+    assert(all || !rides.some(r=>r.start<z && r.end>a),'Consonant overlaps a ride')
     last = z
   }
-  assert.deepEqual(stages[index].wet_points,deessPoints(spans),'Unexpected de-essing ramps')
-  return {index,spans}
+  assert.deepEqual(stages[index].wet_points,deessPoints(response),'Unexpected de-essing ramps')
+  return {index,spans,points:stages[index].wet_points}
 }
 
-function checkDeessTrial(before,after,processing,{index,spans}) {
+function checkDeessTrial(before,after,processing,{index,points}) {
   const env = before.native[index].wet_envelope
-  const points = deessPoints(spans)
   assert(env?.active===true && env.points.length===points.length && points.every(([t,v],i)=>{
     const [frame,value,shape] = env.points[i]
     return Number.isFinite(frame) && Number.isFinite(value) && Math.abs(frame-t)<=0.001 &&

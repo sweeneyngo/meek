@@ -1,4 +1,5 @@
 //! The few places in a planned mix worth checking. Everything here is predicted from the two inputs and the plan.
+use super::phrases::before_inserts;
 use super::records::{BUILT_IN, Learned, Targets, learn, range, read, typical};
 use super::render::tone_bands;
 use super::rides::{self, MOST_RIDE_DB};
@@ -240,7 +241,7 @@ pub(super) fn ride_gain(length: usize, rides: &[Ride]) -> Vec<f32> {
 
 /// The voice and backing as the plan leaves them: rides, tone EQ and faders. Compression, de-essing and room are left out.
 pub fn planned(v: &Audio, b: &Audio, p: &MixPlan, tone: Option<&Tone>) -> [Audio; 2] {
-    let gain = ride_gain(v.len(), &p.rides);
+    let gain = before_inserts(v.len(), p);
     let shapes: Vec<_> = tone.map(tone_bands).unwrap_or_default().iter().map(biquad).collect();
     let level = amp(p.vocal_db + tone.map_or(0., |t| t.trim_db));
     let voice = |side: &[f32]| {
@@ -389,7 +390,7 @@ pub fn passages([voice, backing]: &[Audio; 2]) -> Vec<(usize, Option<f64>)> {
     let cut = |x: &Audio, a: usize| Audio([0, 1].map(|c| x.0[c][a..(a + PASSAGE).min(n)].to_vec()));
     let starts: Vec<_> = (0..((n + PASSAGE / 3) / PASSAGE).max(1)).map(|i| i * PASSAGE).collect();
     let mut found = vec![];
-    for few in starts.chunks(4) {
+    for few in starts.chunks(super::records::AT_ONCE) {
         thread::scope(|s| {
             let runs: Vec<_> = few
                 .iter()

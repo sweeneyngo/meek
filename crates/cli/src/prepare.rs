@@ -50,7 +50,7 @@ pub struct Options {
     #[arg(long)]
     neutral: bool,
     /// Level and headroom only, without EQ, compression, room or echo
-    #[arg(long, conflicts_with_all = ["foundation", "responsive", "tone", "space", "bpm"])]
+    #[arg(long, conflicts_with_all = ["neutral", "foundation", "responsive", "tone", "space", "bpm"])]
     light: bool,
     /// Basic stock vocal effects, also included with --responsive, --tone or --space
     #[arg(long, conflicts_with = "neutral")]

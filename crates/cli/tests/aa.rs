@@ -1060,3 +1060,17 @@ fn identical_samples_in_different_containers_are_refused() {
     assert_eq!(body["error"], "vocal and instrumental are identical");
     assert!(!d.join("session").exists());
 }
+
+#[test]
+fn neutral_and_light_are_mutually_exclusive() {
+    for flags in [["--neutral", "--light"], ["--light", "--neutral"]] {
+        let output = cli()
+            .args(["prepare", "--inspect", "--vocal", "v.wav", "--inst", "i.wav"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert!(message.contains("--neutral") && message.contains("--light"));
+    }
+}

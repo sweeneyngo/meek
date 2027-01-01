@@ -10,7 +10,7 @@ Use Rust 1.88, FFmpeg and ffprobe. From the repository root run
 cargo build --locked -p meek
 cargo run --locked -p meek-core --example two_track
 cargo test --locked -p meek-core --test aa
-cargo test --locked -p meek --bin meek --test aa --test command
+cargo test --locked -p meek --bin meek --test aa --test command --test records
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 ```

@@ -52,16 +52,16 @@ pub struct Options {
     /// Level and headroom only, without EQ, compression, room or echo
     #[arg(long, conflicts_with_all = ["foundation", "responsive", "tone", "space", "bpm"])]
     light: bool,
-    /// Only the fixed-strength stock vocal FX audition, unless combined with other switches
+    /// Basic stock vocal effects, also included with --responsive, --tone or --space
     #[arg(long, conflicts_with = "neutral")]
     foundation: bool,
-    /// Only variable EQ depth, compression and de-essing ratios, unless combined
+    /// Foundation with adaptive EQ depth, compression and de-essing ratios
     #[arg(long, conflicts_with = "neutral")]
     responsive: bool,
-    /// Only the shelf for a voice darker than finished records, unless combined
+    /// Foundation plus a tone EQ when the voice needs it
     #[arg(long, conflicts_with = "neutral")]
     tone: bool,
-    /// Only the stock vocal FX with wet-only room and echo returns, unless combined
+    /// Foundation plus wet-only room and echo returns when supported
     #[arg(long, conflicts_with = "neutral")]
     space: bool,
     /// Reproduce the original fixed sends instead of estimating levels

@@ -52,7 +52,7 @@ If a reading leaves the range of records because of this, AA keeps its first ver
 
 ## Choose how much to apply
 
-With no processing switch, AA applies everything it recommends. This matches `--space --responsive --tone`. `--light` keeps only the faders, phrase levels and gain rides. Naming any of `--foundation`, `--responsive`, `--tone` or `--space` applies just the parts you name. The faders are the same every way.
+With no processing switch, AA applies everything it recommends. This matches `--space --responsive --tone`. `--light` keeps only the faders, phrase levels and gain rides. Use `--foundation` for the basic vocal effects. Each of `--responsive`, `--tone` and `--space` includes those effects when supported. For example, `--tone` can include low-mid EQ and leveling. To hear the shelf alone, bypass the final tone EQ in REAPER and switch it back on. AA may lower both faders together to leave room for peaks from the effects.
 
 `--bpm` works with the default or with `--space`. Every export also includes **Open Meek.lua** for the balance alone. `start` in report.json names the fullest session available.
 

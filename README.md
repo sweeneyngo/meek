@@ -6,7 +6,7 @@
 
 Add `--bpm 140` to time the echo to your song. Without it, AA uses a short 120 ms echo.
 
-For balance only, add [`--light`](docs/guides/prepare.md#choose-how-much-to-apply). To try one part, name it: `--foundation`, `--responsive`, `--tone` or `--space`. AA then applies only the parts you name.
+For balance only, add [`--light`](docs/guides/prepare.md#choose-how-much-to-apply). Use `--foundation` for the basic vocal effects. The `--responsive`, `--tone` and `--space` switches each include that foundation. Combine them to choose which extras to try.
 
 To aim closer to records you like, or see where your own mix differs from them, use [`meek records`](docs/guides/prepare.md#teach-aa-with-records-you-like).
 

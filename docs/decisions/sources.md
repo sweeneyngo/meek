@@ -1,6 +1,6 @@
-# Sources behind AA's settings
+# Sources
 
-This list keeps the reading that shapes AA, including work that only informs it. [What we know about each mixing tool](mixing-evidence.md) says how each one is used. **Read** means the full text, **part** some of it, and **summary** a search result or machine summary.
+Everything read for Meek, including work that only informs it. [The evidence](mixing-evidence.md) says what follows from it. Engineers' advice here can suggest a test and is never the reason for a claim. **Read** means the full text, **part** some of it, and **summary** a search result or machine summary.
 
 ## What a finished vocal can reveal
 
@@ -15,7 +15,7 @@ No source tested the whole problem: a real record, a voice separated from it, an
 
 A setting found by matching a record is an equivalent setting. It is never what the record used.
 
-| Source | Read | Use for AA |
+| Source | Read | What it is good for |
 |---|---|---|
 | [DiffVox: A Differentiable Model for Capturing and Analysing Vocal Effects Distributions](https://arxiv.org/abs/2504.14735) | part | the closest existing recipe. Its public presets give plausible ranges. Measure space before compression, since delay and reverb change the dynamics reading. |
 | [Improving Inference-Time Optimisation for Vocal Effects Style Transfer with a Gaussian Prior](https://arxiv.org/abs/2505.11315) | read | solve for the sound, starting from ordinary settings and penalising odd ones. This works with plain formulas: their simple tone (MFCC) features also improved when given the prior. |
@@ -35,7 +35,7 @@ A setting found by matching a record is an equivalent setting. It is never what 
 | [ReverbFX](https://arxiv.org/abs/2505.20533) | part | known answers for the reverb tests. |
 | [Recognizing Guitar Effects and Their Parameter Settings](https://dafx2020.mdw.ac.at/Proceedings/papers/DAFx2020_paper_2.pdf) | part | finding the second onset is the right idea. Report nothing for faint or very short delays. |
 | [CNNs for the Classification of Guitar Effects and Extraction of the Parameter Settings … from Instrument Mixes](https://doi.org/10.1186/s13636-022-00257-4) | part | treat feedback as unknown unless at least two repeats are visible. |
-| [Estimation and Restoration of Unknown Nonlinear Distortion Using Diffusion](https://arxiv.org/abs/2501.05959) | part | supports the current rule. Saturation stays on request only. |
+| [Estimation and Restoration of Unknown Nonlinear Distortion Using Diffusion](https://arxiv.org/abs/2501.05959) | part | saturation cannot be read from a finished mix. |
 | [Beyond SDR: How Music Source Separation Reshapes Rhythm-Relevant Signal Properties](https://arxiv.org/abs/2609.04224) | read | always use the same separator, version and excerpt length. Measure its bias for every measure Meek uses. |
 | [Estimating the Loudness Balance of Musical Mixtures Using Audio Source Separation](https://hagenw.github.io/pubs/ward_et_al-2017-estimating_loudness_balance_of_music_mixtures_using_source_separation.pdf) | read | level is recoverable. Copy the method: measure the bias, then subtract it. |
 | [Do Music Source Separation Models Preserve Spatial Information in Binaural Audio?](https://arxiv.org/abs/2507.00155) | part | trust pan more than fine left-right timing. |

@@ -167,11 +167,6 @@ impl<'a> Framer<'a> {
         &self.spec
     }
 
-    pub(crate) fn left_at_sample(&mut self, sample: usize) -> &[C32] {
-        self.transform(sample, 1);
-        &self.spec[0]
-    }
-
     fn transform(&mut self, sample: usize, channels: usize) {
         let t = &*T;
         // How much of the window lies before the song, and the first sample of the song that is in it.

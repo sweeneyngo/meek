@@ -271,7 +271,6 @@ dependencies = [
  "fs2",
  "meek-core",
  "realfft",
- "rustix",
  "serde",
  "serde_json",
  "sha2",

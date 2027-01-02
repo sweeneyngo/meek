@@ -4,7 +4,14 @@ const fs=require('node:fs')
 const path=require('node:path')
 const {parseArgs}=require('node:util')
 const {spawnSync}=require('node:child_process')
-const {parseEvidence}=require('./listen.cjs')
+// JSON.parse silently keeps the last duplicate. In valid JSON each colon outside a quoted string is one object member,
+// even for escaped keys.
+const members=json=>json.replace(/"(?:[^"\\]|\\.)*"/g,'').split(':').length-1
+function parseEvidence(text,message) {
+  const value=JSON.parse(text)
+  if (members(text)!==members(JSON.stringify(value))) throw Error(message)
+  return value
+}
 
 function localPath(file,cwd) {
   const stripped=process.platform==='win32'?file.replace(/^[a-z]:[\\/]/i,''):file

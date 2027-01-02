@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::dsp::{Audio, C32, HOP, NB, SR};
 use crate::features::Track;
-use crate::sound::{MS, amp};
-use crate::stats::{db, median, percentile, runs};
+use crate::fmt::{clock, num, signed};
+use crate::stats::{db, median, percentile};
 
 /// One side this far under the other has nothing of the voice, in dB. From the second one on, a voice leans.
 const ONE_SIDE: f64 = 20.0;
@@ -67,7 +67,7 @@ pub fn centred(vocal: &mut Audio) -> Option<Aside> {
         return None;
     }
     for (side, by) in vocal.0.iter_mut().zip([-apart / 2.0, apart / 2.0]) {
-        let gain = amp(by) as f32;
+        let gain = 10f64.powf(by / 20.0) as f32;
         side.iter_mut().for_each(|x| *x *= gain);
     }
     Some(Aside::Leaning)
@@ -142,61 +142,8 @@ pub fn flat_topped(vocal: &Audio) -> bool {
 
 /// The level of a take is read over this many frames, half a tenth of a second.
 const OVER: usize = 5;
-/// How far over the quiet of the room a sound is, and how far under the loud moments of the voice, in dB.
-const OVER_NOISE: f64 = 8.0;
-const UNDER_VOICE: f64 = 12.0;
 /// A program writes this, a room is never so quiet, in dB.
 const DIGITAL: f64 = -100.0;
-/// The quiet moments of a recording are its noise if they are as alike as this, in dB. Those of a voice are further apart.
-const ALIKE: f64 = 3.0;
-/// How long nobody has to sing, in frames, and how much of the quiet is left after a line and before the next.
-const LONG: usize = 100;
-const AFTER: usize = 25;
-const BEFORE: usize = 15;
-/// How long it takes to fall silent and to come back, in milliseconds.
-const DOWN: usize = 250;
-const UP: usize = 100;
-
-/// Turns a take off where neither it nor the original sings for a while, in `gain`, which has a value for every millisecond.
-/// A chain lifts the noise of a room by as much as the voice, and between the lines nothing covers it. `lines` are the
-/// original's, in frames: a quiet word may be hidden in one, so nothing there is touched.
-/// Says whether there was anything to turn off.
-pub fn hush(vocal: &Audio, lines: &[[usize; 3]], gain: &mut [f32]) -> bool {
-    let [left, right] = &vocal.0;
-    let power = |(l, r): (&[f32], &[f32])| l.iter().chain(r).map(|v| f64::from(v * v)).sum::<f64>() / (2 * HOP) as f64;
-    let frames: Vec<f64> = left.chunks(HOP).zip(right.chunks(HOP)).map(power).collect();
-    let near = |t: usize| &frames[t.saturating_sub(OVER / 2)..(t + OVER / 2 + 1).min(frames.len())];
-    let level: Vec<f64> = (0..frames.len())
-        .map(|t| db(near(t).iter().sum::<f64>() / near(t).len() as f64))
-        .collect();
-    let loud = percentile(&level, 95.0);
-    // Digital silence before and after the lines says nothing about the room they were sung in.
-    let heard: Vec<f64> = level.iter().copied().filter(|&l| l > DIGITAL).collect();
-    let steady = percentile(&heard, 10.0) - percentile(&heard, 2.0) < ALIKE;
-    let least = (percentile(if steady { &heard } else { &level }, 10.0) + OVER_NOISE).min(loud - UNDER_VOICE);
-    let sings = |t: usize| lines.iter().any(|&[a, b, _]| (a..b).contains(&t));
-    let quiet: Vec<bool> = (0..level.len()).map(|t| level[t] < least && !sings(t)).collect();
-    let per_frame = HOP / MS;
-    let mut noisy = false;
-    for (a, b) in runs(&quiet) {
-        let (from, to) = (
-            if a == 0 { 0 } else { a + AFTER },
-            if b == level.len() { b } else { b.saturating_sub(BEFORE) },
-        );
-        if b - a < LONG || from >= to {
-            continue;
-        }
-        noisy |= level[from..to].iter().any(|&l| l > DIGITAL);
-        let (from, to) = (from * per_frame, (to * per_frame).min(gain.len()));
-        for (j, g) in gain.iter_mut().enumerate().take(to).skip(from) {
-            let falls = if a == 0 { 0.0 } else { 1.0 - (j - from + 1) as f32 / DOWN as f32 };
-            let comes = if b == level.len() { 0.0 } else { 1.0 - (to - j) as f32 / UP as f32 };
-            *g *= falls.max(comes).max(0.0);
-        }
-    }
-    noisy
-}
-
 /// A rest of the original at least this long has a pause of the take in it, in frames. Before the first line and after the last,
 /// the second one is enough.
 const REST: usize = 80;
@@ -216,7 +163,7 @@ const ENOUGH: usize = 30;
 /// What is less than this far under the loud moments of the voice in a rest, in dB, is somebody singing there. Where music leaks in,
 /// that is louder than noise, and the second one counts.
 const SINGS: f64 = 20.0;
-pub(crate) const OVER_MUSIC: f64 = 14.0;
+const OVER_MUSIC: f64 = 14.0;
 /// `DIGITAL` in the numbers of a `Track`, which are 62 dB higher.
 const NOTHING: f64 = DIGITAL + 62.0;
 
@@ -366,5 +313,67 @@ impl Pauses {
             f64::from(near.fold(0f32, |top, v| top.max(v.abs())) / usual)
         };
         sums.into_iter().map(best).fold(0.0, f64::max)
+    }
+}
+
+/// From here on it is said that a take is late or early all through, in milliseconds.
+const LATE_MS: isize = 20;
+/// A vocal this much like the off-vocal has it inside. One without music is next to 0, a whole mix at 0.7.
+const MIXED: f64 = 0.3;
+
+impl Found {
+    /// What there is to know before the readings of this take. `file` is what to call it, in a song of `length` samples.
+    pub fn told(&self, file: &str, length: usize) -> Vec<String> {
+        if !self.looked {
+            return Vec::new();
+        }
+        let mut lines = Vec::new();
+        if let Some(music) = self.music.filter(|&music| music > MIXED) {
+            lines.push(format!(
+                "the song's music is in {file} ({music:.2} on a scale from 0 to 1). Pass it as --mix, or render your voice alone."
+            ));
+        } else if self.nowhere {
+            lines.push(format!("{file} fits this song nowhere well. It may be a take of another song."));
+        }
+        if let Some(key) = self.key {
+            let by = num(key.abs(), 1);
+            let way = if key > 0.0 { "higher" } else { "lower" };
+            lines.push(format!(
+                "you sing in another key: the off-vocal would have to be {by} semitones {way}"
+            ));
+        }
+        match self.aside {
+            Some(Aside::OneSide) => lines.push("your voice is only on one side of the file".into()),
+            Some(Aside::Leaning) => lines.push("your voice is louder on one side of the file".into()),
+            None => {}
+        }
+        let ms = |samples: isize| 1000 * samples / SR as isize;
+        if self.moved != 0 {
+            let by = signed(ms(self.moved) as f64, 0);
+            lines.push(format!(
+                "your vocal doesn't start with the song. It is read {by} ms from where it was"
+            ));
+        } else if ms(self.off).abs() >= LATE_MS {
+            let way = if self.off < 0 { "after" } else { "before" };
+            lines.push(format!("you sing about {} ms {way} the original all through", ms(self.off).abs()));
+        }
+        if let Some(end) = self.cut_off.filter(|end| end + HOP < length) {
+            lines.push(format!(
+                "your file stops in the middle of a note at {}",
+                clock(end as f64 / SR as f64)
+            ));
+        }
+        if let Some(first) = self.clipped.first() {
+            let places = if self.clipped.len() == 1 {
+                "once".into()
+            } else {
+                format!("in {} places, first", self.clipped.len())
+            };
+            lines.push(format!("your file is clipped {places} at {}", clock(*first)));
+        }
+        if self.flat {
+            lines.push("your voice is flat at the top of its file. It was clipped or limited before the file was made".into());
+        }
+        lines
     }
 }

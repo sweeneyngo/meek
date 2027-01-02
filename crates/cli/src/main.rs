@@ -1,9 +1,8 @@
-mod finish;
+mod diagnose;
 mod logo;
-mod prepare;
 mod records;
 mod store;
-mod verify;
+mod take;
 
 use std::io::Write;
 use std::path::Path;
@@ -11,22 +10,16 @@ use std::process::{Command, ExitCode, Stdio};
 use std::thread;
 
 use clap::{Args, Parser, Subcommand};
-use meek_core::align::{Aligned, align_to, place, separate, separate_at};
-use meek_core::compare::{analyse_with, render};
+use meek_core::align::{align_to, place, separate};
+use meek_core::compare::{analyse, render};
 use meek_core::dsp::{Audio, HOP, SR, envelope, shift};
 use meek_core::features::{Profile, SCALARS, Track, profile, track};
-use meek_core::files::{Wrong, wrong};
+use meek_core::files::wrong;
 use meek_core::fmt::{num, signed};
-use meek_core::last::loudness;
-use meek_core::mixer::{Checked, Rig};
-use meek_core::music::Music;
 use meek_core::notes::Notes;
-use meek_core::sections::{Section, parse};
-use meek_core::sort::Laid;
+use meek_core::sections::parse;
 use meek_core::take::{Found, Pauses};
-use meek_core::tone::known;
 use meek_core::unheard::unheard;
-use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
 #[command(
@@ -42,24 +35,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// AA v1: prepare a REAPER session from two aligned files
-    Prepare(prepare::Options),
-    /// Check whether a REAPER mix equals its wet vocal plus backing
-    VerifyRender(verify::Options),
-    /// Compare a local REAPER snapshot with the original AA plan
-    Retained {
-        #[arg(long)]
-        bundle: std::path::PathBuf,
-        #[arg(long)]
-        snapshot: std::path::PathBuf,
-        /// Show a readable summary instead of the default JSON
-        #[arg(long)]
-        text: bool,
-    },
-    /// AA v1: learn from finished records, or compare a mix with them
+    /// Measure your mix, and show where it reads unlike finished records
+    Diagnose(diagnose::Options),
+    /// Add finished records of your own to compare with
     #[command(subcommand)]
     Records(records::Cmd),
-    /// measure a supplied stem or estimate the reference vocal by subtracting the off-vocal
+    /// Measure the original of a song, to compare your vocal with it. Uses a supplied stem or estimates the reference vocal by subtracting the off-vocal
     Reference {
         song: String,
         /// original full version
@@ -78,7 +59,7 @@ enum Cmd {
         #[arg(long)]
         sections: Option<String>,
     },
-    /// compare your vocal against the song's reference
+    /// Compare your vocal with the original's
     Check {
         song: String,
         #[command(flatten)]
@@ -86,33 +67,7 @@ enum Cmd {
         #[arg(long)]
         save_vocal: Option<String>,
     },
-    /// make a finished song: your vocal, mixed like the original's, on the off-vocal, as loud as the original
-    Finish {
-        /// the song's name in meek, or a new one
-        song: String,
-        /// your vocal, sung over the off-vocal
-        #[arg(long)]
-        vocal: String,
-        /// original full version, for a song that meek doesn't know yet
-        #[arg(long, requires = "inst")]
-        full: Option<String>,
-        /// off-vocal (the same file you sang over), for a song that meek doesn't know yet
-        #[arg(long, requires = "full")]
-        inst: Option<String>,
-        /// write the song here (default: '<song> finished.wav' beside your vocal)
-        #[arg(long)]
-        out: Option<String>,
-        /// leave the tone of your voice as it is. The eq goes a part of the way to the original's, and some of that is the other singer's own voice
-        #[arg(long)]
-        no_eq: bool,
-        /// leave every word as loud as you sang it. Without this, words that jump out of their line go back towards it
-        #[arg(long)]
-        no_words: bool,
-        /// make the song even if a file looks like the wrong one
-        #[arg(long)]
-        anyway: bool,
-    },
-    /// table of every song's original and your latest check
+    /// List every song's original beside your latest check
     Baseline,
 }
 
@@ -230,95 +185,54 @@ pub(crate) fn reference(
     inst_path: &str,
     stem: Option<&str>,
     save_vocal: Option<&str>,
-    parts: Option<Parts>,
-    laid: Option<Laid>,
+    parts: Option<&str>,
 ) -> Result<String, String> {
     store::song_dir(song)?;
-    measured(full, inst_path, stem, save_vocal, parts, laid)?.keep(song)
-}
-
-/// The parts of a song, where meek isn't to find them by itself.
-#[derive(Serialize, Deserialize)]
-pub(crate) enum Parts {
-    /// As a person writes them.
-    Marked(String),
-    /// Those it has, when the same off-vocal is measured again.
-    Kept(Vec<Section>),
+    measured(full, inst_path, stem, save_vocal, parts)?.keep(song)
 }
 
 /// An original that is measured, and not kept yet.
 struct Original {
     meta: store::Meta,
     profile: Profile,
-    /// Its off-vocal, as sound and as numbers.
-    inst: Audio,
     it: Track,
     voice: Audio,
     loud: Vec<f32>,
 }
 
-/// `laid` is what is known already of how the two files lie on each other.
-fn measured(
-    full: &str,
-    inst_path: &str,
-    stem: Option<&str>,
-    save_vocal: Option<&str>,
-    parts: Option<Parts>,
-    laid: Option<Laid>,
-) -> Result<Original, String> {
+fn measured(full: &str, inst_path: &str, stem: Option<&str>, save_vocal: Option<&str>, parts: Option<&str>) -> Result<Original, String> {
     let inst = load(inst_path)?;
     let it = track(&inst, false);
     let song_file = load(full)?;
     let (vocal, vt, bleed_db, bleed_bands, lag, corr) = if let Some(stem) = stem {
-        let full_aligned = match laid {
-            Some(Laid { lag, corr, .. }) => Aligned {
-                audio: shift(&song_file, lag, inst.len())?,
-                lag,
-                corr,
-            },
-            None => align_to(&inst, &it.k, &song_file, true)?,
-        };
+        let full_aligned = align_to(&inst, &it.k, &song_file, true)?;
         let vocal = align_to(&full_aligned.audio, &track(&full_aligned.audio, false).k, &load(stem)?, true)?.audio;
         let vt = track(&vocal, true);
         (vocal, vt, -120.0, None, full_aligned.lag, full_aligned.corr)
     } else {
-        let s = match laid {
-            Some(Laid { lag, corr, .. }) => separate_at(&song_file, &inst, &it, lag, corr)?,
-            None => separate(&song_file, &inst, &it)?,
-        };
+        let s = separate(&song_file, &inst, &it)?;
         (s.vocal, s.track, s.bleed_db, Some(s.bleed_bands), s.lag, s.corr)
     };
     if let Some(path) = save_vocal {
         save(path, &vocal)?;
     }
     let aligned = shift(&song_file, lag, inst.len())?;
-    let looks = wrong(&aligned, &inst);
-    // Laying the two on each other has told more already, but for whether anybody sings there at all.
-    let wrong = laid.map_or(looks, |laid| laid.wrong.or(looks.filter(|wrong| *wrong == Wrong::Twins)));
+    let wrong = wrong(&aligned, &inst);
     // With another song's off-vocal there may be no line to hear, and that is the reason to give.
     let mut profile = profile(&vt, &it, bleed_db, bleed_bands, None).map_err(|why| wrong.map_or(why, |wrong| wrong.text().into()))?;
-    match parts {
-        Some(Parts::Marked(marks)) => profile.sections = parse(&marks, &it)?,
-        Some(Parts::Kept(sections)) => profile.sections = sections,
-        None => {}
+    if let Some(marks) = parts {
+        profile.sections = parse(marks, &it)?;
     }
-    let music = Music::read(&aligned, &vocal, &inst, bleed_db);
     let meta = store::Meta {
         full: absolute(full),
         inst: absolute(inst_path),
         stem: stem.map(String::from),
         lag_ms: 1000.0 * lag as f64 / SR as f64,
         onset_corr: corr,
-        loudness: Some(loudness(&song_file)),
-        sits: Some(music.sung),
-        music: Some(music),
-        wrong: Some(wrong),
-        anyway: false,
     };
     Ok(Original {
         meta,
         profile,
-        inst,
         it,
         voice: vocal,
         loud: vt.k,
@@ -405,13 +319,6 @@ fn placed(raw: &Audio, ref_k: &[f32], leave: isize) -> Result<Placed, String> {
     })
 }
 
-/// What a check found: in words, in numbers, and what a match needs.
-struct Heard {
-    text: String,
-    vocal: Audio,
-    rig: Rig,
-}
-
 pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>, save_vocal: Option<&str>) -> Result<String, String> {
     let known = store::load_reference(song)?;
     let (stored, it, ref_k) = &known;
@@ -437,14 +344,14 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
         let inst = Path::new(&stored.meta.inst);
         let (raw, inst) = thread::scope(|s| {
             let inst = s.spawn(|| inst.is_file().then(|| load(&stored.meta.inst).ok()).flatten());
-            (finish::recording(vocal), inst.join().unwrap_or(None))
+            (take::recording(vocal), inst.join().unwrap_or(None))
         });
-        let placed = finish::taken_in(
+        let placed = take::taken_in(
             raw?,
             &stored.profile,
             ref_k,
             inst.as_ref().map(|inst| (inst, it)),
-            finish::notes_of(song).as_ref(),
+            take::notes_of(song).as_ref(),
         )?;
         (placed, vocal, store::Source::Vocal)
     };
@@ -454,25 +361,21 @@ pub(crate) fn check(song: &str, vocal_path: Option<&str>, mix_path: Option<&str>
     // Right under the heading: the numbers after it are of a voice that is in the middle and at its place.
     let told = placed.found.told(&file_name(path), placed.vocal.len());
     let reference = reference_source(stored.meta.stem.is_some(), stored.profile.bleed);
-    let (Heard { text, .. }, ()) = held(song, known, placed, path, source, store::utc_now(), |_| ())?;
+    let text = held(song, known, placed, path, source)?;
     let (heading, rest) = text.split_once('\n').unwrap_or((&text, ""));
     let told: String = told.iter().map(|line| format!("\n  {line}")).collect();
     Ok(format!("{heading}{told}\nReference: {reference}\n{rest}"))
 }
 
-/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from, and `time` tells
-/// this take from the others. `meanwhile` can work with what was heard while it is being saved.
-fn held<X>(
+/// Holds a vocal against the original, and keeps that as the song's last check. `path` is the file it came from.
+fn held(
     song: &str,
-    (stored, it, ref_k): (store::Stored, Track, Vec<f32>),
+    (stored, it, _): (store::Stored, Track, Vec<f32>),
     placed: Placed,
     path: &str,
     source: store::Source,
-    time: String,
-    meanwhile: impl FnOnce(&Rig) -> X,
-) -> Result<(Heard, X), String> {
+) -> Result<String, String> {
     let Placed {
-        vocal,
         track: mut vt,
         bleed_db,
         bleed_bands,
@@ -483,16 +386,12 @@ fn held<X>(
         pauses,
         ..
     } = placed;
-    // The picture of it still has all that you did.
-    let envelope = store::envelope(&vt.k);
     pauses.silence(&mut vt);
     let nobody = |_| format!("{} has no voice where the original sings. Is it the right file?", file_name(path));
     let prof = profile(&vt, &it, bleed_db, bleed_bands, Some(&stored.profile)).map_err(nobody)?;
     let (house, n) = store::house();
     let lag_ms = 1000.0 * lag as f64 / SR as f64;
-    let before = store::before(song, &stored.profile, &it);
-    let has = known(&stored.profile, &prof, before.iter().map(|(then, mixed)| (then, mixed)));
-    let data = analyse_with(&stored.profile, &prof, has.as_deref(), house.as_ref(), n, lag_ms, corr);
+    let data = analyse(&stored.profile, &prof, house.as_ref(), n, lag_ms, corr);
     if data.level < TOO_QUIET {
         return Err(nobody(String::new()));
     }
@@ -503,45 +402,19 @@ fn held<X>(
             "{file} fits more than one part of the song, so meek can't tell where it belongs. Render it from the start of the song, with more lines if you have them."
         ));
     }
-    let text = render(song, &data);
-    let checked = Checked {
-        bleed: prof.bleed,
-        bleed_bands: prof.bleed_bands.clone(),
-        lag_ms,
-        corr,
-    };
-    let inst = store::stamp(&it.k);
-    let rig = Rig::new(&vocal, vt, it, ref_k, stored.profile, checked).with_eq(has);
-    let made = store::Check {
-        time,
-        input: absolute(path),
-        source,
-        lag_ms,
-        corr,
-        envelope,
-        profile: prof,
-        inst: Some(inst),
-        found,
-        mixed: rig.mixed().ok(),
-    };
-    let save = || {
-        store::save_check(song, &made, |[sound, pack], [sound_tmp, pack_tmp]| {
-            encoded(sound, sound_tmp, &vocal, "pcm_f32le")?;
-            std::fs::write(pack_tmp, rig.to_bytes()?).map_err(|e| store::cant_save(pack, e))
-        })
-    };
-    let (saved, found) = thread::scope(|s| {
-        let saved = s.spawn(save);
-        let found = meanwhile(&rig);
-        (
-            saved
-                .join()
-                .unwrap_or_else(|_| Err("meek broke off while it saved your vocal".into())),
+    store::save_check(
+        song,
+        &store::Check {
+            time: store::utc_now(),
+            input: absolute(path),
+            source,
+            lag_ms,
+            corr,
+            profile: prof,
             found,
-        )
-    });
-    saved?;
-    Ok((Heard { text, vocal, rig }, found))
+        },
+    )?;
+    Ok(render(song, &data))
 }
 
 fn baseline() -> Result<String, String> {
@@ -586,10 +459,8 @@ fn baseline() -> Result<String, String> {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().cmd {
-        Cmd::VerifyRender(options) => return verify::run(options),
-        Cmd::Prepare(options) => prepare::run(options),
+        Cmd::Diagnose(options) => diagnose::run(&options),
         Cmd::Records(cmd) => records::run(cmd),
-        Cmd::Retained { bundle, snapshot, text } => prepare::retained(&bundle, &snapshot, text),
         Cmd::Reference {
             song,
             full,
@@ -597,34 +468,8 @@ fn main() -> ExitCode {
             stem,
             save_vocal,
             sections,
-        } => reference(
-            &song,
-            &full,
-            &inst,
-            stem.as_deref(),
-            save_vocal.as_deref(),
-            sections.map(Parts::Marked),
-            None,
-        ),
+        } => reference(&song, &full, &inst, stem.as_deref(), save_vocal.as_deref(), sections.as_deref()),
         Cmd::Check { song, source, save_vocal } => check(&song, source.vocal.as_deref(), source.mix.as_deref(), save_vocal.as_deref()),
-        Cmd::Finish {
-            song,
-            vocal,
-            full,
-            inst,
-            out,
-            no_eq,
-            no_words,
-            anyway,
-        } => finish::finish(&finish::Asked {
-            song: &store::there(&song).unwrap_or(song),
-            files: full.as_deref().zip(inst.as_deref()),
-            vocal: &vocal,
-            out: out.as_deref(),
-            eq: !no_eq,
-            words: !no_words,
-            anyway,
-        }),
         Cmd::Baseline => baseline(),
     };
     match result {

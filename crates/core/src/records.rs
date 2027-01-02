@@ -1,20 +1,19 @@
-//! What finished records measure, by the same formulas AA applies to a dry voice, and how added records move AA's targets.
-use super::{Audio, HOP, SR, Serialize, Source, ambience::fall, db, median, review_inputs, rounded, tone, tone::NO_AIR_DB, track};
-use crate::stats::percentile;
-use serde::Deserialize;
+//! What finished records read, by the same formulas as a mix, and how records you add move their range.
+use crate::dsp::{Audio, SR};
+use crate::stats::{median, percentile};
+use crate::voice::{self, Unread, rounded};
+use serde::{Deserialize, Serialize};
 use std::thread;
 
-/// Where AA aims. The default comes from the built-in records.
+/// The typical values that added records move, and the range with them. The default comes from the built-in records.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Targets {
     /// Voice against backing, K-weighted.
     pub level_db: f64,
-    /// A voice that moves less than this is not compressed. Compression would only flatten it further. Typical
-    /// records move 9.2 dB, or 6.9 dB in artists held back from the first set. This sits between.
+    /// Typical records move 9.2 dB, or 6.9 dB in artists held back from the first set. This sits between.
     pub range_db: f64,
     pub mid_db: f64,
     pub air_db: f64,
-    /// A voice that falls faster than this is drier than records.
     pub fall_db_per_s: f64,
 }
 
@@ -30,12 +29,22 @@ impl Default for Targets {
     }
 }
 
-pub const MEASURES: [&str; 6] = ["level_db", "range_db", "low_db", "mid_db", "air_db", "fall_db_per_s"];
+pub const MEASURES: [&str; 9] = [
+    "level_db",
+    "range_db",
+    "low_db",
+    "mid_db",
+    "air_db",
+    "fall_db_per_s",
+    "steadiness_db",
+    "sharp_s_db",
+    "clarity",
+];
 
 /// The 10th, 25th, 50th, 75th and 90th percentiles of 133 built-in excerpts, each about 30 seconds.
 /// The low end depends on how high the singer is, so only its upper edge counts, taken from low singers.
 /// These voices were separated from finished records with a learned model. `built_in` takes its error off.
-pub const BUILT_IN: [[f64; 5]; 6] = [
+const BUILT_IN: [[f64; 5]; 6] = [
     [-5., -3.4, -1.4, -0.1, 1.4],
     [5.1, 6.6, 8.8, 10.7, 13.5],
     [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, -4.3],
@@ -44,9 +53,67 @@ pub const BUILT_IN: [[f64; 5]; 6] = [
     [89., 98.2, 111.5, 128.9, 149.6],
 ];
 const LOW: usize = 2;
+/// The same edges for the other three, from 140 excerpts. Eight in ten are this steady. Nine in ten have calmer S sounds,
+/// and nine in ten have clearer words.
+const EDGES: [[Option<f64>; 2]; 3] = [[Some(3.4), Some(7.5)], [None, Some(-5.4)], [Some(0.452), None]];
+/// The excerpts behind a measure's range. Only some of the 133 are by low singers, and their number wasn't kept.
+pub fn excerpts(measure: usize) -> &'static str {
+    match measure {
+        LOW => "the excerpts by low singers among 133",
+        m if m < BUILT_IN.len() => "133 excerpts",
+        _ => "140 excerpts",
+    }
+}
+
+/// How far to trust each reading, and why. The studies and tests are in docs/decisions/mixing-evidence.md.
+pub const TRUST: [[&str; 2]; 9] = [
+    [
+        "high",
+        "standard loudness, and separating the record voices shifted it by only 0.1 dB",
+    ],
+    [
+        "medium",
+        "Meek's own measure. Separating the record voices shifted it by about 0.2 dB",
+    ],
+    [
+        "medium",
+        "the frequency bands are Meek's own, and the limit comes from low singers only",
+    ],
+    [
+        "medium",
+        "the frequency bands are Meek's own. Separation took 0.6 dB, which is added back",
+    ],
+    [
+        "medium",
+        "the frequency bands are Meek's own. Separation took 2 dB, which is added back",
+    ],
+    ["medium", "Meek's own measure. Separation added about 9 dB/s, which is taken off"],
+    ["high to medium", "a published measure that matched listeners best of six"],
+    [
+        "low to medium",
+        "Meek's own measure. One small listening study backs it, and separating the record voices shifted it unevenly",
+    ],
+    [
+        "low to medium",
+        "a published measure built for speech. It matched listeners only weakly for singing",
+    ],
+];
+
+/// Parts of a mix that nothing here reads.
+pub const NOT_CHECKED: [&str; 9] = [
+    "timing",
+    "tuning",
+    "clicks and noise",
+    "room in the backing",
+    "width",
+    "doubles and harmonies",
+    "contrast between sections",
+    "colour",
+    "creative effects",
+];
 
 /// What separating a voice adds to each reading, as the typical error over 35 songs whose true voice is known: 17 with
-/// published stems, 6 left by subtracting an official instrumental and 12 mixed by AA. Every set agreed on the
+/// published stems, 6 left by subtracting an official instrumental and 12 mixed by Meek. Every set agreed on the
 /// direction. Level barely moves, and a low singer's low end does not. See docs/decisions/mixing-evidence.md.
 const SEPARATION: [f64; 6] = [0., 0., 0., -0.6, -2., 9.];
 
@@ -66,7 +133,7 @@ const EQUAL: f64 = 4.;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Reading {
     pub start: usize,
-    pub values: [Option<f64>; 6],
+    pub values: [Option<f64>; 9],
 }
 
 /// How far added records moved one measure.
@@ -97,7 +164,7 @@ impl Learned {
 pub fn learn(records: &[Reading]) -> Learned {
     let mut targets = Targets::default();
     let mut shifts = vec![];
-    for (m, measure) in MEASURES.into_iter().enumerate() {
+    for (m, measure) in MEASURES.into_iter().enumerate().take(BUILT_IN.len()) {
         let [least, quarter, middle, upper, most] = built_in(m);
         let target = match m {
             0 => &mut targets.level_db,
@@ -139,6 +206,9 @@ pub fn learn(records: &[Reading]) -> Learned {
 
 /// The range a finished voice should fall in, and its middle where there is one.
 pub fn range(measure: usize, learned: &Learned) -> ([Option<f64>; 2], Option<f64>) {
+    if let Some(edges) = measure.checked_sub(BUILT_IN.len()).map(|m| EDGES[m]) {
+        return (edges, None);
+    }
     let [least, _, middle, _, most] = built_in(measure).map(|x| rounded(x + learned.change(measure)));
     if measure == LOW {
         ([None, Some(most)], None)
@@ -149,76 +219,51 @@ pub fn range(measure: usize, learned: &Learned) -> ([Option<f64>; 2], Option<f64
 
 const PASSAGE: usize = 30 * SR;
 
-fn level(v: &Audio, b: &Audio, phrases: &[[usize; 2]]) -> Option<f64> {
-    let (vt, bt) = (track(v, false), track(b, false));
-    let loud = |k: f32| db(f64::from(k).max(1e-20));
-    let gate = (vt.k.iter().map(|&k| loud(k)).fold(f64::NEG_INFINITY, f64::max) - 28.).max(-85.);
-    let gaps: Vec<_> = phrases
-        .iter()
-        .flat_map(|&[a, z]| a / HOP..z / HOP)
-        .filter_map(|i| {
-            let (voice, bed) = (loud(*vt.k.get(i)?), loud(*bt.k.get(i)?));
-            (voice >= gate && bed > -75.).then_some(voice - bed)
-        })
-        .collect();
-    (gaps.len() >= 300).then(|| median(&gaps))
-}
-
 /// How many passages are read at once. Eight cover a four-minute song.
-pub(super) const AT_ONCE: usize = 8;
+const AT_ONCE: usize = 8;
 
-fn passage(v: &Audio, b: &Audio, start: usize) -> Option<Reading> {
-    let source = |x: &Audio| Source {
-        rate: SR,
-        frames: x.len(),
-        channels: 2,
-    };
-    let plan = review_inputs(v, b, source(v), source(b), false).ok()?;
-    let range = plan.foundation.as_ref()?.active_range_db;
-    let tone = tone(v, b, &plan.plan);
-    let of = |f: fn(&super::Tone) -> f64| tone.as_ref().map(f);
-    let values = [
-        level(v, b, &plan.plan.phrases),
-        Some(range),
-        of(|t| t.low_db),
-        of(|t| t.mid_db),
-        // A lossy or low-rate file never held the top, so it says nothing there.
-        of(|t| t.air_db).filter(|&air| air >= NO_AIR_DB),
-        fall(v),
-    ];
-    Some(Reading {
-        start,
-        values: values.map(|x| x.map(rounded)),
-    })
+/// What the passages of a song read, and why the others have no reading.
+#[derive(Clone, Debug, Default)]
+pub struct Song {
+    pub read: Vec<Reading>,
+    pub unread: Vec<(usize, Unread)>,
+    pub length: usize,
 }
 
-/// Reads a finished voice against its backing, 30 seconds at a time like the built-in records. Passages without
-/// enough singing over the backing are left out.
-pub fn read(v: &Audio, b: &Audio) -> Vec<Reading> {
+impl Song {
+    /// Where a passage that begins at `start` ends.
+    pub fn until(&self, start: usize) -> usize {
+        (start + PASSAGE).min(self.length)
+    }
+}
+
+/// Reads a finished voice against its backing, 30 seconds at a time like the built-in records. Under ten seconds at the
+/// end are not read.
+pub fn read(v: &Audio, b: &Audio) -> Song {
     let length = v.len().min(b.len());
     let count = ((length + PASSAGE / 3) / PASSAGE).max(1);
     let cut = |x: &Audio, a: usize| Audio([0, 1].map(|c| x.0[c][a..(a + PASSAGE).min(length)].to_vec()));
     let starts: Vec<_> = (0..count).map(|n| n * PASSAGE).collect();
-    let mut found = vec![];
+    let mut song = Song { length, ..Song::default() };
     for few in starts.chunks(AT_ONCE) {
-        thread::scope(|s| {
-            let runs: Vec<_> = few.iter().map(|&a| s.spawn(move || passage(&cut(v, a), &cut(b, a), a))).collect();
-            found.extend(runs.into_iter().filter_map(|r| r.join().expect("passage")));
+        let found: Vec<_> = thread::scope(|s| {
+            let runs: Vec<_> = few
+                .iter()
+                .map(|&a| s.spawn(move || (a, voice::read(&cut(v, a), &cut(b, a)))))
+                .collect();
+            runs.into_iter().map(|r| r.join().expect("passage")).collect()
         });
+        for (start, found) in found {
+            match found {
+                Ok(values) => song.read.push(Reading { start, values }),
+                Err(why) => song.unread.push((start, why)),
+            }
+        }
     }
-    found
-}
-
-/// How fast the voice falls in its middle passage, read like `read` does but without the other measures.
-pub(super) fn fall_in(v: &Audio, backing: usize) -> Option<f64> {
-    let length = v.len().min(backing);
-    let count = ((length + PASSAGE / 3) / PASSAGE).max(1);
-    let one = |a: usize| fall(&Audio([0, 1].map(|c| v.0[c][a..(a + PASSAGE).min(length)].to_vec())));
-    let found: Vec<f64> = thread::scope(|s| {
-        let runs: Vec<_> = (0..count).map(|n| s.spawn(move || one(n * PASSAGE))).collect();
-        runs.into_iter().filter_map(|r| r.join().expect("passage")).collect()
-    });
-    (!found.is_empty()).then(|| median(&found))
+    if length > count * PASSAGE + SR {
+        song.unread.push((count * PASSAGE, Unread::Short));
+    }
+    song
 }
 
 /// The middle passage by each measure. One loud chorus or bare intro cannot set it.
@@ -239,7 +284,7 @@ mod tests {
     fn records(level: &[f64]) -> Vec<Reading> {
         let one = |&x: &f64| Reading {
             start: 0,
-            values: [Some(x), None, None, None, None, None],
+            values: [Some(x), None, None, None, None, None, None, None, None],
         };
         level.iter().map(one).collect()
     }
@@ -274,7 +319,7 @@ mod tests {
         // Added records at the corrected middle change nothing.
         let same = Reading {
             start: 0,
-            values: [None, None, None, None, Some(-17.5), Some(102.5)],
+            values: [None, None, None, None, Some(-17.5), Some(102.5), None, None, None],
         };
         assert_eq!(learn(&vec![same; 8]).targets, Targets::default());
     }

@@ -320,18 +320,6 @@ fn cut_of(inside: &[f64]) -> f64 {
     percentile(inside, 95.0) - 20.0
 }
 
-/// How wide each line of a voice is by itself, as a profile over that line alone would have it, without all else that is in one.
-pub(crate) fn widths(v: &Track, spans: &[[usize; 3]]) -> Vec<f64> {
-    let lv = smooth_db(&v.k);
-    let one = |&[a, b, _]: &[usize; 3]| {
-        let line = a.min(lv.len())..b.min(lv.len());
-        let cut = cut_of(&lv[line.clone()]);
-        let sum = |x: &[f32]| line.clone().filter(|&t| lv[t] > cut).map(|t| f64::from(x[t])).sum::<f64>();
-        pymax(db(sum(&v.side)) - db(sum(&v.mid)), FLOOR)
-    };
-    spans.iter().map(one).collect()
-}
-
 /// The power in some frames: per band the voice's and the music's, then the loudness of both, what may be left of the music,
 /// and the voice's middle and sides.
 const SUMS: usize = 2 * NB + 5;
@@ -568,20 +556,6 @@ impl Profile {
             cut: self.cut,
             ..self.some(counts)
         })
-    }
-
-    /// This voice with some dB more in each band. Only its tone moves: what words and rests say stays as it is.
-    pub(crate) fn through(&self, by: &[f64; NB]) -> Profile {
-        let mut out = self.clone();
-        for (b, x) in by.iter().enumerate() {
-            for of in [&mut out.tone, &mut out.band_snr, &mut out.band_power] {
-                of[b] += x;
-            }
-            for sums in out.lines.iter_mut().flat_map(|line| line.sums.chunks_exact_mut(SUMS)) {
-                sums[b] *= 10f64.powf(x / 10.0);
-            }
-        }
-        out
     }
 
     /// `over` some of the lines, and without them.

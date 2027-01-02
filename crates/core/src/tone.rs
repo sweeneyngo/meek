@@ -1,16 +1,13 @@
 //! How much of a gap in tone an EQ mends, and what it leaves. Two singers never have the same tone, and nobody can hear in one
 //! song which part of the gap is the voice and which is the mix. So meek goes a part of the way, once, and says what is left.
 
-use std::borrow::Cow;
-
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::compare::{Band, Fit, Kind, Tone, WORTH, fit_most, has_signal, high_cut, low_cut, response, rms, round1, under_loudest};
 use crate::dsp::{NB, T};
 use crate::features::Profile;
 use crate::fmt::num;
 use crate::parts::{all_but_odd, odd_tones};
-use crate::recipe::tidy;
 use crate::stats::{mean, pymax};
 
 /// How much of the gap meek mends. All of it copies the other singer. This number is all there is to change when better
@@ -29,14 +26,15 @@ const HEARD: f64 = 2.0;
 const REGIONS: [[f64; 2]; 3] = [[0.0, 900.0], [900.0, 4000.0], [4000.0, f64::INFINITY]];
 /// Where cuts take more than this from a band, in dB, no EQ is fitted to what is left of it.
 const EMPTY: f64 = -20.0;
-/// How near a voice has to be to a render of meek's own settings to be one, in dB rms. A real singer through a compressor that
-/// works hard comes out up to 1.2 from what meek expects, and most other renders within 0.5.
-const SAME: f64 = 1.25;
-/// And no further from it than this share of what the EQ in it does, in dB rms too. Renders of real singers, some through other
-/// tools, were at most 0.44 of it away. The demo vocal after a take of it 9 dB duller was 0.63, and is no render.
-const NEARER: f64 = 0.5;
 
 type Bands = [f64; NB];
+
+/// Three digits, like the numbers people type into a plugin.
+fn tidy(hz: f64) -> f64 {
+    let size = 10f64.powf(hz.log10().floor() - 2.0);
+    let digits = if size < 1.0 { (-size.log10()).ceil() as usize } else { 0 };
+    format!("{:.digits$}", (hz / size).round() * size).parse().unwrap_or(hz)
+}
 
 /// What some bands do together, a third of an octave at a time.
 pub fn does(bands: &[Band]) -> Bands {
@@ -132,9 +130,8 @@ impl Gap {
 
 impl Fit {
     /// What there is to say about the tone beside the bands, if anything: how far off it is, and why meek leaves that. A take
-    /// that was a lot off stays that after a match, so its microphone is still named then. `is_theirs` says that most of what is
-    /// left comes from the other blocks.
-    fn why(&self, is_theirs: bool) -> Option<String> {
+    /// that was a lot off stays that after a match, so its microphone is still named then.
+    fn why(&self) -> Option<String> {
         let settled = self.bands.is_empty();
         let what = match (&self.off, &self.left) {
             (Some(off), Some(left)) if settled && (off.from, off.to) == (left.from, left.to) => {
@@ -151,16 +148,10 @@ impl Fit {
         let is_far = self.off.is_some() || self.left.as_ref().is_some_and(|x| x.db.abs() >= VOICES);
         let why = if is_far {
             "That is a lot: it may be the microphone, the original's mix, or a voice that is very different. Go by ear."
-        } else if is_theirs {
-            "Most of that comes from your other blocks, and not from your voice, so go by ear."
         } else {
             "That may be your voice, the microphone or the mix. meek can't tell which, so go by ear."
         };
-        let has = self
-            .has_eq
-            .then(|| "This take sounds as if it had meek's EQ in it already, so none is asked for.".to_string());
-        let all: Vec<String> = has.into_iter().chain(what.map(|what| format!("{what} {why}"))).collect();
-        (!all.is_empty()).then(|| all.join(" "))
+        what.map(|what| format!("{what} {why}"))
     }
 }
 
@@ -172,7 +163,6 @@ struct Aim {
     on: [bool; NB],
     floor_hz: f64,
     /// What yours lacks, the same beside the cuts, and that without what only a few bands say.
-    whole: Bands,
     gap: Bands,
     wide: Bands,
     cuts: Vec<Band>,
@@ -230,7 +220,6 @@ impl Aim {
             both,
             on,
             floor_hz,
-            whole,
             gap,
             wide,
             own: Vec::new(),
@@ -289,32 +278,18 @@ impl Aim {
     }
 }
 
-/// Everything about the tone that is worked out once, from the take as it was recorded. So a match ends, and no compressor or
-/// reverb that comes later changes what was asked.
+/// The tone of two voices side by side, and the EQ that brings yours a part of the way to the original's.
 pub(crate) struct Once {
     aim: Aim,
     /// The lines it goes by: those that count, without the parts whose tone is another one than the rest's.
     pub(crate) lines: Vec<bool>,
-    /// meek's own EQ, if the take was rendered with meek's settings. Empty if those had none, as for a take that needed none.
-    has: Option<Vec<Band>>,
 }
 
 impl Once {
-    pub(crate) fn of(r: &Profile, u: &Profile, counts: &[bool], has: Option<&[Band]>) -> Once {
-        let bare = without(u, has.unwrap_or_default());
-        let lines = all_but_odd(r, &odd_tones(r, &bare, counts), counts);
-        let aim = Aim::of(&r.over(&lines), &bare.over(&lines));
-        Once {
-            aim,
-            lines,
-            has: has.map(<[Band]>::to_vec),
-        }
-    }
-
-    /// The bands to add once the EQs of a chain have `done` this much. A take that went through meek's settings needs none, also
-    /// where those had no EQ: a compressor and a reverb move the tone, and that is no reason to begin with one.
-    pub(crate) fn asks(&self, done: &Bands) -> Vec<Band> {
-        if self.has.is_none() { self.aim.asks(done) } else { Vec::new() }
+    pub(crate) fn of(r: &Profile, u: &Profile, counts: &[bool]) -> Once {
+        let lines = all_but_odd(r, &odd_tones(r, u, counts), counts);
+        let aim = Aim::of(&r.over(&lines), &u.over(&lines));
+        Once { aim, lines }
     }
 
     /// Whether meek leaves some of the tone on purpose. Of every bell and shelf it leaves more than half, and what only narrow
@@ -323,99 +298,29 @@ impl Once {
         !self.aim.own.is_empty() || tone.fit.as_ref().is_some_and(|fit| fit.after >= HEARD || fit.left.is_some())
     }
 
-    /// The tone of two voices side by side as they are now, and the bands that are still missing.
-    pub(crate) fn tone(&self, r: &Profile, u: &Profile, done: &Bands) -> Tone {
+    pub(crate) fn tone(&self, r: &Profile, u: &Profile) -> Tone {
         let (pitched, floor_hz) = floor_of(r, u);
-        // Noise that an EQ turns up is no voice. If such a band began to count, more would be left than was off before.
         let now = compared(r, u);
         let on = std::array::from_fn(|b| now[b] && self.aim.both[b]);
         let kept: Vec<usize> = (0..NB).filter(|&b| on[b]).collect();
         let fit = (!kept.is_empty()).then(|| {
-            let bands = self.asks(done);
+            let bands = self.aim.asks(&[0.0; NB]);
             let now = minus(&r.tone, &u.tone);
             let then = minus(&now, &does(&bands));
             let (m, still) = (level(&now, &on), level(&then, &on));
             let left = Gap::to_name(|b| on[b].then(|| still - then[b]), HEARD).filter(|x| x.db.abs().round() >= HEARD);
-            // The same place if nothing but EQs had been put on the take.
-            let eqs = [self.has.as_deref().unwrap_or_default(), &bands].concat();
-            let alone = minus(&minus(&self.aim.whole, done), &does(&eqs));
-            let at = level(&alone, &on);
-            let mut own = Gap::regions(|b| on[b].then(|| at - alone[b])).map(|(gap, _)| gap);
-            let is_theirs = left.as_ref().is_some_and(|x| {
-                let own = own.find(|own| own.from == x.from).map_or(0.0, |own| own.db);
-                (x.db - own).abs() > own.abs()
-            });
             let fit = Fit {
                 top_hz: kept.iter().map(|&b| T.centers[b]).fold(f64::NEG_INFINITY, f64::max),
                 before: uneven(&now, &on),
                 after: uneven(&then, &on),
                 by_band: kept.iter().map(|&b| [T.centers[b], m - now[b]]).collect(),
                 bands,
-                has_eq: self.has.as_ref().is_some_and(|has| !has.is_empty()),
                 off: self.aim.off.clone(),
                 left,
                 says: None,
             };
-            Fit {
-                says: fit.why(is_theirs),
-                ..fit
-            }
+            Fit { says: fit.why(), ..fit }
         });
         Tone { pitched, floor_hz, fit }
     }
-}
-
-/// A voice before some EQ was put on it.
-fn without<'a>(u: &'a Profile, has: &[Band]) -> Cow<'a, Profile> {
-    if has.is_empty() {
-        return Cow::Borrowed(u);
-    }
-    Cow::Owned(u.through(&does(has).map(|x| -x)))
-}
-
-/// What a check says about EQs to the checks after it: which ones the take has in it, which ones meek asked for, and the tone
-/// that the take has with all of meek's settings on. `plain` is that without the EQ, and `song` that of the voice in a finished
-/// song, with its words evened out. `has` is there for every render of an earlier take, and empty if that one needed no EQ.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Mixed {
-    pub has: Option<Vec<Band>>,
-    pub asks: Vec<Band>,
-    pub tone: Vec<f64>,
-    pub plain: Vec<f64>,
-    #[serde(default)]
-    pub song: Vec<f64>,
-}
-
-/// meek's EQ in a take, if it is an earlier one rendered with what meek asked for then, and nothing if it isn't. Without this
-/// the EQ would be asked for twice. The take can be as it was, have only the EQ on it, all of meek's settings, or all but the
-/// EQ, or be the voice of a finished song: whichever is nearest counts. One that is nearer to the original than to any of them got
-/// there some other way.
-pub fn known<'a>(r: &Profile, u: &Profile, earlier: impl IntoIterator<Item = (&'a Profile, &'a Mixed)>) -> Option<Vec<Band>> {
-    let on = compared(r, u);
-    if !on.contains(&true) {
-        return None;
-    }
-    let far = |tone: &[f64]| {
-        if tone.len() == NB {
-            uneven(&minus(&u.tone, tone), &on)
-        } else {
-            f64::INFINITY
-        }
-    };
-    let ways = earlier.into_iter().flat_map(|(then, mixed)| {
-        let both = || Some([mixed.has.as_deref().unwrap_or_default(), &mixed.asks].concat());
-        let with_eq: Vec<f64> = then.tone.iter().zip(does(&mixed.asks)).map(|(a, b)| a + b).collect();
-        // Without an EQ to leave out, all but the EQ is all of it.
-        let plain = if mixed.asks.is_empty() { both() } else { mixed.has.clone() };
-        [
-            (far(&then.tone), mixed.has.clone()),
-            (far(&mixed.plain), plain),
-            (far(&with_eq), both()),
-            (far(&mixed.tone), both()),
-            (far(&mixed.song), both()),
-        ]
-    });
-    let (far, has) = ways.chain([(far(&r.tone), None)]).min_by(|a, b| a.0.total_cmp(&b.0))?;
-    let near = |has: &Vec<Band>| far < SAME && (has.is_empty() || far < NEARER * uneven(&does(has), &on));
-    has.filter(near)
 }

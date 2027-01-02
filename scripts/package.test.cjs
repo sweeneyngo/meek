@@ -41,5 +41,5 @@ test('shared licence text appears once and a missing one stops the build', t => 
 })
 
 test('the start page names the version and FFmpeg', () => {
-  assert.match(start('9.8.7'), /Meek AA 9\.8\.7[\s\S]*winget install Gyan\.FFmpeg/)
+  assert.match(start('9.8.7'), /Meek 9\.8\.7[\s\S]*winget install Gyan\.FFmpeg[\s\S]*\.\\meek\.exe diagnose --mix/)
 })

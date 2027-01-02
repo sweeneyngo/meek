@@ -1,7 +1,9 @@
-# Local AA sessions
+# Privacy and security
 
-Use a new output folder for every run. Prepare copies both input files, writes JSON reports and generates executable Lua scripts. Keep the folder, project and snapshots private. The manifest fingerprints describe the input copies and plan. They do not authenticate the scripts. Run only scripts you trust and use a blank REAPER project for import.
+Meek runs on your computer. It starts no server and sends nothing anywhere. It reads your audio files and never changes them.
 
-The CLI does not start an HTTP server. The published setup guide contains instructions only. Keep local media, session exports, personal paths and timing notes out of Git, CI artifacts and issue reports. Use generated audio for automated tests.
+`diagnose` writes nothing. `records`, `reference` and `check` keep measurements in the meek folder in your home, or in `MEEK_HOME` if you set it. `reference` and `check` also keep what they need to compare a song again, so treat that folder as private.
 
-Report a suspected vulnerability privately to the maintainer. Omit personal recordings and use a synthetic reproducer when possible.
+Keep recordings, personal paths and notes out of Git, CI and issue reports. Automated tests use generated audio.
+
+Report a suspected vulnerability privately to the maintainer. Use a synthetic file to show it where possible.

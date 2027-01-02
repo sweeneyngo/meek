@@ -4,14 +4,13 @@ use std::ops::Range;
 
 use common::*;
 use meek_core::align::separate;
-use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, analyse_with, fit_eq, render};
+use meek_core::compare::{Band, Fit, Kind, Report, Status, WORTH, analyse, fit_eq, render};
 use meek_core::dsp::{Audio, BINS, Framer, HOP, Pitcher, SR, T, coarse_lag, envelope, fine_lag, n_frames, shift, subtract};
 use meek_core::features::{Profile, profile, track};
-use meek_core::mixer::{Checked, Rig, Settings};
 use meek_core::sections::{detect, merge, parse};
 use meek_core::space::FLOOR;
 use meek_core::stats::{db, nanmedian, percentile};
-use meek_core::tone::{Mixed, SHARE, does, known};
+use meek_core::tone::{SHARE, does};
 
 fn error_db(got: &Audio, want: &Audio, reference: &Audio) -> f64 {
     let power = |a: &Audio, b: Option<&Audio>| -> f64 {
@@ -684,6 +683,13 @@ fn what_is_said_of_a_tone_fits_where_it_is_off() {
     let boomy = says(&high(toned(|hz| if hz < 900.0 { 9.0 } else { 0.0 })));
     assert!(boomy.contains("over the original below 900 Hz"), "{boomy}");
 
+    // A dull voice is to be raised up there, and a bright one lowered.
+    let highs = |by: f64| {
+        let bands = said(&toned(|hz| by * over(2000.0)(hz))).tone.fit.expect("a tone").bands;
+        does(&bands)[T.centers.iter().position(|&hz| hz > 8000.0).expect("a high band")]
+    };
+    assert!(highs(-7.0) > 2.0 && highs(7.0) < -2.0, "{} and {}", highs(-7.0), highs(7.0));
+
     // However large a gap is, its bands together go for 12 dB of it up and 12 down. Where they overlap they do a little more.
     let gone = said(&toned(|hz| if hz > 4500.0 { -40.0 } else { 0.0 }))
         .tone
@@ -704,48 +710,6 @@ fn what_is_said_of_a_tone_fits_where_it_is_off() {
         .map(|r| r.key)
         .collect::<Vec<_>>();
     assert_eq!(off, ["presence_p10", "sib_peak"]);
-}
-
-/// A render is known by its tone. So is a render of a take that needed no EQ, or the compressor's part of the tone would be asked
-/// back. A take that is only brighter than the last one is not a render.
-#[test]
-fn a_brighter_take_is_not_taken_for_a_render() {
-    let original = toned(|_| 0.0);
-    // Two singers differ here and there, and nothing that a wide band could mend.
-    let singer = |hz: f64| if (hz.log2() * 3.0).round() as i64 % 2 == 0 { 1.5 } else { -1.5 };
-    let take = |by: &dyn Fn(f64) -> f64| toned(|hz| singer(hz) + by(hz));
-    let plus = |p: &Profile, by: &[f64]| p.tone.iter().zip(by).map(|(a, b)| a + b).collect::<Vec<_>>();
-    let asks = |u: &Profile, has: Option<&[Band]>| analyse_with(&original, u, has, None, 0, 0.0, 1.0).tone.fit.expect("a tone").bands;
-    let with = |tone: Vec<f64>| Profile { tone, ..original.clone() };
-
-    let dull = take(&|hz| -2.0 * over(3000.0)(hz));
-    let eq = asks(&dull, None);
-    assert!(!eq.is_empty());
-    let rendered = plus(&dull, &does(&eq));
-    let mixed = Mixed {
-        has: None,
-        asks: eq.clone(),
-        tone: rendered.clone(),
-        plain: dull.tone.clone(),
-        song: rendered.clone(),
-    };
-    assert_eq!(known(&original, &with(rendered), [(&dull, &mixed)]), Some(eq));
-    assert_eq!(known(&original, &take(&|_| 0.0), [(&dull, &mixed)]), None, "a better microphone");
-
-    let fine = take(&|_| 0.0);
-    assert_eq!(asks(&fine, None), []);
-    let squashed: Vec<f64> = T.centers.map(|hz| if (900.0..2600.0).contains(&hz) { -5.0 } else { 0.0 }).to_vec();
-    let render = with(plus(&fine, &squashed));
-    let none = Mixed {
-        has: None,
-        asks: Vec::new(),
-        tone: render.tone.clone(),
-        plain: render.tone.clone(),
-        song: render.tone.clone(),
-    };
-    let has = known(&original, &render, [(&fine, &none)]);
-    assert_eq!((has.as_deref(), known(&original, &fine, [(&fine, &none)])), (Some(&[][..]), None));
-    assert!(!asks(&render, None).is_empty() && asks(&render, has.as_deref()).is_empty());
 }
 
 #[test]
@@ -926,7 +890,7 @@ fn parse_markers() {
 }
 
 /// A song whose verses are dull and nearly dry, and whose choruses are bright, squashed and wet. Yours has 5 dB less treble
-/// and less reverb all through, so meek has to say the same about it whichever parts are sung, on the page too.
+/// and less reverb all through, so meek has to say the same about it whichever parts are sung.
 #[test]
 fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
     let (inst, tone, lines) = synth_song(36.0, 7);
@@ -965,15 +929,6 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
         let vocal = sing(loud, 5.0);
         let yours = track(&vocal, true);
         let read = profile(&yours, &it, -120.0, None, Some(&original)).expect("yours");
-        let checked = Checked {
-            bleed: -120.0,
-            bleed_bands: read.bleed_bands.clone(),
-            lag_ms: 0.0,
-            corr: 1.0,
-        };
-        let rig = Rig::new(&vocal, yours, it.clone(), stem.k.clone(), original.clone(), checked);
-        let there = Rig::from_bytes(&rig.to_bytes().expect("bytes")).expect("rig");
-        let page = there.report(&Settings::default()).expect("the page");
         // An older meek kept no lines to leave out, and the report says so.
         let old = Profile {
             lines: Vec::new(),
@@ -981,7 +936,7 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
         };
         let aged = analyse(&old, &read, None, 0, 0.0, 1.0);
         assert_eq!(aged.stale, !aged.missing.is_empty());
-        (analyse(&original, &read, None, 0, 0.0, 1.0), page)
+        analyse(&original, &read, None, 0, 0.0, 1.0)
     };
     // `off` is how far apart two readings may be, as a share of what passes for the same.
     let same = |a: &Report, b: &Report, off: f64, what: &str| {
@@ -1012,18 +967,16 @@ fn an_unfinished_take_gets_the_advice_of_the_finished_one() {
             ("a first verse 25 dB too quiet", [0.056, 1.0, 1.0, 1.0]),
         ];
         let some = cases.map(|(what, loud)| (what, scope.spawn(move || said(loud))));
-        let (all, _) = finished.join().expect("finished");
+        let all = finished.join().expect("finished");
         for (what, take) in some {
-            let (check, page) = take.join().expect("unfinished");
+            let check = take.join().expect("unfinished");
             assert!(!check.missing.is_empty(), "{what}");
             same(&all, &check, 0.5, what);
-            same(&check, &page, 0.02, what);
         }
     });
 }
 
-/// Every unit is set once for the whole song. So what only the verse or only the chorus has is said by name, in the check and
-/// on the page. What is off all through is the song's, one odd line is no part, and a part that isn't sung is off in nothing.
+/// What only the verse or only the chorus has is said by name. What is off all through is the song's, one odd line is no part, and a part that isn't sung is off in nothing.
 #[test]
 fn what_is_off_in_one_part_is_said_by_its_name() {
     let (inst, tone, lines) = synth_song(48.0, 7);
@@ -1080,15 +1033,6 @@ fn what_is_off_in_one_part_is_said_by_its_name() {
         let u = profile(&v, &it, -120.0, None, Some(&r)).expect("yours");
         let names = |x: &Report| x.odd.iter().map(|x| format!("{} {}", x.part, x.key)).collect::<Vec<_>>();
         let check = analyse(&r, &u, None, 0, 0.0, 1.0);
-        let checked = Checked {
-            bleed: -120.0,
-            bleed_bands: u.bleed_bands,
-            lag_ms: 0.0,
-            corr: 1.0,
-        };
-        let rig = Rig::new(yours, v, it.clone(), stem.k, r, checked).to_bytes().expect("bytes");
-        let page = Rig::from_bytes(&rig).expect("rig").report(&Settings::default()).expect("the page");
-        assert_eq!(names(&check), names(&page));
         assert_eq!(names(&check).is_empty(), !render("", &check).contains("in only one part"));
         names(&check)
     };

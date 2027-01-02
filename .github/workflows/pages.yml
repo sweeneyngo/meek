@@ -1,4 +1,4 @@
-name: Publish AA guide
+name: Publish the setup guide
 on:
   workflow_run:
     workflows: [ci]

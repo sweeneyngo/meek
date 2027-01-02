@@ -738,8 +738,6 @@ pub struct Fit {
     /// What is still missing. Empty once an EQ is where meek would have it, though the tone may differ.
     pub bands: Vec<Band>,
     pub by_band: Vec<[f64; 2]>,
-    /// Whether the take has meek's own EQ in it already.
-    pub has_eq: bool,
     /// Where the take, as it was sung, is further off than voices are. A match doesn't change it.
     pub off: Option<Gap>,
     /// Where the tone still differs most once `bands` are on. meek leaves that on purpose.
@@ -848,18 +846,11 @@ pub(crate) fn measured(
 }
 
 /// Which lines count, given how far yours are from the original's and which of them you sing.
-pub(crate) fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
+fn counted(offs: &[f64], sung: &[bool]) -> Vec<bool> {
     let there = |p: usize| sung.get(p).is_none_or(|&sung| sung);
     let sung: Vec<f64> = (0..offs.len()).filter(|&p| there(p)).map(|p| offs[p]).collect();
     let quiet = percentile(&sung, 90.0).min(0.0) - MISSING;
     (0..offs.len()).map(|p| there(p) && offs[p] >= quiet).collect()
-}
-
-/// How the tones of the two voices are read: afresh for a file, which may have meek's EQ in it already, or as worked out
-/// before for a rig, whose chain has `done` something since.
-pub(crate) enum Heard<'a> {
-    File { has: Option<&'a [Band]> },
-    Rig { once: &'a Once, done: [f64; NB] },
 }
 
 /// Presence and esses are the tone at its worst moments. While the tone differs, nobody can tell a voice's own from a fault,
@@ -877,29 +868,6 @@ fn excused(row: Row, differs: bool) -> Row {
 }
 
 pub fn analyse(r: &Profile, u: &Profile, house: Option<&House>, house_n: usize, lag_ms: f64, corr: f64) -> Report {
-    analyse_with(r, u, None, house, house_n, lag_ms, corr)
-}
-
-/// The same for a take that `has` meek's own EQ in it, as `known` finds it.
-pub fn analyse_with(
-    r: &Profile,
-    u: &Profile,
-    has: Option<&[Band]>,
-    house: Option<&House>,
-    house_n: usize,
-    lag_ms: f64,
-    corr: f64,
-) -> Report {
-    report(r, u, Heard::File { has }, (house, house_n), (lag_ms, corr))
-}
-
-pub(crate) fn report(
-    r: &Profile,
-    u: &Profile,
-    heard: Heard,
-    (house, house_n): (Option<&House>, usize),
-    (lag_ms, corr): (f64, f64),
-) -> Report {
     let all: Vec<Pair> = u.phrases.iter().copied().zip(r.phrases.iter().copied()).collect();
     let offs: Vec<f64> = all.iter().map(|(a, b)| a[2] - b[2]).collect();
     let counts = counted(&offs, &u.sung);
@@ -914,20 +882,13 @@ pub(crate) fn report(
     let (ref_level, ref_swing) = (median(&ref_offsets), swing(&ref_offsets));
 
     let odd = odd(r, u, &counts);
-    let fresh;
-    let (once, done) = match heard {
-        Heard::File { has } => {
-            fresh = Once::of(r, u, &counts, has);
-            (&fresh, [0.0; NB])
-        }
-        Heard::Rig { once, done } => (once, done),
-    };
+    let once = Once::of(r, u, &counts);
     // Without its lines yours can't be read over fewer of them, and then the original isn't either.
     let can = r.lines.len() == counts.len() && u.lines.len() == counts.len();
     let lines = if can { &once.lines } else { &counts };
     let (rt, ut) = (&*r.over(lines), &*u.over(lines));
     let level_t = median(&(0..all.len()).filter(|&p| lines[p]).map(|p| offs[p]).collect::<Vec<_>>());
-    let tone = once.tone(rt, ut, &done);
+    let tone = once.tone(rt, ut);
     let differs = once.leaves(&tone);
     let asked = tone.fit.as_ref().map_or(&[][..], |f| f.bands.as_slice());
     let level_after_eq = level_d + eq_level_change(asked, &u.band_power);

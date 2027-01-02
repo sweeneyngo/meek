@@ -8,9 +8,9 @@
              :::::: ##############,,,,    "#      #" "####### "####### ##   "#,
 '''':::::::::::::: ######
           ''''':: ,#"""###                meek VERSION
-            .::'' ##     "#               Prepare an editable REAPER
-          .:'    ##                       session from a dry vocal and
-        .''     ,#"                       an instrumental.
+            .::'' ##     "#               Measure a vocal mix and see
+          .:'    ##                       where it reads unlike
+        .''     ,#"                       finished records.
                 ##
                 #
                ,"
@@ -18,6 +18,5 @@
 Usage: meek <COMMAND>
 
 Commands:
-  prepare        AA v1: prepare a REAPER session from two aligned files
-  verify-render  Check whether a REAPER mix equals its wet vocal plus backing
-  retained       Compare a local REAPER snapshot with the original AA plan
+  diagnose   Measure your mix, and show where it reads unlike finished records
+  records    Add finished records of your own to compare with

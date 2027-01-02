@@ -1,42 +1,45 @@
-# Contributing to Meek AA
+# Contributing to Meek
 
-Start with the [AA decision](docs/decisions/aa.md) and the [session guide](docs/guides/prepare.md). Build toward an audible, editable mix with reproducible settings and clear listening guidance. Keep the product CLI-only. REAPER handles playback and editing. Protect the original exports and the ability to undo a suggestion.
+Start with the [roadmap](docs/decisions/aa.md). It has the five rules for a claim. Meek diagnoses and never changes audio.
 
 ## Work locally
 
-Use Rust 1.88, FFmpeg and ffprobe. From the repository root run
+Use Rust 1.88, Node 22, FFmpeg and ffprobe. From the repository root run
 
 ```sh
-cargo build --locked -p meek
-cargo run --locked -p meek-core --example two_track
-cargo test --locked -p meek-core --test aa
-cargo test --locked -p meek --bin meek --test aa --test command
-cargo fmt --all --check
-cargo clippy --locked --all-targets -- -D warnings
+./check.sh
+node --test scripts/*.test.cjs
+python3 scripts/check-aa.py
+python3 scripts/check-docs.py
 ```
 
-Run ./check.sh to verify the CLI and its AA engine. Run python3 scripts/check-aa.py to confirm that the AA tests reject planted faults, and python3 scripts/check-docs.py to verify the command examples and links. Use Python 3.9 or newer.
+`check.sh` runs formatting, lints and the Rust tests. `check-aa.py` confirms that the tests catch planted faults. `check-docs.py` checks the commands and links in the docs. Use Python 3.9 or newer.
 
 ## Follow a change through the project
 
-| Change | Implementation | Check |
+| Change | Code | Tests |
 | --- | --- | --- |
-| Analysis, clock and action schema | [Core](crates/core/src/prepare.rs) | [Controls](crates/core/tests/aa.rs) and [JSON examples](crates/core/tests/plans) |
-| Inputs, safe publishing and comparisons | [CLI](crates/cli/src/prepare.rs) | [Command tests](crates/cli/tests/aa.rs) |
-| Session creation and readback | [Importer](crates/cli/src/open.lua) and [snapshot](crates/cli/src/snapshot.lua) | Save, move, reopen, render and compare snapshots in a blank test profile |
+| What is measured in a voice | [voice.rs](crates/core/src/voice.rs) | [Planted faults](crates/core/tests/voice.rs) |
+| Ranges, trust and added records | [records.rs](crates/core/src/records.rs) | [Record tests](crates/core/tests/records.rs) |
+| The report | [diagnose.rs](crates/cli/src/diagnose.rs) | [Command tests](crates/cli/tests/records.rs) |
+| Comparing with the original singer | [compare.rs](crates/core/src/compare.rs) | [Comparison tests](crates/core/tests/behaviour.rs) |
 
+Keep file access in the CLI. Core takes decoded audio.
 
-Keep file access in the CLI. Core takes decoded audio and metadata. Preserve input bytes, common zero, channel layout and unequal tails. Give every planned change a stable identity, unit and reason. Add a generated fault and an unchanged control for a new rule, then update the mutation checks.
+## Add or change a measure
+
+1. Find a published measure first. Use your own formula only if none can be reproduced.
+2. Plant the fault it stands for and show that the number moves by as much. Show that it ignores the others.
+3. Measure finished records with the same formula. Say how many excerpts there are and what separating the voice did to the number.
+4. Give it a trust rating with the reason, and add it to [the evidence](docs/decisions/mixing-evidence.md).
+5. Add a planted fault to `scripts/mutants.tsv`.
 
 ## Before merging
 
-For REAPER changes, use the [stock effect and snapshot check](docs/qa/stock.md) in an isolated profile with the generated fixture.
+Describe the result a user sees, the checks you ran and the evidence still missing. Keep private audio, absolute paths and personal notes out of issues and commits. A claim about how something sounds needs a listener.
 
-Describe the user-visible result, the issues addressed, checks run and evidence still missing. Keep private audio, absolute paths, exported sessions and personal timing notes out of issues and commits. Use generated fixtures for CI. Report the REAPER version when claiming host behavior. A listening claim needs a listener.
-
-The required checks cover command behavior (test), the published CLI instructions (site) and fault detection (breaks). Only the static setup guide is published.
+[What the checks prove](docs/qa/ci.md)
 
 ## Package the Windows download
 
 On Windows, run `node scripts/package.cjs ../package` with a new folder. It builds `meek.exe`, adds a start page and the licences of the code inside it, and prints the SHA-256 for the release page. It stops if the program still names a local folder or your user name.
-

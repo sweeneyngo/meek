@@ -1,5 +1,7 @@
 # Compare private passages
 
+These scripts are for research. To diagnose a mix, use [`meek diagnose`](diagnose.md).
+
 Use Node 22 or later with FFmpeg and ffprobe. Start from a recording you have locally. Select a comparable passage of 1 to 300 seconds in each file. Times are seconds from the start. Match arrangement and vocal activity as well as the section label. Exclude long fades and unrelated intros.
 
 ```sh
@@ -12,7 +14,7 @@ node scripts/reference.cjs --library ./private remove --id take01
 
 Use a private library outside version control. Choose **master** for a finished release, **personal** for a working mix and **estimate** for a separated source. Compare estimated vocals only with the same signal role. For unlabelled passages use a separate library per role. The supported labels are verse, chorus, bridge and other. Use `other` when the section is unknown. Two unlabelled passages might represent a quiet intro and a dense hook. In song and stem comparisons, their statistics remain visible, but they cannot qualify as a comparable section. If all other checks pass, the reason for fallback is `unverified_section`. Local list and inspect show the IDs. Removal deletes the selected measurement and leaves the audio alone. The tool stores measurements and selection details in a versioned subdirectory. It does not retain audio or source filenames. Direct local paths are required. Links and parent traversal are refused.
 
-The comparison omits IDs and paths. It reports each source category separately, filtered by section, with the number of examples, median and candidate minus median. An empty group provides no evidence. A single example describes that particular passage. No automatic mix adjustments are made. The two-file preparation workflow never reads this library.
+The comparison omits IDs and paths. It reports each source category separately, filtered by section, with the number of examples, median and candidate minus median. An empty group provides no evidence. A single example describes that particular passage. No automatic mix adjustments are made. `meek diagnose` never reads this library.
 
 ## Compare independent songs
 
@@ -25,11 +27,11 @@ node scripts/reference.cjs --library ./private compare --song candidate --role m
 
 When adding several readings from a song, use `--passage` on each one. Reuse `hook1` for a second print of that same excerpt and use `hook2` for a different chorus. Keys are case-insensitive within each song, source type, role and section. Matching timestamps alone cannot identify an excerpt. Two different cropped files can both start at zero.
 
-AA takes the median within each passage, then the median across passages for each song. The group's `passage_weighted_songs` counts songs with complete keys and consistent durations for each key. A missing key or mismatched duration keeps that song's original median over all readings. If the repeated readings differ in low mids, highs or dynamics, the song counts toward `incomplete_passage_songs`. An otherwise descriptive comparison then falls back with `incomplete_passage_identity`. Check the keys and durations before interpreting the result. Identical readings give the same median under any grouping.
+Meek takes the median within each passage, then the median across passages for each song. The group's `passage_weighted_songs` counts songs with complete keys and consistent durations for each key. A missing key or mismatched duration keeps that song's original median over all readings. If the repeated readings differ in low mids, highs or dynamics, the song counts toward `incomplete_passage_songs`. An otherwise descriptive comparison then falls back with `incomplete_passage_identity`. Check the keys and durations before interpreting the result. Identical readings give the same median under any grouping.
 
 Song comparisons exclude the candidate song, different roles, different sections and unlabelled records. Supply `--type` on compare to restrict the source group. IDs, song keys and passage keys stay out of comparison output. Omit `--passage` on compare. Labelled additions use version 2 without a passage key and version 7 with one. Older readers may reject a library containing version 7. Unlabelled comparisons still use version 1 records only. To label an old measurement, add a replacement under a new ID, inspect it and remove the old record.
 
-Each song contributes one median per source group. Two or three independent songs show observed limits. Four or more show the middle half. A single song has no range. These are display conventions. The CLI falls back when fewer than four masters qualify, source groups disagree on direction, estimates straddle the candidate or leaving one song out reverses direction. Source directions are compared before rounding for display. A very small disagreement can therefore trigger fallback even if a displayed difference is zero. This says nothing about whether anyone can hear that difference. All comparisons leave the two-file plan unchanged.
+Each song contributes one median per source group. Two or three independent songs show observed limits. Four or more show the middle half. A single song has no range. These are display conventions. The CLI falls back when fewer than four masters qualify, source groups disagree on direction, estimates straddle the candidate or leaving one song out reverses direction. Source directions are compared before rounding for display. A very small disagreement can therefore trigger fallback even if a displayed difference is zero. This says nothing about whether anyone can hear that difference. No comparison changes what `meek diagnose` reports.
 
 ## Check timing before comparing editions
 
@@ -138,9 +140,9 @@ In a generated two-second control, ten shared blocks gave the same −12.04 dB m
 
 Use `--type estimate` for separated audio or a signal obtained by subtracting an instrumental. Any signal subtracted from the mix and its remainder will sum correctly. That alone says little about the voice.
 
-After verifying the sum and overlap, AA tests how much of the estimated vocal can be predicted from the backing in each paired 100 ms block. It tests both channels, their immediate neighbors in time and simple nonlinear changes in level. It fits on alternating 10 ms chunks and tests on the remaining chunks, then swaps them. It also checks short delayed copies within 20 ms using the middle 20 ms to find the delay and the rest of the block to test it.
+After verifying the sum and overlap, Meek tests how much of the estimated vocal can be predicted from the backing in each paired 100 ms block. It tests both channels, their immediate neighbors in time and simple nonlinear changes in level. It fits on alternating 10 ms chunks and tests on the remaining chunks, then swaps them. It also checks short delayed copies within 20 ms using the middle 20 ms to find the delay and the rest of the block to test it.
 
-AA repeats the balance check without blocks where at least half the vocal power is predictable or the remaining power is below twice the original vocal activity threshold. The original minimum block count still applies. If too few blocks remain or the median changes by more than 1 dB, AA withholds the measurement. Otherwise it keeps the original values. The `stems` command reports the check in `metrics.estimate_check`.
+Meek repeats the balance check without blocks where at least half the vocal power is predictable or the remaining power is below twice the original vocal activity threshold. The original minimum block count still applies. If too few blocks remain or the median changes by more than 1 dB, Meek withholds the measurement. Otherwise it keeps the original values. The `stems` command reports the check in `metrics.estimate_check`.
 
 When the current estimate passes, `add-stems` and `compare-stems` return `candidate_estimate_check`. The vocal balance median uses all `paired_blocks`. The stability check sets aside `shared_blocks` and quiet `marginal_blocks` near the activity threshold. Compare `retained_blocks` with the minimum `required_blocks` to see how much support remains. These counts describe the current input only. The library stores the original paired count without the check breakdown. An estimate comparison still falls back even when the current estimate passes.
 
@@ -150,7 +152,7 @@ These are conservative stability checks. Shared notes can cause a warning. Other
 
 In the output of `stems`, read `metrics.mono.prominence.change_db` for the change in vocal level relative to the backing. A median of +2 dB means the vocal gained 2 dB relative to the backing in a typical block when both channels were averaged. For `metrics.mono.depth.change_db`, a negative change means the returns lost ground relative to the direct voice. Without a usable stereo depth measurement, `mono.depth` is null.
 
-AA averages left and right on the original paired blocks, finds the change in each ratio and then reports percentiles. If a component loses more than 60 dB in a block or the folded sum carries less than a quarter of the combined component power, the affected change stays null. Check `cancellation.role` and `offset_ms` for the first such block relative to the passage start. The stereo measurements remain available.
+Meek averages left and right on the original paired blocks, finds the change in each ratio and then reports percentiles. If a component loses more than 60 dB in a block or the folded sum carries less than a quarter of the combined component power, the affected change stays null. Check `cancellation.role` and `offset_ms` for the first such block relative to the passage start. The stereo measurements remain available.
 
 Compare the words and phrase endings in stereo and mono, then mute both sends and repeat. A change can come from the backing alone. The check describes energy, cannot establish audibility and leaves the library and project unchanged.
 
@@ -186,7 +188,7 @@ node scripts/reference.cjs compare-stems --library ./private --song songB --type
 This example compares prominence. To check return level as well, supply both `--direct` and `--returns` on the comparison. Add `--source personal` to compare only against working mixes. Use `--type master` only for genuine aligned components of a finished mix. Always use `--type estimate` for separated audio, even if the parts sum perfectly. Estimates compare only against estimates and always remain uncertain.
 
 - Keep the same private song key across all passages, versions and separation runs of one recording. The comparison excludes that key without regard to capitalization. Different aliases can cause double counting.
-- Compare similar sections. AA uses the supplied section label. It cannot infer whether the passages have comparable arrangements. A song contributes one median to its own group for each available metric. Missing depth cannot turn into 0 dB.
+- Compare similar sections. Meek uses the supplied section label. It cannot infer whether the passages have comparable arrangements. A song contributes one median to its own group for each available metric. Missing depth cannot turn into 0 dB.
 - For `prominence` and `depth` separately, read `delta_db` as the candidate minus the median of the reference songs. A positive prominence difference means a higher vocal-to-backing ratio. A positive depth difference means more return energy relative to the direct vocal. Neither value specifies a fader move.
 - `range_db` describes the reference levels. One song has no range. Two or three show the observed limits. Four or more show the middle half. A stable group of at least four finished mixes supports a descriptive comparison only. Personal baselines and estimates alone never set production targets.
 
@@ -222,7 +224,7 @@ For a manual check, use `list --pairs` to review the local records. Confirm the 
 
 #### Manage paired measurements
 
-List, inspect or remove the saved measurement with `--pairs`. Local management output includes private keys. Comparisons omit IDs and filenames. Without this flag management continues to use the original single-signal library. Neither store changes the two-file plan.
+List, inspect or remove the saved measurement with `--pairs`. Local management output includes private keys. Comparisons omit IDs and filenames. Without this flag management continues to use the original single-signal library. Neither store changes what `meek diagnose` reports.
 
 ```sh
 node scripts/reference.cjs --library ./private list --pairs
@@ -236,7 +238,7 @@ When adding multiple excerpts or versions of one song, give each excerpt a priva
 
 For example, suppose a chorus has two passages measured at −9 and +3 dB. Three prints of the quieter one and one print of the louder one give a raw median of −9 dB. With consistent keys the two passages get one vote each and the recording contributes −3 dB.
 
-AA takes the median per passage and then the median of those passages for the song. It checks prominence and return level separately. Read `passage_weighted_songs` alongside the group’s `count`. A missing key or inconsistent frame count for the same key leaves the original median over all runs for that song and metric. For known stems, `incomplete_passage_songs` counts such songs whose repeated readings differ. If any could bias an otherwise descriptive result, the status becomes `fallback` with reason `incomplete_passage_identity`. Check the labels before interpreting the direction.
+Meek takes the median per passage and then the median of those passages for the song. It checks prominence and return level separately. Read `passage_weighted_songs` alongside the group’s `count`. A missing key or inconsistent frame count for the same key leaves the original median over all runs for that song and metric. For known stems, `incomplete_passage_songs` counts such songs whose repeated readings differ. If any could bias an otherwise descriptive result, the status becomes `fallback` with reason `incomplete_passage_identity`. Check the labels before interpreting the direction.
 
 For paired measurements, only `add-stems` accepts `--passage`. New records use version 8 for known components and version 9 for checked estimates, with or without a passage key. Existing known records (versions 3 and 5) and checked estimates (version 6) remain eligible and unchanged. Older readers can reject the entire library after a newer record is added. Use a separate library if you still need an older reader. Comparisons omit private keys.
 
@@ -254,7 +256,7 @@ An estimate group’s `splits` counts songs with measurements on both sides of t
 | --- | --- |
 | `same_passage` | Estimates for at least one excerpt disagree on direction. This takes priority if the song also varies across excerpts. |
 | `different_passages_only` | The disagreement occurs only across separate excerpts. Compare similar arrangements before attributing it to the extraction. |
-| `unresolved` | The passage keys are incomplete or durations conflict. AA cannot locate the disagreement. |
+| `unresolved` | The passage keys are incomplete or durations conflict. Meek cannot locate the disagreement. |
 
 Agreement between extractions cannot establish that either one is correct.
 
@@ -270,4 +272,4 @@ In a [generated control with fixed stems](mastering-controls.md), gentle compres
 
 A positive high-band difference could come from percussion. Check the instrumental over the same interval. Neither a passage's 5–10 kHz share nor the level-matched 99th percentile against the instrumental in `meek check` can show whether a particular consonant was reduced. To check one event, compare aligned direct-vocal prints over that span with the processor enabled and bypassed.
 
-Stereo width alone cannot establish reverb depth. Editing, arrangement, mastering and uncertain release versions can all change the results. Check any suggested change at [matched listening levels](../qa/prepare-ab.md).
+Stereo width alone cannot establish reverb depth. Editing, arrangement, mastering and uncertain release versions can all change the results. Check any suggested change at matched listening levels.

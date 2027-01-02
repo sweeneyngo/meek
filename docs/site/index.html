@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meek AA v1 · Prepare an editable REAPER session</title>
+<title>Meek · See what is unusual in your mix, and why</title>
 <style>
 body{margin:0;background:#f6f3ea;color:#192925;font:1.1rem/1.6 system-ui,sans-serif}
 main{max-width:46rem;margin:auto;padding:clamp(1.3rem,6vw,5rem) 1.3rem}
@@ -18,22 +18,22 @@ footer{border-top:1px solid #acb5ac;border-bottom:0}
 </head>
 <body>
 <main>
-<header><span>Meek AA / v1</span><a href="https://github.com/sweeneyngo/meek">GitHub ↗</a></header>
-<h1>Two tracks. An editable session in REAPER.</h1>
-<p>Start with a dry vocal and an instrumental. Meek balances them and adds the EQ, compression, room and echo your recording supports. You can change or bypass every setting.</p>
-<p>The effects need Windows REAPER and use only its bundled plugins. AA skips a step when it lacks evidence. For balance only, add <code>--light</code>.</p>
-<nav><a href="https://github.com/sweeneyngo/meek#prepare-your-first-session">Build and install</a><a href="https://github.com/sweeneyngo/meek/blob/master/docs/guides/prepare.md">Read the session guide</a></nav>
+<header><span>Meek</span><a href="https://github.com/sweeneyngo/meek">GitHub ↗</a></header>
+<h1>See what is unusual in your mix, and why.</h1>
+<p>Meek finds the voice in your mix, measures it and compares it with finished records. Each finding comes with the number, the place in your song, the range it is held against and how far to trust it.</p>
+<p>It never changes your audio. What to do about a finding is up to you.</p>
+<nav><a href="https://github.com/sweeneyngo/meek#diagnose-a-mix">Install</a><a href="https://github.com/sweeneyngo/meek/blob/master/docs/guides/diagnose.md">Read the guide</a></nav>
 <ol>
-<li>Export both tracks from the same start time as PCM WAV or FLAC. Keep any silence at the beginning.</li>
-<li>Run this command locally with a new output folder.</li>
+<li>Export your mix, and find the instrumental you used in it.</li>
+<li>Run this command on your computer.</li>
 </ol>
-<pre><code>meek prepare --vocal "dry.wav" --inst "backing.flac" --out cover</code></pre>
+<pre><code>meek diagnose --mix "my mix.wav" --inst "instrumental.wav"</code></pre>
 <ol start="3">
-<li>In a blank REAPER project, load and run the file AA names under <b>Open it</b>, usually <b>cover/Open Space.lua</b>. Open the project it saves for later edits. <b>Open Meek.lua</b> creates <b>Meek.rpp</b> with the balance alone.</li>
-<li>Check the first entry, a dense chorus and a passage you already like. Keep, edit or bypass the suggested moves.</li>
+<li>Listen to the places it names. Try one change at a time and compare at the same loudness.</li>
 </ol>
-<p><strong>Keep your audio private.</strong> All processing happens on your computer. Keep the project folder together and outside Git.</p>
-<footer><a href="https://github.com/sweeneyngo/meek/blob/master/docs/decisions/aa.md">Roadmap</a><a href="https://github.com/sweeneyngo/meek/blob/master/docs/qa/prepare-ab.md">Compare two mixes</a></footer>
+<p><strong>Unusual doesn't mean wrong.</strong> It means few finished records measure this way, and it can be on purpose.</p>
+<p>Everything runs on your computer, and nothing is uploaded.</p>
+<footer><a href="https://github.com/sweeneyngo/meek/blob/master/docs/decisions/aa.md">Roadmap</a><a href="https://github.com/sweeneyngo/meek/blob/master/docs/decisions/mixing-evidence.md">The evidence</a></footer>
 </main>
 </body>
 </html>

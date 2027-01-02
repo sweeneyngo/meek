@@ -1,13 +1,11 @@
-crates/core/src/prepare/sensitivity.rs	rounded(delta.clamp(-LIMIT_DB, LIMIT_DB))	rounded(-delta.clamp(-LIMIT_DB, LIMIT_DB))	AA reverses the fader correction	aa::recovery::global_gain_recovers_in_both_directions
-crates/core/src/prepare/sensitivity.rs	rounded(delta.clamp(-LIMIT_DB, LIMIT_DB))	rounded(delta.clamp(-6., 6.))	AA stops short of a wide balance correction	aa::balance::wide_gaps_between_a_dry_lead_and_a_mastered_backing_are_corrected_in_full
-crates/core/src/prepare/tone.rs	before >= target	before < target	AA brightens a voice that is already bright	aa::tone::each_band_is_raised_only_when_it_is_below_records
-crates/core/src/prepare/sections.rs	if vocal && dir > 0. {	if vocal && dir < 0. {	AA leaves a buried passage quiet and overcuts loud ones	aa::a_buried_vocal_section_gets_most_of_its_drop_back_but_cuts_stay_small
-crates/cli/src/prepare.rs	s["run"] != m["run"]	s["run"] == m["run"]	AA accepts a different run	aa::provenance::stopped_import_belongs_to_one_run
-crates/core/src/prepare.rs	shared >= 0.60	shared < 0.60	AA misses competing frequency bands	aa::placement_evidence
-crates/core/src/prepare/review.rs	top[i] >= HISS	top[i] > 2.0	AA misses a high-frequency burst	aa::vocal_observations
-crates/core/src/prepare/rides.rs	center - left.max(right) >= 3.	center - left.max(right) >= -100.	AA cuts shared accents	aa::controls::matched_short_accents_are_not_isolated_vocal_faults
-crates/core/src/prepare/resonance.rs	hits.len() < 5 || hits.len() <= band.shared	hits.len() < 5	AA mistakes recurring backing bleed for an independent vocal tone	aa::resonance::repetition_alone_cannot_establish_an_independent_tone
-crates/core/src/prepare/compression.rs	for gap in 0..=6	for gap in 0..=7	AA marks a recovery outside the listening window	aa::leveling_recovery_can_cross_a_second_but_cannot_skip_a_gap
-crates/core/src/prepare/deess.rs	(typical - 13.).clamp(-48., -12.).round()	(typical - 13.).clamp(-36., -12.).round()	AA loses repeat consonants on a quieter export	aa::responsive_deesser_tracks_common_trim_without_moving_or_strengthening_the_wet_spans
-crates/core/src/prepare/compression.rs	(high - 1.).clamp(-37., -8.)	(high - 1.).clamp(-32., -8.)	AA drops independent crests on quieter exports	aa::quieter_exports_keep_independent_crests_until_the_leveling_gate
-crates/cli/src/edit_context.rs	Some(same && expected.next().is_none())	Some(same)	AA misses the end of a truncated pre-FX ride	aa::provenance::retained_edit_context_is_independent_of_fader_position
+crates/core/src/voice.rs	gaps.push(levels[i] - bed);	gaps.push(bed - levels[i]);	Meek reads a loud voice as a quiet one	core/voice::a_planted_fault_moves_its_own_measure_by_as_much
+crates/core/src/voice.rs	percentile(&levels, 85.) - percentile(&levels, 20.)	percentile(&levels, 60.) - percentile(&levels, 45.)	Meek misses how far the voice swings	core/voice::a_planted_fault_moves_its_own_measure_by_as_much
+crates/core/src/voice.rs	Some(of(1200., 2600.))	Some(of(2600., 5200.))	Meek reads the clarity band in the wrong place	core/voice::a_planted_fault_moves_its_own_measure_by_as_much
+crates/core/src/voice.rs	percentile(&active.iter().map(high).collect::<Vec<_>>(), 95.)	percentile(&active.iter().map(high).collect::<Vec<_>>(), 50.)	Meek misses S sounds that jump out	core/voice::sharp_s_and_buried_words_are_told_from_a_voice_without_them
+crates/core/src/voice.rs	median(&spread) > UNEVEN_DB	median(&spread) > 99.	Meek gives a typical level where there is none	core/voice::what_cannot_be_read_says_why
+crates/core/src/take.rs	music > MIXED	music > 9.	Meek takes a whole mix for a voice alone	cli/command::a_rough_take_is_checked_and_its_faults_are_told
+crates/core/src/tone.rs	if both[b] { m - whole[b] }	if both[b] { whole[b] - m }	Meek calls a dull voice bright	core/behaviour::what_is_said_of_a_tone_fits_where_it_is_off
+crates/cli/src/diagnose.rs	most.is_some_and(|h| value > h)	most.is_some_and(|h| value < h)	Meek calls a usual reading unusual	cli/records::a_mix_is_compared_even_when_it_covers_only_a_part
+crates/cli/src/records.rs	(-at).max(0) as usize	0	Meek names the wrong place in the mix	cli/records::places_are_times_in_the_mix_even_when_it_starts_before_the_instrumental
+crates/cli/src/records.rs	library.schema != SCHEMA	library.schema > SCHEMA	Meek compares numbers from another way of measuring	cli/records::added_records_move_the_range_and_can_be_forgotten
+crates/core/src/tone.rs	let gap = minus(&whole, &cut);	let gap = minus(&cut, &whole);	Meek suggests EQ in the wrong direction	core/behaviour::what_is_said_of_a_tone_fits_where_it_is_off

@@ -44,20 +44,20 @@ const leaks = (bytes, words) => {
   return words.filter(w => w && [w, w.replaceAll('\\', '/')].some(x => plain.some(s => s.includes(x.toLowerCase()))))
 }
 
-const start = version => `Meek AA ${version} for Windows
+const start = version => `Meek ${version} for Windows
+
+Meek measures your mix and shows where it reads unlike finished records.
 
 1. Install FFmpeg. In a terminal, run:  winget install Gyan.FFmpeg
    Close the terminal and open a new one afterwards.
 2. Keep this folder somewhere permanent and open a terminal in it.
-3. Run:  .\\meek.exe prepare --vocal "dry vocal.wav" --inst "instrumental.flac" --out cover
-4. In a blank REAPER project, open Actions > Show action list > New action > Load ReaScript,
-   and choose the file that meek names under "Open it".
+3. Run:  .\\meek.exe diagnose --mix "my mix.wav" --inst "instrumental.wav"
 
-Both files must start at the same moment. Your recordings are never changed.
+The instrumental has to be the one in your mix. Your recordings are never changed.
 Windows may warn that the publisher is unknown, because this program is not signed.
 Compare its SHA-256 with the one on the release page before you run it.
 
-Guide: https://github.com/sweeneyngo/meek/blob/master/docs/guides/prepare.md
+Guide: https://github.com/sweeneyngo/meek/blob/master/docs/guides/diagnose.md
 Licences of the code inside meek.exe are in THIRD-PARTY.txt and RUST-LIBRARY.html.
 `
 

@@ -1,59 +1,49 @@
-# Meek AA v1
+# Meek
 
-**The goal is a mix you could publish from a dry vocal and the official instrumental.** AA should give you an editable mix, the exact settings behind it and a short list of passages to check. Work in the CLI and listen in REAPER.
+**Meek measures your mix and shows where it reads unlike finished records.** Give it your mix and the instrumental. It finds the voice, measures it and compares it with excerpts from finished records. It never changes your audio and never mixes for you.
 
-**By default AA builds a full first mix.** It balances the vocal against the instrumental, then adds the EQ, compression, de-essing, brightness, room and echo that your recording supports. AA skips a step when it lacks evidence. Every setting stays editable in REAPER, and you can bypass any effect. AA also lists passages to check by ear.
+Meek makes no claim without a reason. Each one comes with
 
-Add `--bpm 140` to time the echo to your song. Without it, AA uses a short 120 ms echo.
+- **the number** it measured, and what that number is
+- **the place** in your song
+- **the comparison:** the range it is held against, and how many excerpts that comes from
+- **the trust** you can put in the measure, and why
+- **something to test**, so your ears decide
 
-For balance only, add [`--light`](docs/guides/prepare.md#choose-how-much-to-apply). To try one part, name it: `--foundation`, `--responsive`, `--tone` or `--space`. AA then applies only the parts you name.
+Advice from engineers can suggest what to test. It is never the reason for a claim.
 
-To aim closer to records you like, or see where your own mix differs from them, use [`meek records`](docs/guides/prepare.md#teach-aa-with-records-you-like).
+```text
+4. The voice sits further forward than usual
+   Measured  4.2 dB: loudness of the voice minus the backing while you sing
+   Where     0:30-1:00
+   Compared  nine in ten of 133 excerpts from finished records read 1.4 dB or less. Yours is 2.8 dB past that
+   Trust     high: standard loudness, and separating the record voices shifted it by only 0.1 dB
+   Test      Lower the voice, then compare both at the same loudness
+```
 
-To see planned settings without exporting a session, use [`meek prepare --inspect`](docs/guides/prepare.md#inspect-a-plan-without-writing-files). `prepare` prints [a short report](docs/guides/prepare.md#read-the-report) of what to check. Add `--details` for every setting.
+Unusual doesn't mean wrong. It means few finished records measure this way, and it can be on purpose.
 
-You need two aligned exports and a blank REAPER project. No original singer, song library, server or browser is required.
+## Diagnose a mix
 
-Windows users can [print an optional preview offscreen](docs/guides/prepare.md#print-a-fresh-aa-session-offscreen). Use [`meek verify-render`](docs/qa/stock.md#check-three-raw-prints) to check a REAPER mix against its wet vocal and backing prints.
-
-[Compare private reference passages](docs/guides/references.md) · [Read the six-stage roadmap](docs/decisions/aa.md)
-
-## Prepare your first session
-
-On Windows, download the zip from the [latest release](https://github.com/sweeneyngo/meek/releases/latest), unzip it and follow **START-HERE.txt**. You also need FFmpeg.
-
-To build it yourself, install Rust 1.88 and put FFmpeg and ffprobe on your PATH. From this checkout, run
+On Windows, download the zip from the [latest release](https://github.com/sweeneyngo/meek/releases/latest). Releases up to 1.3 still prepare REAPER sessions and don't have `diagnose`. Until the next one, build Meek yourself with Rust 1.88. You also need FFmpeg on your PATH.
 
 ```sh
 cargo install --locked --path crates/cli
-meek prepare --vocal "dry vocal.wav" --inst backing.flac --out cover
+meek diagnose --mix "my mix.wav" --inst "instrumental.wav"
 ```
 
-1. Export both files from the same time zero, including rests. Use mono or stereo PCM WAV or FLAC. Choose a new output folder for each run.
-2. In a blank English REAPER project, open **Actions → Show action list → New action → Load ReaScript** and run the file AA names under **Open it**, usually **cover/Open Space.lua**. The effects need Windows REAPER with its bundled plugins. **Open Meek.lua** gives you the balance alone as **Meek.rpp**.
-3. Open the project it saved, such as **cover/Space.rpp**, for later edits. Keep the whole folder together when moving it. Listen to the first entry, a dense chorus and a phrase you already like.
+The instrumental has to be the one in your mix. The two files don't have to start together, and a mix of only a part of the song works. If you have the finished voice on its own, pass `--vocal` instead of `--mix`. Add `--json` for every passage.
 
-Use `--neutral` for unity faders and no automation. Use `--json` for a machine-readable report. AA preserves the audio files and their timing. AA never repairs sync, masters a track or limits peaks. Check levels before playback.
+## What it can do
 
-## See what you changed
-
-Run **Snapshot.lua** in the project before and after editing. Compare each snapshot with the original plan. The listening notes explain why AA proposed each move and when to undo it. The snapshot shows which planned controls REAPER actually used.
-
-```sh
-meek retained --bundle cover --snapshot cover/snapshot-1.json --text
-```
-
-The report shows planned and observed faders and each timed ride. Omit `--text` for JSON. AA distinguishes kept, adjusted, bypassed, removed and unknown changes. It does not rate your choices. Keep generated folders and private recordings outside Git.
-
-## What counts as progress
-
-AA uses fixed formulas. Its levels, movement, tone and room come from measurements of finished records, and [records you add](docs/guides/prepare.md#teach-aa-with-records-you-like) move them. AA does not learn from your edits or your own mixes. Snapshots record edits locally.
-
-A useful first session saves editing time and preserves the parts you like. Windows tests verified synthetic timing, level changes, portability and edit readback in REAPER 7.76. On private test songs, most planned mixes fall within the range of finished records. Whether they sound right and how much time they save are still open questions.
-
-| Start here | Purpose |
+| Command | What it answers |
 | --- | --- |
-| [AA guide](docs/guides/prepare.md) | Inputs, outputs, limits and measured results |
-| [Roadmap](docs/decisions/aa.md) | Current priorities and release gates |
-| [Private baseline](docs/qa/prepare-baseline.md) and [listening comparison](docs/qa/prepare-ab.md) | Test a cover locally |
-| [Contributing](CONTRIBUTING.md) | Build, test and review AA changes |
+| [`meek diagnose`](docs/guides/diagnose.md) | Where does my mix read unlike finished records? |
+| [`meek records`](docs/guides/diagnose.md#add-records-you-like) | What do the records I like read, and how do they move the range? |
+| [`meek reference` and `meek check`](docs/guides/diagnose.md#compare-with-the-original-singer) | Where does my vocal differ from the original singer's? |
+
+## What it can't tell you
+
+Meek doesn't check timing, tuning, noise, width, doubles, harmonies or effects. Every report says so. No listener has tested whether its findings match what people hear. [What Meek checks](docs/decisions/mixing-map.md) has the full list, and [the evidence](docs/decisions/mixing-evidence.md) has the studies and tests behind each measure.
+
+Everything runs on your computer. [Roadmap](docs/decisions/aa.md) · [Contributing](CONTRIBUTING.md)
